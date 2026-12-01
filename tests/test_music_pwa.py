@@ -28,11 +28,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-music-pwa-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "music-pwa-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "music-pwa-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -40,10 +42,20 @@ from backend.routers.auth import _create_token  # noqa: E402
 results: list[tuple[str, bool, str]] = []
 
 # A tiny WAV so the download has a real audio body to store.
-WAV = (b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
-       + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + (8000).to_bytes(4, "little")
-       + (8000).to_bytes(4, "little") + (1).to_bytes(2, "little") + (8).to_bytes(2, "little")
-       + b"data" + (0).to_bytes(4, "little"))
+WAV = (
+    b"RIFF"
+    + (36).to_bytes(4, "little")
+    + b"WAVEfmt "
+    + (16).to_bytes(4, "little")
+    + (1).to_bytes(2, "little")
+    + (1).to_bytes(2, "little")
+    + (8000).to_bytes(4, "little")
+    + (8000).to_bytes(4, "little")
+    + (1).to_bytes(2, "little")
+    + (8).to_bytes(2, "little")
+    + b"data"
+    + (0).to_bytes(4, "little")
+)
 
 # Same container plus padding, so a transfer can be cut mid-file (> 64 bytes).
 BIG_WAV = WAV + b"\x00" * 2048
@@ -83,16 +95,24 @@ def main() -> int:
     port = free_port()
     env = {**os.environ, "ETHOS_PORT": str(port)}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{port}"
     token = _create_token("music-pwa", "music-pwa", "admin")
 
     playlist = {"id": "pl1", "name": "Test", "tracks": []}
-    state = {"liked": [], "playlists": [playlist], "history": [],
-             "podcasts": {"subscribed": [], "episodes": {}}, "radio": {"favorites": [], "recents": []}}
+    state = {
+        "liked": [],
+        "playlists": [playlist],
+        "history": [],
+        "podcasts": {"subscribed": [], "episodes": {}},
+        "radio": {"favorites": [], "recents": []},
+    }
     mode = {"offline": False}
     calls: list[tuple[str, str]] = []
     # The resume scenario: the first response for this track is cut short on
@@ -110,8 +130,7 @@ def main() -> int:
             return
 
         def reply(payload, status=200):
-            route.fulfill(status=status, content_type="application/json",
-                          body=json.dumps(payload))
+            route.fulfill(status=status, content_type="application/json", body=json.dumps(payload))
 
         if path == "/api/music/state" and method == "GET":
             reply(state)
@@ -120,10 +139,24 @@ def main() -> int:
             reply({"favorites": [], "recents": ["r1"]})
             return
         if path == "/api/music/radio/stations":
-            reply({"categories": ["Komercyjne"], "stations": [
-                {"id": "r1", "name": "RMF", "category": "Komercyjne", "stream_url": "https://x/rmf.mp3",
-                 "city": "Krakow", "logo": "", "tags": "pop", "hls": False},
-            ], "total": 1})
+            reply(
+                {
+                    "categories": ["Komercyjne"],
+                    "stations": [
+                        {
+                            "id": "r1",
+                            "name": "RMF",
+                            "category": "Komercyjne",
+                            "stream_url": "https://x/rmf.mp3",
+                            "city": "Krakow",
+                            "logo": "",
+                            "tags": "pop",
+                            "hls": False,
+                        },
+                    ],
+                    "total": 1,
+                }
+            )
             return
         if path == "/api/sharing/incoming":
             reply({"grants": []})
@@ -134,27 +167,60 @@ def main() -> int:
         if path == "/api/music/search":
             offset = int((urllib.parse.parse_qs(parsed.query).get("offset") or ["0"])[0])
             if offset == 0:
-                reply({
-                    "query": "test",
-                    "tracks": {"items": [
-                        {"id": "vid12345678", "title": "Testowy utwór",
-                         "artist": "Test Artysta", "duration": 180, "thumbnail": ""},
-                        {"id": "vid87654321", "title": "Polubiony utwór",
-                         "artist": "Test Artysta", "duration": 200, "thumbnail": ""},
-                    ], "total": 3, "has_more": True, "offset": 0},
-                    "podcasts": {"items": []}, "radio": {"items": []},
-                    "library": {"items": []}, "playlists": {"items": []},
-                })
+                reply(
+                    {
+                        "query": "test",
+                        "tracks": {
+                            "items": [
+                                {
+                                    "id": "vid12345678",
+                                    "title": "Testowy utwór",
+                                    "artist": "Test Artysta",
+                                    "duration": 180,
+                                    "thumbnail": "",
+                                },
+                                {
+                                    "id": "vid87654321",
+                                    "title": "Polubiony utwór",
+                                    "artist": "Test Artysta",
+                                    "duration": 200,
+                                    "thumbnail": "",
+                                },
+                            ],
+                            "total": 3,
+                            "has_more": True,
+                            "offset": 0,
+                        },
+                        "podcasts": {"items": []},
+                        "radio": {"items": []},
+                        "library": {"items": []},
+                        "playlists": {"items": []},
+                    }
+                )
             else:
-                reply({
-                    "query": "test",
-                    "tracks": {"items": [
-                        {"id": "vid33333333", "title": "Trzeci wynik",
-                         "artist": "Test Artysta", "duration": 150, "thumbnail": ""},
-                    ], "total": 3, "has_more": False, "offset": 2},
-                    "podcasts": {"items": []}, "radio": {"items": []},
-                    "library": {"items": []}, "playlists": {"items": []},
-                })
+                reply(
+                    {
+                        "query": "test",
+                        "tracks": {
+                            "items": [
+                                {
+                                    "id": "vid33333333",
+                                    "title": "Trzeci wynik",
+                                    "artist": "Test Artysta",
+                                    "duration": 150,
+                                    "thumbnail": "",
+                                },
+                            ],
+                            "total": 3,
+                            "has_more": False,
+                            "offset": 2,
+                        },
+                        "podcasts": {"items": []},
+                        "radio": {"items": []},
+                        "library": {"items": []},
+                        "playlists": {"items": []},
+                    }
+                )
             return
         if path == "/api/music/stream":
             video_id = (urllib.parse.parse_qs(parsed.query).get("video_id") or [""])[0]
@@ -165,14 +231,18 @@ def main() -> int:
                 total = len(BIG_WAV)
                 if cut["left"] > 0:
                     cut["left"] -= 1
-                    part = BIG_WAV[start:start + 64]
+                    part = BIG_WAV[start : start + 64]
                 else:
                     part = BIG_WAV[start:]
-                route.fulfill(status=206, body=part, headers={
-                    "Content-Type": "audio/wav",
-                    "Content-Range": f"bytes {start}-{start + len(part) - 1}/{total}",
-                    "Content-Length": str(len(part)),
-                })
+                route.fulfill(
+                    status=206,
+                    body=part,
+                    headers={
+                        "Content-Type": "audio/wav",
+                        "Content-Range": f"bytes {start}-{start + len(part) - 1}/{total}",
+                        "Content-Length": str(len(part)),
+                    },
+                )
                 return
             route.fulfill(status=200, content_type="audio/wav", body=WAV)
             return
@@ -204,13 +274,17 @@ def main() -> int:
 
             # 1. public page, login gate without a token
             response = page.goto(f"{base}/music", wait_until="domcontentloaded")
-            check("/music is served without a token", response is not None and response.status == 200,
-                  str(response.status if response else "no response"))
+            check(
+                "/music is served without a token",
+                response is not None and response.status == 200,
+                str(response.status if response else "no response"),
+            )
             page.wait_for_selector('[data-testid="music-login"]', state="visible", timeout=8000)
-            check("login card is shown without a token",
-                  page.is_visible('[data-testid="music-login"]'))
-            check("manifest is linked", page.get_attribute('link[rel="manifest"]', "href")
-                  == "/manifest-music.webmanifest")
+            check("login card is shown without a token", page.is_visible('[data-testid="music-login"]'))
+            check(
+                "manifest is linked",
+                page.get_attribute('link[rel="manifest"]', "href") == "/manifest-music.webmanifest",
+            )
 
             # 2. signed-in session (JWT injected like an existing desktop session)
             page.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
@@ -232,13 +306,15 @@ def main() -> int:
             check("search renders a track", "Testowy utwór" in page.inner_text("#mu-results"))
 
             # 3b. tapping a result plays the whole result list, not one track
-            page.wait_for_timeout(600)   # let a debounced re-search finish re-rendering
-            page.locator('.mu-row[data-key]').first.click()
+            page.wait_for_timeout(600)  # let a debounced re-search finish re-rendering
+            page.locator(".mu-row[data-key]").first.click()
             page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=5000)
             page.click("#mu-queue-btn")
-            check("tapping a search result queues the whole list",
-                  page.locator("#mu-queue-list .mu-row").count() == 2,
-                  str(page.locator("#mu-queue-list .mu-row").count()))
+            check(
+                "tapping a search result queues the whole list",
+                page.locator("#mu-queue-list .mu-row").count() == 2,
+                str(page.locator("#mu-queue-list .mu-row").count()),
+            )
             page.click("#mu-queue-close")
             page.click("#mu-player-close")
 
@@ -247,20 +323,23 @@ def main() -> int:
             page.get_by_role("button", name="Dodaj do playlisty").click()
             page.get_by_role("button", name="Test", exact=True).click()
             page.wait_for_timeout(300)
-            check("adding a track to a playlist is sent to the NAS",
-                  any(path == "/api/music/playlists/pl1/tracks" for _method, path in calls))
+            check(
+                "adding a track to a playlist is sent to the NAS",
+                any(path == "/api/music/playlists/pl1/tracks" for _method, path in calls),
+            )
 
             # 4b. the heart is the normal "Polubione" playlist → also downloaded
             page.locator(".mu-row").nth(1).locator("[data-act='track-menu']").click()
             page.get_by_role("button", name="Dodaj do playlisty").click()
             page.get_by_role("button", name="Polubione", exact=True).click()
             page.wait_for_timeout(300)
-            check("liking writes to the Polubione playlist",
-                  any(path == "/api/music/playlists/liked/tracks" for _method, path in calls),
-                  str(calls[-4:]))
+            check(
+                "liking writes to the Polubione playlist",
+                any(path == "/api/music/playlists/liked/tracks" for _method, path in calls),
+                str(calls[-4:]),
+            )
             page.click('[data-testid="music-nav-library"]')
-            check("the library shows Polubione as a playlist",
-                  "Polubione" in page.inner_text("#mu-content"))
+            check("the library shows Polubione as a playlist", "Polubione" in page.inner_text("#mu-content"))
             page.click('[data-testid="music-nav-search"]')
 
             rows = []
@@ -281,24 +360,25 @@ def main() -> int:
                 if any(row["status"] == "done" and row["title"] == "Testowy utwór" for row in rows):
                     break
                 page.wait_for_timeout(250)
-            check("the playlist track and the liked track are downloaded",
-                  {"Testowy utwór", "Polubiony utwór"} <= {
-                      row["title"] for row in rows if row["status"] == "done"},
-                  str(rows))
+            check(
+                "the playlist track and the liked track are downloaded",
+                {"Testowy utwór", "Polubiony utwór"} <= {row["title"] for row in rows if row["status"] == "done"},
+                str(rows),
+            )
 
             # 4c. playlist cards + header report what is already on the device
             page.click('[data-testid="music-nav-library"]')
             page.wait_for_timeout(500)
             badges = page.locator(".mu-card-badge").all_inner_texts()
-            check("playlist cards show a downloaded/total badge",
-                  any("/" in text for text in badges), str(badges))
-            check("a fully downloaded playlist is marked as such",
-                  any("1/1" in text for text in badges), str(badges))
+            check("playlist cards show a downloaded/total badge", any("/" in text for text in badges), str(badges))
+            check("a fully downloaded playlist is marked as such", any("1/1" in text for text in badges), str(badges))
             page.click('[data-act="open-playlist"][data-id="pl1"]')
             page.wait_for_selector("[data-playlist-download]", timeout=8000)
-            check("the playlist header shows the offline count",
-                  "1 z 1" in page.inner_text("[data-playlist-download]"),
-                  page.inner_text("[data-playlist-download]"))
+            check(
+                "the playlist header shows the offline count",
+                "1 z 1" in page.inner_text("[data-playlist-download]"),
+                page.inner_text("[data-playlist-download]"),
+            )
             page.click('[data-act="back"]')
             page.wait_for_selector(".mu-h1", timeout=5000)
             check("back returns to the library", "Biblioteka" in page.inner_text("#mu-content"))
@@ -315,14 +395,16 @@ def main() -> int:
                 const linked = [...document.styleSheets].some((sheet) => (sheet.href || '').includes('progress.css'));
                 return { pos, width, linked };
             }""")
-            check("the download progress panel is styled on /music",
-                  styled["pos"] == "fixed" and styled["width"] > 100 and styled["linked"], str(styled))
+            check(
+                "the download progress panel is styled on /music",
+                styled["pos"] == "fixed" and styled["width"] > 100 and styled["linked"],
+                str(styled),
+            )
 
             # 4e. radio recents are rendered
             page.click('[data-testid="music-nav-radio"]')
             page.wait_for_selector("#mu-radio-recent .mu-row", timeout=8000)
-            check("recently played stations are listed",
-                  "Ostatnio słuchane" in page.inner_text("#mu-radio-recent"))
+            check("recently played stations are listed", "Ostatnio słuchane" in page.inner_text("#mu-radio-recent"))
 
             # 4f. a manual (non-playlist) download is pinned across a re-sync
             pinned = page.evaluate("""async () => {
@@ -344,9 +426,11 @@ def main() -> int:
                     rows: offline.downloadsSnapshot().map((row) => [row.track && row.track.title, row.status, !!row.pinned]),
                 };
             }""")
-            check("a manual download outside a playlist survives a re-sync",
-                  pinned["has"] and any(row[0] == 'Przypiety utwor' and row[2] for row in pinned["rows"]),
-                  str(pinned))
+            check(
+                "a manual download outside a playlist survives a re-sync",
+                pinned["has"] and any(row[0] == "Przypiety utwor" and row[2] for row in pinned["rows"]),
+                str(pinned),
+            )
 
             # 4g. resumable transfer: the first response is cut at 64 bytes, so
             # the client must keep them and ask for `Range: bytes=64-`.
@@ -371,14 +455,15 @@ def main() -> int:
                 });
                 return { has: offline.hasLocal(track), row: offline.rowFor(track), blobs };
             }""")
-            check("a cut audio transfer resumes with Range",
-                  cut["ranges"][:2] == ["", "bytes=64-"], str(cut["ranges"]))
+            check("a cut audio transfer resumes with Range", cut["ranges"][:2] == ["", "bytes=64-"], str(cut["ranges"]))
             resume_key = resume["row"]["key"] if resume.get("row") else ""
-            check("the resumed track is stored whole, with no partial chunks",
-                  resume["has"]
-                  and any(key == resume_key and size == len(BIG_WAV) for key, size in resume["blobs"])
-                  and not any(key.startswith(resume_key + "#part:") for key, _size in resume["blobs"]),
-                  str(resume)[:300])
+            check(
+                "the resumed track is stored whole, with no partial chunks",
+                resume["has"]
+                and any(key == resume_key and size == len(BIG_WAV) for key, size in resume["blobs"])
+                and not any(key.startswith(resume_key + "#part:") for key, _size in resume["blobs"]),
+                str(resume)[:300],
+            )
 
             cancelled = page.evaluate("""async () => {
                 const offline = await import('/static/music/offline.js');
@@ -391,8 +476,11 @@ def main() -> int:
                     rows: offline.downloadsSnapshot().map((row) => row.track && row.track.title),
                 };
             }""")
-            check("deleting a download removes it and it stays gone",
-                  not cancelled["has"] and 'Anulowany utwor' not in cancelled["rows"], str(cancelled))
+            check(
+                "deleting a download removes it and it stays gone",
+                not cancelled["has"] and "Anulowany utwor" not in cancelled["rows"],
+                str(cancelled),
+            )
 
             # 4d2. download progress engine: per-row percent/rate, in-place repaint,
             # sticky bar, byte-based task, pause/resume, cancel≠delete, mirroring.
@@ -558,39 +646,66 @@ def main() -> int:
                 offline.setDownloadParallelism(4);
                 return out;
             }""")
-            check("a running download reports bytes, rate and ETA per row",
-                  engine["bytes"] > 0 and engine["bytesTotal"] > engine["bytes"]
-                  and engine["rate"] > 0 and engine["eta"] > 0, str(engine)[:300])
-            check("the row badge shows a live percentage, not the word 'pobieranie'",
-                  engine["badge"].endswith("%") and engine["badge"] != "100%", str(engine["badge"]))
-            check("the row draws a progress bar",
-                  engine["fill"].endswith("%") and engine["fill"] != "0%", str(engine["fill"]))
-            check("progress repaints do not rebuild the downloads list",
-                  engine["sameNode"], str(engine)[:200])
-            check("the sticky bar reports bytes and speed",
-                  "B" in engine["bar"] and "/s" in engine["bar"], engine["bar"])
-            check("the shared task shows bytes, not the whole download history",
-                  "/" in engine["taskStep"] and "B" in engine["taskStep"], engine["taskStep"])
-            check("pause holds the queue without losing the row",
-                  engine["pausedStatus"] == "paused" and engine["heldWhilePaused"] == 1,
-                  str(engine)[:300])
-            check("the pause survives a reload (persisted in IndexedDB)",
-                  engine["pausedMeta"] == "manual", str(engine["pausedMeta"]))
-            check("resume continues the queue",
-                  engine["resumed"] and engine["resumedStatus"], str(engine)[:300])
-            check("cancel keeps the row and its bytes",
-                  engine["cancelledStatus"] == "cancelled" and engine["cancelledBytes"] > 0
-                  and engine["cancelledParts"] > 0,
-                  f"{engine['cancelledStatus']} bytes={engine['cancelledBytes']} parts={engine['cancelledParts']}")
-            check("resuming a cancelled track continues with Range",
-                  engine["cancelResumeRange"] == engine["cancelBytesBefore"] > 0,
-                  f"{engine['cancelResumeRange']} vs {engine['cancelBytesBefore']}")
-            check("'Download playlist' mirrors (not pinned) so the mirror can delete it",
-                  engine["mirrorPinned"] is False and engine["mirrorRemoved"] is True and engine["fixtureRestored"],
-                  f"pinned={engine['mirrorPinned']} removed={engine['mirrorRemoved']} restored={engine['fixtureRestored']}")
-            check("a permanent failure ends the batch as failed with Retry",
-                  engine["failedStatus"] == "failed" and engine["taskFailed"] and engine["retryVisible"],
-                  f"{engine['failedStatus']} taskFailed={engine['taskFailed']} retry={engine['retryVisible']}")
+            check(
+                "a running download reports bytes, rate and ETA per row",
+                engine["bytes"] > 0
+                and engine["bytesTotal"] > engine["bytes"]
+                and engine["rate"] > 0
+                and engine["eta"] > 0,
+                str(engine)[:300],
+            )
+            check(
+                "the row badge shows a live percentage, not the word 'pobieranie'",
+                engine["badge"].endswith("%") and engine["badge"] != "100%",
+                str(engine["badge"]),
+            )
+            check(
+                "the row draws a progress bar",
+                engine["fill"].endswith("%") and engine["fill"] != "0%",
+                str(engine["fill"]),
+            )
+            check("progress repaints do not rebuild the downloads list", engine["sameNode"], str(engine)[:200])
+            check(
+                "the sticky bar reports bytes and speed", "B" in engine["bar"] and "/s" in engine["bar"], engine["bar"]
+            )
+            check(
+                "the shared task shows bytes, not the whole download history",
+                "/" in engine["taskStep"] and "B" in engine["taskStep"],
+                engine["taskStep"],
+            )
+            check(
+                "pause holds the queue without losing the row",
+                engine["pausedStatus"] == "paused" and engine["heldWhilePaused"] == 1,
+                str(engine)[:300],
+            )
+            check(
+                "the pause survives a reload (persisted in IndexedDB)",
+                engine["pausedMeta"] == "manual",
+                str(engine["pausedMeta"]),
+            )
+            check("resume continues the queue", engine["resumed"] and engine["resumedStatus"], str(engine)[:300])
+            check(
+                "cancel keeps the row and its bytes",
+                engine["cancelledStatus"] == "cancelled"
+                and engine["cancelledBytes"] > 0
+                and engine["cancelledParts"] > 0,
+                f"{engine['cancelledStatus']} bytes={engine['cancelledBytes']} parts={engine['cancelledParts']}",
+            )
+            check(
+                "resuming a cancelled track continues with Range",
+                engine["cancelResumeRange"] == engine["cancelBytesBefore"] > 0,
+                f"{engine['cancelResumeRange']} vs {engine['cancelBytesBefore']}",
+            )
+            check(
+                "'Download playlist' mirrors (not pinned) so the mirror can delete it",
+                engine["mirrorPinned"] is False and engine["mirrorRemoved"] is True and engine["fixtureRestored"],
+                f"pinned={engine['mirrorPinned']} removed={engine['mirrorRemoved']} restored={engine['fixtureRestored']}",
+            )
+            check(
+                "a permanent failure ends the batch as failed with Retry",
+                engine["failedStatus"] == "failed" and engine["taskFailed"] and engine["retryVisible"],
+                f"{engine['failedStatus']} taskFailed={engine['taskFailed']} retry={engine['retryVisible']}",
+            )
 
             # 4d. downloads are parallel by default and the setting sticks
             page.click('[data-testid="music-nav-settings"]')
@@ -598,8 +713,10 @@ def main() -> int:
             check("download parallelism defaults to 4", page.input_value("#mu-parallel") == "4")
             page.select_option("#mu-parallel", "2")
             page.wait_for_timeout(150)
-            check("the parallelism choice is kept on the device",
-                  page.evaluate("localStorage.getItem('ethos.music.parallel')") == "2")
+            check(
+                "the parallelism choice is kept on the device",
+                page.evaluate("localStorage.getItem('ethos.music.parallel')") == "2",
+            )
 
             # 5. offline reload: shell from the SW, library from the IDB snapshot
             mode["offline"] = True
@@ -607,10 +724,8 @@ def main() -> int:
             page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
             page.wait_for_selector(".mu-row-title", timeout=8000)
-            check("the downloaded track is listed offline",
-                  "Testowy utwór" in page.inner_text("#mu-content"))
-            check("the offline pill is shown",
-                  page.evaluate("!document.getElementById('mu-net').hidden"))
+            check("the downloaded track is listed offline", "Testowy utwór" in page.inner_text("#mu-content"))
+            check("the offline pill is shown", page.evaluate("!document.getElementById('mu-net').hidden"))
 
             # 6. playback prefers the stored copy (blob, no network)
             stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
@@ -618,20 +733,29 @@ def main() -> int:
                 const offline = await import('/static/music/offline.js');
                 return offline.downloadsSnapshot().map((row) => [row.track && row.track.title, row.status, row.bytes, !!row.verified]);
             }""")
-            check("the downloaded track is still done after the reload",
-                  any(row[0] == "Testowy utwór" and row[1] == "done" for row in offline_rows), str(offline_rows)[:300])
+            check(
+                "the downloaded track is still done after the reload",
+                any(row[0] == "Testowy utwór" and row[1] == "done" for row in offline_rows),
+                str(offline_rows)[:300],
+            )
             page.locator(".mu-dl-list .mu-row", has_text="Testowy utwór").first.click()
             page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=8000)
             page.wait_for_timeout(1200)
-            check("tapping a download opens the player",
-                  page.is_visible('[data-testid="music-player"]'))
-            check("the player shows the downloaded track",
-                  any(title in page.inner_text('[data-testid="music-player"]')
-                      for title in ("Testowy utwór", "Polubiony utwór")),
-                  page.inner_text('[data-testid="music-player"]')[:120])
+            check("tapping a download opens the player", page.is_visible('[data-testid="music-player"]'))
+            check(
+                "the player shows the downloaded track",
+                any(
+                    title in page.inner_text('[data-testid="music-player"]')
+                    for title in ("Testowy utwór", "Polubiony utwór")
+                ),
+                page.inner_text('[data-testid="music-player"]')[:120],
+            )
             stream_after = sum(1 for _m, path in calls if path == "/api/music/stream")
-            check("offline playback does not hit the stream proxy", stream_after == stream_before,
-                  f"{stream_before} -> {stream_after}")
+            check(
+                "offline playback does not hit the stream proxy",
+                stream_after == stream_before,
+                f"{stream_before} -> {stream_after}",
+            )
 
             blobs = page.evaluate("""() => new Promise((resolve, reject) => {
                 const req = indexedDB.open('ethos-music-db', 1);
@@ -646,8 +770,7 @@ def main() -> int:
                     all.onerror = () => reject(all.error);
                 };
             })""")
-            check("the audio blob is stored on the device",
-                  any(row["size"] == len(WAV) for row in blobs), str(blobs))
+            check("the audio blob is stored on the device", any(row["size"] == len(WAV) for row in blobs), str(blobs))
 
             check("no uncaught page errors", not errors, "; ".join(errors))
             browser.close()

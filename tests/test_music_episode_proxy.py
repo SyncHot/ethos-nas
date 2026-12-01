@@ -40,11 +40,18 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 def make_request(headers: dict[str, str] | None = None) -> Request:
     """Minimal Starlette request — enough for the header reads the proxies do."""
     raw = [(key.lower().encode(), value.encode()) for key, value in (headers or {}).items()]
-    return Request({
-        "type": "http", "method": "GET", "scheme": "http", "path": "/api/music/audio",
-        "headers": raw, "query_string": b"", "server": ("test", 80),
-        "client": ("127.0.0.1", 1),
-    })
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/api/music/audio",
+            "headers": raw,
+            "query_string": b"",
+            "server": ("test", 80),
+            "client": ("127.0.0.1", 1),
+        }
+    )
 
 
 class FakeUpstream:
@@ -79,8 +86,14 @@ def expect_422(url: str) -> tuple[bool, str]:
 
 def test_url_guard() -> None:
     print("\n[url guard]")
-    for bad in ("ftp://example.com/a.mp3", "file:///etc/passwd", "http://127.0.0.1/x.mp3",
-                "http://localhost/x.mp3", "http://[::1]/x.mp3", "http://169.254.169.254/latest/meta-data"):
+    for bad in (
+        "ftp://example.com/a.mp3",
+        "file:///etc/passwd",
+        "http://127.0.0.1/x.mp3",
+        "http://localhost/x.mp3",
+        "http://[::1]/x.mp3",
+        "http://169.254.169.254/latest/meta-data",
+    ):
         ok, detail = expect_422(bad)
         check(f"rejects {bad}", ok, detail)
 
@@ -105,8 +118,7 @@ def test_redirect_guard() -> None:
 
     headers = Message()
     headers["Location"] = "http://169.254.0.1/secret.mp3"
-    error = urllib.error.HTTPError("https://example.com/a.mp3", 302, "Found", headers,
-                                   io.BytesIO(b""))
+    error = urllib.error.HTTPError("https://example.com/a.mp3", 302, "Found", headers, io.BytesIO(b""))
     original_validate = M._validate_public_url
     original_opener = M.urllib.request.build_opener
     M._validate_public_url = fake_validate
@@ -155,11 +167,13 @@ def test_streaming_and_cap() -> None:
     try:
         response, body = asyncio.run(collect())
         check("audio passes through untouched", body == b"abcde", repr(body))
-        check("content type is forwarded", response.headers.get("content-type") == "audio/mpeg",
-              str(response.headers.get("content-type")))
+        check(
+            "content type is forwarded",
+            response.headers.get("content-type") == "audio/mpeg",
+            str(response.headers.get("content-type")),
+        )
         check("range support is advertised", response.headers.get("accept-ranges") == "bytes")
-        check("proxied audio is never cached by the NAS",
-              response.headers.get("cache-control") == "no-store")
+        check("proxied audio is never cached by the NAS", response.headers.get("cache-control") == "no-store")
 
         M.EPISODE_AUDIO_MAX_BYTES = 4
         _, capped = asyncio.run(collect())
@@ -183,17 +197,21 @@ def test_thumb_proxy() -> None:
     try:
         response = asyncio.run(M.thumb("https://i.ytimg.com/vi/x/mqdefault.jpg"))
         check("cover art passes through", response.body == b"\xff\xd8jpeg", repr(response.body))
-        check("the image content type is forwarded",
-              response.headers.get("content-type") == "image/jpeg",
-              str(response.headers.get("content-type")))
-        check("a stored cover may be cached on the device, not by a shared proxy",
-              response.headers.get("cache-control", "").startswith("private"),
-              str(response.headers.get("cache-control")))
-        check("the SSRF guard is told this is a cover URL",
-              bool(calls) and calls[-1][1] == "Adres okładki", str(calls))
+        check(
+            "the image content type is forwarded",
+            response.headers.get("content-type") == "image/jpeg",
+            str(response.headers.get("content-type")),
+        )
+        check(
+            "a stored cover may be cached on the device, not by a shared proxy",
+            response.headers.get("cache-control", "").startswith("private"),
+            str(response.headers.get("cache-control")),
+        )
+        check("the SSRF guard is told this is a cover URL", bool(calls) and calls[-1][1] == "Adres okładki", str(calls))
 
         M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
-            ctype="text/html", chunks=(b"<html>", b""))
+            ctype="text/html", chunks=(b"<html>", b"")
+        )
         rejected = False
         try:
             asyncio.run(M.thumb("https://example.com/x.jpg"))
@@ -202,7 +220,8 @@ def test_thumb_proxy() -> None:
         check("a non-image response is rejected", rejected)
 
         M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
-            ctype="image/png", chunks=(b"x" * 64, b""), length="64")
+            ctype="image/png", chunks=(b"x" * 64, b""), length="64"
+        )
         M.THUMB_MAX_BYTES = 32
         too_big = False
         try:

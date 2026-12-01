@@ -44,8 +44,14 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.config import settings
 from backend.services import (
-    music_search, package_client, path_scope, pressure_guard, shutdown_state, sharing_resources,
-    sharing_service, user_data,
+    music_search,
+    package_client,
+    path_scope,
+    pressure_guard,
+    shutdown_state,
+    sharing_resources,
+    sharing_service,
+    user_data,
 )
 
 logger = logging.getLogger("ethos-nas.routers.music")
@@ -80,6 +86,7 @@ class MusicLibraryState(BaseModel):
 # ── Request models (TODO.md P1-09) ──────────────────────────────────────────
 # Both clients (the `/music` PWA and the old Android app) send the wrapped
 # `{"track": {...}}` form; the flat form is still accepted by `_norm_track`.
+
 
 class MusicDownloadRequest(BaseModel):
     """One track to download — an id, a YouTube URL, or both."""
@@ -169,13 +176,11 @@ def _config_store():
     """Per-user music settings (each account has its own download dir)."""
     return user_data.user_store("music_config.json")
 
+
 # The yt-dlp engine lives in the `ethos-music-engine` package (its own venv,
 # installed from Packages). The router only talks to it over loopback.
 MUSIC_ENGINE = "ethos-music-engine"
-ENGINE_MISSING = (
-    "Silnik muzyczny nie jest zainstalowany — zainstaluj pakiet "
-    "\"Music Engine\" w Packages."
-)
+ENGINE_MISSING = 'Silnik muzyczny nie jest zainstalowany — zainstaluj pakiet "Music Engine" w Packages.'
 
 
 def _engine_failure(exc: Exception):
@@ -227,17 +232,19 @@ def _library_items() -> List[dict]:
     seen = {it["name"] for it in items}
     for f in sorted(music_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
         if f.is_file() and f.suffix.lower() in (".m4a", ".mp3", ".opus", ".webm", ".ogg") and f.name not in seen:
-            items.append({
-                "name": f.name,
-                "title": f.stem.replace(" - ", " — "),
-                "artist": "",
-                "thumbnail": "",
-                "duration": 0,
-                "video_id": "",
-                "size": int(f.stat().st_size),
-                "modified": f.stat().st_mtime,
-                "url": f"/api/music/library-file?name={urllib.parse.quote(f.name)}",
-            })
+            items.append(
+                {
+                    "name": f.name,
+                    "title": f.stem.replace(" - ", " — "),
+                    "artist": "",
+                    "thumbnail": "",
+                    "duration": 0,
+                    "video_id": "",
+                    "size": int(f.stat().st_size),
+                    "modified": f.stat().st_mtime,
+                    "url": f"/api/music/library-file?name={urllib.parse.quote(f.name)}",
+                }
+            )
     return items
 
 
@@ -255,11 +262,15 @@ def _library_items_cached() -> List[dict]:
 
 # ── Engine calls (blocking — always call via asyncio.to_thread) ───────────────
 
+
 def _search_sync(query: str, limit: int) -> List[dict]:
     """Flat search — delegated to the Music engine package (already flat)."""
     try:
         payload = package_client.post_json(
-            MUSIC_ENGINE, "/search", {"query": query, "limit": limit}, timeout=60,
+            MUSIC_ENGINE,
+            "/search",
+            {"query": query, "limit": limit},
+            timeout=60,
         )
     except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
         raise _engine_failure(exc) from exc
@@ -272,8 +283,8 @@ def _search_sync(query: str, limit: int) -> List[dict]:
 # concurrent identical queries share a single call (single-flight per key).
 # Ranking itself (`services/music_search.py`) is pure Python and cheap.
 
-SEARCH_CACHE_TTL = 600.0     # seconds
-SEARCH_CACHE_MAX = 200       # distinct (query, fetch) pairs
+SEARCH_CACHE_TTL = 600.0  # seconds
+SEARCH_CACHE_MAX = 200  # distinct (query, fetch) pairs
 _search_cache: "OrderedDict[Tuple[str, int], Tuple[float, List[dict]]]" = OrderedDict()
 _search_locks: Dict[Tuple[str, int], asyncio.Lock] = {}
 
@@ -317,7 +328,7 @@ async def _search_tracks(query: str, limit: int, offset: int) -> dict:
         cached = cached and extra_cached
         ranked = music_search.rank_tracks(variants[0], raw + extra)
 
-    window = ranked[offset:offset + limit]
+    window = ranked[offset : offset + limit]
     return {
         "items": window,
         "total": len(ranked),
@@ -355,12 +366,14 @@ def _search_playlists(request: Request, query: str, limit: int) -> List[dict]:
         if not isinstance(pl, dict):
             continue
         tracks = [t for t in (pl.get("tracks") or []) if isinstance(t, dict)]
-        items.append({
-            "id": str(pl.get("id") or ""),
-            "name": str(pl.get("name") or "Playlista"),
-            "tracks_count": len(tracks),
-            "tracks_text": " ".join(str(t.get("title") or "") for t in tracks[:20]),
-        })
+        items.append(
+            {
+                "id": str(pl.get("id") or ""),
+                "name": str(pl.get("name") or "Playlista"),
+                "tracks_count": len(tracks),
+                "tracks_text": " ".join(str(t.get("title") or "") for t in tracks[:20]),
+            }
+        )
     return music_search.search_catalog(
         items, query, name_keys=("name",), field_weights={"name": 20.0, "tracks_text": 3.0}, limit=limit
     )
@@ -373,6 +386,7 @@ async def _search_all(query: str, limit: int, offset: int, request: Request) -> 
     catalog file must never fail the whole search (that produced HTTP 500 and
     “Brak wyników” in the app even though YouTube tracks were available).
     """
+
     async def optional_section(name: str, func, *args) -> List[dict]:
         try:
             return await asyncio.to_thread(func, *args)
@@ -384,9 +398,7 @@ async def _search_all(query: str, limit: int, offset: int, request: Request) -> 
     podcasts_task = asyncio.create_task(optional_section("podcasts", _search_podcasts, query, 8))
     radio_task = asyncio.create_task(optional_section("radio", _search_radio, query, 8))
     library_task = asyncio.create_task(optional_section("library", _search_library, query, 8))
-    tracks, podcasts, stations, library = await asyncio.gather(
-        tracks_task, podcasts_task, radio_task, library_task
-    )
+    tracks, podcasts, stations, library = await asyncio.gather(tracks_task, podcasts_task, radio_task, library_task)
     playlists = await optional_section("playlists", _search_playlists, request, query, 8)
 
     def section(items: List[dict]) -> dict:
@@ -419,26 +431,49 @@ async def search_suggest(
     playlists = _search_playlists(request, query, limit)
 
     buckets: List[List[dict]] = [
-        [{
-            "type": "podcast", "id": p["id"], "title": p["name"],
-            "subtitle": p.get("author") or p.get("category") or "Podcast",
-            "image": p.get("cover_url") or "", "rss_url": p["rss_url"],
-        } for p in podcasts],
-        [{
-            "type": "radio", "id": s["id"], "title": s["name"],
-            "subtitle": s.get("category") or "Radio",
-            "image": s.get("logo") or "", "stream_url": s["stream_url"],
-        } for s in stations],
-        [{
-            "type": "playlist", "id": pl["id"], "title": pl["name"],
-            "subtitle": f"{pl['tracks_count']} utworów", "image": "",
-        } for pl in playlists],
-        [{
-            "type": "library", "id": t.get("video_id") or t.get("name"),
-            "title": t.get("title") or t.get("name"),
-            "subtitle": t.get("artist") or "Biblioteka",
-            "image": t.get("thumbnail") or "", "file_url": t.get("url") or "",
-        } for t in library],
+        [
+            {
+                "type": "podcast",
+                "id": p["id"],
+                "title": p["name"],
+                "subtitle": p.get("author") or p.get("category") or "Podcast",
+                "image": p.get("cover_url") or "",
+                "rss_url": p["rss_url"],
+            }
+            for p in podcasts
+        ],
+        [
+            {
+                "type": "radio",
+                "id": s["id"],
+                "title": s["name"],
+                "subtitle": s.get("category") or "Radio",
+                "image": s.get("logo") or "",
+                "stream_url": s["stream_url"],
+            }
+            for s in stations
+        ],
+        [
+            {
+                "type": "playlist",
+                "id": pl["id"],
+                "title": pl["name"],
+                "subtitle": f"{pl['tracks_count']} utworów",
+                "image": "",
+            }
+            for pl in playlists
+        ],
+        [
+            {
+                "type": "library",
+                "id": t.get("video_id") or t.get("name"),
+                "title": t.get("title") or t.get("name"),
+                "subtitle": t.get("artist") or "Biblioteka",
+                "image": t.get("thumbnail") or "",
+                "file_url": t.get("url") or "",
+            }
+            for t in library
+        ],
     ]
 
     # Round-robin so one source cannot crowd out the others.
@@ -503,7 +538,10 @@ def _resolve_sync(video_id: str, fmt: Optional[str] = None) -> dict:
     """Resolve one video → metadata + direct (IP-bound) stream URL (engine package)."""
     try:
         info = package_client.post_json(
-            MUSIC_ENGINE, "/resolve", {"video_id": video_id, "fmt": fmt or ""}, timeout=60,
+            MUSIC_ENGINE,
+            "/resolve",
+            {"video_id": video_id, "fmt": fmt or ""},
+            timeout=60,
         )
     except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
         raise _engine_failure(exc) from exc
@@ -549,7 +587,7 @@ def _clean_stem(title: str, artist: str) -> str:
     if a and t:
         idx = t.lower().find(a.lower())
         if idx >= 0:  # strip the first occurrence of the artist from the title
-            stripped = (t[:idx] + t[idx + len(a):]).strip(" -–—|·")
+            stripped = (t[:idx] + t[idx + len(a) :]).strip(" -–—|·")
             if stripped:  # don't end up with an empty title
                 t = stripped
     stem = f"{a} - {t}" if a else t
@@ -573,7 +611,8 @@ def _download_sync(video_id: str) -> dict:
 
     try:
         payload = package_client.post_json(
-            MUSIC_ENGINE, "/download",
+            MUSIC_ENGINE,
+            "/download",
             {"video_id": video_id, "dest_dir": str(music_dir), "stem": stem},
             timeout=900,
         )
@@ -621,7 +660,7 @@ def _file_info(meta_file: Path) -> dict:
         meta = json.loads(meta_file.read_text())
     except (json.JSONDecodeError, OSError):
         meta = {}
-    name = meta_file.name[:-len(".meta.json")] if meta_file.name.endswith(".meta.json") else meta_file.name
+    name = meta_file.name[: -len(".meta.json")] if meta_file.name.endswith(".meta.json") else meta_file.name
     audio = meta_file.with_name(name) if meta_file.name.endswith(".meta.json") else meta_file
     return {
         "name": audio.name,
@@ -637,6 +676,7 @@ def _file_info(meta_file: Path) -> dict:
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
+
 
 @router.get("/resolve")
 async def resolve(video_id: Optional[str] = Query(default=None), url: Optional[str] = Query(default=None)):
@@ -795,8 +835,13 @@ async def stream(request: Request, video_id: str = Query(...)):
             if not resumable or total is None or base_start + sent >= total:
                 return
             if attempt == MAX_RECONNECTS:
-                logger.error("music stream for %s gave up after %d reconnects at byte %d/%d",
-                             video_id, MAX_RECONNECTS, base_start + sent, total)
+                logger.error(
+                    "music stream for %s gave up after %d reconnects at byte %d/%d",
+                    video_id,
+                    MAX_RECONNECTS,
+                    base_start + sent,
+                    total,
+                )
                 return
 
             # Upstream dropped early — resume from where we stopped.
@@ -813,8 +858,12 @@ async def stream(request: Request, video_id: str = Query(...)):
                         logger.error("music stream for %s re-resolve failed: %s", video_id, exc2)
                         return
                 else:
-                    logger.error("music stream for %s reconnect rejected (HTTP %d) at byte %d",
-                                 video_id, e.code, base_start + sent)
+                    logger.error(
+                        "music stream for %s reconnect rejected (HTTP %d) at byte %d",
+                        video_id,
+                        e.code,
+                        base_start + sent,
+                    )
                     return
             except Exception as exc2:
                 logger.error("music stream for %s reconnect failed: %s", video_id, exc2)
@@ -855,6 +904,7 @@ class MusicBatchDownloadRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
     video_ids: list[str] = Field(default_factory=list, max_length=MAX_BATCH_SIZE)
+
 
 _batch_state: Dict[str, Any] = {
     "running": False,
@@ -904,13 +954,15 @@ async def download_batch(payload: MusicBatchDownloadRequest):
     if len(ids) > MAX_BATCH_SIZE:
         raise HTTPException(status_code=422, detail=f"Maksymalnie {MAX_BATCH_SIZE} utworów na raz")
 
-    _batch_state.update({
-        "running": True,
-        "total": len(ids),
-        "done": 0,
-        "failed": 0,
-        "items": {vid: {"status": "queued", "title": "", "error": ""} for vid in ids},
-    })
+    _batch_state.update(
+        {
+            "running": True,
+            "total": len(ids),
+            "done": 0,
+            "failed": 0,
+            "items": {vid: {"status": "queued", "title": "", "error": ""} for vid in ids},
+        }
+    )
 
     sem = asyncio.Semaphore(DOWNLOAD_CONCURRENCY)
     tasks = [asyncio.create_task(_batch_worker(sem, vid)) for vid in ids]
@@ -920,6 +972,7 @@ async def download_batch(payload: MusicBatchDownloadRequest):
         _batch_state["running"] = False
 
     from backend.services import task_registry
+
     task_registry.spawn(_finish(), name="music-batch-finish")
     logger.info("music batch download started: %d tracks (concurrency=%d)", len(ids), DOWNLOAD_CONCURRENCY)
     return {"queued": len(ids)}
@@ -939,14 +992,12 @@ async def downloads_progress():
 
 
 @router.get("/library")
-async def library(limit: int = Query(0, ge=0, le=5000),
-                  offset: int = Query(0, ge=0)):
+async def library(limit: int = Query(0, ge=0, le=5000), offset: int = Query(0, ge=0)):
     """Downloaded tracks (audio + sidecar metadata), newest first, paginated."""
     items = await asyncio.to_thread(_library_items)
     total = len(items)
-    window = items[offset:offset + limit] if limit else items[offset:]
-    return {"dir": str(_music_dir()), "count": total, "total": total,
-            "items": window, "limit": limit, "offset": offset}
+    window = items[offset : offset + limit] if limit else items[offset:]
+    return {"dir": str(_music_dir()), "count": total, "total": total, "items": window, "limit": limit, "offset": offset}
 
 
 @router.get("/library-file")
@@ -963,7 +1014,11 @@ async def library_file(name: str = Query(...)):
     if not f.is_file():
         raise HTTPException(status_code=404, detail="Plik nie istnieje")
 
-    ctype = "audio/mp4" if f.suffix.lower() == ".m4a" else ("audio/ogg" if f.suffix.lower() in (".opus", ".ogg") else "application/octet-stream")
+    ctype = (
+        "audio/mp4"
+        if f.suffix.lower() == ".m4a"
+        else ("audio/ogg" if f.suffix.lower() in (".opus", ".ogg") else "application/octet-stream")
+    )
     return FileResponse(str(f), media_type=ctype)
 
 
@@ -1004,22 +1059,24 @@ def _load_radio_catalog() -> dict:
             name = str(s.get("name") or "")
             if not url or not name:
                 continue
-            stations.append({
-                "id": str(s.get("id") or ""),
-                "name": name,
-                "category": str(s.get("category") or ""),
-                "stream_url": url,
-                # Optional richer metadata (schema v2). Old catalogs simply omit it.
-                "tags": [str(t) for t in (s.get("tags") or []) if str(t).strip()],
-                "city": str(s.get("city") or ""),
-                "language": str(s.get("language") or "pl"),
-                "logo": str(s.get("logo") or ""),
-                "codec": str(s.get("codec") or ""),
-                "bitrate": int(s.get("bitrate") or 0),
-                "hls": bool(s.get("hls")),
-                "homepage": str(s.get("homepage") or ""),
-                "verified": bool(s.get("verified")),
-            })
+            stations.append(
+                {
+                    "id": str(s.get("id") or ""),
+                    "name": name,
+                    "category": str(s.get("category") or ""),
+                    "stream_url": url,
+                    # Optional richer metadata (schema v2). Old catalogs simply omit it.
+                    "tags": [str(t) for t in (s.get("tags") or []) if str(t).strip()],
+                    "city": str(s.get("city") or ""),
+                    "language": str(s.get("language") or "pl"),
+                    "logo": str(s.get("logo") or ""),
+                    "codec": str(s.get("codec") or ""),
+                    "bitrate": int(s.get("bitrate") or 0),
+                    "hls": bool(s.get("hls")),
+                    "homepage": str(s.get("homepage") or ""),
+                    "verified": bool(s.get("verified")),
+                }
+            )
         categories = [str(c) for c in (data.get("categories") or []) if str(c)]
         return {
             "categories": categories,
@@ -1046,18 +1103,20 @@ def _load_podcast_catalog() -> dict:
             name = str(p.get("name") or "")
             if not rss or not name:
                 continue
-            podcasts.append({
-                "id": str(p.get("id") or ""),
-                "name": name,
-                "author": str(p.get("author") or ""),
-                "category": str(p.get("category") or ""),
-                "description": str(p.get("description") or ""),
-                "rss_url": rss,
-                "cover_url": str(p.get("cover_url") or ""),
-                "language": str(p.get("language") or "pl"),
-                "episode_count": int(p.get("episode_count") or 0),
-                "last_episode": str(p.get("last_episode") or ""),
-            })
+            podcasts.append(
+                {
+                    "id": str(p.get("id") or ""),
+                    "name": name,
+                    "author": str(p.get("author") or ""),
+                    "category": str(p.get("category") or ""),
+                    "description": str(p.get("description") or ""),
+                    "rss_url": rss,
+                    "cover_url": str(p.get("cover_url") or ""),
+                    "language": str(p.get("language") or "pl"),
+                    "episode_count": int(p.get("episode_count") or 0),
+                    "last_episode": str(p.get("last_episode") or ""),
+                }
+            )
         return {
             "categories": [str(c) for c in (data.get("categories") or []) if str(c)],
             "podcasts": podcasts,
@@ -1090,9 +1149,7 @@ async def radio_stations(
     if category and category not in ("", "Wszystkie"):
         stations = [s for s in stations if s["category"] == category]
     if query:
-        stations = music_search.search_catalog(
-            stations, query, name_keys=("name",), field_weights=_RADIO_FIELD_WEIGHTS
-        )
+        stations = music_search.search_catalog(stations, query, name_keys=("name",), field_weights=_RADIO_FIELD_WEIGHTS)
 
     return {
         "categories": used_categories,
@@ -1118,16 +1175,14 @@ async def podcast_catalog(
     if category and category not in ("", "Wszystkie"):
         items = [p for p in items if p["category"] == category]
     if q.strip():
-        items = music_search.search_catalog(
-            items, q, name_keys=("name",), field_weights=_PODCAST_FIELD_WEIGHTS
-        )
+        items = music_search.search_catalog(items, q, name_keys=("name",), field_weights=_PODCAST_FIELD_WEIGHTS)
     elif sort == "name":
         items = sorted(items, key=lambda p: music_search.fold(p.get("name")))
     elif sort == "recent":
         items = sorted(items, key=lambda p: str(p.get("last_episode") or ""), reverse=True)
 
     total = len(items)
-    window = items[offset:offset + limit] if limit else items[offset:]
+    window = items[offset : offset + limit] if limit else items[offset:]
     return {
         "categories": used_categories,
         "items": window,
@@ -1164,6 +1219,7 @@ async def set_config(payload: MusicConfigRequest):
 
 # ── Engine version (reported in /config) ─────────────────────────────
 
+
 def _ytdlp_version() -> Optional[str]:
     """yt-dlp version inside the engine package (None when it is not installed)."""
     try:
@@ -1191,10 +1247,10 @@ def _library_store():
 def _empty_state() -> dict:
     return {
         "liked": [],
-        "playlists": [],          # [{id, name, tracks: [track]}]
-        "history": [],            # newest first, capped at HISTORY_CAP
+        "playlists": [],  # [{id, name, tracks: [track]}]
+        "history": [],  # newest first, capped at HISTORY_CAP
         "podcasts": {"subscribed": [], "episodes": {}},  # podcast subs + fetched episodes
-        "radio": {"favorites": [], "recents": []},        # radio station ids (web + Android)
+        "radio": {"favorites": [], "recents": []},  # radio station ids (web + Android)
     }
 
 
@@ -1290,8 +1346,7 @@ LIKED_PLAYLIST_NAME = "Polubione"
 def _liked_playlist(st: dict) -> dict:
     """Return (creating if needed) the playlist that backs the liked list."""
     playlists = st.setdefault("playlists", [])
-    playlist = next((p for p in playlists if isinstance(p, dict)
-                     and str(p.get("id")) == LIKED_PLAYLIST_ID), None)
+    playlist = next((p for p in playlists if isinstance(p, dict) and str(p.get("id")) == LIKED_PLAYLIST_ID), None)
     if playlist is None:
         playlist = {"id": LIKED_PLAYLIST_ID, "name": LIKED_PLAYLIST_NAME, "tracks": []}
         playlists.insert(0, playlist)
@@ -1394,8 +1449,7 @@ async def state_put(payload: StateImportRequest, request: Request):
             continue
         pid = str(pl.get("id") or "") or uuid.uuid4().hex[:12]
         tracks = [_norm_track(t) for t in (pl.get("tracks") or [])]
-        playlists_in.append({"id": pid, "name": str(pl.get("name") or "Playlist"),
-                             "tracks": [t for t in tracks if t]})
+        playlists_in.append({"id": pid, "name": str(pl.get("name") or "Playlist"), "tracks": [t for t in tracks if t]})
     hist_in = [t for t in (_norm_track(t) for t in payload.history) if t][:HISTORY_CAP]
     pc_in = payload.podcasts
     subs_in = [p for p in (_norm_podcast(p) for p in ((pc_in or {}).get("subscribed") or [])) if p]
@@ -1531,8 +1585,9 @@ async def shared_playlist(owner: str = Query(...), id: str = Query(...)) -> dict
     if not sharing_service.allows_resource(caller, owner, "playlist", id):
         raise HTTPException(status_code=404, detail="Playlist not found")
     state = user_data.user_store("music_library.json", dict, username=owner).load()
-    playlist = next((p for p in (state.get("playlists") or [])
-                     if isinstance(p, dict) and str(p.get("id") or "") == id), None)
+    playlist = next(
+        (p for p in (state.get("playlists") or []) if isinstance(p, dict) and str(p.get("id") or "") == id), None
+    )
     if playlist is None:
         raise HTTPException(status_code=404, detail="Playlist not found")
     allowed_paths = sharing_resources.shareable_paths(owner, "playlist", id)
@@ -1722,8 +1777,11 @@ async def podcast_episodes_save(pid: str, request: Request):
         payload = await request.json()
     except Exception:
         payload = None
-    eps_in = (payload if isinstance(payload, list)
-              else ((payload or {}).get("episodes") or (payload or {}).get("tracks") or []))
+    eps_in = (
+        payload
+        if isinstance(payload, list)
+        else ((payload or {}).get("episodes") or (payload or {}).get("tracks") or [])
+    )
     norm = [_norm_track(t) for t in eps_in]
     norm = [t for t in norm if t]
     uid, st = _user_state(request)
@@ -1786,8 +1844,9 @@ def _validate_public_url(url: str, *, kind: str = "RSS") -> str:
     if not host:
         raise HTTPException(status_code=422, detail=f"Adres {kind} bez nazwy hosta")
     try:
-        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80),
-                                   proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo(
+            host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP
+        )
     except socket.gaierror as e:
         raise HTTPException(status_code=422, detail=f"Nie można rozwiązać hosta: {host}") from e
 
@@ -1810,6 +1869,7 @@ def _validate_feed_url(url: str) -> str:
 def _fetch_feed_sync(url: str, max_episodes: int) -> dict:
     # Caller validates the URL (see _validate_feed_url) — bad targets never reach here.
     import urllib.request
+
     req = urllib.request.Request(url, headers={"User-Agent": "EthosMusic/1.0 (podcast player; via EthOS NAS)"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         if getattr(resp, "status", 200) >= 400:
@@ -1941,8 +2001,7 @@ async def episode_audio(request: Request, url: str = Query(...)):
                     break  # server stopping — close the body, never hold the unit open
                 sent += len(chunk)
                 if sent > EPISODE_AUDIO_MAX_BYTES:
-                    logger.warning("music: episode audio truncated at %d bytes: %s",
-                                   sent, url[:200])
+                    logger.warning("music: episode audio truncated at %d bytes: %s", sent, url[:200])
                     break
                 yield chunk
         except Exception as exc:  # noqa: BLE001 — a dropped CDN connection ends the body
