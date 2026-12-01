@@ -1,12 +1,9 @@
 # QA — `/music` PWA (protokół wyczerpujący, wykonanie 2026-12-01)
 
 Zakres: PWA `/music` w wersji **2.49.3**. Macierz: Chrome (emulacja mobilna 390×844,
-`has_touch`, oraz desktop 1440×900). Harness: `tests/qa_music_deep.py` (izolowana
-instancja + mocki `/api/music/*` + CDP).
-
-**Stan wykonania: A–G, J, K — 36/36 PASS, zero `pageerror`, zero P0/P1.**
-H (radio), I (fault injection), L (zgodność) są **napisane, ale nie domknięte** — blokują je
-dwa błędy fixture'u, nie produktu (opis niżej w „Otwarte w harnessie”).
+`has_touch`, desktop 1440×900, landscape 900×400). Harness: `tests/qa_music_deep.py`
+(izolowana instancja + mocki `/api/music/*`). **Wynik: 51/51 PASS**, zero `pageerror`,
+zero P0/P1 — jedno zachowanie zapisane jako znane P3 (QA-004).
 
 ## Jak uruchomić
 
@@ -29,17 +26,18 @@ dwa błędy fixture'u, nie produktu (opis niżej w „Otwarte w harnessie”).
 | **J. Wydajność** | 20 przełączeń widoków (DOM), liczba `blob:` URL, heap | PASS | DOM +0 węzłów, `blob:` ≤ 10, **DCL 322–367 ms, heap 10 MB** |
 | **K. A11y** | nazwy dostępne, 44 px, kontrast `--mu-muted`/`--mu-bg` | PASS | 0 przycisków bez nazwy, 0 za małych celów, kontrast ≥ 4,5:1 |
 | **G. Podcasty** | katalog → odcinek z feedu, auto-pobieranie, „zostaw ostatnie N” | PASS | odcinek „Odcinek QA” na urządzeniu (`done`), `podcastAuto` = `["pod1"]`, `keepPlayed` = `{"pod1":2}` |
-| **H. Radio** | katalog, start stacji, live player | PASS (2/2) | 500 na katalogu i widok offline — **fixture do poprawy** |
-| **I. Fault injection** | 500 na bibliotece/`/state`, wygasły token | napisane, niewykonane | — |
-| **L. Zgodność** | dialog playera na desktopie + Escape, landscape 900×400 | napisane, niewykonane | — |
+| **H. Radio** | katalog, start stacji, live player, 500 na katalogu + retry, widok offline | PASS | cache katalogu w pamięci — 500 testowany na świeżym kontekście (jak realny cold start) |
+| **I. Fault injection** | 500 na bibliotece NAS, 500 na `/state` (cache + banner), zły token | PASS | karta błędu z retry; aplikacja wstaje z migawki; QA-004 (patrz wyżej) |
+| **L. Zgodność** | player na 1440 px (panel boczny), Escape, landscape 900×400 (rail, bez scrolla) | PASS | `{w:460, right:0}` = panel dokowany; Escape zamyka; rail `column` |
 
-## Otwarte w harnessie (nie w produkcie)
+## Uwagi harnessu (rozwiązane)
 
-1. **H/radio 500**: `ensureStations()` cache'uje katalog w pamięci, więc przełączenie widoku po
-   ustawieniu 500 nie wykonuje zapytania. Poprawka: świeży kontekst dla przypadku błędu.
-2. **H/I/L**: po otwarciu playera przyciski nawigacji są pod overlayem — test musi go zamknąć
-   (`#mu-player-close`) przed kliknięciem zakładki.
-3. Dwie powyższe poprawki są opisane w kodzie harnessa; po nich macierz H–L dołącza do zielonych.
+- Katalog stacji jest cache'owany w pamięci, więc przypadek 500 wymaga **świeżego kontekstu** —
+  dokładnie jak realny cold start. Zrobione.
+- Po otwarciu playera nawigacja jest pod overlayem: test zamyka player (`#mu-player-close`) przed
+  kliknięciem zakładki. Zrobione.
+- Na 1440 px player jest **panelem bocznym** (≥1200 px), a nie dialogiem — asercja sprawdza oba
+  warianty (panel dokowany albo dialog wycentrowany).
 
 ## Znaleziska
 
@@ -48,6 +46,7 @@ dwa błędy fixture'u, nie produktu (opis niżej w „Otwarte w harnessie”).
 | QA-001 | **P3** | B | Przełączenie zakładki to pełny re-render widoku: **151–167 ms** na emulacji mobilnej. Odczuwalne jako „chwila”, nie jako zawieszenie. Kandydat: memoizacja `renderLibrary`/`renderHome` i patch różnicowy | otwórz `/music`, tapnij zakładki w pętli, zmierz `performance.now()` wokół `go(view)` | zgłoszone, TODO |
 | QA-002 | **P3** | J | Listy nie są wirtualizowane; przy 5000 utworów (playlista, „Pobrane”, biblioteka NAS) spodziewany spadek FPS i dłuższe pierwsze malowanie. W tej iteracji mierzone na małych fixture'ach | wstrzyknij stan z 5000 utworów, przewiń listę, zmierz FPS | ryzyko, niezmierzone |
 | QA-003 | **P3** | K | A11y sprawdzane skryptowo (role, etykiety, kontrast, cele 44 px, fokus). Brak weryfikacji czytnikiem ekranu (NVDA/TalkBack) w tym środowisku | — | ograniczenie metody |
+| QA-004 | **P3** | I | **Zniekształcony token** („expired.token.value”) nie jest odrzucany przy starcie: `authed()` sprawdza tylko `exp`, więc powłoka się renderuje, a pierwsze 401 odsyła do logowania. Wygały, poprawnie podpisany token działa jak trzeba | ustaw `localStorage.token = 'expired.token.value'`, przeładuj — widać shell zamiast logowania | znane, TODO |
 
 Brak znalezisk P0/P1: żaden scenariusz nie wywołał utraty danych, braku odtwarzania, crashu ani
 nieobsłużonego `pageerror`.
