@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.49.1] - 2026-12-01
+
+### Added
+
+- **Biblioteka NAS grupowana po wykonawcy** z nagłówkiem `▶ Wszystko (n)` odtwarzającym całą grupę
+  (biblioteka NAS nie ma tagu albumu, więc wykonawca to jedyne sensowne grupowanie).
+- **Licznik odtworzeń i sekcja „Najczęściej grane”** w Bibliotece (`ethos.music.plays`, cap 1000
+  kluczy); sekcja pojawia się dopiero, gdy coś zostało zagrane.
+- **„Odcinki: ostatnie N”** per podcast (`ethos.music.keepPlayed`, 0 = wszystkie): po skończonym
+  odcinku pobrania subskrypcji są przycinane do N najnowszych — nigdy nie usuwa przypiętych,
+  utworów ani sierot; silnik emituje w tym celu zdarzenie `episode-finished`.
+
 ## [2.49.0] - 2026-12-01
 
 ### Added
