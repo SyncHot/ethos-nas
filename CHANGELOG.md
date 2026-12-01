@@ -11,6 +11,35 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-01
+
+### Added
+
+- **Muzyka: automatyczne pobieranie nowych odcinków podcastów.** Na stronie podcastu jest
+  przełącznik „Pobieraj nowe odcinki”: preferencja jest zapisana na urządzeniu, włączenie kolejuje
+  kilka najnowszych odcinków, a każde późniejsze odświeżenie feedu dokolejkowuje tylko to, czego
+  jeszcze nie ma na telefonie. Odcinki lądują w zwykłej kolejce offline, więc grają bez NAS.
+- **Muzyka: zmiana kolejności utworów w playliście.** W menu wiersza doszły „Przesuń w górę” /
+  „Przesuń w dół”; klient wysyła całą nową kolejność do `PATCH /api/music/playlists/{pid}/order`.
+  Serwer ignoruje nieznane klucze i dokleja na koniec utwory, których żądanie nie wymieniło, więc
+  nieaktualny klient nie zgubi utworów; „Polubione” trzyma starą listę `liked` w tej samej kolejności.
+
+### Changed
+
+- **`music.py` rozbity (TODO P2-04).** Wywołania silnika yt-dlp (szukanie z cache, resolve + cache
+  strumieni, pobieranie, wersja) przeniesione do `services/ytdlp_service.py`, a katalog muzyki,
+  konfiguracja, listing biblioteki i metadane do `services/music_library.py`. Router aliasuje stare
+  nazwy, więc endpointy i testy monkeypatchujące `_open_public_media` działają bez zmian;
+  `music.pyy` zmalał o ~300 linii.
+- **Settings: pole „Folder for new package data” bez stylów inline** — klasy `.ui-field`, `.ui-grow`,
+  `.ui-row-stretch`, `.ui-hint` w `ethos-ui.css`. Guard `tests/test_app_ui.py` („Settings has no inline
+  style attributes”) jest znów zielony.
+
+### Fixed
+
+- Typowanie w `services/camera_service.py` i `tests/test_music_liked_playlist.py` (`cast` zamiast
+  ternarów tracących zawężenie) — bez zmian zachowania.
+
 ## [2.44.0] - 2026-12-01
 
 ### Added
