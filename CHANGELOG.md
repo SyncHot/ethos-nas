@@ -11,6 +11,58 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-11-28
+
+### Added
+
+- **Backup Manager umie teraz kopiować pakiety EthOS.** Nowy typ harmonogramu `packages`: wybierasz
+  zainstalowane pakiety (albo „wszystkie") i dostajesz generację z katalogiem aplikacji pakietu
+  (compose + wygenerowany override + pliki), **katalogiem danych** (także gdy leży poza `DATA_DIR`,
+  np. `/mnt/SharedDrive/ethos-packages/<id>`), wolumenami Dockera, obrazami i rekordem pakietu.
+  Wcześniej jedyny typ „docker-compose" filtrował projekty po folderze źródłowym, którego picker
+  pakietu nie potrafił wskazać, a katalogi danych pakietów w ogóle nie trafiały do backupu.
+- **Pełny restore pakietów w miejscu**: aplikacja, dane, wolumeny i obrazy wracają, a **brakujący
+  rekord pakietu jest rejestrowany ponownie** i usługa startuje (`up -d` z odtworzonym override portów
+  i GPU) — odbudowany NAS odzyskuje pakiety z jednej generacji. Istniejący rekord nie jest nadpisywany
+  (zmienione później hasła przeżywają restore), a dane idą do **aktualnego** `data_dir` pakietu.
+- Ustawienia i źródła pakietów lecą w `packages/_core.json` i są scalane tylko w brakującym zakresie
+  (nowe źródła, wpisy własności `system_deps`, brakujące klucze ustawień).
+- `GET /api/backup/packages` (admin) — lista pakietów dla kreatora: runtime, stan, katalog danych,
+  rozmiar, wolumeny, obrazy. `/api/backup/meta` podnosi `api_version` do 3 i dodaje capability
+  `packages`, więc starszy pakiet UI powie „zaktualizuj core" zamiast się wysypać.
+- **Muzyka na telefonie pokazuje wreszcie postęp pobierania**: wiersz w „Pobrane" ma procent,
+  `12,4 MB / 30 MB`, prędkość i ETA, a nad listą wisi pasek `12/48 na urządzeniu · 34 MB z 120 MB ·
+  2,1 MB/s · ~38 s` z akcjami **Wstrzymaj / Wznów / Ponów**. Doszły filtry (Kolejka, Błędy,
+  Przypięte), `▶ Odtwórz pobrane` i limit miejsca na muzykę w Ustawieniach.
+- `GET /api/music/thumb` — okładki YouTube/podcastów idą przez NAS (SSRF-guard, tylko obrazy,
+  cap 5 MiB), więc pobrany utwór nie gubi już okładki po zejściu z sieci.
+
+### Changed
+
+- „Pobierz na telefon" w `/music` **mirroruje** playlistę zamiast przypinać każdy utwór: usunięcie
+  utworu ze wszystkich playlist znów zwalnia miejsce na urządzeniu (pojedyncze pobranie z menu
+  pozostaje przypięte).
+- Pasek postępu muzyki liczy **bajty tego batcha**, a nie liczbę utworów pobranych kiedykolwiek;
+  zakończony z błędami pokazuje `failed` z przyciskiem Retry zamiast „Gotowe".
+- Harmonogram `packages` domyślnie **zatrzymuje pakiet na czas kopiowania** (`quiesce`), żeby baza
+  SQLite/katalog danych był spójny; stan „wolno/czytaj na żywo" jest zapisany w manifeście.
+- Backup jest odrzucany, gdy dla wybranego pakietu trwa instalacja/update, a pakiet, którego nie da się
+  zatrzymać, przerywa run (zamiast po cichu zapisać niespójne dane). Pakiet zatrzymany, ale bez
+  kontenerów, zachowuje listę wolumenów z poprzedniej generacji.
+- Restore generacji pakietów jest tylko „w miejscu" — `to_folder` odpowiada 400, bo ścieżki pochodzą
+  z rekordów pakietów. Wolumen `packages/_core.json` i rekordy zawierają hasła/tokeny ustawień:
+  destynacja backupu musi być folderem, który kontrolujesz (kreator i `docs/backup.md` to mówią).
+
+### Fixed
+
+- Pobieranie muzyki: **anulowanie nie kasuje już bajtów** (wznowienie leci `Range: bytes=<done>-`,
+  a „Usuń z urządzenia" to jedyna akcja zwalniająca miejsce), pauza przeżywa reload aplikacji,
+  a wstrzymanie z powodu braku miejsca nie zostawia wierszy „w kolejce" na zawsze.
+- Lista pobrań nie jest już przebudowywana kilka razy na sekundę (skończyły się skoki scrolla,
+  nietrafialne „⋮" i ponowne dociąganie okładek); postęp maluje się w miejscu.
+- Zmiana tytułu utworu na serwerze nie powoduje drugiego pobrania i osieroconego bloba — klucz
+  wiersza opiera się na id/URL-u, a stare wiersze są migrowane przy starcie.
+
 ## [2.42.0] - 2026-11-28
 
 ### Added
