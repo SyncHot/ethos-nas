@@ -143,6 +143,9 @@ const ui = {
     server: { items: [], query: '', loading: false, loadingMore: false, total: 0, offset: 0 },
     historySent: new Map(),
     verify: null,           // last "Sprawdź pobrane" result
+    errors: [],             // ring of network failures for the diagnostics view
+    diagReport: '',
+    appVersion: '',
     markerA: null,          // A–B loop start (seconds)
     eqPreset: 'flat',
     plQuery: '',
@@ -348,6 +351,8 @@ async function probeNet() {
 
 /** A request failed — remember it and shorten the probe interval. */
 function noteNetworkError() {
+    ui.errors.push({ at: Date.now(), net: navigator.onLine === false ? 'offline' : 'nas-down' });
+    if (ui.errors.length > 10) ui.errors.shift();
     if (ui.net === 'offline') return;
     if (ui.net !== 'nas-down') setNetState(navigator.onLine === false ? 'offline' : 'nas-down');
     else scheduleProbe(NET_RETRY_MS);
@@ -751,6 +756,12 @@ async function startApp({ offlineOnly = false } = {}) {
         return;
     }
     const params = new URLSearchParams(location.search);
+    const sharedUrl = params.get('url') || '';
+    if (sharedUrl || params.get('text') || params.get('title')) {
+        // Web Share Target: the OS handed us a link (YouTube, podcast, audio URL).
+        handleSharedLink({ url: sharedUrl, text: params.get('text') || '', title: params.get('title') || '' });
+        try { history.replaceState({ musicView: 'home' }, '', '/music'); } catch { /* ignore */ }
+    }
     const initial = params.get('view');
     const detailId = params.get('id') || '';
     if (initial === 'playlist' && detailId) {
@@ -762,7 +773,7 @@ async function startApp({ offlineOnly = false } = {}) {
         renderView();
         openPodcast(detailId, { push: false });
     } else {
-        ui.view = ['search', 'downloads', 'library', 'radio', 'podcasts', 'settings', 'maintenance'].includes(initial) ? initial : 'home';
+        ui.view = ['search', 'downloads', 'library', 'radio', 'podcasts', 'settings', 'maintenance', 'diagnostics'].includes(initial) ? initial : 'home';
         renderView();
     }
     updateMini();
@@ -802,6 +813,7 @@ function renderView() {
         case 'downloads': renderDownloads(); break;
         case 'settings': renderSettings(); break;
         case 'maintenance': renderMaintenance(); break;
+        case 'diagnostics': renderDiagnostics(); break;
         case 'playlist': renderPlaylistDetail(); break;
         case 'podcast': renderPodcastDetail(); break;
         default: renderHome();
@@ -2166,6 +2178,96 @@ function renderSettings() {
     hydrateVerifyLine().catch(() => {});
 }
 
+// ── diagnostics ("?view=diagnostics" / ⋯ menu) ────────────────────────────
+
+function bootTiming() {
+    try {
+        const nav = performance.getEntriesByType('navigation')[0];
+        if (!nav) return null;
+        return {
+            domContentLoaded: Math.round(nav.domContentLoadedEventEnd || 0),
+            load: Math.round(nav.loadEventEnd || 0),
+        };
+    } catch { return null; }
+}
+
+function renderDiagnostics() {
+    const stats = offline.stats();
+    const storage = offline.storageInfo();
+    const timing = bootTiming();
+    const sw = 'serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'kontroluje stronę' : 'zarejestrowany, bez kontroli') : 'brak';
+    const ring = ui.errors.slice(-5).reverse();
+    const rows = [
+        ['Aplikacja', `${location.host} · ${navigator.userAgent.includes('Android') ? 'Android' : 'desktop'} · ${screen.width}×${screen.height}`],
+        ['Sieć', `${ui.net}${navigator.onLine ? '' : ' (offline)'}`],
+        ['Trwałe miejsce', stats.persisted ? 'tak' : 'nie'],
+        ['Magazyn', `${stats.store === 'opfs' ? 'OPFS' : 'IndexedDB'} · ${stats.count} plików · ${fmtBytes(stats.bytes)}${stats.orphaned ? ` · ${stats.orphaned} sierot` : ''}`],
+        ['Quota', storage?.quota ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)}` : 'brak danych'],
+        ['Ostatnia weryfikacja', verifyText()],
+        ['Boot', timing ? `DCL ${timing.domContentLoaded} ms · load ${timing.load} ms` : 'brak danych'],
+        ['Service worker', sw],
+        ['Błędy połączenia', ring.length ? ring.map((e) => `${new Date(e.at).toLocaleTimeString('pl-PL')} ${e.net}`).join(' · ') : 'brak'],
+        ['Wersja', ui.appVersion || '—'],
+    ];
+    const report = rows.map(([label, value]) => `${label}: ${value}`).join('\n');
+    els.content.innerHTML = `
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
+        <h1 class="mu-h1">Diagnostyka</h1>
+        <p class="mu-muted">Stan urządzenia i aplikacji. „Kopiuj raport” wkleja go do zgłoszenia błędu.</p>
+        <div class="mu-settings-card">
+            ${rows.map(([label, value]) => `<div class="mu-diag-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
+        </div>
+        <div class="mu-row-actions">
+            <button type="button" class="mu-btn small" data-act="copy-diagnostics">Kopiuj raport</button>
+            <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
+            <button type="button" class="mu-btn small" data-act="probe-net">Sprawdź NAS</button>
+        </div>
+    `;
+    ui.diagReport = report;
+    json('/api/system/version').then((info) => {
+        ui.appVersion = String(info?.version || info?.app_version || '');
+        const el = document.querySelector('[data-diag-version]');
+        if (el) el.textContent = ui.appVersion;
+    }).catch(() => {});
+}
+
+// ── Web Share Target ("udostępnij do EthOS Music") ─────────────────────────
+
+function sharedYoutubeId(text) {
+    const match = /(?:youtu\.be\/|v=|shorts\/|embed\/)([A-Za-z0-9_-]{11})/.exec(String(text || ''));
+    return match ? match[1] : '';
+}
+
+function sharedTrack({ url, text, title }) {
+    const raw = String(url || '').trim();
+    const haystack = raw || String(text || '');
+    const yt = sharedYoutubeId(haystack);
+    if (yt) {
+        return { id: yt, title: String(title || '').trim() || 'Udostępniony utwór', artist: '', thumbnail: '', file_url: '' };
+    }
+    if (/^https?:\/\//i.test(raw)) {
+        return { id: '', title: String(title || '').trim() || 'Udostępniony plik', artist: '', thumbnail: '', file_url: raw };
+    }
+    return null;
+}
+
+function handleSharedLink(payload) {
+    const track = sharedTrack(payload);
+    if (!track) { toast('Nie rozpoznałem tego linku', 'warning'); return; }
+    indexTracks([track]);
+    const nodes = [
+        sheetButton('Odtwórz teraz', () => { engine.playQueue([track]); openPlayer(); }),
+        sheetButton('Pobierz na to urządzenie', () => {
+            if (isEpisode(track)) offline.downloadEpisode(track);
+            else offline.downloadTrack(track);
+            toast('Pobieranie dodane do kolejki');
+        }),
+        sheetButton('Dodaj do playlisty', () => pickPlaylist(track)),
+    ];
+    if (track.id) nodes.push(sheetButton('Pobierz na NAS (m4a)', () => downloadToNas(track)));
+    openSheet(track.title, nodes);
+}
+
 // ── sheets / prompts ───────────────────────────────────────────────────────
 
 function openSheet(title, nodes) {
@@ -2982,6 +3084,7 @@ function wirePublicUi() {
         els.menuBtn.setAttribute('aria-expanded', 'false');
         if (action === 'downloads') go('downloads');
         else if (action === 'maintenance') go('maintenance');
+        else if (action === 'diagnostics') go('diagnostics');
         else if (action === 'theme') cycleTheme();
         else if (action === 'about') openAbout();
         else if (action === 'logout') logout();
@@ -3310,6 +3413,13 @@ async function onContentClick(event) {
     if (act === 'export-playlist') { exportPlaylistZip(ui.activePlaylist); return; }
     if (act === 'episode-played') { await markEpisodePlayed(key); return; }
     if (act === 'open-maintenance') { go('maintenance'); return; }
+    if (act === 'copy-diagnostics') {
+        try {
+            await navigator.clipboard.writeText(ui.diagReport || '');
+            toast('Raport skopiowany do schowka');
+        } catch { toast('Nie mogę skopiować — zaznacz tekst ręcznie', 'warning'); }
+        return;
+    }
     if (act === 'verify-downloads') {
         const verify = await offline.verifyAll();
         ui.verify = { at: Date.now(), ...verify };
@@ -3520,7 +3630,7 @@ async function onContentClick(event) {
     }
     if (act === 'logout') { logout(); return; }
     if (act === 'back') {
-        if (ui.view === 'maintenance') go('downloads');
+        if (ui.view === 'maintenance' || ui.view === 'diagnostics') go('settings');
         else if (ui.view === 'playlist') go('library');
         else if (ui.view === 'podcast') go('podcasts');
         else go('home');

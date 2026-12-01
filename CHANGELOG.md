@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.50.0] - 2026-12-01
+
+### Added
+
+- **Web Share Target**: „Udostępnij → EthOS Music” z YouTube, aplikacji podcastowej czy przeglądarki
+  otwiera PWA z linkiem. Arkusz oferuje odtworzenie, pobranie na telefon, dodanie do playlisty
+  i pobranie na NAS; nieznany link kończy się ostrzeżeniem, a query jest czyszczone, więc reload nie
+  otwiera arkusza ponownie.
+- **Ekran Diagnostyka** (`?view=diagnostics`, także w menu ⋯): stan trwałości miejsca, magazyn
+  (OPFS/IndexedDB), liczba plików/sierot/bajtów, zużycie quota, ostatnia weryfikacja, czasy bootowania,
+  kontrola service workera, ostatnie błędy połączenia i wersja aplikacji — plus „Kopiuj raport”.
+
+### Fixed
+
+- Zniekształcony token nie renderuje już powłoki (QA-004), a przełączanie widoków nie skanuje
+  pobrań raz na playlistę (QA-001) — patrz 2.49.4.
+
 ## [2.49.4] - 2026-12-01
 
 ### Fixed

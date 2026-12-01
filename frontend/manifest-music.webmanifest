@@ -6,11 +6,17 @@
   "start_url": "/music",
   "scope": "/music",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "background_color": "#121212",
   "theme_color": "#121212",
-  "categories": ["music", "entertainment"],
+  "categories": [
+    "music",
+    "entertainment"
+  ],
   "icons": [
     {
       "src": "/static/icons/music-192.png",
@@ -36,13 +42,33 @@
       "name": "Search",
       "short_name": "Search",
       "url": "/music?view=search",
-      "icons": [{ "src": "/static/icons/music-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/static/icons/music-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Downloads",
       "short_name": "Downloads",
       "url": "/music?view=downloads",
-      "icons": [{ "src": "/static/icons/music-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/static/icons/music-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/music",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

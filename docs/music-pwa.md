@@ -329,6 +329,23 @@ its size (`12 utw. · 84 MB`) next to the offline counter.
   group (the NAS library has no album tag, so artist is the only grouping).
 - `GET /api/music/thumb` keeps covers available offline (SSRF-guarded proxy).
 
+## Share target and diagnostics
+
+**Share target.** The manifest declares `share_target` (`action: /music`, GET,
+`title/text/url`), so “Udostępnij → EthOS Music” from YouTube, a podcast app or
+the browser opens the PWA with the link. `/music?url=…&title=…` is parsed on
+boot (`sharedYoutubeId` / `sharedTrack`): a YouTube id becomes a normal track, a
+direct audio URL becomes a `file_url` track, anything else is refused with a
+warning. The sheet offers play / download to the device / add to a playlist /
+download to the NAS; the query string is then removed with
+`history.replaceState` so a reload does not reopen the sheet.
+
+**Diagnostics** (`?view=diagnostics`, also in the ⋯ menu): persistence state,
+backing store (OPFS/IndexedDB), file/orphan/byte counters, quota usage, last
+verification, boot timings (`navigation` entry), service-worker control, the
+last few connection failures (a ring filled by `noteNetworkError`) and the app
+version. “Kopiuj raport” puts the same data on the clipboard for a bug report.
+
 ## Feature parity with the retired APK
 
 | Android app | `/music` PWA |
@@ -419,6 +436,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] Export to the phone: single track + playlist ZIP (`playlist.m3u8`, README, caps), Wi-Fi-only, per-playlist prefetch, playlist sizes
 - [x] Playback: EQ + normalisation, rate per podcast (0,5–3×), sleep „po N utworach” z fade-out, A–B loop, „pomiń intro”
 - [x] Playlists: rename, local search, M3U import (matched/unmatched report)
+- [x] `share_target` (link from the OS) and the Diagnostyka screen
 - [x] Library: artist grouping in the NAS tab, play counter + „Najczęściej grane”, podcast „keep last N played”
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
