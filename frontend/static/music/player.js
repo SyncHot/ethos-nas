@@ -12,6 +12,12 @@
 import { isEpisode, playSrc, tkey } from './api.js';
 import * as offline from './offline.js';
 
+/** EQ centre frequencies (Hz) and the device-side preference key. */
+const EQ_BANDS = [60, 250, 1000, 4000, 12000];
+const EQ_KEY = 'ethos.music.eq';
+/** Seconds of silence before a track ends when the sleep fade runs. */
+const SLEEP_FADE_S = 10;
+
 export class Engine {
     constructor() {
         this.audio = new Audio();
@@ -30,18 +36,25 @@ export class Engine {
         this._sleepTimer = null;
         this._sleepMinutes = 0;
         this._sleepEndsAt = 0;
-        this._sleepMode = 'off';   // off | minutes | end-of-track
+        this._sleepMode = 'off';   // off | minutes | end-of-track | tracks
+        this._sleepTracks = 0;     // remaining tracks for the "after N" mode
+        this._fadeTimer = null;
         this.rate = 1;
         this.offlineOnly = false;  // queue skips tracks that are not on the device
         this._skipMissing = 0;
         this._skipTimer = null;
         this._historyAt = new Map();
+        this._graph = null;        // WebAudio graph (EQ + normalisation + fade)
+        this.eq = null;            // { on, bands: number[5], normalize }
+        this.abLoop = null;        // { a, b } in seconds
 
         this.audio.addEventListener('timeupdate', () => {
             const pos = this.audio.currentTime || 0;
             const dur = this.audio.duration || 0;
             this._emit('time', { pos, dur });
             this._updatePositionState();
+            this._enforceLoop();
+            this._maybeSleepFade(pos, dur);
             if (Date.now() - this._lastSessionSave > 5000) {
                 this._lastSessionSave = Date.now();
                 this.saveSession();
@@ -62,6 +75,7 @@ export class Engine {
                 }).catch(() => {});
             }
             this._emit('time', { pos: this.audio.currentTime || 0, dur: this.audio.duration || 0 });
+            if (t) this._applyIntroSkip(t);
         });
         this.audio.addEventListener('play', () => { this._emit('playing'); this._updateMediaSession(); this.saveSession(); });
         this.audio.addEventListener('pause', () => {
@@ -74,7 +88,198 @@ export class Engine {
         this.audio.addEventListener('ended', () => this._onEnded());
         this.audio.addEventListener('error', () => this._onError());
         this._setupMediaSession();
+        this._loadEq();
     }
+
+    // ── WebAudio graph: EQ, normalisation, fades ──────────────────────────
+
+    /**
+     * Lazily build `MediaElementSource → 5 peaking filters → compressor → gain`.
+     * Every track is same-origin (`/api/music/stream`, `library-file`, a blob URL
+     * or the episode proxy), so routing the element through WebAudio cannot
+     * silence it. When WebAudio is unavailable the player keeps working with
+     * plain `<audio>` and EQ/crossfade report themselves as unavailable.
+     */
+    _ensureGraph() {
+        if (this._graph) {
+            this._graph.ctx.resume?.().catch(() => {});
+            return this._graph;
+        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        try {
+            const ctx = new Ctx();
+            const source = ctx.createMediaElementSource(this.audio);
+            const filters = EQ_BANDS.map((freq) => {
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'peaking';
+                filter.frequency.value = freq;
+                filter.Q.value = 1;
+                filter.gain.value = 0;
+                return filter;
+            });
+            const comp = ctx.createDynamicsCompressor();
+            comp.threshold.value = -24;
+            comp.knee.value = 24;
+            comp.ratio.value = 3;
+            comp.attack.value = 0.004;
+            comp.release.value = 0.25;
+            const gain = ctx.createGain();
+            source.connect(filters[0]);
+            for (let i = 0; i < filters.length - 1; i += 1) filters[i].connect(filters[i + 1]);
+            filters[filters.length - 1].connect(comp);
+            comp.connect(gain);
+            gain.connect(ctx.destination);
+            this._graph = { ctx, source, filters, comp, gain };
+            this._applyEq();
+            ctx.resume?.().catch(() => {});
+            return this._graph;
+        } catch {
+            this._graph = null;
+            return null;
+        }
+    }
+
+    _loadEq() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(EQ_KEY) || 'null');
+            if (raw && Array.isArray(raw.bands) && raw.bands.length === EQ_BANDS.length) {
+                this.eq = {
+                    on: raw.on !== false,
+                    bands: raw.bands.map((value) => Math.max(-12, Math.min(12, Number(value) || 0))),
+                    normalize: !!raw.normalize,
+                };
+                return;
+            }
+        } catch { /* private mode or corrupt value */ }
+        this.eq = { on: false, bands: EQ_BANDS.map(() => 0), normalize: false };
+    }
+
+    _persistEq() {
+        try { localStorage.setItem(EQ_KEY, JSON.stringify(this.eq)); } catch { /* private mode */ }
+    }
+
+    _applyEq() {
+        if (!this.eq) return;
+        const graph = this._graph;
+        if (graph) {
+            graph.filters.forEach((filter, index) => {
+                filter.gain.value = this.eq.on ? Number(this.eq.bands[index]) || 0 : 0;
+            });
+            // Compressor "off" = a flat response that never touches the signal.
+            graph.comp.threshold.value = this.eq.normalize ? -24 : 0;
+            graph.comp.ratio.value = this.eq.normalize ? 3 : 1;
+        }
+    }
+
+    /** `{on?, bands?, normalize?}` — persists, applies live, emits `eq`. */
+    setEq(patch = {}) {
+        if (!this.eq) this._loadEq();
+        if (patch.on != null) this.eq.on = !!patch.on;
+        if (patch.normalize != null) this.eq.normalize = !!patch.normalize;
+        if (Array.isArray(patch.bands)) {
+            this.eq.bands = EQ_BANDS.map((_, index) => Math.max(-12, Math.min(12, Number(patch.bands[index]) || 0)));
+        }
+        if (this.eq.on || this.eq.normalize) this._ensureGraph();
+        this._applyEq();
+        this._persistEq();
+        this._emit('eq');
+        return this.eqState();
+    }
+
+    /** Snapshot for the UI (and the tests): availability + current response. */
+    eqState() {
+        if (!this.eq) this._loadEq();
+        return {
+            supported: !!(window.AudioContext || window.webkitAudioContext),
+            graph: !!this._graph,
+            on: !!this.eq.on,
+            normalize: !!this.eq.normalize,
+            bands: [...this.eq.bands],
+        };
+    }
+
+    /** A–B loop in seconds (`a < b`, both 0..duration). */
+    setLoop(a, b) {
+        const start = Math.max(0, Number(a) || 0);
+        const end = Number(b) || 0;
+        if (!(end > start + 1)) { this.abLoop = null; return null; }
+        this.abLoop = { a: start, b: end };
+        this._emit('loop');
+        return this.abLoop;
+    }
+
+    clearLoop() {
+        this.abLoop = null;
+        this._emit('loop');
+    }
+
+    _enforceLoop() {
+        if (!this.abLoop || this.current?.is_live) return;
+        const pos = this.audio.currentTime || 0;
+        if (pos >= this.abLoop.b) {
+            try { this.audio.currentTime = this.abLoop.a; } catch { /* live */ }
+        }
+    }
+
+    /** Ramp the graph gain to 0 over `seconds` (sleep fade / crossfade). */
+    _fadeOut(seconds) {
+        const graph = this._ensureGraph();
+        if (!graph || !(seconds > 0)) return Promise.resolve();
+        const now = graph.ctx.currentTime;
+        try {
+            graph.gain.gain.cancelScheduledValues(now);
+            graph.gain.gain.setValueAtTime(graph.gain.gain.value, now);
+            graph.gain.gain.linearRampToValueAtTime(0, now + seconds);
+        } catch { /* graph gone */ }
+        return new Promise((resolve) => { setTimeout(resolve, seconds * 1000); });
+    }
+
+    _resetGain() {
+        const graph = this._graph;
+        if (!graph) return;
+        try {
+            graph.gain.gain.cancelScheduledValues(graph.ctx.currentTime);
+            graph.gain.gain.setValueAtTime(1, graph.ctx.currentTime);
+        } catch { /* graph gone */ }
+    }
+
+    /** Skip a podcast intro (per-podcast seconds, stored by the UI). */
+    _applyIntroSkip(track) {
+        const skip = introSkipFor(track);
+        if (!skip) return;
+        const dur = this.audio.duration || 0;
+        if (dur > skip + 10 && (this.audio.currentTime || 0) < skip) {
+            try { this.audio.currentTime = skip; } catch { /* live */ }
+        }
+    }
+
+    /** Remaining tracks for the "sleep after N" mode (0 = off). */
+    setSleepTracks(count) {
+        this._sleepTracks = Math.max(0, Math.min(20, Number(count) || 0));
+        this._sleepMode = this._sleepTracks > 0 ? 'tracks' : 'off';
+        this._emit('sleep');
+        return this._sleepTracks;
+    }
+
+    /**
+     * Fade the last seconds before the sleep timer fires (minutes / end-of-track /
+     * last of "after N tracks"). Runs once per track; `_playCurrent` resets it.
+     */
+    _maybeSleepFade(pos, dur) {
+        if (this._fading || !(dur > 0) || this.current?.is_live) return;
+        const remaining = dur - pos;
+        if (!(remaining > 0 && remaining <= SLEEP_FADE_S)) return;
+        const minutesLeft = this._sleepMode === 'minutes' ? (this._sleepEndsAt || 0) - Date.now() : Infinity;
+        const wantsFade = (this._sleepMode === 'minutes' && minutesLeft <= SLEEP_FADE_S * 1000)
+            || this._sleepMode === 'end-of-track'
+            || (this._sleepMode === 'tracks' && this._sleepTracks === 1);
+        if (!wantsFade) return;
+        this._fading = true;
+        this._fadeOut(Math.min(SLEEP_FADE_S, remaining)).catch(() => {});
+    }
+
+    get sleepTracks() { return this._sleepTracks || 0; }
 
     // ── Media Session ─────────────────────────────────────────────────────
 
@@ -265,6 +470,11 @@ export class Engine {
         try { src = await offline.localAudio(track); } catch { src = null; }
         if (seq !== this._seq) return;                       // another track was chosen
         this.audio.src = src || playSrc(track);
+        // Only route through WebAudio when the user actually wants EQ/normalisation;
+        // a suspended context (no gesture yet) must never silence playback.
+        if (this.eq?.on || this.eq?.normalize) this._ensureGraph();
+        this._fading = false;
+        this._resetGain();
         this.audio.play().catch(() => { /* browsers may block until a gesture */ });
         this._applyRate();
         if (!track.is_live) this._recordHistory(track);
@@ -320,6 +530,18 @@ export class Engine {
             this._emit('sleep');
             this._emit('playing');
             return;
+        }
+        if (this._sleepMode === 'tracks') {
+            this._sleepTracks = Math.max(0, this._sleepTracks - 1);
+            if (this._sleepTracks === 0) {
+                this._sleepMode = 'off';
+                this.audio.pause();
+                this._resetGain();
+                this._emit('sleep');
+                this._emit('playing');
+                return;
+            }
+            this._emit('sleep');
         }
         if (this.repeat === 'one') {
             this.audio.currentTime = 0;
@@ -510,7 +732,7 @@ export class Engine {
 
     /** 0,5–2×; applied on every track change and kept in the saved session. */
     setRate(rate, { silent = false } = {}) {
-        const next = Math.max(0.5, Math.min(2, Number(rate) || 1));
+        const next = Math.max(0.5, Math.min(3, Number(rate) || 1));
         this.rate = next;
         this._applyRate();
         if (!silent) {
@@ -539,6 +761,18 @@ export class Engine {
     /** True when the track is stored on the device. */
     isLocal(track) {
         return offline.hasLocal(track);
+    }
+}
+
+/** Per-podcast intro skip in seconds (`ethos.music.skipIntro`, 0 = off). */
+function introSkipFor(track) {
+    if (!track || !isEpisode(track)) return 0;
+    try {
+        const map = JSON.parse(localStorage.getItem('ethos.music.skipIntro') || '{}');
+        const value = Number(map[track.podcast_id || ''] || 0);
+        return Number.isFinite(value) && value > 0 ? Math.min(300, value) : 0;
+    } catch {
+        return 0;
     }
 }
 

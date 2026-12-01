@@ -62,6 +62,8 @@ const els = {
     rate: $('mu-rate'),
     skipBack: $('mu-skip-back'),
     skipFwd: $('mu-skip-fwd'),
+    abA: $('mu-ab-a'),
+    abB: $('mu-ab-b'),
     queue: $('mu-queue'),
     queueList: $('mu-queue-list'),
     queueCount: $('mu-queue-count'),
@@ -87,7 +89,13 @@ const THEME_KEY = 'ethos.music.theme';
 const RATE_KEY = 'ethos.music.rate';
 const PODCAST_AUTO_KEY = 'ethos.music.podcastAuto';
 const PODCAST_AUTO_LIMIT = 5;
-const RATE_STEPS = [0.75, 1, 1.25, 1.5, 2];
+const RATE_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const EQ_PRESETS = {
+    flat: { label: 'Płasko', bands: [0, 0, 0, 0, 0] },
+    bass: { label: 'Bas', bands: [6, 4, 0, -1, -2] },
+    vocal: { label: 'Wokal', bands: [-2, 0, 3, 4, 2] },
+    treble: { label: 'Góra', bands: [-2, -1, 0, 3, 6] },
+};
 const SKIP_BACK_S = 15;
 const SKIP_FWD_S = 30;
 const NET_PROBE_MS = 30000;
@@ -135,6 +143,8 @@ const ui = {
     server: { items: [], query: '', loading: false, loadingMore: false, total: 0, offset: 0 },
     historySent: new Map(),
     verify: null,           // last "Sprawdź pobrane" result
+    markerA: null,          // A–B loop start (seconds)
+    eqPreset: 'flat',
 };
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -393,11 +403,52 @@ function trackKind(track) {
     return track && isEpisode(track) ? 'episode' : 'track';
 }
 
+function podcastRates() {
+    try { return JSON.parse(localStorage.getItem('ethos.music.rateByPodcast') || '{}') || {}; } catch { return {}; }
+}
+
+/** Per-podcast rate override (0 = use the global episode preference). */
+function podcastRate(podcastId) {
+    if (!podcastId) return 0;
+    const value = Number(podcastRates()[podcastId]);
+    return value > 0 ? value : 0;
+}
+
+function setPodcastRate(podcastId, rate) {
+    if (!podcastId) return;
+    const map = podcastRates();
+    map[podcastId] = Number(rate) || 1;
+    try { localStorage.setItem('ethos.music.rateByPodcast', JSON.stringify(map)); } catch { /* private mode */ }
+}
+
+/** Per-podcast intro skip in seconds (0 = off, cap 300). */
+function introSkip(podcastId) {
+    if (!podcastId) return 0;
+    try {
+        const map = JSON.parse(localStorage.getItem('ethos.music.skipIntro') || '{}');
+        const value = Number(map[podcastId] || 0);
+        return Number.isFinite(value) && value > 0 ? Math.min(300, value) : 0;
+    } catch { return 0; }
+}
+
+function setIntroSkip(podcastId, seconds) {
+    if (!podcastId) return 0;
+    const next = Math.max(0, Math.min(300, Math.round(Number(seconds) || 0)));
+    try {
+        const map = JSON.parse(localStorage.getItem('ethos.music.skipIntro') || '{}');
+        if (next > 0) map[podcastId] = next;
+        else delete map[podcastId];
+        localStorage.setItem('ethos.music.skipIntro', JSON.stringify(map));
+    } catch { /* private mode */ }
+    return next;
+}
+
 /** Apply the remembered rate for the kind of track that is playing now. */
 function applyRateFor(track) {
     const prefs = ratePrefs();
-    const wanted = prefs[trackKind(track)];
-    if (Number(engine.rate) !== wanted) engine.setRate(wanted, { silent: true });
+    const perPodcast = track && isEpisode(track) ? podcastRate(track.podcast_id || '') : 0;
+    const wanted = perPodcast || prefs[trackKind(track)];
+    if (wanted && Number(engine.rate) !== wanted) engine.setRate(wanted, { silent: true });
     paintRateChip();
 }
 
@@ -1181,6 +1232,8 @@ async function renderPodcastDetail() {
         <div class="mu-detail-actions">
             <button type="button" class="mu-smcircle" data-act="podcast-refresh" data-id="${esc(pod.id)}">Odśwież odcinki</button>
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-auto" data-id="${esc(subscribed.id)}" aria-pressed="${isPodcastAuto(subscribed.id)}">${isPodcastAuto(subscribed.id) ? '✓ Pobieraj nowe odcinki' : 'Pobieraj nowe odcinki'}</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-rate" data-id="${esc(subscribed.id)}">Prędkość ${String(podcastRate(subscribed.id) || ratePrefs().episode).replace('.', ',')}×</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-intro" data-id="${esc(subscribed.id)}">Pomiń intro${introSkip(subscribed.id) ? ` (${introSkip(subscribed.id)} s)` : ''}</button>` : ''}
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-unsubscribe" data-id="${esc(subscribed.id)}">Odsubskrybuj</button>` : ''}
         </div>
         ${episodes.length ? episodes.map((episode) => rowHtml(episode, {
@@ -1896,6 +1949,8 @@ function renderSettings() {
     const runnable = offline.downloadsSnapshot().filter((row) => DL_ACTIVE.has(row.status)).length;
     const paused = offline.isPaused();
     const stats = offline.stats();
+    const eq = engine.eqState();
+    const eqPreset = ui.eqPreset || 'flat';
     const capMb = Math.round(offline.maxBytes() / (1024 * 1024));
     els.content.innerHTML = `
         <h1 class="mu-h1">Ustawienia</h1>
@@ -1941,6 +1996,24 @@ function renderSettings() {
                 <button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}" ${runnable || paused ? '' : 'disabled'}>${paused ? 'Wznów pobieranie' : 'Wstrzymaj pobieranie'}</button>
                 <button type="button" class="mu-btn small" data-act="open-downloads">Pobrane</button>
                 <button type="button" class="mu-btn small danger" data-act="clear-downloads">Wyczyść pobrane</button>
+            </div>
+        </div>
+        <div class="mu-settings-card">
+            <h3>Korektor</h3>
+            <p>Pięć pasm + normalizacja głośności (WebAudio). ${eq.supported ? '' : 'Ta przeglądarka nie ma WebAudio — korektor jest niedostępny.'}</p>
+            <div class="mu-toggle-row">
+                <span>Włączony</span>
+                <input type="checkbox" id="mu-eq-on" ${eq.on ? 'checked' : ''} aria-label="Korektor włączony">
+            </div>
+            <div class="mu-toggle-row">
+                <span>Preset</span>
+                <select id="mu-eq-preset" class="mu-select" aria-label="Preset korektora">
+                    ${Object.entries(EQ_PRESETS).map(([id, preset]) => `<option value="${id}" ${eqPreset === id ? 'selected' : ''}>${esc(preset.label)}</option>`).join('')}
+                </select>
+            </div>
+            <div class="mu-toggle-row">
+                <span>Normalizacja</span>
+                <input type="checkbox" id="mu-eq-norm" ${eq.normalize ? 'checked' : ''} aria-label="Normalizacja głośności">
             </div>
         </div>
         <div class="mu-settings-card">
@@ -1999,6 +2072,30 @@ function renderSettings() {
         cap.addEventListener('change', () => {
             const value = offline.setMaxBytes(Math.max(0, Number(cap.value) || 0) * 1024 * 1024);
             toast(value ? `Limit pobierania: ${fmtBytes(value)}` : 'Limit pobierania wyłączony');
+        });
+    }
+    const eqOn = $('mu-eq-on');
+    if (eqOn) {
+        eqOn.addEventListener('change', () => {
+            engine.setEq({ on: eqOn.checked });
+            toast(eqOn.checked ? 'Korektor włączony' : 'Korektor wyłączony');
+        });
+    }
+    const eqPresetSelect = $('mu-eq-preset');
+    if (eqPresetSelect) {
+        eqPresetSelect.addEventListener('change', () => {
+            const preset = EQ_PRESETS[eqPresetSelect.value] || EQ_PRESETS.flat;
+            ui.eqPreset = eqPresetSelect.value;
+            engine.setEq({ on: true, bands: preset.bands });
+            toast(`Korektor: ${preset.label}`);
+            renderSettings();
+        });
+    }
+    const eqNorm = $('mu-eq-norm');
+    if (eqNorm) {
+        eqNorm.addEventListener('change', () => {
+            engine.setEq({ normalize: eqNorm.checked });
+            toast(eqNorm.checked ? 'Normalizacja włączona' : 'Normalizacja wyłączona');
         });
     }
     hydrateVerifyLine().catch(() => {});
@@ -2476,6 +2573,15 @@ function updateMini() {
     if (els.miniNext) els.miniNext.disabled = engine.queue.length < 2;
 }
 
+function paintLoopChips() {
+    const loop = engine.abLoop;
+    if (els.abA) els.abA.classList.toggle('active', !!loop);
+    if (els.abB) {
+        els.abB.classList.toggle('active', !!loop);
+        els.abB.textContent = loop ? 'A–B ✕' : 'B';
+    }
+}
+
 function updatePlayer() {
     const track = engine.current;
     if (!track) return;
@@ -2507,6 +2613,9 @@ function updatePlayer() {
     const episode = isEpisode(track) && !track.is_live;
     els.skipBack.hidden = !episode;
     els.skipFwd.hidden = !episode;
+    els.abA.hidden = !!track.is_live;
+    els.abB.hidden = !!track.is_live;
+    paintLoopChips();
     paintRateChip();
     updateQueueCount();
     updateMini();
@@ -2551,6 +2660,12 @@ function updateProgress({ pos = 0, dur = 0 }) {
 
 function updateSleepHint() {
     const mode = engine.sleepMode;
+    if (mode === 'tracks') {
+        els.sleepHint.hidden = false;
+        els.sleepHint.textContent = `Wyłącznik czasowy: po ${engine.sleepTracks} utworach`;
+        els.sleep.classList.add('on');
+        return;
+    }
     if (mode === 'end-of-track') {
         els.sleepHint.hidden = false;
         els.sleepHint.textContent = 'Wyłącznik czasowy: koniec utworu';
@@ -2623,6 +2738,15 @@ function openSleepSheet() {
         engine.setSleepTimer(0);
         updateSleepHint();
         toast('Wyłącznik wyłączony');
+    }));
+    nodes.push(sheetButton('Po N utworach', async () => {
+        const value = await promptText('Wyłącznik: po ilu utworach?', 'Liczba utworów (1–10)');
+        const count = Math.max(1, Math.min(10, Number(value) || 0));
+        if (!count) return;
+        engine.setSleepTimer(0);
+        engine.setSleepTracks(count);
+        updateSleepHint();
+        toast(`Wyłącznik: po ${count} utworach`);
     }));
     openSheet('Wyłącznik czasowy', nodes);
 }
@@ -2765,6 +2889,26 @@ function wirePublicUi() {
     });
     els.skipFwd?.addEventListener('click', () => {
         engine.seek((engine.audio.currentTime || 0) + SKIP_FWD_S);
+    });
+    els.abA?.addEventListener('click', () => {
+        ui.markerA = engine.audio.currentTime || 0;
+        toast(`Punkt A: ${fmtDur(ui.markerA)}`);
+        paintLoopChips();
+    });
+    els.abB?.addEventListener('click', () => {
+        if (engine.abLoop) {
+            engine.clearLoop();
+            ui.markerA = null;
+            toast('Zapętlenie A–B wyłączone');
+            paintLoopChips();
+            return;
+        }
+        const end = engine.audio.currentTime || 0;
+        if (ui.markerA == null) { toast('Najpierw ustaw punkt A', 'warning'); return; }
+        if (end <= ui.markerA + 1) { toast('Punkt B musi być później niż A', 'warning'); return; }
+        engine.setLoop(ui.markerA, end);
+        toast(`Zapętlam ${fmtDur(ui.markerA)}–${fmtDur(end)}`);
+        paintLoopChips();
     });
     els.seek.addEventListener('input', () => {
         const dur = engine.audio.duration || 0;
@@ -3039,6 +3183,30 @@ async function onContentClick(event) {
         } else {
             toast('Automatyczne pobieranie nowych odcinków wyłączone');
         }
+        if (ui.view === 'podcast') renderPodcastDetail();
+        return;
+    }
+    if (act === 'podcast-rate') {
+        const id = target.dataset.id || '';
+        if (!id) return;
+        const current = podcastRate(id) || ratePrefs().episode;
+        const at = RATE_STEPS.findIndex((step) => Math.abs(step - current) < 0.001);
+        const next = RATE_STEPS[(at + 1) % RATE_STEPS.length];
+        setPodcastRate(id, next);
+        if (engine.current && isEpisode(engine.current) && (engine.current.podcast_id || '') === id) {
+            engine.setRate(next);
+            paintRateChip();
+        }
+        toast(`Ten podcast: ${String(next).replace('.', ',')}×`);
+        if (ui.view === 'podcast') renderPodcastDetail();
+        return;
+    }
+    if (act === 'podcast-intro') {
+        const id = target.dataset.id || '';
+        if (!id) return;
+        const value = await promptText('Pomiń intro', 'Sekundy (0 = nie pomijaj, maks. 300)');
+        const seconds = setIntroSkip(id, value);
+        toast(seconds ? `Intro pomijane: ${seconds} s` : 'Pomijanie intra wyłączone');
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
     }

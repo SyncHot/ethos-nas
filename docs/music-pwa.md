@@ -171,9 +171,19 @@ migration is idempotent and free after the first start.
   state) — the web equivalent of the Android foreground service.
 - Queue (reorder ↑/↓, jump, remove, clear, „Zapisz jako playlistę”), shuffle,
   repeat (off/one/all), like toggle.
-- **Rate** 0,75/1/1,25/1,5/2× per kind (`ethos.music.rate`: tracks 1,0, episodes
-  1,25), applied on every track change and carried in the saved session.
-- **Sleep timer** sheet: 15/30/45/60/90 min, „koniec utworu”, custom 5–120 min.
+- **Rate** 0,5–3× per kind (`ethos.music.rate`: tracks 1,0, episodes
+  1,25) with a **per-podcast override** (`ethos.music.rateByPodcast`, chip in the
+  podcast header), applied on every track change and carried in the saved session.
+- **EQ + normalisation**: a lazy WebAudio graph (`MediaElementSource → 5 peaking
+  filters at 60/250/1k/4k/12k Hz → DynamicsCompressor → gain`), presets
+  Płasko/Bas/Wokal/Góra (±12 dB), off by default, persisted in `ethos.music.eq`.
+  The graph is only created when EQ or normalisation is on, so a suspended
+  AudioContext can never silence normal playback.
+- **Sleep timer** sheet: 15/30/45/60/90 min, „koniec utworu”, custom 5–120 min and
+  **„po N utworach”** (1–10) — the last 10 s fade out through the gain node.
+- **A–B loop**: two chips in the player set the markers and loop the range (tap
+  `A–B ✕` to clear); **„Pomiń intro”** per podcast (`ethos.music.skipIntro`,
+  seconds, cap 300) seeks past the intro when an episode starts.
 - **Podcast skip** `−15 s` / `+30 s` (episodes only) and „Oznacz jako
   przesłuchane” (resume position = duration) with a `przesłuchane` badge.
 - Mini player: prev/play/next, **seekable** bar, swipe up to expand; the full
@@ -395,6 +405,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] Podcast auto-download per subscription, playlist reorder (`PATCH …/order`)
 - [x] `P2-04`: yt-dlp and library code extracted into services
 - [x] Export to the phone: single track + playlist ZIP (`playlist.m3u8`, README, caps), Wi-Fi-only, per-playlist prefetch, playlist sizes
+- [x] Playback: EQ + normalisation, rate per podcast (0,5–3×), sleep „po N utworach” z fade-out, A–B loop, „pomiń intro”
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

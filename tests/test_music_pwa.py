@@ -410,6 +410,7 @@ def main() -> int:
             context = browser.new_context(viewport={"width": 390, "height": 844})
             page = context.new_page()
             errors: list[str] = []
+
             def _on_pageerror(exc):
                 errors.append(str(exc))
                 print(f"  [pageerror] {exc}")
@@ -1279,7 +1280,9 @@ def main() -> int:
                 bool(exported)
                 and "playlist_id=pl1" in exported[0]["href"]
                 and "token=" in exported[0]["href"]
-                and exported[0]["href"].endswith("/api/music/export/zip?playlist_id=pl1&token=" + exported[0]["href"].split("token=")[-1]),
+                and exported[0]["href"].endswith(
+                    "/api/music/export/zip?playlist_id=pl1&token=" + exported[0]["href"].split("token=")[-1]
+                ),
                 str(exported)[:300],
             )
 
@@ -1321,6 +1324,70 @@ def main() -> int:
                 "the playlist prefetch budget mirrors only the first N",
                 prefetch["queued"] == [True, False],
                 str(prefetch),
+            )
+
+            # 4d14. playback: EQ, per-podcast rate, sleep after N, A–B contract
+            tuned = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                const saved = engine.setEq({ on: true, normalize: true, bands: [6, 4, 0, -1, -2] });
+                const stored = JSON.parse(localStorage.getItem('ethos.music.eq') || 'null');
+                engine.setEq({ on: false, normalize: false, bands: [0, 0, 0, 0, 0] });
+                engine.setLoop(10, 20);
+                const loop = engine.abLoop ? { ...engine.abLoop } : null;
+                engine.clearLoop();
+                return { saved, stored, loop, cleared: engine.abLoop };
+            }"""
+            )
+            check(
+                "the EQ applies five bands + normalisation and persists",
+                tuned["saved"]["on"]
+                and tuned["saved"]["bands"] == [6, 4, 0, -1, -2]
+                and tuned["stored"]
+                and tuned["stored"]["normalize"] is True,
+                str(tuned)[:300],
+            )
+            check(
+                "the A–B loop sets and clears",
+                tuned["loop"] == {"a": 10, "b": 20} and tuned["cleared"] is None,
+                str(tuned)[:300],
+            )
+
+            podcast_rate = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                localStorage.setItem('ethos.music.rateByPodcast', JSON.stringify({ pod1: 2 }));
+                engine.playQueue([{ id: 'videp001', title: 'Odcinek', artist: 'Pod', is_episode: true, podcast_id: 'pod1', file_url: 'https://cdn.example.com/a.mp3' }], 0);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+                const rate = engine.rate;
+                localStorage.removeItem('ethos.music.rateByPodcast');
+                engine.setRate(1, { silent: true });
+                return { rate };
+            }"""
+            )
+            check("a podcast rate overrides the global speed", podcast_rate["rate"] == 2, str(podcast_rate))
+
+            sleep_tracks = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                engine.playQueue([
+                    { id: 'vidsleep001', title: 'Sen 1', artist: 'x', thumbnail: '' },
+                    { id: 'vidsleep002', title: 'Sen 2', artist: 'x', thumbnail: '' },
+                ], 0);
+                await new Promise((resolve) => setTimeout(resolve, 300));
+                const before = engine.index;
+                engine.setSleepTracks(1);
+                engine.audio.dispatchEvent(new Event('ended'));
+                return { mode: engine.sleepMode, tracks: engine.sleepTracks, paused: engine.audio.paused, moved: engine.index !== before };
+            }"""
+            )
+            check(
+                "sleep after N tracks stops without advancing",
+                sleep_tracks["mode"] == "off"
+                and sleep_tracks["tracks"] == 0
+                and sleep_tracks["paused"]
+                and not sleep_tracks["moved"],
+                str(sleep_tracks),
             )
 
             # 4d. downloads are parallel by default and the setting sticks
