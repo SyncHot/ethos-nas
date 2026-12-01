@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.49.3] - 2026-12-01
+
+### Fixed
+
+- **Miniatury plików nie wywalają się, gdy rejestr zadań jest zamknięty.** `task_registry.spawn()`
+  może zwrócić `None`; kod wołał wtedy `None.add_done_callback()` i `await None`. Teraz w takiej
+  sytuacji zwracamy oryginalny plik (ta sama ścieżka co przy błędzie renderowania).
+- `extract_archive_api` deklaruje `dict | JSONResponse` (trasa ma `response_model=None`, bo FastAPI
+  nie umie zbudować modelu z unii odpowiedzi) — bez tego analiza typów zgłaszała błąd, a FastAPI
+  próbował zbudować niepoprawny response model.
+- `metadata/service.py`: `mask_config` rzutuje provider na `str` przed użyciem jako klucz etykiety,
+  a `_extract_matches` ma jawnie `dict` (None nie trafia już do `.items()`).
 ## [2.49.2] - 2026-12-01
 
 ### Fixed
