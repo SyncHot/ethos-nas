@@ -1,19 +1,23 @@
-// EthOS Music — device downloads for the /music PWA.
+// EthOS Music — device downloads for the /music PWA (IndexedDB Blobs).
 //
-// Behaviour matches the Android app's `OfflineStore`: every track that belongs
-// to any playlist is kept on the device, and when it leaves all playlists its
-// audio is deleted. Podcast episodes are downloaded on demand and never
-// auto-deleted.
+// One row per track/episode. The row is the single source of truth for the UI:
+// status, bytes, rate and ETA are kept live here and the views only paint them.
 //
-// Storage: audio lives as a Blob in IndexedDB (store `blobs`), metadata in
-// `rows` and small key/value state (library snapshot, episode positions) in
-// `meta`. Blobs (not Cache Storage) keep `<audio>` seeking free of any service
-// worker Range handler and make deletion explicit.
+// Change notifications carry a *reason* so the Downloads list can patch a row in
+// place instead of rebuilding the view on every progress tick:
+//   'progress'  → only bytes/rate/eta moved (at most 4×/s per track)
+//   'structure' → rows appeared/vanished/changed status/pinned
+//   'storage'   → storage.estimate() was refreshed
+//
+// Statuses: queued | downloading | paused | waiting | done | failed | cancelled.
+// `paused` and `cancelled` keep the bytes already on the device, so resuming
+// continues from the stored parts with `Range: bytes=<done>-`.
 
 import { apiFetch } from '../core/api.js';
 import { startTask } from '../core/progress.js';
 import { notify } from '../core/notification-center.js';
 import { logError, logInfo, logWarn } from '../core/logger.js';
+import { formatBytes } from '../core/utils.js';
 import {
     backgroundDownloadSupported, startBackgroundDownload, waitBackgroundDownload,
     backgroundResult, backgroundDownloadState, clearBackgroundResult,
@@ -29,12 +33,22 @@ const META = 'meta';
 
 const PARALLEL_KEY = 'ethos.music.parallel';
 const PARALLEL_CHOICES = [1, 2, 4, 6];
-const DEFAULT_PARALLEL = 4;      // NAS resolves and proxies in parallel; YouTube tolerates this
+const DEFAULT_PARALLEL = 4;
 const PROGRESS_MS = 250;         // repaint budget per row while bytes stream in
 const QUOTA_STOP = 0.92;
 const STATE_KEY = 'library';
 const AUTO_KEY = 'ethos.music.autooffline';
+const CAP_KEY = 'ethos.music.maxBytes';
+const PAUSE_META = 'paused';
 const POSITION_PREFIX = 'pos:';
+const RATE_WINDOW_MS = 2000;     // moving-average window for the transfer rate
+const STORAGE_MS = 5000;         // storage.estimate() sampling while downloading
+const URL_LIMIT = 6;             // audio object URLs kept alive (blob references)
+const THUMB_LIMIT = 48;
+const ORPHAN_CHECKS = 25;        // rows verified per start (missing blob → re-queue)
+
+/** Rows that still represent work for the batch task. */
+const ACTIVE = new Set(['queued', 'downloading', 'waiting']);
 
 let _db = null;
 let _rows = [];
@@ -46,26 +60,26 @@ let _pauseReason = '';
 let _onChange = null;
 let _storage = null;
 let _urls = new Map();
+let _urlOrder = [];
+let _thumbOrder = [];
 let _task = null;
-let _batchDone = 0;
-let _batchTotal = 0;
+let _batchKeys = new Set();
+let _keepKeys = new Set();      // playback window: never evict / never clean up
 let _quotaNotified = false;
 let _lastProgress = new Map();
+let _rate = new Map();
+let _lastStorageAt = 0;
 const _cancelled = new Set();
+const _keepPartial = new Set();   // a user cancel keeps the bytes: resume with Range
 const _controllers = new Map();
 const _runIds = new Map();
-// Background Fetch bookkeeping: tags by key, live reattached transfers, and
-// keys whose browser-managed attempt failed (the next attempt transfers in-page).
+
 const _bgTags = new Map();
 const _bgWatchers = new Map();
 const _bgFailed = new Set();
-// A NAS restart kills in-flight transfers with a network error or 5xx. Those
-// are not failures of the track: keep it queued and retry with a backoff until
-// the server answers again.
+
 const _retryTimers = new Map();
 const _retryTries = new Map();
-
-// ── IndexedDB ─────────────────────────────────────────────────────────────
 
 function openDb() {
     if (_db) return Promise.resolve(_db);
@@ -98,14 +112,13 @@ const dbPut = (store, value) => dbTx(store, 'readwrite', (s) => s.put(value));
 const dbDel = (store, key) => dbTx(store, 'readwrite', (s) => s.delete(key));
 const dbAll = (store) => dbTx(store, 'readonly', (s) => s.getAll());
 
-// ── init / state ──────────────────────────────────────────────────────────
-
 export async function initOffline(onChange) {
     _onChange = typeof onChange === 'function' ? onChange : null;
     let rows = [];
     try { rows = await dbAll(ROWS); } catch (error) { logWarn('Music offline store unavailable', String(error)); }
-    // Results written by sw.js while the app was closed (Background Fetch
-    // keeps running outside the page).
+
+    rows = await migrateKeys(rows);
+
     let bgResults = [];
     try { bgResults = await sweepBackgroundResults('music'); } catch { bgResults = []; }
     const byTag = new Map(bgResults.map((result) => [result.tag, result]));
@@ -135,14 +148,13 @@ export async function initOffline(onChange) {
                 next.completed_at = Number(next.completed_at) || Date.now();
                 finished.push({ row: next, tag });
             } else {
-                // The browser gave up (or its blob did not land) — fetch again.
+
                 _bgFailed.add(next.key);
                 next.status = 'queued';
                 next.error = '';
             }
         } else if (next.status === 'downloading') {
-            // A download interrupted by a reload has no partial file to resume
-            // from; put it back in the queue so the next start picks it up again.
+
             next.status = 'queued';
             next.error = '';
             touched.add(next.key);
@@ -159,10 +171,18 @@ export async function initOffline(onChange) {
         clearBackgroundResult(tag).catch(() => {});
         if (row.track) storeCover(row.key, row.track).catch(() => {});
     }
-    // Rows queued before the reload have no in-memory queue item yet.
+
+    // A pause survives a reload: without this the queue looks stalled/broken.
+    let pauseMeta = null;
+    try { pauseMeta = await dbGet(META, PAUSE_META); } catch { pauseMeta = null; }
+    if (pauseMeta?.reason) {
+        _paused = true;
+        _pauseReason = String(pauseMeta.reason || 'manual');
+    }
+
     for (const row of _rows) {
         if (row.status === 'waiting' && row.retry && row.track) {
-            upsert({ ...row, status: 'queued', error: '' });
+            upsert({ ...row, status: _paused ? 'paused' : 'queued', error: '' });
             dbPut(ROWS, _index.get(row.key)).catch(() => {});
         }
         const current = _index.get(row.key);
@@ -176,29 +196,84 @@ export async function initOffline(onChange) {
         if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
             await navigator.storage.persist();
         }
-    } catch { /* the quota manager may refuse */ }
-    notifyChange();
+    } catch {  }
+    notifyChange('structure');
     for (const row of reattach) resumeBackgroundRow(row);
-    if (_queue.length && navigator.onLine !== false) pump();
+    sweepOrphans().catch(() => {});
+    if (_queue.length && navigator.onLine !== false && !_paused) pump();
     return _rows;
+}
+
+/** Keys used to be `id|title`; a title change on the server orphaned the audio.
+ *
+ * Rows written by an older client are re-keyed here (blob + parts + row) so the
+ * migration is idempotent and costs nothing once everything matches.
+ */
+async function migrateKeys(rows) {
+    let moved = 0;
+    const seen = new Map();
+    for (const row of rows) {
+        if (!row.track) continue;
+        let next = '';
+        try { next = tkey(row.track); } catch { next = ''; }
+        if (!next) continue;
+        if (next !== row.key) {
+            const record = await dbGet(BLOBS, row.key).catch(() => null);
+            if (record) {
+                await dbPut(BLOBS, { ...record, key: next }).catch(() => {});
+                await dbDel(BLOBS, row.key).catch(() => {});
+            }
+            for (const part of (Array.isArray(row.parts) ? row.parts : [])) {
+                const from = partKey(row.key, Number(part.index));
+                const to = partKey(next, Number(part.index));
+                const partRecord = await dbGet(BLOBS, from).catch(() => null);
+                if (partRecord) {
+                    await dbPut(BLOBS, { ...partRecord, key: to }).catch(() => {});
+                    await dbDel(BLOBS, from).catch(() => {});
+                }
+            }
+            await dbDel(ROWS, row.key).catch(() => {});
+            row.key = next;
+            moved += 1;
+        }
+        const other = seen.get(row.key);
+        if (other) {
+            // Two rows collapsed into one key: keep the usable copy.
+            const keep = statusRank(row.status) >= statusRank(other.status) ? row : other;
+            const drop = keep === row ? other : row;
+            await dbDel(BLOBS, drop.key).catch(() => {});
+            await dbDel(ROWS, drop.key).catch(() => {});
+            rows = rows.filter((entry) => entry !== drop);
+            seen.set(row.key, keep);
+        } else {
+            seen.set(row.key, row);
+        }
+    }
+    if (moved) logInfo('Music download keys migrated', `${moved} rows`);
+    return rows;
+}
+
+function statusRank(status) {
+    return ['downloading', 'queued', 'waiting', 'paused', 'done', 'failed', 'cancelled'].indexOf(status);
 }
 
 function reindex() {
     _index = new Map(_rows.map((row) => [row.key, row]));
 }
 
-function notifyChange() {
-    if (_onChange) {
-        try { _onChange(downloadsSnapshot()); } catch { /* ignore */ }
-    }
+function notifyChange(reason = 'structure', key = '') {
+    if (!_onChange) return;
+    try {
+        _onChange({ reason, key, rows: downloadsSnapshot(), storage: _storage, paused: _paused, pauseReason: _pauseReason });
+    } catch {  }
 }
 
-function upsert(row) {
+function upsert(row, reason = 'structure', key = '') {
     const index = _rows.findIndex((entry) => entry.key === row.key);
     if (index >= 0) _rows[index] = { ..._rows[index], ...row };
     else _rows.unshift(row);
     reindex();
-    notifyChange();
+    notifyChange(reason, key);
     return _index.get(row.key);
 }
 
@@ -220,6 +295,7 @@ export async function refreshStorage() {
         if (!navigator.storage?.estimate) { _storage = null; return null; }
         const estimate = await navigator.storage.estimate();
         _storage = { usage: Number(estimate.usage) || 0, quota: Number(estimate.quota) || 0 };
+        _lastStorageAt = Date.now();
     } catch {
         _storage = null;
     }
@@ -238,8 +314,6 @@ export function pauseReason() {
     return _pauseReason;
 }
 
-// ── local playback ────────────────────────────────────────────────────────
-
 export function hasLocal(trackOrKey) {
     const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
     return _index.get(key)?.status === 'done';
@@ -250,18 +324,43 @@ export function rowFor(trackOrKey) {
     return _index.get(key) || null;
 }
 
+// ── Object URLs (bounded) ──────────────────────────────────────────────────
+// A URL keeps its Blob alive in memory. Six recent tracks + the playback window
+// are plenty; anything else is re-read from IndexedDB on demand.
+
+function touchOrder(order, key) {
+    const at = order.indexOf(key);
+    if (at >= 0) order.splice(at, 1);
+    order.push(key);
+}
+
+function evict(order, limit, prefix = '') {
+    while (order.length > limit) {
+        const victim = order.find((key) => !_keepKeys.has(key) && key !== order[order.length - 1]);
+        if (!victim) break;
+        const url = _urls.get(`${prefix}${victim}`);
+        if (url) {
+            try { URL.revokeObjectURL(url); } catch {  }
+            _urls.delete(`${prefix}${victim}`);
+        }
+        order.splice(order.indexOf(victim), 1);
+    }
+}
+
 /** Object URL for a downloaded track (null when it is not on the device). */
 export async function localAudio(trackOrKey) {
     const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
     const row = _index.get(key);
     if (!row || row.status !== 'done') return null;
     const cached = _urls.get(key);
-    if (cached) return cached;
+    if (cached) { touchOrder(_urlOrder, key); return cached; }
     try {
         const blob = await dbGet(BLOBS, key);
         if (!blob?.audio) return null;
         const url = URL.createObjectURL(blob.audio);
         _urls.set(key, url);
+        _urlOrder.push(key);
+        evict(_urlOrder, URL_LIMIT);
         return url;
     } catch (error) {
         logWarn('Music offline blob missing', `${key}: ${error}`);
@@ -273,26 +372,47 @@ export async function localAudio(trackOrKey) {
 export async function localThumb(trackOrKey) {
     const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
     const cacheKey = `thumb:${key}`;
-    if (_urls.has(cacheKey)) return _urls.get(cacheKey);
+    if (_urls.has(cacheKey)) { touchOrder(_thumbOrder, key); return _urls.get(cacheKey); }
     try {
         const blob = await dbGet(BLOBS, key);
         if (!blob?.thumb) return null;
         const url = URL.createObjectURL(blob.thumb);
         _urls.set(cacheKey, url);
+        _thumbOrder.push(key);
+        evict(_thumbOrder, THUMB_LIMIT, 'thumb:');
         return url;
     } catch {
         return null;
     }
 }
 
-// ── auto-download setting ─────────────────────────────────────────────────
-
 export function isAutoDownload() {
     try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; }
 }
 
 export function setAutoDownload(on) {
-    try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+    try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch {  }
+}
+
+/** Optional user cap in bytes (0 = only the 92 % device-quota guard applies). */
+export function maxBytes() {
+    try {
+        const value = Number(localStorage.getItem(CAP_KEY));
+        return Number.isFinite(value) && value > 0 ? value : 0;
+    } catch {
+        return 0;
+    }
+}
+
+export function setMaxBytes(value) {
+    const next = Math.max(0, Number(value) || 0);
+    try {
+        if (next > 0) localStorage.setItem(CAP_KEY, String(next));
+        else localStorage.removeItem(CAP_KEY);
+    } catch {  }
+    _quotaNotified = false;
+    notifyChange('storage');
+    return next;
 }
 
 /** How many tracks are fetched at the same time (user setting, default 4). */
@@ -308,14 +428,11 @@ export function downloadParallelism() {
 export function setDownloadParallelism(value) {
     const next = Number(value);
     if (!PARALLEL_CHOICES.includes(next)) return downloadParallelism();
-    try { localStorage.setItem(PARALLEL_KEY, String(next)); } catch { /* private mode */ }
-    // Raising the limit takes effect immediately; lowering it lets running
-    // tracks finish instead of cutting them off.
+    try { localStorage.setItem(PARALLEL_KEY, String(next)); } catch {  }
+
     pump();
     return next;
 }
-
-// ── playlist mirroring (Android parity) ───────────────────────────────────
 
 /**
  * Bring the device in line with the playlists: download every track that is
@@ -323,8 +440,10 @@ export function setDownloadParallelism(value) {
  *
  * The cleanup is skipped for an empty set — an empty document is usually a
  * failed load, and deleting the user's music over it would be irreversible.
+ * Rows the user cancelled by hand are left alone; the mirror must not undo an
+ * explicit choice on the next foreground refresh.
  */
-export function syncPlaylists(playlists) {
+export async function syncPlaylists(playlists) {
     if (!isAutoDownload()) return;
     const desired = new Map();
     (playlists || []).forEach((playlist) => {
@@ -334,18 +453,25 @@ export function syncPlaylists(playlists) {
     });
     if (!desired.size) return;
 
+    let changed = 0;
     for (const row of _rows.slice()) {
-        // Manually pinned downloads (a single track pulled from search) are not
-        // playlists' business: the mirror must never delete them.
-        if (row.kind === 'track' && !row.pinned && !desired.has(row.key)) {
-            removeRow(row.key, { silent: true });
-        }
+
+        if (row.kind !== 'track' || row.pinned || desired.has(row.key)) continue;
+        if (row.status === 'cancelled') continue;
+        if (_keepKeys.has(row.key)) continue;
+        await removeRow(row.key, { silent: true });
+        changed += 1;
     }
     desired.forEach((track, key) => {
         const row = _index.get(key);
-        if (row && ['done', 'queued', 'downloading', 'waiting'].includes(row.status)) return;
-        enqueue({ key, track, kind: 'track' });
+        if (row && (['done', 'queued', 'downloading', 'waiting', 'paused', 'cancelled'].includes(row.status)
+                || row.pinned)) return;
+        enqueue({ key, track, kind: 'track' }, { pinned: false });
     });
+    if (changed) {
+        notifyChange('structure');
+        await refreshStorage();
+    }
     pump();
 }
 
@@ -356,6 +482,21 @@ export function downloadTrack(track) {
     enqueue({ key, track, kind: 'track' }, { pinned: true });
     pump();
     return true;
+}
+
+/** "Download this playlist": mirrors the playlist, so removing a track from it
+ * (or the whole playlist) still frees the space later. */
+export function downloadPlaylist(tracks) {
+    let queued = 0;
+    (tracks || []).forEach((track) => {
+        const key = tkey(track);
+        if (!key.trim() || !(track.id || track.file_url)) return;
+        if (hasLocal(key)) return;
+        enqueue({ key, track, kind: 'track' }, { pinned: false });
+        queued += 1;
+    });
+    pump();
+    return queued;
 }
 
 /** Explicit download of one podcast episode. */
@@ -369,7 +510,7 @@ export function downloadEpisode(track) {
 
 function enqueue(item, { pinned = false } = {}) {
     const existing = _index.get(item.key);
-    // A fresh request overrides a pending cancellation of the same key.
+
     _cancelled.delete(item.key);
     const row = {
         key: item.key,
@@ -377,24 +518,31 @@ function enqueue(item, { pinned = false } = {}) {
         track: item.track,
         status: 'queued',
         bytes: existing?.bytes || 0,
-        // Partial chunks of an interrupted attempt stay valid: a retry resumes
-        // from the last stored byte instead of fetching the track again.
+
         parts: existing?.parts || [],
         pinned: pinned || !!existing?.pinned,
         error: '',
+        retry: false,
+        cancelled_at: 0,
+        rate: 0,
+        eta: 0,
         added_at: existing?.added_at || Date.now(),
     };
     upsert(row);
-    dbPut(ROWS, row).catch((error) => logError('Music download row not saved', String(error)));
+    dbPut(ROWS, _index.get(row.key)).catch((error) => logError('Music download row not saved', String(error)));
     if (!_queue.some((entry) => entry.key === item.key)) _queue.push(item);
+    if (_task) { _batchKeys.add(item.key); batchTaskTick(); }
 }
 
 async function pump() {
-    if (_paused) return;
+    if (_paused) {
+        if (_inflight === 0 && _queue.length === 0) finishBatch();
+        return;
+    }
     const parallel = downloadParallelism();
     while (_inflight < parallel && _queue.length) {
         const item = _queue.shift();
-        if (!_index.get(item.key)) continue;            // deleted while queued
+        if (!_index.get(item.key)) continue;
         _inflight += 1;
         runDownload(item)
             .catch((error) => logError('Music download failed', String(error)))
@@ -404,14 +552,15 @@ async function pump() {
 }
 
 async function quotaExceeded() {
+    const cap = maxBytes();
+    if (cap > 0 && totalBytes() >= cap) return 'cap';
     const storage = await refreshStorage();
     if (!storage?.quota) return false;
-    return storage.usage / storage.quota > QUOTA_STOP;
+    return storage.usage / storage.quota > QUOTA_STOP ? 'quota' : false;
 }
 
 function canBackgroundTransfer(row) {
-    // Partial parts can only be resumed by Range requests in the page, and a
-    // browser-managed attempt that already failed sends the retry in-page.
+
     return backgroundDownloadSupported()
         && !_bgFailed.has(row.key)
         && !(Array.isArray(row.parts) && row.parts.length)
@@ -421,7 +570,7 @@ function canBackgroundTransfer(row) {
 function isTransient(error) {
     const status = Number(error?.status) || 0;
     if (status >= 400 && status < 500) return false;
-    return true;   // network error, timeout, 5xx or a restarting NAS
+    return true;
 }
 
 function clearRetry(key) {
@@ -444,6 +593,7 @@ function scheduleRetry(key) {
         const current = _index.get(key);
         if (!current || _cancelled.has(key)) return;
         if (navigator.onLine === false) { scheduleRetry(key); return; }
+        if (_paused) { upsert({ ...current, status: 'paused', retry: true }); dbPut(ROWS, _index.get(key)).catch(() => {}); return; }
         upsert({ ...current, status: 'queued', error: '', retry: true });
         dbPut(ROWS, _index.get(key)).catch(() => {});
         _queue.push({ key, track: current.track, kind: current.kind });
@@ -465,7 +615,152 @@ export function resumeServerErrors() {
     pump();
 }
 
-async function runDownload({ key, track, kind }) {
+// ── pause / resume / cancel ────────────────────────────────────────────────
+
+function persistPause() {
+    if (_paused) dbPut(META, { k: PAUSE_META, reason: _pauseReason, at: Date.now() }).catch(() => {});
+    else dbDel(META, PAUSE_META).catch(() => {});
+}
+
+/** Stop starting new transfers. In-flight ones finish; their bytes are kept. */
+export async function pauseDownloads(reason = 'manual') {
+    _paused = true;
+    _pauseReason = reason;
+    for (const row of _rows.slice()) {
+        if (row.status === 'queued') {
+            upsert({ ...row, status: 'paused', error: '' }, 'structure');
+            dbPut(ROWS, _index.get(row.key)).catch(() => {});
+        }
+    }
+    persistPause();
+    if (_task) _task.update({ detail: 'Wstrzymane — wznów, aby dokończyć' });
+    notifyChange('structure');
+}
+
+export async function resumeDownloads() {
+    _paused = false;
+    _pauseReason = '';
+    _quotaNotified = false;
+    persistPause();
+    for (const row of _rows) {
+        if (row.status === 'paused' || (row.status === 'waiting' && !row.retry)) {
+            clearRetry(row.key);
+            _cancelled.delete(row.key);
+            upsert({ ...row, status: 'queued', retry: false, error: '' });
+            dbPut(ROWS, _index.get(row.key)).catch(() => {});
+        }
+    }
+    _rows.filter((row) => row.status === 'queued').forEach((row) => {
+        if (row.track && !_queue.some((item) => item.key === row.key)) {
+            _queue.push({ key: row.key, track: row.track, kind: row.kind });
+        }
+    });
+    notifyChange('structure');
+    pump();
+}
+
+/** Explicit user cancel: stop the transfer, keep the row (and its bytes). */
+export async function cancelDownload(trackOrKey) {
+    const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
+    const row = _index.get(key);
+    if (!row) return;
+    _cancelled.add(key);
+    clearRetry(key);
+    _retryTries.delete(key);
+    const controller = _controllers.get(key);
+    if (controller) {
+        _keepPartial.add(key);
+        try { controller.abort(); } catch {  }
+    }
+    const bgTag = _bgTags.get(key) || row.bg_tag;
+    if (bgTag) {
+        _bgTags.delete(key);
+        abortBackgroundDownload(bgTag).catch(() => {});
+        clearBackgroundResult(bgTag).catch(() => {});
+    }
+    _queue = _queue.filter((item) => item.key !== key);
+    upsert({ ...row, status: 'cancelled', bg_tag: '', retry: false, error: '', rate: 0, eta: 0, cancelled_at: Date.now() });
+    await dbPut(ROWS, _index.get(key)).catch(() => {});
+    _rate.delete(key);
+    batchTaskTick();
+    if (_inflight === 0 && _queue.length === 0) finishBatch();
+}
+
+/** Re-queue everything that did not finish (failed / cancelled / paused). */
+export function retryAllFailed() {
+    const rows = _rows.filter((row) => ['failed', 'waiting', 'cancelled', 'paused'].includes(row.status) && row.track);
+    rows.forEach((row) => {
+        _cancelled.delete(row.key);
+        clearRetry(row.key);
+        _retryTries.delete(row.key);
+        enqueue({ key: row.key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
+    });
+    _paused = false;
+    _pauseReason = '';
+    persistPause();
+    pump();
+    return rows.length;
+}
+
+/**
+ * Move the given keys to the front of the queue and protect them from eviction
+ * and from the playlist mirror. The player calls this on every track change
+ * with its queue, so what is playing (and next) downloads first.
+ */
+export function prioritise(keys = []) {
+    const wanted = (keys || []).map((key) => String(key || '')).filter(Boolean);
+    _keepKeys = new Set(wanted.slice(0, 20));
+    if (!_queue.length || !wanted.length) return;
+    const rank = new Map(wanted.map((key, index) => [key, index]));
+    _queue = _queue
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => {
+            const ra = rank.has(a.item.key) ? rank.get(a.item.key) : 1e6 + a.index;
+            const rb = rank.has(b.item.key) ? rank.get(b.item.key) : 1e6 + b.index;
+            return ra - rb;
+        })
+        .map((entry) => entry.item);
+    pump();
+}
+
+// ── transfer ───────────────────────────────────────────────────────────────
+
+/** Bytes/s over a ~2 s window, 0 until there is something to measure. */
+function sampleRate(key, done) {
+    const now = Date.now();
+    const prev = _rate.get(key);
+    if (!prev || now - prev.at > RATE_WINDOW_MS * 3) { _rate.set(key, { at: now, done, rate: 0 }); return 0; }
+    const dt = (now - prev.at) / 1000;
+    if (dt < 0.4) return prev.rate || 0;
+    const instant = Math.max(0, (done - prev.done) / dt);
+    const rate = prev.rate ? prev.rate * 0.6 + instant * 0.4 : instant;
+    _rate.set(key, { at: now, done, rate });
+    return rate;
+}
+
+/**
+ * Per-chunk progress. Mutates the row in place (no row copy, no structure
+ * notification) and repaints the view at most 4×/s per track.
+ */
+function tickProgress(key, done, total) {
+    const row = _index.get(key);
+    if (!row) return;
+    const rate = sampleRate(key, done);
+    row.bytes = done;
+    if (total) row.bytes_total = total;
+    row.rate = rate;
+    row.eta = rate > 0 && row.bytes_total > done ? Math.round((row.bytes_total - done) / rate) : 0;
+    const now = Date.now();
+    if (now - (_lastProgress.get(key) || 0) < PROGRESS_MS) return;
+    _lastProgress.set(key, now);
+    notifyChange('progress', key);
+    batchTaskTick();
+    if (now - _lastStorageAt > STORAGE_MS) {
+        refreshStorage().then((storage) => { if (storage) notifyChange('storage'); }).catch(() => {});
+    }
+}
+
+async function runDownload({ key, track }) {
     const row = _index.get(key);
     if (!row || _cancelled.has(key)) return;
     const src = downloadSrc(track);
@@ -473,29 +768,37 @@ async function runDownload({ key, track, kind }) {
         markFailed(key, 'Brak adresu utworu');
         return;
     }
-    if (await quotaExceeded()) {
-        if (_cancelled.has(key)) return;             // deleted while the check ran
-        _paused = true;
-        _pauseReason = 'quota';
-        upsert({ ...row, status: 'waiting', error: 'Brak miejsca na urządzeniu' });
+    const limit = await quotaExceeded();
+    if (limit) {
+        if (_cancelled.has(key)) return;
+        const message = limit === 'cap'
+            ? `Osiągnięto limit ${formatBytes(maxBytes())} na muzykę`
+            : 'Brak miejsca na urządzeniu';
+        upsert({ ...row, status: 'paused', error: message }, 'structure');
         dbPut(ROWS, _index.get(key)).catch(() => {});
+        _paused = true;
+        _pauseReason = limit;
+        persistPause();
         if (!_quotaNotified) {
             _quotaNotified = true;
             notify({
                 kind: 'warning',
                 title: 'Muzyka offline',
-                message: 'Pamięć urządzenia prawie pełna — pobieranie wstrzymane. Usuń coś w „Pobrane”.',
+                message: limit === 'cap'
+                    ? `${message}. Zmień limit w Ustawieniach, aby pobierać dalej.`
+                    : 'Pamięć urządzenia prawie pełna — pobieranie wstrzymane. Usuń coś w „Pobrane”.',
             });
         }
-        notifyChange();
+        notifyChange('structure');
         return;
     }
-    if (_cancelled.has(key)) return;              // deleted while the space check ran
+    if (_cancelled.has(key)) return;
 
-    upsert({ ...row, status: 'downloading', error: '' });
+    upsert({ ...row, status: 'downloading', error: '', rate: 0, eta: 0 });
     dbPut(ROWS, _index.get(key)).catch(() => {});
     ensureTask();
     _lastProgress.delete(key);
+    _rate.delete(key);
     const controller = new AbortController();
     const runId = Symbol(key);
     _controllers.set(key, controller);
@@ -528,14 +831,7 @@ async function runDownload({ key, track, kind }) {
             await dbPut(ROWS, _index.get(key)).catch(() => {});
             const result = await waitBackgroundDownload(bgTag, ({ downloaded, total }) => {
                 if (_cancelled.has(key)) return;
-                const now = Date.now();
-                if (now - (_lastProgress.get(key) || 0) < PROGRESS_MS) return;
-                _lastProgress.set(key, now);
-                upsert({
-                    ..._index.get(key),
-                    bytes: downloaded,
-                    bytes_total: total || _index.get(key)?.bytes_total || 0,
-                });
+                tickProgress(key, downloaded, total);
             });
             await clearBackgroundResult(bgTag);
             _bgTags.delete(key);
@@ -547,18 +843,18 @@ async function runDownload({ key, track, kind }) {
             }
             if (_cancelled.has(key)) return;
             if (result.ok) {
-                // sw.js stored the audio record itself; only metadata is left.
+
                 const stored = await dbGet(BLOBS, key).catch(() => null);
                 if (stored?.audio) {
                     blob = stored.audio;
                     type = stored.type || type;
                     fromBackground = true;
                 } else {
-                    // Marker said ok but no blob landed — transfer in the page.
+
                     _bgFailed.add(key);
                 }
             } else {
-                // The browser gave up (quota, killed job): retry in the page.
+
                 _bgFailed.add(key);
                 logWarn('Music background download fell back', `${key}: ${result.error || ''}`);
             }
@@ -566,21 +862,15 @@ async function runDownload({ key, track, kind }) {
         if (!fromBackground) {
             const fetched = await downloadAudio(key, src, controller.signal, (done, total) => {
                 if (_cancelled.has(key)) return;
-                // A 4 MB track yields ~64 chunks; painting the badges on every
-                // one of them keeps the main thread busy for no benefit.
-                const now = Date.now();
-                if (now - (_lastProgress.get(key) || 0) < PROGRESS_MS) return;
-                _lastProgress.set(key, now);
-                upsert({ ..._index.get(key), bytes: done, bytes_total: total || _index.get(key)?.bytes_total || 0 });
+                tickProgress(key, done, total);
             });
             blob = fetched.blob;
             type = fetched.type;
         }
-        if (_cancelled.has(key)) return;          // deleted while the bytes streamed in
-        // Audio first, cover later: the slot must be free for the next track
-        // as soon as the bytes are stored, not after a thumbnail round-trip.
+        if (_cancelled.has(key)) return;
+
         if (!fromBackground) await dbPut(BLOBS, { key, audio: blob, thumb: null, type });
-        if (_cancelled.has(key)) return;          // deleted during the IDB write
+        if (_cancelled.has(key)) return;
         clearRetry(key);
         _retryTries.delete(key);
         const done = upsert({
@@ -590,14 +880,17 @@ async function runDownload({ key, track, kind }) {
             bytes_total: blob.size,
             parts: [],
             error: '',
+            rate: 0,
+            eta: 0,
+            verified: true,
             completed_at: Date.now(),
         });
         await dbPut(ROWS, done);
-        _batchDone += 1;
-        taskProgress();
+        batchTaskTick();
         logInfo('Music download stored', `${key} ${blob.size} B`);
         storeCover(key, track).catch(() => {});
         await refreshStorage();
+        notifyChange('storage');
     } catch (error) {
         if (error?.name === 'AbortError' || _cancelled.has(key)) {
             logInfo('Music download cancelled', key);
@@ -605,26 +898,29 @@ async function runDownload({ key, track, kind }) {
         }
         const quota = error?.name === 'QuotaExceededError';
         if (quota) {
-            _paused = true;
-            _pauseReason = 'quota';
-            upsert({ ..._index.get(key), status: 'waiting', error: 'Brak miejsca na urządzeniu' });
+            await pauseDownloads('quota');
+            upsert({ ..._index.get(key), status: 'paused', error: 'Brak miejsca na urządzeniu' });
             notify({
                 kind: 'warning',
                 title: 'Muzyka offline',
                 message: 'Pamięć urządzenia prawie pełna — pobieranie wstrzymane.',
-            });        } else if (isTransient(error)) {
-            scheduleRetry(key);        } else {
+            });
+        } else if (isTransient(error)) {
+            scheduleRetry(key);
+        } else {
             markFailed(key, error?.detail || error?.message || 'Pobieranie nie powiodło się');
         }
-        dbPut(ROWS, _index.get(key)).catch(() => {});
+        await dbPut(ROWS, _index.get(key)).catch(() => {});
         logError('Music download failed', `${key}: ${error?.detail || error?.message || error}`);
     } finally {
         if (_runIds.get(key) === runId) {
             _runIds.delete(key);
             _controllers.delete(key);
         }
+        _rate.delete(key);
     }
-    notifyChange();
+    batchTaskTick();
+    notifyChange('structure');
 }
 
 function markFailed(key, message) {
@@ -632,34 +928,31 @@ function markFailed(key, message) {
     if (!row) return;
     clearRetry(key);
     _retryTries.delete(key);
-    upsert({ ...row, status: 'failed', retry: false, error: message });
+    upsert({ ...row, status: 'failed', retry: false, error: message, rate: 0, eta: 0 });
     dbPut(ROWS, _index.get(key)).catch(() => {});
-    notifyChange();
+    batchTaskTick();
 }
 
-/** Covers are cosmetic: fetched after the track is usable, never in a slot. */
+/** Covers are cosmetic: fetched after the track is usable, never in a slot.
+ * Remote art (YouTube/podcast CDNs) has no CORS headers, so it goes through the
+ * NAS image proxy — otherwise the cover is silently lost for offline use. */
 async function storeCover(key, track) {
     const art = artUrl(track);
     if (!art) return;
     try {
-        const res = art.startsWith('/') ? await apiFetch(art) : await fetch(art, { mode: 'cors' });
+        const res = art.startsWith('/')
+            ? await apiFetch(art)
+            : await apiFetch(`/api/music/thumb?url=${encodeURIComponent(art)}`);
         if (!res.ok) return;
         const thumb = await res.blob();
+        if (thumb.size > 5 * 1024 * 1024) return;
         const record = await dbGet(BLOBS, key);
-        if (!record) return;                        // deleted meanwhile
+        if (!record) return;
         await dbPut(BLOBS, { ...record, thumb });
         const row = _index.get(key);
-        if (row) upsert({ ...row, has_thumb: true });
-    } catch { /* covers are optional */ }
+        if (row) upsert({ ...row, has_thumb: true }, 'progress', key);
+    } catch {  }
 }
-
-// ── resumable transfer ────────────────────────────────────────────────────
-//
-// Partial audio is stored as one IndexedDB record per attempt
-// (`<key>#part:<n>`) and the row keeps the part sizes, so a reload, a dropped
-// connection or an expired YouTube URL continues with `Range: bytes=<done>-`
-// instead of fetching the track again. Tracks are a few MB, so the parts are
-// concatenated with `new Blob([...])` (references, no copy).
 
 const PART_SUFFIX = '#part:';
 
@@ -678,7 +971,7 @@ async function usableParts(key, recorded) {
     for (const entry of list) {
         const index = Number(entry?.index);
         const bytes = Number(entry?.bytes);
-        if (index !== out.length || !(bytes > 0)) break;   // no gaps allowed
+        if (index !== out.length || !(bytes > 0)) break;
         let record = null;
         try { record = await dbGet(BLOBS, partKey(key, index)); } catch { record = null; }
         if (!record?.audio) break;
@@ -689,7 +982,7 @@ async function usableParts(key, recorded) {
 
 async function discardParts(key, parts) {
     for (const part of (Array.isArray(parts) ? parts : [])) {
-        try { await dbDel(BLOBS, partKey(key, Number(part.index))); } catch { /* ignore */ }
+        try { await dbDel(BLOBS, partKey(key, Number(part.index))); } catch {  }
     }
 }
 
@@ -739,9 +1032,22 @@ async function downloadAudio(key, src, signal, onProgress) {
         try {
             result = await fetchBlob(src, onProgress, signal, offset);
         } catch (error) {
-            if (error?.name === 'AbortError' || _cancelled.has(key)) throw error;
+            if (error?.name === 'AbortError' || _cancelled.has(key)) {
+                // A user cancel keeps what already arrived, so resuming asks for
+                // `Range: bytes=<done>-` instead of restarting the track.
+                if (error?.partial && error.partialBytes > 0 && _keepPartial.has(key)) {
+                    try {
+                        parts = await keepPartial(key, parts, error.partial, error.partialBytes,
+                            error.total, error.type || 'audio/mpeg');
+                    } catch (storeError) {
+                        logWarn('Music partial not saved', `${key}: ${storeError}`);
+                    }
+                    _keepPartial.delete(key);
+                }
+                throw error;
+            }
             if (offset > 0 && Number(error?.status) === 416) {
-                // The upstream (or the resolved stream URL) changed size.
+
                 await discardParts(key, parts);
                 parts = [];
                 lastError = error;
@@ -757,18 +1063,18 @@ async function downloadAudio(key, src, signal, onProgress) {
             }
             lastError = error;
             const moved = parts.reduce((sum, part) => sum + part.bytes, 0);
-            if (moved <= best) throw error;    // nothing new arrived — give up
+            if (moved <= best) throw error;
             best = moved;
             continue;
         }
         if (offset > 0 && !result.ranged) {
-            // A proxy dropped the Range header: this body is the whole file.
+
             await discardParts(key, parts);
             parts = [];
         }
         const written = offset > 0 && result.ranged ? offset + result.blob.size : result.blob.size;
         if (result.total && written < result.total) {
-            // Stream closed early but the bytes are durable — retry and resume.
+
             parts = await keepPartial(key, parts, result.blob, result.blob.size,
                 result.total, result.type);
             lastError = new Error('Przerwane pobieranie — wznawiam');
@@ -797,7 +1103,7 @@ async function fetchBlob(src, onProgress, signal, offset = 0) {
         try {
             const payload = await res.clone().json();
             detail = payload?.detail || payload?.error || '';
-        } catch { /* non-JSON error body */ }
+        } catch {  }
         const error = new Error(detail || `HTTP ${res.status}`);
         error.status = res.status;
         throw error;
@@ -830,13 +1136,13 @@ async function fetchBlob(src, onProgress, signal, offset = 0) {
             onProgress(offset + done, total || offset + done);
         }
     } catch (error) {
-        // Bytes already received are worth keeping: the retry resumes from here.
+
         try {
             if (chunks.length) {
                 error.partial = new Blob(chunks, { type });
                 error.partialBytes = done;
             }
-        } catch { /* ignore */ }
+        } catch {  }
         error.type = type;
         error.total = total;
         throw error;
@@ -844,30 +1150,78 @@ async function fetchBlob(src, onProgress, signal, offset = 0) {
     return { blob: new Blob(chunks, { type }), type, total, ranged };
 }
 
+// ── batch task (the shared progress panel) ─────────────────────────────────
+
 function ensureTask() {
     if (_task) return;
-    const pending = _rows.filter((row) => ['queued', 'downloading', 'waiting'].includes(row.status)).length;
-    _batchDone = _rows.filter((row) => row.status === 'done').length;
-    _batchTotal = Math.max(_batchDone + pending, 1);
+    _batchKeys = new Set(_rows.filter((row) => ACTIVE.has(row.status)).map((row) => row.key));
+    if (!_batchKeys.size) return;
     _task = startTask({
         appId: 'music',
         title: 'Muzyka na urządzeniu',
-        total: _batchTotal,
         detail: 'Pobieranie',
         testIdPrefix: 'music-download',
+        retry: () => { retryAllFailed(); },
     });
+    batchTaskTick();
 }
 
-function taskProgress() {
+/** Bytes and items of *this* batch — never the whole history of downloads. */
+function batchTaskTick() {
     if (!_task) return;
-    const percent = _batchTotal ? Math.min(99, (_batchDone / _batchTotal) * 100) : null;
-    _task.update({ percent, detail: `${_batchDone}/${_batchTotal} na urządzeniu` });
+    let done = 0;
+    let bytesDone = 0;
+    let bytesTotal = 0;
+    let rate = 0;
+    for (const key of _batchKeys) {
+        const row = _index.get(key);
+        if (!row) continue;
+        const total = Number(row.bytes_total) || Number(row.bytes) || 0;
+        if (row.status === 'done') {
+            done += 1;
+            bytesDone += total;
+            bytesTotal += total;
+            continue;
+        }
+        if (!ACTIVE.has(row.status) && row.status !== 'paused') continue;
+        bytesDone += Number(row.bytes) || 0;
+        bytesTotal += total;
+        if (row.status === 'downloading') rate += Number(row.rate) || 0;
+    }
+    const percent = bytesTotal > 0
+        ? Math.min(99.5, (bytesDone / bytesTotal) * 100)
+        : (_batchKeys.size ? Math.min(99.5, (done / _batchKeys.size) * 100) : null);
+    const remaining = bytesTotal > bytesDone && rate > 0 ? Math.round((bytesTotal - bytesDone) / rate) : 0;
+    const parts = [`${done}/${_batchKeys.size}`];
+    if (rate > 0) parts.push(`${formatBytes(rate)}/s`);
+    if (remaining > 0) parts.push(`~${remaining < 90 ? `${remaining} s` : `${Math.round(remaining / 60)} min`}`);
+    _task.update({
+        bytesDone,
+        bytesTotal,
+        percent,
+        detail: _paused ? `Wstrzymane · ${parts.join(' · ')}` : parts.join(' · '),
+    });
 }
 
 function finishBatch() {
     if (!_task) return;
-    _task.finish('done', { percent: 100, detail: 'Gotowe — gra bez sieci' });
+    const rows = [..._batchKeys].map((key) => _index.get(key)).filter(Boolean);
+    const failed = rows.filter((row) => row.status === 'failed' || (row.status === 'waiting' && row.retry));
+    const left = rows.filter((row) => ACTIVE.has(row.status) || row.status === 'paused');
+    if (left.length) {
+        // Paused or waiting on the network: the work is not done, keep the row.
+        batchTaskTick();
+        return;
+    }
+    if (failed.length) {
+        _task.finish('failed', {
+            detail: `${failed.length} ${failed.length === 1 ? 'utwór' : 'utworów'} nie pobrano — spróbuj ponownie`,
+        });
+    } else {
+        _task.finish('done', { percent: 100, detail: 'Gotowe — gra bez sieci' });
+    }
     _task = null;
+    _batchKeys.clear();
 }
 
 function markBackgroundFailed(key) {
@@ -876,7 +1230,7 @@ function markBackgroundFailed(key) {
     _bgFailed.add(key);
     upsert({ ...row, status: 'waiting', bg_tag: '', retry: true, error: 'Przerwane — ponawiam…' });
     dbPut(ROWS, _index.get(key)).catch(() => {});
-    notifyChange();
+    batchTaskTick();
     scheduleRetry(key);
 }
 
@@ -886,13 +1240,8 @@ function resumeBackgroundRow(row) {
     const tag = row.bg_tag;
     const run = (async () => {
         const result = await waitBackgroundDownload(tag, ({ downloaded, total }) => {
-            const current = _index.get(row.key);
-            if (!current) return;
-            upsert({ ...current, bytes: downloaded, bytes_total: total || current.bytes_total || 0 });
-            if (_task) {
-                const percent = total ? Math.min(99, (downloaded / total) * 100) : 0;
-                _task.update({ percent, detail: total ? `${Math.round(percent)}%` : '' });
-            }
+            if (!_index.get(row.key)) return;
+            tickProgress(row.key, downloaded, total);
         });
         await clearBackgroundResult(tag);
         const current = _index.get(row.key);
@@ -916,15 +1265,17 @@ function resumeBackgroundRow(row) {
             parts: [],
             error: '',
             bg_tag: '',
+            rate: 0,
+            eta: 0,
+            verified: true,
             completed_at: Date.now(),
         });
         await dbPut(ROWS, done);
-        _batchDone += 1;
-        taskProgress();
+        batchTaskTick();
         logInfo('Music download stored', `${row.key} ${stored.audio.size} B`);
         storeCover(row.key, current.track).catch(() => {});
         await refreshStorage();
-        notifyChange();
+        notifyChange('structure');
     })().catch((error) => {
         logWarn('Music background download reattach failed', `${row.key}: ${error?.message || error}`);
         _bgFailed.add(row.key);
@@ -933,7 +1284,28 @@ function resumeBackgroundRow(row) {
     _bgWatchers.set(row.key, run);
 }
 
-// ── delete / retry ────────────────────────────────────────────────────────
+/**
+ * A finished row whose blob vanished (evicted storage, cleared site data,
+ * interrupted commit) would be unusable offline. Re-queue it; each row is only
+ * checked once (until the next successful download).
+ */
+async function sweepOrphans() {
+    let checked = 0;
+    let requeued = 0;
+    for (const row of _rows.slice()) {
+        if (checked >= ORPHAN_CHECKS) break;
+        if (row.status !== 'done' || row.verified === true || !row.track) continue;
+        checked += 1;
+        const stored = await dbGet(BLOBS, row.key).catch(() => null);
+        if (stored?.audio) continue;
+        requeued += 1;
+        enqueue({ key: row.key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
+    }
+    if (requeued) {
+        logWarn('Music downloads missing audio re-queued', `${requeued} rows`);
+        pump();
+    }
+}
 
 export async function deleteDownload(trackOrKey) {
     const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
@@ -941,15 +1313,14 @@ export async function deleteDownload(trackOrKey) {
 }
 
 async function removeRow(key, { silent = false } = {}) {
-    // Stop a transfer that is still running; without this the finished fetch
-    // would re-insert the row a moment later. A Background Fetch keeps running
-    // in the browser, so it must be aborted explicitly as well.
+
     _cancelled.add(key);
+    _keepPartial.delete(key);
     clearRetry(key);
     _retryTries.delete(key);
     const controller = _controllers.get(key);
     if (controller) {
-        try { controller.abort(); } catch { /* already finished */ }
+        try { controller.abort(); } catch {  }
     }
     const bgTag = _bgTags.get(key) || _index.get(key)?.bg_tag;
     if (bgTag) {
@@ -959,20 +1330,25 @@ async function removeRow(key, { silent = false } = {}) {
     }
     _bgFailed.delete(key);
     _queue = _queue.filter((item) => item.key !== key);
+    _rate.delete(key);
     const index = _rows.findIndex((row) => row.key === key);
     if (index < 0) return;
     const [removed] = _rows.splice(index, 1);
     reindex();
-    try { await dbDel(ROWS, key); } catch { /* ignore */ }
-    try { await discardParts(key, removed?.parts); } catch { /* ignore */ }
-    try { await dbDel(BLOBS, key); } catch { /* ignore */ }
+    try { await dbDel(ROWS, key); } catch {  }
+    try { await discardParts(key, removed?.parts); } catch {  }
+    try { await dbDel(BLOBS, key); } catch {  }
     for (const cacheKey of [key, `thumb:${key}`]) {
         const url = _urls.get(cacheKey);
-        if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } _urls.delete(cacheKey); }
+        if (url) { try { URL.revokeObjectURL(url); } catch {  } _urls.delete(cacheKey); }
     }
+    _urlOrder = _urlOrder.filter((entry) => entry !== key);
+    _thumbOrder = _thumbOrder.filter((entry) => entry !== key);
+    if (_task && _batchKeys.delete(key)) batchTaskTick();
     if (!silent) {
-        notifyChange();
+        notifyChange('structure');
         await refreshStorage();
+        notifyChange('storage');
     }
 }
 
@@ -982,8 +1358,10 @@ export function retryDownload(trackOrKey) {
     if (!row?.track) return;
     clearRetry(key);
     _retryTries.delete(key);
-    enqueue({ key, track: row.track, kind: row.kind });
-    resumeDownloads();
+    enqueue({ key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
+    _paused = false;
+    _pauseReason = '';
+    persistPause();
     pump();
 }
 
@@ -991,32 +1369,14 @@ export async function clearAll() {
     for (const row of _rows.slice()) await removeRow(row.key, { silent: true });
     _rows = [];
     reindex();
-    notifyChange();
+    _batchKeys.clear();
+    notifyChange('structure');
     await refreshStorage();
+    notifyChange('storage');
 }
-
-export function resumeDownloads() {
-    _paused = false;
-    _pauseReason = '';
-    _quotaNotified = false;
-    for (const row of _rows) {
-        if (row.status === 'waiting') {
-            clearRetry(row.key);
-            upsert({ ...row, status: 'queued', retry: false, error: '' });
-        }
-    }
-    _rows.filter((row) => row.status === 'queued').forEach((row) => {
-        if (row.track && !_queue.some((item) => item.key === row.key)) {
-            _queue.push({ key: row.key, track: row.track, kind: row.kind });
-        }
-    });
-    pump();
-}
-
-// ── library snapshot + episode positions ──────────────────────────────────
 
 export async function saveLibraryState(state) {
-    try { await dbPut(META, { k: STATE_KEY, state, savedAt: Date.now() }); } catch { /* optional */ }
+    try { await dbPut(META, { k: STATE_KEY, state, savedAt: Date.now() }); } catch {  }
 }
 
 export async function loadLibraryState() {
@@ -1030,7 +1390,7 @@ export async function loadLibraryState() {
 
 export async function savePosition(trackOrKey, seconds) {
     const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
-    try { await dbPut(META, { k: POSITION_PREFIX + key, pos: Number(seconds) || 0, at: Date.now() }); } catch { /* optional */ }
+    try { await dbPut(META, { k: POSITION_PREFIX + key, pos: Number(seconds) || 0, at: Date.now() }); } catch {  }
 }
 
 export async function loadPosition(trackOrKey) {

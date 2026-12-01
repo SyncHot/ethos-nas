@@ -734,7 +734,7 @@ async def stream(request: Request, video_id: str = Query(...)):
     # Only unbounded requests (no Range, or ``bytes=N-``) can be resumed.
     resumable = (not range_header) or bool(re.match(r"bytes=\d+-$", range_header))
 
-    upstream = None
+    upstream: Any = None
     for attempt in range(2):
         try:
             upstream = await asyncio.to_thread(_open_upstream, upstream_url, range_header or None)
@@ -755,6 +755,8 @@ async def stream(request: Request, video_id: str = Query(...)):
             raise HTTPException(status_code=502, detail=f"Błąd strumienia YouTube (HTTP {e.code})") from e
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"Nie udało się połączyć z YouTube: {exc}") from exc
+    if upstream is None:  # pragma: no cover — the loop either assigns or raises
+        raise HTTPException(status_code=502, detail="Serwer nie zwrócił odpowiedzi")
 
     status = getattr(upstream, "status", 200)
     total = _total_size(upstream)
@@ -854,7 +856,7 @@ class MusicBatchDownloadRequest(BaseModel):
     model_config = {"extra": "forbid"}
     video_ids: list[str] = Field(default_factory=list, max_length=MAX_BATCH_SIZE)
 
-_batch_state: Dict[str, object] = {
+_batch_state: Dict[str, Any] = {
     "running": False,
     "total": 0,
     "done": 0,
@@ -1452,7 +1454,8 @@ def _clean_radio_ids(values: Any, cap: int) -> List[str]:
 async def radio_state_get(request: Request):
     """Favourite + recently played station ids for the current user."""
     _, state = _user_state(request)
-    radio = state.get("radio") if isinstance(state.get("radio"), dict) else {}
+    raw_radio = state.get("radio")
+    radio: Dict[str, Any] = raw_radio if isinstance(raw_radio, dict) else {}
     return {
         "favorites": _clean_radio_ids(radio.get("favorites"), RADIO_FAVORITES_CAP),
         "recents": _clean_radio_ids(radio.get("recents"), RADIO_RECENTS_CAP),
@@ -1865,12 +1868,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _open_public_media(url: str, range_spec: Optional[str]):
-    """Open an external media URL, validating the host of every redirect hop."""
-    current = _validate_public_url(url, kind="Adres odcinka")
+def _open_public_media(url: str, range_spec: Optional[str], kind: str = "Adres odcinka") -> Any:
+    """Open an external media URL, validating the host of every redirect hop.
+
+    ``urllib``'s opener returns an ``addinfourl``/``HTTPResponse`` whose exact
+    class varies with the handler chain, so the response is typed ``Any``. The
+    callers only use ``.headers``, ``.read()``, ``.status`` and ``.close()``.
+    """
+    current = _validate_public_url(url, kind=kind)
     opener = urllib.request.build_opener(_NoRedirect)
     for _ in range(EPISODE_REDIRECTS):
-        headers = {"User-Agent": "Mozilla/5.0 (EthOS NAS episode proxy)"}
+        headers = {"User-Agent": "Mozilla/5.0 (EthOS NAS media proxy)"}
         if range_spec:
             headers["Range"] = range_spec
         request = urllib.request.Request(current, headers=headers)
@@ -1883,8 +1891,8 @@ def _open_public_media(url: str, range_spec: Optional[str]):
             exc.close()
             if not target:
                 raise HTTPException(status_code=502, detail="Przekierowanie bez adresu docelowego")
-            current = _validate_public_url(target, kind="Adres odcinka")
-    raise HTTPException(status_code=502, detail="Zbyt wiele przekierowań odcinka")
+            current = _validate_public_url(target, kind=kind)
+    raise HTTPException(status_code=502, detail=f"Zbyt wiele przekierowań ({kind.lower()})")
 
 
 @router.get("/episode-audio")
@@ -1906,6 +1914,8 @@ async def episode_audio(request: Request, url: str = Query(...)):
     except Exception as exc:
         logger.warning("music: episode audio failed: %s", exc)
         raise HTTPException(status_code=502, detail=f"Nie udało się pobrać odcinka: {exc}") from exc
+    if upstream is None:  # pragma: no cover — the helper raises instead of returning None
+        raise HTTPException(status_code=502, detail="Serwer nie zwrócił odpowiedzi")
 
     ctype = (upstream.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip().lower()
     if not ctype.startswith(_AUDIO_TYPES):
@@ -1944,3 +1954,46 @@ async def episode_audio(request: Request, url: str = Query(...)):
                 pass  # best-effort cleanup
 
     return StreamingResponse(_pipe(), status_code=status, headers=headers)
+
+
+# ── Cover art proxy (offline covers for the PWA) ─────────────────────
+# YouTube (i.ytimg.com) and podcast CDNs serve images without CORS headers, so
+# the browser cannot read them into a Blob and a downloaded track loses its
+# cover offline. Same SSRF guard as the audio proxy, images only, hard cap.
+
+THUMB_MAX_BYTES = 5 * 1024 * 1024
+_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp")
+
+
+@router.get("/thumb")
+async def thumb(url: str = Query(...)):
+    """Relay a cover image so the PWA can store it next to the audio Blob."""
+    try:
+        upstream = await asyncio.to_thread(_open_public_media, url, None, "Adres okładki")
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as exc:
+        logger.warning("music: thumb rejected (HTTP %s): %s", exc.code, url[:200])
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać okładki (HTTP {exc.code})") from exc
+    except Exception as exc:
+        logger.warning("music: thumb failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać okładki: {exc}") from exc
+    if upstream is None:  # pragma: no cover — the helper raises instead of returning None
+        raise HTTPException(status_code=502, detail="Serwer nie zwrócił odpowiedzi")
+
+    try:
+        ctype = (upstream.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if not ctype.startswith(_IMAGE_TYPES):
+            logger.warning("music: thumb has non-image type %r: %s", ctype, url[:200])
+            raise HTTPException(status_code=502, detail="Adres nie zwrócił obrazka")
+        body = await asyncio.to_thread(upstream.read, THUMB_MAX_BYTES + 1)
+    finally:
+        try:
+            upstream.close()
+        except Exception:
+            pass  # best-effort cleanup
+
+    if len(body) > THUMB_MAX_BYTES:
+        logger.warning("music: thumb too large (%d B): %s", len(body), url[:200])
+        raise HTTPException(status_code=502, detail="Okładka jest za duża")
+    return Response(content=body, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})

@@ -10,9 +10,9 @@
 // core/logger.js. Device downloads live in ./offline.js (IndexedDB Blobs);
 // playback lives in ./player.js.
 
-import { apiFetch, getToken, setToken, getCurrentClaims } from '../core/api.js';
+import { getToken, setToken, getCurrentClaims } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
-import { logError, logInfo, logWarn, setLogContext } from '../core/logger.js';
+import { logError, logWarn, setLogContext } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { engine } from './player.js';
 import * as offline from './offline.js';
@@ -109,6 +109,7 @@ const ui = {
     wired: false,
     engineWired: false,
     localOnly: false,
+    dlFilter: 'all',
 };
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -398,10 +399,13 @@ async function persistPlaylists() {
 
 async function startApp({ offlineOnly = false } = {}) {
     showApp();
-    await offline.initOffline(() => {
+    await offline.initOffline((payload) => {
         updateDownloadsMenu();
         updatePlaylistBadges();
-        if (ui.view === 'downloads' || ui.view === 'settings') renderView();
+        const visible = ui.view === 'downloads' || ui.view === 'settings';
+        if (payload?.reason === 'progress') { if (visible) patchDownloads(); return; }
+        if (payload?.reason === 'storage') { if (visible) { patchStorageUi(); patchDownloadBar(); } return; }
+        if (visible) renderView();
     });
     if (!offlineOnly) await loadState();
     engine.restoreSession();
@@ -1114,51 +1118,218 @@ async function renderPlaylistDetail() {
 
 // ── downloads ──────────────────────────────────────────────────────────────
 
+const DL_FILTERS = [
+    { id: 'all', label: 'Wszystko' },
+    { id: 'queue', label: 'Kolejka' },
+    { id: 'failed', label: 'Błędy' },
+    { id: 'pinned', label: 'Przypięte' },
+];
+
+/** Rows that still represent work (a paused row is pending, not finished). */
+const DL_ACTIVE = new Set(['queued', 'downloading', 'waiting', 'paused']);
+
+function rowPercent(row) {
+    const total = Number(row.bytes_total) || 0;
+    const done = Number(row.bytes) || 0;
+    if (!total) return null;
+    return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+}
+
+function fmtEta(seconds) {
+    const value = Math.max(0, Math.round(Number(seconds) || 0));
+    if (!value) return '';
+    return value < 90 ? `~${value} s` : `~${Math.round(value / 60)} min`;
+}
+
 function badgeFor(row) {
+    const percent = rowPercent(row);
     if (row.status === 'done') return { text: fmtBytes(row.bytes), cls: '' };
-    if (row.status === 'downloading') return { text: 'pobieranie', cls: 'waiting' };
+    if (row.status === 'downloading') return { text: percent == null ? 'pobieranie' : `${percent}%`, cls: 'waiting' };
+    if (row.status === 'paused') return { text: percent == null ? 'wstrzymane' : `${percent}%`, cls: 'waiting' };
     if (row.status === 'queued') return { text: 'w kolejce', cls: 'waiting' };
     if (row.status === 'waiting') return { text: row.retry ? 'ponawiam' : 'brak miejsca', cls: row.retry ? 'waiting' : 'failed' };
+    if (row.status === 'cancelled') return { text: 'anulowano', cls: 'failed' };
     if (row.status === 'failed') return { text: 'błąd', cls: 'failed' };
     return null;
 }
 
-function renderDownloads() {
-    const rows = offline.downloadsSnapshot();
-    const storage = offline.storageInfo();
-    const percent = storage?.quota ? Math.min(100, (storage.usage / storage.quota) * 100) : 0;
+/** Second line of a download row: artist, size, transfer rate, error. */
+function downloadSub(row) {
+    const parts = [];
+    if (row.track?.artist) parts.push(row.track.artist);
+    if (row.pinned) parts.push('przypięte');
+    if (row.status === 'downloading' || row.status === 'paused') {
+        const total = Number(row.bytes_total) || 0;
+        const done = Number(row.bytes) || 0;
+        if (total) parts.push(`${fmtBytes(done)} / ${fmtBytes(total)}`);
+        else if (done) parts.push(fmtBytes(done));
+        if (row.status === 'downloading' && row.rate > 0) parts.push(`${fmtBytes(row.rate)}/s`);
+        const eta = row.status === 'downloading' ? fmtEta(row.eta) : '';
+        if (eta) parts.push(eta);
+    }
+    if (row.error) parts.push(row.error);
+    return parts.join(' · ');
+}
+
+function downloadTotals(rows) {
+    let bytes = 0;
+    let bytesTotal = 0;
+    let rate = 0;
+    let eta = 0;
+    let done = 0;
+    let active = 0;
+    let failed = 0;
+    rows.forEach((row) => {
+        const total = Number(row.bytes_total) || Number(row.bytes) || 0;
+        const have = Number(row.bytes) || 0;
+        bytes += have;
+        bytesTotal += total;
+        if (row.status === 'done') { done += 1; return; }
+        if (row.status === 'failed' || (row.status === 'waiting' && row.retry)) failed += 1;
+        if (!DL_ACTIVE.has(row.status)) return;
+        active += 1;
+        rate += Number(row.rate) || 0;
+        if (row.eta) eta = Math.max(eta, Number(row.eta) || 0);
+    });
+    return { bytes, bytesTotal, rate, eta, done, active, failed, total: rows.length };
+}
+
+function downloadBarHtml(rows = offline.downloadsSnapshot()) {
+    const sum = downloadTotals(rows);
     const paused = offline.isPaused();
-    setQueueContext(rows.filter((row) => row.status === 'done' && row.track).map((row) => row.track));
+    const parts = [`${sum.done}/${sum.total} na urządzeniu`];
+    if (sum.bytesTotal > sum.bytes) parts.push(`${fmtBytes(sum.bytes)} z ${fmtBytes(sum.bytesTotal)}`);
+    else if (sum.bytes) parts.push(fmtBytes(sum.bytes));
+    if (sum.rate > 0) parts.push(`${fmtBytes(sum.rate)}/s`);
+    if (sum.eta) parts.push(fmtEta(sum.eta));
+    if (!sum.active && !sum.failed) parts.push('wszystko gotowe');
+    const label = paused ? 'Wznów' : 'Wstrzymaj';
+    return `
+        <div class="mu-dlbar" data-dl-bar>
+            <div class="mu-dlbar-main"><span data-dl-bar-text>${esc(parts.join(' · '))}</span></div>
+            <div class="mu-dlbar-actions">
+                ${sum.failed ? '<button type="button" class="mu-btn small" data-act="retry-failed">Ponów</button>' : ''}
+                ${sum.active || paused ? `<button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}">${label}</button>` : ''}
+            </div>
+        </div>`;
+}
+
+function storagePercent() {
+    const storage = offline.storageInfo();
+    return storage?.quota ? Math.min(100, (storage.usage / storage.quota) * 100) : 0;
+}
+
+function storageText() {
+    const storage = offline.storageInfo();
+    const music = `muzyka: ${fmtBytes(offline.totalBytes())}`;
+    const where = storage ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)} wykorzystane` : 'Brak danych o pamięci';
+    const cap = offline.maxBytes();
+    return `${where} · ${music}${cap ? ` · limit ${fmtBytes(cap)}` : ''}`;
+}
+
+function renderDownloadRow(row) {
+    const percent = rowPercent(row);
+    const badge = badgeFor(row);
+    const showBar = row.status === 'downloading' || row.status === 'paused';
+    const art = artUrl(row.track);
+    return `
+        <div class="mu-row idle-hidden" data-act="play-download" data-key="${esc(row.key)}" data-dl-key="${esc(row.key)}" data-dl-status="${esc(row.status)}" role="button" tabindex="0">
+            ${art ? `<img class="mu-row-art" src="${esc(art)}" data-cover-key="${esc(row.key)}" alt="" loading="lazy">` : '<span class="mu-row-art" aria-hidden="true"></span>'}
+            <div class="mu-row-main">
+                <div class="mu-row-title">${esc(row.track?.title || row.key)}</div>
+                <div class="mu-row-sub" data-dl-sub>${esc(downloadSub(row))}</div>
+                <div class="mu-dl-line" data-dl-line ${showBar ? '' : 'hidden'} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent == null ? 0 : percent}" aria-label="Postęp pobierania"><i data-dl-fill style="width:${percent == null ? 0 : percent}%"></i></div>
+            </div>
+            ${badge ? `<span class="mu-row-badge ${esc(badge.cls)}" data-dl-badge>${esc(badge.text)}</span>` : ''}
+            <button type="button" class="mu-row-more" data-act="download-menu" data-key="${esc(row.key)}" aria-label="Opcje pobrania">⋮</button>
+        </div>`;
+}
+
+function filterDownloads(rows) {
+    if (ui.dlFilter === 'queue') return rows.filter((row) => DL_ACTIVE.has(row.status));
+    if (ui.dlFilter === 'failed') return rows.filter((row) => row.status === 'failed' || row.status === 'cancelled' || (row.status === 'waiting' && row.retry));
+    if (ui.dlFilter === 'pinned') return rows.filter((row) => row.pinned);
+    return rows;
+}
+
+function renderDownloads() {
+    const all = offline.downloadsSnapshot();
+    const rows = filterDownloads(all);
+    const done = all.filter((row) => row.status === 'done' && row.track);
+    setQueueContext(done.map((row) => row.track));
+    const paused = offline.isPaused();
+    const filterChips = DL_FILTERS.map((filter) => `<button type="button" class="mu-chip${ui.dlFilter === filter.id ? ' active' : ''}" data-act="dl-filter" data-filter="${filter.id}" role="tab" aria-selected="${ui.dlFilter === filter.id}">${filter.label}</button>`).join('');
+    const empty = !all.length
+        ? (navigator.onLine === false
+            ? 'Brak pobranych utworów, a jesteś offline. Wróć do sieci albo dodaj utwory do playlisty — pobiorą się automatycznie.'
+            : 'Nic nie jest jeszcze pobrane. Utwory z playlist pobierają się automatycznie.')
+        : 'Brak pobrań w tym filtrze.';
     els.content.innerHTML = `
         <h1 class="mu-h1">Pobrane</h1>
+        ${downloadBarHtml(all)}
+        ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(offline.pauseReason() === 'quota' ? 'pamięć urządzenia prawie pełna'
+            : offline.pauseReason() === 'cap' ? 'osiągnięto limit z Ustawień' : 'ręcznie')}.</p>` : ''}
         <div class="mu-settings-card">
             <h3>Miejsce na urządzeniu</h3>
-            <div class="mu-meter"><i style="width:${percent.toFixed(1)}%"></i></div>
-            <p>${storage ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)} wykorzystane` : 'Brak danych o pamięci'} · muzyka: ${fmtBytes(offline.totalBytes())}</p>
+            <div class="mu-meter" data-storage-meter><i style="width:${storagePercent().toFixed(1)}%"></i></div>
+            <p data-storage-text>${esc(storageText())}</p>
             <p>Pobieranie jest najszybsze przy otwartej aplikacji — w tle system mobilny może je wstrzymać.</p>
-            ${paused ? `<p>Pobieranie wstrzymane: ${esc(offline.pauseReason() === 'quota' ? 'pamięć urządzenia prawie pełna' : 'ręcznie')}.</p>
-                <button type="button" class="mu-btn small" data-act="resume-downloads">Wznów pobieranie</button>` : ''}
         </div>
-        ${rows.length ? `<div class="mu-dl-list">${rows.map((row) => `
-            <div class="mu-row idle-hidden" data-act="play-download" data-key="${esc(row.key)}" role="button" tabindex="0">
-                ${artUrl(row.track) ? `<img class="mu-row-art" src="${esc(artUrl(row.track))}" data-cover-key="${esc(row.key)}" alt="" loading="lazy">` : '<span class="mu-row-art" aria-hidden="true"></span>'}
-                <div class="mu-row-main">
-                    <div class="mu-row-title">${esc(row.track?.title || row.key)}</div>
-                    <div class="mu-row-sub">${esc(row.track?.artist || '')}${row.pinned ? ' · przypięte' : ''}${row.error ? ` · ${esc(row.error)}` : ''}</div>
-                </div>
-                ${badgeFor(row) ? `<span class="mu-row-badge ${esc(badgeFor(row).cls)}">${esc(badgeFor(row).text)}</span>` : ''}
-                <button type="button" class="mu-row-more" data-act="download-menu" data-key="${esc(row.key)}" aria-label="Opcje pobrania">⋮</button>
-            </div>`).join('')}</div>`
-        : emptyHtml('Nic nie jest jeszcze pobrane. Utwory z playlist pobierają się automatycznie.')}
+        <div class="mu-dl-filters" role="tablist" aria-label="Filtr pobrań">
+            ${filterChips}
+            ${done.length ? `<button type="button" class="mu-chip play" data-act="play-downloads">▶ Odtwórz pobrane</button>` : ''}
+        </div>
+        ${rows.length ? `<div class="mu-dl-list">${rows.map(renderDownloadRow).join('')}</div>` : emptyHtml(empty)}
     `;
+}
+
+/** Paint the rows and the sticky bar without touching the DOM structure. */
+function patchDownloads() {
+    const index = new Map(offline.downloadsSnapshot().map((row) => [row.key, row]));
+    let stale = false;
+    document.querySelectorAll('[data-dl-key]').forEach((el) => {
+        const row = index.get(el.dataset.dlKey);
+        if (!row) { stale = true; return; }
+        if ((el.dataset.dlStatus || '') !== row.status) { stale = true; return; }
+        const percent = rowPercent(row);
+        const badge = badgeFor(row);
+        const badgeEl = el.querySelector('[data-dl-badge]');
+        if (badgeEl && badge) badgeEl.textContent = badge.text;
+        const subEl = el.querySelector('[data-dl-sub]');
+        if (subEl) subEl.textContent = downloadSub(row);
+        const line = el.querySelector('[data-dl-line]');
+        const fill = el.querySelector('[data-dl-fill]');
+        const showBar = row.status === 'downloading' || row.status === 'paused';
+        if (line) line.hidden = !showBar;
+        if (line) line.setAttribute('aria-valuenow', String(percent == null ? 0 : percent));
+        if (fill) fill.style.width = `${percent == null ? 0 : percent}%`;
+    });
+    if (stale) { renderView(); return; }
+    patchDownloadBar();
+    patchStorageUi();
+}
+
+function patchDownloadBar() {
+    const bar = document.querySelector('[data-dl-bar]');
+    if (!bar) return;
+    const fresh = document.createElement('div');
+    fresh.innerHTML = downloadBarHtml();
+    const next = fresh.firstElementChild;
+    if (!next) return;
+    bar.replaceWith(next);
+}
+
+function patchStorageUi() {
+    document.querySelectorAll('[data-storage-meter] i').forEach((el) => { el.style.width = `${storagePercent().toFixed(1)}%`; });
+    document.querySelectorAll('[data-storage-text]').forEach((el) => { el.textContent = storageText(); });
 }
 
 // ── settings ───────────────────────────────────────────────────────────────
 
 function renderSettings() {
-    const storage = offline.storageInfo();
-    const rows = offline.downloadsSnapshot();
-    const percent = storage?.quota ? Math.min(100, (storage.usage / storage.quota) * 100) : 0;
+    const runnable = offline.downloadsSnapshot().filter((row) => DL_ACTIVE.has(row.status)).length;
+    const paused = offline.isPaused();
+    const capMb = Math.round(offline.maxBytes() / (1024 * 1024));
     els.content.innerHTML = `
         <h1 class="mu-h1">Ustawienia</h1>
         <div class="mu-settings-card">
@@ -1174,9 +1345,14 @@ function renderSettings() {
                     ${[1, 2, 4, 6].map((n) => `<option value="${n}" ${offline.downloadParallelism() === n ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
-            <div class="mu-meter"><i style="width:${percent.toFixed(1)}%"></i></div>
-            <p>${storage ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)}` : ''} · ${rows.filter((row) => row.status === 'done').length} plików</p>
+            <div class="mu-toggle-row">
+                <span>Limit miejsca na muzykę (MB, 0 = brak)</span>
+                <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Limit miejsca na muzykę w megabajtach">
+            </div>
+            <div class="mu-meter" data-storage-meter><i style="width:${storagePercent().toFixed(1)}%"></i></div>
+            <p data-storage-text>${esc(storageText())}</p>
             <div class="mu-row-actions">
+                <button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}" ${runnable || paused ? '' : 'disabled'}>${paused ? 'Wznów pobieranie' : 'Wstrzymaj pobieranie'}</button>
                 <button type="button" class="mu-btn small" data-act="open-downloads">Pobrane</button>
                 <button type="button" class="mu-btn small danger" data-act="clear-downloads">Wyczyść pobrane</button>
             </div>
@@ -1214,6 +1390,13 @@ function renderSettings() {
         parallel.addEventListener('change', () => {
             const value = offline.setDownloadParallelism(Number(parallel.value));
             toast(value === 1 ? 'Pobieranie po kolei' : `Pobieranie po ${value} równolegle`);
+        });
+    }
+    const cap = $('mu-cap');
+    if (cap) {
+        cap.addEventListener('change', () => {
+            const value = offline.setMaxBytes(Math.max(0, Number(cap.value) || 0) * 1024 * 1024);
+            toast(value ? `Limit pobierania: ${fmtBytes(value)}` : 'Limit pobierania wyłączony');
         });
     }
 }
@@ -1305,12 +1488,23 @@ function openDownloadMenu(key) {
     if (row.status === 'done') {
         nodes.push(sheetButton('Odtwórz', () => engine.playQueue([row.track])));
     }
-    if (row.status === 'failed' || row.status === 'waiting') {
-        nodes.push(sheetButton('Ponów pobieranie', () => { offline.retryDownload(key); toast('Wznowiono pobieranie'); }));
+    if (row.status === 'downloading') {
+        nodes.push(sheetButton('Anuluj pobieranie', async () => {
+            await offline.cancelDownload(key);
+            toast('Pobieranie anulowane — utwór został na liście');
+        }));
     }
-    nodes.push(sheetButton('Usuń z urządzenia', async () => {
+    if (row.status === 'queued' || row.status === 'downloading') {
+        nodes.push(sheetButton('Wstrzymaj wszystkie pobrania', async () => {
+            await offline.pauseDownloads('manual');
+            toast('Pobieranie wstrzymane');
+        }));
+    }
+    if (['paused', 'cancelled', 'failed', 'waiting'].includes(row.status)) {
+        nodes.push(sheetButton('Wznów pobieranie', () => { offline.retryDownload(key); toast('Wznowiono pobieranie'); }));
+    }
+    nodes.push(sheetButton(row.status === 'done' ? 'Usuń z urządzenia' : 'Usuń z urządzenia (bez możliwości wznowienia)', async () => {
         await offline.deleteDownload(key);
-        renderDownloads();
         toast('Usunięto z urządzenia');
     }));
     openSheet(row.track?.title || 'Pobrane', nodes);
@@ -1532,13 +1726,26 @@ function cycleSleep() {
     updateSleepHint();
 }
 
+function playbackKeys() {
+    const keys = [];
+    if (engine.current) keys.push(tkey(engine.current));
+    (engine.queue || []).forEach((track) => { keys.push(tkey(track)); });
+    return keys;
+}
+
 function wireEngine() {
     if (ui.engineWired) return;
     ui.engineWired = true;
-    engine.on('track', () => { updatePlayer(); updateMini(); renderQueue(); });
+    engine.on('track', () => {
+        updatePlayer();
+        updateMini();
+        renderQueue();
+        // What is playing (and next) downloads first, and is never evicted.
+        offline.prioritise(playbackKeys());
+    });
     engine.on('playing', () => { updatePlayer(); updateMini(); });
     engine.on('time', (data) => updateProgress(data || {}));
-    engine.on('queue', () => renderQueue());
+    engine.on('queue', () => { renderQueue(); offline.prioritise(playbackKeys()); });
     engine.on('mode', () => updatePlayer());
     engine.on('sleep', () => { updateSleepHint(); updatePlayer(); });
     engine.on('error', ({ track } = {}) => {
@@ -1548,7 +1755,6 @@ function wireEngine() {
             message: `Nie udało się odtworzyć „${track?.title || 'utworu'}”. Sprawdź połączenie i spróbuj ponownie.`,
         });
     });
-    engine.on('track', () => { if (ui.view === 'downloads') renderDownloads(); });
 }
 
 function wirePublicUi() {
@@ -1732,8 +1938,8 @@ async function onContentClick(event) {
     }
     if (act === 'download-playlist') {
         const tracks = ui.activePlaylist?.tracks || [];
-        tracks.forEach((track) => offline.downloadTrack(track));
-        toast(`${tracks.length} utworów w kolejce pobierania`);
+        const queued = offline.downloadPlaylist(tracks);
+        toast(queued ? `${queued} utworów w kolejce pobierania` : 'Wszystko z tej playlisty jest już na urządzeniu');
         return;
     }
     if (act === 'delete-playlist') {
@@ -1757,11 +1963,29 @@ async function onContentClick(event) {
     if (act === 'play-download' || act === 'download-menu') {
         const row = offline.rowFor(key);
         if (act === 'download-menu') { openDownloadMenu(key); return; }
-        if (row?.status === 'done') { engine.playQueue([row.track]); openPlayer(); }
-        else toast('Utwór nie jest jeszcze pobrany', 'warning');
+        if (row?.status === 'done') { engine.playQueue([row.track]); openPlayer(); return; }
+        const percent = row ? rowPercent(row) : null;
+        toast(row && row.status !== 'queued'
+            ? `Pobieranie: ${percent == null ? 'w toku' : `${percent}%`} — otwórz ⋮, aby wstrzymać`
+            : 'Utwór nie jest jeszcze pobrany', 'warning');
         return;
     }
-    if (act === 'resume-downloads') { offline.resumeDownloads(); renderDownloads(); toast('Wznowiono pobieranie'); return; }
+    if (act === 'dl-filter') { ui.dlFilter = target.dataset.filter || 'all'; renderDownloads(); return; }
+    if (act === 'play-downloads') {
+        const tracks = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track).map((row) => row.track);
+        if (!tracks.length) { toast('Brak pobranych utworów', 'warning'); return; }
+        setQueueContext(tracks);
+        engine.playQueue(tracks);
+        openPlayer();
+        return;
+    }
+    if (act === 'pause-downloads') { await offline.pauseDownloads('manual'); renderDownloads(); toast('Pobieranie wstrzymane'); return; }
+    if (act === 'retry-failed') {
+        const count = offline.retryAllFailed();
+        toast(count ? `Ponawiam ${count} pobrań` : 'Nic do ponowienia');
+        return;
+    }
+    if (act === 'resume-downloads') { await offline.resumeDownloads(); renderDownloads(); toast('Wznowiono pobieranie'); return; }
     if (act === 'open-downloads') { go('downloads'); return; }
     if (act === 'clear-downloads') {
         openSheet('Wyczyścić pobrane?', [

@@ -662,4 +662,45 @@ button { font-family: inherit; }
     font-family: inherit;
 }
 .mu-dl-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+
+/* Sticky summary above the list. It survives a row repaint without the view
+ * re-rendering, so it carries its own hooks (data-dl-bar / data-dl-bar-text). */
+.mu-dlbar {
+    position: sticky; top: -18px; z-index: 6;
+    display: flex; align-items: center; gap: 10px;
+    margin: -18px -16px 12px; padding: 10px 16px;
+    background: var(--mu-bg);
+    border-bottom: 1px solid var(--mu-stroke);
+}
+.mu-dlbar-main {
+    flex: 1; min-width: 0;
+    font-size: 12px; color: var(--mu-muted);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mu-dlbar-actions { display: flex; gap: 6px; flex: none; }
+.mu-dl-filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.mu-chip {
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--mu-stroke);
+    background: var(--mu-card); color: var(--mu-muted);
+    font-family: inherit; font-size: 11.5px; font-weight: 700;
+    cursor: pointer;
+}
+.mu-chip.active { background: var(--mu-green); border-color: transparent; color: #08210f; }
+.mu-chip.play { margin-left: auto; }
+.mu-dl-line {
+    height: 3px; border-radius: 999px;
+    background: var(--mu-track); overflow: hidden;
+    margin-top: 5px;
+}
+.mu-dl-line > i {
+    display: block; height: 100%; width: 0%;
+    background: var(--mu-green);
+    transition: width 220ms linear;
+}
+.mu-dl-pause { margin: -2px 0 12px; font-size: 12px; color: #f0a63a; }
+@media (prefers-reduced-motion: reduce) {
+    .mu-dl-line > i { transition: none; }
+}
 .mu-power { opacity: 0.45; }

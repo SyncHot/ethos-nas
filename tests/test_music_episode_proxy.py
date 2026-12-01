@@ -14,6 +14,7 @@ import os
 import sys
 import tempfile
 import urllib.error
+from email.message import Message
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("ETHOS_DATA_DIR", tempfile.mkdtemp(prefix="ethos-music-episode-"))
 
 from fastapi import HTTPException  # noqa: E402
+from starlette.requests import Request  # noqa: E402
 
 from backend.routers import music as M  # noqa: E402
 from backend.routers import updates as U  # noqa: E402
@@ -35,8 +37,14 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 
 
-class FakeRequest:
-    headers: dict[str, str] = {}
+def make_request(headers: dict[str, str] | None = None) -> Request:
+    """Minimal Starlette request — enough for the header reads the proxies do."""
+    raw = [(key.lower().encode(), value.encode()) for key, value in (headers or {}).items()]
+    return Request({
+        "type": "http", "method": "GET", "scheme": "http", "path": "/api/music/audio",
+        "headers": raw, "query_string": b"", "server": ("test", 80),
+        "client": ("127.0.0.1", 1),
+    })
 
 
 class FakeUpstream:
@@ -95,7 +103,8 @@ def test_redirect_guard() -> None:
             raise HTTPException(status_code=422, detail="blocked")
         return url
 
-    headers = {"Location": "http://169.254.0.1/secret.mp3"}
+    headers = Message()
+    headers["Location"] = "http://169.254.0.1/secret.mp3"
     error = urllib.error.HTTPError("https://example.com/a.mp3", 302, "Found", headers,
                                    io.BytesIO(b""))
     original_validate = M._validate_public_url
@@ -122,7 +131,7 @@ def test_content_type() -> None:
     try:
         rejected = False
         try:
-            asyncio.run(M.episode_audio(FakeRequest(), "https://example.com/a.mp3"))
+            asyncio.run(M.episode_audio(make_request(), "https://example.com/a.mp3"))
         except HTTPException as exc:
             rejected = exc.status_code == 502
         check("an HTML error page is not served as audio", rejected)
@@ -136,10 +145,10 @@ def test_streaming_and_cap() -> None:
     original_cap = M.EPISODE_AUDIO_MAX_BYTES
 
     async def collect():
-        response = await M.episode_audio(FakeRequest(), "https://example.com/a.mp3")
+        response = await M.episode_audio(make_request(), "https://example.com/a.mp3")
         body = b""
         async for chunk in response.body_iterator:
-            body += chunk
+            body += chunk.encode() if isinstance(chunk, str) else chunk
         return response, body
 
     M._open_public_media = lambda url, rng: FakeUpstream(chunks=(b"abc", b"de", b""), length="5")
@@ -160,6 +169,60 @@ def test_streaming_and_cap() -> None:
         M._open_public_media = original
 
 
+def test_thumb_proxy() -> None:
+    print("\n[cover thumb proxy]")
+    original = M._open_public_media
+    original_cap = M.THUMB_MAX_BYTES
+    calls: list[tuple[str, str]] = []
+
+    def fake_open(url, range_spec, kind="Adres odcinka"):
+        calls.append((url, kind))
+        return FakeUpstream(ctype="image/jpeg", chunks=(b"\xff\xd8jpeg", b""), length="7")
+
+    M._open_public_media = fake_open
+    try:
+        response = asyncio.run(M.thumb("https://i.ytimg.com/vi/x/mqdefault.jpg"))
+        check("cover art passes through", response.body == b"\xff\xd8jpeg", repr(response.body))
+        check("the image content type is forwarded",
+              response.headers.get("content-type") == "image/jpeg",
+              str(response.headers.get("content-type")))
+        check("a stored cover may be cached on the device, not by a shared proxy",
+              response.headers.get("cache-control", "").startswith("private"),
+              str(response.headers.get("cache-control")))
+        check("the SSRF guard is told this is a cover URL",
+              bool(calls) and calls[-1][1] == "Adres okładki", str(calls))
+
+        M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
+            ctype="text/html", chunks=(b"<html>", b""))
+        rejected = False
+        try:
+            asyncio.run(M.thumb("https://example.com/x.jpg"))
+        except HTTPException as exc:
+            rejected = exc.status_code == 502
+        check("a non-image response is rejected", rejected)
+
+        M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
+            ctype="image/png", chunks=(b"x" * 64, b""), length="64")
+        M.THUMB_MAX_BYTES = 32
+        too_big = False
+        try:
+            asyncio.run(M.thumb("https://example.com/big.png"))
+        except HTTPException as exc:
+            too_big = exc.status_code == 502
+        check("an oversized cover is rejected", too_big)
+    finally:
+        M.THUMB_MAX_BYTES = original_cap
+        M._open_public_media = original
+
+    for bad in ("http://127.0.0.1/cover.jpg", "http://169.254.169.254/cover.jpg"):
+        blocked = False
+        try:
+            M._validate_public_url(bad, kind="Adres okładki")
+        except HTTPException as exc:
+            blocked = exc.status_code == 422
+        check(f"cover proxy rejects {bad}", blocked)
+
+
 def test_retired_apk() -> None:
     print("\n[retired APK]")
     for label, call in (("version", U.get_app_version), ("download", U.download_apk)):
@@ -177,6 +240,7 @@ def main() -> int:
     test_redirect_guard()
     test_content_type()
     test_streaming_and_cap()
+    test_thumb_proxy()
     test_retired_apk()
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

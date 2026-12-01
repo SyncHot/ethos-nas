@@ -29,9 +29,35 @@ export async function json(path, options = {}) {
     return res.json();
 }
 
-/** Server-wide track identity (matches the Android app and the desktop app). */
+/** FNV-1a (32 bit) — a short, stable, synchronous hash for URL/title keys. */
+function hash32(text) {
+    const value = String(text);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < value.length; i += 1) {
+        hash ^= value.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+}
+
+/**
+ * Device identity of a track (IndexedDB row key).
+ *
+ * The id is authoritative; a track without one is keyed by its file URL and
+ * only then by title+artist. The title is deliberately *not* part of the key
+ * for a track that has an id — a renamed track used to look like a new file,
+ * so it was downloaded twice and the old Blob stayed behind forever.
+ * `offline.migrateKeys()` re-keys rows written by an older client.
+ */
 export function tkey(track) {
-    return `${track?.id || ''}|${track?.title || ''}`;
+    if (!track) return '';
+    const id = String(track.id || '');
+    if (id) return `i:${id}`;
+    const file = String(track.file_url || '');
+    if (file) return `u:${hash32(file)}`;
+    const title = String(track.title || '');
+    if (!title) return '';
+    return `t:${hash32(`${title}\u0001${track.artist || ''}`)}`;
 }
 
 /** Append the JWT to a same-origin media URL (`<audio>` cannot send headers). */

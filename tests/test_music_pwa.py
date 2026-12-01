@@ -373,12 +373,11 @@ def main() -> int:
             }""")
             check("a cut audio transfer resumes with Range",
                   cut["ranges"][:2] == ["", "bytes=64-"], str(cut["ranges"]))
+            resume_key = resume["row"]["key"] if resume.get("row") else ""
             check("the resumed track is stored whole, with no partial chunks",
                   resume["has"]
-                  and any(key.startswith("vid22222222") and "#part:" not in key and size == len(BIG_WAV)
-                          for key, size in resume["blobs"])
-                  and not any(key.startswith("vid22222222") and "#part:" in key
-                              for key, _size in resume["blobs"]),
+                  and any(key == resume_key and size == len(BIG_WAV) for key, size in resume["blobs"])
+                  and not any(key.startswith(resume_key + "#part:") for key, _size in resume["blobs"]),
                   str(resume)[:300])
 
             cancelled = page.evaluate("""async () => {
@@ -394,6 +393,204 @@ def main() -> int:
             }""")
             check("deleting a download removes it and it stays gone",
                   not cancelled["has"] and 'Anulowany utwor' not in cancelled["rows"], str(cancelled))
+
+            # 4d2. download progress engine: per-row percent/rate, in-place repaint,
+            # sticky bar, byte-based task, pause/resume, cancel≠delete, mirroring.
+            # `fetch` is patched inside the page so chunk timing is deterministic.
+            page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
+            page.wait_for_selector(".mu-dlbar", timeout=10000)
+            engine = page.evaluate(r"""async () => {
+                const offline = await import('/static/music/offline.js');
+                const TOTAL = 1024 * 1024;
+                const CHUNK = 16 * 1024;
+                const original = window.fetch;
+                const streams = [];
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                const until = async (fn, ms = 8000) => {
+                    for (let i = 0; i < ms / 50; i += 1) {
+                        const value = fn();
+                        if (value) return value;
+                        await sleep(50);
+                    }
+                    return null;
+                };
+
+                window.fetch = async (input, init = {}) => {
+                    const url = typeof input === 'string' ? input : input.url;
+                    if (!url.includes('/api/music/stream')) return original(input, init);
+                    const headers = init.headers || {};
+                    const range = headers.Range || headers.range || '';
+                    const match = String(range).match(/bytes=(\d+)-/);
+                    const start = match ? Number(match[1]) : 0;
+                    const broken = url.includes('vidmissing');
+                    streams.push({ start, broken });
+                    if (broken) return new Response('nope', { status: 404 });
+                    let sent = start;
+                    const signal = init.signal;
+                    const body = new ReadableStream({
+                        async pull(controller) {
+                            if (signal && signal.aborted) {
+                                // a real fetch rejects the body when the signal aborts
+                                controller.error(new DOMException('Aborted', 'AbortError'));
+                                return;
+                            }
+                            const room = Math.min(CHUNK, TOTAL - sent);
+                            if (room <= 0) { controller.close(); return; }
+                            controller.enqueue(new Uint8Array(room));
+                            sent += room;
+                            await sleep(20);
+                        },
+                    });
+                    return new Response(body, {
+                        status: start ? 206 : 200,
+                        headers: {
+                            'content-type': 'audio/wav',
+                            'content-range': `bytes ${start}-${TOTAL - 1}/${TOTAL}`,
+                            'content-length': String(TOTAL - start),
+                        },
+                    });
+                };
+
+                const trackA = { id: 'vidslow001', title: 'Postep A', artist: 'Test', thumbnail: '' };
+                const trackB = { id: 'vidslow002', title: 'Postep B', artist: 'Test', thumbnail: '' };
+                const trackC = { id: 'vidslow003', title: 'Anulowany C', artist: 'Test', thumbnail: '' };
+                const trackD = { id: 'vidslow004', title: 'Mirror D', artist: 'Test', thumbnail: '' };
+                const keyOf = (track) => 'i:' + track.id;
+                const out = {};
+
+                offline.setDownloadParallelism(1);
+                offline.downloadTrack(trackA);
+                const node = await until(() => {
+                    const el = document.querySelector('[data-dl-key="' + keyOf(trackA) + '"]');
+                    return el && el.dataset.dlStatus === 'downloading' ? el : null;
+                });
+                if (node) node.dataset.probe = 'kept';
+                const sample = await until(() => {
+                    const row = offline.rowFor(trackA);
+                    return row && row.bytes > 0 && row.bytes < row.bytes_total && row.rate > 0 ? row : null;
+                });
+                out.bytes = sample ? sample.bytes : 0;
+                out.bytesTotal = sample ? sample.bytes_total : 0;
+                out.rate = sample ? Math.round(sample.rate || 0) : 0;
+                out.eta = sample ? Math.round(sample.eta || 0) : 0;
+                out.status = sample ? sample.status : '';
+                const pick = (selector) => document.querySelector('[data-dl-key="' + keyOf(trackA) + '"] ' + selector);
+                const badge = pick('[data-dl-badge]');
+                out.badge = badge ? badge.textContent.trim() : '';
+                const fill = pick('[data-dl-fill]');
+                out.fill = fill ? fill.style.width : '';
+                await sleep(400);
+                const again = document.querySelector('[data-dl-key="' + keyOf(trackA) + '"]');
+                out.sameNode = !!again && again.dataset.probe === 'kept';
+                const bar = document.querySelector('[data-dl-bar-text]');
+                out.bar = bar ? bar.textContent : '';
+                const step = document.querySelector('[data-testid="music-download-step"]');
+                out.taskStep = step ? step.textContent : '';
+
+                offline.downloadTrack(trackB);
+                await sleep(120);
+                await offline.pauseDownloads('manual');
+                await sleep(250);
+                out.pausedStatus = offline.rowFor(trackB) ? offline.rowFor(trackB).status : '';
+                out.streamsWhilePaused = streams.length;
+                out.pausedMeta = await new Promise((resolve) => {
+                    const req = indexedDB.open('ethos-music-db', 1);
+                    req.onerror = () => resolve(null);
+                    req.onsuccess = () => {
+                        const get = req.result.transaction('meta', 'readonly').objectStore('meta').get('paused');
+                        get.onsuccess = () => resolve(get.result ? get.result.reason : null);
+                        get.onerror = () => resolve(null);
+                    };
+                });
+                await until(() => offline.hasLocal(trackA), 15000);
+                out.heldWhilePaused = streams.length;
+                await offline.resumeDownloads();
+                out.resumed = !!await until(() => streams.length > out.heldWhilePaused);
+                out.resumedStatus = !!await until(() => (offline.rowFor(trackB) || {}).status === 'done', 15000);
+
+                offline.downloadTrack(trackC);
+                const partial = await until(() => {
+                    const row = offline.rowFor(trackC);
+                    return row && row.bytes > 0 && row.status === 'downloading' ? row : null;
+                });
+                out.cancelBytesBefore = partial ? partial.bytes : 0;
+                await offline.cancelDownload(keyOf(trackC));
+                // the abort handler stores the bytes it already has, so a resume continues
+                await until(() => ((offline.rowFor(trackC) || {}).parts || []).length > 0, 3000);
+                await sleep(100);
+                const cancelled = offline.rowFor(trackC);
+                out.cancelledStatus = cancelled ? cancelled.status : 'gone';
+                out.cancelledBytes = cancelled ? cancelled.bytes : 0;
+                out.cancelledParts = cancelled ? (cancelled.parts || []).length : -1;
+                streams.length = 0;
+                offline.retryDownload(keyOf(trackC));
+                await until(() => streams.length > 0);
+                out.cancelResumeRange = streams.length ? streams[0].start : -1;
+                await until(() => offline.hasLocal(trackC), 15000);
+
+                offline.downloadPlaylist([trackD]);
+                await until(() => offline.hasLocal(trackD), 15000);
+                out.mirrorPinned = !!(offline.rowFor(trackD) || {}).pinned;
+                // the real state keeps the fixture playlists' downloads; the stranger
+                // track only exists so the mirror has a non-empty desired set.
+                const stateRes = await original('/api/music/state', {
+                    headers: { Authorization: 'Bearer ' + (localStorage.getItem('token') || '') },
+                });
+                const state = await stateRes.json();
+                const stranger = { id: 'pl9', name: 'Inna', tracks: [{ id: 'vidother01', title: 'Inny', artist: 'x', thumbnail: '' }] };
+                await offline.syncPlaylists([...(state.playlists || []), stranger]);
+                await sleep(300);
+                out.mirrorRemoved = !offline.rowFor(trackD);
+                await offline.syncPlaylists(state.playlists || []);
+                const idle = (row) => !['queued', 'downloading', 'waiting', 'paused'].includes(row.status);
+                await until(() => offline.downloadsSnapshot().every(idle), 20000);
+                out.fixtureRestored = await until(() => offline.hasLocal('i:vid12345678'), 15000);
+
+                offline.downloadTrack({ id: 'vidmissing', title: 'Brak zdroju', artist: 'Test', thumbnail: '' });
+                await until(() => offline.downloadsSnapshot().every(idle), 20000);
+                await until(() => (offline.rowFor('i:vidmissing') || {}).status === 'failed', 10000);
+                out.failedStatus = (offline.rowFor('i:vidmissing') || {}).status;
+                out.taskFailed = !!await until(() => document.querySelector('[data-testid="music-download-item"].is-failed'), 8000);
+                const retry = document.querySelector('[data-testid="music-download-item"].is-failed [data-testid="music-download-retry"]');
+                out.retryVisible = !!retry && getComputedStyle(retry).display !== 'none';
+
+                window.fetch = original;
+                offline.setDownloadParallelism(4);
+                return out;
+            }""")
+            check("a running download reports bytes, rate and ETA per row",
+                  engine["bytes"] > 0 and engine["bytesTotal"] > engine["bytes"]
+                  and engine["rate"] > 0 and engine["eta"] > 0, str(engine)[:300])
+            check("the row badge shows a live percentage, not the word 'pobieranie'",
+                  engine["badge"].endswith("%") and engine["badge"] != "100%", str(engine["badge"]))
+            check("the row draws a progress bar",
+                  engine["fill"].endswith("%") and engine["fill"] != "0%", str(engine["fill"]))
+            check("progress repaints do not rebuild the downloads list",
+                  engine["sameNode"], str(engine)[:200])
+            check("the sticky bar reports bytes and speed",
+                  "B" in engine["bar"] and "/s" in engine["bar"], engine["bar"])
+            check("the shared task shows bytes, not the whole download history",
+                  "/" in engine["taskStep"] and "B" in engine["taskStep"], engine["taskStep"])
+            check("pause holds the queue without losing the row",
+                  engine["pausedStatus"] == "paused" and engine["heldWhilePaused"] == 1,
+                  str(engine)[:300])
+            check("the pause survives a reload (persisted in IndexedDB)",
+                  engine["pausedMeta"] == "manual", str(engine["pausedMeta"]))
+            check("resume continues the queue",
+                  engine["resumed"] and engine["resumedStatus"], str(engine)[:300])
+            check("cancel keeps the row and its bytes",
+                  engine["cancelledStatus"] == "cancelled" and engine["cancelledBytes"] > 0
+                  and engine["cancelledParts"] > 0,
+                  f"{engine['cancelledStatus']} bytes={engine['cancelledBytes']} parts={engine['cancelledParts']}")
+            check("resuming a cancelled track continues with Range",
+                  engine["cancelResumeRange"] == engine["cancelBytesBefore"] > 0,
+                  f"{engine['cancelResumeRange']} vs {engine['cancelBytesBefore']}")
+            check("'Download playlist' mirrors (not pinned) so the mirror can delete it",
+                  engine["mirrorPinned"] is False and engine["mirrorRemoved"] is True and engine["fixtureRestored"],
+                  f"pinned={engine['mirrorPinned']} removed={engine['mirrorRemoved']} restored={engine['fixtureRestored']}")
+            check("a permanent failure ends the batch as failed with Retry",
+                  engine["failedStatus"] == "failed" and engine["taskFailed"] and engine["retryVisible"],
+                  f"{engine['failedStatus']} taskFailed={engine['taskFailed']} retry={engine['retryVisible']}")
 
             # 4d. downloads are parallel by default and the setting sticks
             page.click('[data-testid="music-nav-settings"]')
@@ -417,6 +614,12 @@ def main() -> int:
 
             # 6. playback prefers the stored copy (blob, no network)
             stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
+            offline_rows = page.evaluate("""async () => {
+                const offline = await import('/static/music/offline.js');
+                return offline.downloadsSnapshot().map((row) => [row.track && row.track.title, row.status, row.bytes, !!row.verified]);
+            }""")
+            check("the downloaded track is still done after the reload",
+                  any(row[0] == "Testowy utwór" and row[1] == "done" for row in offline_rows), str(offline_rows)[:300])
             page.locator(".mu-dl-list .mu-row", has_text="Testowy utwór").first.click()
             page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=8000)
             page.wait_for_timeout(1200)

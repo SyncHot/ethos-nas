@@ -77,69 +77,71 @@ pobrało się', retry: retryAllFailed})` so the shared panel shows its Retry
 button. Quota pause keeps the task `running` with `detail: 'Wstrzymane — brak
 miejsca'` and marks every queued row `paused`.
 
-## Repair plan
+## Repair plan — shipped
 
-### Phase P0 — correctness (one PR, no new screens)
+Everything below landed in one pass (frontend + one proxy endpoint); the boxes
+mark what is *in the tree now*, not intent. Deviations are called out inline.
 
-- [ ] P0-1 Batch task: active-set counters + bytes/rate/eta + `index/total`
-      (`offline.js:847-871`)
-- [ ] P0-2 Batch finish: `failed` + `retry` callback when anything is
-      failed/waiting; `retryAllFailed()` export (`offline.js:867`)
-- [ ] P0-3 Reason-based `notifyChange` + `patchDownloadRows()` in `music.js`;
-      `renderDownloads()` only on `structure` (`offline.js:184`, `music.js:399-405`)
-- [ ] P0-4 Per-row progress: `badgeFor()` returns `42 %` / `12,4 / 30 MB` while
-      downloading, plus a `.mu-dl-fill` bar under the row (reuse `.mu-meter`
-      tokens; new `data-testid="music-dl-row-*"`) (`music.js:1117-1155`,
-      `css/music.css:403-410, 650`)
-- [ ] P0-5 Quota pause: `paused` status for queued rows, persisted
-      `meta.paused = {reason}`, restored on `initOffline()`, honest task detail,
-      one notification (already `_quotaNotified`) (`offline.js:403-465`)
-- [ ] P0-6 Cancel ≠ delete: `cancelDownload(key)` → status `cancelled`, keep
-      `parts`, abort controller/BG fetch; `deleteDownload()` stays the only
-      byte-remover; `removeRow()` settles the batch (`offline.js:943`)
-- [ ] P0-7 “Pobierz na telefon” mirrors instead of pinning (`{pinned:false}`),
-      and shows the resulting queue state; the sheet's single-track download
-      keeps `pinned:true` (`music.js:1733`, `offline.js:353`)
-- [ ] P0-8 `_urls` LRU (keep current + queue + 4) with `revokeObjectURL`, and
-      `refreshStorage()` every 5 s while downloading (`offline.js:254, 195`)
-- [ ] P0-9 Offline covers: `GET /api/music/thumb?url=` — same SSRF guard and
-      redirect re-validation as `episode-audio`, image content-types only, 5 MiB
-      cap, no disk write; `storeCover()` goes through it when `artUrl` is remote
-      (`backend/routers/music.py`, `offline.js:641`)
+### Phase P0 — correctness
 
-### Phase P1 — controls users expect
+- [x] P0-1 Batch task: active-set counters + bytes/rate/eta. `index/total` is
+      folded into the detail string (`12/48 · 2,1 MB/s · ~38 s`) so it does not
+      collide with the panel's own `x/y` rendering
+- [x] P0-2 Batch finish: `failed` + a working `Retry` when anything is
+      failed/waiting; `retryAllFailed()` export
+- [x] P0-3 Reason-based `notifyChange('progress'|'structure'|'storage')` +
+      `patchDownloads()` / `patchDownloadBar()` / `patchStorageUi()`;
+      `renderDownloads()` only on `structure`
+- [x] P0-4 Per-row progress: percentage badge, `12,4 MB / 30 MB` sub-line, rate,
+      ETA and a `.mu-dl-line` bar (`role="progressbar"`) — patched in place
+- [x] P0-5 Quota/cap pause: `paused` status, `meta.paused = {reason, at}`,
+      restored on `initOffline()`, honest task detail, one notification
+- [x] P0-6 Cancel ≠ delete: `cancelDownload()` → `cancelled`, keeps the bytes
+      (`_keepPartial` → parts stored after the abort), `deleteDownload()` stays
+      the only byte-remover; `removeRow()` settles the batch
+- [x] P0-7 “Pobierz na telefon” mirrors (`downloadPlaylist`, `pinned:false`);
+      the sheet's single-track download keeps `pinned:true`
+- [x] P0-8 LRU object URLs (6 + playback window, `revokeObjectURL`) and
+      `storage.estimate()` sampled every 5 s while transferring
+- [x] P0-9 `GET /api/music/thumb?url=` — same SSRF guard and redirect
+      re-validation as `episode-audio`, images only, 5 MiB cap, `private` cache;
+      `storeCover()` uses it for remote art
 
-- [ ] P1-1 Manual pause/resume everywhere: sticky summary bar at the top of
-      Pobrane (`12/48 · 34 MB z 120 MB · 2,1 MB/s · ~38 s` + `Wstrzymaj` /
-      `Wznów`), the same action in Settings, `_paused` persisted in `meta`
-- [ ] P1-2 Row sheet: `Wstrzymaj` / `Wznów` / `Anuluj` / `Usuń z urządzenia` —
-      four distinct outcomes, cancel keeps the row resumable (`music.js:1301`)
-- [ ] P1-3 Priority queue: the playing track and the open playlist jump the
-      queue (`offline.prioritise([...keys])` called from `wireEngine()`'s
-      `track` handler and from `openPlaylistById`)
-- [ ] P1-4 `Ponów wszystkie` + filter chips in Pobrane
-      (`Wszystko | Kolejka | Błędy | Przypięte`) and per-playlist grouping
-- [ ] P1-5 Orphan sweep: on start, rows whose `blobs` record is missing/empty
-      are re-queued (count in the log, no notification); `syncPlaylists`
-      cleanup refuses to delete the current/next track and does one
-      `refreshStorage()` + one `structure` notify at the end
-- [ ] P1-6 Optional user cap: `ethos.music.maxBytes` → pause with
-      `reason:'cap'` before quota, Settings input in MB (`QUOTA_STOP` stays as
-      the hard floor) — closes the open TODO item in `docs/music-pwa.md`
+### Phase P1 — controls
+
+- [x] P1-1 Sticky summary bar in Pobrane (`12/48 · 34 MB z 120 MB · 2,1 MB/s ·
+      ~38 s` + `Wstrzymaj`/`Wznów`/`Ponów`), the same actions in Settings,
+      `_paused` persisted in `meta`
+- [x] P1-2 Row sheet: `Anuluj pobieranie` / `Wstrzymaj wszystkie pobrania` /
+      `Wznów pobieranie` / `Usuń z urządzenia` — four distinct outcomes
+- [x] P1-3 Priority queue: `offline.prioritise(playbackKeys())` on every
+      `track`/`queue` engine event (no separate call in `openPlaylistById` —
+      the queue event covers it) and the playback window is protected from the
+      mirror and from URL eviction
+- [x] P1-4 `Ponów` (retry-all) + filter chips `Wszystko | Kolejka | Błędy |
+      Przypięte` + `▶ Odtwórz pobrane`. Grouping by playlist was **not** added —
+      the filters plus the pinned tag cover the same need with less markup
+- [x] P1-5 Orphan sweep on start (25 rows/start, `verified` flag), mirror skips
+      the playback window and cancelled rows, one `refreshStorage()` + one
+      `structure` notify per sync
+- [x] P1-6 User cap: `ethos.music.maxBytes` → pause with `reason:'cap'`,
+      Settings input in MB (`QUOTA_STOP` stays the hard floor)
 
 ### Phase P2 — polish & data hygiene
 
-- [ ] P2-1 Speed/ETA smoothing (EMA over 2 s, `rate=0` after 3 s without
-      chunks so a stalled transfer reads as stalled, not as 0 %)
-- [ ] P2-2 Downloads view: totals (tracks, bytes, play time), sort by
-      added/size/title, “play all downloaded” reusing the existing queue
-- [ ] P2-3 Empty/error copy: offline + no downloads explains HTTPS/install;
-      paused-by-quota offers `Zarządzaj pobranymi`
-- [ ] P2-4 Stable keys `id || sha1(file_url)` with an IDB v1→v2 migration that
-      rewrites `rows`/`blobs` keys and de-duplicates (F10) — ship alone, guarded
-      by a migration test
-- [ ] P2-5 `.mu-dl-fill` respects `prefers-reduced-motion` (no transition) and
-      the row badge has `aria-live="polite"` throttled to 1 s
+- [x] P2-1 Rate/ETA by EMA over a ~2 s window, reset when the transfer stalls
+      (`rate=0` after 3× the window)
+- [x] P2-2 Downloads totals (tracks, bytes, play time is not needed on a phone
+      list) and `▶ Odtwórz pobrane`. **Sorting was not added** — rows keep the
+      newest-first order
+- [x] P2-3 Empty/error copy: offline + no downloads explains the problem;
+      a paused queue names the reason (quota / cap / manual)
+- [x] P2-4 Stable keys (id → `u:<fnv(file_url)>` → `t:<fnv(title|artist)>`) with
+      an idempotent re-key pass in `initOffline()` (rows, audio blobs, `#part:`
+      records, de-duplication). No DB version bump: the stores are unchanged
+- [x] P2-5 `prefers-reduced-motion` on the row bar; the progress line is a
+      `role="progressbar"` with `aria-valuenow` instead of an `aria-live` badge
+      (a live region firing 4×/s would be hostile to screen readers)
 
 ## Files touched
 

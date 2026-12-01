@@ -108,22 +108,62 @@ records are removed on completion, delete and cancellation.
 | track already in the NAS library | `/api/music/library-file` (finite file) |
 | track streamed from YouTube | `/api/music/stream` (Range proxy) |
 | podcast episode | `/api/music/episode-audio?url=…` (SSRF-guarded proxy) |
+| cover art (stored next to the audio Blob) | `/api/music/thumb?url=…` (SSRF-guarded image proxy) |
 
 The episode proxy exists because podcast CDNs usually send no CORS headers, so a
 browser cannot read the body into a Blob. It validates the host (public
 addresses only), re-validates **every redirect hop**, forwards `Range`, refuses
 non-audio content types, caps the payload at 400 MiB and writes nothing to disk.
 
+`/api/music/thumb` is the same guard for artwork: YouTube (`i.ytimg.com`) and
+podcast CDNs send no CORS headers either, so `fetch()` in the page cannot read a
+cover into a Blob — without the proxy every downloaded track lost its cover the
+moment the app went offline. Images only, 5 MiB cap, `private` caching.
+
+## Download controls
+
+The Downloads view (`?view=downloads`) owns the whole queue:
+
+- **sticky summary bar** — `12/48 na urządzeniu · 34 MB z 120 MB · 2,1 MB/s ·
+  ~38 s` plus `Wstrzymaj` / `Wznów` and `Ponów` when something failed;
+- **pause / resume** — `meta.paused` survives a reload, so a paused queue comes
+  back paused instead of looking stalled; in-flight tracks finish, nothing new
+  starts;
+- **cancel ≠ delete** — `Anuluj` keeps the row *and* the bytes it already has, so
+  `Wznów` continues with `Range: bytes=<done>-`; only `Usuń z urządzenia` frees
+  the space;
+- **per-row progress** — percentage badge, `12,4 MB / 30 MB`, transfer rate and
+  ETA, drawn by patching the row in place (no list rebuild while bytes move);
+- **filters** — `Wszystko / Kolejka / Błędy / Przypięte` plus `▶ Odtwórz pobrane`;
+- **priority** — the playing track and its queue jump to the front of the
+  download queue (`offline.prioritise`) and are never evicted from the object-URL
+  cache or removed by the playlist mirror;
+- **failed batch** — the shared task panel ends `failed` with a working `Retry`
+  instead of claiming “Gotowe”.
+
+Rows keep one of `queued | downloading | paused | waiting | done | failed |
+cancelled` in IndexedDB; `waiting` is the backoff state after a network error.
+
 | Limit | Value |
 |---|---|
 | concurrent downloads | 4 by default (Settings: 1/2/4/6) |
-| progress repaint | at most 4×/s per track |
-| pause threshold | usage > 92 % of `storage.estimate().quota` |
+| progress repaint | at most 4×/s per track (bytes/rate/ETA patched in place) |
+| pause threshold | usage > 92 % of `storage.estimate().quota`, or the optional user cap |
 | persistence | `navigator.storage.persist()` on start |
 | interrupted download | resumed with `Range: bytes=<done>-` (partial chunks in `blobs`) |
+| object URLs kept | 6 recent + the playback window (LRU, `revokeObjectURL`) |
 
-Progress uses the global `core/progress.js` task panel; a full disk pauses the
-queue and emits one Notification Center warning instead of failing every track.
+Progress uses the global `core/progress.js` task panel with **bytes**, not the
+number of rows ever downloaded: `index/total` is this batch, `bytesDone` /
+`bytesTotal` come from the live rows, and the detail line carries the rate and a
+rough ETA. A full disk (or the user cap) pauses the queue and emits one
+Notification Center warning instead of failing every track.
+
+**Row keys.** A row is keyed by `id` (`i:<id>`), then by a hash of `file_url`
+(`u:<hash>`), then title+artist. The title is deliberately not part of the key for
+a track that has an id — a rename used to look like a new file (double download,
+orphaned Blob). `initOffline()` re-keys rows written by an older client, so the
+migration is idempotent and free after the first start.
 
 ## Player
 
@@ -166,10 +206,10 @@ queue and emits one Notification Center warning instead of failing every track.
 | `frontend/static/css/music.css` | phone layout on the shared tokens, both themes |
 | `frontend/static/music/music.js` | auth, router, views, sheets, player UI |
 | `frontend/static/music/player.js` | `Engine`: queue, Media Session, sleep timer, local-first source, HLS |
-| `frontend/static/music/offline.js` | IndexedDB store, download queue, playlist mirroring, quota |
+| `frontend/static/music/offline.js` | IndexedDB store, download queue, pause/cancel, rate+ETA, priority, quota, key migration |
 | `frontend/static/music/api.js` | JSON helper, track keys, playback vs download URLs |
 | `frontend/sw.js` | shell precache (page, CSS, module graph incl. core) + offline fallback |
-| `backend/routers/music.py` | `GET /api/music/episode-audio` (podcast offline) |
+| `backend/routers/music.py` | `GET /api/music/episode-audio`, `GET /api/music/thumb` |
 | `backend/routers/updates.py` | `RETIRED_APPS = {"music"}` → 404 for the old APK channel |
 | `frontend/static/apps/settings.js` | APK list without Music, “Open /music” card |
 | `scripts/make_icons.py` | `render_music()` → `music-192/512`, maskable, apple-touch |
@@ -179,7 +219,7 @@ queue and emits one Notification Center warning instead of failing every track.
 ```bash
 .venv/bin/python tests/test_music_pwa.py            # Playwright: login, search, auto-download, resumable transfer, offline playback
 .venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” playlist mirroring + legacy migration
-.venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size cap, retired APK
+.venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size caps, cover proxy, retired APK
 .venv/bin/python tests/test_pwa_assets.py           # manifest, icons, public paths, worker precache
 .venv/bin/python tests/test_app_ui.py               # Settings contract (music-pwa-link, no apk-link-music)
 .venv/bin/python tests/test_frontend_modules.py     # import graph + worker references
@@ -203,8 +243,13 @@ queue and emits one Notification Center warning instead of failing every track.
 - [x] Shared progress panel (`frontend/static/css/progress.css`) on `/music`
 - [x] Resumable downloads — a cut stream or reload continues with
   `Range: bytes=<done>-` (partial chunks in IndexedDB)
+- [x] Per-row progress (%, bytes, rate, ETA), sticky summary bar, no list rebuild
+  while bytes stream in; the batch task reports bytes and ends `failed` with Retry
+- [x] Per-row cancel (keeps the bytes) and pause/resume, both surviving a reload
+- [x] Playlist mirroring is not “pinned”: “Pobierz na telefon” can still be undone
+  by removing the track from the playlist
+- [x] User storage cap, orphan sweep, LRU object URLs, stable row keys + migration
+- [x] `/api/music/thumb` so downloaded tracks keep their cover offline
 - [x] Docs, guards and CHANGELOG updated
-- [ ] Optional: per-row cancel button and pause/resume directly in Pobrane
 - [ ] Optional: engine/yt-dlp update + About card in Settings; swipe-down player
-- [ ] Optional: user-set storage cap instead of the 92 % quota guard
 - [ ] Optional: deduplicate the phone UI and the desktop package UI
