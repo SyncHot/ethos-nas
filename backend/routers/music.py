@@ -40,10 +40,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, model_validator
 
 from backend.config import settings
 from backend.services import (
+    music_export,
     music_library,
     music_search,
     path_scope,
@@ -813,7 +815,6 @@ async def library_file(name: str = Query(...)):
 @router.delete("/library/{name}")
 async def library_delete(name: str):
     """Remove a downloaded file (+ its metadata sidecar)."""
-    global _library_cache
     music_dir = _music_dir()
     safe = Path(name).name
     f = music_dir / safe
@@ -823,8 +824,67 @@ async def library_delete(name: str):
     f.unlink()
     if meta.is_file():
         meta.unlink()
-    _library_cache = None
+    _library_cache = None  # noqa: F841 — kept for the historical name
+    music_library.invalidate_cache()
     return {"deleted": safe}
+
+
+# ── Export (TODO "eksport realnych plików") ──────────────────────────
+# One playlist → ZIP with the audio, an M3U8 and a README. Built in a temp file
+# and streamed with FileResponse, so a 2 GiB archive never sits in memory.
+
+_export_lock = asyncio.Lock()
+
+
+def _cleanup_export(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:  # pragma: no cover — best effort on release
+        logger.warning("music export: temp file %s not removed: %s", path, exc)
+
+
+@router.get("/export/zip")
+async def export_zip(request: Request, playlist_id: str = Query(...)):
+    """Download one playlist as a ZIP (audio + playlist.m3u8 + README)."""
+    if _export_lock.locked():
+        raise HTTPException(
+            status_code=429,
+            detail="Eksport już trwa — spróbuj za chwilę",
+            headers={"Retry-After": "5"},
+        )
+    async with _export_lock:
+        uid, _st = _user_state(request)
+        states = _load_states()
+        cur = states.get(uid) or _empty_state()
+        playlist = next((p for p in cur.get("playlists") or [] if str(p.get("id")) == playlist_id), None)
+        if not playlist:
+            raise HTTPException(status_code=404, detail="Playlista nie istnieje")
+        if not (playlist.get("tracks") or []):
+            raise HTTPException(status_code=409, detail="Playlista jest pusta")
+        try:
+            path, name, count, skipped = await asyncio.to_thread(music_export.build_zip, playlist)
+        except music_export.ExportTooLarge as exc:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Archiwum za duże ({exc}) — eksportuj mniejszą playlistę albo pojedyncze utwory",
+            ) from exc
+        except Exception as exc:
+            logger.error("music export failed for %s: %s", playlist_id, exc, exc_info=True)
+            raise HTTPException(status_code=502, detail="Nie udało się zbudować archiwum") from exc
+        if not count:
+            path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=409,
+                detail="Żaden utwór z tej playlisty nie jest w bibliotece NAS — pobierz je najpierw na NAS",
+            )
+        if skipped:
+            logger.info("music export %s: %d files, %d skipped", playlist_id, count, len(skipped))
+    return FileResponse(
+        path,
+        filename=name,
+        media_type="application/zip",
+        background=BackgroundTask(_cleanup_export, path),
+    )
 
 
 # ── Radio (live streams) ──────────────────────────────────────────────

@@ -261,6 +261,34 @@ verification result. Exporting real files to ``Downloads`` (single track / whole
 playlist ZIP) is the next step; the browser cannot read those files back.
 
 
+## Export to the phone
+
+The browser cannot hand a PWA a folder on Android (no File System Access pickers),
+so export writes a **real file into `Downloads`** and the user keeps it:
+
+- **one track** — row menu → „Eksportuj do telefonu”: the page fetches the audio
+  (stream proxy / `library-file` / episode proxy), then saves it as
+  `Artist - Title.<ext>` through a blob URL;
+- **a playlist** — „Eksportuj ZIP” in the playlist header calls
+  `GET /api/music/export/zip?playlist_id=…` (JWT, or `?token=` for the anchor).
+  The archive holds `NN - Artist - Title.ext`, **`playlist.m3u8`** (so any player
+  imports the order) and a `README.txt` naming what was exported and what was
+  skipped (tracks that never reached the NAS library).
+
+Limits: 300 files / 2 GiB per archive (`413`), an empty playlist is `409`, an
+unknown one `404`, and only **one export runs at a time** (`429` +
+`Retry-After: 5`). The archive is built in a temporary file next to the library
+and streamed with `FileResponse`; a background task removes it, so a 2 GiB ZIP
+never sits in memory. `services/music_export.py` owns that logic.
+
+**Transfer controls.** „Tylko Wi-Fi” pauses the queue when the connection type
+is known not to be Wi-Fi/Ethernet (`reason:'wifi'`, auto-resume on
+`connection.change`; an unknown type never blocks). „Ile utworów z playlisty
+pobrać” (0 = wszystkie) caps the mirror per playlist, and every playlist shows
+its size (`12 utw. · 84 MB`) next to the offline counter.
+
+## NAS library and server-side downloads
+
 - `Biblioteka → Na serwerze` lists `GET /api/music/library` (200 per page, client
   side filter), plays through `library-file` (Range-capable) and reuses the row
   menu, so a file can be pulled onto the phone with the usual downloader.
@@ -312,6 +340,7 @@ playlist ZIP) is the next step; the browser cannot read those files back.
 | `backend/routers/music.py` | HTTP surface: search ranking, playlists/state, radio, podcasts, stream + media proxies |
 | `backend/services/ytdlp_service.py` | engine package calls (search/resolve/download/version) + their caches |
 | `backend/services/music_library.py` | music dir + per-user config, library listing (20 s cache), sidecar metadata |
+| `backend/services/music_export.py` | playlist → ZIP (audio + `playlist.m3u8` + README), caps, temp-file lifecycle |
 | `backend/routers/updates.py` | `RETIRED_APPS = {"music"}` → 404 for the old APK channel |
 | `frontend/static/apps/settings.js` | APK list without Music, “Open /music” card |
 | `scripts/make_icons.py` | `render_music()` → `music-192/512`, maskable, apple-touch |
@@ -319,7 +348,8 @@ playlist ZIP) is the next step; the browser cannot read those files back.
 ## Tests
 
 ```bash
-.venv/bin/python tests/test_music_pwa.py            # Playwright: 68 checks — login, search, downloads, gestures, NAS library, offline-first
+.venv/bin/python tests/test_music_pwa.py            # Playwright: 86 checks — login, search, downloads, gestures, NAS library, offline-first, export
+.venv/bin/python tests/test_music_export_zip.py     # ZIP contract: naming, M3U8, caps, traversal, 200/404/409/401
 .venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” mirroring, legacy migration, playlist reorder
 .venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size caps, cover proxy, retired APK
 .venv/bin/python tests/test_pwa_assets.py           # manifest, icons, public paths, worker precache
@@ -364,6 +394,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
   „Zapisz kolejkę jako playlistę”, „przesłuchane” badge
 - [x] Podcast auto-download per subscription, playlist reorder (`PATCH …/order`)
 - [x] `P2-04`: yt-dlp and library code extracted into services
+- [x] Export to the phone: single track + playlist ZIP (`playlist.m3u8`, README, caps), Wi-Fi-only, per-playlist prefetch, playlist sizes
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

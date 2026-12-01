@@ -13,6 +13,7 @@ Playwright is optional — the test skips (exit 0) when it is not installed.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -24,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,6 +148,7 @@ def main() -> int:
     batch = {"requests": [], "left": 0}
     created = {"name": "", "tracks": []}
     reorder = {"keys": []}
+    exports: list[str] = []
     history = {"count": 0, "tracks": []}
     fail = {"search": False}
 
@@ -284,6 +287,20 @@ def main() -> int:
                 }
             )
             return
+        if path == "/api/music/export/zip" and method == "GET":
+            exports.append(parsed.query)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr("playlist.m3u8", "#EXTM3U\n")
+            route.fulfill(
+                status=200,
+                body=buffer.getvalue(),
+                headers={
+                    "Content-Type": "application/zip",
+                    "Content-Disposition": 'attachment; filename="ethos-music-test.zip"',
+                },
+            )
+            return
         if path == "/api/music/search/suggest":
             reply({"items": []})
             return
@@ -393,7 +410,11 @@ def main() -> int:
             context = browser.new_context(viewport={"width": 390, "height": 844})
             page = context.new_page()
             errors: list[str] = []
-            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            def _on_pageerror(exc):
+                errors.append(str(exc))
+                print(f"  [pageerror] {exc}")
+
+            page.on("pageerror", _on_pageerror)
 
             # 1. public page, login gate without a token
             response = page.goto(f"{base}/music", wait_until="domcontentloaded")
@@ -453,7 +474,8 @@ def main() -> int:
 
             # 4b. the heart is the normal "Polubione" playlist → also downloaded
             page.locator(".mu-row").nth(1).locator("[data-act='track-menu']").click()
-            page.get_by_role("button", name="Dodaj do playlisty").click()
+            page.wait_for_selector(".mu-sheet-item", timeout=8000)
+            page.locator(".mu-sheet-item", has_text="Dodaj do playlisty").first.click()
             page.get_by_role("button", name="Polubione", exact=True).click()
             page.wait_for_timeout(300)
             check(
@@ -1217,6 +1239,88 @@ def main() -> int:
             check(
                 "Settings offers 'Sprawdź pobrane'",
                 page.locator('[data-act="verify-downloads"]').count() >= 1,
+            )
+
+            # 4d13. export: single track download + playlist ZIP + transfer settings
+            page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            page.wait_for_selector(".mu-dl-list .mu-row", timeout=10000)
+            page.locator('.mu-dl-list .mu-row [data-act="download-menu"]').first.click()
+            page.wait_for_selector(".mu-sheet-item", timeout=5000)
+            with page.expect_download(timeout=25000) as single:
+                page.locator(".mu-sheet-item", has_text="Eksportuj do telefonu").first.click()
+            check(
+                "a track exports as a real file download",
+                single.value.suggested_filename.endswith((".m4a", ".mp3", ".wav", ".webm", ".ogg")),
+                single.value.suggested_filename,
+            )
+
+            page.goto(f"{base}/music?view=library", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            page.click('[data-act="open-playlist"][data-id="pl1"]')
+            page.wait_for_selector('[data-act="export-playlist"]', timeout=8000)
+            exported = page.evaluate(
+                """() => {
+                const clicks = [];
+                const original = HTMLAnchorElement.prototype.click;
+                HTMLAnchorElement.prototype.click = function () {
+                    clicks.push({ href: this.href, download: this.download });
+                };
+                try {
+                    document.querySelector('[data-act="export-playlist"]').click();
+                } finally {
+                    HTMLAnchorElement.prototype.click = original;
+                }
+                return clicks;
+            }"""
+            )
+            check(
+                "the playlist exports through the token URL",
+                bool(exported)
+                and "playlist_id=pl1" in exported[0]["href"]
+                and "token=" in exported[0]["href"]
+                and exported[0]["href"].endswith("/api/music/export/zip?playlist_id=pl1&token=" + exported[0]["href"].split("token=")[-1]),
+                str(exported)[:300],
+            )
+
+            wifi = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'cellular' } });
+                offline.setWifiOnly(true);
+                offline.downloadTrack({ id: 'vidwifi001', title: 'Wifi test', artist: 'Test', thumbnail: '' });
+                await new Promise((resolve) => setTimeout(resolve, 600));
+                const row = offline.rowFor('i:vidwifi001');
+                const result = { status: row ? row.status : 'gone', paused: offline.isPaused(), reason: offline.pauseReason() };
+                offline.setWifiOnly(false);
+                await offline.deleteRows(['i:vidwifi001']);
+                return result;
+            }"""
+            )
+            check(
+                "'Wi-Fi only' pauses the queue on cellular",
+                wifi["status"] == "paused" and wifi["paused"] and wifi["reason"] == "wifi",
+                str(wifi),
+            )
+
+            prefetch = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                offline.setPrefetchPerPlaylist(1);
+                await offline.syncPlaylists([{ id: 'pf1', name: 'PF', tracks: [
+                    { id: 'vidpf001', title: 'PF A', artist: 'x', thumbnail: '' },
+                    { id: 'vidpf002', title: 'PF B', artist: 'x', thumbnail: '' },
+                ] }]);
+                const queued = ['i:vidpf001', 'i:vidpf002'].map((key) => !!offline.rowFor(key));
+                offline.setPrefetchPerPlaylist(0);
+                await offline.deleteRows(['i:vidpf001', 'i:vidpf002']);
+                return { queued };
+            }"""
+            )
+            check(
+                "the playlist prefetch budget mirrors only the first N",
+                prefetch["queued"] == [True, False],
+                str(prefetch),
             )
 
             # 4d. downloads are parallel by default and the setting sticks

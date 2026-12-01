@@ -10,14 +10,14 @@
 // core/logger.js. Device downloads live in ./offline.js (IndexedDB Blobs);
 // playback lives in ./player.js.
 
-import { getToken, setToken, getCurrentClaims } from '../core/api.js';
+import { getToken, setToken, getCurrentClaims, apiFetch } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { startTask } from '../core/progress.js';
 import { logError, logWarn, setLogContext } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { engine } from './player.js';
 import * as offline from './offline.js';
-import { json, tkey, fmtDur, fmtBytes, artUrl, isEpisode, sha16 } from './api.js';
+import { json, tkey, fmtDur, fmtBytes, artUrl, isEpisode, sha16, downloadSrc, withToken } from './api.js';
 
 setLogContext({ app: 'music' });
 
@@ -522,17 +522,22 @@ function updateDownloadsMenu() {
 function playlistOfflineStats(playlist) {
     const tracks = (playlist?.tracks || []).filter((track) => track && (track.id || track.file_url));
     const total = tracks.length;
-    if (!total) return { total: 0, done: 0, pending: 0, percent: 0, state: 'empty' };
-    const statuses = new Map(offline.downloadsSnapshot().map((row) => [row.key, row.status]));
+    if (!total) return { total: 0, done: 0, pending: 0, percent: 0, state: 'empty', bytes: 0, bytesDone: 0 };
+    const rows = new Map(offline.downloadsSnapshot().map((row) => [row.key, row]));
     let done = 0;
     let pending = 0;
+    let bytes = 0;
+    let bytesDone = 0;
     tracks.forEach((track) => {
-        const status = statuses.get(tkey(track));
-        if (status === 'done') done += 1;
-        else if (status === 'queued' || status === 'downloading' || status === 'waiting') pending += 1;
+        const row = rows.get(tkey(track));
+        if (!row) return;
+        const size = Number(row.bytes_total || row.bytes) || 0;
+        bytes += size;
+        if (row.status === 'done') { done += 1; bytesDone += Number(row.bytes) || size; }
+        else if (DL_ACTIVE.has(row.status)) pending += 1;
     });
     const state = done === total ? 'full' : (done > 0 || pending > 0) ? 'partial' : 'none';
-    return { total, done, pending, percent: Math.round((done / total) * 100), state };
+    return { total, done, pending, percent: Math.round((done / total) * 100), state, bytes, bytesDone };
 }
 
 function playlistBadgeHtml(stats) {
@@ -561,7 +566,7 @@ function updatePlaylistBadges() {
     if (detail && ui.activePlaylist) {
         const stats = playlistOfflineStats(ui.activePlaylist);
         detail.textContent = stats.total
-            ? `${stats.done} z ${stats.total} na urządzeniu${stats.pending ? ` · ${stats.pending} w kolejce` : ''}`
+            ? `${stats.done} z ${stats.total} na urządzeniu${stats.pending ? ` · ${stats.pending} w kolejce` : ''}${stats.bytes ? ` · ${fmtBytes(stats.bytes)}` : ''}`
             : '';
         const meter = document.querySelector('[data-playlist-meter] i');
         if (meter) meter.style.width = `${stats.percent}%`;
@@ -1551,6 +1556,7 @@ async function renderPlaylistDetail() {
     indexTracks(tracks);
     setQueueContext(tracks);
     const downloaded = tracks.filter((track) => offline.hasLocal(track)).length;
+    const offlineStats = playlistOfflineStats(playlist);
     const readOnly = !!playlist.read_only;
     els.content.innerHTML = `
         <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
@@ -1559,7 +1565,7 @@ async function renderPlaylistDetail() {
             <div>
                 <div class="mu-detail-label">${readOnly ? 'Udostępniona playlista' : 'Playlista'}</div>
                 <div class="mu-detail-title">${esc(playlist.name || 'Playlista')}</div>
-                <div class="mu-detail-meta">${tracks.length} utworów · <span data-playlist-download>${downloaded} z ${tracks.length} na urządzeniu</span></div>
+                <div class="mu-detail-meta">${tracks.length} utworów${offlineStats.bytes ? ` · ${fmtBytes(offlineStats.bytes)}` : ''} · <span data-playlist-download>${downloaded} z ${tracks.length} na urządzeniu</span></div>
                 ${tracks.length ? `<div class="mu-meter mu-detail-meter" data-playlist-meter><i style="width:${Math.round((downloaded / tracks.length) * 100)}%"></i></div>` : ''}
             </div>
         </div>
@@ -1568,6 +1574,7 @@ async function renderPlaylistDetail() {
             <button type="button" class="mu-smcircle" data-act="shuffle-playlist">Losowo</button>
             <button type="button" class="mu-smcircle" data-act="download-playlist">Pobierz na telefon</button>
             ${readOnly ? '' : '<button type="button" class="mu-smcircle" data-act="batch-to-nas">Pobierz na NAS</button>'}
+            ${readOnly || !tracks.length ? '' : '<button type="button" class="mu-smcircle" data-act="export-playlist">Eksportuj ZIP</button>'}
             ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="delete-playlist">${playlist.id === LIKED_PLAYLIST_ID ? 'Wyczyść polubienia' : 'Usuń playlistę'}</button>`}
         </div>
         ${tracks.length ? tracks.map((track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' })).join('') : emptyHtml('Playlista jest pusta.')}
@@ -1685,6 +1692,15 @@ function storageText() {
     return `${where} · ${music}${cap ? ` · limit ${fmtBytes(cap)}` : ''}`;
 }
 
+/** Why the queue is paused, in the user's language. */
+function pauseReasonText() {
+    const reason = offline.pauseReason();
+    if (reason === 'quota') return 'pamięć urządzenia prawie pełna';
+    if (reason === 'cap') return 'osiągnięto limit z Ustawień';
+    if (reason === 'wifi') return 'czekam na Wi-Fi (tryb „tylko Wi-Fi”)';
+    return 'ręcznie';
+}
+
 function renderDownloadRow(row) {
     const percent = rowPercent(row);
     const badge = badgeFor(row);
@@ -1756,8 +1772,7 @@ function renderDownloads() {
     els.content.innerHTML = `
         <h1 class="mu-h1">Pobrane</h1>
         ${downloadBarHtml(all)}
-        ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(offline.pauseReason() === 'quota' ? 'pamięć urządzenia prawie pełna'
-            : offline.pauseReason() === 'cap' ? 'osiągnięto limit z Ustawień' : 'ręcznie')}.</p>` : ''}
+        ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(pauseReasonText())}.</p>` : ''}
         <div class="mu-inline-search">
             <input id="mu-dl-search" type="search" value="${esc(ui.dlQuery)}"
                    placeholder="Szukaj w pobranych…" aria-label="Szukaj w pobranych">
@@ -1898,6 +1913,16 @@ function renderSettings() {
                 </select>
             </div>
             <div class="mu-toggle-row">
+                <span>Tylko Wi-Fi (pauza na LTE)</span>
+                <input type="checkbox" id="mu-wifi-only" ${offline.isWifiOnly() ? 'checked' : ''} aria-label="Pobieraj tylko przez Wi-Fi">
+            </div>
+            <div class="mu-toggle-row">
+                <span>Ile utworów z playlisty pobierać</span>
+                <select id="mu-prefetch" class="mu-select" aria-label="Ile utworów z playlisty pobierać">
+                    ${[0, 10, 25, 50, 100].map((n) => `<option value="${n}" ${offline.prefetchPerPlaylist() === n ? 'selected' : ''}>${n === 0 ? 'wszystkie' : `pierwsze ${n}`}</option>`).join('')}
+                </select>
+            </div>
+            <div class="mu-toggle-row">
                 <span>Limit miejsca na muzykę (MB, 0 = brak)</span>
                 <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Limit miejsca na muzykę w megabajtach">
             </div>
@@ -1951,6 +1976,22 @@ function renderSettings() {
         parallel.addEventListener('change', () => {
             const value = offline.setDownloadParallelism(Number(parallel.value));
             toast(value === 1 ? 'Pobieranie po kolei' : `Pobieranie po ${value} równolegle`);
+        });
+    }
+    const wifi = $('mu-wifi-only');
+    if (wifi) {
+        wifi.addEventListener('change', () => {
+            offline.setWifiOnly(wifi.checked);
+            toast(wifi.checked ? 'Pobieranie tylko przez Wi-Fi' : 'Pobieranie może używać danych mobilnych');
+            renderSettings();
+        });
+    }
+    const prefetch = $('mu-prefetch');
+    if (prefetch) {
+        prefetch.addEventListener('change', () => {
+            const value = offline.setPrefetchPerPlaylist(Number(prefetch.value));
+            toast(value ? `Z playlisty pobieram pierwsze ${value} utworów` : 'Z playlisty pobieram wszystkie utwory');
+            offline.syncPlaylists(store.playlists).catch(() => {});
         });
     }
     const cap = $('mu-cap');
@@ -2019,6 +2060,9 @@ function openRowMenu(track, ctx) {
     if (!isEpisode(track) && !track.is_live && track.id && ctx !== 'server') {
         nodes.push(sheetButton('Pobierz na NAS (m4a)', () => downloadToNas(track)));
     }
+    if (!track.is_live && downloadSrc(track)) {
+        nodes.push(sheetButton('Eksportuj do telefonu', () => exportTrack(track)));
+    }
     if (isEpisode(track) && ctx !== 'live') {
         nodes.push(sheetButton('Oznacz jako przesłuchane', () => markEpisodePlayed(tkey(track))));
     }
@@ -2075,6 +2119,9 @@ function openDownloadMenu(key) {
     }
     if (['paused', 'cancelled', 'failed', 'waiting'].includes(row.status)) {
         nodes.push(sheetButton('Wznów pobieranie', () => { offline.retryDownload(key); toast('Wznowiono pobieranie'); }));
+    }
+    if (row.track && !row.track.is_live && downloadSrc(row.track)) {
+        nodes.push(sheetButton('Eksportuj do telefonu', () => exportTrack(row.track)));
     }
     nodes.push(sheetButton(row.status === 'done' ? 'Usuń z urządzenia' : 'Usuń z urządzenia (bez możliwości wznowienia)', async () => {
         await offline.deleteDownload(key);
@@ -2184,6 +2231,59 @@ async function removeFromPlaylist(track) {
         renderPlaylistDetail();
     } catch (error) {
         toast(`Nie udało się usunąć utworu: ${errorText(error)}`, 'error');
+    }
+}
+
+async function exportTrack(track) {
+    const src = downloadSrc(track);
+    if (!src) { toast('Nie ma skąd wyeksportować tego utworu', 'warning'); return; }
+    toast('Przygotowuję plik…');
+    try {
+        const res = await apiFetch(src);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const name = exportName(track, res.headers.get('content-type') || blob.type);
+        triggerDownload(URL.createObjectURL(blob), name);
+        toast(`Zapisano „${name}” w plikach telefonu`);
+    } catch (error) {
+        noteNetworkError();
+        toast(`Eksport nie powiódł się: ${errorText(error)}`, 'error');
+    }
+}
+
+/** The whole playlist as a ZIP (audio + playlist.m3u8 + README) from the NAS. */
+function exportPlaylistZip(playlist) {
+    if (!playlist?.id) return;
+    const url = withToken(`/api/music/export/zip?playlist_id=${encodeURIComponent(playlist.id)}`);
+    triggerDownload(url, '');
+    toast('Archiwum playlisty leci do plików telefonu');
+}
+
+function exportExtension(type) {
+    const map = {
+        'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/webm': 'webm',
+        'audio/ogg': 'ogg', 'audio/aac': 'aac', 'audio/opus': 'opus',
+    };
+    return map[String(type || '').split(';')[0].trim().toLowerCase()] || 'm4a';
+}
+
+function exportName(track, type) {
+    const base = `${track?.artist ? `${track.artist} - ` : ''}${track?.title || 'utwor'}`;
+    const clean = base.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 120);
+    return `${clean || 'utwor'}.${exportExtension(type)}`;
+}
+
+/** Anchor click → the browser saves the file in Downloads (user gesture kept). */
+function triggerDownload(url, name) {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name || '';
+    anchor.rel = 'noopener';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    if (url.startsWith('blob:')) {
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* already gone */ } }, 60000);
     }
 }
 
@@ -2864,6 +2964,7 @@ async function onContentClick(event) {
     if (act === 'server-reload') { await loadServerLibrary({ reset: true }); return; }
     if (act === 'server-more') { await loadServerLibrary(); return; }
     if (act === 'batch-to-nas') { downloadPlaylistToNas(); return; }
+    if (act === 'export-playlist') { exportPlaylistZip(ui.activePlaylist); return; }
     if (act === 'episode-played') { await markEpisodePlayed(key); return; }
     if (act === 'open-maintenance') { go('maintenance'); return; }
     if (act === 'verify-downloads') {

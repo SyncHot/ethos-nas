@@ -707,6 +707,12 @@ button { font-family: inherit; }
 }
 .mu-power { opacity: 0.45; }
 
+/* The shared task panel (core/progress.css) floats at z 9989 and would sit on
+ * top of the player and the sheet, swallowing taps on the controls and on
+ * sheet items. Modals stay interactive, toasts stay on top (9999). */
+.mu-player { z-index: 9990; }
+.mu-sheet { z-index: 9995; }
+
 /* ═══ UI foundation layer ══════════════════════════════════════════════════
  * Focus rings, touch targets, skeletons, error/empty states, the context
  * banner, the mini player transport, player chips, Library tabs and the

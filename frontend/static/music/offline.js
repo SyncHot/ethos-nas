@@ -40,6 +40,8 @@ const QUOTA_STOP = 0.92;
 const STATE_KEY = 'library';
 const AUTO_KEY = 'ethos.music.autooffline';
 const CAP_KEY = 'ethos.music.maxBytes';
+const WIFI_KEY = 'ethos.music.wifiOnly';
+const PREFETCH_KEY = 'ethos.music.prefetchPerPlaylist';
 const PAUSE_META = 'paused';
 const POSITION_PREFIX = 'pos:';
 const AUDIO_META = 'audioStoreVersion';
@@ -587,6 +589,69 @@ export function setAutoDownload(on) {
     try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch {  }
 }
 
+/** Only transfer on Wi-Fi/Ethernet (Chromium reports the connection type). */
+export function isWifiOnly() {
+    try { return localStorage.getItem(WIFI_KEY) === '1'; } catch { return false; }
+}
+
+/**
+ * Wi-Fi/Ethernet only? `navigator.connection.type` is Chromium-only and often
+ * `undefined` on Android (only `effectiveType` exists there), so an unknown
+ * type counts as allowed — the switch must never block a download silently.
+ */
+function onWifi() {
+    try {
+        const type = navigator.connection?.type;
+        if (!type) return true;
+        return type === 'wifi' || type === 'ethernet';
+    } catch {
+        return true;
+    }
+}
+
+export function setWifiOnly(on) {
+    try {
+        if (on) localStorage.setItem(WIFI_KEY, '1');
+        else localStorage.removeItem(WIFI_KEY);
+    } catch { /* private mode */ }
+    if (!on) resumeDownloads();
+    else if (!onWifi()) pauseDownloads('wifi');
+    notifyChange('structure');
+    return !!on;
+}
+
+/** How many tracks per playlist the mirror fetches (0 = all). */
+export function prefetchPerPlaylist() {
+    try {
+        const value = Number(localStorage.getItem(PREFETCH_KEY));
+        return Number.isFinite(value) && value > 0 ? Math.min(500, Math.floor(value)) : 0;
+    } catch {
+        return 0;
+    }
+}
+
+export function setPrefetchPerPlaylist(value) {
+    const next = Math.max(0, Math.min(500, Number(value) || 0));
+    try {
+        if (next > 0) localStorage.setItem(PREFETCH_KEY, String(next));
+        else localStorage.removeItem(PREFETCH_KEY);
+    } catch { /* private mode */ }
+    return next;
+}
+
+/** Pause/resume when the link type changes (Chromium fires `change`). */
+try {
+    navigator.connection?.addEventListener?.('change', () => {
+        if (!isWifiOnly()) return;
+        if (onWifi()) {
+            if (_paused && _pauseReason === 'wifi') resumeDownloads();
+        } else if (!_paused) {
+            pauseDownloads('wifi');
+        }
+        notifyChange('structure');
+    });
+} catch { /* unsupported browser */ }
+
 /** Optional user cap in bytes (0 = only the 92 % device-quota guard applies). */
 export function maxBytes() {
     try {
@@ -639,8 +704,12 @@ export function setDownloadParallelism(value) {
 export async function syncPlaylists(playlists) {
     if (!isAutoDownload()) return;
     const desired = new Map();
+    const prefetch = prefetchPerPlaylist();
     (playlists || []).forEach((playlist) => {
-        (playlist.tracks || []).forEach((track) => {
+        // A per-playlist budget keeps a huge playlist from filling the device:
+        // the first N tracks are mirrored, the rest stay one tap away.
+        const tracks = prefetch > 0 ? (playlist.tracks || []).slice(0, prefetch) : (playlist.tracks || []);
+        tracks.forEach((track) => {
             if (track && (track.id || track.file_url)) desired.set(tkey(track), track);
         });
     });
@@ -716,7 +785,9 @@ function enqueue(item, { pinned = false } = {}) {
         key: item.key,
         kind: item.kind,
         track: item.track,
-        status: 'queued',
+        // A paused queue must show new work as paused, not as "w kolejce"
+        // forever (the pump will not start it until the user resumes).
+        status: _paused ? 'paused' : 'queued',
         bytes: existing?.bytes || 0,
 
         parts: existing?.parts || [],
@@ -969,6 +1040,11 @@ async function runDownload({ key, track }) {
         return;
     }
     const limit = await quotaExceeded();
+    if (!limit && isWifiOnly() && !onWifi()) {
+        // "Tylko Wi-Fi": hold the queue instead of burning mobile data.
+        await pauseDownloads('wifi');
+        return;
+    }
     if (limit) {
         if (_cancelled.has(key)) return;
         const message = limit === 'cap'
