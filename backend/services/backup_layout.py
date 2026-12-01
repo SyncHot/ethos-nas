@@ -4,12 +4,15 @@ Every schedule owns a target folder:
 
     <destination>/<basename(source)>/                  folder
     <destination>/docker/<basename(source)>/           docker-compose
+    <destination>/packages/ethos-packages/             packages (installed EthOS packages)
 
 Inside it:
 
     snapshots/<YYYY-MM-DDTHH-MM-SS>/manifest.json      completed generations
     snapshots/<...>/data/…                             folder payload
     snapshots/<...>/projects/<name>/{config,volumes,images}/   docker payload
+    snapshots/<...>/packages/<id>/{app,data,volumes,images,record.json}/
+                                                      package payload (+ `_core.json`)
     .tmp-<op_id>/                                      in-flight workspace
     .ethos-backup.json                                 layout marker
 
@@ -108,13 +111,16 @@ def read_marker(schedule: dict) -> dict:
 
 
 def write_marker(schedule: dict) -> None:
-    _write_json_atomic(marker_path(schedule), {
-        "version": LAYOUT_VERSION,
-        "schedule_id": schedule.get("id"),
-        "type": schedule.get("type"),
-        "target": backup_target(schedule),
-        "updated_at": now_iso(),
-    })
+    _write_json_atomic(
+        marker_path(schedule),
+        {
+            "version": LAYOUT_VERSION,
+            "schedule_id": schedule.get("id"),
+            "type": schedule.get("type"),
+            "target": backup_target(schedule),
+            "updated_at": now_iso(),
+        },
+    )
 
 
 def read_manifest(generation_dir: str) -> dict:
@@ -171,8 +177,13 @@ def fill_missing_sizes(schedule: dict) -> bool:
         manifest.update(stats)
         manifest["stats_indexed_at"] = now_iso()
         write_manifest(generation_dir, manifest)
-        logger.info("Backup %s: indexed generation %s (%s, %d files)",
-                    schedule.get("id"), entry["generation"], stats["size_bytes"], stats["files_total"])
+        logger.info(
+            "Backup %s: indexed generation %s (%s, %d files)",
+            schedule.get("id"),
+            entry["generation"],
+            stats["size_bytes"],
+            stats["files_total"],
+        )
         changed = True
     return changed
 
@@ -211,9 +222,11 @@ def ensure_layout(schedule: dict) -> dict:
 
             entries = []
             if os.path.isdir(target):
-                entries = [name for name in os.listdir(target)
-                           if name not in (SNAPSHOTS_DIR, MARKER_NAME, "pre-restore")
-                           and not name.startswith(WORKSPACE_PREFIX)]
+                entries = [
+                    name
+                    for name in os.listdir(target)
+                    if name not in (SNAPSHOTS_DIR, MARKER_NAME, "pre-restore") and not name.startswith(WORKSPACE_PREFIX)
+                ]
             if not entries:
                 write_marker(schedule)
                 return {"ok": True, "migrated": False, "generation": None, "error": ""}
@@ -229,8 +242,11 @@ def ensure_layout(schedule: dict) -> dict:
                 moved = _move_entries(known, target, payload)
                 leftover = [name for name in entries if name not in known]
                 if leftover:
-                    logger.warning("Legacy docker backup %s: leaving unknown entries in place: %s",
-                                   schedule.get("id"), ", ".join(sorted(leftover)[:10]))
+                    logger.warning(
+                        "Legacy docker backup %s: leaving unknown entries in place: %s",
+                        schedule.get("id"),
+                        ", ".join(sorted(leftover)[:10]),
+                    )
                 if not moved:
                     os.rmdir(payload) if os.path.isdir(payload) and not os.listdir(payload) else None
                     shutil.rmtree(generation_dir, ignore_errors=True)
@@ -243,22 +259,29 @@ def ensure_layout(schedule: dict) -> dict:
                     write_marker(schedule)
                     return {"ok": True, "migrated": False, "generation": None, "error": ""}
 
-            write_manifest(generation_dir, {
-                "version": 2,
-                "generation": generation,
-                "schedule_id": schedule.get("id"),
-                "type": schedule.get("type"),
-                "status": "legacy",
-                "legacy": True,
-                "trigger": "migration",
-                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when)),
-                "finished_at": now_iso(),
-                **measure_generation(generation_dir, str(schedule.get("type"))),
-                "note": "Migrated from the pre-2.0 layout — verify before pruning.",
-            })
+            write_manifest(
+                generation_dir,
+                {
+                    "version": 2,
+                    "generation": generation,
+                    "schedule_id": schedule.get("id"),
+                    "type": schedule.get("type"),
+                    "status": "legacy",
+                    "legacy": True,
+                    "trigger": "migration",
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when)),
+                    "finished_at": now_iso(),
+                    **measure_generation(generation_dir, str(schedule.get("type"))),
+                    "note": "Migrated from the pre-2.0 layout — verify before pruning.",
+                },
+            )
             write_marker(schedule)
-            logger.info("Backup %s: migrated legacy layout into generation %s (%d entries)",
-                        schedule.get("id"), generation, len(moved))
+            logger.info(
+                "Backup %s: migrated legacy layout into generation %s (%d entries)",
+                schedule.get("id"),
+                generation,
+                len(moved),
+            )
             return {"ok": True, "migrated": True, "generation": generation, "error": ""}
         except OSError as exc:
             logger.error("Backup %s: layout migration failed", schedule.get("id"), exc_info=True)
@@ -297,6 +320,7 @@ def list_generations(schedule: dict) -> list[dict]:
             "duration_seconds": manifest.get("duration_seconds"),
             "verified": manifest.get("verify") or {},
             "remote": manifest.get("remote") or {},
+            "packages": len(manifest.get("packages") or []),
             "error": manifest.get("error") or "",
         }
         out.append(entry)
@@ -351,8 +375,14 @@ def preflight(schedule: dict) -> dict:
     target = backup_target(schedule)
     destination = schedule.get("destination") or ""
     result = {
-        "ok": False, "skip": False, "error": "", "target": target,
-        "free_bytes": 0, "total_bytes": 0, "hardlinks": False, "same_device": True,
+        "ok": False,
+        "skip": False,
+        "error": "",
+        "target": target,
+        "free_bytes": 0,
+        "total_bytes": 0,
+        "hardlinks": False,
+        "same_device": True,
     }
     if not os.path.isdir(destination):
         message = f"Destination is not available: {destination}"
@@ -369,11 +399,12 @@ def preflight(schedule: dict) -> dict:
     except OSError:
         logger.warning("Could not stat destination %s", destination, exc_info=True)
 
-    min_free = int((schedule.get("options") or {}).get("min_free_gb") or 0) * 1024 ** 3
+    min_free = int((schedule.get("options") or {}).get("min_free_gb") or 0) * 1024**3
     if min_free and result["free_bytes"] and result["free_bytes"] < min_free:
         result["skip"] = True
-        result["error"] = (f"Destination has only {result['free_bytes'] // 1024**3} GB free "
-                           f"(minimum {min_free // 1024**3} GB)")
+        result["error"] = (
+            f"Destination has only {result['free_bytes'] // 1024**3} GB free (minimum {min_free // 1024**3} GB)"
+        )
 
     try:
         os.makedirs(target, exist_ok=True)
@@ -391,8 +422,9 @@ def preflight(schedule: dict) -> dict:
     previous = latest_generation(schedule)
     if previous:
         try:
-            result["same_device"] = os.stat(target).st_dev == os.stat(
-                generation_path(schedule, previous["generation"])).st_dev
+            result["same_device"] = (
+                os.stat(target).st_dev == os.stat(generation_path(schedule, previous["generation"])).st_dev
+            )
         except OSError:
             logger.debug("Could not compare devices for %s", schedule.get("id"), exc_info=True)
     result["ok"] = True

@@ -1301,6 +1301,10 @@ async function _uninstallDirect(pkgId, name, { removeVolumes = false, removeImag
     }
 }
 
+/** Open a package window UI in a tab.
+ *  Only the package's own http(s) UI on this NAS is ever opened: the scheme is
+ *  schema-validated (http|https), the port is numeric and the path starts with
+ *  "/", and the target URL is built and checked here — never navigated as-is. */
 function _openUi(pkgId) {
     const pkg = _pkg.installed.find((p) => p.id === pkgId);
     if (!pkg || !pkg.ui) return;
@@ -1313,11 +1317,30 @@ function _openUi(pkgId) {
         addNotification(`${pkg.name} serves its UI on the NAS loopback only — open it from the NAS itself.`, 'info');
         return;
     }
-    const scheme = pkg.ui.scheme || 'http';
-    const path = pkg.ui.path || '/';
+    const scheme = pkg.ui.scheme === 'https' ? 'https' : 'http';
+    const path = String(pkg.ui.path || '/');
+    if (!path.startsWith('/')) {
+        addNotification(`${pkg.name} has an invalid UI path.`, 'error');
+        return;
+    }
     const loopback = ['127.0.0.1', '::1', '[::1]', '0.0.0.0'];
     const uiHost = loopback.includes(location.hostname) ? 'localhost' : location.hostname;
-    window.open(`${scheme}://${uiHost}:${pkg.ui.port}${path}`, '_blank', 'noopener');
+    let target;
+    try {
+        target = new URL(`${scheme}://${uiHost}:${Number(pkg.ui.port)}${path}`);
+    } catch {
+        addNotification(`${pkg.name} has an invalid UI address.`, 'error');
+        return;
+    }
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
+    if (target.hostname !== location.hostname && target.hostname !== 'localhost') return;
+    const link = document.createElement('a');
+    link.href = target.href;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 }
 
 // ── Sources ─────────────────────────────────────────────────────────────────

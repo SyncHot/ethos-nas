@@ -16,7 +16,7 @@ import logging
 import os
 from typing import Optional
 
-from backend.services.backup_proc import OperationHandle, run
+from backend.services.backup_proc import OperationHandle, run, run_to_file
 
 logger = logging.getLogger("ethos-nas.services.backup_docker")
 
@@ -37,6 +37,7 @@ def discover_projects_sync(source: Optional[str] = None) -> list[dict]:
     """Group containers by compose project; optionally filter by working dir."""
     try:
         import docker as _docker
+
         client = _docker.from_env()
     except Exception as exc:  # docker missing, socket denied, engine down
         raise DockerUnavailable(str(exc)) from exc
@@ -54,14 +55,17 @@ def discover_projects_sync(source: Optional[str] = None) -> list[dict]:
         if not name:
             continue
         working_dir = labels.get("com.docker.compose.project.working_dir") or ""
-        entry = projects.setdefault(name, {
-            "name": name,
-            "working_dir": working_dir,
-            "containers": [],
-            "volumes": set(),
-            "images": {},
-            "bind_configs": set(),
-        })
+        entry = projects.setdefault(
+            name,
+            {
+                "name": name,
+                "working_dir": working_dir,
+                "containers": [],
+                "volumes": set(),
+                "images": {},
+                "bind_configs": set(),
+            },
+        )
         if not entry["working_dir"] and working_dir:
             entry["working_dir"] = working_dir
         entry["containers"].append(container.name)
@@ -70,11 +74,12 @@ def discover_projects_sync(source: Optional[str] = None) -> list[dict]:
             source_path = mount.get("Source") or ""
             if mount.get("Type") == "volume" and mount_name:
                 entry["volumes"].add(mount_name)
-            elif (mount.get("Type") == "bind" and working_dir
-                  and source_path.startswith(working_dir.rstrip("/") + "/")):
-                entry["bind_configs"].add(source_path[len(working_dir.rstrip("/")) + 1:])
+            elif mount.get("Type") == "bind" and working_dir and source_path.startswith(working_dir.rstrip("/") + "/"):
+                entry["bind_configs"].add(source_path[len(working_dir.rstrip("/")) + 1 :])
         try:
             image = container.image
+            if image is None:  # image may have been removed while listing
+                continue
             tag = image.tags[0] if image.tags else f"<{image.short_id}>"
             entry["images"][tag] = image.id
         except Exception:  # image may have been removed while listing
@@ -92,15 +97,16 @@ def discover_projects_sync(source: Optional[str] = None) -> list[dict]:
             real = os.path.realpath(working_dir)
             if not (real == wanted_root or real.startswith(wanted_root + os.sep)):
                 continue
-        out.append({
-            "name": name,
-            "working_dir": working_dir,
-            "containers": sorted(entry["containers"]),
-            "volumes": sorted(entry["volumes"]),
-            "images": [{"tag": tag, "id": image_id}
-                       for tag, image_id in sorted(entry["images"].items())],
-            "bind_configs": sorted(entry["bind_configs"]),
-        })
+        out.append(
+            {
+                "name": name,
+                "working_dir": working_dir,
+                "containers": sorted(entry["containers"]),
+                "volumes": sorted(entry["volumes"]),
+                "images": [{"tag": tag, "id": image_id} for tag, image_id in sorted(entry["images"].items())],
+                "bind_configs": sorted(entry["bind_configs"]),
+            }
+        )
     return out
 
 
@@ -150,25 +156,48 @@ async def start_containers(containers: list[str], op: OperationHandle) -> list[s
 
 
 async def archive_volume(volume: str, out_path: str, op: OperationHandle) -> dict:
-    """Snapshot one named volume through a throwaway alpine container."""
+    """Snapshot one named volume through a throwaway alpine container.
+
+    `tar` writes to **stdout** and the core process writes the file. A container
+    writing into the destination folder leaves a root-owned archive that the
+    service user cannot hash or rename when the folder carries an ACL (or lives
+    on a NAS share) — and the destination never has to be mounted into a
+    container at all.
+    """
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     temp_path = f"{out_path}.part"
     if os.path.exists(temp_path):
         os.unlink(temp_path)
-    rc, _out, err = await run(
-        ["docker", "run", "--rm",
-         "-v", f"{volume}:/src:ro",
-         "-v", f"{os.path.dirname(out_path)}:/out:rw",
-         "alpine", "tar", "--numeric-owner", "-czf",
-         f"/out/{os.path.basename(temp_path)}", "-C", "/src", "."],
-        op=op, capture=True, stdout_null=True,
+    rc, err = await run_to_file(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-v",
+            f"{volume}:/src:ro",
+            "alpine",
+            "tar",
+            "--numeric-owner",
+            "-czf",
+            "-",
+            "-C",
+            "/src",
+            ".",
+        ],
+        temp_path,
+        op=op,
     )
     if rc != 0:
-        raise RuntimeError(f"Volume snapshot failed for {volume}: "
-                           f"{err.decode(errors='replace')[-300:]}")
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+        raise RuntimeError(f"Volume snapshot failed for {volume}: {err.decode(errors='replace')[-300:]}")
     os.replace(temp_path, out_path)
-    return {"volume": volume, "file": os.path.basename(out_path),
-            "size": os.path.getsize(out_path), "sha256": await asyncio.to_thread(_sha256, out_path)}
+    return {
+        "volume": volume,
+        "file": os.path.basename(out_path),
+        "size": os.path.getsize(out_path),
+        "sha256": await asyncio.to_thread(_sha256, out_path),
+    }
 
 
 async def restore_volume(volume: str, archive_path: str, op: OperationHandle) -> None:
@@ -177,15 +206,27 @@ async def restore_volume(volume: str, archive_path: str, op: OperationHandle) ->
         raise RuntimeError(f"Unexpected volume archive: {filename}")
     flags = "-xzf" if filename.endswith((".tar.gz", ".tgz")) else "-xf"
     rc, _out, err = await run(
-        ["docker", "run", "--rm",
-         "-v", f"{os.path.dirname(archive_path)}:/bkp:ro",
-         "-v", f"{volume}:/data:rw",
-         "alpine", "tar", flags, f"/bkp/{filename}", "-C", "/data"],
-        op=op, capture=True, stdout_null=True,
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-v",
+            f"{os.path.dirname(archive_path)}:/bkp:ro",
+            "-v",
+            f"{volume}:/data:rw",
+            "alpine",
+            "tar",
+            flags,
+            f"/bkp/{filename}",
+            "-C",
+            "/data",
+        ],
+        op=op,
+        capture=True,
+        stdout_null=True,
     )
     if rc != 0:
-        raise RuntimeError(f"Volume restore failed for {volume}: "
-                           f"{err.decode(errors='replace')[-300:]}")
+        raise RuntimeError(f"Volume restore failed for {volume}: {err.decode(errors='replace')[-300:]}")
 
 
 async def save_image(tag: str, out_path: str, op: OperationHandle) -> dict:
@@ -193,26 +234,34 @@ async def save_image(tag: str, out_path: str, op: OperationHandle) -> dict:
     temp_path = f"{out_path}.part"
     if os.path.exists(temp_path):
         os.unlink(temp_path)
-    rc, _out, err = await run(["docker", "save", "-o", temp_path, tag],
-                              op=op, capture=True, stdout_null=True)
+    rc, _out, err = await run(["docker", "save", "-o", temp_path, tag], op=op, capture=True, stdout_null=True)
     if rc != 0:
         raise RuntimeError(f"Image export failed for {tag}: {err.decode(errors='replace')[-300:]}")
     os.replace(temp_path, out_path)
-    return {"tag": tag, "file": os.path.basename(out_path),
-            "size": os.path.getsize(out_path), "sha256": await asyncio.to_thread(_sha256, out_path)}
+    return {
+        "tag": tag,
+        "file": os.path.basename(out_path),
+        "size": os.path.getsize(out_path),
+        "sha256": await asyncio.to_thread(_sha256, out_path),
+    }
 
 
-async def link_or_save_image(tag: str, image_id: str, out_path: str,
-                             previous: Optional[dict], op: OperationHandle) -> dict:
+async def link_or_save_image(
+    tag: str, image_id: str, out_path: str, previous: Optional[dict], op: OperationHandle
+) -> dict:
     """Reuse the previous tar (hardlink) when the image id did not change."""
     if previous and previous.get("id") == image_id:
         previous_path = os.path.join(os.path.dirname(out_path), previous.get("file") or "")
         if previous.get("file") and os.path.isfile(previous_path):
             try:
                 os.link(previous_path, out_path)
-                return {"tag": tag, "file": os.path.basename(out_path),
-                        "size": previous.get("size", 0), "sha256": previous.get("sha256", ""),
-                        "reused": True}
+                return {
+                    "tag": tag,
+                    "file": os.path.basename(out_path),
+                    "size": previous.get("size", 0),
+                    "sha256": previous.get("sha256", ""),
+                    "reused": True,
+                }
             except OSError:
                 logger.debug("Could not hardlink previous image tar %s", previous_path, exc_info=True)
     saved = await save_image(tag, out_path, op)
@@ -221,11 +270,11 @@ async def link_or_save_image(tag: str, image_id: str, out_path: str,
 
 
 async def load_image(archive_path: str, op: OperationHandle) -> None:
-    rc, _out, err = await run(["docker", "load", "-i", archive_path],
-                              op=op, capture=True, stdout_null=True)
+    rc, _out, err = await run(["docker", "load", "-i", archive_path], op=op, capture=True, stdout_null=True)
     if rc != 0:
-        raise RuntimeError(f"Image restore failed for {os.path.basename(archive_path)}: "
-                           f"{err.decode(errors='replace')[-300:]}")
+        raise RuntimeError(
+            f"Image restore failed for {os.path.basename(archive_path)}: {err.decode(errors='replace')[-300:]}"
+        )
 
 
 async def verify_archive(path: str) -> bool:

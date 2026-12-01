@@ -553,6 +553,16 @@ manifests and `index.json.sig`; never commit `repo.key`.
 Startup migration (`packages_store.migrate_legacy`) converts the old bare-list stores and moves
 `<DATA_DIR>/<id>` to `packages/apps/<id>`. Package state is included in config export/import.
 
+## Backing up packages
+
+`Backup Manager` has a schedule type for installed packages (`docs/backup.md` → "Packages"). It
+snapshots `packages/apps/<id>` (compose file, generated override, `files[]` payload, manifest copy),
+the record's `data_dir` (also when an admin root such as `/mnt/SharedDrive/ethos-packages/<id>` is in
+use), the compose project's named volumes, the images and the package record — and restores them in
+place: a missing record is registered again and the service started, so a rebuilt NAS gets its
+packages back. `settings_values` (passwords, claim tokens) are part of the snapshot, so the
+destination must be a folder you control.
+
 ## Uninstall semantics
 
 `DELETE /api/packages/{id}` always stops and removes the containers, the compose network and the

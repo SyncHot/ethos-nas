@@ -50,8 +50,7 @@ class OperationHandle:
         self.detail = (detail or "")[:300]
         self.status = "running"
 
-    def set_progress(self, percent=None, bytes_done=None, bytes_total=None,
-                     files_done=None, files_total=None) -> None:
+    def set_progress(self, percent=None, bytes_done=None, bytes_total=None, files_done=None, files_total=None) -> None:
         if percent is not None:
             self.percent = max(0.0, min(100.0, float(percent)))
         if bytes_done is not None:
@@ -130,17 +129,21 @@ async def _stop(proc: asyncio.subprocess.Process) -> None:
             pass
 
 
-async def run(args: list[str], *, op: Optional[OperationHandle] = None,
-              capture: bool = True, stdout_null: bool = False) -> tuple[int, bytes, bytes]:
+async def run(
+    args: list[str], *, op: Optional[OperationHandle] = None, capture: bool = True, stdout_null: bool = False
+) -> tuple[int, bytes, bytes]:
     """Run a child process; returns (returncode, stdout, stderr)."""
     if op is not None:
         op.check()
-    kwargs = {
-        "stdout": asyncio.subprocess.DEVNULL if stdout_null or not capture else asyncio.subprocess.PIPE,
-        "stderr": asyncio.subprocess.PIPE if capture else asyncio.subprocess.DEVNULL,
-    }
     logger.debug("backup: exec %s", " ".join(args))
-    proc = await asyncio.create_subprocess_exec(*args, **kwargs)
+    # Explicit arguments instead of a **kwargs dict: create_subprocess_exec's
+    # overloads cannot be matched from a dict, and pyright flags every such call.
+    if stdout_null or not capture:
+        stdout_target: int = asyncio.subprocess.DEVNULL
+    else:
+        stdout_target = asyncio.subprocess.PIPE
+    stderr_target: int = asyncio.subprocess.PIPE if capture else asyncio.subprocess.DEVNULL
+    proc = await asyncio.create_subprocess_exec(*args, stdout=stdout_target, stderr=stderr_target)
     if op is not None:
         op.attach(proc)
     try:
@@ -154,8 +157,7 @@ async def run(args: list[str], *, op: Optional[OperationHandle] = None,
     return proc.returncode or 0, out or b"", err or b""
 
 
-async def run_streaming(args: list[str], *, op: OperationHandle,
-                        on_line: Callable[[str], None]) -> tuple[int, str]:
+async def run_streaming(args: list[str], *, op: OperationHandle, on_line: Callable[[str], None]) -> tuple[int, str]:
     """Run a child and feed every stdout/stderr line to `on_line` as it arrives.
 
     Used for `rsync --info=progress2`, where the UI needs live percentages.
@@ -206,3 +208,66 @@ async def run_streaming(args: list[str], *, op: OperationHandle,
     finally:
         op.detach(proc)
     return proc.returncode or 0, "\n".join(chunks)
+
+
+async def run_to_file(
+    args: list[str], path: str, *, op: Optional[OperationHandle] = None, limit_bytes: int = 0
+) -> tuple[int, bytes]:
+    """Run a child and stream its stdout into `path` (binary).
+
+    Docker volume archives use this instead of a bind mount so the archive is
+    written by the **core process**: an alpine container writing into the
+    destination folder leaves a root-owned file that the service user cannot
+    hash/rename on a host with ACLs (or a NAS filesystem) — and the destination
+    never has to be exposed to a container.
+
+    Returns ``(returncode, stderr_tail)``. Cancellation kills the child and
+    raises `OpCancelled`; the caller removes the partial file.
+    """
+    if op is not None:
+        op.check()
+    logger.debug("backup: exec (to file) %s", " ".join(args))
+    proc = await asyncio.create_subprocess_exec(
+        *args,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    if op is not None:
+        op.attach(proc)
+    errors: list[bytes] = []
+
+    async def drain() -> None:
+        if proc.stderr is None:
+            return
+        while True:
+            chunk = await proc.stderr.read(4096)
+            if not chunk:
+                return
+            errors.append(chunk)
+            if sum(len(item) for item in errors) > 65536:
+                del errors[0]
+
+    drain_task = asyncio.create_task(drain())
+    try:
+        with open(path, "wb") as handle:
+            assert proc.stdout is not None
+            while True:
+                if op is not None:
+                    op.check()
+                chunk = await proc.stdout.read(1024 * 1024)
+                if not chunk:
+                    break
+                handle.write(chunk)
+                if op is not None:
+                    op.bytes_done = handle.tell()
+                if limit_bytes and handle.tell() > limit_bytes:
+                    raise RuntimeError(f"archive exceeded {limit_bytes} bytes")
+        await drain_task
+        await proc.wait()
+    except BaseException:  # cancellation, OpCancelled, disk error: kill the child
+        await _stop(proc)
+        raise
+    finally:
+        if op is not None:
+            op.detach(proc)
+    return proc.returncode or 0, b"".join(errors)

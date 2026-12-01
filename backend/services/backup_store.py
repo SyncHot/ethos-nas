@@ -24,6 +24,7 @@ from typing import Optional
 
 from backend.config import settings
 from backend.services import cron_utils, json_store
+from backend.services.package_schema import PKG_ID_RE as PACKAGE_ID_RE
 
 logger = logging.getLogger("ethos-nas.services.backup_store")
 
@@ -42,6 +43,7 @@ _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 # ── small helpers ────────────────────────────────────────────────────────────
+
 
 def now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -81,6 +83,8 @@ def norm_type(value) -> str:
         return "folder"
     if value in ("docker-compose", "docker_compose", "compose", "docker"):
         return "docker-compose"
+    if value in ("packages", "package", "ethos-packages"):
+        return "packages"
     return ""
 
 
@@ -118,6 +122,29 @@ def norm_options(raw, btype: str) -> dict:
         "preserve_acls": bool(raw.get("preserve_acls", True)),
         "min_free_gb": _as_int(raw.get("min_free_gb"), 5, 0, 100_000),
     }
+    if btype == "packages":
+        wanted = raw.get("packages")
+        if wanted in (None, "", "auto"):
+            norm_packages = None
+        elif isinstance(wanted, str):
+            norm_packages = [item.strip() for item in wanted.split(",") if item.strip()]
+        elif isinstance(wanted, list):
+            norm_packages = [str(item).strip() for item in wanted if str(item).strip()]
+        else:
+            norm_packages = None
+        if norm_packages is not None:
+            norm_packages = [item[:63] for item in norm_packages][:100]
+        base.update(
+            {
+                "packages": norm_packages,
+                "include_volumes": bool(raw.get("include_volumes", True)),
+                "include_images": bool(raw.get("include_images", True)),
+                # A package database must be consistent, so packages are stopped for
+                # the copy by default (unlike plain compose projects).
+                "quiesce": bool(raw.get("quiesce", True)),
+            }
+        )
+        return base
     if btype != "docker-compose":
         return base
 
@@ -133,12 +160,14 @@ def norm_options(raw, btype: str) -> dict:
     if norm_projects is not None:
         norm_projects = [p[:63] for p in norm_projects][:100]
 
-    base.update({
-        "projects": norm_projects,
-        "include_volumes": bool(raw.get("include_volumes", True)),
-        "include_images": bool(raw.get("include_images", True)),
-        "quiesce": bool(raw.get("quiesce", False)),
-    })
+    base.update(
+        {
+            "projects": norm_projects,
+            "include_volumes": bool(raw.get("include_volumes", True)),
+            "include_images": bool(raw.get("include_images", True)),
+            "quiesce": bool(raw.get("quiesce", False)),
+        }
+    )
     return base
 
 
@@ -180,7 +209,12 @@ def normalize_schedule(raw: dict) -> dict:
 def backup_target(schedule: dict) -> str:
     """Parent folder that holds a schedule's snapshots."""
     destination = canon(schedule.get("destination") or "")
-    if norm_type(schedule.get("type")) == "docker-compose":
+    btype = norm_type(schedule.get("type"))
+    if btype == "packages":
+        # Packages do not come from a user-chosen folder: the identity is the
+        # installed record, so the folder name is stable across hosts.
+        return os.path.join(destination, "packages", "ethos-packages")
+    if btype == "docker-compose":
         base = os.path.basename((schedule.get("source") or "").rstrip("/")) or "projects"
         return os.path.join(destination, "docker", safe_name(base))
     source = (schedule.get("source") or "").rstrip("/")
@@ -190,11 +224,36 @@ def backup_target(schedule: dict) -> str:
 
 # ── validation ───────────────────────────────────────────────────────────────
 
+
+def _package_data_folder(pkg_id: str) -> str:
+    """Data folder of an installed package ("" when it has none).
+
+    Kept local instead of importing `services/backup_packages.py`, which pulls in
+    the docker/packages services — validation must stay cheap and side-effect free.
+    """
+    from backend.services import packages_store
+
+    try:
+        record = packages_store.get_package(pkg_id)
+    except Exception:  # unreadable store — the schedule check just skips it
+        logger.warning("Could not read installed packages while validating a schedule", exc_info=True)
+        return ""
+    if not record or not record.get("data"):
+        return ""
+    raw = str(record.get("data_dir") or "").strip()
+    if raw:
+        return canon(raw)
+    try:
+        return canon(str(packages_store.data_dir(pkg_id)))
+    except Exception:
+        return ""
+
+
 def validate_schedule(schedule: dict) -> Optional[str]:
     """Return a human-readable error when the schedule is unusable."""
     btype = norm_type(schedule.get("type"))
     if not btype:
-        return "Backup type must be folder or docker-compose"
+        return "Backup type must be folder, docker-compose or packages"
 
     destination_raw = str(schedule.get("destination") or "").strip()
     if not destination_raw:
@@ -203,15 +262,17 @@ def validate_schedule(schedule: dict) -> Optional[str]:
     if destination == "/":
         return "Destination path must be a folder"
 
-    source_raw = str(schedule.get("source") or "").strip()
-    source = canon(source_raw)
-    label = "Source path" if btype == "folder" else "Compose folder"
-    if not source_raw or source == "/":
-        return f"{label} must be set"
-    if not os.path.exists(source):
-        return f"{label} not found: {source}"
-    if not os.path.isdir(source):
-        return f"{label} is not a directory: {source}"
+    source = ""
+    if btype != "packages":
+        source_raw = str(schedule.get("source") or "").strip()
+        source = canon(source_raw)
+        label = "Source path" if btype == "folder" else "Compose folder"
+        if not source_raw or source == "/":
+            return f"{label} must be set"
+        if not os.path.exists(source):
+            return f"{label} not found: {source}"
+        if not os.path.isdir(source):
+            return f"{label} is not a directory: {source}"
 
     if os.path.exists(destination) and not os.path.isdir(destination):
         return f"Destination exists and is not a folder: {destination}"
@@ -219,12 +280,20 @@ def validate_schedule(schedule: dict) -> Optional[str]:
     if not os.path.isdir(parent):
         return f"Destination parent does not exist: {parent}"
 
-    if destination == source:
+    if source and destination == source:
         return "Source and destination must be different folders"
-    if is_within(destination, source):
+    if source and is_within(destination, source):
         return "Destination cannot be inside the source folder"
-    if is_within(source, destination):
+    if source and is_within(source, destination):
         return "Source cannot be inside the destination folder"
+    if btype == "packages":
+        # The package store is EthOS state, never a backup destination, and the
+        # snapshot must not land inside the data folder of a package it copies.
+        packages_root = canon(str(settings.DATA_DIR / "packages"))
+        if destination == packages_root or is_within(destination, packages_root):
+            return "Destination cannot be inside the EthOS package store"
+        if destination == canon(str(settings.DATA_DIR)):
+            return "Destination cannot be the EthOS data folder"
 
     if not cron_utils.is_valid(str(schedule.get("cron") or "")):
         return "Schedule must be a valid 5-field cron expression or @macro"
@@ -238,6 +307,14 @@ def validate_schedule(schedule: dict) -> Optional[str]:
         bad = [p for p in options["projects"] if not PROJECT_RE.match(p)]
         if bad:
             return f"Invalid compose project name: {bad[0]}"
+    if btype == "packages" and options.get("packages"):
+        bad = [p for p in options["packages"] if not PACKAGE_ID_RE.match(p)]
+        if bad:
+            return f"Invalid package id: {bad[0]}"
+        for pkg_id in options["packages"]:
+            folder = _package_data_folder(pkg_id)
+            if folder and is_within(destination, folder):
+                return f"Destination cannot be inside the data folder of {pkg_id}"
 
     remote = norm_remote(schedule.get("remote"))
     if remote["enabled"]:
@@ -250,8 +327,7 @@ def validate_schedule(schedule: dict) -> Optional[str]:
     return None
 
 
-def schedule_conflict(draft: dict, schedules: list[dict],
-                      exclude_id: Optional[str] = None) -> Optional[str]:
+def schedule_conflict(draft: dict, schedules: list[dict], exclude_id: Optional[str] = None) -> Optional[str]:
     """Reject two schedules that write to the same target folder."""
     target = os.path.realpath(backup_target(draft))
     for other in schedules:
@@ -264,14 +340,14 @@ def schedule_conflict(draft: dict, schedules: list[dict],
 
 # ── stores ───────────────────────────────────────────────────────────────────
 
+
 def _migrate_schedules(from_version: int, to_version: int, data: dict) -> dict:
     schedules = []
-    for raw in (data.get("schedules") or []):
+    for raw in data.get("schedules") or []:
         if not isinstance(raw, dict):
             continue
         schedules.append(normalize_schedule(raw))
-    logger.info("Backup schedules migrated v%s→v%s (%d entries)",
-                from_version, to_version, len(schedules))
+    logger.info("Backup schedules migrated v%s→v%s (%d entries)", from_version, to_version, len(schedules))
     return {"schedules": schedules}
 
 
@@ -287,23 +363,26 @@ def _migrate_history(from_version: int, to_version: int, data: dict) -> dict:
         entry.setdefault("files_total", 0)
         entry.setdefault("remote_status", "")
         history.append(entry)
-    logger.info("Backup history migrated v%s→v%s (%d entries)",
-                from_version, to_version, len(history))
+    logger.info("Backup history migrated v%s→v%s (%d entries)", from_version, to_version, len(history))
     return {"history": history}
 
 
 _SCHEDULES_STORE = json_store.get(
-    SCHEDULES_FILE, lambda: {"schedules": []}, version=SCHEMA_VERSION, migrate=_migrate_schedules)
-_HISTORY_STORE = json_store.get(
-    HISTORY_FILE, lambda: {"history": []}, version=SCHEMA_VERSION, migrate=_migrate_history)
-_SETTINGS_STORE = json_store.get(SETTINGS_FILE, lambda: {
-    "default_retention": copy.deepcopy(DEFAULT_RETENTION),
-    "verify_after_run": "quick",
-    "digest_enabled": True,
-    "digest_weekday": 0,
-    "digest_hour": 8,
-    "last_digest_date": "",
-}, version=1)
+    SCHEDULES_FILE, lambda: {"schedules": []}, version=SCHEMA_VERSION, migrate=_migrate_schedules
+)
+_HISTORY_STORE = json_store.get(HISTORY_FILE, lambda: {"history": []}, version=SCHEMA_VERSION, migrate=_migrate_history)
+_SETTINGS_STORE = json_store.get(
+    SETTINGS_FILE,
+    lambda: {
+        "default_retention": copy.deepcopy(DEFAULT_RETENTION),
+        "verify_after_run": "quick",
+        "digest_enabled": True,
+        "digest_weekday": 0,
+        "digest_hour": 8,
+        "last_digest_date": "",
+    },
+    version=1,
+)
 
 
 _v2_persisted = False
@@ -328,16 +407,14 @@ def _persist_legacy_store() -> None:
         return
     if not isinstance(raw, dict) or "version" in raw:
         return
-    schedules = [normalize_schedule(s) for s in (raw.get("schedules") or [])
-                 if isinstance(s, dict)]
+    schedules = [normalize_schedule(s) for s in (raw.get("schedules") or []) if isinstance(s, dict)]
     backup = path.with_name(f"{path.stem}.v1-{int(time.time())}{path.suffix}")
     try:
         shutil.copy2(path, backup)
     except OSError:
         logger.warning("Could not keep a copy of %s before migration", path, exc_info=True)
     _SCHEDULES_STORE.save({"schedules": schedules})
-    logger.info("Backup schedules store upgraded to v2 (%d entries, backup: %s)",
-                len(schedules), backup.name)
+    logger.info("Backup schedules store upgraded to v2 (%d entries, backup: %s)", len(schedules), backup.name)
 
 
 def load_schedules() -> list[dict]:
@@ -380,6 +457,7 @@ def replace_schedule(schedule_id: str, updates: dict) -> Optional[dict]:
 
 def patch_schedule(schedule_id: str, fields: dict) -> None:
     """Update last-run bookkeeping without a full re-validation."""
+
     def _apply(data: dict) -> None:
         for current in data.get("schedules") or []:
             if current.get("id") == schedule_id:
@@ -392,8 +470,7 @@ def patch_schedule(schedule_id: str, fields: dict) -> None:
 def delete_schedule(schedule_id: str) -> bool:
     def _remove(data: dict) -> bool:
         before = len(data.get("schedules") or [])
-        data["schedules"] = [s for s in (data.get("schedules") or [])
-                             if s.get("id") != schedule_id]
+        data["schedules"] = [s for s in (data.get("schedules") or []) if s.get("id") != schedule_id]
         return len(data["schedules"]) != before
 
     return bool(_SCHEDULES_STORE.update(_remove))
@@ -415,7 +492,7 @@ def history_page(limit: int = 50, offset: int = 0) -> dict:
     items = load_history()
     total = len(items)
     offset = max(0, offset)
-    page = items[offset:] if limit <= 0 else items[offset:offset + limit]
+    page = items[offset:] if limit <= 0 else items[offset : offset + limit]
     return {"items": page, "total": total, "limit": limit, "offset": offset}
 
 

@@ -24,6 +24,7 @@ from backend.services import (
     backup_docker,
     backup_jobs,
     backup_layout,
+    backup_packages,
     backup_remote,
     backup_store,
 )
@@ -43,10 +44,11 @@ logger = logging.getLogger("ethos-nas.routers.backup")
 
 router = APIRouter(dependencies=[Depends(require_admin), Depends(scope_request)])
 
-API_VERSION = 2
+API_VERSION = 3
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
+
 
 def _clean_path(value: str, label: str, required: bool = False) -> str:
     raw = str(value or "").strip()
@@ -71,8 +73,7 @@ def _validate_or_400(schedule: dict) -> None:
 
 
 def _conflict_or_409(draft: dict, exclude_id: Optional[str] = None) -> None:
-    conflict = backup_store.schedule_conflict(draft, backup_store.load_schedules(),
-                                              exclude_id=exclude_id)
+    conflict = backup_store.schedule_conflict(draft, backup_store.load_schedules(), exclude_id=exclude_id)
     if conflict:
         raise HTTPException(status_code=409, detail=conflict)
 
@@ -82,11 +83,18 @@ def _targets_overview() -> list[dict]:
     grouped: dict[str, dict] = {}
     for schedule in schedules:
         key = os.path.realpath(schedule.get("destination") or "")
-        entry = grouped.setdefault(key, {
-            "path": schedule.get("destination") or key,
-            "schedules": [], "backup_bytes": 0,
-            "online": False, "total_bytes": 0, "free_bytes": 0, "error": "",
-        })
+        entry = grouped.setdefault(
+            key,
+            {
+                "path": schedule.get("destination") or key,
+                "schedules": [],
+                "backup_bytes": 0,
+                "online": False,
+                "total_bytes": 0,
+                "free_bytes": 0,
+                "error": "",
+            },
+        )
         entry["schedules"].append(schedule.get("name") or schedule.get("id"))
         try:
             backup_layout.fill_missing_sizes(schedule)
@@ -110,14 +118,24 @@ def _targets_overview() -> list[dict]:
 
 # ── meta / overview ──────────────────────────────────────────────────────────
 
+
 @router.get("/meta")
 async def get_meta() -> dict:
     return {
         "api_version": API_VERSION,
         "engine": "rsync-hardlink",
         "layout": backup_layout.LAYOUT_VERSION,
-        "capabilities": ["generations", "retention", "verify", "queue", "cancel",
-                         "restore-to-folder", "docker-projects", "rclone"],
+        "capabilities": [
+            "generations",
+            "retention",
+            "verify",
+            "queue",
+            "cancel",
+            "restore-to-folder",
+            "docker-projects",
+            "packages",
+            "rclone",
+        ],
     }
 
 
@@ -129,10 +147,15 @@ async def get_overview() -> dict:
 
     recent_failures = sum(1 for entry in history[:50] if entry.get("status") == "failed")
     recent_skips = sum(1 for entry in history[:50] if entry.get("status") == "skipped")
-    last_success = next((entry.get("finished_at") for entry in history
-                         if entry.get("status") == "success" and entry.get("kind") == "backup"), None)
-    next_runs = [backup_store.public_schedule(s).get("next_run") for s in schedules
-                 if s.get("enabled") is not False]
+    last_success = next(
+        (
+            entry.get("finished_at")
+            for entry in history
+            if entry.get("status") == "success" and entry.get("kind") == "backup"
+        ),
+        None,
+    )
+    next_runs = [backup_store.public_schedule(s).get("next_run") for s in schedules if s.get("enabled") is not False]
     next_runs = [value for value in next_runs if value]
     targets = await asyncio.to_thread(_targets_overview)
     total_bytes = sum(int(entry.get("backup_bytes") or 0) for entry in targets)
@@ -167,6 +190,7 @@ async def put_settings(body: SettingsRequest) -> dict:
 
 # ── schedules ────────────────────────────────────────────────────────────────
 
+
 @router.get("/schedules")
 async def list_schedules() -> dict:
     return {
@@ -199,12 +223,14 @@ async def create_schedule(body: ScheduleCreateRequest) -> dict:
     _validate_or_400(draft)
     _conflict_or_409(draft)
 
-    entry = backup_store.add_schedule({
-        **draft,
-        "id": backup_store.new_id(),
-        "created_at": backup_store.now_iso(),
-        "last_status": "never",
-    })
+    entry = backup_store.add_schedule(
+        {
+            **draft,
+            "id": backup_store.new_id(),
+            "created_at": backup_store.now_iso(),
+            "last_status": "never",
+        }
+    )
     logger.info("Backup schedule created: %s (%s)", entry["id"], entry["name"])
     return {"ok": True, "schedule": backup_store.public_schedule(entry)}
 
@@ -229,8 +255,7 @@ async def update_schedule(schedule_id: str, body: ScheduleUpdateRequest) -> dict
 
 
 @router.delete("/schedules/{schedule_id}")
-async def delete_schedule(schedule_id: str,
-                          delete_data: bool = Query(False)) -> dict:
+async def delete_schedule(schedule_id: str, delete_data: bool = Query(False)) -> dict:
     schedule = _require_schedule(schedule_id)
     target = os.path.realpath(backup_store.backup_target(schedule))
     destination = os.path.realpath(schedule.get("destination") or "")
@@ -248,6 +273,7 @@ async def delete_schedule(schedule_id: str,
 
 
 # ── operations ───────────────────────────────────────────────────────────────
+
 
 @router.post("/schedules/{schedule_id}/run", status_code=202)
 async def run_schedule(schedule_id: str) -> dict:
@@ -274,8 +300,7 @@ async def list_generations(schedule_id: str) -> dict:
     schedule = _require_schedule(schedule_id)
     layout = await asyncio.to_thread(backup_layout.ensure_layout, schedule)
     if not layout["ok"]:
-        raise HTTPException(status_code=500,
-                            detail=f"Could not read the backup folder: {layout['error']}")
+        raise HTTPException(status_code=500, detail=f"Could not read the backup folder: {layout['error']}")
     await asyncio.to_thread(backup_layout.fill_missing_sizes, schedule)
     generations = await asyncio.to_thread(backup_layout.list_generations, schedule)
     return {
@@ -287,15 +312,13 @@ async def list_generations(schedule_id: str) -> dict:
 
 
 @router.post("/schedules/{schedule_id}/generations/{generation}/verify", status_code=202)
-async def verify_generation(schedule_id: str, generation: str,
-                            body: VerifyRequest = VerifyRequest()) -> dict:
+async def verify_generation(schedule_id: str, generation: str, body: VerifyRequest = VerifyRequest()) -> dict:
     schedule = _require_schedule(schedule_id)
     await asyncio.to_thread(backup_layout.ensure_layout, schedule)
     known = {entry["generation"] for entry in backup_layout.list_generations(schedule)}
     if generation not in known:
         raise HTTPException(status_code=404, detail="Generation not found")
-    op = backup_jobs.submit(schedule, "verify", "manual",
-                            generation=generation, deep=body.deep)
+    op = backup_jobs.submit(schedule, "verify", "manual", generation=generation, deep=body.deep)
     return {"ok": True, "op_id": op.op_id}
 
 
@@ -310,17 +333,32 @@ async def restore_schedule(schedule_id: str, body: RestoreRequest) -> dict:
         raise HTTPException(status_code=400, detail="No completed backup to restore yet")
     if body.mode not in ("in_place", "to_folder"):
         raise HTTPException(status_code=400, detail="Restore mode must be in_place or to_folder")
-    if body.generation and body.generation != "latest" and \
-            body.generation not in {entry["generation"] for entry in usable}:
+    if (
+        body.generation
+        and body.generation != "latest"
+        and body.generation not in {entry["generation"] for entry in usable}
+    ):
         raise HTTPException(status_code=404, detail="Generation not found")
     target = None
     if body.mode == "to_folder":
+        if backup_store.norm_type(schedule.get("type")) == "packages":
+            raise HTTPException(
+                status_code=400,
+                detail="A package backup restores in place only: its payload paths come from "
+                "the package records (Installed → Restore).",
+            )
         target = _clean_path(body.target or "", "Restore folder", required=True)
     if backup_jobs.duplicate(schedule_id, "restore"):
         raise HTTPException(status_code=409, detail="A restore is already running or queued")
-    op = backup_jobs.submit(schedule, "restore", "manual",
-                            generation=body.generation, mode=body.mode,
-                            target=target, delete_extra=body.delete_extra)
+    op = backup_jobs.submit(
+        schedule,
+        "restore",
+        "manual",
+        generation=body.generation,
+        mode=body.mode,
+        target=target,
+        delete_extra=body.delete_extra,
+    )
     return {"ok": True, "op_id": op.op_id}
 
 
@@ -337,9 +375,9 @@ async def cancel_operation(body: CancelRequest = CancelRequest()) -> dict:
 
 # ── history / discovery / destinations ──────────────────────────────────────
 
+
 @router.get("/history")
-async def get_history(limit: int = Query(50, ge=0, le=500),
-                      offset: int = Query(0, ge=0)) -> dict:
+async def get_history(limit: int = Query(50, ge=0, le=500), offset: int = Query(0, ge=0)) -> dict:
     return backup_store.history_page(limit=limit, offset=offset)
 
 
@@ -354,6 +392,22 @@ async def list_docker_projects(source: Optional[str] = None) -> dict:
         logger.error("Docker project discovery failed", exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"ok": True, "projects": projects}
+
+
+@router.get("/packages")
+async def list_backup_packages() -> dict:
+    """Installed packages the wizard can select (id, runtime, data folder, sizes).
+
+    The data folder path is admin-only data: this router already requires an
+    admin and scopes every path, and the wizard shows it so the operator knows
+    what a generation would contain.
+    """
+    try:
+        packages = await backup_packages.summary()
+    except Exception as exc:
+        logger.error("Package listing for the backup wizard failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"ok": True, "packages": packages}
 
 
 @router.get("/remotes")
@@ -374,8 +428,14 @@ async def test_remote(body: RemoteTestRequest) -> dict:
 async def check_destination(path: str = Query(...)) -> dict:
     target = _clean_path(path, "Destination", required=True)
     result = {
-        "path": target, "exists": os.path.isdir(target), "is_mount": os.path.ismount(target),
-        "writable": False, "free_bytes": 0, "total_bytes": 0, "hardlinks": False, "error": "",
+        "path": target,
+        "exists": os.path.isdir(target),
+        "is_mount": os.path.ismount(target),
+        "writable": False,
+        "free_bytes": 0,
+        "total_bytes": 0,
+        "hardlinks": False,
+        "error": "",
     }
     if not result["exists"]:
         result["error"] = "Folder does not exist"
@@ -387,6 +447,5 @@ async def check_destination(path: str = Query(...)) -> dict:
         result["total_bytes"] = stats.f_blocks * stats.f_frsize
     except OSError as exc:
         result["error"] = str(exc)
-    result["hardlinks"] = await asyncio.to_thread(
-        backup_layout._hardlink_probe, target)  # noqa: SLF001 — shared probe
+    result["hardlinks"] = await asyncio.to_thread(backup_layout._hardlink_probe, target)  # noqa: SLF001 — shared probe
     return result

@@ -44,7 +44,10 @@ def list_remotes_sync() -> list[dict]:
     try:
         result = subprocess.run(
             [binary, "listremotes", "--long", *_config_args()],
-            capture_output=True, text=True, timeout=20, check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise RemoteUnavailable(str(exc)) from exc
@@ -77,13 +80,14 @@ async def test_remote(name: str) -> dict:
     if name not in {remote["name"] for remote in remotes}:
         return {"ok": False, "detail": f"Unknown rclone remote: {name}"}
     binary = rclone_path()
+    if not binary:
+        return {"ok": False, "detail": "rclone is not installed on this NAS"}
     rc, _out, err = await run([binary, "lsd", f"{name}:", "--max-depth", "1", *_config_args()])
     detail = err.decode(errors="replace").strip()[-300:]
     return {"ok": rc == 0, "detail": detail or ("Remote is reachable" if rc == 0 else "rclone failed")}
 
 
-async def replicate(local_dir: str, remote: dict, generation: str,
-                    op: OperationHandle) -> dict:
+async def replicate(local_dir: str, remote: dict, generation: str, op: OperationHandle) -> dict:
     """Mirror `local_dir` to `<remote>:<path>/latest/` with versioned history."""
     if not remote.get("enabled"):
         return {"status": "disabled", "detail": ""}
@@ -106,10 +110,18 @@ async def replicate(local_dir: str, remote: dict, generation: str,
     latest = f"{base}/latest"
     history = f"{base}/history/{generation}"
     args = [
-        binary, "sync", local_dir, latest,
-        "--checksum", "--create-empty-src-dirs",
-        "--backup-dir", history,
-        "--transfers", "4", "--checkers", "8",
+        binary,
+        "sync",
+        local_dir,
+        latest,
+        "--checksum",
+        "--create-empty-src-dirs",
+        "--backup-dir",
+        history,
+        "--transfers",
+        "4",
+        "--checkers",
+        "8",
         "--stats-one-line",
         *_config_args(),
     ]
@@ -128,11 +140,11 @@ async def replicate(local_dir: str, remote: dict, generation: str,
     prune = [binary, "delete", history, "--min-age", f"{keep_days}d", *_config_args()]
     rc_prune, _o, err_prune = await run(prune, op=op, capture=True)
     if rc_prune != 0:
-        logger.warning("Backup %s: remote history prune failed: %s",
-                       op.schedule_id, err_prune.decode(errors="replace")[-200:])
+        logger.warning(
+            "Backup %s: remote history prune failed: %s", op.schedule_id, err_prune.decode(errors="replace")[-200:]
+        )
     await run([binary, "rmdirs", history, "--leave-root", *_config_args()], capture=True)
 
     spec = {"status": "success", "detail": f"{latest} · history kept {keep_days} days"}
-    logger.info("Backup %s: replicated %s to %s", op.schedule_id,
-                os.path.basename(local_dir), latest)
+    logger.info("Backup %s: replicated %s to %s", op.schedule_id, os.path.basename(local_dir), latest)
     return spec

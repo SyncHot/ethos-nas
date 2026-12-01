@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from typing import Optional
 
-from backend.services import backup_docker, backup_layout, backup_remote
+from backend.services import backup_docker, backup_layout, backup_packages, backup_remote
 from backend.services.backup_docker import DockerUnavailable
 from backend.services.backup_proc import OperationHandle, OpCancelled, run, run_streaming
 from backend.services.backup_store import backup_target, now_iso, safe_name
@@ -28,8 +28,15 @@ from backend.services.backup_store import backup_target, now_iso, safe_name
 logger = logging.getLogger("ethos-nas.services.backup_engine")
 
 DEFAULT_EXCLUDES = [
-    ".ethos-partial", "lost+found", "#recycle", "@eaDir", ".Trash-*",
-    ".snapshot", ".snapshots", ".gvfs", ".@Recycle",
+    ".ethos-partial",
+    "lost+found",
+    "#recycle",
+    "@eaDir",
+    ".Trash-*",
+    ".snapshot",
+    ".snapshots",
+    ".gvfs",
+    ".@Recycle",
 ]
 
 _PERCENT_RE = re.compile(r"(\d{1,3})%")
@@ -45,6 +52,7 @@ class BackupError(RuntimeError):
 
 
 # ── rsync helpers ────────────────────────────────────────────────────────────
+
 
 def _rsync_excludes(schedule: dict) -> list[str]:
     options = schedule.get("options") or {}
@@ -81,18 +89,33 @@ def _rsync_progress(op: OperationHandle):
             percent=int(percent.group(1)),
             bytes_done=int(done.group(1).replace(",", "")) if done else None,
         )
+
     return _on_line
 
 
-async def _rsync(schedule: dict, source: str, dest: str, *, op: OperationHandle,
-                 link_dest: Optional[str] = None, delete: bool = False,
-                 dry_run: bool = False, detail: str = "",
-                 extra: Optional[list[str]] = None) -> tuple[int, str]:
+async def _rsync(
+    schedule: dict,
+    source: str,
+    dest: str,
+    *,
+    op: OperationHandle,
+    link_dest: Optional[str] = None,
+    delete: bool = False,
+    dry_run: bool = False,
+    detail: str = "",
+    extra: Optional[list[str]] = None,
+) -> tuple[int, str]:
     preserve_acls = bool((schedule.get("options") or {}).get("preserve_acls", True))
 
     def _args(acls: bool) -> list[str]:
-        args = ["rsync", "-aHA" if acls else "-aH", "--numeric-ids", "-S",
-                "--no-inc-recursive", "--partial-dir=.ethos-partial"]
+        args = [
+            "rsync",
+            "-aHA" if acls else "-aH",
+            "--numeric-ids",
+            "-S",
+            "--no-inc-recursive",
+            "--partial-dir=.ethos-partial",
+        ]
         if dry_run:
             args.append("-n")
         else:
@@ -142,6 +165,7 @@ def _diff_count(text: str) -> int:
 
 
 # ── generation helpers ───────────────────────────────────────────────────────
+
 
 def _previous_generation(schedule: dict) -> Optional[dict]:
     return backup_layout.latest_generation(schedule, complete_only=True)
@@ -195,25 +219,32 @@ def _remove_dir(path: str) -> None:
 
 # ── snapshots ────────────────────────────────────────────────────────────────
 
-async def _snapshot_folder(schedule: dict, workspace: str, previous: Optional[dict],
-                           op: OperationHandle) -> dict:
+
+async def _snapshot_folder(schedule: dict, workspace: str, previous: Optional[dict], op: OperationHandle) -> dict:
     data_dir = os.path.join(workspace, "data")
     os.makedirs(data_dir, exist_ok=True)
     link_dest = _previous_dir(schedule, previous, "data")
     source = os.path.abspath(schedule["source"])
     if not os.path.isdir(source):
         raise BackupError(f"Source path not found: {source}")
-    rc, text = await _rsync(schedule, source + "/", data_dir + "/", op=op,
-                            link_dest=link_dest, delete=True,
-                            detail=f"{os.path.basename(source)} → snapshot")
+    rc, text = await _rsync(
+        schedule,
+        source + "/",
+        data_dir + "/",
+        op=op,
+        link_dest=link_dest,
+        delete=True,
+        detail=f"{os.path.basename(source)} → snapshot",
+    )
     if rc != 0:
         raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
     stats = _parse_stats(text)
     return {"stats": stats, "docker": None}
 
 
-async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[dict],
-                           op: OperationHandle, include_images: Optional[bool] = None) -> dict:
+async def _snapshot_docker(
+    schedule: dict, workspace: str, previous: Optional[dict], op: OperationHandle, include_images: Optional[bool] = None
+) -> dict:
     options = schedule.get("options") or {}
     if include_images is None:
         include_images = bool(options.get("include_images", True))
@@ -223,18 +254,15 @@ async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[di
         raise BackupError(f"Docker is unavailable: {exc}") from exc
     projects, missing = backup_docker.pick_projects(schedule, discovered)
     if missing:
-        logger.warning("Backup %s: selected projects not found: %s",
-                       schedule.get("id"), ", ".join(missing))
+        logger.warning("Backup %s: selected projects not found: %s", schedule.get("id"), ", ".join(missing))
     if not projects:
         raise BackupError(f"No compose projects found under {schedule['source']}")
 
     previous_manifest = {}
     if previous:
-        previous_manifest = backup_layout.read_manifest(
-            backup_layout.generation_path(schedule, previous["generation"]))
+        previous_manifest = backup_layout.read_manifest(backup_layout.generation_path(schedule, previous["generation"]))
     previous_projects = {
-        project["name"]: project
-        for project in ((previous_manifest.get("docker") or {}).get("projects") or [])
+        project["name"]: project for project in ((previous_manifest.get("docker") or {}).get("projects") or [])
     }
 
     totals = {"size_bytes": 0, "bytes_copied": 0, "files_total": 0}
@@ -250,9 +278,15 @@ async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[di
 
         op.set_phase("config", f"{name} → config")
         previous_config = _previous_dir(schedule, previous, "projects", safe_name(name), "config")
-        rc, text = await _rsync(schedule, working_dir + "/", config_dir + "/", op=op,
-                                link_dest=previous_config, delete=True,
-                                detail=f"{name} → config")
+        rc, text = await _rsync(
+            schedule,
+            working_dir + "/",
+            config_dir + "/",
+            op=op,
+            link_dest=previous_config,
+            delete=True,
+            detail=f"{name} → config",
+        )
         if rc != 0:
             raise BackupError(f"{name}: config copy failed: {text[-300:].strip()}")
         stats = _parse_stats(text)
@@ -276,8 +310,7 @@ async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[di
                     totals["bytes_copied"] += info["size"]
             if include_images and project.get("images"):
                 previous_images = {
-                    image["tag"]: image
-                    for image in (previous_projects.get(name, {}).get("images") or [])
+                    image["tag"]: image for image in (previous_projects.get(name, {}).get("images") or [])
                 }
                 for image in project["images"]:
                     op.check()
@@ -285,8 +318,8 @@ async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[di
                     archive = os.path.join(base, "images", filename)
                     op.set_phase("images", f"saving {image['tag']}")
                     info = await backup_docker.link_or_save_image(
-                        image["tag"], image.get("id") or "", archive,
-                        previous_images.get(image["tag"]), op)
+                        image["tag"], image.get("id") or "", archive, previous_images.get(image["tag"]), op
+                    )
                     info["id"] = image.get("id") or info.get("id", "")
                     images.append(info)
                     if not info.get("reused"):
@@ -296,18 +329,21 @@ async def _snapshot_docker(schedule: dict, workspace: str, previous: Optional[di
             if stopped:
                 await backup_docker.start_containers(stopped, op)
 
-        entries.append({
-            "name": name,
-            "working_dir": working_dir,
-            "containers": project.get("containers") or [],
-            "volumes": volumes,
-            "images": images,
-        })
+        entries.append(
+            {
+                "name": name,
+                "working_dir": working_dir,
+                "containers": project.get("containers") or [],
+                "volumes": volumes,
+                "images": images,
+            }
+        )
 
     return {"stats": totals, "docker": {"projects": entries}}
 
 
 # ── retention ────────────────────────────────────────────────────────────────
+
 
 def _generation_datetime(entry: dict) -> Optional[datetime]:
     value = entry.get("created_at") or ""
@@ -324,8 +360,7 @@ def _generation_datetime(entry: dict) -> Optional[datetime]:
 
 def select_generations(generations: list[dict], retention: dict) -> set[str]:
     """GFS selection: newest + keep_last + newest per day/week/month."""
-    ordered = sorted(generations, key=lambda g: (g.get("created_at") or g.get("generation") or ""),
-                     reverse=True)
+    ordered = sorted(generations, key=lambda g: g.get("created_at") or g.get("generation") or "", reverse=True)
     complete = [g for g in ordered if g.get("status") in ("complete", "legacy")]
     if not complete:
         return set()
@@ -354,12 +389,10 @@ def select_generations(generations: list[dict], retention: dict) -> set[str]:
                 return
 
     add_buckets(lambda d: d.date(), int(retention.get("keep_daily") or 0))
-    add_buckets(lambda d: (d.isocalendar().year, d.isocalendar().week),
-                int(retention.get("keep_weekly") or 0))
+    add_buckets(lambda d: (d.isocalendar().year, d.isocalendar().week), int(retention.get("keep_weekly") or 0))
     add_buckets(lambda d: (d.year, d.month), int(retention.get("keep_monthly") or 0))
 
-    native = [entry for entry in complete
-              if not (entry.get("legacy") or entry.get("status") == "legacy")]
+    native = [entry for entry in complete if not (entry.get("legacy") or entry.get("status") == "legacy")]
     if len(native) < 2:
         for entry in complete:
             if entry.get("legacy") or entry.get("status") == "legacy":
@@ -395,18 +428,63 @@ async def apply_retention(schedule: dict, keep_generation: str) -> list[str]:
 
 # ── verify ───────────────────────────────────────────────────────────────────
 
-async def verify_generation(schedule: dict, generation: str, *, deep: bool,
-                            op: OperationHandle) -> dict:
+
+async def _verify_packages(gen_dir: str, manifest: dict, result: dict, *, deep: bool, schedule: dict) -> dict:
+    """Verify a `packages` generation: app/data vs the live folders, archives when deep."""
+    entries = [entry for entry in (manifest.get("packages") or []) if entry.get("id")]
+    if not entries:
+        return {**result, "status": "failed", "detail": "Manifest lists no packages"}
+    from backend.services import packages_store
+
+    diffs = 0
+    for entry in entries:
+        pkg_id = str(entry["id"])
+        base = os.path.join(gen_dir, "packages", safe_name(pkg_id))
+        app_dir = os.path.join(base, "app")
+        live_app = str(packages_store.package_dir(pkg_id))
+        if os.path.isdir(app_dir) and os.path.isdir(live_app):
+            rc, text = await _rsync_verify(live_app + "/", app_dir + "/", deep=deep, schedule=schedule)
+            if rc != 0:
+                return {**result, "status": "failed", "detail": f"{pkg_id}: {text[-300:].strip()}"}
+            diffs += _diff_count(text)
+        data_dir = os.path.join(base, "data")
+        recorded = str(entry.get("data_dir") or "")
+        if os.path.isdir(data_dir) and recorded and os.path.isdir(recorded):
+            rc, text = await _rsync_verify(recorded + "/", data_dir + "/", deep=deep, schedule=schedule)
+            if rc != 0:
+                return {**result, "status": "failed", "detail": f"{pkg_id}: {text[-300:].strip()}"}
+            diffs += _diff_count(text)
+        for archive in entry.get("volumes") or []:
+            path = os.path.join(base, "volumes", str(archive.get("file") or ""))
+            if not archive.get("file") or not os.path.isfile(path):
+                diffs += 1
+                continue
+            if deep and not await backup_docker.verify_archive(path):
+                diffs += 1
+    result.update(
+        {
+            "diffs": diffs,
+            "status": "ok" if diffs == 0 else "differs",
+            "detail": "" if diffs == 0 else f"{diffs} difference(s) found",
+        }
+    )
+    return result
+
+
+async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: OperationHandle) -> dict:
     op.set_phase("verify", f"{'deep' if deep else 'quick'} verify of {generation}")
     gen_dir = backup_layout.generation_path(schedule, generation)
     manifest = backup_layout.read_manifest(gen_dir)
     if not manifest or manifest.get("status") not in ("complete", "legacy"):
-        return {"status": "failed", "mode": "deep" if deep else "quick",
-                "checked_at": now_iso(), "diffs": 0,
-                "detail": "Generation is incomplete or missing a manifest"}
+        return {
+            "status": "failed",
+            "mode": "deep" if deep else "quick",
+            "checked_at": now_iso(),
+            "diffs": 0,
+            "detail": "Generation is incomplete or missing a manifest",
+        }
 
-    result = {"status": "ok", "mode": "deep" if deep else "quick",
-              "checked_at": now_iso(), "diffs": 0, "detail": ""}
+    result = {"status": "ok", "mode": "deep" if deep else "quick", "checked_at": now_iso(), "diffs": 0, "detail": ""}
 
     if schedule.get("type") == "folder":
         data_dir = os.path.join(gen_dir, "data")
@@ -419,10 +497,17 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool,
         if rc != 0:
             return {**result, "status": "failed", "detail": text[-300:].strip()}
         diffs = _diff_count(text)
-        result.update({"diffs": diffs,
-                       "status": "ok" if diffs == 0 else "differs",
-                       "detail": "" if diffs == 0 else f"{diffs} difference(s) found"})
+        result.update(
+            {
+                "diffs": diffs,
+                "status": "ok" if diffs == 0 else "differs",
+                "detail": "" if diffs == 0 else f"{diffs} difference(s) found",
+            }
+        )
         return result
+
+    if schedule.get("type") == "packages":
+        return await _verify_packages(gen_dir, manifest, result, deep=deep, schedule=schedule)
 
     projects = (manifest.get("docker") or {}).get("projects") or []
     if not projects:
@@ -433,41 +518,59 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool,
         working_dir = (project.get("working_dir") or "").rstrip("/")
         config_dir = os.path.join(gen_dir, "projects", safe_name(name), "config")
         if working_dir and os.path.isdir(working_dir) and os.path.isdir(config_dir):
-            rc, text = await _rsync_verify(working_dir + "/", config_dir + "/",
-                                           deep=deep, schedule=schedule)
+            rc, text = await _rsync_verify(working_dir + "/", config_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed",
-                        "detail": f"{name}: {text[-300:].strip()}"}
+                return {**result, "status": "failed", "detail": f"{name}: {text[-300:].strip()}"}
             diffs += _diff_count(text)
         for archive in (project.get("volumes") or []) + (project.get("images") or []):
-            path = os.path.join(gen_dir, "projects", safe_name(name),
-                                "volumes" if archive in (project.get("volumes") or []) else "images",
-                                archive.get("file") or "")
+            path = os.path.join(
+                gen_dir,
+                "projects",
+                safe_name(name),
+                "volumes" if archive in (project.get("volumes") or []) else "images",
+                archive.get("file") or "",
+            )
             if not archive.get("file") or not os.path.isfile(path):
                 diffs += 1
                 continue
             if deep and not await backup_docker.verify_archive(path):
                 diffs += 1
-    result.update({"diffs": diffs,
-                   "status": "ok" if diffs == 0 else "differs",
-                   "detail": "" if diffs == 0 else f"{diffs} difference(s) found"})
+    result.update(
+        {
+            "diffs": diffs,
+            "status": "ok" if diffs == 0 else "differs",
+            "detail": "" if diffs == 0 else f"{diffs} difference(s) found",
+        }
+    )
     return result
 
 
 # ── remote ───────────────────────────────────────────────────────────────────
 
+
 def _payload_dir(schedule: dict, gen_dir: str) -> str:
-    return os.path.join(gen_dir, "data" if schedule.get("type") == "folder" else "projects")
+    btype = schedule.get("type")
+    if btype == "folder":
+        return os.path.join(gen_dir, "data")
+    if btype == "packages":
+        return os.path.join(gen_dir, "packages")
+    return os.path.join(gen_dir, "projects")
 
 
 # ── backup ───────────────────────────────────────────────────────────────────
 
+
 def _skip_result(schedule: dict, message: str, started: float) -> dict:
     logger.warning("Backup %s skipped: %s", schedule.get("id"), message)
     return {
-        "status": "skipped", "error": message, "generation": None,
-        "bytes_total": 0, "bytes_copied": 0, "files_total": 0,
-        "duration_seconds": round(time.time() - started, 1), "remote": {},
+        "status": "skipped",
+        "error": message,
+        "generation": None,
+        "bytes_total": 0,
+        "bytes_copied": 0,
+        "files_total": 0,
+        "duration_seconds": round(time.time() - started, 1),
+        "remote": {},
     }
 
 
@@ -495,21 +598,26 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
         try:
             if schedule.get("type") == "docker-compose":
                 snapshot = await _snapshot_docker(schedule, workspace, previous, op)
+            elif schedule.get("type") == "packages":
+                snapshot = await backup_packages.snapshot(schedule, workspace, previous, op)
             else:
                 snapshot = await _snapshot_folder(schedule, workspace, previous, op)
             op.check()
             stats = snapshot.get("stats") or {}
             manifest = _manifest_for(schedule, generation, op.trigger)
-            manifest.update({
-                "status": "complete",
-                "finished_at": now_iso(),
-                "duration_seconds": round(time.time() - started, 1),
-                "size_bytes": stats.get("size_bytes", 0),
-                "bytes_copied": stats.get("bytes_copied", 0),
-                "files_total": stats.get("files_total", 0),
-                "rsync": stats,
-                "docker": snapshot.get("docker"),
-            })
+            manifest.update(
+                {
+                    "status": "complete",
+                    "finished_at": now_iso(),
+                    "duration_seconds": round(time.time() - started, 1),
+                    "size_bytes": stats.get("size_bytes", 0),
+                    "bytes_copied": stats.get("bytes_copied", 0),
+                    "files_total": stats.get("files_total", 0),
+                    "rsync": stats,
+                    "docker": snapshot.get("docker"),
+                    "packages": snapshot.get("packages"),
+                }
+            )
             await asyncio.to_thread(_write, workspace, manifest)
 
             op.set_phase("finalize", f"publishing {generation}")
@@ -541,7 +649,8 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
         if (schedule.get("remote") or {}).get("enabled"):
             try:
                 remote_result = await backup_remote.replicate(
-                    _payload_dir(schedule, final_dir), schedule["remote"], generation, op)
+                    _payload_dir(schedule, final_dir), schedule["remote"], generation, op
+                )
             except OpCancelled:
                 raise
             except Exception as exc:
@@ -563,32 +672,60 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
             "remote": remote_result,
         }
     except OpCancelled as exc:
-        return {"status": "cancelled", "error": str(exc), "generation": None,
-                "bytes_total": 0, "bytes_copied": 0, "files_total": 0,
-                "duration_seconds": round(time.time() - started, 1), "remote": {}}
+        return {
+            "status": "cancelled",
+            "error": str(exc),
+            "generation": None,
+            "bytes_total": 0,
+            "bytes_copied": 0,
+            "files_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+            "remote": {},
+        }
     except BackupError as exc:
         if op.cancel_requested:
-            return {"status": "cancelled", "error": "Cancelled by the operator", "generation": None,
-                    "bytes_total": 0, "bytes_copied": 0, "files_total": 0,
-                    "duration_seconds": round(time.time() - started, 1), "remote": {}}
-        return {"status": "failed", "error": str(exc), "generation": None,
-                "bytes_total": 0, "bytes_copied": 0, "files_total": 0,
-                "duration_seconds": round(time.time() - started, 1), "remote": {}}
+            return {
+                "status": "cancelled",
+                "error": "Cancelled by the operator",
+                "generation": None,
+                "bytes_total": 0,
+                "bytes_copied": 0,
+                "files_total": 0,
+                "duration_seconds": round(time.time() - started, 1),
+                "remote": {},
+            }
+        return {
+            "status": "failed",
+            "error": str(exc),
+            "generation": None,
+            "bytes_total": 0,
+            "bytes_copied": 0,
+            "files_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+            "remote": {},
+        }
     except Exception as exc:
         logger.error("Backup %s crashed", schedule.get("id"), exc_info=True)
-        return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "generation": None,
-                "bytes_total": 0, "bytes_copied": 0, "files_total": 0,
-                "duration_seconds": round(time.time() - started, 1), "remote": {}}
+        return {
+            "status": "failed",
+            "error": f"{type(exc).__name__}: {exc}",
+            "generation": None,
+            "bytes_total": 0,
+            "bytes_copied": 0,
+            "files_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+            "remote": {},
+        }
 
 
 # ── pre-restore snapshot + restore ──────────────────────────────────────────
+
 
 async def _create_pre_restore(schedule: dict, op: OperationHandle) -> Optional[str]:
     """Snapshot the live state before an in-place restore; abort on failure."""
     source = os.path.abspath(schedule.get("source") or "")
     if not os.path.isdir(source):
-        logger.info("Restore %s: source missing — skipping the pre-restore snapshot",
-                    schedule.get("id"))
+        logger.info("Restore %s: source missing — skipping the pre-restore snapshot", schedule.get("id"))
         return None
     workspace = backup_layout.workspace_path(schedule, f"{op.op_id}-pre")
     if os.path.isdir(workspace):
@@ -597,23 +734,27 @@ async def _create_pre_restore(schedule: dict, op: OperationHandle) -> Optional[s
     previous = _previous_generation(schedule)
     try:
         if schedule.get("type") == "docker-compose":
-            snapshot = await _snapshot_docker(schedule, workspace, previous, op,
-                                              include_images=False)
+            snapshot = await _snapshot_docker(schedule, workspace, previous, op, include_images=False)
+        elif schedule.get("type") == "packages":
+            snapshot = await backup_packages.snapshot(schedule, workspace, previous, op, allow_empty=True)
         else:
             snapshot = await _snapshot_folder(schedule, workspace, previous, op)
         stats = snapshot.get("stats") or {}
         generation = await asyncio.to_thread(backup_layout.unique_generation_name, schedule)
         manifest = _manifest_for(schedule, generation, "pre-restore")
-        manifest.update({
-            "status": "complete",
-            "finished_at": now_iso(),
-            "size_bytes": stats.get("size_bytes", 0),
-            "bytes_copied": stats.get("bytes_copied", 0),
-            "files_total": stats.get("files_total", 0),
-            "rsync": stats,
-            "docker": snapshot.get("docker"),
-            "note": "Automatic snapshot taken before an in-place restore.",
-        })
+        manifest.update(
+            {
+                "status": "complete",
+                "finished_at": now_iso(),
+                "size_bytes": stats.get("size_bytes", 0),
+                "bytes_copied": stats.get("bytes_copied", 0),
+                "files_total": stats.get("files_total", 0),
+                "rsync": stats,
+                "docker": snapshot.get("docker"),
+                "packages": snapshot.get("packages"),
+                "note": "Automatic snapshot taken before an in-place restore.",
+            }
+        )
         await asyncio.to_thread(_write, workspace, manifest)
         final_dir = backup_layout.generation_path(schedule, generation)
         await asyncio.to_thread(os.replace, workspace, final_dir)
@@ -624,8 +765,7 @@ async def _create_pre_restore(schedule: dict, op: OperationHandle) -> Optional[s
         raise
 
 
-async def _restore_docker(schedule: dict, gen_dir: str, manifest: dict,
-                          delete_extra: bool, op: OperationHandle) -> int:
+async def _restore_docker(schedule: dict, gen_dir: str, manifest: dict, delete_extra: bool, op: OperationHandle) -> int:
     projects = (manifest.get("docker") or {}).get("projects") or []
     if not projects:
         raise BackupError("This generation contains no compose projects")
@@ -650,20 +790,19 @@ async def _restore_docker(schedule: dict, gen_dir: str, manifest: dict,
             config_dir = os.path.join(gen_dir, "projects", safe_name(name), "config")
             if os.path.isdir(config_dir):
                 os.makedirs(working_dir, exist_ok=True)
-                rc, text = await _rsync(schedule, config_dir + "/", working_dir + "/", op=op,
-                                        delete=delete_extra, detail=f"{name} → config")
+                rc, text = await _rsync(
+                    schedule, config_dir + "/", working_dir + "/", op=op, delete=delete_extra, detail=f"{name} → config"
+                )
                 if rc != 0:
                     raise BackupError(f"{name}: config restore failed: {text[-300:].strip()}")
             for volume in project.get("volumes") or []:
-                archive = os.path.join(gen_dir, "projects", safe_name(name), "volumes",
-                                       volume.get("file") or "")
+                archive = os.path.join(gen_dir, "projects", safe_name(name), "volumes", volume.get("file") or "")
                 if not volume.get("file") or not os.path.isfile(archive):
                     raise BackupError(f"{name}: volume archive missing ({volume.get('file')})")
                 op.set_phase("restoring", f"volume {volume.get('volume')}")
                 await backup_docker.restore_volume(volume["volume"], archive, op)
             for image in project.get("images") or []:
-                archive = os.path.join(gen_dir, "projects", safe_name(name), "images",
-                                       image.get("file") or "")
+                archive = os.path.join(gen_dir, "projects", safe_name(name), "images", image.get("file") or "")
                 if not image.get("file") or not os.path.isfile(archive):
                     raise BackupError(f"{name}: image archive missing ({image.get('file')})")
                 op.set_phase("restoring", f"image {image.get('tag')}")
@@ -674,9 +813,15 @@ async def _restore_docker(schedule: dict, gen_dir: str, manifest: dict,
     return total
 
 
-async def run_restore(schedule: dict, generation: Optional[str], *, mode: str,
-                      target: Optional[str], delete_extra: bool,
-                      op: OperationHandle) -> dict:
+async def run_restore(
+    schedule: dict,
+    generation: Optional[str],
+    *,
+    mode: str,
+    target: Optional[str],
+    delete_extra: bool,
+    op: OperationHandle,
+) -> dict:
     started = time.time()
     try:
         op.set_phase("preflight", "checking the destination")
@@ -689,8 +834,7 @@ async def run_restore(schedule: dict, generation: Optional[str], *, mode: str,
 
         generations = backup_layout.list_generations(schedule)
         if not generation or generation == "latest":
-            entry = next((g for g in generations
-                          if g.get("status") in ("complete", "legacy")), None)
+            entry = next((g for g in generations if g.get("status") in ("complete", "legacy")), None)
         else:
             entry = next((g for g in generations if g["generation"] == generation), None)
         if entry is None or entry.get("status") not in ("complete", "legacy"):
@@ -713,55 +857,105 @@ async def run_restore(schedule: dict, generation: Optional[str], *, mode: str,
                 raise BackupError(f"Restore target is not a folder: {destination}")
             os.makedirs(destination, exist_ok=True)
             op.set_phase("restoring", f"snapshot → {destination}")
-            rc, text = await _rsync(schedule, payload + "/", destination + "/", op=op,
-                                    delete=delete_extra, detail=f"{entry['generation']} → restore")
+            rc, text = await _rsync(
+                schedule,
+                payload + "/",
+                destination + "/",
+                op=op,
+                delete=delete_extra,
+                detail=f"{entry['generation']} → restore",
+            )
             if rc != 0:
                 raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
             bytes_total = _parse_stats(text).get("size_bytes", 0)
-            return {"status": "success", "error": "", "generation": entry["generation"],
-                    "bytes_total": bytes_total,
-                    "duration_seconds": round(time.time() - started, 1)}
+            return {
+                "status": "success",
+                "error": "",
+                "generation": entry["generation"],
+                "bytes_total": bytes_total,
+                "duration_seconds": round(time.time() - started, 1),
+            }
 
         pre_generation = await _create_pre_restore(schedule, op)
+        packages_report = None
         if schedule.get("type") == "docker-compose":
             bytes_total = await _restore_docker(schedule, gen_dir, manifest, delete_extra, op)
+        elif schedule.get("type") == "packages":
+            packages_report = await backup_packages.restore(schedule, gen_dir, manifest, op)
+            bytes_total = sum(int(entry.get("data_bytes") or 0) for entry in (manifest.get("packages") or []))
         else:
             source = os.path.abspath(schedule["source"])
             os.makedirs(source, exist_ok=True)
             op.set_phase("restoring", f"{entry['generation']} → {source}")
-            rc, text = await _rsync(schedule, os.path.join(gen_dir, "data") + "/", source + "/",
-                                    op=op, delete=delete_extra, detail="snapshot → source")
+            rc, text = await _rsync(
+                schedule,
+                os.path.join(gen_dir, "data") + "/",
+                source + "/",
+                op=op,
+                delete=delete_extra,
+                detail="snapshot → source",
+            )
             if rc != 0:
                 raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
             bytes_total = _parse_stats(text).get("size_bytes", 0)
-        return {"status": "success", "error": "", "generation": entry["generation"],
-                "pre_restore_generation": pre_generation, "bytes_total": bytes_total,
-                "duration_seconds": round(time.time() - started, 1)}
+        return {
+            "status": "success",
+            "error": "",
+            "generation": entry["generation"],
+            "pre_restore_generation": pre_generation,
+            "bytes_total": bytes_total,
+            "packages": packages_report,
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except OpCancelled as exc:
-        return {"status": "cancelled", "error": str(exc), "generation": None,
-                "bytes_total": 0, "duration_seconds": round(time.time() - started, 1)}
+        return {
+            "status": "cancelled",
+            "error": str(exc),
+            "generation": None,
+            "bytes_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except BackupError as exc:
         if op.cancel_requested:
-            return {"status": "cancelled", "error": "Cancelled by the operator", "generation": None,
-                    "bytes_total": 0, "duration_seconds": round(time.time() - started, 1)}
-        return {"status": "failed", "error": str(exc), "generation": None,
-                "bytes_total": 0, "duration_seconds": round(time.time() - started, 1)}
+            return {
+                "status": "cancelled",
+                "error": "Cancelled by the operator",
+                "generation": None,
+                "bytes_total": 0,
+                "duration_seconds": round(time.time() - started, 1),
+            }
+        return {
+            "status": "failed",
+            "error": str(exc),
+            "generation": None,
+            "bytes_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except Exception as exc:
         logger.error("Restore %s crashed", schedule.get("id"), exc_info=True)
-        return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "generation": None,
-                "bytes_total": 0, "duration_seconds": round(time.time() - started, 1)}
+        return {
+            "status": "failed",
+            "error": f"{type(exc).__name__}: {exc}",
+            "generation": None,
+            "bytes_total": 0,
+            "duration_seconds": round(time.time() - started, 1),
+        }
 
 
 # ── dry run ─────────────────────────────────────────────────────────────────
+
 
 async def run_dry_run(schedule: dict, op: OperationHandle) -> dict:
     started = time.time()
     try:
         pre = await asyncio.to_thread(backup_layout.preflight, schedule)
         if not pre["ok"]:
-            return {"status": "skipped" if pre["skip"] else "failed",
-                    "error": pre["error"], "detail": pre["error"],
-                    "duration_seconds": round(time.time() - started, 1)}
+            return {
+                "status": "skipped" if pre["skip"] else "failed",
+                "error": pre["error"],
+                "detail": pre["error"],
+                "duration_seconds": round(time.time() - started, 1),
+            }
         await asyncio.to_thread(backup_layout.ensure_layout, schedule)
         previous = _previous_generation(schedule)
         details: list[str] = []
@@ -772,15 +966,32 @@ async def run_dry_run(schedule: dict, op: OperationHandle) -> dict:
             os.makedirs(data_dir, exist_ok=True)
             try:
                 link = _previous_dir(schedule, previous, "data")
-                rc, text = await _rsync(schedule, os.path.abspath(schedule["source"]) + "/",
-                                        data_dir + "/", op=op, link_dest=link,
-                                        delete=True, dry_run=True, detail="dry run")
+                rc, text = await _rsync(
+                    schedule,
+                    os.path.abspath(schedule["source"]) + "/",
+                    data_dir + "/",
+                    op=op,
+                    link_dest=link,
+                    delete=True,
+                    dry_run=True,
+                    detail="dry run",
+                )
                 if rc != 0:
                     raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
                 changes = _diff_count(text)
                 details.append(f"{changes} file(s) would change")
             finally:
                 await asyncio.to_thread(_remove_dir, workspace)
+        elif schedule.get("type") == "packages":
+            plan = await backup_packages.summary((schedule.get("options") or {}).get("packages"))
+            if not plan:
+                raise BackupError("No installed package matches this schedule")
+            for item in plan:
+                gigabytes = (item.get("data_bytes") or 0) / 1024**3
+                details.append(
+                    f"{item['id']}: {len(item.get('volumes') or [])} volume(s), "
+                    f"{len(item.get('images') or [])} image(s), data {gigabytes:.2f} GB"
+                )
         else:
             discovered = await backup_docker.discover_projects(schedule["source"])
             projects, missing = backup_docker.pick_projects(schedule, discovered)
@@ -792,20 +1003,41 @@ async def run_dry_run(schedule: dict, op: OperationHandle) -> dict:
                 details.append(
                     f"{project['name']}: {len(project.get('volumes') or [])} volume(s), "
                     f"{len(project.get('images') or [])} image(s), "
-                    f"{len(project.get('containers') or [])} container(s)")
-        return {"status": "success", "error": "", "changes": changes,
-                "detail": " · ".join(details),
-                "duration_seconds": round(time.time() - started, 1)}
+                    f"{len(project.get('containers') or [])} container(s)"
+                )
+        return {
+            "status": "success",
+            "error": "",
+            "changes": changes,
+            "detail": " · ".join(details),
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except OpCancelled as exc:
-        return {"status": "cancelled", "error": str(exc), "detail": str(exc),
-                "duration_seconds": round(time.time() - started, 1)}
+        return {
+            "status": "cancelled",
+            "error": str(exc),
+            "detail": str(exc),
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except BackupError as exc:
         if op.cancel_requested:
-            return {"status": "cancelled", "error": "Cancelled by the operator", "detail": "Cancelled",
-                    "duration_seconds": round(time.time() - started, 1)}
-        return {"status": "failed", "error": str(exc), "detail": str(exc),
-                "duration_seconds": round(time.time() - started, 1)}
+            return {
+                "status": "cancelled",
+                "error": "Cancelled by the operator",
+                "detail": "Cancelled",
+                "duration_seconds": round(time.time() - started, 1),
+            }
+        return {
+            "status": "failed",
+            "error": str(exc),
+            "detail": str(exc),
+            "duration_seconds": round(time.time() - started, 1),
+        }
     except Exception as exc:
         logger.error("Dry run %s crashed", schedule.get("id"), exc_info=True)
-        return {"status": "failed", "error": str(exc), "detail": str(exc),
-                "duration_seconds": round(time.time() - started, 1)}
+        return {
+            "status": "failed",
+            "error": str(exc),
+            "detail": str(exc),
+            "duration_seconds": round(time.time() - started, 1),
+        }

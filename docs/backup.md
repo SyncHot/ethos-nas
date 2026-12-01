@@ -13,6 +13,7 @@ the `ethos-nas` service user, docker access and `path_scope`. Verified against t
 | On-disk layout + legacy migration | `backend/services/backup_layout.py` |
 | Engine (rsync/docker/verify/restore) | `backend/services/backup_engine.py` |
 | Docker discovery + volume/image archives | `backend/services/backup_docker.py` |
+| EthOS package payload (schedule type `packages`) | `backend/services/backup_packages.py` |
 | rclone offsite replication | `backend/services/backup_remote.py` |
 | Process/cancellation plumbing | `backend/services/backup_proc.py` |
 | Queue + notifications + history | `backend/services/backup_jobs.py` |
@@ -24,12 +25,16 @@ the `ethos-nas` service user, docker access and `path_scope`. Verified against t
 ## Data model
 
 `backup_schedules.json` v2 — `{version, schedules: [...]}`. A schedule carries `id, name, type
-(folder|docker-compose), enabled, cron, source, destination, options, retention, verify_after_run,
-skip_if_missing, remote, last_run_at/last_status/last_generation/last_error, last_scheduled_at`.
+(folder|docker-compose|packages), enabled, cron, source, destination, options, retention,
+verify_after_run, skip_if_missing, remote, last_run_at/last_status/last_generation/last_error,
+last_scheduled_at`. A `packages` schedule has **no** `source`: what it protects is chosen from the
+installed packages (`options.packages`, `null` = all of them).
 
 - `retention`: `{keep_last, keep_daily, keep_weekly, keep_monthly}` (0–365, default 0/7/4/6).
 - `options`: `exclude[]`, `exclude_defaults`, `preserve_acls`, `min_free_gb`; docker adds `projects`
-  (`null` = every running project under the source), `include_volumes`, `include_images`, `quiesce`.
+  (`null` = every running project under the source), `include_volumes`, `include_images`, `quiesce`;
+  packages adds `packages` (`null` = every installed package), `include_volumes`, `include_images`
+  and `quiesce` (**default on** — a package database must be consistent).
 - `remote`: `{enabled, remote, path, keep_days, bwlimit}` — rclone mirror of the newest generation.
 
 `backup_history.json` v2 — newest first, capped at 200. Entries add `op_id`, `generation`,
@@ -42,9 +47,12 @@ A v1 store is migrated by `json_store` (`migrate=`), which also keeps a `.v1-<ts
 ```
 <destination>/<basename(source)>/                    folder schedules
 <destination>/docker/<basename(source)>/             docker schedules
+<destination>/packages/ethos-packages/               package schedules (stable name)
   snapshots/<YYYY-MM-DDTHH-MM-SS>/
     data/…                                           folder payload
     projects/<project>/{config,volumes,images}/       docker payload
+    packages/<id>/{app,data,volumes,images,record.json}   package payload
+    packages/_core.json                              sources + system-deps + package settings
     manifest.json
   .tmp-<op_id>/                                      workspace (renamed on success)
   .ethos-backup.json                                 layout marker
@@ -80,6 +88,24 @@ A v1 store is migrated by `json_store` (`migrate=`), which also keeps a `.v1-<ts
   default; `delete_extra` makes an exact copy. Docker restore stops project containers, restores
   config/volumes/images, then starts them again. `to_folder` restores into a chosen folder without a
   pre-snapshot.
+- **Packages** (`type: "packages"`). The project of a package *is* its id (`docker compose -p <id>`),
+  so discovery reuses `backup_docker.discover_projects()` matched by name; the payload is
+  `app/` (rsync of `<DATA_DIR>/packages/apps/<id>`, minus `.wheelhouse/`), `data/` (rsync of the
+  record's `data_dir` — also outside `DATA_DIR`, e.g. `/mnt/.../<id>`), volume tars, image tars and
+  `record.json` (the installed record **including `settings_values`**, i.e. passwords/tokens; the
+  destination is admin-chosen and unencrypted — the wizard says so). `packages/_core.json` adds
+  `sources.json`, the system-deps ownership map and the package settings store.
+  A package that is stopped right now keeps the volume list of the previous generation, so its
+  volumes are not silently dropped. A run is refused while an install/update job is active for a
+  selected package, and a package whose containers cannot be stopped fails the run (the data is
+  consistent or the backup does not claim to be).
+- **Package restore** is in place only (`to_folder` answers 400): stop → `app/` → `data/` → volumes →
+  images (a missing tar is a warning; `Packages → Update` reinstalls) → record → start. A **missing**
+  record is registered again (`installed.json`, inside `system_scope`) and the package started with
+  `compose_action(..., "start")`, which regenerates the port/GPU override — that is how a rebuilt NAS
+  comes back. An **existing** record is never overwritten, so passwords changed later survive; the
+  data is written to the record's *live* `data_dir`, not to the path an old snapshot remembers.
+  `_core.json` is merged (missing sources / ownership entries / settings keys only).
 - Offsite: `rclone sync <generation payload> <remote>:<path>/latest/ --checksum
   --backup-dir <remote>:<path>/history/<generation>`, then prunes history older than `keep_days`.
   Failure is a warning (`remote_status=failed`); the local backup stays successful.
@@ -101,6 +127,7 @@ A v1 store is migrated by `json_store` (`migrate=`), which also keeps a `.v1-<ts
 | GET | `/api/backup/status` (running op + queue) |
 | POST | `/api/backup/cancel` |
 | GET | `/api/backup/history?limit&offset` |
+| GET | `/api/backup/packages` (installed packages for the wizard: runtime, data folder, size) |
 | GET | `/api/backup/docker/projects?source=` |
 | GET | `/api/backup/remotes`, POST `/api/backup/remotes/test` |
 | GET | `/api/backup/destinations/check?path=` |
@@ -131,6 +158,15 @@ Advanced), Restore (generation list, in-place/other folder, merge/exact), Activi
 - [x] quick/deep verify (folder + docker archives)
 - [x] restore in place (pre-restore generation) / to another folder / exact
 - [x] Docker project auto-discovery, volumes and images
+- [x] Schedule type `packages`: app folder + data folder + volumes + images + record, full restore
+      with record re-registration, `_core.json` merge-only, `GET /api/backup/packages` (API v3)
+- [x] Live E2E on 2026-11-28 (isolated instance + real Docker): installed `ethos-rss`, snapshot to a
+      host folder, deleted the package with volumes/images/data, restored → record re-registered,
+      app back, container `running`/`healthy`; 19/19 checks. Guards: the E2E refuses to run when the
+      package's compose project already exists on the host. Volume archives are now written by the
+      core process (`docker run … tar -czf -` piped to a file) instead of a container writing into
+      the destination, which left root-owned archives the service user could not hash/rename on a
+      folder with an ACL.
 - [x] rclone mirror + 30-day remote history
 - [x] package UI, package published (1.0.0), built-in app removed + layout migration
 - [x] installer ships rclone; docs updated
@@ -140,4 +176,7 @@ Advanced), Restore (generation list, in-place/other folder, merge/exact), Activi
 
 Encryption at rest, restic/borg repositories, bandwidth windows, VM disk backups, btrfs/ZFS snapshot
 integration (TODO F-05), per-file restore from the UI (browse the generation in Files), and
-auto-pinning a newly installed package icon on the desktop.
+auto-pinning a newly installed package icon on the desktop. For packages: the core state owned by a
+`files` package (Cameras' recordings/stores — covered by the configuration export) and re-creating a
+package on a host with a different `<DATA_DIR>` (`venv/` paths are absolute, so such a package needs
+Uninstall → Install).

@@ -106,6 +106,7 @@ def _load_owned() -> dict:
 
 def _save_owned(owned: dict) -> None:
     """Persist the ownership map (json_store.update mutates the loaded value)."""
+
     def _apply(data):
         if not isinstance(data, dict):
             raise TypeError("system dependency store must be a JSON object")
@@ -117,6 +118,33 @@ def _save_owned(owned: dict) -> None:
 def owned_requirements() -> dict:
     """Requirements EthOS installed (and may therefore remove again)."""
     return dict(_load_owned())
+
+
+def merge_owned(entries: dict) -> int:
+    """Add ownership entries that are missing; never overwrite an existing one.
+
+    Used by the package backup restore (`services/backup_packages.py`): the
+    snapshot remembers which host requirements EthOS had installed, and a
+    restored NAS should keep treating those as EthOS-owned (i.e. removable on
+    uninstall) without silently claiming software the operator installed since.
+    Returns the number of entries added.
+    """
+    if not isinstance(entries, dict) or not entries:
+        return 0
+    owned = _load_owned()
+    added = 0
+    for requirement, meta in entries.items():
+        requirement = str(requirement)
+        if requirement in owned or requirement not in SYSTEM_REQUIREMENTS:
+            continue
+        if not isinstance(meta, dict):
+            continue
+        owned[requirement] = dict(meta)
+        added += 1
+    if added:
+        _save_owned(owned)
+        logger.info("Merged %d package ownership entr(y/ies) from a backup", added)
+    return added
 
 
 def has_binary(name: str) -> bool:
@@ -216,6 +244,7 @@ def describe_missing(unsatisfied: list[dict], *, can_install: bool = True) -> st
 
 # ── Privileged helper ───────────────────────────────────────────────────────
 
+
 def _run_helper(action: str, requirement: str, job_id: Optional[str]) -> None:
     """Run ``ethos-system-deps <action> <id>`` through sudo (no password)."""
     from backend.services import package_jobs
@@ -241,8 +270,7 @@ def _run_helper(action: str, requirement: str, job_id: Optional[str]) -> None:
         raise RuntimeError(f"{action} {requirement} failed: {detail}")
 
 
-def install(requirement: str, job_id: Optional[str] = None,
-            package_id: Optional[str] = None) -> None:
+def install(requirement: str, job_id: Optional[str] = None, package_id: Optional[str] = None) -> None:
     """Install one requirement through the helper and record the ownership."""
     from backend.services.package_schema import PackageError
 
@@ -255,7 +283,8 @@ def install(requirement: str, job_id: Optional[str] = None,
     if not probe_one(requirement)["ok"]:
         raise PackageError(
             f"{meta['label']} was installed but its tools are still missing — "
-            "check `journalctl -u ethos-nas` and `apt-get -f install`.", 500,
+            "check `journalctl -u ethos-nas` and `apt-get -f install`.",
+            500,
         )
     owned = _load_owned()
     owned[requirement] = {
@@ -288,8 +317,8 @@ def remove(requirement: str, job_id: Optional[str] = None) -> bool:
 
 # ── Package lifecycle hooks ─────────────────────────────────────────────────
 
-def ensure(requires: Optional[Iterable[str]], job_id: Optional[str] = None,
-           package_id: Optional[str] = None) -> None:
+
+def ensure(requires: Optional[Iterable[str]], job_id: Optional[str] = None, package_id: Optional[str] = None) -> None:
     """Satisfy a manifest's host requirements before anything is deployed.
 
     ``docker`` is delegated to ``services/docker_host.py`` (privileged engine
@@ -315,11 +344,9 @@ def ensure(requires: Optional[Iterable[str]], job_id: Optional[str] = None,
                 try:
                     install(item["id"], job_id, package_id)
                 except Exception as exc:  # noqa: BLE001 — optional; keep installing
-                    logger.warning("Optional host requirement %s not installed: %s",
-                                   item["id"], exc)
+                    logger.warning("Optional host requirement %s not installed: %s", item["id"], exc)
             else:
-                logger.info("Optional host requirement %s is missing (helper unavailable)",
-                            item["id"])
+                logger.info("Optional host requirement %s is missing (helper unavailable)", item["id"])
             continue
         if item.get("serviceable") and helper_available():
             install(item["id"], job_id, package_id)
@@ -387,8 +414,7 @@ def release(package_id: str, job_id: Optional[str] = None) -> list[str]:
         try:
             if remove(requirement, job_id):
                 removed.append(requirement)
-                emit_event("info", f"Removed {label}",
-                           "No installed package needs it any more", source="packages")
+                emit_event("info", f"Removed {label}", "No installed package needs it any more", source="packages")
         except RuntimeError as exc:
             # Never fail an uninstall because host cleanup failed.
             logger.error("Could not remove host requirement %s: %s", requirement, exc)
