@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T15:30:24+00:00",
+  "generated_at": "2026-12-01T15:41:46+00:00",
   "latest": {
-    "version": "2.48.0",
-    "git_sha": "b26a60b",
-    "git_sha_full": "b26a60b4b6aa3747665cecbfff49b756db8f3d2a",
-    "build": 355,
-    "released_at": "2026-12-01T15:30:24+00:00",
-    "notes": "Music: 5-band EQ with normalisation, per-podcast speed 0,5-3x, sleep after N tracks, A-B loop and intro skip."
+    "version": "2.49.0",
+    "git_sha": "55a8fb8",
+    "git_sha_full": "55a8fb8779fcf46847f9dd4fcc05b60959af2d06",
+    "build": 358,
+    "released_at": "2026-12-01T15:41:46+00:00",
+    "notes": "Music: rename playlists, search inside a playlist and import an M3U list (matched/unmatched report)."
   },
   "releases": [
+    {
+      "version": "2.49.0",
+      "git_sha": "55a8fb8",
+      "git_sha_full": "55a8fb8779fcf46847f9dd4fcc05b60959af2d06",
+      "build": 358,
+      "released_at": "2026-12-01T15:41:46+00:00",
+      "notes": "Music: rename playlists, search inside a playlist and import an M3U list (matched/unmatched report)."
+    },
     {
       "version": "2.48.0",
       "git_sha": "b26a60b",
@@ -201,14 +209,6 @@
       "build": 286,
       "released_at": "2026-11-24T21:38:00+00:00",
       "notes": "Books: every title shows whether it is on the phone (Offline / downloading % / Online) with a new Na telefonie filter and book-jacket covers; update the Books package to 1.4.0 to scan cover.jpg/folder.jpg from your folders."
-    },
-    {
-      "version": "2.38.1",
-      "git_sha": "2cee53c",
-      "git_sha_full": "2cee53c2b9766b3a19e94817131ac964070934f6",
-      "build": 284,
-      "released_at": "2026-11-24T21:36:32+00:00",
-      "notes": "Downloads: archive extraction and source cleanup stay on by default, without overwriting a settings save that races the one-time migration"
     }
   ]
 }
