@@ -11,6 +11,28 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-01
+
+### Added
+
+- **Eksport do telefonu.** W menu utworu jest „Eksportuj do telefonu” (zapisuje prawdziwy plik do
+  `Downloads`), a w nagłówku playlisty „Eksportuj ZIP” — archiwum z plikami audio, `playlist.m3u8`
+  (kolejność importuje każdy odtwarzacz) i `README.txt` z listą pominiętych utworów. Nowy endpoint
+  `GET /api/music/export/zip` (JWT lub `?token=`): limit 300 plików / 2 GiB (`413`), pusta playlista
+  `409`, nieznana `404`, jeden eksport naraz (`429`). Archiwum powstaje w pliku tymczasowym i jest
+  usuwane po wysłaniu, więc 2 GiB nie trafia do pamięci procesu.
+- **„Tylko Wi-Fi”**: kolejka pauzuje, gdy znany typ połączenia nie jest Wi-Fi/Ethernet (nieznany typ
+  nigdy nie blokuje), i wznawia się po powrocie na Wi-Fi.
+- **Budżet per playlista**: „Ile utworów z playlisty pobierać” (0 = wszystkie) ogranicza mirror, a karta
+  i nagłówek playlisty pokazują jej rozmiar (`12 utw. · 84 MB`).
+
+### Fixed
+
+- Panel zadań (`core/progress.css`, z-index 9989) leżał nad arkuszem i odtwarzaczem, zasłaniając dolne
+  przyciski arkusza (np. „Dodaj do playlisty” przy trwającym pobieraniu). Modal jest teraz wyżej
+  (arkusz 9995, odtwarzacz 9990), a toasty dalej na wierzchu.
+- Gdy kolejka jest wstrzymana, nowo dodane pobrania pokazują się jako „wstrzymane”, a nie „w kolejce”.
+
 ## [2.46.0] - 2026-12-01
 
 ### Added
