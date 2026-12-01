@@ -11,6 +11,27 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.48.0] - 2026-12-01
+
+### Added
+
+- **Korektor (EQ) + normalizacja głośności.** Pięć pasm (60/250/1k/4k/12k Hz, ±12 dB)
+  i kompresor normalizujący w grafie WebAudio, presety Płasko / Bas / Wokal / Góra, domyślnie
+  wyłączone. Graf powstaje tylko po włączeniu EQ lub normalizacji, więc zawieszony `AudioContext`
+  nie może wyciszyć zwykłego odtwarzania.
+- **Prędkość per podcast** (0,5–3×): chip w nagłówku podcastu ustawia tempo tylko dla niego
+  (`ethos.music.rateByPodcast`), globalne ustawienie zostaje dla reszty.
+- **Wyłącznik „po N utworach”** (1–10) z 10-sekundowym fade-out przez gain node; dotychczasowe
+  tryby (minuty, „koniec utworu”) bez zmian.
+- **A–B loop** w odtwarzaczu (dwa chipy, „A–B ✕” czyści) oraz **„Pomiń intro”** per podcast
+  (sekundy, maks. 300) — odcinek startuje za intro.
+
+### Known gaps
+
+- Crossfade z nakładaniem dwóch ścieżek **nie został wydany**: graf gain jest gotowy (fade-out działa),
+  ale przejście z nakładaniem wymaga drugiego elementu `<audio>` w silniku i osobnego testu
+  odtwarzania — trafia do 2.48.1, żeby nie ryzykować stabilności odtwarzania.
+
 ## [2.47.0] - 2026-12-01
 
 ### Added
