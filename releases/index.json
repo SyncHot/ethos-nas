@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T15:53:50+00:00",
+  "generated_at": "2026-12-01T16:17:15+00:00",
   "latest": {
-    "version": "2.49.2",
-    "git_sha": "120204c",
-    "git_sha_full": "120204c96aeae8499ace891ced82de3d9bd7b90f",
-    "build": 364,
-    "released_at": "2026-12-01T15:53:50+00:00",
-    "notes": "Music: instant first paint from the device cache and tap-responsive navigation."
+    "version": "2.49.3",
+    "git_sha": "df10586",
+    "git_sha_full": "df105865e12f8b053b0e1af2eb44c66d45090cc6",
+    "build": 367,
+    "released_at": "2026-12-01T16:17:15+00:00",
+    "notes": "Fix: thumbnails survive a closing task registry and the extract route keeps a valid response model."
   },
   "releases": [
+    {
+      "version": "2.49.3",
+      "git_sha": "df10586",
+      "git_sha_full": "df105865e12f8b053b0e1af2eb44c66d45090cc6",
+      "build": 367,
+      "released_at": "2026-12-01T16:17:15+00:00",
+      "notes": "Fix: thumbnails survive a closing task registry and the extract route keeps a valid response model."
+    },
     {
       "version": "2.49.2",
       "git_sha": "120204c",
@@ -201,14 +209,6 @@
       "build": 293,
       "released_at": "2026-11-24T22:03:03+00:00",
       "notes": "PWAs: downloads resume automatically after a NAS restart; /music and /notes stay usable offline with an expired session."
-    },
-    {
-      "version": "2.38.4",
-      "git_sha": "4b2510b",
-      "git_sha_full": "4b2510b36828e24ada47270ac312fa1706c1f661",
-      "build": 291,
-      "released_at": "2026-11-24T21:48:38+00:00",
-      "notes": "Books: fill missing metadata and covers from Open Library (package 1.5.0 — Fetch metadata button plus automatic lookup after a scan); phone covers refresh when the artwork changes."
     }
   ]
 }
