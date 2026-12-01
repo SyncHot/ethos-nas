@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T14:03:11+00:00",
+  "generated_at": "2026-12-01T15:20:13+00:00",
   "latest": {
-    "version": "2.46.0",
-    "git_sha": "7e97271",
-    "git_sha_full": "7e972711f792ccb1272afb9b5a4ed78ee1107904",
-    "build": 349,
-    "released_at": "2026-12-01T14:03:11+00:00",
-    "notes": "Music: phone downloads are durable (OPFS files, persistent storage), nothing is deleted automatically and Konserwacja frees space on request."
+    "version": "2.47.0",
+    "git_sha": "9254b7e",
+    "git_sha_full": "9254b7edd74533ce5e7fff0613e1b2fdac0e3eaa",
+    "build": 352,
+    "released_at": "2026-12-01T15:20:13+00:00",
+    "notes": "Music: export a track or a whole playlist (ZIP with M3U8), Wi-Fi-only transfers and a per-playlist download budget."
   },
   "releases": [
+    {
+      "version": "2.47.0",
+      "git_sha": "9254b7e",
+      "git_sha_full": "9254b7edd74533ce5e7fff0613e1b2fdac0e3eaa",
+      "build": 352,
+      "released_at": "2026-12-01T15:20:13+00:00",
+      "notes": "Music: export a track or a whole playlist (ZIP with M3U8), Wi-Fi-only transfers and a per-playlist download budget."
+    },
     {
       "version": "2.46.0",
       "git_sha": "7e97271",
@@ -201,14 +209,6 @@
       "build": 281,
       "released_at": "2026-11-24T21:32:59+00:00",
       "notes": "Downloads: archive files (zip, tar.*, rar, 7z) now unpack themselves and their source volumes are removed by default"
-    },
-    {
-      "version": "2.37.0",
-      "git_sha": "05aa196",
-      "git_sha_full": "05aa196eccab52850f40136325f64c41c41c7503",
-      "build": 279,
-      "released_at": "2026-11-24T21:11:28+00:00",
-      "notes": "Phone PWAs: /videos, /books and /music keep downloading in the background (Chrome Background Fetch) even after switching apps or closing the PWA."
     }
   ]
 }
