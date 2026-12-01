@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T15:20:13+00:00",
+  "generated_at": "2026-12-01T15:30:24+00:00",
   "latest": {
-    "version": "2.47.0",
-    "git_sha": "9254b7e",
-    "git_sha_full": "9254b7edd74533ce5e7fff0613e1b2fdac0e3eaa",
-    "build": 352,
-    "released_at": "2026-12-01T15:20:13+00:00",
-    "notes": "Music: export a track or a whole playlist (ZIP with M3U8), Wi-Fi-only transfers and a per-playlist download budget."
+    "version": "2.48.0",
+    "git_sha": "b26a60b",
+    "git_sha_full": "b26a60b4b6aa3747665cecbfff49b756db8f3d2a",
+    "build": 355,
+    "released_at": "2026-12-01T15:30:24+00:00",
+    "notes": "Music: 5-band EQ with normalisation, per-podcast speed 0,5-3x, sleep after N tracks, A-B loop and intro skip."
   },
   "releases": [
+    {
+      "version": "2.48.0",
+      "git_sha": "b26a60b",
+      "git_sha_full": "b26a60b4b6aa3747665cecbfff49b756db8f3d2a",
+      "build": 355,
+      "released_at": "2026-12-01T15:30:24+00:00",
+      "notes": "Music: 5-band EQ with normalisation, per-podcast speed 0,5-3x, sleep after N tracks, A-B loop and intro skip."
+    },
     {
       "version": "2.47.0",
       "git_sha": "9254b7e",
@@ -201,14 +209,6 @@
       "build": 284,
       "released_at": "2026-11-24T21:36:32+00:00",
       "notes": "Downloads: archive extraction and source cleanup stay on by default, without overwriting a settings save that races the one-time migration"
-    },
-    {
-      "version": "2.38.0",
-      "git_sha": "d4098ee",
-      "git_sha_full": "d4098ee533bb3682c3b288e40846b84f70ce6d78",
-      "build": 281,
-      "released_at": "2026-11-24T21:32:59+00:00",
-      "notes": "Downloads: archive files (zip, tar.*, rar, 7z) now unpack themselves and their source volumes are removed by default"
     }
   ]
 }
