@@ -2,7 +2,7 @@
 
 Zakres: PWA `/music` w wersji **2.49.3**. Macierz: Chrome (emulacja mobilna 390×844,
 `has_touch`, desktop 1440×900, landscape 900×400). Harness: `tests/qa_music_deep.py`
-(izolowana instancja + mocki `/api/music/*`). **Wynik: 51/51 PASS**, zero `pageerror`,
+(izolowana instancja + mocki `/api/music/*`). **Wynik: 57/57 PASS**, zero `pageerror`,
 zero P0/P1 — jedno zachowanie zapisane jako znane P3 (QA-004).
 
 ## Jak uruchomić
@@ -25,6 +25,7 @@ zero P0/P1 — jedno zachowanie zapisane jako znane P3 (QA-004).
 | **F. Pobierania** | „Tylko Wi-Fi” na LTE, plik w OPFS + blob URL, `verifyAll` po skasowaniu pliku | PASS | `paused/wifi`, `store=opfs`, `missing≥1` i re-kolejka |
 | **J. Wydajność** | 20 przełączeń widoków (DOM), liczba `blob:` URL, heap | PASS | DOM +0 węzłów, `blob:` ≤ 10, **DCL 322–367 ms, heap 10 MB** |
 | **K. A11y** | nazwy dostępne, 44 px, kontrast `--mu-muted`/`--mu-bg` | PASS | 0 przycisków bez nazwy, 0 za małych celów, kontrast ≥ 4,5:1 |
+| **M. Share target + Diagnostyka** | arkusz z linku YouTube, akcje pobierania/playlisty, ekran diagnostyki (trwałość, magazyn, boot, SW, kopiowanie raportu) | PASS | 6/6; arkusz i ekran bez `pageerror` |
 | **G. Podcasty** | katalog → odcinek z feedu, auto-pobieranie, „zostaw ostatnie N” | PASS | odcinek „Odcinek QA” na urządzeniu (`done`), `podcastAuto` = `["pod1"]`, `keepPlayed` = `{"pod1":2}` |
 | **H. Radio** | katalog, start stacji, live player, 500 na katalogu + retry, widok offline | PASS | cache katalogu w pamięci — 500 testowany na świeżym kontekście (jak realny cold start) |
 | **I. Fault injection** | 500 na bibliotece NAS, 500 na `/state` (cache + banner), zły token | PASS | karta błędu z retry; aplikacja wstaje z migawki; QA-004 (patrz wyżej) |
