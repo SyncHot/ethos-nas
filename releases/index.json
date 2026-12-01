@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T15:46:43+00:00",
+  "generated_at": "2026-12-01T15:53:50+00:00",
   "latest": {
-    "version": "2.49.1",
-    "git_sha": "ae5d5de",
-    "git_sha_full": "ae5d5de7893ac91699a23441456147eeef0ddec0",
-    "build": 361,
-    "released_at": "2026-12-01T15:46:43+00:00",
-    "notes": "Music: NAS library grouped by artist, most-played list and per-podcast keep-last-N played episodes."
+    "version": "2.49.2",
+    "git_sha": "120204c",
+    "git_sha_full": "120204c96aeae8499ace891ced82de3d9bd7b90f",
+    "build": 364,
+    "released_at": "2026-12-01T15:53:50+00:00",
+    "notes": "Music: instant first paint from the device cache and tap-responsive navigation."
   },
   "releases": [
+    {
+      "version": "2.49.2",
+      "git_sha": "120204c",
+      "git_sha_full": "120204c96aeae8499ace891ced82de3d9bd7b90f",
+      "build": 364,
+      "released_at": "2026-12-01T15:53:50+00:00",
+      "notes": "Music: instant first paint from the device cache and tap-responsive navigation."
+    },
     {
       "version": "2.49.1",
       "git_sha": "ae5d5de",
@@ -201,14 +209,6 @@
       "build": 291,
       "released_at": "2026-11-24T21:48:38+00:00",
       "notes": "Books: fill missing metadata and covers from Open Library (package 1.5.0 — Fetch metadata button plus automatic lookup after a scan); phone covers refresh when the artwork changes."
-    },
-    {
-      "version": "2.38.3",
-      "git_sha": "6176faa",
-      "git_sha_full": "6176faaaf531c6eb9d738daf007d61a842a7169d",
-      "build": 289,
-      "released_at": "2026-11-24T21:43:27+00:00",
-      "notes": "Docker Manager: compose down/up for package stacks gets the package environment; failed removals fall back to label teardown."
     }
   ]
 }
