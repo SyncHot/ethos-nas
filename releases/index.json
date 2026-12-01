@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T15:41:46+00:00",
+  "generated_at": "2026-12-01T15:46:43+00:00",
   "latest": {
-    "version": "2.49.0",
-    "git_sha": "55a8fb8",
-    "git_sha_full": "55a8fb8779fcf46847f9dd4fcc05b60959af2d06",
-    "build": 358,
-    "released_at": "2026-12-01T15:41:46+00:00",
-    "notes": "Music: rename playlists, search inside a playlist and import an M3U list (matched/unmatched report)."
+    "version": "2.49.1",
+    "git_sha": "ae5d5de",
+    "git_sha_full": "ae5d5de7893ac91699a23441456147eeef0ddec0",
+    "build": 361,
+    "released_at": "2026-12-01T15:46:43+00:00",
+    "notes": "Music: NAS library grouped by artist, most-played list and per-podcast keep-last-N played episodes."
   },
   "releases": [
+    {
+      "version": "2.49.1",
+      "git_sha": "ae5d5de",
+      "git_sha_full": "ae5d5de7893ac91699a23441456147eeef0ddec0",
+      "build": 361,
+      "released_at": "2026-12-01T15:46:43+00:00",
+      "notes": "Music: NAS library grouped by artist, most-played list and per-podcast keep-last-N played episodes."
+    },
     {
       "version": "2.49.0",
       "git_sha": "55a8fb8",
@@ -201,14 +209,6 @@
       "build": 289,
       "released_at": "2026-11-24T21:43:27+00:00",
       "notes": "Docker Manager: compose down/up for package stacks gets the package environment; failed removals fall back to label teardown."
-    },
-    {
-      "version": "2.38.2",
-      "git_sha": "f12cf46",
-      "git_sha_full": "f12cf46a12dfb6fc62b35c6710449ec3079c3a26",
-      "build": 286,
-      "released_at": "2026-11-24T21:38:00+00:00",
-      "notes": "Books: every title shows whether it is on the phone (Offline / downloading % / Online) with a new Na telefonie filter and book-jacket covers; update the Books package to 1.4.0 to scan cover.jpg/folder.jpg from your folders."
     }
   ]
 }
