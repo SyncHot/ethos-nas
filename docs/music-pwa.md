@@ -11,6 +11,9 @@ playlist is **downloaded to the device** and plays without the NAS.
 - API: `/api/music/*` (JWT), the same endpoints the desktop app and the retired
   APK used
 
+> Repair plan for the download path — per-row progress, pause/cancel, byte
+> accounting, playlist mirroring: `docs/music-downloads-progress.md`.
+
 ## Why a separate page
 
 The desktop shell is a window manager; a phone needs a thumb-sized player. The
