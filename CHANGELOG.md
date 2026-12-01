@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.49.4] - 2026-12-01
+
+### Fixed
+
+- **Zniekształcony token nie otwiera już powłoki (QA-004).** `authed()` wymaga teraz claimów,
+  których aplikacja używa (`username`/`sub` + `exp`); wcześniej `{}` z uszkodzonego JWT było
+  traktowane jak sesja i ekran logowania pojawiał się dopiero po pierwszym 401.
+- **Szybsze przełączanie widoków (QA-001).** `updatePlaylistBadges()` buduje jeden indeks pobrań na
+  wywołanie zamiast pełnej migawki per playlista (koszt rósł jak playlists × downloads), a
+  `hydrateCovers()` pomija okładki już rozwiązane (`data-cover-done`), więc ponowny render karty nie
+  sięga do IndexedDB. Zmierzone: przełączenie zakładki nadal ~150 ms na emulacji, ale koszt nie
+  skaluje się już z liczbą playlist.
+
+### Verified
+
+- QA macierz `tests/qa_music_deep.py`: **51/51**, regresja `tests/test_music_pwa.py`: **90/90**.
 ## [2.49.3] - 2026-12-01
 
 ### Fixed

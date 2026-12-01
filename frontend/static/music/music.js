@@ -200,10 +200,15 @@ function setQueueContext(tracks, currentKey = '') {
 
 /** Replace remote artwork with the offline copy once it exists. */
 async function hydrateCovers(root = document) {
-    const images = [...root.querySelectorAll('img[data-cover-key]')];
+    // Skip images already resolved: re-rendering the same card must not hit
+    // IndexedDB again (QA-001, tab-switch budget).
+    const images = [...root.querySelectorAll('img[data-cover-key]:not([data-cover-done])')];
+    if (!images.length) return;
     await Promise.all(images.map(async (img) => {
         const url = await offline.localThumb(img.dataset.coverKey).catch(() => null);
-        if (url && img.isConnected) img.src = url;
+        if (!img.isConnected) return;
+        img.dataset.coverDone = '1';
+        if (url) img.src = url;
     }));
 }
 
@@ -476,7 +481,12 @@ function cycleRate() {
 function authed() {
     const payload = getCurrentClaims();
     if (!payload) return false;
-    if (payload.exp && payload.exp * 1000 <= Date.now() + 5000) {
+    // A malformed token decodes to `{}`. Without the claims this app relies on
+    // there is no session — render the login gate instead of the shell and wait
+    // for the first 401 (QA-004).
+    if (!payload.username && !payload.sub) return false;
+    if (!payload.exp) return false;
+    if (payload.exp * 1000 <= Date.now() + 5000) {
         try { localStorage.removeItem('token'); } catch { /* ignore */ }
         return false;
     }
@@ -571,11 +581,13 @@ function updateDownloadsMenu() {
 }
 
 /** How much of a playlist already lives on this device. */
-function playlistOfflineStats(playlist) {
+function playlistOfflineStats(playlist, statusIndex = null) {
     const tracks = (playlist?.tracks || []).filter((track) => track && (track.id || track.file_url));
     const total = tracks.length;
     if (!total) return { total: 0, done: 0, pending: 0, percent: 0, state: 'empty', bytes: 0, bytesDone: 0 };
-    const rows = new Map(offline.downloadsSnapshot().map((row) => [row.key, row]));
+    // Callers with many playlists build this map once (QA-001: a full snapshot
+    // per playlist made every render O(playlists × downloads)).
+    const rows = statusIndex || new Map(offline.downloadsSnapshot().map((row) => [row.key, row]));
     let done = 0;
     let pending = 0;
     let bytes = 0;
@@ -607,16 +619,17 @@ function playlistBadgeTitle(stats) {
 
 /** Refresh the badges in place so a running download does not re-render the view. */
 function updatePlaylistBadges() {
+    const statusIndex = new Map(offline.downloadsSnapshot().map((row) => [row.key, row]));
     document.querySelectorAll('[data-playlist-badge]').forEach((el) => {
         const playlist = store.playlists.find((item) => item.id === el.dataset.playlistBadge);
-        const stats = playlistOfflineStats(playlist);
+        const stats = playlistOfflineStats(playlist, statusIndex);
         el.innerHTML = playlistBadgeHtml(stats);
         el.title = playlistBadgeTitle(stats);
         el.hidden = !stats.total;
     });
     const detail = document.querySelector('[data-playlist-download]');
     if (detail && ui.activePlaylist) {
-        const stats = playlistOfflineStats(ui.activePlaylist);
+        const stats = playlistOfflineStats(ui.activePlaylist, statusIndex);
         detail.textContent = stats.total
             ? `${stats.done} z ${stats.total} na urządzeniu${stats.pending ? ` · ${stats.pending} w kolejce` : ''}${stats.bytes ? ` · ${fmtBytes(stats.bytes)}` : ''}`
             : '';
