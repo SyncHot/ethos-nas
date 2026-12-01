@@ -11,6 +11,30 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-01
+
+### Added
+
+- **Pobrania muzyki na telefon są trwałe.** Audio leży teraz w Origin Private File System
+  (prawdziwe pliki przeglądarki), a nie w IndexedDB: odtwarzanie czyta `File` strumieniowo, zamiast
+  kopiować cały utwór przez pamięć. Migracja istniejących pobrań jest jednorazowa i bezpieczna —
+  blob kasowany dopiero po sprawdzeniu rozmiaru kopii, przerwanie wznawia się przy następnym starcie.
+- **Aplikacja nic nie usuwa sama.** Utwór, który wypadł ze wszystkich playlist, zostaje na telefonie
+  oznaczony jako sierota. Nowy ekran **Konserwacja** (`?view=maintenance`, także z menu) pokazuje
+  sieroty z rozmiarami i zwalnia miejsce tylko na żądanie: 🔒 zostawia na stałe, 🗑 usuwa,
+  „Usuń wszystkie sieroty” po potwierdzeniu.
+- **„Sprawdź pobrane”**: weryfikuje każdy plik względem manifestu i automatycznie kolejkuje brakujące
+  lub obcięte; to samo robi ograniczony sweep przy starcie.
+- **Panel trwałości w Ustawieniach**: czy przeglądarka przyznała trwałe miejsce (`persist()`), gdzie
+  leżą pliki (OPFS / IndexedDB), liczba plików i sierot, wynik ostatniego sprawdzenia.
+
+### Changed
+
+- Mirror playlist **nie kasuje** już utworów usuniętych z playlisty — oznacza je jako sieroty
+  (zgodnie z zasadą „nic nie ginie bez decyzji użytkownika”).
+- `offline.stats()` raportuje magazyn, stan trwałości i liczbę sierot; `audio-store.js` trafił do
+  precache'u service workera, więc offline startuje także z OPFS.
+
 ## [2.45.0] - 2026-12-01
 
 ### Added
