@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.49.0] - 2026-12-01
+
+### Added
+
+- **Zmiana nazwy playlisty** (`PATCH /api/music/playlists/{pid}`): przycisk w nagłówku playlisty,
+  walidacja 1–200 znaków, „Polubione” zachowuje stałą nazwę (409).
+- **Szukanie w playliście**: pole filtruje wiersze w miejscu, bez przebudowy widoku.
+- **Import listy M3U** (`POST /api/music/playlists/{pid}/import-m3u`): wklejasz listę, serwer
+  dopasowuje wpisy do biblioteki NAS po nazwie pliku, potem po tytule, i zwraca raport
+  `added` / `matched` / `unmatched` — nic nie ginie po cichu; powtórny import nic nie duplikuje.
+
+### Not in this release
+
+- Multi-select (tryb zaznaczania), sekcje „Ostatnio dodane” / „Najczęściej grane” z licznikiem
+  odtworzeń i grupowanie biblioteki NAS po wykonawcy zostały odłożone do 2.49.1 — wymagają
+  osobnego zestawu testów UI i nie blokowały wydania rename/search/M3U.
+
 ## [2.48.0] - 2026-12-01
 
 ### Added
