@@ -120,12 +120,28 @@ def main() -> int:
     cut = {"left": 1, "ranges": []}
     # New-surface mocks: NAS library, batch download, queue→playlist, history.
     library_rows = [
-        {"name": "aaa.m4a", "title": "Plik z NAS", "artist": "Test", "thumbnail": "",
-         "duration": 120, "video_id": "vid12345678", "size": 1024, "modified": 0,
-         "url": "/api/music/library-file?name=aaa.m4a"},
-        {"name": "bbb.m4a", "title": "Drugi plik", "artist": "Test", "thumbnail": "",
-         "duration": 60, "video_id": "", "size": 2048, "modified": 0,
-         "url": "/api/music/library-file?name=bbb.m4a"},
+        {
+            "name": "aaa.m4a",
+            "title": "Plik z NAS",
+            "artist": "Test",
+            "thumbnail": "",
+            "duration": 120,
+            "video_id": "vid12345678",
+            "size": 1024,
+            "modified": 0,
+            "url": "/api/music/library-file?name=aaa.m4a",
+        },
+        {
+            "name": "bbb.m4a",
+            "title": "Drugi plik",
+            "artist": "Test",
+            "thumbnail": "",
+            "duration": 60,
+            "video_id": "",
+            "size": 2048,
+            "modified": 0,
+            "url": "/api/music/library-file?name=bbb.m4a",
+        },
     ]
     batch = {"requests": [], "left": 0}
     created = {"name": "", "tracks": []}
@@ -178,8 +194,16 @@ def main() -> int:
             reply({"detail": "symulowany błąd wyszukiwania"}, status=500)
             return
         if path == "/api/music/library" and method == "GET":
-            reply({"dir": "/music", "count": len(library_rows), "total": len(library_rows),
-                   "items": library_rows, "limit": 200, "offset": 0})
+            reply(
+                {
+                    "dir": "/music",
+                    "count": len(library_rows),
+                    "total": len(library_rows),
+                    "items": library_rows,
+                    "limit": 200,
+                    "offset": 0,
+                }
+            )
             return
         if path == "/api/music/library-file":
             route.fulfill(status=200, content_type="audio/wav", body=WAV)
