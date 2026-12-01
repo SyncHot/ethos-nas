@@ -550,8 +550,8 @@ def _clean_extract_subfolder(value: str | None) -> str | None:
     return name
 
 
-@router.post("/extract")
-async def extract_archive_api(body: FileExtractRequest) -> dict:
+@router.post("/extract", response_model=None)
+async def extract_archive_api(body: FileExtractRequest) -> dict | JSONResponse:
     """Extract an archive — next to itself, or into a folder the user picks.
 
     Body: {path, dest_dir?, subfolder?, overwrite?, password?}.
@@ -857,9 +857,13 @@ async def thumbnail(
 
     task = _THUMB_INFLIGHT.get(key)
     if task is None or task.done():
-        task = task_registry.spawn(_render(), name="file-render")
-        _THUMB_INFLIGHT[key] = task
-        task.add_done_callback(lambda _t, k=key: _THUMB_INFLIGHT.pop(k, None))
+        spawned = task_registry.spawn(_render(), name="file-render")
+        if spawned is None:
+            # Registry shutting down: fall back to the original image.
+            return FileResponse(abs_path)
+        _THUMB_INFLIGHT[key] = spawned
+        spawned.add_done_callback(lambda _t, k=key: _THUMB_INFLIGHT.pop(k, None))
+        task = spawned
     try:
         await task
     except Exception as exc:

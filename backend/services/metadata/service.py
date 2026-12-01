@@ -55,9 +55,23 @@ DEFAULT_TMDB = {"api_key": "", "auto_fetch": True, "language": "pl-PL", "provide
 LANGUAGE_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z]{2,4})?")
 
 MATCH_FIELDS = (
-    "kind", "source", "source_id", "source_label", "source_url",
-    "tmdb_id", "imdb_id", "title", "year", "rating", "overview",
-    "poster_file", "backdrop_file", "genres", "cast", "runtime", "language",
+    "kind",
+    "source",
+    "source_id",
+    "source_label",
+    "source_url",
+    "tmdb_id",
+    "imdb_id",
+    "title",
+    "year",
+    "rating",
+    "overview",
+    "poster_file",
+    "backdrop_file",
+    "genres",
+    "cast",
+    "runtime",
+    "language",
 )
 # Backwards-compatible alias for imports/tests from the TMDB-only era.
 TMDB_MATCH_FIELDS = MATCH_FIELDS
@@ -73,14 +87,19 @@ def _migrate_matches_store(from_version: int, to_version: int, data: dict) -> di
         raise ValueError("metadata cache is not an object")
     if isinstance(data.get("matches"), dict):
         return data
-    legacy = {k: v for k, v in data.items()
-              if k != "version" and isinstance(k, str) and k.startswith("/")
-              and isinstance(v, dict)}
+    legacy = {
+        k: v
+        for k, v in data.items()
+        if k != "version" and isinstance(k, str) and k.startswith("/") and isinstance(v, dict)
+    }
     return {"matches": legacy}
 
 
 _MATCHES_STORE = json_store.get(
-    MATCHES_FILE, dict, version=2, migrate=_migrate_matches_store,
+    MATCHES_FILE,
+    dict,
+    version=2,
+    migrate=_migrate_matches_store,
 )
 _LEGACY_MATCHES_STORE = json_store.get(LEGACY_MATCHES_FILE, dict)
 _MISSES_STORE = json_store.get(MISSES_FILE, dict, version=1)
@@ -141,9 +160,9 @@ def mask_config(tmdb_cfg: dict) -> dict:
         "provider": provider,
         "provider_label": PROVIDER_LABELS.get(provider, provider),
         "key_required": provider == "tmdb",
-        "source_mode": ("off" if provider == "off"
-                        else "tmdb" if provider == "tmdb" or (provider == "auto" and key)
-                        else "keyless"),
+        "source_mode": (
+            "off" if provider == "off" else "tmdb" if provider == "tmdb" or (provider == "auto" and key) else "keyless"
+        ),
     }
 
 
@@ -166,16 +185,18 @@ def provider_status(key: str = "") -> list[dict]:
     for provider_id in ("cinemeta", "tvmaze", "tmdb"):
         provider = _PROVIDERS[provider_id]
         health = getattr(getattr(provider, "http", None), "health", None)
-        out.append({
-            "id": provider.id,
-            "label": provider.label,
-            "supports": list(provider.supports),
-            "requires_key": provider.requires_key,
-            "configured": bool(key) if provider.requires_key else True,
-            "attribution": provider.attribution,
-            "homepage": provider.homepage,
-            "health": health.snapshot() if health else None,
-        })
+        out.append(
+            {
+                "id": provider.id,
+                "label": provider.label,
+                "supports": list(provider.supports),
+                "requires_key": provider.requires_key,
+                "configured": bool(key) if provider.requires_key else True,
+                "attribution": provider.attribution,
+                "homepage": provider.homepage,
+                "health": health.snapshot() if health else None,
+            }
+        )
     return out
 
 
@@ -235,7 +256,7 @@ def resolve(config: dict, request: MatchRequest) -> ResolveResult:
             result.attempts.append(f"{provider_id}:error")
             logger.warning("Metadata provider %s failed: %s", provider_id, exc)
             continue
-        except Exception as exc:   # a provider bug must not abort the whole batch
+        except Exception as exc:  # a provider bug must not abort the whole batch
             result.errors += 1
             result.transient = True
             result.attempts.append(f"{provider_id}:crash")
@@ -249,6 +270,7 @@ def resolve(config: dict, request: MatchRequest) -> ResolveResult:
 
 
 # ── query derivation ─────────────────────────────────────────────────────────
+
 
 def query_for_item(item: dict):
     """(kind, query, year, imdb_id) or None when a search is not worth it."""
@@ -265,15 +287,19 @@ def query_for_item(item: dict):
 
 
 def query_for_path(path: str):
-    item = {"path": path, **parse_video_name(
-        os.path.basename(path), folder=os.path.basename(os.path.dirname(path)) or None,
-    )}
+    item = {
+        "path": path,
+        **parse_video_name(
+            os.path.basename(path),
+            folder=os.path.basename(os.path.dirname(path)) or None,
+        ),
+    }
     return query_for_item(item)
 
 
-def build_groups(videos: Iterable[dict], matches: dict | None = None,
-                 *, max_groups: int | None = None,
-                 only_missing: bool = False) -> list[list[tuple[str, tuple]]]:
+def build_groups(
+    videos: Iterable[dict], matches: dict | None = None, *, max_groups: int | None = None, only_missing: bool = False
+) -> list[list[tuple[str, tuple]]]:
     """Group files by title so a whole season costs one metadata lookup."""
     known = matches if matches is not None else load_matches()
     groups: dict[tuple, list[tuple[str, tuple]]] = {}
@@ -296,13 +322,19 @@ def build_groups(videos: Iterable[dict], matches: dict | None = None,
 
 # ── match cache ──────────────────────────────────────────────────────────────
 
+
 def _normalise_match(hit: dict) -> dict:
     out = dict(hit or {})
     source = str(out.get("source") or ("tmdb" if out.get("tmdb_id") else "unknown"))
     out["source"] = source
-    out.setdefault("source_label", {
-        "tmdb": "TMDB", "cinemeta": "Cinemeta (Stremio)", "tvmaze": "TVmaze",
-    }.get(source, source))
+    out.setdefault(
+        "source_label",
+        {
+            "tmdb": "TMDB",
+            "cinemeta": "Cinemeta (Stremio)",
+            "tvmaze": "TVmaze",
+        }.get(source, source),
+    )
     out.setdefault("source_id", str(out.get("tmdb_id") or out.get("imdb_id") or ""))
     out.setdefault("source_url", "")
     out.setdefault("language", "")
@@ -315,8 +347,11 @@ def _extract_matches(data) -> dict:
         return {}
     matches = data.get("matches")
     raw: dict = matches if isinstance(matches, dict) else data
-    return {str(k): _normalise_match(v) for k, v in raw.items()
-            if isinstance(k, str) and k.startswith("/") and isinstance(v, dict)}
+    return {
+        str(k): _normalise_match(v)
+        for k, v in raw.items()
+        if isinstance(k, str) and k.startswith("/") and isinstance(v, dict)
+    }
 
 
 def _stat_key() -> tuple[int, int]:
@@ -350,9 +385,8 @@ def load_matches() -> dict:
 def save_matches(matches: dict) -> None:
     global _matches_memo
     if len(matches) > MAX_MATCHES:
-        oldest = sorted(matches.items(),
-                        key=lambda kv: (kv[1].get("matched_at") or 0))
-        for path, _ in oldest[:len(matches) - 3500]:
+        oldest = sorted(matches.items(), key=lambda kv: kv[1].get("matched_at") or 0)
+        for path, _ in oldest[: len(matches) - 3500]:
             matches.pop(path, None)
     _MATCHES_STORE.save({"matches": matches})
     _matches_memo = None
@@ -370,11 +404,11 @@ def attach(videos: list[dict]) -> None:
 
 
 def match_counts() -> dict:
-    return dict(Counter(str(h.get("source") or "unknown")
-                        for h in load_matches().values() if isinstance(h, dict)))
+    return dict(Counter(str(h.get("source") or "unknown") for h in load_matches().values() if isinstance(h, dict)))
 
 
 # ── negative cache ───────────────────────────────────────────────────────────
+
 
 def _load_misses() -> dict:
     data = _MISSES_STORE.load()
@@ -384,8 +418,8 @@ def _load_misses() -> dict:
 
 def _save_misses(misses: dict) -> None:
     if len(misses) > MAX_MISSES:
-        oldest = sorted(misses.items(), key=lambda kv: (kv[1].get("at") or 0))
-        for key, _ in oldest[:len(misses) - 3500]:
+        oldest = sorted(misses.items(), key=lambda kv: kv[1].get("at") or 0)
+        for key, _ in oldest[: len(misses) - 3500]:
             misses.pop(key, None)
     _MISSES_STORE.save({"misses": misses})
 
@@ -403,8 +437,10 @@ def is_miss(misses: dict, key: str) -> bool:
 
 # ── refresh ──────────────────────────────────────────────────────────────────
 
-def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
-            *, force: bool = False, max_groups: int | None = None) -> dict:
+
+def refresh(
+    groups: list[list[tuple[str, tuple]]], config: dict, *, force: bool = False, max_groups: int | None = None
+) -> dict:
     """Fetch metadata for grouped files and persist matches + artwork.
 
     `force` re-queries cached entries (they are replaced only on success), which
@@ -412,8 +448,13 @@ def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
     never cached as misses, so a temporary outage retries next time.
     """
     stats = {
-        "titles_checked": 0, "titles_matched": 0, "files_matched": 0,
-        "errors": 0, "skipped": 0, "kept": 0, "by_source": {},
+        "titles_checked": 0,
+        "titles_matched": 0,
+        "files_matched": 0,
+        "errors": 0,
+        "skipped": 0,
+        "kept": 0,
+        "by_source": {},
     }
     provider = (config or {}).get("provider") or DEFAULT_PROVIDER
     key = str((config or {}).get("api_key") or "")
@@ -446,8 +487,12 @@ def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
                 stats["skipped"] += 1
                 continue
             request = MatchRequest(
-                kind=query[0], query=query[1], year=query[2], imdb_id=query[3],
-                language=language, image_dir=IMAGE_DIR,
+                kind=query[0],
+                query=query[1],
+                year=query[2],
+                imdb_id=query[3],
+                language=language,
+                image_dir=IMAGE_DIR,
             )
             stats["titles_checked"] += 1
             result = resolve(config, request)
@@ -471,7 +516,7 @@ def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
                     logger.error("Could not persist metadata matches: %s", exc, exc_info=True)
             else:
                 if result.transient:
-                    pass   # transient failure: retry next time, do not cache a miss
+                    pass  # transient failure: retry next time, do not cache a miss
                 else:
                     misses[key_miss] = {"at": time.time(), "provider": provider}
                     misses_dirty = True
@@ -485,10 +530,8 @@ def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
                 logger.error("Could not persist metadata misses: %s", exc, exc_info=True)
 
     stats["by_source"] = dict(by_source)
-    if (stats["titles_checked"] and not stats["titles_matched"]
-            and stats["errors"] >= stats["titles_checked"]):
-        stats["aborted"] = ("Metadata sources are unavailable — check Settings → Metadata "
-                            "or add a TMDB key")
+    if stats["titles_checked"] and not stats["titles_matched"] and stats["errors"] >= stats["titles_checked"]:
+        stats["aborted"] = "Metadata sources are unavailable — check Settings → Metadata or add a TMDB key"
     try:
         sweep_images(matches)
     except OSError as exc:
@@ -499,9 +542,16 @@ def refresh(groups: list[list[tuple[str, tuple]]], config: dict,
 def refresh_single(path: str, config: dict, *, force: bool = False) -> dict:
     query = query_for_path(path)
     if not query:
-        return {"titles_checked": 0, "titles_matched": 0, "files_matched": 0,
-                "errors": 0, "skipped": 0, "kept": 0, "by_source": {},
-                "match": load_matches().get(path)}
+        return {
+            "titles_checked": 0,
+            "titles_matched": 0,
+            "files_matched": 0,
+            "errors": 0,
+            "skipped": 0,
+            "kept": 0,
+            "by_source": {},
+            "match": load_matches().get(path),
+        }
     group = [[(path, query)]]
     stats = refresh(group, config, force=force, max_groups=1)
     stats["match"] = load_matches().get(path)
@@ -525,21 +575,33 @@ def test_providers(config: dict) -> dict:
         if not source:
             continue
         if source.requires_key and not key:
-            results.append({
-                "id": source.id, "label": source.label, "ok": False,
-                "message": "API key is not configured", "requires_key": True,
-                "configured": False, "latency_ms": 0,
-            })
+            results.append(
+                {
+                    "id": source.id,
+                    "label": source.label,
+                    "ok": False,
+                    "message": "API key is not configured",
+                    "requires_key": True,
+                    "configured": False,
+                    "latency_ms": 0,
+                }
+            )
             continue
         try:
             results.append(source.test(key))
-        except Exception as exc:   # a test endpoint must never 500 the UI
+        except Exception as exc:  # a test endpoint must never 500 the UI
             logger.warning("Metadata test failed for %s: %s", provider_id, exc)
-            results.append({
-                "id": source.id, "label": source.label, "ok": False,
-                "message": "Health check failed", "requires_key": source.requires_key,
-                "configured": True, "latency_ms": 0,
-            })
+            results.append(
+                {
+                    "id": source.id,
+                    "label": source.label,
+                    "ok": False,
+                    "message": "Health check failed",
+                    "requires_key": source.requires_key,
+                    "configured": True,
+                    "latency_ms": 0,
+                }
+            )
     return {
         "ok": any(item.get("ok") for item in results),
         "provider": provider,
@@ -554,18 +616,36 @@ def status(config: dict) -> dict:
     return {
         **masked,
         "matched_count": len(matches),
-        "by_source": dict(Counter(str(h.get("source") or "unknown")
-                                  for h in matches.values() if isinstance(h, dict))),
+        "by_source": dict(Counter(str(h.get("source") or "unknown") for h in matches.values() if isinstance(h, dict))),
         "providers": provider_status(str((config or {}).get("api_key") or "")),
     }
 
 
 __all__ = [
-    "MATCH_FIELDS", "TMDB_MATCH_FIELDS", "PROVIDER_IDS", "PROVIDER_LABELS",
-    "DEFAULT_PROVIDER", "DEFAULT_TMDB", "IMAGE_DIR",
-    "sanitize_config", "mask_config", "provider_order", "provider_status",
-    "resolve", "query_for_item", "query_for_path", "build_groups",
-    "load_matches", "save_matches", "attach", "match_counts",
-    "refresh", "refresh_single", "test_providers", "status",
-    "image_path", "image_media_type", "sweep_images",
+    "MATCH_FIELDS",
+    "TMDB_MATCH_FIELDS",
+    "PROVIDER_IDS",
+    "PROVIDER_LABELS",
+    "DEFAULT_PROVIDER",
+    "DEFAULT_TMDB",
+    "IMAGE_DIR",
+    "sanitize_config",
+    "mask_config",
+    "provider_order",
+    "provider_status",
+    "resolve",
+    "query_for_item",
+    "query_for_path",
+    "build_groups",
+    "load_matches",
+    "save_matches",
+    "attach",
+    "match_counts",
+    "refresh",
+    "refresh_single",
+    "test_providers",
+    "status",
+    "image_path",
+    "image_media_type",
+    "sweep_images",
 ]
