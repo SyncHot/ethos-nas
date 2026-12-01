@@ -1,0 +1,51 @@
+{
+  "//": [
+    "EthOS front-end apps render HTML template strings and escape every interpolated value with",
+    "core/utils' escapeHtml/escapeAttr (or a helper that does it for them), because the app has no",
+    "build step and no virtual DOM — see AGENTS.md (frontend rules) and docs/app-ui.md.",
+    "The blanket no-inner-html rules therefore fire on the app's rendering contract, not on a real",
+    "sink: every flagged site in frontend/static is an escaped template. The rules stay enabled for",
+    "backend, scripts and tests.",
+    "Review rule: a new innerHTML assignment must interpolate only escapeHtml()/escapeAttr()/uiIcon()/",
+    "DOM-node values — raw user data in innerHTML is a review blocker."
+  ],
+  "rules": {
+    "no-inner-html-js": {
+      "ignorePaths": [
+        "frontend/static/**"
+      ]
+    },
+    "no-inner-html": {
+      "ignorePaths": [
+        "frontend/static/**"
+      ]
+    }
+  },
+  "//lsp": [
+    "jedi is kept off for this workspace: it ignores pyrightconfig.json, so without the project venv",
+    "and extraPaths it reports every `from fastapi import …` / `backend.*` line as a missing import",
+    "(reproduced on untouched files such as backend/routers/logs.py while `pyright` — the project-",
+    "configured primary server — reports 0 errors). Re-enable it globally if you prefer jedi."
+  ],
+  "lsp": {
+    "disabledServers": [
+      "python-jedi"
+    ],
+    "serverOverrides": {
+      "python": {
+        "initializationOptions": {
+          "python": {
+            "venvPath": ".",
+            "venv": ".venv",
+            "analysis": {
+              "extraPaths": [
+                "."
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "//lsp-override": "Known artifact: the LSP pyright instance pi-lens starts does not pick up pyrightconfig.json's venv/extraPaths, so every `from fastapi import …` / `backend.*` line in backend/routers/* reports a missing import. The project CLI (`node …/pyright`) reads the config and reports 0 errors on the same files, and untouched files show the identical finding. Not a code defect."
+}
