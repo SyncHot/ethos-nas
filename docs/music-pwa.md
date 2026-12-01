@@ -243,6 +243,13 @@ disables shimmer/transition animations.
   `done` / `failed` with counts; a 502 (engine missing) points at
   Packages → Music Engine.
 - `Zapisz kolejkę jako playlistę` creates the playlist and adds each track.
+- Moving a track up/down calls `PATCH /api/music/playlists/{pid}/order` with the
+  whole `id|title` key list: unknown keys are ignored and tracks the client did
+  not mention stay at the end, so a stale client cannot lose tracks. „Polubione"
+  keeps its legacy `liked` array in the same order.
+- `Podcast → Pobieraj nowe odcinki`: per-subscription preference stored on the
+  device (`ethos.music.podcastAuto`); enabling it queues the newest few episodes
+  and every later feed refresh queues only what is not on the device yet.
 - `GET /api/music/thumb` keeps covers available offline (SSRF-guarded proxy).
 
 ## Feature parity with the retired APK
@@ -275,7 +282,9 @@ disables shimmer/transition animations.
 | `frontend/static/music/offline.js` | IndexedDB store, download queue, pause/cancel, rate+ETA, priority, quota, key migration, local search |
 | `frontend/static/music/api.js` | JSON helper, track keys, playback vs download URLs |
 | `frontend/sw.js` | shell precache (page, CSS, module graph incl. core) + offline fallback |
-| `backend/routers/music.py` | `GET /api/music/episode-audio`, `GET /api/music/thumb` |
+| `backend/routers/music.py` | HTTP surface: search ranking, playlists/state, radio, podcasts, stream + media proxies |
+| `backend/services/ytdlp_service.py` | engine package calls (search/resolve/download/version) + their caches |
+| `backend/services/music_library.py` | music dir + per-user config, library listing (20 s cache), sidecar metadata |
 | `backend/routers/updates.py` | `RETIRED_APPS = {"music"}` → 404 for the old APK channel |
 | `frontend/static/apps/settings.js` | APK list without Music, “Open /music” card |
 | `scripts/make_icons.py` | `render_music()` → `music-192/512`, maskable, apple-touch |
@@ -284,7 +293,7 @@ disables shimmer/transition animations.
 
 ```bash
 .venv/bin/python tests/test_music_pwa.py            # Playwright: 68 checks — login, search, downloads, gestures, NAS library, offline-first
-.venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” playlist mirroring + legacy migration
+.venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” mirroring, legacy migration, playlist reorder
 .venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size caps, cover proxy, retired APK
 .venv/bin/python tests/test_pwa_assets.py           # manifest, icons, public paths, worker precache
 .venv/bin/python tests/test_app_ui.py               # Settings contract (music-pwa-link, no apk-link-music)
@@ -326,6 +335,8 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
   library/radio/podcast offline states
 - [x] Features: play history, NAS library tab, „Pobierz na NAS” with progress,
   „Zapisz kolejkę jako playlistę”, „przesłuchane” badge
+- [x] Podcast auto-download per subscription, playlist reorder (`PATCH …/order`)
+- [x] `P2-04`: yt-dlp and library code extracted into services
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

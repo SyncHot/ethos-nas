@@ -412,6 +412,12 @@
 
 .ui-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
+/* Small helpers so views never need inline styles (test_app_ui guard). */
+.ui-row-stretch { align-items: stretch; }
+.ui-grow { flex: 1; min-width: 0; }
+.ui-hint { font-size: 11px; line-height: 1.5; }
+.ui-note { font-size: 12px; }
+
 .ui-field > label,
 .ui-label {
     color: var(--text-3);

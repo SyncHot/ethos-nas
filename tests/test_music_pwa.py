@@ -145,6 +145,7 @@ def main() -> int:
     ]
     batch = {"requests": [], "left": 0}
     created = {"name": "", "tracks": []}
+    reorder = {"keys": []}
     history = {"count": 0, "tracks": []}
     fail = {"search": False}
 
@@ -233,6 +234,55 @@ def main() -> int:
             history["count"] += 1
             history["tracks"].append(json.loads(request.post_data or "{}").get("track"))
             reply({"ok": True, "count": history["count"]})
+            return
+        if path == "/api/music/playlists/pl1/order" and method == "PATCH":
+            body = json.loads(request.post_data or "{}")
+            reorder["keys"] = body.get("keys") or []
+            by_key = {f"{t.get('id', '')}|{t.get('title', '')}": t for t in playlist["tracks"]}
+            ordered = [by_key[key] for key in reorder["keys"] if key in by_key]
+            playlist["tracks"] = ordered + [t for t in playlist["tracks"] if t not in ordered]
+            reply({"changed": True, "count": len(playlist["tracks"]), "playlist": playlist})
+            return
+        if path == "/api/music/podcast-feed":
+            reply(
+                {
+                    "title": "Pod testowy",
+                    "episodes": [
+                        {
+                            "id": "ep1",
+                            "title": "Odcinek pierwszy",
+                            "artist": "Pod testowy",
+                            "dur": 120,
+                            "file_url": "https://cdn.example.com/ep1.mp3",
+                            "thumb": "",
+                            "date": 1,
+                        },
+                    ],
+                    "cached": False,
+                }
+            )
+            return
+        if path == "/api/music/episode-audio":
+            route.fulfill(status=200, content_type="audio/wav", body=WAV)
+            return
+        if path == "/api/music/podcasts/catalog":
+            reply(
+                {
+                    "items": [
+                        {
+                            "id": "pod1",
+                            "name": "Pod testowy",
+                            "author": "Test",
+                            "cover_url": "",
+                            "rss_url": "https://feed.example.com/pod1.xml",
+                            "category": "Test",
+                            "episode_count": 1,
+                        }
+                    ],
+                    "categories": ["Test"],
+                    "total": 1,
+                }
+            )
             return
         if path == "/api/music/search/suggest":
             reply({"items": []})
@@ -991,6 +1041,76 @@ def main() -> int:
             page.click('.mu-error [data-act="retry-view"]')
             page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
             check("retry re-runs the failed search", page.locator("#mu-results .mu-row-title").count() > 0)
+
+            # 4d10. playlist reorder persists through PATCH /order
+            playlist["tracks"].append(
+                {
+                    "id": "vid87654321",
+                    "title": "Polubiony utwor",
+                    "artist": "Test Artysta",
+                    "duration": 200,
+                    "thumbnail": "",
+                }
+            )
+            order_before = [f"{track.get('id', '')}|{track.get('title', '')}" for track in playlist["tracks"]]
+            page.click('[data-testid="music-nav-library"]')
+            page.wait_for_selector('[data-act="refresh-library"]', timeout=8000)
+            page.click('[data-act="refresh-library"]')
+            page.wait_for_timeout(500)
+            page.wait_for_selector('[data-act="open-playlist"][data-id="pl1"]', timeout=8000)
+            page.click('[data-act="open-playlist"][data-id="pl1"]')
+            page.wait_for_selector('.mu-row[data-ctx="playlist"]', timeout=8000)
+            playlist_rows = page.locator('.mu-row[data-ctx="playlist"]')
+            check("the playlist shows both tracks", playlist_rows.count() >= 2, str(playlist_rows.count()))
+            playlist_rows.nth(1).locator('[data-act="track-menu"]').click()
+            page.wait_for_selector(".mu-sheet-item", timeout=5000)
+            page.locator(".mu-sheet-item", has_text="Przesuń w górę").first.click()
+            page.wait_for_timeout(600)
+            check(
+                "moving a track up sends the new order",
+                reorder["keys"][:2] == [order_before[1], order_before[0]],
+                f"{reorder['keys']} vs {order_before}",
+            )
+            titles_after = page.locator('.mu-row[data-ctx="playlist"] .mu-row-title').all_inner_texts()
+            check(
+                "the moved track is first after the repaint",
+                bool(titles_after) and titles_after[0] == "Polubiony utwor",
+                str(titles_after),
+            )
+
+            # 4d11. podcast auto-download per subscription
+            state["podcasts"]["subscribed"] = [
+                {
+                    "id": "pod1",
+                    "title": "Pod testowy",
+                    "cover": "",
+                    "rss_url": "https://feed.example.com/pod1.xml",
+                }
+            ]
+            page.goto(f"{base}/music?view=podcasts", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            page.wait_for_selector('[data-act="open-podcast"][data-id="pod1"]', timeout=12000)
+            page.click('[data-act="open-podcast"][data-id="pod1"]')
+            page.wait_for_selector('[data-act="podcast-auto"]', timeout=10000)
+            page.click('[data-act="podcast-auto"]')
+            page.wait_for_timeout(1800)
+            auto = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.kind === 'episode');
+                return {
+                    pref: JSON.parse(localStorage.getItem('ethos.music.podcastAuto') || '[]'),
+                    rows: rows.map((row) => [row.track && row.track.title, row.status]),
+                };
+            }"""
+            )
+            check("the podcast auto-download preference is stored", "pod1" in auto["pref"], str(auto))
+            check(
+                "enabling it queues the newest episode",
+                any(row[0] == "Odcinek pierwszy" for row in auto["rows"]),
+                str(auto),
+            )
+            check("the episode lands on the device", any(row[1] == "done" for row in auto["rows"]), str(auto))
 
             # 4d. downloads are parallel by default and the setting sticks
             page.click('[data-testid="music-nav-settings"]')

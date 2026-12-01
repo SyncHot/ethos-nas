@@ -44,15 +44,39 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.config import settings
 from backend.services import (
+    music_library,
     music_search,
-    package_client,
     path_scope,
     pressure_guard,
     shutdown_state,
     sharing_resources,
     sharing_service,
     user_data,
+    ytdlp_service,
 )
+
+# P2-04: the engine (yt-dlp) and the on-disk library live in services/. The
+# router keeps the historical private names so every call site (and the tests
+# that monkeypatch them, e.g. `M._open_public_media`) is unchanged.
+MUSIC_ENGINE = ytdlp_service.MUSIC_ENGINE
+ENGINE_MISSING = ytdlp_service.ENGINE_MISSING
+_engine_failure = ytdlp_service.engine_failure
+_search_sync = ytdlp_service.search
+_search_cached = ytdlp_service.search_cached
+_resolve_sync = ytdlp_service.resolve
+_resolve_stream = ytdlp_service.resolve_stream
+_download_sync = ytdlp_service.download
+_ytdlp_version = ytdlp_service.version
+_stream_cache = ytdlp_service.stream_cache
+DEFAULT_CONFIG = music_library.DEFAULT_CONFIG
+_config_store = music_library.config_store
+_load_config = music_library.load_config
+_save_config = music_library.save_config
+_music_dir = music_library.music_dir
+_file_info = music_library.file_info
+_library_items = music_library.library_items
+_library_items_cached = music_library.library_items_cached
+_clean_stem = music_library.clean_stem
 
 logger = logging.getLogger("ethos-nas.routers.music")
 
@@ -135,6 +159,13 @@ class TrackKeyRequest(BaseModel):
     key: str = Field(min_length=1, max_length=512)
 
 
+class PlaylistOrderRequest(BaseModel):
+    """New order of a playlist: `id|title` keys, first key plays first."""
+
+    model_config = {"extra": "forbid"}
+    keys: list[str] = Field(default_factory=list, max_length=2000)
+
+
 class PlaylistCreateRequest(BaseModel):
     """Create a playlist; the client may supply the id (web + phone parity)."""
 
@@ -172,110 +203,9 @@ class MusicConfigResponse(BaseModel):
     ytdlp_version: Optional[str] = None
 
 
-def _config_store():
-    """Per-user music settings (each account has its own download dir)."""
-    return user_data.user_store("music_config.json")
-
-
-# The yt-dlp engine lives in the `ethos-music-engine` package (its own venv,
-# installed from Packages). The router only talks to it over loopback.
-MUSIC_ENGINE = "ethos-music-engine"
-ENGINE_MISSING = 'Silnik muzyczny nie jest zainstalowany — zainstaluj pakiet "Music Engine" w Packages.'
-
-
-def _engine_failure(exc: Exception):
-    """Map a package-client failure to the HTTP error the app expects."""
-    if isinstance(exc, package_client.PackageUnavailable):
-        return HTTPException(status_code=503, detail=ENGINE_MISSING)
-    return HTTPException(status_code=502, detail=f"Silnik muzyczny: {exc}")
-
-
-# Resolved stream URLs expire on YouTube's side; keep them short-lived.
-STREAM_CACHE_TTL_SEC = 30 * 60
-_stream_cache: Dict[str, Tuple[str, str, float]] = {}  # video_id -> (url, content_type, expires_at)
-
-
-def _load_config() -> dict:
-    cfg = dict(DEFAULT_CONFIG)
-    data = _config_store().load()
-    if isinstance(data, dict):
-        cfg.update(data)
-    return cfg
-
-
-def _save_config(cfg: dict) -> None:
-    _config_store().save(cfg)
-
-
-def _music_dir() -> Path:
-    d = Path(_load_config()["download_dir"]).expanduser()
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-# Library listing is reused by /library, /search and /search/suggest; a short
-# cache keeps per-keystroke suggestions from scanning the directory each time.
-LIBRARY_CACHE_TTL = 20.0
-_library_cache: Optional[Tuple[float, List[dict]]] = None
-
-
-def _library_items() -> List[dict]:
-    """Downloaded tracks (metadata + orphan audio), newest first."""
-    music_dir = _music_dir()
-    items: List[dict] = []
-    for meta_file in sorted(music_dir.glob("*.meta.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            items.append(_file_info(meta_file))
-        except OSError:
-            continue
-    # Orphan audio files (no metadata) — still playable
-    seen = {it["name"] for it in items}
-    for f in sorted(music_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if f.is_file() and f.suffix.lower() in (".m4a", ".mp3", ".opus", ".webm", ".ogg") and f.name not in seen:
-            items.append(
-                {
-                    "name": f.name,
-                    "title": f.stem.replace(" - ", " — "),
-                    "artist": "",
-                    "thumbnail": "",
-                    "duration": 0,
-                    "video_id": "",
-                    "size": int(f.stat().st_size),
-                    "modified": f.stat().st_mtime,
-                    "url": f"/api/music/library-file?name={urllib.parse.quote(f.name)}",
-                }
-            )
-    return items
-
-
-def _library_items_cached() -> List[dict]:
-    global _library_cache
-    now = time.monotonic()
-    if _library_cache and now - _library_cache[0] < LIBRARY_CACHE_TTL:
-        return _library_cache[1]
-    items = _library_items()
-    _library_cache = (now, items)
-    return items
-
-
 # ── yt-dlp helpers (blocking — always call via asyncio.to_thread) ─────────────
 
 # ── Engine calls (blocking — always call via asyncio.to_thread) ───────────────
-
-
-def _search_sync(query: str, limit: int) -> List[dict]:
-    """Flat search — delegated to the Music engine package (already flat)."""
-    try:
-        payload = package_client.post_json(
-            MUSIC_ENGINE,
-            "/search",
-            {"query": query, "limit": limit},
-            timeout=60,
-        )
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        raise _engine_failure(exc) from exc
-    items = payload.get("items") if isinstance(payload, dict) else None
-    return [item for item in items or [] if isinstance(item, dict)]
 
 
 # ── Search layer (cache, ranking, unified results) ───────────────────────────
@@ -522,7 +452,6 @@ async def search(
 # Stream format for the /stream proxy: prefer AAC (m4a) because it plays in
 # every browser — Chrome, Firefox *and* Safari. Plain `bestaudio` picks
 # webm/Opus, which Safari cannot decode at all.
-STREAM_FORMAT = "bestaudio[ext=m4a]/bestaudio/best"
 
 # YouTube rotates which player clients are allowed per video/IP: some videos
 # refuse the default client ("This video is not available") while serving the
@@ -532,147 +461,6 @@ STREAM_FORMAT = "bestaudio[ext=m4a]/bestaudio/best"
 # Google's CDN closes long-lived connections; if the upstream ends before we
 # have delivered the whole file, re-open with a Range from where we stopped.
 MAX_RECONNECTS = 5
-
-
-def _resolve_sync(video_id: str, fmt: Optional[str] = None) -> dict:
-    """Resolve one video → metadata + direct (IP-bound) stream URL (engine package)."""
-    try:
-        info = package_client.post_json(
-            MUSIC_ENGINE,
-            "/resolve",
-            {"video_id": video_id, "fmt": fmt or ""},
-            timeout=60,
-        )
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        raise _engine_failure(exc) from exc
-    if not isinstance(info, dict):
-        raise HTTPException(status_code=502, detail="Silnik muzyczny zwrócił niepoprawne dane")
-    return {
-        "id": info.get("id") or video_id,
-        "title": (info.get("title") or "").strip(),
-        "artist": (info.get("artist") or "").strip(),
-        "duration": int(info.get("duration") or 0),
-        "thumbnail": info.get("thumbnail") or f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg",
-        "url": info.get("url") or "",
-        "ext": info.get("ext") or "",
-    }
-
-
-def _resolve_stream(video_id: str) -> Tuple[str, str]:
-    """Cached stream URL + content type for the proxy endpoint."""
-    now = time.time()
-    hit = _stream_cache.get(video_id)
-    if hit and hit[2] > now:
-        return hit[0], hit[1]
-
-    info = _resolve_sync(video_id, fmt=STREAM_FORMAT)
-    url = info["url"]
-    if not url:
-        raise HTTPException(status_code=502, detail="YouTube nie zwróciła strumienia dla tego utworu")
-    # ext=mp4: android client serves combined A/V MP4 (AAC audio) — still fine
-    ctype = f"audio/{'mp4' if info['ext'] in ('m4a', 'aac', 'mp4') else 'webm'}"
-    _stream_cache[video_id] = (url, ctype, now + STREAM_CACHE_TTL_SEC)
-    if len(_stream_cache) > 256:
-        # One entry per distinct track played; drop the expired ones before the
-        # dict grows with the whole history (memory-bounds guard test).
-        for stale in [k for k, v in _stream_cache.items() if v[2] <= now]:
-            _stream_cache.pop(stale, None)
-    return url, ctype
-
-
-def _clean_stem(title: str, artist: str) -> str:
-    """'Artist — Title' filename without duplicating the artist when it's in the title."""
-    t = re.sub(r'[\\/:*?"<>|]+', " ", title or "").strip()
-    a = re.sub(r'[\\/:*?"<>|]+', " ", artist or "").strip()
-    if a and t:
-        idx = t.lower().find(a.lower())
-        if idx >= 0:  # strip the first occurrence of the artist from the title
-            stripped = (t[:idx] + t[idx + len(a) :]).strip(" -–—|·")
-            if stripped:  # don't end up with an empty title
-                t = stripped
-    stem = f"{a} - {t}" if a else t
-    return re.sub(r"\s{2,}", " ", stem).strip()[:150]
-
-
-def _download_sync(video_id: str) -> dict:
-    """Download bestaudio → m4a into the music dir (engine package does the fetch)."""
-    music_dir = _music_dir()
-    resolved = _resolve_sync(video_id)
-    stem = _clean_stem(resolved["title"], resolved["artist"]) or video_id
-
-    # Skip duplicates (same source video already downloaded)
-    for meta_file in music_dir.glob("*.meta.json"):
-        try:
-            meta = json.loads(meta_file.read_text())
-        except (json.JSONDecodeError, OSError):
-            continue
-        if meta.get("video_id") == video_id and (music_dir / meta_file.name[: -len(".meta.json")]).is_file():
-            return {"status": "exists", **_file_info(meta_file)}
-
-    try:
-        payload = package_client.post_json(
-            MUSIC_ENGINE,
-            "/download",
-            {"video_id": video_id, "dest_dir": str(music_dir), "stem": stem},
-            timeout=900,
-        )
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        raise _engine_failure(exc) from exc
-
-    produced = Path(str((payload or {}).get("path") or ""))
-    try:
-        inside = music_dir.resolve() in produced.resolve().parents
-    except OSError:
-        inside = False
-    if not inside or not produced.is_file():
-        logger.error("Engine reported %r, which is not a file inside %s", produced, music_dir)
-        raise HTTPException(status_code=502, detail="Pobieranie zakończone, ale nie znaleziono pliku")
-
-    # Remove leftovers (e.g. the native .webm the engine may have left behind).
-    AUDIO_EXTS = {".m4a", ".mp3", ".opus", ".webm", ".ogg", ".aac"}
-    prefix = stem + "."
-    for leftover in music_dir.iterdir():
-        if leftover != produced and leftover.name.startswith(prefix) and leftover.suffix.lower() in AUDIO_EXTS:
-            try:
-                leftover.unlink()
-            except OSError:
-                pass  # best-effort cleanup — nothing to report
-
-    meta = {
-        "video_id": video_id,
-        "title": resolved["title"],
-        "artist": resolved["artist"],
-        "thumbnail": resolved["thumbnail"],
-        "duration": resolved["duration"],
-        "added_at": datetime.now(timezone.utc).isoformat(),
-    }
-    meta_file = produced.with_name(produced.name + ".meta.json")
-    meta_file.write_text(json.dumps(meta, indent=2))
-    return {"status": "downloaded", **_file_info(meta_file)}
-
-
-def _file_info(meta_file: Path) -> dict:
-    """Build a library entry from a sidecar meta file (or bare audio file).
-
-    ``url`` is token-less on purpose — clients append their own `&token=`.
-    """
-    try:
-        meta = json.loads(meta_file.read_text())
-    except (json.JSONDecodeError, OSError):
-        meta = {}
-    name = meta_file.name[: -len(".meta.json")] if meta_file.name.endswith(".meta.json") else meta_file.name
-    audio = meta_file.with_name(name) if meta_file.name.endswith(".meta.json") else meta_file
-    return {
-        "name": audio.name,
-        "title": meta.get("title", Path(audio.stem).name),
-        "artist": meta.get("artist", ""),
-        "thumbnail": meta.get("thumbnail", ""),
-        "duration": int(meta.get("duration") or 0),
-        "video_id": meta.get("video_id", ""),
-        "size": int(audio.stat().st_size) if audio.is_file() else 0,
-        "modified": audio.stat().st_mtime if audio.is_file() else 0,
-        "url": f"/api/music/library-file?name={urllib.parse.quote(audio.name)}",
-    }
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -1220,16 +1008,6 @@ async def set_config(payload: MusicConfigRequest):
 # ── Engine version (reported in /config) ─────────────────────────────
 
 
-def _ytdlp_version() -> Optional[str]:
-    """yt-dlp version inside the engine package (None when it is not installed)."""
-    try:
-        info = package_client.get_json(MUSIC_ENGINE, "/health", timeout=5)
-    except (package_client.PackageUnavailable, package_client.PackageCallError):
-        return None
-    version = info.get("version") if isinstance(info, dict) else None
-    return str(version) if version else None
-
-
 # ── Library state (server-side sync) ────────────────────────────────
 # One document per account in <DATA_DIR>/users/<user>/music_library.json —
 # the single source of truth for liked tracks, playlists, playback history
@@ -1703,6 +1481,35 @@ async def playlist_track_remove(pid: str, payload: TrackKeyRequest, request: Req
             states[uid] = cur
             _save_states(states)
     return {"removed": removed, "count": len(pl.get("tracks") or [])}
+
+
+@router.patch("/playlists/{pid}/order")
+async def playlist_reorder(pid: str, payload: PlaylistOrderRequest, request: Request):
+    """Reorder a playlist's tracks (powering the phone's move up/down).
+
+    Keys are `id|title` (the same identity the other playlist endpoints use).
+    Unknown keys are ignored and tracks the client did not mention keep their
+    relative order at the end — a stale client must never lose tracks.
+    """
+    uid, _st = _user_state(request)
+    async with _lib_lock:
+        states = _load_states()
+        cur = states.get(uid) or _empty_state()
+        pl = next((p for p in cur.setdefault("playlists", []) if str(p.get("id")) == pid), None)
+        if not pl:
+            raise HTTPException(status_code=404, detail="Playlista nie istnieje")
+        tracks = [t for t in pl.setdefault("tracks", []) if isinstance(t, dict)]
+        by_key = {_track_key(track): track for track in tracks}
+        ordered = [by_key.pop(key) for key in payload.keys if key in by_key]
+        ordered.extend(track for track in tracks if _track_key(track) in by_key)
+        changed = ordered != tracks
+        if changed:
+            pl["tracks"] = ordered
+            if pid == LIKED_PLAYLIST_ID:
+                _playlist_to_liked(cur)
+            states[uid] = cur
+            _save_states(states)
+    return {"changed": changed, "count": len(ordered), "playlist": pl}
 
 
 @router.post("/history")

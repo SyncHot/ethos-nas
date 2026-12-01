@@ -93,22 +93,26 @@ reachable from the phone.
 | File | Change |
 |---|---|
 | `frontend/music.html` | banner, mini transport + seek, rate/skip chips, queue badge + save, `Pobrane` rail entry, menu (theme/about) |
-| `frontend/static/music/music.js` | reachability, theme, skeletons/errors, search filters + local section, downloads search/sort/offlineOnly, library tabs + NAS list, radio/podcast offline states, history mirror, rate/sleep/skip/gestures, batch-to-NAS, queue save, episode badges |
+| `frontend/static/music/music.js` | reachability, theme, skeletons/errors, search filters + local section, downloads search/sort/offlineOnly, library tabs + NAS list, radio/podcast offline states, history mirror, rate/sleep/skip/gestures, batch-to-NAS, queue save, podcast auto-download, playlist reorder |
 | `frontend/static/music/player.js` | `setRate`, `sleepMode` (`end-of-track`), `moveAt`, `offlineOnly` + `skip-missing`, history throttle + `played` event, rate in the saved session |
 | `frontend/static/music/offline.js` | `searchLocal()`, `stats()` |
 | `frontend/static/css/music.css` | component layer (skeleton/error/tabs/inline search), mini seek + transport, player chips, queue badge, tablet rail + dialog player, a11y/touch/`prefers-reduced-motion` |
-| `tests/test_music_pwa.py` | 25 new checks (see below) |
+| `backend/routers/music.py` | `PATCH /api/music/playlists/{pid}/order` + the HTTP surface; engine/library code delegated to services |
+| `backend/services/ytdlp_service.py`, `services/music_library.py` | P2-04 split: engine calls + caches / music dir, config, listing |
+| `tests/test_music_pwa.py` | 31 new checks (see below) |
 
 ## Tests
 
-`.venv/bin/python tests/test_music_pwa.py` — 68 checks, including the new ones:
+`.venv/bin/python tests/test_music_pwa.py` — 74 checks, including the new ones:
 tablet rail vs phone bottom bar, no horizontal scroll, 44 px targets; swipe
 up/down; rate chip → `audio.playbackRate` + `ethos.music.rate`; sleep
 „end-of-track” does not advance; one `POST /history` per track; NAS library tab
 lists and plays through `library-file`; „Pobierz na NAS” sends ids and ends as a
 finished task; queue → playlist creates the name and its tracks; a failed search
 shows an error card and the retry re-runs it; offline search finds downloaded
-tracks; `offlineOnly` skips a missing track with a single notice.
+tracks; `offlineOnly` skips a missing track with a single notice; a track moves
+up through `PATCH …/order` and the repaint follows; enabling podcast
+auto-download queues and finishes the newest episode.
 
 Guards: `tests/test_pwa_assets.py`, `tests/test_frontend_modules.py`,
 `tests/test_notification_ui.py`, `script/check_boundaries.py`,
@@ -137,4 +141,6 @@ manifest, i18n (copy stays Polish).
 - [x] History reporting + local mirror
 - [x] `Pobierz na NAS` with progress, engine-missing hint
 - [x] Episode „przesłuchane” badge + action
-- [x] Tests, `music-pwa.md`, CHANGELOG, release v2.44.0
+- [x] Podcast auto-download per subscription (`ethos.music.podcastAuto`)
+- [x] Playlist reorder (row menu ↑/↓ → `PATCH …/order`)
+- [x] Tests, `music-pwa.md`, CHANGELOG, release v2.44.0 (UI/UX) and v2.45.0 (auto-download, reorder, P2-04)

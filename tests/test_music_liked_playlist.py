@@ -50,10 +50,17 @@ def _b64(data: bytes) -> str:
 
 def _token(username: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": username, "username": username, "role": "user",
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": "user",
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -91,9 +98,10 @@ def _wait_ready(base: str, proc: subprocess.Popen, log_path: Path, timeout: floa
     return False
 
 
-def _liked_playlist(state: dict) -> dict | None:
-    return next((p for p in state.get("playlists") or []
-                 if isinstance(p, dict) and p.get("id") == "liked"), None)
+def _liked_playlist(state: dict) -> dict:
+    """The „Polubione" playlist as a dict (empty when the account has none yet)."""
+    found = next((p for p in state.get("playlists") or [] if isinstance(p, dict) and p.get("id") == "liked"), None)
+    return found or {}
 
 
 def _keys(tracks) -> set[str]:
@@ -109,13 +117,17 @@ def main() -> int:
     # A pre-upgrade account: likes exist, the playlist does not yet.
     legacy_user = data_dir / "users" / "liked-test"
     legacy_user.mkdir(parents=True, exist_ok=True)
-    (legacy_user / "music_library.json").write_text(json.dumps({
-        "liked": [TRACK_A],
-        "playlists": [],
-        "history": [],
-        "podcasts": {"subscribed": [], "episodes": {}},
-        "radio": {"favorites": [], "recents": []},
-    }))
+    (legacy_user / "music_library.json").write_text(
+        json.dumps(
+            {
+                "liked": [TRACK_A],
+                "playlists": [],
+                "history": [],
+                "podcasts": {"subscribed": [], "episodes": {}},
+                "radio": {"favorites": [], "recents": []},
+            }
+        )
+    )
 
     env = {
         **os.environ,
@@ -127,7 +139,10 @@ def main() -> int:
     log = open(log_path, "w")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
 
     try:
@@ -143,12 +158,21 @@ def main() -> int:
         playlist = _liked_playlist(state)
         check("GET /state is 200", status == 200, str(status))
         check("a 'Polubione' playlist exists", bool(playlist), str(state.get("playlists")))
-        check("it has the legacy like", _keys(playlist.get("tracks") if playlist else []) == _keys([TRACK_A]),
-              str(playlist))
-        check("its id and name are fixed", playlist.get("id") == "liked"
-              and playlist.get("name") == "Polubione", str(playlist))
-        check("the liked view still answers for old clients", _keys(state.get("liked")) == _keys([TRACK_A]),
-              str(state.get("liked")))
+        check(
+            "it has the legacy like",
+            _keys(playlist.get("tracks") if playlist else []) == _keys([TRACK_A]),
+            str(playlist),
+        )
+        check(
+            "its id and name are fixed",
+            playlist.get("id") == "liked" and playlist.get("name") == "Polubione",
+            str(playlist),
+        )
+        check(
+            "the liked view still answers for old clients",
+            _keys(state.get("liked")) == _keys([TRACK_A]),
+            str(state.get("liked")),
+        )
         saved = json.loads((legacy_user / "music_library.json").read_text())
         check("the migration was persisted", bool(_liked_playlist(saved)), str(saved.get("playlists")))
 
@@ -157,60 +181,145 @@ def main() -> int:
         check("POST /liked is 200", status == 200, str(status))
         _, state = _call(base, "GET", "/api/music/state", user)
         playlist = _liked_playlist(state)
-        check("the playlist gained the track",
-              _keys(playlist.get("tracks")) == _keys([TRACK_A, TRACK_B]), str(playlist))
-        check("the liked view gained the track",
-              _keys(state.get("liked")) == _keys([TRACK_A, TRACK_B]), str(state.get("liked")))
+        check(
+            "the playlist gained the track", _keys(playlist.get("tracks")) == _keys([TRACK_A, TRACK_B]), str(playlist)
+        )
+        check(
+            "the liked view gained the track",
+            _keys(state.get("liked")) == _keys([TRACK_A, TRACK_B]),
+            str(state.get("liked")),
+        )
 
-        status, _body = _call(base, "DELETE", "/api/music/liked", user,
-                              {"key": f"{TRACK_A['id']}|{TRACK_A['title']}"})
+        status, _body = _call(base, "DELETE", "/api/music/liked", user, {"key": f"{TRACK_A['id']}|{TRACK_A['title']}"})
         _, state = _call(base, "GET", "/api/music/state", user)
         playlist = _liked_playlist(state)
-        check("unliking removes it from the playlist", status == 200
-              and _keys(playlist.get("tracks")) == _keys([TRACK_B]), str(playlist))
-        check("unliking removes it from the liked view",
-              _keys(state.get("liked")) == _keys([TRACK_B]), str(state.get("liked")))
+        check(
+            "unliking removes it from the playlist",
+            status == 200 and _keys(playlist.get("tracks")) == _keys([TRACK_B]),
+            str(playlist),
+        )
+        check(
+            "unliking removes it from the liked view",
+            _keys(state.get("liked")) == _keys([TRACK_B]),
+            str(state.get("liked")),
+        )
 
         print("\n[the playlist is the source of truth]")
         status, _body = _call(base, "PUT", "/api/music/playlists/liked/tracks", user, {"track": TRACK_C})
         _, state = _call(base, "GET", "/api/music/state", user)
-        check("adding to 'Polubione' likes the track", status == 200
-              and _keys(state.get("liked")) == _keys([TRACK_B, TRACK_C]), str(state.get("liked")))
+        check(
+            "adding to 'Polubione' likes the track",
+            status == 200 and _keys(state.get("liked")) == _keys([TRACK_B, TRACK_C]),
+            str(state.get("liked")),
+        )
 
-        status, _body = _call(base, "DELETE", "/api/music/playlists/liked/tracks", user,
-                              {"key": f"{TRACK_C['id']}|{TRACK_C['title']}"})
+        status, _body = _call(
+            base, "DELETE", "/api/music/playlists/liked/tracks", user, {"key": f"{TRACK_C['id']}|{TRACK_C['title']}"}
+        )
         _, state = _call(base, "GET", "/api/music/state", user)
-        check("removing from 'Polubione' unlikes it", status == 200
-              and _keys(state.get("liked")) == _keys([TRACK_B]), str(state.get("liked")))
+        check(
+            "removing from 'Polubione' unlikes it",
+            status == 200 and _keys(state.get("liked")) == _keys([TRACK_B]),
+            str(state.get("liked")),
+        )
 
         print("\n[one playlist named Polubione]")
         status, created = _call(base, "POST", "/api/music/playlists", user, {"name": "Polubione"})
-        check("asking for it again returns the same object",
-              status == 200 and created.get("id") == "liked" and created.get("name") == "Polubione",
-              str(created))
+        check(
+            "asking for it again returns the same object",
+            status == 200 and created.get("id") == "liked" and created.get("name") == "Polubione",
+            str(created),
+        )
         _, state = _call(base, "GET", "/api/music/state", user)
-        named = [p for p in state.get("playlists") or []
-                 if str(p.get("name", "")).casefold() == "polubione"]
+        named = [p for p in state.get("playlists") or [] if str(p.get("name", "")).casefold() == "polubione"]
         check("no duplicate playlist was created", len(named) == 1, str(named))
+
+        print("\n[reorder]")
+        status, created = _call(base, "POST", "/api/music/playlists", user, {"name": "Kolejność"})
+        pid = created.get("id")
+        for track in (TRACK_A, TRACK_B, TRACK_C):
+            _call(base, "PUT", f"/api/music/playlists/{pid}/tracks", user, {"track": track})
+        order = [f"{t['id']}|{t['title']}" for t in (TRACK_C, TRACK_A, TRACK_B)]
+        status, body = _call(base, "PATCH", f"/api/music/playlists/{pid}/order", user, {"keys": order})
+        check("PATCH /order is 200 and changes the order", status == 200 and body.get("changed") is True, str(body))
+        check(
+            "the new order is what the client asked for",
+            [f"{t['id']}|{t['title']}" for t in body.get("playlist", {}).get("tracks", [])] == order,
+            str(body.get("playlist")),
+        )
+        _, state = _call(base, "GET", "/api/music/state", user)
+        stored = next((p for p in state.get("playlists") or [] if p.get("id") == pid), {})
+        check(
+            "the order is persisted",
+            [f"{t['id']}|{t['title']}" for t in stored.get("tracks", [])] == order,
+            str(stored),
+        )
+
+        status, body = _call(
+            base, "PATCH", f"/api/music/playlists/{pid}/order", user, {"keys": order + ["nope|Nie ma"]}
+        )
+        check(
+            "unknown keys are ignored",
+            status == 200 and len(body.get("playlist", {}).get("tracks", [])) == 3,
+            str(body),
+        )
+
+        status, body = _call(base, "PATCH", f"/api/music/playlists/{pid}/order", user, {"keys": [order[0]]})
+        keys_after = [f"{t['id']}|{t['title']}" for t in body.get("playlist", {}).get("tracks", [])]
+        check(
+            "tracks missing from the request stay at the end",
+            status == 200 and keys_after[0] == order[0] and sorted(keys_after) == sorted(order),
+            str(keys_after),
+        )
+
+        status, _body = _call(base, "PATCH", "/api/music/playlists/missing/order", user, {"keys": []})
+        check("an unknown playlist answers 404", status == 404, str(status))
+
+        # The legacy liked array follows a reorder of "Polubione".
+        _call(base, "PUT", "/api/music/playlists/liked/tracks", user, {"track": TRACK_A})
+        _call(base, "PUT", "/api/music/playlists/liked/tracks", user, {"track": TRACK_B})
+        liked_order = [f"{TRACK_B['id']}|{TRACK_B['title']}", f"{TRACK_A['id']}|{TRACK_A['title']}"]
+        _call(base, "PATCH", "/api/music/playlists/liked/order", user, {"keys": liked_order})
+        _, state = _call(base, "GET", "/api/music/state", user)
+        check(
+            "the liked view follows the new order",
+            [f"{t['id']}|{t['title']}" for t in state.get("liked") or []] == liked_order,
+            str(state.get("liked")),
+        )
 
         print("\n[clear likes]")
         status, body = _call(base, "DELETE", "/api/music/playlists/liked", user)
         _, state = _call(base, "GET", "/api/music/state", user)
-        check("deleting 'Polubione' clears likes", status == 200 and body.get("deleted") is True
-              and state.get("liked") == [], str(state.get("liked")))
+        check(
+            "deleting 'Polubione' clears likes",
+            status == 200 and body.get("deleted") is True and state.get("liked") == [],
+            str(state.get("liked")),
+        )
         playlist = _liked_playlist(state)
-        check("it comes back empty (the heart needs a home)",
-              bool(playlist) and playlist.get("tracks") == [], str(playlist))
+        check(
+            "it comes back empty (the heart needs a home)",
+            bool(playlist) and playlist.get("tracks") == [],
+            str(playlist),
+        )
 
         print("\n[import path]")
         importer = _token("liked-import")
-        status, body = _call(base, "PUT", "/api/music/state", importer, {
-            "liked": [TRACK_A],
-            "playlists": [],
-        })
+        status, body = _call(
+            base,
+            "PUT",
+            "/api/music/state",
+            importer,
+            {
+                "liked": [TRACK_A],
+                "playlists": [],
+            },
+        )
         playlist = _liked_playlist(body)
-        check("PUT /state materialises the playlist too", status == 200
-              and bool(playlist) and _keys(playlist.get("tracks")) == _keys([TRACK_A]), str(body.get("playlists")))
+        check(
+            "PUT /state materialises the playlist too",
+            status == 200 and bool(playlist) and _keys(playlist.get("tracks")) == _keys([TRACK_A]),
+            str(body.get("playlists")),
+        )
 
         status, _state = _call(base, "GET", "/api/music/state")
         check("the state endpoint still requires a token", status == 401, str(status))
@@ -226,6 +335,7 @@ def main() -> int:
             proc.kill()
         log.close()
         import shutil
+
         shutil.rmtree(data_dir, ignore_errors=True)
 
 

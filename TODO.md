@@ -239,6 +239,12 @@ and date variants, unplayable-item and non-feed rejections); live check: a `user
 `ytdlp/update` while `GET /api/music/library` still answers 200.
 **Remaining.** `ytdlp_service.py` / `music_library.py` extraction and the full router split — the line
 budget (<400) is not met yet.
+**Landed (2.45.0).** `services/music_library.py` (music dir, config store, listing + 20 s cache, sidecar
+metadata, stem cleaning) and `services/ytdlp_service.py` (engine calls: search with single-flight cache,
+resolve + stream cache, download, health/version, HTTP error mapping) carry the filesystem and engine
+work; the router aliases them under the historical private names, so call sites and the tests that
+monkeypatch `_open_public_media` are untouched. `music.py` dropped to ~1.87k lines with the yt-dlp
+wrappers and library helpers gone.
 
 ### ☐ P2-05 · Split `video_station.py` (~1.3k) — `L`
 **Problem.** Library walk, ffprobe metadata, HW transcode, subtitle handling, resume state and TMDB

@@ -85,6 +85,8 @@ const HISTORY_KEY = 'ethos.music.searchHistory';
 const HISTORY_MAX = 12;
 const THEME_KEY = 'ethos.music.theme';
 const RATE_KEY = 'ethos.music.rate';
+const PODCAST_AUTO_KEY = 'ethos.music.podcastAuto';
+const PODCAST_AUTO_LIMIT = 5;
 const RATE_STEPS = [0.75, 1, 1.25, 1.5, 2];
 const SKIP_BACK_S = 15;
 const SKIP_FWD_S = 30;
@@ -205,6 +207,56 @@ function pushSearchHistory(query) {
     if (!q) return;
     const next = [q, ...searchHistory().filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(0, HISTORY_MAX);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+// ── podcast auto-download (device setting per subscription) ────────────────
+// Like the playlist mirror, but per subscription and never automatic for the
+// whole archive: enabling it downloads the newest few, and every later feed
+// refresh queues only what is not on the device yet.
+
+function podcastAutoIds() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(PODCAST_AUTO_KEY) || '[]');
+        if (Array.isArray(raw)) return new Set(raw.map(String));
+        return new Set(Object.keys(raw || {}));
+    } catch { return new Set(); }
+}
+
+function isPodcastAuto(podcastId) {
+    return !!podcastId && podcastAutoIds().has(String(podcastId));
+}
+
+function setPodcastAuto(podcastId, on) {
+    const ids = podcastAutoIds();
+    if (on) ids.add(String(podcastId));
+    else ids.delete(String(podcastId));
+    try { localStorage.setItem(PODCAST_AUTO_KEY, JSON.stringify([...ids])); } catch { /* private mode */ }
+}
+
+/** Queue the newest episodes of an auto-download subscription. */
+function syncPodcastDownloads(podcastId, episodes, { limit = PODCAST_AUTO_LIMIT } = {}) {
+    if (!podcastId || !isPodcastAuto(podcastId)) return 0;
+    let queued = 0;
+    for (const episode of (episodes || [])) {
+        if (!episode) continue;
+        if (offline.rowFor(episode) || offline.hasLocal(episode)) continue;
+        offline.downloadEpisode(episode);
+        queued += 1;
+        if (queued >= limit) break;
+    }
+    if (queued) toast(`${queued} nowych odcinków w kolejce pobierania`);
+    return queued;
+}
+
+/** On start: apply the preference to every cached subscription feed. */
+function syncAllPodcastDownloads() {
+    const ids = podcastAutoIds();
+    if (!ids.size) return;
+    (store.podcasts.subscribed || []).forEach((podcast) => {
+        if (!ids.has(String(podcast.id))) return;
+        const episodes = store.podcasts.episodes?.[podcast.id] || [];
+        syncPodcastDownloads(podcast.id, episodes);
+    });
 }
 
 // ── reachability (online | nas-down | offline) ─────────────────────────────
@@ -526,6 +578,7 @@ async function loadState() {
         offline.saveLibraryState(state);
         ui.lastSync = Date.now();
         setNet(false);
+        syncAllPodcastDownloads();
     } catch (error) {
         noteNetworkError();
         const cached = await offline.loadLibraryState();
@@ -568,6 +621,7 @@ async function refreshLibrary({ force = false } = {}) {
         applyState(state);
         offline.saveLibraryState(state);
         ui.lastSync = Date.now();
+        syncAllPodcastDownloads();
         await persistPlaylists();
         updateDownloadsMenu();
         if (['home', 'library', 'playlist'].includes(ui.view)) renderView();
@@ -1119,6 +1173,7 @@ async function renderPodcastDetail() {
         </div>
         <div class="mu-detail-actions">
             <button type="button" class="mu-smcircle" data-act="podcast-refresh" data-id="${esc(pod.id)}">Odśwież odcinki</button>
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-auto" data-id="${esc(subscribed.id)}" aria-pressed="${isPodcastAuto(subscribed.id)}">${isPodcastAuto(subscribed.id) ? '✓ Pobieraj nowe odcinki' : 'Pobieraj nowe odcinki'}</button>` : ''}
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-unsubscribe" data-id="${esc(subscribed.id)}">Odsubskrybuj</button>` : ''}
         </div>
         ${episodes.length ? episodes.map((episode) => rowHtml(episode, {
@@ -1162,6 +1217,7 @@ async function refreshPodcast(pod, subscribed) {
         }).catch(() => {});
         ui.activePodcast = sub;
         ui.podcastFailedId = null;
+        syncPodcastDownloads(sub.id, episodes);
         renderPodcastDetail();
     } catch (error) {
         toast(`Nie udało się pobrać odcinków: ${errorText(error)}`, 'error');
@@ -1916,6 +1972,14 @@ function openRowMenu(track, ctx) {
         }));
     }
     if (ctx === 'playlist' && ui.activePlaylist && !ui.activePlaylist.read_only) {
+        const playlistTracks = ui.activePlaylist.tracks || [];
+        const index = playlistTracks.findIndex((item) => tkey(item) === tkey(track));
+        if (index > 0) {
+            nodes.push(sheetButton('Przesuń w górę', () => reorderPlaylist(index, index - 1)));
+        }
+        if (index >= 0 && index < playlistTracks.length - 1) {
+            nodes.push(sheetButton('Przesuń w dół', () => reorderPlaylist(index, index + 1)));
+        }
         nodes.push(sheetButton('Usuń z playlisty', () => removeFromPlaylist(track)));
     }
     if (ctx === 'liked') {
@@ -1998,6 +2062,45 @@ async function createPlaylist(name, firstTrack = null) {
         if (ui.view === 'library') renderLibrary();
     } catch (error) {
         toast(`Nie udało się utworzyć playlisty: ${errorText(error)}`, 'error');
+    }
+}
+
+/** Server-side track identity (`id|title`) — the client key (`tkey`) differs. */
+function serverKey(track) {
+    return `${track?.id || ''}|${track?.title || ''}`;
+}
+
+/**
+ * Move one playlist track and persist the whole new order.
+ * The UI is optimistic: a failure restores the server copy.
+ */
+async function reorderPlaylist(from, to) {
+    const playlist = ui.activePlaylist;
+    if (!playlist || playlist.read_only) return;
+    const tracks = (playlist.tracks || []).slice();
+    if (from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return;
+    const [moved] = tracks.splice(from, 1);
+    tracks.splice(to, 0, moved);
+    playlist.tracks = tracks;
+    renderPlaylistDetail();
+    try {
+        await fetch(`/api/music/playlists/${encodeURIComponent(playlist.id)}/order`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
+            },
+            body: JSON.stringify({ keys: tracks.map(serverKey) }),
+        }).then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        });
+        const local = store.playlists.find((item) => item.id === playlist.id);
+        if (local) local.tracks = tracks;
+    } catch (error) {
+        noteNetworkError();
+        toast(`Nie udało się zapisać kolejności: ${errorText(error)}`, 'error');
+        await refreshLibrary({ force: true }).catch(() => {});
     }
 }
 
@@ -2721,6 +2824,20 @@ async function onContentClick(event) {
         if (ui.net !== 'online') { toast('Odświeżenie odcinków wymaga połączenia', 'warning'); return; }
         ui.podcastFailedId = null;
         refreshPodcast(pod, (store.podcasts.subscribed || []).find((item) => item.id === pod.id));
+        return;
+    }
+    if (act === 'podcast-auto') {
+        const id = target.dataset.id || ui.activePodcast?.id || '';
+        if (!id) return;
+        const on = !isPodcastAuto(id);
+        setPodcastAuto(id, on);
+        if (on) {
+            const queued = syncPodcastDownloads(id, store.podcasts.episodes?.[id] || []);
+            if (!queued) toast('Najnowsze odcinki są już na urządzeniu');
+        } else {
+            toast('Automatyczne pobieranie nowych odcinków wyłączone');
+        }
+        if (ui.view === 'podcast') renderPodcastDetail();
         return;
     }
     if (act === 'podcast-unsubscribe') {

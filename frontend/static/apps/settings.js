@@ -1688,21 +1688,21 @@ async function renderPackagesConfig(isCurrent) {
                 (Grafana, databases, …). Installed packages keep the folder recorded at install — change it
                 per package in Package Center → Installed → Settings.</p>
                 <div class="ui-panel-body ui-list">
-                    <div style="font-size:12px;color:var(--text-2);">
-                        <span style="display:block;margin-bottom:4px;">Folder for new package data</span>
-                        <div class="ui-row" style="align-items:stretch;">
-                            <input class="ui-input" style="flex:1;min-width:0;" type="text" data-testid="pkg-data-root"
+                    <div class="ui-field">
+                        <label class="ui-label" for="pkg-data-root">Folder for new package data</label>
+                        <div class="ui-row ui-row-stretch">
+                            <input class="ui-input ui-grow" id="pkg-data-root" type="text" data-testid="pkg-data-root"
                                    value="${escapeAttr(custom ? current : '')}" placeholder="${escapeAttr(fallback)}"
                                    spellcheck="false" autocomplete="off">
                             <button type="button" class="ui-btn small" data-action="pkg-data-browse" data-testid="pkg-data-browse">${uiIcon('folder', 12)} Choose…</button>
                         </div>
-                        <span class="ui-muted" style="font-size:11px;">Pick any folder under /home, /mnt or /media, or type a path. Leave empty for the built-in location.</span>
+                        <span class="ui-muted ui-hint">Pick any folder under /home, /mnt or /media, or type a path. Leave empty for the built-in location.</span>
                     </div>
                     <div class="ui-row">
                         <button class="ui-btn small primary" data-action="pkg-data-save" data-testid="pkg-data-save"${admin ? '' : ' disabled'}>${uiIcon('check', 12)} Save</button>
                         <button class="ui-btn small" data-action="pkg-data-reset" data-testid="pkg-data-reset"${admin && custom ? '' : ' disabled'}>Reset to default</button>
                     </div>
-                    <p class="ui-muted" style="font-size:12px;">Current default: <span class="mono">${escapeHtml(current || '—')}</span>${custom ? '' : ' (built-in)'}${data?.default_data_root ? ` · built-in: <span class="mono">${escapeHtml(data.default_data_root)}</span>` : ''}</p>
+                    <p class="ui-muted ui-note">Current default: <span class="mono">${escapeHtml(current || '—')}</span>${custom ? '' : ' (built-in)'}${data?.default_data_root ? ` · built-in: <span class="mono">${escapeHtml(data.default_data_root)}</span>` : ''}</p>
                 </div>
             </section>
             <section class="ui-panel">

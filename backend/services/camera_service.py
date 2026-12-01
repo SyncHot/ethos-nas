@@ -29,7 +29,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 from urllib.parse import urlparse
 
 from PIL import Image
@@ -53,10 +53,10 @@ CLIPS_DIR: Path = settings.DATA_DIR / "surveillance" / "clips"
 MAX_EVENTS = 2000
 MAX_VIEWERS = 50
 ALLOWED_SCHEMES = ("rtsp", "http", "https")
-GRAB_TIMEOUT_S = 8          # snapshot / probe timeout
-MOTION_MIN_GAP_S = 10       # default min seconds between events for one camera
+GRAB_TIMEOUT_S = 8  # snapshot / probe timeout
+MOTION_MIN_GAP_S = 10  # default min seconds between events for one camera
 MOTION_FRAME_SIZE = (160, 90)
-MAX_CLIPS_BYTES = 4 * 1024 ** 3   # safety cap on the legacy clips dir
+MAX_CLIPS_BYTES = 4 * 1024**3  # safety cap on the legacy clips dir
 CLIP_NAME_RE = re.compile(r"^(\d{10})_(cam_[a-f0-9]{12})\.mp4$")
 CAMERA_ID_RE = re.compile(r"^cam_[a-f0-9]{12}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -64,7 +64,7 @@ RECORD_MODES = ("off", "continuous", "schedule")
 
 _LOCK = threading.Lock()
 _RECORD_PROCS: dict[str, subprocess.Popen] = {}
-_RECORD_META: dict[str, dict] = {}   # cam_id → {started_at, path}
+_RECORD_META: dict[str, dict] = {}  # cam_id → {started_at, path}
 _RECORDS_LOCK = threading.Lock()
 
 
@@ -92,6 +92,7 @@ def is_admin(user) -> bool:
 
 # ── Schema v2 helpers ───────────────────────────────────────────────────────
 
+
 def _new_motion() -> dict:
     return {
         "enabled": False,
@@ -112,13 +113,13 @@ def _normalize_camera_v2(cam: dict) -> dict:
     if not isinstance(cam, dict):
         return cam
     url = str(cam.get("url") or "").strip()
-    streams = cam.get("streams") if isinstance(cam.get("streams"), dict) else {}
+    streams: dict = cast(dict, cam.get("streams") if isinstance(cam.get("streams"), dict) else {})
     main = str(streams.get("main") or url).strip()
     sub_raw = streams.get("sub")
     sub = str(sub_raw).strip() if sub_raw else ""
     clean_main, url_user, url_pass = camera_secrets.split_credentials(main)
     clean_sub, sub_user, sub_pass = camera_secrets.split_credentials(sub)
-    auth = cam.get("auth") if isinstance(cam.get("auth"), dict) else {}
+    auth: dict = cast(dict, cam.get("auth") if isinstance(cam.get("auth"), dict) else {})
     auth_user = str(auth.get("user") or url_user or sub_user or "")
     auth_enc = str(auth.get("password_enc") or "")
     if not auth_enc:
@@ -129,7 +130,7 @@ def _normalize_camera_v2(cam: dict) -> dict:
     cam["streams"] = {"main": clean_main, "sub": clean_sub or None}
     cam["auth"] = {"user": auth_user, "password_enc": auth_enc} if (auth_user or auth_enc) else None
 
-    motion = cam.get("motion") if isinstance(cam.get("motion"), dict) else {}
+    motion: dict = cast(dict, cam.get("motion") if isinstance(cam.get("motion"), dict) else {})
     normalized_motion = _new_motion()
     normalized_motion["enabled"] = bool(motion.get("enabled"))
     for key in ("sensitivity", "cooldown_s", "min_cells"):
@@ -147,14 +148,14 @@ def _normalize_camera_v2(cam: dict) -> dict:
             pass  # bad legacy value — keep the default
     cam["motion"] = normalized_motion
 
-    record = cam.get("record") if isinstance(cam.get("record"), dict) else {}
+    record: dict = cast(dict, cam.get("record") if isinstance(cam.get("record"), dict) else {})
     normalized_record = _new_record()
     normalized_record.update({k: v for k, v in record.items() if k in normalized_record})
     if normalized_record.get("mode") not in RECORD_MODES:
         normalized_record["mode"] = "off"
     cam["record"] = normalized_record
 
-    viewers = cam.get("viewers") if isinstance(cam.get("viewers"), list) else []
+    viewers: list = cast(list, cam.get("viewers") if isinstance(cam.get("viewers"), list) else [])
     cam["viewers"] = [str(v) for v in viewers if isinstance(v, str)][:MAX_VIEWERS]
     cam.setdefault("enabled", True)
     cam.setdefault("onvif", None)
@@ -164,7 +165,7 @@ def _normalize_camera_v2(cam: dict) -> dict:
 
 
 def _migrate_cameras(from_version: int, to_version: int, data: dict) -> dict:
-    cameras = data.get("cameras") if isinstance(data.get("cameras"), list) else []
+    cameras: list = cast(list, data.get("cameras") if isinstance(data.get("cameras"), list) else [])
     if from_version < 2:
         cameras = [_normalize_camera_v2(dict(c)) for c in cameras]
         logger.info("Camera store migrated v1→v2 (%d camera(s))", len(cameras))
@@ -172,7 +173,7 @@ def _migrate_cameras(from_version: int, to_version: int, data: dict) -> dict:
 
 
 def _migrate_events(from_version: int, to_version: int, data: dict) -> dict:
-    events = data.get("events") if isinstance(data.get("events"), list) else []
+    events: list = cast(list, data.get("events") if isinstance(data.get("events"), list) else [])
     if from_version < 2:
         for event in events:
             if not isinstance(event, dict):
@@ -190,6 +191,7 @@ _EVENTS = json_store.get(EVENTS_PATH, dict, version=2, migrate=_migrate_events)
 
 
 # ── JSON stores ─────────────────────────────────────────────────────────────
+
 
 def _load_cameras() -> dict:
     data = _CAMERAS.load()
@@ -227,6 +229,7 @@ def _save_events(store: dict) -> None:
 
 # ── ffmpeg helpers ──────────────────────────────────────────────────────────
 
+
 def _url_input_args(url: str) -> list[str]:
     """Extra ffmpeg args that must precede -i for a given URL scheme."""
     # HTTP-MJPEG carries no container timestamps; without generated ones a
@@ -239,7 +242,9 @@ def _url_input_args(url: str) -> list[str]:
     return args
 
 
-def _ffmpeg_grab(url: str, out_path: Path, scale: Optional[str] = None, timeout: int = GRAB_TIMEOUT_S) -> tuple[bool, str]:
+def _ffmpeg_grab(
+    url: str, out_path: Path, scale: Optional[str] = None, timeout: int = GRAB_TIMEOUT_S
+) -> tuple[bool, str]:
     """Grab a single JPEG frame from url. Returns (ok, detail). Never raises."""
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
     cmd += _url_input_args(url)
@@ -248,8 +253,12 @@ def _ffmpeg_grab(url: str, out_path: Path, scale: Optional[str] = None, timeout:
         cmd += ["-vf", f"scale={scale}"]
     cmd += ["-frames:v", "1", "-q:v", "4", "-y", str(out_path)]
     try:
-        r = subprocess.run(child_limits.wrap(cmd, mem_mb=settings.CHILD_PROBE_MEM_LIMIT_MB),
-                           capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(
+            child_limits.wrap(cmd, mem_mb=settings.CHILD_PROBE_MEM_LIMIT_MB),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
         if r.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
             return False, (r.stderr or "ffmpeg failed").strip().splitlines()[-1][:300]
         return True, ""
@@ -271,7 +280,9 @@ def _live_stream(url: str):
     cmd += ["-i", url, "-an", "-f", "mjpeg", "-q:v", "6", "-r", "5", "pipe:1"]
     proc = subprocess.Popen(
         child_limits.wrap(cmd, mem_mb=settings.CHILD_PROBE_MEM_LIMIT_MB),
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
 
     def gen():
         buf = b""
@@ -285,15 +296,16 @@ def _live_stream(url: str):
                 start = buf.find(b"\xff\xd8")
                 while start != -1:
                     end = buf.find(b"\xff\xd9", start + 2)
-                    if end == -1:          # frame incomplete — wait for more data
+                    if end == -1:  # frame incomplete — wait for more data
                         del buf[:start]
                         break
-                    frame = buf[start:end + 2]
-                    part = (b"--frame\r\nContent-Type: image/jpeg\r\n"
-                            b"Content-Length: " + str(len(frame)).encode() +
-                            b"\r\n\r\n" + frame + b"\r\n")
+                    frame = buf[start : end + 2]
+                    part = (
+                        b"--frame\r\nContent-Type: image/jpeg\r\n"
+                        b"Content-Length: " + str(len(frame)).encode() + b"\r\n\r\n" + frame + b"\r\n"
+                    )
                     yield part
-                    del buf[:end + 2]
+                    del buf[: end + 2]
                     start = buf.find(b"\xff\xd8")
         finally:
             try:
@@ -307,14 +319,14 @@ def _live_stream(url: str):
 
 # ── Validation ──────────────────────────────────────────────────────────────
 
+
 def _validate_url(url: str, label: str = "URL") -> None:
     text = (url or "").strip()
     if not text:
         raise CameraError(f"{label} must not be empty")
     scheme = urlparse(text).scheme.lower()
     if scheme not in ALLOWED_SCHEMES:
-        raise CameraError(
-            f"Unsupported {label} scheme '{scheme or 'missing'}' — use rtsp://, http:// or https://")
+        raise CameraError(f"Unsupported {label} scheme '{scheme or 'missing'}' — use rtsp://, http:// or https://")
 
 
 def _validate_name(name: str) -> None:
@@ -331,8 +343,7 @@ def _validate_schedule(schedule, label: str) -> None:
     if not isinstance(schedule, dict):
         raise CameraError(f"{label} must be an object")
     days = schedule.get("days")
-    if not isinstance(days, list) or not days or any(
-            not isinstance(d, int) or d < 0 or d > 6 for d in days):
+    if not isinstance(days, list) or not days or any(not isinstance(d, int) or d < 0 or d > 6 for d in days):
         raise CameraError(f"{label}.days must be a non-empty list of 0–6 (Mon=0)")
     for key in ("from", "to"):
         if not TIME_RE.match(str(schedule.get(key) or "")):
@@ -401,6 +412,7 @@ def _validate_viewers(viewers) -> list[str]:
 
 # ── Access control ──────────────────────────────────────────────────────────
 
+
 def can_view(cam: dict, user) -> bool:
     if is_admin(user):
         return True
@@ -438,6 +450,7 @@ def _with_runtime(cam: dict) -> dict:
 
 # ── Serialization ───────────────────────────────────────────────────────────
 
+
 def stream_urls(cam: dict, which: str = "main") -> str:
     """ffmpeg-ready URL (credentials folded in) for `main` or `sub`."""
     streams = cam.get("streams") or {}
@@ -448,7 +461,8 @@ def stream_urls(cam: dict, which: str = "main") -> str:
         url = str(streams.get("main") or "")
     auth = cam.get("auth") or {}
     return camera_secrets.merge_credentials(
-        url, auth.get("user", ""), camera_secrets.decrypt_secret(auth.get("password_enc", "")))
+        url, auth.get("user", ""), camera_secrets.decrypt_secret(auth.get("password_enc", ""))
+    )
 
 
 def public_camera(cam: dict) -> dict:
@@ -458,19 +472,18 @@ def public_camera(cam: dict) -> dict:
     main = mask_url(streams.get("main", ""))
     sub = mask_url(streams.get("sub") or "")
     out["streams"] = {"main": main, "sub": sub or None}
-    out["url"] = main          # legacy field the old UI/tests read
+    out["url"] = main  # legacy field the old UI/tests read
     # A camera named after its URL must not leak `user:password@` to the UI.
     out["name"] = mask_text(cam.get("name") or "")
     auth = cam.get("auth") or {}
-    out["auth"] = ({"user": auth.get("user", ""),
-                    "has_password": bool(auth.get("password_enc"))} if auth else None)
+    out["auth"] = {"user": auth.get("user", ""), "has_password": bool(auth.get("password_enc"))} if auth else None
     return out
 
 
 # ── Camera CRUD ─────────────────────────────────────────────────────────────
 
-def _new_camera(name: str, main_url: str, sub_url: str | None = None,
-                username: str = "", password: str = "") -> dict:
+
+def _new_camera(name: str, main_url: str, sub_url: str | None = None, username: str = "", password: str = "") -> dict:
     clean_main, url_user, url_pass = camera_secrets.split_credentials(main_url)
     clean_sub, sub_user, sub_pass = camera_secrets.split_credentials(sub_url or "")
     user = username or url_user or sub_user
@@ -481,8 +494,7 @@ def _new_camera(name: str, main_url: str, sub_url: str | None = None,
         "name": name.strip(),
         "enabled": True,
         "streams": {"main": clean_main, "sub": clean_sub or None},
-        "auth": ({"user": user, "password_enc": camera_secrets.encrypt_secret(secret)}
-                 if (user or secret) else None),
+        "auth": ({"user": user, "password_enc": camera_secrets.encrypt_secret(secret)} if (user or secret) else None),
         "record": _new_record(),
         "motion": _new_motion(),
         "viewers": [],
@@ -499,8 +511,7 @@ def list_cameras(user=None) -> list[dict]:
     return [_with_runtime(c) for c in cameras]
 
 
-def add_camera(name: str, url: str = "", *, sub_url: str | None = None,
-               username: str = "", password: str = "") -> dict:
+def add_camera(name: str, url: str = "", *, sub_url: str | None = None, username: str = "", password: str = "") -> dict:
     _validate_name(name)
     _validate_url(url, "Stream URL")
     if sub_url:
@@ -516,8 +527,7 @@ def add_camera(name: str, url: str = "", *, sub_url: str | None = None,
         _save_cameras(store)
     if cam["enabled"]:
         _start_camera(cam)
-    logger.info("Camera added: %s (%s, record=%s)", cam["name"], cam["id"],
-                cam["record"]["mode"])
+    logger.info("Camera added: %s (%s, record=%s)", cam["name"], cam["id"], cam["record"]["mode"])
     return cam
 
 
@@ -531,15 +541,17 @@ def update_camera(cam_id: str, fields: dict) -> dict:
         if fields.get("name") is not None:
             _validate_name(fields["name"])
             cam["name"] = fields["name"].strip()
-        streams = fields.get("streams") if isinstance(fields.get("streams"), dict) else {}
+        streams: dict = cast(dict, fields.get("streams") if isinstance(fields.get("streams"), dict) else {})
         new_main = fields.get("url") if fields.get("url") is not None else streams.get("main")
         new_sub = fields.get("sub_url") if fields.get("sub_url") is not None else streams.get("sub")
         if new_main is not None:
             _validate_url(new_main, "Stream URL")
             clean_main, url_user, url_pass = camera_secrets.split_credentials(new_main)
             for other in store["cameras"]:
-                if other["id"] != cam_id and (other.get("streams") or {}).get(
-                        "main", "").strip().lower() == clean_main.strip().lower():
+                if (
+                    other["id"] != cam_id
+                    and (other.get("streams") or {}).get("main", "").strip().lower() == clean_main.strip().lower()
+                ):
                     raise CameraError(f"A camera with this URL already exists ({other['name']})")
             cam.setdefault("streams", {})["main"] = clean_main
             if url_user or url_pass:
@@ -592,8 +604,13 @@ def update_camera(cam_id: str, fields: dict) -> dict:
     _stop_camera(cam_id)
     if cam.get("enabled"):
         _start_camera(cam)
-    logger.info("Camera updated: %s (%s, enabled=%s, record=%s)", cam.get("name"), cam_id,
-                cam.get("enabled"), (cam.get("record") or {}).get("mode"))
+    logger.info(
+        "Camera updated: %s (%s, enabled=%s, record=%s)",
+        cam.get("name"),
+        cam_id,
+        cam.get("enabled"),
+        (cam.get("record") or {}).get("mode"),
+    )
     return cam
 
 
@@ -654,6 +671,7 @@ def _stop_camera(cam_id: str) -> None:
 
 # ── Schedules ───────────────────────────────────────────────────────────────
 
+
 def schedule_active(schedule, now: datetime | None = None) -> bool:
     """True when `now` falls inside a {days, from, to} window (overnight aware)."""
     if not isinstance(schedule, dict):
@@ -692,6 +710,7 @@ def motion_active(cam: dict, now: datetime | None = None) -> bool:
 
 # ── Connection test / snapshot / live ───────────────────────────────────────
 
+
 def test_connection(url: str, username: str = "", password: str = "") -> dict:
     """Probe a camera URL (≤8 s). Returns {ok, detail} — never raises."""
     try:
@@ -701,8 +720,7 @@ def test_connection(url: str, username: str = "", password: str = "") -> dict:
     target = camera_secrets.merge_credentials(url, username, password)
     try:
         with tempfile.TemporaryDirectory(prefix="ethos-cam-") as td:
-            ok, detail = _ffmpeg_grab(target, Path(td) / "probe.jpg", scale="160:-1",
-                                      timeout=GRAB_TIMEOUT_S)
+            ok, detail = _ffmpeg_grab(target, Path(td) / "probe.jpg", scale="160:-1", timeout=GRAB_TIMEOUT_S)
         if ok:
             return {"ok": True, "detail": ""}
         # An RTSP 404 means the server answered (auth OK) but has no stream at
@@ -752,8 +770,10 @@ def live_stream(cam_id: str, user=None):
 
 # ── Events ──────────────────────────────────────────────────────────────────
 
-def list_events(limit: int = 50, camera_id: Optional[str] = None, *, user=None,
-                day: str | None = None, reviewed: bool | None = None) -> list[dict]:
+
+def list_events(
+    limit: int = 50, camera_id: Optional[str] = None, *, user=None, day: str | None = None, reviewed: bool | None = None
+) -> list[dict]:
     events = list(_load_events()["events"])
     if user is not None and not is_admin(user):
         allowed = {c["id"] for c in visible_cameras(user)}
@@ -793,8 +813,7 @@ def delete_event(event_id: str) -> None:
         gone = [e for e in store["events"] if e.get("id") == event_id]
         if not gone:
             raise CameraError("Event not found")
-        _save_events({"version": 2,
-                      "events": [e for e in store["events"] if e.get("id") != event_id]})
+        _save_events({"version": 2, "events": [e for e in store["events"] if e.get("id") != event_id]})
     for event in gone:
         _delete_event_image(event)
 
@@ -824,9 +843,9 @@ def set_event_reviewed(event_id: str, reviewed: bool = True) -> dict:
     return found
 
 
-def record_motion_event(cam: dict, image_rel: Optional[str], *,
-                        score: float = 0.0, recording: Optional[dict] = None,
-                        notify: bool = True) -> dict:
+def record_motion_event(
+    cam: dict, image_rel: Optional[str], *, score: float = 0.0, recording: Optional[dict] = None, notify: bool = True
+) -> dict:
     """Append a motion event (newest first, capped) + Notification Center entry."""
     safe_name = mask_text(cam.get("name") or "") or "camera"
     event = {
@@ -851,7 +870,8 @@ def record_motion_event(cam: dict, image_rel: Optional[str], *,
 
             if camera_settings.load().get("notify_motion", True):
                 emit_event(
-                    "warning", f"Motion detected — {safe_name}",
+                    "warning",
+                    f"Motion detected — {safe_name}",
                     f"{round(float(score) * 100)}% of the watched area changed",
                     source="surveillance",
                     action={"label": "View", "appId": "surveillance", "arg": event["id"]},
@@ -859,8 +879,7 @@ def record_motion_event(cam: dict, image_rel: Optional[str], *,
                     users=(cam.get("viewers") or []) or None,
                 )
         except Exception:  # noqa: BLE001 — a notification failure must not lose the event
-            logger.error("Could not publish motion notification for %s", cam["id"],
-                         exc_info=True)
+            logger.error("Could not publish motion notification for %s", cam["id"], exc_info=True)
     return event
 
 
@@ -880,6 +899,7 @@ def event_image_path(event_id: str, user=None) -> Path:
 
 
 # ── Pipeline lifecycle (delegates to camera_runner) ─────────────────────────
+
 
 def start_all_motion_threads() -> int:
     """Boot hook: start a pipeline for every enabled camera. Returns the count."""
@@ -908,6 +928,7 @@ def stop_motion_thread(cam_id: str) -> None:
 
 
 # ── MP4 clip recording ──────────────────────────────────────────────────────
+
 
 def _clips_dir() -> Path:
     CLIPS_DIR.mkdir(parents=True, exist_ok=True)
@@ -941,18 +962,35 @@ def start_recording(cam_id: str, user=None) -> dict:
         used = _clips_used_bytes()
         if used > MAX_CLIPS_BYTES:
             raise CameraError(
-                f"Clip storage full ({used / 1024**3:.1f} GiB of {MAX_CLIPS_BYTES // 1024**3} GiB cap) — delete old clips first")
+                f"Clip storage full ({used / 1024**3:.1f} GiB of {MAX_CLIPS_BYTES // 1024**3} GiB cap) — delete old clips first"
+            )
 
         out = _clips_dir() / f"{int(time.time())}_{cam_id}.mp4"
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
         cmd += _url_input_args(source)
-        cmd += ["-i", source, "-an",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-                "-g", "50", "-movflags", "+faststart", "-y", str(out)]
+        cmd += [
+            "-i",
+            source,
+            "-an",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "28",
+            "-g",
+            "50",
+            "-movflags",
+            "+faststart",
+            "-y",
+            str(out),
+        ]
         try:
             proc = subprocess.Popen(
                 child_limits.wrap(cmd, mem_mb=settings.CHILD_PROBE_MEM_LIMIT_MB),
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         except OSError as exc:
             raise CameraError(f"Failed to start ffmpeg: {exc}") from exc
         _RECORD_PROCS[cam_id] = proc
@@ -989,8 +1027,13 @@ def stop_recording(cam_id: str) -> dict:
         except OSError:
             pass  # best-effort cleanup — nothing to report
     logger.info("Recording stopped for %s (%s bytes)", cam_id, size)
-    return {"stopped": True, "camera_id": cam_id, "path": meta["path"],
-            "started_at": meta["started_at"], "size_bytes": size}
+    return {
+        "stopped": True,
+        "camera_id": cam_id,
+        "path": meta["path"],
+        "started_at": meta["started_at"],
+        "size_bytes": size,
+    }
 
 
 def _stop_legacy_recording(cam_id: str) -> None:
@@ -1039,12 +1082,14 @@ def list_clips(camera_id: Optional[str] = None) -> list[dict]:
             st = p.stat()
         except OSError:
             continue
-        clips.append({
-            "id": p.name,
-            "camera_id": m.group(2),
-            "started_at": datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc).isoformat(timespec="seconds"),
-            "size_bytes": st.st_size,
-        })
+        clips.append(
+            {
+                "id": p.name,
+                "camera_id": m.group(2),
+                "started_at": datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc).isoformat(timespec="seconds"),
+                "size_bytes": st.st_size,
+            }
+        )
     clips.sort(key=lambda c: c["id"], reverse=True)
     return clips[:50]
 
