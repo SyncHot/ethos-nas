@@ -12,6 +12,7 @@
 
 import { getToken, setToken, getCurrentClaims } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
+import { startTask } from '../core/progress.js';
 import { logError, logWarn, setLogContext } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { engine } from './player.js';
@@ -28,6 +29,7 @@ const els = {
     loginError: $('mu-login-error'),
     app: $('mu-app'),
     net: $('mu-net'),
+    banner: $('mu-banner'),
     install: $('mu-install'),
     menuBtn: $('mu-menu-btn'),
     menu: $('mu-menu'),
@@ -38,7 +40,9 @@ const els = {
     miniTitle: $('mu-mini-title'),
     miniSub: $('mu-mini-sub'),
     miniPlay: $('mu-mini-play'),
-    miniProgress: $('mu-mini-progress'),
+    miniPrev: $('mu-mini-prev'),
+    miniNext: $('mu-mini-next'),
+    miniSeek: $('mu-mini-seek'),
     player: $('mu-player'),
     playerBg: $('mu-player-bg'),
     playerArt: $('mu-player-art'),
@@ -55,8 +59,12 @@ const els = {
     play: $('mu-play'),
     sleep: $('mu-sleep'),
     sleepHint: $('mu-sleep-hint'),
+    rate: $('mu-rate'),
+    skipBack: $('mu-skip-back'),
+    skipFwd: $('mu-skip-fwd'),
     queue: $('mu-queue'),
     queueList: $('mu-queue-list'),
+    queueCount: $('mu-queue-count'),
     sheet: $('mu-sheet'),
     sheetTitle: $('mu-sheet-title'),
     sheetBody: $('mu-sheet-body'),
@@ -75,6 +83,13 @@ const CATEGORIES = [
 
 const HISTORY_KEY = 'ethos.music.searchHistory';
 const HISTORY_MAX = 12;
+const THEME_KEY = 'ethos.music.theme';
+const RATE_KEY = 'ethos.music.rate';
+const RATE_STEPS = [0.75, 1, 1.25, 1.5, 2];
+const SKIP_BACK_S = 15;
+const SKIP_FWD_S = 30;
+const NET_PROBE_MS = 30000;
+const NET_RETRY_MS = 5000;
 // Backed by the server as a real playlist (id "liked"); the heart is just a
 // shortcut for adding/removing a track there, which also makes it download.
 const LIKED_PLAYLIST_ID = 'liked';
@@ -110,6 +125,13 @@ const ui = {
     engineWired: false,
     localOnly: false,
     dlFilter: 'all',
+    dlQuery: '',
+    dlSort: 'recent',
+    searchFilter: 'all',
+    net: 'online',          // online | nas-down | offline
+    libTab: 'playlists',    // playlists | server
+    server: { items: [], query: '', loading: false, loadingMore: false, total: 0, offset: 0 },
+    historySent: new Map(),
 };
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -183,6 +205,165 @@ function pushSearchHistory(query) {
     if (!q) return;
     const next = [q, ...searchHistory().filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(0, HISTORY_MAX);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+// ── reachability (online | nas-down | offline) ─────────────────────────────
+// `navigator.onLine` only knows about the link. A NAS that rebooted answers
+// nothing while the phone still has Wi-Fi, so a failed request downgrades to
+// `nas-down` and a cheap probe (`/api/system/status`) upgrades it again.
+
+let _probeTimer = null;
+
+function netLabel() {
+    if (ui.net === 'offline') return 'Offline';
+    if (ui.net === 'nas-down') return 'NAS nieosiągalny';
+    return 'Online';
+}
+
+function renderBanner() {
+    const el = els.banner;
+    if (!el) return;
+    if (ui.net === 'online') { el.hidden = true; el.innerHTML = ''; return; }
+    const text = ui.net === 'offline'
+        ? 'Brak sieci — grasz to, co jest na telefonie.'
+        : 'NAS nie odpowiada — nowe utwory i playlisty są chwilowo niedostępne.';
+    el.dataset.kind = ui.net;
+    el.innerHTML = `
+        <span class="mu-banner-text">${esc(text)}</span>
+        <button type="button" data-act="probe-net">Spróbuj ponownie</button>
+        <button type="button" data-act="open-downloads">Pobrane</button>`;
+    el.hidden = false;
+}
+
+function setNetState(state) {
+    ui.net = state;
+    if (els.net) {
+        els.net.hidden = state === 'online';
+        els.net.textContent = netLabel();
+        els.net.dataset.kind = state === 'online' ? '' : state;
+    }
+    renderBanner();
+    scheduleProbe(state === 'online' ? NET_PROBE_MS : NET_RETRY_MS);
+}
+
+function scheduleProbe(delay) {
+    clearTimeout(_probeTimer);
+    // A hidden tab does not poll: the visibility listener probes on return.
+    if (document.visibilityState === 'hidden') return;
+    _probeTimer = setTimeout(() => { probeNet().catch(() => {}); }, delay);
+}
+
+/** Probe the NAS without `apiFetch` — a 401 must not trigger a token reload. */
+async function probeNet() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setNetState('offline');
+        return ui.net;
+    }
+    let reachable = false;
+    try {
+        const token = getToken();
+        const res = await fetch('/api/system/status', {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            cache: 'no-store',
+        });
+        reachable = res.status < 500;
+    } catch { reachable = false; }
+    setNetState(reachable ? 'online' : 'nas-down');
+    if (reachable && !ui.localOnly) {
+        // Server is back: pull the library and retry whatever was waiting.
+        offline.resumeServerErrors();
+        refreshLibrary().catch(() => {});
+    }
+    return ui.net;
+}
+
+/** A request failed — remember it and shorten the probe interval. */
+function noteNetworkError() {
+    if (ui.net === 'offline') return;
+    if (ui.net !== 'nas-down') setNetState(navigator.onLine === false ? 'offline' : 'nas-down');
+    else scheduleProbe(NET_RETRY_MS);
+}
+
+// ── theme (dark | light | auto) ────────────────────────────────────────────
+
+function themePref() {
+    try {
+        const value = localStorage.getItem(THEME_KEY);
+        return ['dark', 'light', 'auto'].includes(value) ? value : 'dark';
+    } catch { return 'dark'; }
+}
+
+function resolvedTheme(pref = themePref()) {
+    if (pref !== 'auto') return pref;
+    try { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
+    catch { return 'dark'; }
+}
+
+function applyTheme(pref = themePref()) {
+    const resolved = resolvedTheme(pref);
+    document.documentElement.className = resolved;
+    // The shared key stays light/dark so the desktop shell never sees "auto".
+    try { localStorage.setItem('ethos-theme', resolved); } catch { /* private mode */ }
+    const label = document.querySelector('#mu-menu [data-action="theme"]');
+    if (label) {
+        label.textContent = pref === 'auto' ? 'Motyw: automatyczny'
+            : pref === 'light' ? 'Motyw: jasny' : 'Motyw: ciemny';
+    }
+}
+
+function cycleTheme() {
+    const order = ['dark', 'light', 'auto'];
+    const next = order[(order.indexOf(themePref()) + 1) % order.length];
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode */ }
+    applyTheme(next);
+    toast(next === 'auto' ? 'Motyw: automatyczny (system)' : next === 'light' ? 'Motyw jasny' : 'Motyw ciemny');
+}
+
+// ── playback rate (per kind, remembered on the device) ─────────────────────
+
+function ratePrefs() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(RATE_KEY) || '{}');
+        return {
+            track: Number(raw?.track) > 0 ? Number(raw.track) : 1,
+            episode: Number(raw?.episode) > 0 ? Number(raw.episode) : 1.25,
+        };
+    } catch { return { track: 1, episode: 1.25 }; }
+}
+
+function saveRate(kind, rate) {
+    const next = { ...ratePrefs(), [kind]: rate };
+    try { localStorage.setItem(RATE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+function trackKind(track) {
+    return track && isEpisode(track) ? 'episode' : 'track';
+}
+
+/** Apply the remembered rate for the kind of track that is playing now. */
+function applyRateFor(track) {
+    const prefs = ratePrefs();
+    const wanted = prefs[trackKind(track)];
+    if (Number(engine.rate) !== wanted) engine.setRate(wanted, { silent: true });
+    paintRateChip();
+}
+
+function paintRateChip() {
+    if (!els.rate) return;
+    const rate = Number(engine.rate) || 1;
+    els.rate.textContent = `${String(rate).replace('.', ',')}×`;
+    els.rate.classList.toggle('active', Math.abs(rate - 1) > 0.001);
+}
+
+/** Next rate from the preset ring, persisted for the current track kind. */
+function cycleRate() {
+    const current = Number(engine.rate) || 1;
+    const at = RATE_STEPS.findIndex((step) => Math.abs(step - current) < 0.001);
+    const next = RATE_STEPS[(at + 1) % RATE_STEPS.length];
+    engine.setRate(next);
+    saveRate(trackKind(engine.current), next);
+    paintRateChip();
+    toast(next === 1 ? 'Prędkość normalna' : `Prędkość ${String(next).replace('.', ',')}×`);
 }
 
 // ── auth ───────────────────────────────────────────────────────────────────
@@ -335,8 +516,7 @@ function updatePlaylistBadges() {
 }
 
 function setNet(offlineMode) {
-    if (!els.net) return;
-    els.net.hidden = !offlineMode;
+    setNetState(offlineMode ? 'offline' : 'online');
 }
 
 async function loadState() {
@@ -344,15 +524,17 @@ async function loadState() {
         const state = await json('/api/music/state');
         applyState(state);
         offline.saveLibraryState(state);
+        ui.lastSync = Date.now();
         setNet(false);
     } catch (error) {
+        noteNetworkError();
         const cached = await offline.loadLibraryState();
         if (cached) {
             applyState(cached);
-            setNet(!navigator.onLine);
+            if (cached.saved_at) ui.lastSync = Number(cached.saved_at) || ui.lastSync;
             logWarn('Music state from cache', errorText(error));
         } else {
-            setNet(true);
+            ui.net = navigator.onLine === false ? 'offline' : 'nas-down';
             logWarn('Music state unavailable', errorText(error));
         }
     }
@@ -377,18 +559,23 @@ let _lastRefresh = 0;
  * without a full reload — that is what starts the offline mirror. Throttled so
  * switching tabs does not hammer the NAS.
  */
-async function refreshLibrary() {
-    if (!getToken() || Date.now() - _lastRefresh < 15000) return;
+async function refreshLibrary({ force = false } = {}) {
+    if (!getToken()) return;
+    if (!force && Date.now() - _lastRefresh < 15000) return;
     _lastRefresh = Date.now();
     try {
         const state = await json('/api/music/state');
         applyState(state);
         offline.saveLibraryState(state);
+        ui.lastSync = Date.now();
         await persistPlaylists();
         updateDownloadsMenu();
         if (['home', 'library', 'playlist'].includes(ui.view)) renderView();
         if (engine.current) updatePlayer();
-    } catch { /* offline — keep the cached library */ }
+    } catch (error) { /* offline — keep the cached library */
+        noteNetworkError();
+        logWarn('Music library refresh failed', errorText(error));
+    }
 }
 
 async function persistPlaylists() {
@@ -399,6 +586,8 @@ async function persistPlaylists() {
 
 async function startApp({ offlineOnly = false } = {}) {
     showApp();
+    applyTheme();
+    setNetState(navigator.onLine === false ? 'offline' : 'online');
     await offline.initOffline((payload) => {
         updateDownloadsMenu();
         updatePlaylistBadges();
@@ -407,7 +596,10 @@ async function startApp({ offlineOnly = false } = {}) {
         if (payload?.reason === 'storage') { if (visible) { patchStorageUi(); patchDownloadBar(); } return; }
         if (visible) renderView();
     });
-    if (!offlineOnly) await loadState();
+    if (!offlineOnly) {
+        await loadState();
+        probeNet().catch(() => {});
+    }
     engine.restoreSession();
     wireEngine();
     wirePublicUi();
@@ -415,7 +607,7 @@ async function startApp({ offlineOnly = false } = {}) {
         // A plane can outlast the JWT: play what is already on the device and
         // keep every server-backed view out of reach.
         ui.localOnly = true;
-        setNet(true);
+        setNetState('offline');
         if (els.net) { els.net.textContent = 'Offline — pobrane utwory'; }
         ui.view = 'downloads';
         renderView();
@@ -483,12 +675,30 @@ function renderView() {
     hydrateCovers();
 }
 
-function loadingHtml(text = 'Ładowanie…') {
-    return `<div class="mu-spin" role="status" aria-label="${esc(text)}"></div>`;
+function loadingHtml(text = 'Ładowanie…', rows = 4) {
+    const skeleton = Array.from({ length: rows }, () => `
+        <div class="mu-skeleton-row" aria-hidden="true">
+            <span class="mu-skeleton art"></span>
+            <span class="mu-skeleton-main">
+                <span class="mu-skeleton line title"></span>
+                <span class="mu-skeleton line sub"></span>
+            </span>
+        </div>`).join('');
+    return `<div role="status" aria-label="${esc(text)}">${skeleton}</div>`;
 }
 
-function emptyHtml(text) {
-    return `<p class="mu-empty">${esc(text)}</p>`;
+function emptyHtml(text, actions = null) {
+    if (!actions || !actions.length) return `<p class="mu-empty">${esc(text)}</p>`;
+    const buttons = actions.map((action) => `<button type="button" class="mu-btn small" data-act="${esc(action.act)}"${action.arg ? ` data-arg="${esc(action.arg)}"` : ''}>${esc(action.label)}</button>`).join(' ');
+    return `<div class="mu-empty"><div>${esc(text)}</div><div class="mu-empty-cta">${buttons}</div></div>`;
+}
+
+/** Failure state with a retry action (never a bare "HTTP 500"). */
+function errorHtml(message, act = 'retry-view') {
+    return `<div class="mu-error" role="alert">
+        <div>${esc(message)}</div>
+        <button type="button" class="mu-btn small" data-act="${esc(act)}">Spróbuj ponownie</button>
+    </div>`;
 }
 
 // ── shared markup ──────────────────────────────────────────────────────────
@@ -575,13 +785,33 @@ function paintSearchIntro() {
     const results = $('mu-results');
     if (!results) return;
     const history = searchHistory();
-    results.innerHTML = history.length
+    const local = offline.stats();
+    const localLine = local.count
+        ? `<p class="mu-muted">Na tym urządzeniu: ${local.count} utworów · ${fmtBytes(local.bytes)} — wpisz frazę, żeby szukać także bez sieci.</p>`
+        : '';
+    results.innerHTML = `${localLine}${history.length
         ? `<h2 class="mu-section-title">Ostatnie wyszukiwania</h2>${history.map((q) => `
             <div class="mu-row" data-act="history" data-query="${esc(q)}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main"><div class="mu-row-title">${esc(q)}</div></div>
             </div>`).join('')}`
-        : emptyHtml('Wpisz tytuł, wykonawcę, podcast albo stację radiową.');
+        : emptyHtml('Wpisz tytuł, wykonawcę, podcast albo stację radiową.')}`;
+}
+
+const SEARCH_FILTERS = [
+    { id: 'all', label: 'Wszystko' },
+    { id: 'tracks', label: 'Utwory' },
+    { id: 'podcasts', label: 'Podcasty' },
+    { id: 'radio', label: 'Radio' },
+    { id: 'library', label: 'Biblioteka NAS' },
+    { id: 'playlists', label: 'Playlisty' },
+];
+
+function searchFilterChips() {
+    return `<div class="mu-chips" role="tablist" aria-label="Filtr wyników">${SEARCH_FILTERS.map((filter) => `
+        <button type="button" class="mu-chip${ui.searchFilter === filter.id ? ' active' : ''}"
+                data-act="search-filter" data-filter="${filter.id}"
+                role="tab" aria-selected="${ui.searchFilter === filter.id}">${filter.label}</button>`).join('')}</div>`;
 }
 
 /** Render the accumulated search state — appending a page only extends it. */
@@ -591,21 +821,35 @@ function paintSearchResults() {
     if (!state || !results) return;
     const suggest = $('mu-suggest');
     if (suggest) suggest.hidden = true;
-    const empty = !state.tracks.length && !state.podcasts.length && !state.radio.length
+    const filter = ui.searchFilter;
+    const show = (kind) => filter === 'all' || filter === kind;
+    // The device is always searched: it works offline and adds the copies the
+    // NAS search does not know about (e.g. a playlist downloaded on the train).
+    const local = offline.searchLocal(state.query, { limit: 20 })
+        .filter((track) => !state.tracks.some((item) => tkey(item) === tkey(track)));
+    indexTracks(local);
+    const empty = !local.length && !state.tracks.length && !state.podcasts.length && !state.radio.length
         && !state.library.length && !state.playlists.length;
+    const stats = offline.stats();
+    const offlineHint = ui.net === 'online' || !stats.count ? ''
+        : `<p class="mu-muted">Szukasz też w ${stats.count} utworach na telefonie.</p>`;
     results.innerHTML = `
-        ${state.tracks.length ? `<h2 class="mu-section-title">Utwory</h2>${state.tracks.map((track) => rowHtml(track, { ctx: 'search' })).join('')}` : ''}
-        ${state.hasMore ? `<button type="button" class="mu-more" data-act="more-tracks" data-offset="${state.nextOffset}">Więcej wyników</button>` : ''}
-        ${state.podcasts.length ? `<h2 class="mu-section-title">Podcasty</h2><div class="mu-grid">${state.podcasts.slice(0, 6).map((podcast) => cardHtml({
+        ${searchFilterChips()}
+        ${offlineHint}
+        ${local.length && show('tracks')
+            ? `<h2 class="mu-section-title">Na tym urządzeniu</h2>${local.map((track) => rowHtml(track, { ctx: 'local' })).join('')}` : ''}
+        ${state.tracks.length && show('tracks') ? `<h2 class="mu-section-title">Utwory</h2>${state.tracks.map((track) => rowHtml(track, { ctx: 'search' })).join('')}` : ''}
+        ${state.hasMore && show('tracks') ? `<button type="button" class="mu-more" data-act="more-tracks" data-offset="${state.nextOffset}">Więcej wyników</button>` : ''}
+        ${state.podcasts.length && show('podcasts') ? `<h2 class="mu-section-title">Podcasty</h2><div class="mu-grid">${state.podcasts.slice(0, 6).map((podcast) => cardHtml({
         image: podcast.cover_url || podcast.image,
         label: podcast.name,
         sub: podcast.author || '',
         act: 'open-podcast',
         id: podcast.id,
     })).join('')}</div>` : ''}
-        ${state.radio.length ? `<h2 class="mu-section-title">Stacje radiowe</h2>${state.radio.slice(0, 8).map((station) => stationRowHtml(station)).join('')}` : ''}
-        ${state.library.length ? `<h2 class="mu-section-title">Biblioteka NAS</h2>${state.library.map((track) => rowHtml(track, { ctx: 'library' })).join('')}` : ''}
-        ${state.playlists.length ? `<h2 class="mu-section-title">Playlisty</h2>${state.playlists.map((playlist) => `
+        ${state.radio.length && show('radio') ? `<h2 class="mu-section-title">Stacje radiowe</h2>${state.radio.slice(0, 8).map((station) => stationRowHtml(station)).join('')}` : ''}
+        ${state.library.length && show('library') ? `<h2 class="mu-section-title">Biblioteka NAS</h2>${state.library.map((track) => rowHtml(track, { ctx: 'library' })).join('')}` : ''}
+        ${state.playlists.length && show('playlists') ? `<h2 class="mu-section-title">Playlisty</h2>${state.playlists.map((playlist) => `
             <div class="mu-row" data-act="open-playlist" data-id="${esc(playlist.id || '')}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main">
@@ -613,9 +857,11 @@ function paintSearchResults() {
                     <div class="mu-row-sub">${esc(String(playlist.tracks_count || 0))} utworów</div>
                 </div>
             </div>`).join('')}` : ''}
-        ${empty ? emptyHtml('Brak wyników.') : ''}
+        ${empty ? emptyHtml(ui.net === 'online'
+            ? 'Brak wyników.'
+            : `Brak wyników. Bez sieci szukam tylko w ${stats.count} pobranych utworach.`) : ''}
     `;
-    setQueueContext(state.tracks);
+    setQueueContext(local.length && ui.net !== 'online' ? local : state.tracks);
     hydrateCovers(results);
 }
 
@@ -729,8 +975,18 @@ async function runSearch(query, { append = false, record = true } = {}) {
             toast(`Nie udało się wczytać kolejnych wyników: ${errorText(error)}`, 'warning');
             return;
         }
+        noteNetworkError();
         const box = $('mu-results');
-        if (box) box.innerHTML = emptyHtml(`Wyszukiwanie nie powiodło się: ${errorText(error)}`);
+        const stats = offline.stats();
+        if (box) {
+            box.innerHTML = stats.count
+                ? `${errorHtml(`Wyszukiwanie w NAS nie powiodło się: ${errorText(error)}`)}
+                   <h2 class="mu-section-title">Na tym urządzeniu</h2>
+                   ${offline.searchLocal(q, { limit: 20 }).map((track) => rowHtml(track, { ctx: 'local' })).join('')
+                     || emptyHtml('Brak pobranych utworów pasujących do tej frazy.')}`
+                : errorHtml(`Wyszukiwanie nie powiodło się: ${errorText(error)}`);
+            hydrateCovers(box);
+        }
         logError('Music search failed', `${q}: ${errorText(error)}`);
     }
 }
@@ -745,6 +1001,7 @@ async function ensurePodcastCatalog() {
 }
 
 async function renderPodcasts() {
+    if (ui.net !== 'online') { renderPodcastsOffline(); return; }
     const subscribed = store.podcasts.subscribed || [];
     els.content.innerHTML = `
         ${subscribed.length ? `<h2 class="mu-section-title">Twoje podcasty</h2>
@@ -796,9 +1053,27 @@ async function renderPodcasts() {
         }
     } catch (error) {
         const box = $('mu-podcast-catalog');
-        if (box) box.innerHTML = emptyHtml(`Katalog niedostępny: ${errorText(error)}`);
+        noteNetworkError();
+        if (box) box.innerHTML = errorHtml(`Katalog niedostępny: ${errorText(error)}`);
         logError('Podcast catalog failed', errorText(error));
     }
+}
+
+/** Offline: only the episodes that were downloaded are playable. */
+function renderPodcastsOffline() {
+    const rows = offline.downloadsSnapshot()
+        .filter((row) => row.kind === 'episode' && row.status === 'done' && row.track);
+    const tracks = rows.map((row) => ({ ...row.track, local: true }));
+    indexTracks(tracks);
+    setQueueContext(tracks);
+    els.content.innerHTML = `
+        <h1 class="mu-h1">Podcasty</h1>
+        <p class="mu-muted">Bez sieci dostępne są tylko pobrane odcinki. Katalog i odświeżanie feedów wymagają połączenia z NAS.</p>
+        ${tracks.length
+            ? tracks.map((track) => rowHtml(track, { ctx: 'episode-local', sub: track.artist || '' })).join('')
+            : emptyHtml('Brak pobranych odcinków.', [{ label: 'Spróbuj ponownie', act: 'probe-net' }])}
+    `;
+    hydrateCovers(els.content);
 }
 
 function podcastFromCatalog(id) {
@@ -853,6 +1128,7 @@ async function renderPodcastDetail() {
         : `<div class="mu-spin" role="status" aria-label="Ładowanie odcinków"></div>`}
     `;
     if (!episodes.length && ui.podcastFailedId !== pod.id) await refreshPodcast(pod, subscribed);
+    decorateEpisodeRows(els.content).catch(() => {});
 }
 
 async function refreshPodcast(pod, subscribed) {
@@ -947,6 +1223,7 @@ function stationRowHtml(station, { favourite = store.radioFavorites.includes(sta
 }
 
 async function renderRadio() {
+    if (ui.net !== 'online') { renderRadioOffline(); return; }
     els.content.innerHTML = `
         <h1 class="mu-h1">Radio</h1>
         <input class="mu-searchfield" id="mu-radio-filter" type="search" placeholder="Szukaj stacji…" aria-label="Szukaj stacji">
@@ -990,9 +1267,30 @@ async function renderRadio() {
         paintFavourites();
     } catch (error) {
         const box = $('mu-radio-list');
-        if (box) box.innerHTML = emptyHtml(`Katalog stacji niedostępny: ${errorText(error)}`);
+        noteNetworkError();
+        if (box) box.innerHTML = errorHtml(`Katalog stacji niedostępny: ${errorText(error)}`);
         logError('Radio catalog failed', errorText(error));
     }
+}
+
+/** Radio is live: without the NAS there is nothing to play, only favourites. */
+function renderRadioOffline() {
+    const favourites = (ui.stations || []).filter((station) => store.radioFavorites.includes(station.id));
+    els.content.innerHTML = `
+        <h1 class="mu-h1">Radio</h1>
+        <div class="mu-error" role="status">
+            <div>Radio gra na żywo, więc potrzebuje połączenia z NAS. Wróć do sieci, żeby słuchać stacji.</div>
+            <button type="button" class="mu-btn small" data-act="probe-net">Spróbuj ponownie</button>
+        </div>
+        ${favourites.length ? `<h2 class="mu-section-title">Ulubione</h2>${favourites.map((station) => `
+            <div class="mu-row">
+                <span class="mu-row-art" aria-hidden="true"></span>
+                <div class="mu-row-main">
+                    <div class="mu-row-title">${esc(station.name || '')}</div>
+                    <div class="mu-row-sub">wymaga sieci</div>
+                </div>
+            </div>`).join('')}` : ''}
+    `;
 }
 
 function paintFavourites() {
@@ -1062,29 +1360,130 @@ async function toggleFavourite(stationId) {
 
 // ── library ────────────────────────────────────────────────────────────────
 
-function renderLibrary() {
-    els.content.innerHTML = `
-        <h1 class="mu-h1">Biblioteka</h1>
-        <button type="button" class="mu-more" data-act="new-playlist">+ Nowa playlista</button>
-        <h2 class="mu-section-title">Playlisty</h2>
-        ${store.playlists.length ? `<div class="mu-grid">${store.playlists.map((playlist) => cardHtml({
-        image: artUrl(playlist.tracks?.[0] || {}),
-        label: playlist.name,
-        sub: `${playlist.tracks?.length || 0} utworów`,
-        act: 'open-playlist',
-        id: playlist.id,
-        playlistId: playlist.id,
-        coverKey: playlist.tracks?.[0] ? tkey(playlist.tracks[0]) : '',
-    })).join('')}</div>` : emptyHtml('Nie masz jeszcze playlist.')}
-        ${store.sharedPlaylists.length ? `<h2 class="mu-section-title">Udostępnione Tobie</h2>${store.sharedPlaylists.map((grant) => `
+function libraryTabsHtml() {
+    const tab = (id, label) => `<button type="button" class="mu-tab${ui.libTab === id ? ' active' : ''}"
+        data-act="lib-tab" data-tab="${id}" role="tab" aria-selected="${ui.libTab === id}">${label}</button>`;
+    return `<div class="mu-tabs" role="tablist" aria-label="Biblioteka">${tab('playlists', 'Playlisty')}${tab('server', 'Na serwerze')}</div>`;
+}
+
+function playlistsHtml() {
+    const cards = store.playlists.length
+        ? `<div class="mu-grid">${store.playlists.map((playlist) => cardHtml({
+            image: artUrl(playlist.tracks?.[0] || {}),
+            label: playlist.name,
+            sub: `${playlist.tracks?.length || 0} utworów`,
+            act: 'open-playlist',
+            id: playlist.id,
+            playlistId: playlist.id,
+            coverKey: playlist.tracks?.[0] ? tkey(playlist.tracks[0]) : '',
+        })).join('')}</div>`
+        : emptyHtml('Nie masz jeszcze playlist.', [{ label: '+ Nowa playlista', act: 'new-playlist' }]);
+    const shared = store.sharedPlaylists.length
+        ? (ui.net === 'online'
+            ? `<h2 class="mu-section-title">Udostępnione Tobie</h2>${store.sharedPlaylists.map((grant) => `
             <div class="mu-row" data-act="open-shared" data-id="${esc(grant.id || '')}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main">
                     <div class="mu-row-title">${esc(grant.label || grant.resource || 'Playlista')}</div>
                     <div class="mu-row-sub">${esc(grant.owner || '')} · tylko odtwarzanie</div>
                 </div>
-            </div>`).join('')}` : ''}
-    `;
+            </div>`).join('')}`
+            : `<p class="mu-muted">Udostępnione playlisty wymagają połączenia z NAS.</p>`)
+        : '';
+    const sync = ui.lastSync
+        ? `<p class="mu-sync-line">Ostatnia synchronizacja: ${esc(new Date(ui.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }))}
+           · <button type="button" class="mu-chip" data-act="refresh-library">Odśwież</button></p>`
+        : '';
+    return `${sync}<button type="button" class="mu-more" data-act="new-playlist">+ Nowa playlista</button>${cards}${shared}`;
+}
+
+function renderLibrary() {
+    els.content.innerHTML = `
+        <h1 class="mu-h1">Biblioteka</h1>
+        ${libraryTabsHtml()}
+        <div data-lib-body></div>`;
+    paintLibrary();
+}
+
+function paintLibrary() {
+    const body = document.querySelector('[data-lib-body]');
+    if (!body) return;
+    if (ui.libTab === 'server') { renderServerTab(); return; }
+    body.innerHTML = playlistsHtml();
+    hydrateCovers(body);
+}
+
+/** Library items become track-shaped rows so playback and menus work as usual. */
+function serverTracks() {
+    return (ui.server.items || []).map((item) => ({
+        id: item.video_id || item.name,
+        title: item.title || item.name,
+        artist: item.artist || '',
+        thumbnail: item.thumbnail || '',
+        duration: Number(item.duration) || 0,
+        file_url: item.url || '',
+        size: Number(item.size) || 0,
+    }));
+}
+
+function paintServerList() {
+    const box = document.querySelector('[data-server-list]');
+    if (!box) return;
+    const needle = ui.server.query.toLowerCase();
+    const tracks = serverTracks().filter((track) => !needle
+        || `${track.title} ${track.artist}`.toLowerCase().includes(needle));
+    setQueueContext(tracks);
+    indexTracks(tracks);
+    const more = !needle && ui.server.items.length < ui.server.total
+        ? `<button type="button" class="mu-more" data-act="server-more">Więcej plików (${ui.server.items.length}/${ui.server.total})</button>`
+        : '';
+    box.innerHTML = `${tracks.length
+        ? tracks.map((track) => rowHtml(track, { ctx: 'server' })).join('')
+        : emptyHtml(ui.server.loading
+            ? 'Wczytywanie biblioteki…'
+            : needle ? 'Brak plików pasujących do filtra.'
+                : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.')}${more}`;
+    hydrateCovers(box);
+}
+
+function renderServerTab() {
+    const body = document.querySelector('[data-lib-body]');
+    if (!body) return;
+    body.innerHTML = `
+        ${ui.net === 'online' ? '' : '<p class="mu-muted">Biblioteka NAS wymaga połączenia — poniżej ostatnio wczytana lista.</p>'}
+        <div class="mu-inline-search">
+            <input id="mu-server-search" type="search" value="${esc(ui.server.query)}"
+                   placeholder="Filtruj pliki na NAS…" aria-label="Filtruj bibliotekę NAS">
+            <button type="button" class="mu-btn small" data-act="server-reload">Odśwież</button>
+        </div>
+        <div data-server-list></div>`;
+    paintServerList();
+    if (!ui.server.items.length) loadServerLibrary({ reset: true }).catch(() => {});
+}
+
+async function loadServerLibrary({ reset = false } = {}) {
+    if (ui.net !== 'online') {
+        if (reset) toast('Biblioteka NAS wymaga połączenia', 'warning');
+        return;
+    }
+    if (ui.server.loading) return;
+    ui.server.loading = true;
+    try {
+        const offset = reset ? 0 : ui.server.items.length;
+        const res = await json(`/api/music/library?limit=200&offset=${offset}`);
+        const items = res.items || [];
+        ui.server.items = reset ? items : [...ui.server.items, ...items];
+        ui.server.total = Number(res.count ?? res.total ?? ui.server.items.length);
+        ui.server.offset = ui.server.items.length;
+        paintServerList();
+    } catch (error) {
+        noteNetworkError();
+        const box = document.querySelector('[data-server-list]');
+        if (box) box.innerHTML = errorHtml(`Nie udało się wczytać biblioteki NAS: ${errorText(error)}`, 'server-reload');
+        logError('Music NAS library failed', errorText(error));
+    } finally {
+        ui.server.loading = false;
+    }
 }
 
 async function renderPlaylistDetail() {
@@ -1110,6 +1509,7 @@ async function renderPlaylistDetail() {
             <button type="button" class="mu-playcircle" data-act="play-playlist" aria-label="Odtwórz">▶</button>
             <button type="button" class="mu-smcircle" data-act="shuffle-playlist">Losowo</button>
             <button type="button" class="mu-smcircle" data-act="download-playlist">Pobierz na telefon</button>
+            ${readOnly ? '' : '<button type="button" class="mu-smcircle" data-act="batch-to-nas">Pobierz na NAS</button>'}
             ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="delete-playlist">${playlist.id === LIKED_PLAYLIST_ID ? 'Wyczyść polubienia' : 'Usuń playlistę'}</button>`}
         </div>
         ${tracks.length ? tracks.map((track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' })).join('') : emptyHtml('Playlista jest pusta.')}
@@ -1246,10 +1646,42 @@ function renderDownloadRow(row) {
 }
 
 function filterDownloads(rows) {
-    if (ui.dlFilter === 'queue') return rows.filter((row) => DL_ACTIVE.has(row.status));
-    if (ui.dlFilter === 'failed') return rows.filter((row) => row.status === 'failed' || row.status === 'cancelled' || (row.status === 'waiting' && row.retry));
-    if (ui.dlFilter === 'pinned') return rows.filter((row) => row.pinned);
-    return rows;
+    const needle = ui.dlQuery.trim().toLowerCase();
+    let out = rows;
+    if (ui.dlFilter === 'queue') out = out.filter((row) => DL_ACTIVE.has(row.status));
+    else if (ui.dlFilter === 'failed') out = out.filter((row) => row.status === 'failed' || row.status === 'cancelled' || (row.status === 'waiting' && row.retry));
+    else if (ui.dlFilter === 'pinned') out = out.filter((row) => row.pinned);
+    if (needle) {
+        out = out.filter((row) => `${row.track?.title || ''} ${row.track?.artist || ''}`.toLowerCase().includes(needle));
+    }
+    if (ui.dlSort === 'az') {
+        return out.slice().sort((a, b) => String(a.track?.title || '').localeCompare(String(b.track?.title || ''), 'pl'));
+    }
+    if (ui.dlSort === 'size') {
+        return out.slice().sort((a, b) => (Number(b.bytes) || 0) - (Number(a.bytes) || 0));
+    }
+    return out;
+}
+
+function downloadListHtml(rows, all) {
+    if (!rows.length) {
+        if (!all.length) {
+            return emptyHtml(navigator.onLine === false
+                ? 'Brak pobranych utworów, a jesteś offline. Wróć do sieci albo dodaj utwory do playlisty — pobiorą się automatycznie.'
+                : 'Nic nie jest jeszcze pobrane. Utwory z playlist pobierają się automatycznie.');
+        }
+        return emptyHtml('Brak pobrań w tym filtrze.');
+    }
+    return `<div class="mu-dl-list">${rows.map(renderDownloadRow).join('')}</div>`;
+}
+
+/** Repaint only the list body (search/sort keystrokes must not rebuild the view). */
+function paintDownloadList() {
+    const body = document.querySelector('[data-dl-list-body]');
+    if (!body) return;
+    const all = offline.downloadsSnapshot();
+    body.innerHTML = downloadListHtml(filterDownloads(all), all);
+    hydrateCovers(body);
 }
 
 function renderDownloads() {
@@ -1258,29 +1690,37 @@ function renderDownloads() {
     const done = all.filter((row) => row.status === 'done' && row.track);
     setQueueContext(done.map((row) => row.track));
     const paused = offline.isPaused();
+    const stats = offline.stats();
+    const offlineOnly = !!engine.offlineOnly;
     const filterChips = DL_FILTERS.map((filter) => `<button type="button" class="mu-chip${ui.dlFilter === filter.id ? ' active' : ''}" data-act="dl-filter" data-filter="${filter.id}" role="tab" aria-selected="${ui.dlFilter === filter.id}">${filter.label}</button>`).join('');
-    const empty = !all.length
-        ? (navigator.onLine === false
-            ? 'Brak pobranych utworów, a jesteś offline. Wróć do sieci albo dodaj utwory do playlisty — pobiorą się automatycznie.'
-            : 'Nic nie jest jeszcze pobrane. Utwory z playlist pobierają się automatycznie.')
-        : 'Brak pobrań w tym filtrze.';
+    const sortOptions = [['recent', 'Najnowsze'], ['az', 'A–Z'], ['size', 'Rozmiar']]
+        .map(([value, label]) => `<option value="${value}"${ui.dlSort === value ? ' selected' : ''}>${label}</option>`).join('');
     els.content.innerHTML = `
         <h1 class="mu-h1">Pobrane</h1>
         ${downloadBarHtml(all)}
         ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(offline.pauseReason() === 'quota' ? 'pamięć urządzenia prawie pełna'
             : offline.pauseReason() === 'cap' ? 'osiągnięto limit z Ustawień' : 'ręcznie')}.</p>` : ''}
-        <div class="mu-settings-card">
-            <h3>Miejsce na urządzeniu</h3>
-            <div class="mu-meter" data-storage-meter><i style="width:${storagePercent().toFixed(1)}%"></i></div>
-            <p data-storage-text>${esc(storageText())}</p>
-            <p>Pobieranie jest najszybsze przy otwartej aplikacji — w tle system mobilny może je wstrzymać.</p>
+        <div class="mu-inline-search">
+            <input id="mu-dl-search" type="search" value="${esc(ui.dlQuery)}"
+                   placeholder="Szukaj w pobranych…" aria-label="Szukaj w pobranych">
+            <select id="mu-dl-sort" aria-label="Sortowanie pobranych">${sortOptions}</select>
         </div>
         <div class="mu-dl-filters" role="tablist" aria-label="Filtr pobrań">
             ${filterChips}
-            ${done.length ? `<button type="button" class="mu-chip play" data-act="play-downloads">▶ Odtwórz pobrane</button>` : ''}
+            <button type="button" class="mu-chip${offlineOnly ? ' active' : ''}" data-act="toggle-offline-only"
+                    aria-pressed="${offlineOnly}">Tylko z urządzenia</button>
+            ${done.length ? '<button type="button" class="mu-chip play" data-act="play-downloads">▶ Odtwórz pobrane</button>' : ''}
         </div>
-        ${rows.length ? `<div class="mu-dl-list">${rows.map(renderDownloadRow).join('')}</div>` : emptyHtml(empty)}
+        <div data-dl-list-body>${downloadListHtml(rows, all)}</div>
+        <div class="mu-settings-card">
+            <h3>Miejsce na urządzeniu</h3>
+            <div class="mu-meter" data-storage-meter><i></i></div>
+            <p data-storage-text>${esc(storageText())}</p>
+            <p>${stats.count} utworów na telefonie · pobieranie jest najszybsze przy otwartej aplikacji.</p>
+        </div>
     `;
+    patchStorageUi();
+    hydrateCovers(els.content);
 }
 
 /** Paint the rows and the sticky bar without touching the DOM structure. */
@@ -1359,7 +1799,7 @@ function renderSettings() {
         </div>
         <div class="mu-settings-card">
             <h3>Wygląd</h3>
-            <p>Motyw jasny lub ciemny, wspólny z resztą EthOS na tym urządzeniu.</p>
+            <p>Motyw jasny, ciemny albo automatyczny (z systemu) — wspólny z resztą EthOS na tym urządzeniu.</p>
             <button type="button" class="mu-btn small" data-act="toggle-theme">Zmień motyw</button>
         </div>
         <div class="mu-settings-card">
@@ -1454,8 +1894,11 @@ function openRowMenu(track, ctx) {
         sheetButton('Dodaj do kolejki', () => engine.addToQueue(track)),
         sheetButton('Dodaj do playlisty', () => pickPlaylist(track)),
     ];
-    if (!isEpisode(track) && !track.is_live && track.id) {
+    if (!isEpisode(track) && !track.is_live && track.id && ctx !== 'server') {
         nodes.push(sheetButton('Pobierz na NAS (m4a)', () => downloadToNas(track)));
+    }
+    if (isEpisode(track) && ctx !== 'live') {
+        nodes.push(sheetButton('Oznacz jako przesłuchane', () => markEpisodePlayed(tkey(track))));
     }
     if (!track.is_live) {
         nodes.push(sheetButton(offline.hasLocal(track) ? 'Usuń z tego urządzenia' : 'Pobierz na to urządzenie', async () => {
@@ -1584,6 +2027,133 @@ async function downloadToNas(track) {
     }
 }
 
+/**
+ * "Pobierz playlistę na NAS" — the engine downloads on the server (yt-dlp lives
+ * there), the phone only watches `/api/music/downloads/progress`.
+ */
+async function downloadPlaylistToNas() {
+    const playlist = ui.activePlaylist;
+    if (!playlist) return;
+    if (ui.net !== 'online') { toast('Pobieranie na NAS wymaga połączenia', 'warning'); return; }
+    const ids = (playlist.tracks || [])
+        .map((track) => String(track?.id || ''))
+        .filter((id) => /^[A-Za-z0-9_-]{6,}$/.test(id))
+        .slice(0, 100);
+    if (!ids.length) {
+        toast('Ta playlista nie ma utworów z YouTube, które można pobrać na NAS', 'warning');
+        return;
+    }
+    const task = startTask({
+        appId: 'music',
+        title: `NAS: ${playlist.name || 'playlista'}`,
+        detail: 'Zlecanie pobierania…',
+        total: ids.length,
+        testIdPrefix: 'music-nas',
+    });
+    try {
+        await apiPost('/api/music/download-batch', { video_ids: ids });
+    } catch (error) {
+        task.finish('failed', { detail: errorText(error) });
+        notify({
+            kind: 'error',
+            title: 'Pobieranie na NAS',
+            message: `${errorText(error)}. Silnik muzyczny instaluje się w Packages → Music Engine.`,
+        });
+        return;
+    }
+    pollNasBatch(task);
+}
+
+function pollNasBatch(task) {
+    let stopped = false;
+    const tick = async () => {
+        if (stopped) return;
+        try {
+            const progress = await json('/api/music/downloads/progress');
+            const total = Number(progress.total) || 0;
+            const done = Number(progress.done) || 0;
+            const failed = Number(progress.failed) || 0;
+            const settled = done + failed;
+            task.update({
+                index: settled,
+                total,
+                percent: total ? Math.min(99, (settled / total) * 100) : null,
+                detail: `${settled}/${total} · ${failed ? `${failed} błędów` : 'bez błędów'}`,
+            });
+            if (!progress.running && total > 0) {
+                stopped = true;
+                if (failed) task.finish('failed', { detail: `${done} gotowych, ${failed} nie udało się` });
+                else task.finish('done', { wait: true, detail: `${done} plików w bibliotece NAS` });
+                toast(failed
+                    ? `NAS: ${done} pobranych, ${failed} błędów`
+                    : `NAS: ${done} utworów w bibliotece`, failed ? 'warning' : 'info');
+                refreshLibrary({ force: true }).catch(() => {});
+                return;
+            }
+        } catch (error) {
+            stopped = true;
+            task.finish('failed', { detail: errorText(error) });
+            return;
+        }
+        setTimeout(tick, 1000);
+    };
+    setTimeout(tick, 900);
+}
+
+/** Save the current queue as a real playlist (create + one PUT per track). */
+async function saveQueueAsPlaylist() {
+    const tracks = (engine.queue || []).filter(Boolean);
+    if (!tracks.length) { toast('Kolejka jest pusta', 'warning'); return; }
+    const name = await promptText('Zapisz kolejkę jako playlistę', 'Nazwa playlisty');
+    if (!name) return;
+    try {
+        const created = await apiPost('/api/music/playlists', { name });
+        const id = created?.id;
+        if (!id) throw new Error('Serwer nie zwrócił identyfikatora playlisty');
+        for (const track of tracks.slice(0, 100)) {
+            await json(`/api/music/playlists/${encodeURIComponent(id)}/tracks`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ track }),
+            });
+        }
+        await refreshLibrary({ force: true });
+        toast(`Zapisano „${name}” — ${tracks.length} utworów`);
+    } catch (error) {
+        noteNetworkError();
+        toast(`Nie udało się zapisać kolejki: ${errorText(error)}`, 'error');
+    }
+}
+
+/** Episode "mark as listened": the resume position is the episode length. */
+async function markEpisodePlayed(key) {
+    const track = trackByKey(key) || offline.rowFor(key)?.track;
+    if (!track) return;
+    const duration = trackDuration(track);
+    if (!duration) { toast('Nie znam długości odcinka', 'warning'); return; }
+    await offline.savePosition(track, duration);
+    toast('Oznaczono jako przesłuchane');
+    if (ui.view === 'podcast') renderPodcastDetail();
+}
+
+/** Badge the episodes that are already listened to (position ≈ duration). */
+async function decorateEpisodeRows(root) {
+    const rows = [...root.querySelectorAll('.mu-row[data-ctx^="episode"]')];
+    await Promise.all(rows.map(async (row) => {
+        const track = trackByKey(row.dataset.key || '');
+        const duration = trackDuration(track);
+        if (!duration) return;
+        const pos = await offline.loadPosition(track).catch(() => 0);
+        if (pos < duration - 10) return;
+        if (row.querySelector('[data-played-badge]')) return;
+        const badge = document.createElement('span');
+        badge.className = 'mu-row-badge';
+        badge.dataset.playedBadge = '1';
+        badge.textContent = 'przesłuchane';
+        row.append(badge);
+    }));
+}
+
 async function toggleLike(track) {
     const liked = store.liked.some((item) => tkey(item) === tkey(track));
     try {
@@ -1633,6 +2203,8 @@ function updateMini() {
     els.miniTitle.textContent = track.title || '';
     els.miniSub.textContent = track.artist || (isEpisode(track) ? 'Odcinek' : '');
     els.miniPlay.textContent = engine.isPlaying ? '❚❚' : '▶';
+    if (els.miniPrev) els.miniPrev.disabled = engine.queue.length < 2;
+    if (els.miniNext) els.miniNext.disabled = engine.queue.length < 2;
 }
 
 function updatePlayer() {
@@ -1663,34 +2235,68 @@ function updatePlayer() {
     els.repeat.setAttribute('aria-pressed', String(engine.repeat !== 'off'));
     els.repeat.title = engine.repeat === 'off' ? 'Powtarzanie wyłączone'
         : engine.repeat === 'all' ? 'Powtarzaj wszystko' : 'Powtarzaj jeden utwór';
+    const episode = isEpisode(track) && !track.is_live;
+    els.skipBack.hidden = !episode;
+    els.skipFwd.hidden = !episode;
+    paintRateChip();
+    updateQueueCount();
     updateMini();
     updateSleepHint();
+}
+
+function updateQueueCount() {
+    if (!els.queueCount) return;
+    const count = engine.queue.length;
+    els.queueCount.textContent = String(count);
+    els.queueCount.hidden = count < 1;
 }
 
 function updateProgress({ pos = 0, dur = 0 }) {
     const track = engine.current;
     if (!track) return;
-    if (!track.is_live && Number.isFinite(dur) && dur > 0) {
+    const live = !!track.is_live;
+    const ratio = !live && Number.isFinite(dur) && dur > 0 ? Math.min(1, pos / dur) : 0;
+    if (!live && Number.isFinite(dur) && dur > 0) {
         els.seek.max = '1000';
-        els.seek.value = String(Math.round((pos / dur) * 1000));
+        els.seek.value = String(Math.round(ratio * 1000));
         els.pos.textContent = fmtDur(pos);
         els.dur.textContent = fmtDur(dur);
-        els.miniProgress.style.width = `${Math.min(100, (pos / dur) * 100)}%`;
+        els.seek.setAttribute('aria-valuetext', `${fmtDur(pos)} z ${fmtDur(dur)}`);
     } else {
         els.seek.value = '0';
         els.pos.textContent = '0:00';
-        els.dur.textContent = track.is_live ? 'na żywo' : '0:00';
-        els.miniProgress.style.width = '0%';
+        els.dur.textContent = live ? 'na żywo' : '0:00';
+    }
+    // The mini player seeks with the same 0..1000 scale as the full player.
+    if (els.miniSeek) {
+        els.miniSeek.disabled = live;
+        if (document.activeElement !== els.miniSeek) {
+            els.miniSeek.value = String(Math.round(ratio * 1000));
+        }
+        els.miniSeek.setAttribute('aria-valuetext', live ? 'na żywo'
+            : `${fmtDur(pos)} z ${fmtDur(dur || 0)}`);
     }
     els.play.textContent = engine.isPlaying ? '❚❚' : '▶';
     els.miniPlay.textContent = engine.isPlaying ? '❚❚' : '▶';
 }
 
 function updateSleepHint() {
-    if (!engine.sleepMinutes) { els.sleepHint.hidden = true; return; }
+    const mode = engine.sleepMode;
+    if (mode === 'end-of-track') {
+        els.sleepHint.hidden = false;
+        els.sleepHint.textContent = 'Wyłącznik czasowy: koniec utworu';
+        els.sleep.classList.add('on');
+        return;
+    }
+    if (!engine.sleepMinutes) {
+        els.sleepHint.hidden = true;
+        els.sleep.classList.remove('on');
+        return;
+    }
     const left = Math.ceil(engine.sleepLeftMs / 60000);
     els.sleepHint.hidden = false;
     els.sleepHint.textContent = `Wyłącznik czasowy: ${left} min`;
+    els.sleep.classList.add('on');
 }
 
 function renderQueue() {
@@ -1699,31 +2305,57 @@ function renderQueue() {
             <span class="mu-row-art" aria-hidden="true"></span>
             <div class="mu-row-main">
                 <div class="mu-row-title">${esc(track.title || '')}</div>
-                <div class="mu-row-sub">${esc(track.artist || '')}</div>
+                <div class="mu-row-sub">${esc(track.artist || '')}${offline.hasLocal(track) ? ' · offline' : ''}</div>
             </div>
+            ${index > 0 ? `<button type="button" class="mu-row-more" data-act="queue-up" data-index="${index}" aria-label="Przesuń w górę">↑</button>` : ''}
+            ${index < engine.queue.length - 1 ? `<button type="button" class="mu-row-more" data-act="queue-down" data-index="${index}" aria-label="Przesuń w dół">↓</button>` : ''}
             <button type="button" class="mu-row-more" data-act="queue-remove" data-index="${index}" aria-label="Usuń z kolejki">✕</button>
         </div>`).join('');
     els.queueList.innerHTML = rows || emptyHtml('Kolejka jest pusta.');
+    updateQueueCount();
 }
 
 function openPlayer() {
     if (!engine.current) return;
     renderQueue();
     els.player.hidden = false;
+    els.player.style.transform = '';
     updatePlayer();
 }
 
 function closePlayer() {
     els.player.hidden = true;
     els.queue.hidden = true;
+    els.player.style.transform = '';
 }
 
-function cycleSleep() {
-    const order = [0, 15, 30, 60];
-    const index = order.indexOf(engine.sleepMinutes);
-    engine.setSleepTimer(order[(index + 1) % order.length]);
-    toast(engine.sleepMinutes ? `Wyłącznik: ${engine.sleepMinutes} min` : 'Wyłącznik wyłączony');
-    updateSleepHint();
+/** Sleep timer: presets, "end of track" and a custom number of minutes. */
+function openSleepSheet() {
+    const options = [15, 30, 45, 60, 90];
+    const nodes = options.map((minutes) => sheetButton(`${minutes} min`, () => {
+        engine.setSleepTimer(minutes);
+        updateSleepHint();
+        toast(`Wyłącznik: ${minutes} min`);
+    }));
+    nodes.push(sheetButton('Koniec utworu', () => {
+        engine.setSleepTimer('end-of-track');
+        updateSleepHint();
+        toast('Wyłącznik: po tym utworze');
+    }));
+    nodes.push(sheetButton('Własna wartość', async () => {
+        const value = await promptText('Wyłącznik czasowy', 'Minuty (5–120)');
+        const minutes = Math.max(5, Math.min(120, Number(value) || 0));
+        if (!minutes) return;
+        engine.setSleepTimer(minutes);
+        updateSleepHint();
+        toast(`Wyłącznik: ${minutes} min`);
+    }));
+    nodes.push(sheetButton(engine.sleepMode === 'off' ? 'Wyłącznik wyłączony' : 'Wyłącz', () => {
+        engine.setSleepTimer(0);
+        updateSleepHint();
+        toast('Wyłącznik wyłączony');
+    }));
+    openSheet('Wyłącznik czasowy', nodes);
 }
 
 function playbackKeys() {
@@ -1737,24 +2369,45 @@ function wireEngine() {
     if (ui.engineWired) return;
     ui.engineWired = true;
     engine.on('track', () => {
+        applyRateFor(engine.current);
         updatePlayer();
         updateMini();
         renderQueue();
         // What is playing (and next) downloads first, and is never evicted.
         offline.prioritise(playbackKeys());
     });
+    engine.on('played', ({ track } = {}) => { if (track) mirrorHistory(track); });
+    engine.on('rate', () => paintRateChip());
     engine.on('playing', () => { updatePlayer(); updateMini(); });
     engine.on('time', (data) => updateProgress(data || {}));
     engine.on('queue', () => { renderQueue(); offline.prioritise(playbackKeys()); });
     engine.on('mode', () => updatePlayer());
     engine.on('sleep', () => { updateSleepHint(); updatePlayer(); });
+    engine.on('skip-missing', ({ count = 0 } = {}) => {
+        notify({
+            kind: 'warning',
+            title: 'Gra tylko z urządzenia',
+            message: `Pominięto ${count} ${count === 1 ? 'utwór' : 'utworów'}, których nie ma na telefonie.`,
+        });
+    });
     engine.on('error', ({ track } = {}) => {
+        noteNetworkError();
         notify({
             kind: 'error',
             title: 'Odtwarzanie',
             message: `Nie udało się odtworzyć „${track?.title || 'utworu'}”. Sprawdź połączenie i spróbuj ponownie.`,
         });
     });
+}
+
+/** Home's "Ostatnio odtwarzane" stays useful offline: mirror the play locally. */
+function mirrorHistory(track) {
+    const key = tkey(track);
+    const at = ui.historySent.get(key) || 0;
+    if (Date.now() - at < 30000) return;
+    ui.historySent.set(key, Date.now());
+    store.history = [track, ...store.history.filter((item) => tkey(item) !== key)].slice(0, 50);
+    if (ui.view === 'home') renderView();
 }
 
 function wirePublicUi() {
@@ -1772,6 +2425,15 @@ function wirePublicUi() {
     });
     // content actions
     els.content.addEventListener('click', onContentClick);
+    // Two views filter in place: rebuilding them on every keystroke would steal
+    // the caret and (for downloads) restart the row repaint loop.
+    els.content.addEventListener('input', (event) => {
+        if (event.target.id === 'mu-dl-search') { ui.dlQuery = event.target.value.trim(); paintDownloadList(); return; }
+        if (event.target.id === 'mu-server-search') { ui.server.query = event.target.value.trim(); paintServerList(); }
+    });
+    els.content.addEventListener('change', (event) => {
+        if (event.target.id === 'mu-dl-sort') { ui.dlSort = event.target.value; paintDownloadList(); }
+    });
     els.content.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
             const target = event.target.closest('[data-act]');
@@ -1789,12 +2451,13 @@ function wirePublicUi() {
         els.menu.hidden = true;
         els.menuBtn.setAttribute('aria-expanded', 'false');
         if (action === 'downloads') go('downloads');
-        else if (action === 'theme') toggleTheme();
+        else if (action === 'theme') cycleTheme();
+        else if (action === 'about') openAbout();
         else if (action === 'logout') logout();
     });
     // mini player
     els.mini.addEventListener('click', (event) => {
-        if (event.target.closest('#mu-mini-play')) return;
+        if (event.target.closest('button, input')) return;
         openPlayer();
     });
     els.miniPlay.addEventListener('click', (event) => {
@@ -1802,6 +2465,21 @@ function wirePublicUi() {
         engine.toggle();
         updateMini();
     });
+    els.miniPrev?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        engine.prev();
+    });
+    els.miniNext?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        engine.next();
+    });
+    els.miniSeek?.addEventListener('input', () => {
+        const dur = engine.audio.duration || 0;
+        if (dur) engine.seek((Number(els.miniSeek.value) / 1000) * dur);
+    });
+    // swipe up on the mini player opens it; swipe down closes the player
+    bindSwipe(els.mini, { onUp: openPlayer });
+    bindSwipe(els.player, { onDown: closePlayer, ignore: '#mu-queue, .mu-sheet, input' });
     // full player
     $('mu-player-close').addEventListener('click', closePlayer);
     els.play.addEventListener('click', () => { engine.toggle(); updatePlayer(); });
@@ -1810,7 +2488,14 @@ function wirePublicUi() {
     els.shuffle.addEventListener('click', () => { engine.toggleShuffle(); updatePlayer(); });
     els.repeat.addEventListener('click', () => { engine.cycleRepeat(); updatePlayer(); });
     els.like.addEventListener('click', () => { if (engine.current) toggleLike(engine.current); });
-    els.sleep.addEventListener('click', cycleSleep);
+    els.sleep.addEventListener('click', openSleepSheet);
+    els.rate?.addEventListener('click', cycleRate);
+    els.skipBack?.addEventListener('click', () => {
+        engine.seek(Math.max(0, (engine.audio.currentTime || 0) - SKIP_BACK_S));
+    });
+    els.skipFwd?.addEventListener('click', () => {
+        engine.seek((engine.audio.currentTime || 0) + SKIP_FWD_S);
+    });
     els.seek.addEventListener('input', () => {
         const dur = engine.audio.duration || 0;
         if (dur) engine.seek((Number(els.seek.value) / 1000) * dur);
@@ -1820,6 +2505,7 @@ function wirePublicUi() {
         if (!els.queue.hidden) renderQueue();
     });
     $('mu-queue-close').addEventListener('click', () => { els.queue.hidden = true; });
+    $('mu-queue-save')?.addEventListener('click', saveQueueAsPlaylist);
     $('mu-queue-clear')?.addEventListener('click', () => {
         engine.clearQueue();
         renderQueue();
@@ -1833,6 +2519,22 @@ function wirePublicUi() {
             renderQueue();
             return;
         }
+        const up = event.target.closest('[data-act="queue-up"]');
+        if (up) {
+            event.stopPropagation();
+            const index = Number(up.dataset.index);
+            engine.moveAt(index, index - 1);
+            renderQueue();
+            return;
+        }
+        const down = event.target.closest('[data-act="queue-down"]');
+        if (down) {
+            event.stopPropagation();
+            const index = Number(down.dataset.index);
+            engine.moveAt(index, index + 1);
+            renderQueue();
+            return;
+        }
         const row = event.target.closest('[data-index]');
         if (row) { engine.jumpTo(Number(row.dataset.index)); renderQueue(); }
     });
@@ -1843,22 +2545,35 @@ function wirePublicUi() {
     // login / online / install / theme
     els.loginForm.addEventListener('submit', login);
     window.addEventListener('online', () => {
-        setNet(false);
+        setNetState('online');
         if (ui.localOnly) { location.reload(); return; }
         offline.resumeServerErrors();
         loadState().then(renderView);
     });
-    window.addEventListener('offline', () => setNet(true));
+    window.addEventListener('offline', () => setNetState('offline'));
     window.addEventListener('popstate', () => {
         if (ui.view === 'playlist') go('library');
         else if (ui.view === 'podcast') go('podcasts');
+        else closePlayer();
     });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
             offline.resumeServerErrors();
-            if (!ui.localOnly) refreshLibrary();
+            if (!ui.localOnly) { refreshLibrary(); probeNet().catch(() => {}); }
         }
     });
+    window.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (!els.player.hidden) { closePlayer(); return; }
+        if (!els.sheet.hidden) closeSheet();
+    });
+    if (window.matchMedia) {
+        try {
+            window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+                if (themePref() === 'auto') applyTheme('auto');
+            });
+        } catch { /* older engine */ }
+    }
     window.addEventListener('beforeinstallprompt', (event) => {
         event.preventDefault();
         ui.installPrompt = event;
@@ -1878,10 +2593,69 @@ function wirePublicUi() {
 }
 
 function toggleTheme() {
-    const root = document.documentElement;
-    const dark = !root.classList.contains('dark');
-    root.className = dark ? 'dark' : 'light';
-    try { localStorage.setItem('ethos-theme', root.className); } catch { /* ignore */ }
+    cycleTheme();
+}
+
+/** Swipe gestures: vertical only (mobile OS owns horizontal back/forward). */
+function bindSwipe(el, { onUp = null, onDown = null, ignore = '' } = {}) {
+    if (!el || (!onUp && !onDown)) return;
+    const THRESHOLD = 60;
+    let startY = 0;
+    let startX = 0;
+    let tracking = false;
+    const reset = () => { el.style.opacity = ''; };
+    el.addEventListener('touchstart', (event) => {
+        if (ignore && event.target.closest(ignore)) { tracking = false; return; }
+        const touch = event.touches[0];
+        if (!touch) return;
+        startY = touch.clientY;
+        startX = touch.clientX;
+        tracking = true;
+    }, { passive: true });
+    el.addEventListener('touchmove', (event) => {
+        if (!tracking) return;
+        const touch = event.touches[0];
+        if (!touch) return;
+        const dy = touch.clientY - startY;
+        const dx = touch.clientX - startX;
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 12) {
+            el.style.opacity = String(Math.max(0.7, 1 - Math.abs(dy) / 400));
+        }
+    }, { passive: true });
+    el.addEventListener('touchend', (event) => {
+        reset();
+        if (!tracking) return;
+        tracking = false;
+        const touch = event.changedTouches[0];
+        if (!touch) return;
+        const dy = touch.clientY - startY;
+        const dx = touch.clientX - startX;
+        if (Math.abs(dy) < THRESHOLD || Math.abs(dx) > Math.abs(dy)) return;
+        if (dy < 0 && onUp) onUp();
+        else if (dy > 0 && onDown) onDown();
+    }, { passive: true });
+    el.addEventListener('touchcancel', reset, { passive: true });
+}
+
+/** "O aplikacji": what this page is, where it works offline, install hint. */
+function openAbout() {
+    const stats = offline.stats();
+    const node = (text) => {
+        const p = document.createElement('p');
+        p.className = 'mu-muted';
+        p.textContent = text;
+        return p;
+    };
+    const nodes = [
+        node(`EthOS Music PWA — ${location.host}`),
+        node(`Na tym urządzeniu: ${stats.count} utworów · ${fmtBytes(stats.bytes)}`),
+        node('Telefon korzysta z tego samego konta i biblioteki co aplikacja na komputerze. '
+            + 'Odtwarzanie w tle działa przez Media Session, a bez sieci grają pobrane playlisty i odcinki.'),
+    ];
+    if (ui.installPrompt) {
+        nodes.push(sheetButton('Zainstaluj aplikację', () => els.install.click()));
+    }
+    openSheet('O aplikacji', nodes);
 }
 
 // ── content click handling ─────────────────────────────────────────────────
@@ -1891,6 +2665,36 @@ async function onContentClick(event) {
     if (!target) return;
     const act = target.dataset.act;
     const key = target.dataset.key || '';
+    // ── shell / offline-first controls ────────────────────────────────────
+    if (act === 'probe-net') {
+        const state = await probeNet();
+        if (ui.view !== 'login') renderView();
+        toast(state === 'online' ? 'NAS odpowiada' : 'NAS nadal nie odpowiada', state === 'online' ? 'info' : 'warning');
+        return;
+    }
+    if (act === 'retry-view') {
+        if (ui.view === 'search' && ui.searchState?.query) runSearch(ui.searchState.query, { record: false });
+        else if (ui.libTab === 'server' && ui.view === 'library') loadServerLibrary({ reset: true }).catch(() => {});
+        else renderView();
+        return;
+    }
+    if (act === 'search-filter') { ui.searchFilter = target.dataset.filter || 'all'; paintSearchResults(); return; }
+    if (act === 'toggle-offline-only') {
+        engine.setOfflineOnly(!engine.offlineOnly);
+        toast(engine.offlineOnly ? 'Kolejka gra tylko z urządzenia' : 'Kolejka może używać sieci');
+        renderDownloads();
+        return;
+    }
+    if (act === 'lib-tab') { ui.libTab = target.dataset.tab === 'server' ? 'server' : 'playlists'; paintLibrary(); return; }
+    if (act === 'refresh-library') {
+        await refreshLibrary({ force: true });
+        toast(ui.net === 'online' ? 'Biblioteka odświeżona' : 'Bez połączenia — zostaje ostatnia kopia');
+        return;
+    }
+    if (act === 'server-reload') { await loadServerLibrary({ reset: true }); return; }
+    if (act === 'server-more') { await loadServerLibrary(); return; }
+    if (act === 'batch-to-nas') { downloadPlaylistToNas(); return; }
+    if (act === 'episode-played') { await markEpisodePlayed(key); return; }
     if (act === 'play-track') { playTrackByKey(key); return; }
     if (act === 'track-menu') { openRowMenu(trackByKey(key), target.dataset.ctx || 'search'); return; }
     if (act === 'go') { go(target.dataset.view); return; }
@@ -1911,7 +2715,14 @@ async function onContentClick(event) {
     }
     if (act === 'open-podcast') { openPodcast(target.dataset.id); return; }
     if (act === 'add-feed') { addCustomFeed(); return; }
-    if (act === 'podcast-refresh') { const pod = ui.activePodcast; if (pod) { ui.podcastFailedId = null; refreshPodcast(pod, (store.podcasts.subscribed || []).find((item) => item.id === pod.id)); } return; }
+    if (act === 'podcast-refresh') {
+        const pod = ui.activePodcast;
+        if (!pod) return;
+        if (ui.net !== 'online') { toast('Odświeżenie odcinków wymaga połączenia', 'warning'); return; }
+        ui.podcastFailedId = null;
+        refreshPodcast(pod, (store.podcasts.subscribed || []).find((item) => item.id === pod.id));
+        return;
+    }
     if (act === 'podcast-unsubscribe') {
         try {
             await json(`/api/music/podcasts/${target.dataset.id}`, { method: 'DELETE' });

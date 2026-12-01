@@ -118,6 +118,19 @@ def main() -> int:
     # The resume scenario: the first response for this track is cut short on
     # purpose, so the next request has to carry `Range: bytes=64-`.
     cut = {"left": 1, "ranges": []}
+    # New-surface mocks: NAS library, batch download, queue→playlist, history.
+    library_rows = [
+        {"name": "aaa.m4a", "title": "Plik z NAS", "artist": "Test", "thumbnail": "",
+         "duration": 120, "video_id": "vid12345678", "size": 1024, "modified": 0,
+         "url": "/api/music/library-file?name=aaa.m4a"},
+        {"name": "bbb.m4a", "title": "Drugi plik", "artist": "Test", "thumbnail": "",
+         "duration": 60, "video_id": "", "size": 2048, "modified": 0,
+         "url": "/api/music/library-file?name=bbb.m4a"},
+    ]
+    batch = {"requests": [], "left": 0}
+    created = {"name": "", "tracks": []}
+    history = {"count": 0, "tracks": []}
+    fail = {"search": False}
 
     def handler(route):
         request = route.request
@@ -160,6 +173,42 @@ def main() -> int:
             return
         if path == "/api/sharing/incoming":
             reply({"grants": []})
+            return
+        if path == "/api/music/search" and fail["search"]:
+            reply({"detail": "symulowany błąd wyszukiwania"}, status=500)
+            return
+        if path == "/api/music/library" and method == "GET":
+            reply({"dir": "/music", "count": len(library_rows), "total": len(library_rows),
+                   "items": library_rows, "limit": 200, "offset": 0})
+            return
+        if path == "/api/music/library-file":
+            route.fulfill(status=200, content_type="audio/wav", body=WAV)
+            return
+        if path == "/api/music/download-batch" and method == "POST":
+            batch["requests"].append(json.loads(request.post_data or "{}"))
+            batch["left"] = 2
+            reply({"queued": len(batch["requests"][-1].get("video_ids") or [])})
+            return
+        if path == "/api/music/downloads/progress":
+            if batch["left"] > 0:
+                batch["left"] -= 1
+                reply({"running": True, "total": 1, "done": 0, "failed": 0, "items": {}})
+            else:
+                reply({"running": False, "total": 1, "done": 1, "failed": 0, "items": {}})
+            return
+        if path == "/api/music/playlists" and method == "POST":
+            body = json.loads(request.post_data or "{}")
+            created["name"] = body.get("name") or ""
+            reply({"id": "plnew", "name": created["name"] or "Nowa playlista", "tracks": []})
+            return
+        if path == "/api/music/playlists/plnew/tracks" and method == "PUT":
+            created["tracks"].append(json.loads(request.post_data or "{}").get("track"))
+            reply({"added": True, "count": len(created["tracks"])})
+            return
+        if path == "/api/music/history" and method == "POST":
+            history["count"] += 1
+            history["tracks"].append(json.loads(request.post_data or "{}").get("track"))
+            reply({"ok": True, "count": history["count"]})
             return
         if path == "/api/music/search/suggest":
             reply({"items": []})
@@ -707,6 +756,218 @@ def main() -> int:
                 f"{engine['failedStatus']} taskFailed={engine['taskFailed']} retry={engine['retryVisible']}",
             )
 
+            # 4d3. shell: tablet rail, touch targets, no horizontal scroll
+            page.set_viewport_size({"width": 1024, "height": 768})
+            page.wait_for_timeout(350)
+            shell = page.evaluate(
+                """() => {
+                const nav = document.getElementById('mu-nav');
+                const tablet = document.querySelector('.mu-navitem-tablet');
+                const items = [...document.querySelectorAll('.mu-navitem')].filter((el) => el.offsetParent !== null);
+                return {
+                    navDir: getComputedStyle(nav).flexDirection,
+                    railWidth: Math.round(nav.getBoundingClientRect().width),
+                    tabletVisible: !!tablet && tablet.offsetParent !== null,
+                    minItemHeight: Math.round(Math.min(...items.map((el) => el.getBoundingClientRect().height))),
+                    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                };
+            }"""
+            )
+            check(
+                "tablet widths turn the bottom bar into a rail",
+                shell["navDir"] == "column" and shell["railWidth"] < 140,
+                str(shell),
+            )
+            check("the rail exposes Pobrane as a seventh entry", shell["tabletVisible"], str(shell))
+            check("nav targets are at least 44 px tall", shell["minItemHeight"] >= 44, str(shell["minItemHeight"]))
+            check("the tablet layout does not scroll horizontally", not shell["overflow"], str(shell))
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_timeout(250)
+            phone = page.evaluate(
+                """() => {
+                const tablet = document.querySelector('.mu-navitem-tablet');
+                return {
+                    hidden: !tablet || tablet.offsetParent === null,
+                    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                };
+            }"""
+            )
+            check("the phone keeps six tabs (Downloads hidden)", phone["hidden"], str(phone))
+            check("the phone layout does not scroll horizontally", not phone["overflow"], str(phone))
+
+            # 4d4. mini player transport + swipe gestures
+            page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                engine.playQueue([
+                    { id: 'vid22222222', title: 'Wznawiany utwor', artist: 'Test', thumbnail: '' },
+                    { id: 'vid11111111', title: 'Anulowany utwor', artist: 'Test', thumbnail: '' },
+                ], 0);
+            }"""
+            )
+            page.wait_for_selector('[data-testid="music-mini"]', state="visible", timeout=5000)
+            mini = page.evaluate(
+                """() => ({
+                prev: !!document.getElementById('mu-mini-prev'),
+                next: !!document.getElementById('mu-mini-next'),
+                seek: !!document.getElementById('mu-mini-seek'),
+            })"""
+            )
+            check("the mini player has prev/next and a seek bar", all(mini.values()), str(mini))
+            page.evaluate(
+                """() => {
+                window.__swipe = (id, fromY, toY) => {
+                    const el = document.getElementById(id);
+                    const fire = (type, y) => {
+                        const touch = new Touch({ identifier: 1, target: el, clientX: 200, clientY: y });
+                        el.dispatchEvent(new TouchEvent(type, {
+                            bubbles: true, cancelable: true,
+                            touches: type === 'touchend' ? [] : [touch], changedTouches: [touch],
+                        }));
+                    };
+                    fire('touchstart', fromY);
+                    fire('touchend', toY);
+                };
+            }"""
+            )
+            page.evaluate("() => window.__swipe('mu-mini', 320, 120)")
+            page.wait_for_timeout(250)
+            check("swiping up on the mini player opens the player", page.is_visible('[data-testid="music-player"]'))
+            page.evaluate("() => window.__swipe('mu-player', 120, 320)")
+            page.wait_for_timeout(250)
+            check("swiping down closes the player", not page.is_visible('[data-testid="music-player"]'))
+
+            # 4d5. playback rate, sleep "end of track", history throttle
+            page.click("#mu-mini-title")
+            page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=5000)
+            page.click("#mu-rate")
+            page.click("#mu-rate")
+            page.wait_for_timeout(200)
+            rate = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                return { rate: engine.audio.playbackRate, stored: JSON.parse(localStorage.getItem('ethos.music.rate') || '{}') };
+            }"""
+            )
+            check("the rate chip cycles to 1,5×", abs(rate["rate"] - 1.5) < 0.001, str(rate))
+            check(
+                "the chosen rate is remembered per kind",
+                abs(float(rate["stored"].get("track", 0)) - 1.5) < 0.001,
+                str(rate),
+            )
+            sleep = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                const before = engine.index;
+                engine.setSleepTimer('end-of-track');
+                engine.audio.dispatchEvent(new Event('ended'));
+                return { mode: engine.sleepMode, moved: engine.index !== before };
+            }"""
+            )
+            check(
+                "the sleep timer can stop at the end of the track",
+                sleep["mode"] == "off" and not sleep["moved"],
+                str(sleep),
+            )
+            history_before = history["count"]
+            page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                const track = { id: 'vidhistory01', title: 'Historia utwor', artist: 'Test', thumbnail: '' };
+                engine.playQueue([track], 0);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+                engine.playQueue([track], 0);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+            }"""
+            )
+            check(
+                "a played track reaches the NAS history exactly once",
+                history["count"] == history_before + 1,
+                f"{history_before} -> {history['count']}",
+            )
+            check(
+                "Home mirrors the played track locally",
+                any((item or {}).get("title") == "Historia utwor" for item in history["tracks"]),
+                str(history["tracks"])[:200],
+            )
+            page.click("#mu-player-close")
+
+            # 4d6. NAS library tab: list + playback through library-file
+            page.click('[data-testid="music-nav-library"]')
+            page.wait_for_selector('[data-act="lib-tab"]', timeout=8000)
+            page.click('[data-act="lib-tab"][data-tab="server"]')
+            page.wait_for_selector("[data-server-list] .mu-row", timeout=8000)
+            server_rows = page.locator("[data-server-list] .mu-row").all_inner_texts()
+            check(
+                "the NAS library tab lists the server files",
+                any("Plik z NAS" in text for text in server_rows),
+                str(server_rows)[:200],
+            )
+            page.locator("[data-server-list] .mu-row").first.click()
+            page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=5000)
+            page.wait_for_timeout(600)
+            check(
+                "a NAS library row plays through library-file",
+                any(path == "/api/music/library-file" for _method, path in calls),
+                str(calls[-6:]),
+            )
+            page.click("#mu-player-close")
+
+            # 4d7. "Pobierz na NAS": playlist ids + a finished task card
+            page.click('[data-act="lib-tab"][data-tab="playlists"]')
+            page.wait_for_selector('[data-act="open-playlist"][data-id="pl1"]', timeout=8000)
+            page.click('[data-act="open-playlist"][data-id="pl1"]')
+            page.wait_for_selector('[data-act="batch-to-nas"]', timeout=8000)
+            page.click('[data-act="batch-to-nas"]')
+            nas_task = page.wait_for_selector('[data-testid="music-nas-item"].is-done', state="attached", timeout=15000)
+            check(
+                "'Pobierz na NAS' sends the playlist ids",
+                bool(batch["requests"]) and bool(batch["requests"][-1].get("video_ids")),
+                str(batch["requests"])[:200],
+            )
+            check("the NAS batch ends as a finished task", nas_task is not None)
+
+            # 4d8. queue → playlist
+            page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                engine.playQueue([
+                    { id: 'kolejka1', title: 'Kolejka 1', artist: 'Test', thumbnail: '' },
+                    { id: 'kolejka2', title: 'Kolejka 2', artist: 'Test', thumbnail: '' },
+                ], 0);
+            }"""
+            )
+            page.click("#mu-mini-title")
+            page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=5000)
+            page.click("#mu-queue-btn")
+            page.click("#mu-queue-save")
+            page.wait_for_selector(".mu-sheet-input", timeout=5000)
+            page.fill(".mu-sheet-input", "Kolejka testowa")
+            page.click(".mu-sheet .mu-btn.primary")
+            page.wait_for_timeout(900)
+            check(
+                "saving the queue creates a playlist with its tracks",
+                created["name"] == "Kolejka testowa" and len(created["tracks"]) == 2,
+                str(created)[:200],
+            )
+            page.click("#mu-player-close")
+
+            # 4d9. failed search → error card → retry
+            fail["search"] = True
+            page.click('[data-testid="music-nav-search"]')
+            page.fill("#mu-search-input", "boom")
+            page.press("#mu-search-input", "Enter")
+            page.wait_for_selector(".mu-error", timeout=8000)
+            check(
+                "a failed search shows an error card with retry",
+                page.locator('.mu-error [data-act="retry-view"]').count() == 1,
+                page.inner_text(".mu-error"),
+            )
+            fail["search"] = False
+            page.click('.mu-error [data-act="retry-view"]')
+            page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
+            check("retry re-runs the failed search", page.locator("#mu-results .mu-row-title").count() > 0)
+
             # 4d. downloads are parallel by default and the setting sticks
             page.click('[data-testid="music-nav-settings"]')
             page.wait_for_selector("#mu-parallel", timeout=8000)
@@ -771,6 +1032,47 @@ def main() -> int:
                 };
             })""")
             check("the audio blob is stored on the device", any(row["size"] == len(WAV) for row in blobs), str(blobs))
+
+            # 7. offline-first: search + "play from the device only" without the NAS
+            page.click("#mu-player-close")
+            page.click('[data-testid="music-nav-search"]')
+            page.fill("#mu-search-input", "testowy")
+            page.press("#mu-search-input", "Enter")
+            page.wait_for_timeout(800)
+            offline_results = page.inner_text("#mu-results")
+            check(
+                "offline search finds downloaded tracks",
+                "Na tym urządzeniu" in offline_results,
+                offline_results[:220],
+            )
+            check(
+                "offline search lists the local row",
+                page.locator("#mu-results .mu-row-title").count() > 0,
+                str(page.locator("#mu-results .mu-row-title").count()),
+            )
+            skipped = page.evaluate(
+                """async () => {
+                const { engine } = await import('/static/music/player.js');
+                engine.setOfflineOnly(true);
+                engine.playQueue([
+                    { id: 'vid12345678', title: 'Testowy utwor', artist: 'Test', thumbnail: '' },
+                    { id: 'vidnothere', title: 'Nie ma go', artist: 'Test', thumbnail: '' },
+                ], 1);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+                return { index: engine.index, offlineOnly: engine.offlineOnly, title: (engine.current || {}).title };
+            }"""
+            )
+            page.wait_for_timeout(300)
+            check(
+                "'play from the device only' skips a missing track",
+                skipped["index"] == 0 and skipped["title"] == "Testowy utwor",
+                str(skipped),
+            )
+            check(
+                "the skipped tracks are reported once",
+                "Pomini" in page.inner_text("#toastContainer"),
+                page.inner_text("#toastContainer")[:200],
+            )
 
             check("no uncaught page errors", not errors, "; ".join(errors))
             browser.close()

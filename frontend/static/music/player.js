@@ -30,6 +30,12 @@ export class Engine {
         this._sleepTimer = null;
         this._sleepMinutes = 0;
         this._sleepEndsAt = 0;
+        this._sleepMode = 'off';   // off | minutes | end-of-track
+        this.rate = 1;
+        this.offlineOnly = false;  // queue skips tracks that are not on the device
+        this._skipMissing = 0;
+        this._skipTimer = null;
+        this._historyAt = new Map();
 
         this.audio.addEventListener('timeupdate', () => {
             const pos = this.audio.currentTime || 0;
@@ -130,6 +136,7 @@ export class Engine {
                 pos: Number(this.audio.currentTime) || 0,
                 shuffle: this.shuffle,
                 repeat: this.repeat,
+                rate: this.rate,
             }));
         } catch { /* private mode */ }
     }
@@ -143,6 +150,7 @@ export class Engine {
             this.index = Math.min(Math.max(0, Number(raw.index) || 0), raw.queue.length - 1);
             this.shuffle = !!raw.shuffle;
             this.repeat = raw.repeat || 'off';
+            if (Number(raw.rate) > 0) this.setRate(Number(raw.rate), { silent: true });
             if (!this.current) return;
             this._restoredPending = true;
             this._restoredPos = Number(raw.pos) || 0;
@@ -180,7 +188,20 @@ export class Engine {
         if (!list.length) return;
         this.queue = list.slice();
         this.index = Math.min(Math.max(0, start), this.queue.length - 1);
+        this._skipMissing = 0;
         this._playCurrent();
+    }
+
+    /** Next queue position that may play while `offlineOnly` is on (null: none). */
+    _nextPlayable(from) {
+        const n = this.queue.length;
+        for (let step = 0; step < n; step += 1) {
+            const candidate = (from + step + n) % n;
+            const track = this.queue[candidate];
+            if (!track) continue;
+            if (track.is_live || offline.hasLocal(track)) return candidate;
+        }
+        return null;
     }
 
     _pickNext() {
@@ -197,6 +218,32 @@ export class Engine {
     async _playCurrent() {
         const track = this.current;
         if (!track) return;
+        // "Gra tylko z urządzenia": skip anything that would need the network,
+        // remember how many were skipped and stop honestly when none is left.
+        if (this.offlineOnly && !track.is_live && !offline.hasLocal(track)) {
+            const next = this._nextPlayable(this.index + 1);
+            this._skipMissing += 1;
+            if (next == null) {
+                this.audio.pause();
+                const count = this._skipMissing;
+                this._skipMissing = 0;
+                this._emit('skip-missing', { count });
+                return;
+            }
+            this.index = next;
+            // One notice per burst: the whole skip chain is synchronous, so the
+            // timer flushes after the last skipped track was passed.
+            if (!this._skipTimer) {
+                this._skipTimer = setTimeout(() => {
+                    this._skipTimer = null;
+                    const count = this._skipMissing;
+                    this._skipMissing = 0;
+                    if (count) this._emit('skip-missing', { count });
+                }, 0);
+            }
+            this._playCurrent();
+            return;
+        }
         const seq = ++this._seq;
         this._retried = false;
         this._restoredPending = false;
@@ -219,13 +266,28 @@ export class Engine {
         if (seq !== this._seq) return;                       // another track was chosen
         this.audio.src = src || playSrc(track);
         this.audio.play().catch(() => { /* browsers may block until a gesture */ });
-        if (!track.is_live) {
-            import('./api.js').then(({ json }) => json('/api/music/history', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ track }),
-            })).catch(() => {});
-        }
+        this._applyRate();
+        if (!track.is_live) this._recordHistory(track);
+    }
+
+    /**
+     * `POST /api/music/history`, at most once per track per 30 minutes.
+     * The UI mirrors the entry locally from the `played` event, so Home stays
+     * useful offline and a reload does not spam the NAS.
+     */
+    _recordHistory(track) {
+        const key = tkey(track);
+        const now = Date.now();
+        const last = this._historyAt.get(key) || 0;
+        this._emit('played', { track, sent: false });
+        if (now - last < 30 * 60_000) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        this._historyAt.set(key, now);
+        import('./api.js').then(({ json }) => json('/api/music/history', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ track }),
+        })).catch(() => { /* offline — the local mirror is enough */ });
     }
 
     async _attachHls(url) {
@@ -251,6 +313,14 @@ export class Engine {
     }
 
     _onEnded() {
+        // Sleep timer set to "end of track": stop here instead of advancing.
+        if (this._sleepMode === 'end-of-track') {
+            this._sleepMode = 'off';
+            this._sleepMinutes = 0;
+            this._emit('sleep');
+            this._emit('playing');
+            return;
+        }
         if (this.repeat === 'one') {
             this.audio.currentTime = 0;
             this.audio.play().catch(() => {});
@@ -346,6 +416,19 @@ export class Engine {
         this._playCurrent();
     }
 
+    /** Reorder the queue (used by the "move up/down" actions in the queue list). */
+    moveAt(from, to) {
+        if (from === to) return;
+        if (from < 0 || from >= this.queue.length || to < 0 || to >= this.queue.length) return;
+        const [item] = this.queue.splice(from, 1);
+        this.queue.splice(to, 0, item);
+        if (this.index === from) this.index = to;
+        else if (from < this.index && to >= this.index) this.index -= 1;
+        else if (from > this.index && to <= this.index) this.index += 1;
+        this._emit('queue');
+        this.saveSession();
+    }
+
     /** Drop one queue entry (the player keeps playing the current track). */
     removeAt(index) {
         if (index < 0 || index >= this.queue.length) return;
@@ -389,8 +472,17 @@ export class Engine {
 
     // ── sleep timer ────────────────────────────────────────────────────────
 
+    /** `minutes` (0 = off) or the string `'end-of-track'`. */
     setSleepTimer(minutes) {
         if (this._sleepTimer) { clearTimeout(this._sleepTimer); this._sleepTimer = null; }
+        if (minutes === 'end-of-track') {
+            this._sleepMode = 'end-of-track';
+            this._sleepMinutes = 0;
+            this._sleepEndsAt = 0;
+            this._emit('sleep');
+            return;
+        }
+        this._sleepMode = Number(minutes) > 0 ? 'minutes' : 'off';
         this._sleepMinutes = minutes > 0 ? minutes : 0;
         this._sleepEndsAt = this._sleepMinutes ? Date.now() + this._sleepMinutes * 60_000 : 0;
         if (!this._sleepMinutes) { this._emit('sleep'); return; }
@@ -412,6 +504,37 @@ export class Engine {
 
     get sleepMinutes() { return this._sleepMinutes || 0; }
     get sleepLeftMs() { return this._sleepEndsAt ? Math.max(0, this._sleepEndsAt - Date.now()) : 0; }
+    get sleepMode() { return this._sleepMode || 'off'; }
+
+    // ── playback rate / offline-only queue ─────────────────────────────────
+
+    /** 0,5–2×; applied on every track change and kept in the saved session. */
+    setRate(rate, { silent = false } = {}) {
+        const next = Math.max(0.5, Math.min(2, Number(rate) || 1));
+        this.rate = next;
+        this._applyRate();
+        if (!silent) {
+            this.saveSession();
+            this._emit('rate');
+        }
+        return next;
+    }
+
+    _applyRate() {
+        try { this.audio.playbackRate = this.rate; } catch { /* live/HLS */ }
+        this._updatePositionState();
+    }
+
+    /** When on, the queue plays only downloaded tracks (offline-first mode). */
+    setOfflineOnly(on) {
+        this.offlineOnly = !!on;
+        this._skipMissing = 0;
+        this._emit('mode');
+    }
+    /** Environment-driven resume point for the UI (episodes remember seconds). */
+    async resumePosition(track) {
+        try { return await offline.loadPosition(track); } catch { return 0; }
+    }
 
     /** True when the track is stored on the device. */
     isLocal(track) {

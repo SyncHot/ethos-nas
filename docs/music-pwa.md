@@ -169,15 +169,81 @@ migration is idempotent and free after the first start.
 
 - `<audio>` + **Media Session** (lock-screen metadata, hardware keys, position
   state) — the web equivalent of the Android foreground service.
-- Queue, shuffle, repeat (off/one/all), sleep timer (15/30/60 min), like toggle.
+- Queue (reorder ↑/↓, jump, remove, clear, „Zapisz jako playlistę”), shuffle,
+  repeat (off/one/all), like toggle.
+- **Rate** 0,75/1/1,25/1,5/2× per kind (`ethos.music.rate`: tracks 1,0, episodes
+  1,25), applied on every track change and carried in the saved session.
+- **Sleep timer** sheet: 15/30/45/60/90 min, „koniec utworu”, custom 5–120 min.
+- **Podcast skip** `−15 s` / `+30 s` (episodes only) and „Oznacz jako
+  przesłuchane” (resume position = duration) with a `przesłuchane` badge.
+- Mini player: prev/play/next, **seekable** bar, swipe up to expand; the full
+  player closes on swipe down or `Escape`.
 - A downloaded copy is preferred; if the stream breaks mid-track the engine
   switches to the local Blob instead of stopping.
-- The session (queue, index, position, modes) survives a reload in
+- The session (queue, index, position, modes, rate) survives a reload in
   `ethos.music.session`; a restored session waits for the first play so opening
   the app never triggers a yt-dlp run.
+- Every play reports `POST /api/music/history` (once per track per 30 min, never
+  offline) and mirrors the entry locally, so „Ostatnio odtwarzane” on Home is
+  live even without a refresh.
 - Podcast episodes remember their position (`meta.pos:<key>`) and resume.
 - Radio is live: no seek, no history entry, `● NA ŻYWO` badge. HLS stations use
   `/static/vendor/hls.min.js` when the browser has no native HLS support.
+
+## Shell, theme and tablet
+
+One `ui.net` state (`online | nas-down | offline`) drives the `#mu-net` pill and
+ the banner under the top bar. `navigator.onLine` covers the link; a failed
+request downgrades to `nas-down`, and a plain `fetch('/api/system/status')`
+probe (2xx **or** 401 = reachable — it deliberately avoids `apiFetch`, whose 401
+path reloads the page) upgrades it again: every 30 s when healthy, every 5 s
+while degraded, immediately on `online` and when the tab becomes visible. A
+hidden tab does not poll.
+
+The theme is `dark | light | auto` in `ethos.music.theme`; `auto` follows
+`prefers-color-scheme` live. The shared `ethos-theme` key keeps storing only
+`dark`/`light`, so the desktop shell can never read `auto`.
+
+| Width | Layout |
+|---|---|
+| < 900 px | top bar + 6-tab bottom nav + mini player above it (unchanged phone layout) |
+| ≥ 900 px | left rail (7 entries, `Pobrane` included), content centred at ≤1080 px, 3–4 column grids, mini player as a wide bar, player as a centred dialog |
+| ≥ 1200 px | content ≤1200 px, player as a right side panel |
+
+Accessibility: `:focus-visible` rings everywhere, 44 px minimum hit areas,
+`aria-current` on the active tab, `role="tablist"` on the filters, `Escape`
+closes the player/sheet, progress bars carry `aria-valuenow`/`aria-valuetext`,
+safe-area insets on the shell and the sheet, and `prefers-reduced-motion`
+disables shimmer/transition animations.
+
+## Offline-first
+
+- **Local search**: every query also searches the downloaded rows
+  (`offline.searchLocal`, case/diacritic-insensitive, AND-ed tokens) and shows them
+  as „Na tym urządzeniu”. When the NAS is unreachable that is the only section, and
+  a failed server search falls back to it instead of a dead end.
+- **„Pobrane”**: search field, sort (`Najnowsze | A–Z | Rozmiar`), filters,
+  and **„Tylko z urządzenia”** — the engine skips queue items that are not on the
+  device and reports the count once (`skip-missing`).
+- **Biblioteka**: `Ostatnia synchronizacja HH:MM` + `Odśwież`; shared playlists
+  explain that they need a connection instead of rendering an empty card.
+- **Radio / podcasty**: radio says it is live-only (favourites listed, disabled);
+  podcasts list the downloaded episodes and disable feed refresh.
+- Skeleton rows while a view loads, `.mu-error` with a working retry when it
+  fails — no view can get stuck on a spinner.
+
+## NAS library and server-side downloads
+
+- `Biblioteka → Na serwerze` lists `GET /api/music/library` (200 per page, client
+  side filter), plays through `library-file` (Range-capable) and reuses the row
+  menu, so a file can be pulled onto the phone with the usual downloader.
+- `Pobierz na NAS` on a playlist posts the YouTube ids to
+  `POST /api/music/download-batch` (max 100) and polls
+  `GET /api/music/downloads/progress` into a `core/progress` task that ends
+  `done` / `failed` with counts; a 502 (engine missing) points at
+  Packages → Music Engine.
+- `Zapisz kolejkę jako playlistę` creates the playlist and adds each track.
+- `GET /api/music/thumb` keeps covers available offline (SSRF-guarded proxy).
 
 ## Feature parity with the retired APK
 
@@ -204,9 +270,9 @@ migration is idempotent and free after the first start.
 | `frontend/music.html` | standalone shell: login, nav, mini player, full player, sheet, toast host |
 | `frontend/manifest-music.webmanifest` | install metadata + Search/Downloads shortcuts |
 | `frontend/static/css/music.css` | phone layout on the shared tokens, both themes |
-| `frontend/static/music/music.js` | auth, router, views, sheets, player UI |
-| `frontend/static/music/player.js` | `Engine`: queue, Media Session, sleep timer, local-first source, HLS |
-| `frontend/static/music/offline.js` | IndexedDB store, download queue, pause/cancel, rate+ETA, priority, quota, key migration |
+| `frontend/static/music/music.js` | auth, router, views, reachability/theme, sheets, player UI, NAS library, batch-to-NAS |
+| `frontend/static/music/player.js` | `Engine`: queue (+reorder), rate, sleep (`end-of-track`), offline-only queue, Media Session, local-first source, HLS, history reporting |
+| `frontend/static/music/offline.js` | IndexedDB store, download queue, pause/cancel, rate+ETA, priority, quota, key migration, local search |
 | `frontend/static/music/api.js` | JSON helper, track keys, playback vs download URLs |
 | `frontend/sw.js` | shell precache (page, CSS, module graph incl. core) + offline fallback |
 | `backend/routers/music.py` | `GET /api/music/episode-audio`, `GET /api/music/thumb` |
@@ -217,13 +283,15 @@ migration is idempotent and free after the first start.
 ## Tests
 
 ```bash
-.venv/bin/python tests/test_music_pwa.py            # Playwright: login, search, auto-download, resumable transfer, offline playback
+.venv/bin/python tests/test_music_pwa.py            # Playwright: 68 checks — login, search, downloads, gestures, NAS library, offline-first
 .venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” playlist mirroring + legacy migration
 .venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size caps, cover proxy, retired APK
 .venv/bin/python tests/test_pwa_assets.py           # manifest, icons, public paths, worker precache
 .venv/bin/python tests/test_app_ui.py               # Settings contract (music-pwa-link, no apk-link-music)
 .venv/bin/python tests/test_frontend_modules.py     # import graph + worker references
 ```
+
+UI/UX and feature work: [`music-ux.md`](music-ux.md).
 
 ## Status
 
@@ -250,6 +318,14 @@ migration is idempotent and free after the first start.
   by removing the track from the playlist
 - [x] User storage cap, orphan sweep, LRU object URLs, stable row keys + migration
 - [x] `/api/music/thumb` so downloaded tracks keep their cover offline
+- [x] UI/UX: tablet rail, banner + reachability model, theme `auto`, skeletons,
+  error/empty states, focus rings, 44 px targets, swipe gestures
+- [x] Player: rate chip, sleep sheet (incl. „koniec utworu”), episode skip,
+  queue reorder, mini-player seek
+- [x] Offline-first: local search, downloads search/sort, „Tylko z urządzenia”,
+  library/radio/podcast offline states
+- [x] Features: play history, NAS library tab, „Pobierz na NAS” with progress,
+  „Zapisz kolejkę jako playlistę”, „przesłuchane” badge
 - [x] Docs, guards and CHANGELOG updated
-- [ ] Optional: engine/yt-dlp update + About card in Settings; swipe-down player
+- [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

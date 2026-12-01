@@ -487,6 +487,8 @@ button { font-family: inherit; }
     font-size: 10px; font-weight: 700;
 }
 .mu-navitem.active { color: var(--mu-text); }
+/* Downloads is a rail entry only: the phone bottom bar stays 6 tabs wide. */
+.mu-navitem-tablet { display: none; }
 
 /* ── Full player ────────────────────────────────────────────────────────── */
 .mu-player {
@@ -704,3 +706,240 @@ button { font-family: inherit; }
     .mu-dl-line > i { transition: none; }
 }
 .mu-power { opacity: 0.45; }
+
+/* ═══ UI foundation layer ══════════════════════════════════════════════════
+ * Focus rings, touch targets, skeletons, error/empty states, the context
+ * banner, the mini player transport, player chips, Library tabs and the
+ * tablet layout. Appended so every rule overrides the older definitions in
+ * this file; nothing here needs a second stylesheet.
+ */
+
+:where(button, [role="button"], input, select, textarea, a):focus-visible {
+    outline: 2px solid var(--mu-green);
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+/* 44 px minimum hit area (WCAG 2.5.5) without changing the visual rhythm. */
+.mu-icon-btn { width: 44px; height: 44px; }
+.mu-row-more { width: 44px; height: 44px; }
+.mu-navitem { min-height: 44px; }
+.mu-chip { min-height: 36px; }
+.mu-mini-btn,
+.mu-mini-toggle { min-width: 44px; min-height: 44px; }
+
+/* ── Context banner (offline / NAS unreachable) ─────────────────────────── */
+.mu-banner {
+    flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px;
+    background: rgba(217, 119, 6, 0.16);
+    color: var(--mu-text);
+    font-size: 12px; line-height: 1.4;
+    border-bottom: 1px solid var(--mu-stroke);
+}
+.mu-banner[data-kind="offline"] { background: rgba(248, 113, 113, 0.16); }
+.mu-banner-text { flex: 1; min-width: 0; }
+.mu-banner button {
+    flex: none;
+    border: 1px solid var(--mu-stroke); border-radius: 999px;
+    background: transparent; color: var(--mu-text);
+    font-size: 11.5px; font-weight: 700;
+    padding: 6px 12px; cursor: pointer;
+    font-family: inherit;
+}
+.mu-pill[data-kind="nas-down"] { background: rgba(217, 119, 6, 0.18); color: #f0a63a; }
+
+/* ── Skeletons / error / empty with a CTA ───────────────────────────────── */
+.mu-skeleton {
+    border-radius: 9px;
+    background: linear-gradient(100deg, var(--mu-elev) 30%, var(--mu-elev-hover) 50%, var(--mu-elev) 70%);
+    background-size: 220% 100%;
+    animation: muShimmer 1.2s ease-in-out infinite;
+}
+.mu-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 8px; }
+.mu-skeleton-row .mu-skeleton.art { width: 46px; height: 46px; flex: none; }
+.mu-skeleton-row .mu-skeleton-main { flex: 1; min-width: 0; display: block; }
+.mu-skeleton-row .mu-skeleton.line { height: 11px; display: block; border-radius: 6px; }
+.mu-skeleton-row .mu-skeleton.line.title { width: 62%; }
+.mu-skeleton-row .mu-skeleton.line.sub { width: 38%; margin-top: 7px; }
+@keyframes muShimmer { from { background-position: 140% 0; } to { background-position: -140% 0; } }
+.mu-error {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    padding: 28px 16px; text-align: center;
+    border: 1px solid var(--mu-stroke); border-radius: 14px;
+    background: var(--mu-card);
+    color: var(--mu-muted); font-size: 13px; line-height: 1.6;
+}
+.mu-empty-cta { margin-top: 6px; }
+
+/* ── Library tabs + inline search ───────────────────────────────────────── */
+.mu-tabs {
+    display: flex; gap: 6px;
+    padding: 4px; margin-bottom: 12px;
+    border-radius: 999px;
+    background: var(--mu-elev);
+}
+.mu-tab {
+    flex: 1;
+    border: 0; border-radius: 999px;
+    background: none; color: var(--mu-muted);
+    padding: 9px 12px;
+    font-family: inherit; font-size: 12.5px; font-weight: 700;
+    cursor: pointer;
+    min-height: 40px;
+}
+.mu-tab.active { background: var(--mu-card); color: var(--mu-text); }
+.mu-inline-search { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.mu-inline-search input {
+    flex: 1; min-width: 0;
+    padding: 10px 14px;
+    border: 0; border-radius: 999px;
+    background: var(--mu-elev); color: var(--mu-text);
+    font-size: 13.5px; outline: none;
+}
+.mu-inline-search select {
+    flex: none;
+    padding: 9px 10px;
+    border: 1px solid var(--mu-stroke); border-radius: 10px;
+    background: var(--mu-elev); color: var(--mu-text);
+    font-size: 12px; font-weight: 700; font-family: inherit;
+}
+.mu-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.mu-section-head button {
+    border: 0; background: none; cursor: pointer;
+    color: var(--mu-muted); font-size: 11.5px; font-weight: 700; font-family: inherit;
+    padding: 6px 4px;
+}
+.mu-sync-line { margin: -4px 0 10px; font-size: 11.5px; color: var(--mu-muted); }
+
+/* ── Mini player: transport row + seekable bar ──────────────────────────── */
+.mu-mini {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 7px 10px 8px;
+    touch-action: pan-y;
+}
+.mu-mini-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mu-mini-main { flex: 1; min-width: 0; }
+.mu-mini-btn {
+    flex: none;
+    border: 0; border-radius: 999px;
+    background: none; color: var(--mu-text);
+    font-size: 15px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.mu-mini-btn:hover { background: var(--mu-hover); }
+.mu-mini-toggle { flex: none; }
+.mu-mini-seek {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 14px; margin: 0;
+    background: transparent; cursor: pointer;
+}
+.mu-mini-seek::-webkit-slider-runnable-track {
+    height: 3px; border-radius: 999px; background: var(--mu-track);
+}
+.mu-mini-seek::-moz-range-track { height: 3px; border-radius: 999px; background: var(--mu-track); }
+.mu-mini-seek::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--mu-text); margin-top: -4px;
+}
+.mu-mini-seek::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--mu-text); }
+
+/* ── Player: rate / skip chips + queue badge ────────────────────────────── */
+.mu-player-chips { display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
+.mu-player-chips .mu-chip {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-variant-numeric: tabular-nums;
+}
+.mu-player-chips .mu-chip.active { background: #ffffff; color: #121212; }
+.mu-queue-btn { position: relative; }
+.mu-queue-count {
+    position: absolute; top: 4px; right: 2px;
+    min-width: 15px; height: 15px; padding: 0 4px;
+    border-radius: 999px;
+    background: var(--mu-green); color: #08210f;
+    font-size: 9.5px; font-weight: 800; font-style: normal;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* ── Tablet: navigation rail, wider content, dialog player ──────────────── */
+@media (min-width: 900px) {
+    .mu-app {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "top top"
+            "banner banner"
+            "rail content"
+            "rail mini";
+    }
+    .mu-top { grid-area: top; }
+    .mu-banner { grid-area: banner; }
+    .mu-content {
+        grid-area: content;
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 24px 28px 18px;
+    }
+    .mu-nav {
+        grid-area: rail;
+        display: flex; flex-direction: column;
+        height: auto;
+        padding: 10px 8px;
+        gap: 4px;
+        border-top: 0;
+        border-right: 1px solid var(--mu-stroke);
+    }
+    .mu-navitem {
+        flex: none;
+        flex-direction: column;
+        gap: 5px;
+        padding: 10px 4px;
+        border-radius: 12px;
+        font-size: 10.5px;
+    }
+    .mu-navitem.active { background: var(--mu-elev); }
+    .mu-navitem-tablet { display: flex; }
+    .mu-mini { grid-area: mini; width: 100%; max-width: 1080px; margin: 0 auto 8px; }
+    .mu-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+    .mu-h1 { font-size: 30px; }
+    .mu-row { padding: 9px 10px; }
+    .mu-dlbar { top: -24px; margin: -24px -28px 14px; padding: 12px 28px; }
+    .mu-sheet-card { width: min(560px, 100%); border-radius: 18px; margin-bottom: 32px; }
+    .mu-sheet { align-items: center; }
+
+    .mu-player {
+        inset: auto;
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        width: min(520px, 92vw);
+        height: min(780px, 92dvh);
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+    }
+    .mu-queue { width: min(360px, 92%); }
+}
+
+@media (min-width: 1200px) {
+    .mu-player {
+        top: 0; right: 0; left: auto; bottom: 0;
+        transform: none;
+        height: 100dvh;
+        width: min(460px, 40vw);
+        border-radius: 0;
+    }
+    .mu-content { max-width: 1200px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mu-skeleton { animation: none; }
+    .mu-card, .mu-mini, .mu-dlbar { transition: none; }
+}

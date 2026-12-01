@@ -290,6 +290,49 @@ export function totalBytes() {
     return _rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);
 }
 
+/** Lowercase without diacritics, so "zolc" finds "Żółć". */
+function normalise(text) {
+    return String(text || '')
+        .toLowerCase()
+        .replace(/ł/g, 'l')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Search the tracks that are already on the device — the offline search.
+ * Tokens are AND-ed, diacritics and case are ignored; only finished rows match.
+ */
+export function searchLocal(query, { limit = 50 } = {}) {
+    const tokens = normalise(query).split(/\s+/).filter(Boolean);
+    if (!tokens.length) return [];
+    const out = [];
+    for (const row of _rows) {
+        if (row.status !== 'done' || !row.track) continue;
+        const haystack = normalise(`${row.track.title || ''} ${row.track.artist || ''}`);
+        if (!tokens.every((token) => haystack.includes(token))) continue;
+        out.push({ ...row.track, local: true });
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+/** Counters for the Downloads header (tracks, bytes, work in flight). */
+export function stats() {
+    let count = 0;
+    let bytes = 0;
+    let pending = 0;
+    for (const row of _rows) {
+        if (row.status === 'done') {
+            count += 1;
+            bytes += Number(row.bytes) || 0;
+        } else if (ACTIVE.has(row.status) || row.status === 'paused') {
+            pending += 1;
+        }
+    }
+    return { count, bytes, pending, total: _rows.length };
+}
+
 export async function refreshStorage() {
     try {
         if (!navigator.storage?.estimate) { _storage = null; return null; }
