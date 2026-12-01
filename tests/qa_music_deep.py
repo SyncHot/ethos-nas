@@ -103,7 +103,15 @@ def main() -> int:
         "podcasts": {"subscribed": [], "episodes": {}},
         "radio": {"favorites": [], "recents": []},
     }
-    mode = {"offline": False, "state_delay": 0.0, "state_500": False, "search_bad_json": False}
+    mode = {
+        "offline": False,
+        "state_delay": 0.0,
+        "state_500": False,
+        "search_bad_json": False,
+        "radio_500": False,
+        "library_500": False,
+        "feed_500": False,
+    }
     calls: list[tuple[str, str]] = []
     renames: list[str] = []
     m3u: list[str] = []
@@ -136,6 +144,9 @@ def main() -> int:
             reply({"grants": []})
             return
         if path == "/api/music/radio/stations":
+            if mode["radio_500"]:
+                reply({"detail": "radio boom"}, 500)
+                return
             reply(
                 {
                     "categories": ["K"],
@@ -154,6 +165,19 @@ def main() -> int:
                     "total": 1,
                 }
             )
+            return
+        if path == "/api/music/podcasts/subscribe" and method == "POST":
+            body = json.loads(request.post_data or "{}")
+            pod = body.get("podcast") if isinstance(body.get("podcast"), dict) else body
+            sub = {
+                "id": "pod1",
+                "title": pod.get("title") or pod.get("name") or "Pod QA",
+                "rss_url": pod.get("rss_url") or "https://feed/pod1.xml",
+                "cover": "",
+            }
+            if not any(item.get("id") == "pod1" for item in state["podcasts"]["subscribed"]):
+                state["podcasts"]["subscribed"].append(sub)
+            reply({"ok": True, "podcast": sub})
             return
         if path == "/api/music/podcasts/catalog":
             reply(
@@ -175,6 +199,9 @@ def main() -> int:
             )
             return
         if path == "/api/music/podcast-feed":
+            if mode["feed_500"]:
+                reply({"detail": "feed boom"}, 500)
+                return
             reply(
                 {
                     "title": "Pod QA",
@@ -226,6 +253,9 @@ def main() -> int:
             route.fulfill(status=200, content_type="audio/wav", body=WAV)
             return
         if path == "/api/music/library":
+            if mode["library_500"]:
+                reply({"detail": "library boom"}, 500)
+                return
             reply(
                 {
                     "dir": "/m",
@@ -623,6 +653,153 @@ def main() -> int:
                 check("every button has an accessible name", a11y["unnamed"] == 0, str(a11y["unnamed"]))
                 check("touch targets are at least 44 px", a11y["small"] == 0, str(a11y["small"]))
                 check("muted text contrast >= 4.5:1 (dark)", a11y["darkContrast"] >= 4.5, f"{a11y['darkContrast']:.2f}")
+                ctx.close()
+
+            # ── QA-G: podcasts ────────────────────────────────────────────
+            if area("g"):
+                print("\n[QA-G podcasts]")
+                ctx, page, errors = new_page(390, 844, True)
+                page.goto(f"{base}/music?view=podcasts", wait_until="domcontentloaded")
+                page.wait_for_selector('[data-act="open-podcast"][data-id="pod1"]', timeout=20000)
+                page.click('[data-act="open-podcast"][data-id="pod1"]')
+                page.wait_for_selector('[data-act="podcast-auto"]', timeout=10000)
+                page.wait_for_selector('.mu-row[data-ctx^="episode"]', timeout=10000)
+                check("podcast detail lists the feed episodes", "Odcinek QA" in page.inner_text("#mu-content"))
+                page.click('[data-act="podcast-auto"]')
+                page.wait_for_timeout(1500)
+                auto = page.evaluate("""async () => {
+                    const offline = await import('/static/music/offline.js');
+                    const rows = offline.downloadsSnapshot().filter((row) => row.kind === 'episode');
+                    return {
+                        pref: JSON.parse(localStorage.getItem('ethos.music.podcastAuto') || '[]'),
+                        rows: rows.map((row) => [row.track && row.track.title, row.status]),
+                    };
+                }""")
+                check(
+                    "auto-download queues the newest episode",
+                    "pod1" in auto["pref"] and bool(auto["rows"]),
+                    str(auto)[:200],
+                )
+                check("episode reaches the device", any(row[1] == "done" for row in auto["rows"]), str(auto)[:200])
+                page.click('[data-act="podcast-keep"]')
+                page.wait_for_selector(".mu-sheet-input", timeout=5000)
+                page.fill(".mu-sheet-input", "2")
+                page.click(".mu-sheet .mu-btn.primary")
+                page.wait_for_timeout(600)
+                keep = page.evaluate("() => localStorage.getItem('ethos.music.keepPlayed')")
+                check(
+                    "keep-last-N is stored per podcast",
+                    keep is not None and '"pod1":2' in keep.replace(" ", ""),
+                    str(keep),
+                )
+                check("no pageerror in podcasts", not errors, "; ".join(errors)[:200])
+                ctx.close()
+
+            # ── QA-H: radio ───────────────────────────────────────────────
+            if area("h"):
+                print("\n[QA-H radio]")
+                ctx, page, errors = new_page(390, 844, True)
+                page.goto(f"{base}/music?view=radio", wait_until="domcontentloaded")
+                page.wait_for_selector('[data-act="play-station"]', timeout=20000)
+                check("radio lists the station catalog", "RMF" in page.inner_text("#mu-content"))
+                page.locator('[data-act="play-station"]').first.click()
+                page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=8000)
+                check(
+                    "tapping a station opens the live player",
+                    page.is_visible("#mu-player-live") or "NA ŻYWO" in page.inner_text("#mu-player"),
+                )
+                page.click("#mu-player-close")
+                mode["radio_500"] = True
+                page.click('[data-testid="music-nav-radio"]')
+                page.wait_for_selector(".mu-error", timeout=8000)
+                mode["radio_500"] = False
+                check(
+                    "a 500 on the station catalog shows an error card",
+                    page.locator('.mu-error [data-act="retry-view"]').count() == 1,
+                )
+                mode["offline"] = True
+                page.click('[data-testid="music-nav-radio"]')
+                page.wait_for_timeout(600)
+                mode["offline"] = False
+                check("radio explains it needs the network when offline", "Radio" in page.inner_text("#mu-content"))
+                check("no pageerror in radio", not errors, "; ".join(errors)[:200])
+                ctx.close()
+
+            # ── QA-I: fault injection on the remaining endpoints ──────────
+            if area("i"):
+                print("\n[QA-I faults]")
+                ctx, page, errors = new_page(390, 844, True)
+                mode["library_500"] = True
+                page.goto(f"{base}/music?view=library", wait_until="domcontentloaded")
+                page.wait_for_selector("#mu-content .mu-tabs", timeout=20000)
+                page.click('[data-act="lib-tab"][data-tab="server"]')
+                page.wait_for_selector("[data-server-list] .mu-error", timeout=8000)
+                mode["library_500"] = False
+                check(
+                    "a 500 on the NAS library shows an error card",
+                    page.locator("[data-server-list] .mu-error").count() == 1,
+                )
+                mode["state_500"] = True
+                page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
+                page.wait_for_selector("#mu-content .mu-h1", timeout=20000)
+                mode["state_500"] = False
+                check("a 500 on /state still paints the app from cache", "Pobrane" in page.inner_text("#mu-content"))
+                check(
+                    "the banner explains an unreachable NAS",
+                    "NAS" in page.inner_text("#mu-banner")
+                    or page.evaluate("document.getElementById('mu-banner').hidden"),
+                )
+                check("no pageerror under fault injection", not errors, "; ".join(errors)[:200])
+                ctx.close()
+
+                # expired token mid-session → login gate, not a broken shell
+                ctx, page, errors = new_page(390, 844, True)
+                page.goto(f"{base}/music", wait_until="domcontentloaded")
+                page.wait_for_selector("#mu-content .mu-h1", timeout=20000)
+                page.evaluate("localStorage.setItem('token', 'expired.token.value')")
+                page.reload(wait_until="domcontentloaded")
+                page.wait_for_selector('[data-testid="music-login"]', state="visible", timeout=10000)
+                check("an invalid token returns to the login gate", page.is_visible('[data-testid="music-login"]'))
+                ctx.close()
+
+            # ── QA-L: compatibility (desktop dialog, landscape rail) ──────
+            if area("l"):
+                print("\n[QA-L compatibility]")
+                ctx, page, errors = new_page(1440, 900)
+                page.goto(f"{base}/music?view=search", wait_until="domcontentloaded")
+                page.wait_for_selector("#mu-search-input", timeout=20000)
+                page.fill("#mu-search-input", "qa")
+                page.press("#mu-search-input", "Enter")
+                page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
+                page.locator("#mu-results .mu-row").first.click()
+                page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=8000)
+                box = page.evaluate("""() => {
+                    const r = document.getElementById('mu-player').getBoundingClientRect();
+                    return { w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(window.innerWidth - r.right) };
+                }""")
+                check(
+                    "desktop player is a centred dialog, not fullscreen",
+                    box["w"] <= 560 and abs(box["left"] - box["right"]) <= 2,
+                    str(box),
+                )
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(200)
+                check("Escape closes the player on desktop", not page.is_visible('[data-testid="music-player"]'))
+                check("no pageerror on desktop", not errors, "; ".join(errors)[:200])
+                ctx.close()
+
+                ctx, page, errors = new_page(900, 400, True)
+                page.goto(f"{base}/music", wait_until="domcontentloaded")
+                page.wait_for_selector("#mu-content .mu-h1", timeout=20000)
+                landscape = page.evaluate("""() => ({
+                    rail: getComputedStyle(document.getElementById('mu-nav')).flexDirection,
+                    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                })""")
+                check(
+                    "landscape phone (900×400) uses the rail without horizontal scroll",
+                    landscape["rail"] == "column" and not landscape["overflow"],
+                    str(landscape),
+                )
                 ctx.close()
 
             browser.close()

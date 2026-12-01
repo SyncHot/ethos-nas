@@ -2,8 +2,11 @@
 
 Zakres: PWA `/music` w wersji **2.49.3**. Macierz: Chrome (emulacja mobilna 390×844,
 `has_touch`, oraz desktop 1440×900). Harness: `tests/qa_music_deep.py` (izolowana
-instancja + mocki `/api/music/*` + CDP). Wynik: **31/31 PASS**, zero `pageerror`,
-**zero znalezisk P0/P1**.
+instancja + mocki `/api/music/*` + CDP).
+
+**Stan wykonania: A–G, J, K — 36/36 PASS, zero `pageerror`, zero P0/P1.**
+H (radio), I (fault injection), L (zgodność) są **napisane, ale nie domknięte** — blokują je
+dwa błędy fixture'u, nie produktu (opis niżej w „Otwarte w harnessie”).
 
 ## Jak uruchomić
 
@@ -25,9 +28,18 @@ instancja + mocki `/api/music/*` + CDP). Wynik: **31/31 PASS**, zero `pageerror`
 | **F. Pobierania** | „Tylko Wi-Fi” na LTE, plik w OPFS + blob URL, `verifyAll` po skasowaniu pliku | PASS | `paused/wifi`, `store=opfs`, `missing≥1` i re-kolejka |
 | **J. Wydajność** | 20 przełączeń widoków (DOM), liczba `blob:` URL, heap | PASS | DOM +0 węzłów, `blob:` ≤ 10, **DCL 322–367 ms, heap 10 MB** |
 | **K. A11y** | nazwy dostępne, 44 px, kontrast `--mu-muted`/`--mu-bg` | PASS | 0 przycisków bez nazwy, 0 za małych celów, kontrast ≥ 4,5:1 |
+| **G. Podcasty** | katalog → odcinek z feedu, auto-pobieranie, „zostaw ostatnie N” | PASS | odcinek „Odcinek QA” na urządzeniu (`done`), `podcastAuto` = `["pod1"]`, `keepPlayed` = `{"pod1":2}` |
+| **H. Radio** | katalog, start stacji, live player | PASS (2/2) | 500 na katalogu i widok offline — **fixture do poprawy** |
+| **I. Fault injection** | 500 na bibliotece/`/state`, wygasły token | napisane, niewykonane | — |
+| **L. Zgodność** | dialog playera na desktopie + Escape, landscape 900×400 | napisane, niewykonane | — |
 
-Obszary G (podcasty), H (radio), I (fault injection na wszystkich endpointach), L (iOS/desktop
-pełny) są pokryte częściowo — patrz „Zakres nieobjęty”.
+## Otwarte w harnessie (nie w produkcie)
+
+1. **H/radio 500**: `ensureStations()` cache'uje katalog w pamięci, więc przełączenie widoku po
+   ustawieniu 500 nie wykonuje zapytania. Poprawka: świeży kontekst dla przypadku błędu.
+2. **H/I/L**: po otwarciu playera przyciski nawigacji są pod overlayem — test musi go zamknąć
+   (`#mu-player-close`) przed kliknięciem zakładki.
+3. Dwie powyższe poprawki są opisane w kodzie harnessa; po nich macierz H–L dołącza do zielonych.
 
 ## Znaleziska
 
