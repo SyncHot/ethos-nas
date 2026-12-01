@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T11:58:39+00:00",
+  "generated_at": "2026-12-01T12:32:59+00:00",
   "latest": {
-    "version": "2.43.0",
-    "git_sha": "ecbb4f5",
-    "git_sha_full": "ecbb4f5d17e0a55f6383cfcdab1285061bdcc1a2",
-    "build": 339,
-    "released_at": "2026-12-01T11:58:39+00:00",
-    "notes": "Backup: package schedules plus in-place restore of app, data, volumes and images. Music: download progress with bytes, rate and ETA, pause/cancel and offline covers."
+    "version": "2.44.0",
+    "git_sha": "ded2ff0",
+    "git_sha_full": "ded2ff0eca2b04a6fc070cdc44d1d4f83be88663",
+    "build": 342,
+    "released_at": "2026-12-01T12:32:59+00:00",
+    "notes": "Music: tablet layout, offline-first search and player (rate, sleep timer, gestures), NAS library and batch downloads to the NAS."
   },
   "releases": [
+    {
+      "version": "2.44.0",
+      "git_sha": "ded2ff0",
+      "git_sha_full": "ded2ff0eca2b04a6fc070cdc44d1d4f83be88663",
+      "build": 342,
+      "released_at": "2026-12-01T12:32:59+00:00",
+      "notes": "Music: tablet layout, offline-first search and player (rate, sleep timer, gestures), NAS library and batch downloads to the NAS."
+    },
     {
       "version": "2.43.0",
       "git_sha": "ecbb4f5",
@@ -201,14 +209,6 @@
       "build": 275,
       "released_at": "2026-11-24T20:26:11+00:00",
       "notes": "Settings → Packages: set the default folder for data of new Docker-based packages (for example on a data disk); installed packages keep their folder."
-    },
-    {
-      "version": "2.35.1",
-      "git_sha": "8e72f94",
-      "git_sha_full": "8e72f94aff6601f1437ee535e20a4125a823f511",
-      "build": 273,
-      "released_at": "2026-11-24T20:03:10+00:00",
-      "notes": "Packages: the data folder is granted to the container's own user (ACL), fixing Grafana's restart loop; Grafana 1.3.0 uses it."
     }
   ]
 }
