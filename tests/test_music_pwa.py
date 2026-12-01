@@ -576,14 +576,16 @@ def main() -> int:
                         all.onerror = () => reject(all.error);
                     };
                 });
-                return { has: offline.hasLocal(track), row: offline.rowFor(track), blobs };
+                const audio = await import('/static/music/audio-store.js');
+                const file = await audio.get('i:vid22222222');
+                return { has: offline.hasLocal(track), row: offline.rowFor(track), blobs, fileSize: file ? file.size : 0, store: offline.audioMode() };
             }""")
             check("a cut audio transfer resumes with Range", cut["ranges"][:2] == ["", "bytes=64-"], str(cut["ranges"]))
             resume_key = resume["row"]["key"] if resume.get("row") else ""
             check(
                 "the resumed track is stored whole, with no partial chunks",
                 resume["has"]
-                and any(key == resume_key and size == len(BIG_WAV) for key, size in resume["blobs"])
+                and resume["fileSize"] == len(BIG_WAV)
                 and not any(key.startswith(resume_key + "#part:") for key, _size in resume["blobs"]),
                 str(resume)[:300],
             )
@@ -751,7 +753,9 @@ def main() -> int:
                 const stranger = { id: 'pl9', name: 'Inna', tracks: [{ id: 'vidother01', title: 'Inny', artist: 'x', thumbnail: '' }] };
                 await offline.syncPlaylists([...(state.playlists || []), stranger]);
                 await sleep(300);
-                out.mirrorRemoved = !offline.rowFor(trackD);
+                const afterMirror = offline.rowFor(trackD);
+                out.mirrorRemoved = !afterMirror;
+                out.mirrorOrphan = !!(afterMirror && afterMirror.orphan);
                 await offline.syncPlaylists(state.playlists || []);
                 const idle = (row) => !['queued', 'downloading', 'waiting', 'paused'].includes(row.status);
                 await until(() => offline.downloadsSnapshot().every(idle), 20000);
@@ -820,9 +824,9 @@ def main() -> int:
                 f"{engine['cancelResumeRange']} vs {engine['cancelBytesBefore']}",
             )
             check(
-                "'Download playlist' mirrors (not pinned) so the mirror can delete it",
-                engine["mirrorPinned"] is False and engine["mirrorRemoved"] is True and engine["fixtureRestored"],
-                f"pinned={engine['mirrorPinned']} removed={engine['mirrorRemoved']} restored={engine['fixtureRestored']}",
+                "a mirrored download that left the playlist stays as an orphan (never auto-deleted)",
+                engine["mirrorPinned"] is False and engine["mirrorOrphan"] is True and engine["fixtureRestored"],
+                f"pinned={engine['mirrorPinned']} orphan={engine['mirrorOrphan']} restored={engine['fixtureRestored']}",
             )
             check(
                 "a permanent failure ends the batch as failed with Retry",
@@ -1112,6 +1116,109 @@ def main() -> int:
             )
             check("the episode lands on the device", any(row[1] == "done" for row in auto["rows"]), str(auto))
 
+            # 4d12. durability: OPFS files, persist, orphans, verify/repair
+            durable = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const audio = await import('/static/music/audio-store.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track);
+                const key = rows.length ? rows[0].key : '';
+                const file = key ? await audio.get(key) : null;
+                const url = key ? await offline.localAudio(key) : null;
+                return {
+                    mode: offline.audioMode(),
+                    fileSize: file ? file.size : 0,
+                    blobUrl: typeof url === 'string' && url.startsWith('blob:'),
+                    persisted: await offline.isPersisted(),
+                    report: offline.stats(),
+                };
+            }"""
+            )
+            check(
+                "audio files live in OPFS and play from there",
+                durable["mode"] == "opfs" and durable["fileSize"] > 0 and durable["blobUrl"],
+                str(durable)[:300],
+            )
+            check(
+                "the offline store reports its durability state",
+                isinstance(durable["persisted"], bool) and durable["report"]["store"] == "opfs",
+                str(durable)[:300],
+            )
+
+            orphan = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track && !row.pinned);
+                const row = rows[0];
+                if (!row) return { skipped: true };
+                await offline.syncPlaylists([{ id: 'plx', name: 'X', tracks: [{ id: 'vidsomeone', title: 'Ktos', artist: 'x' }] }]);
+                const after = offline.rowFor(row.key);
+                return {
+                    skipped: false,
+                    kept: !!after,
+                    orphan: !!(after && after.orphan),
+                    listed: offline.orphans().some((entry) => entry.key === row.key),
+                };
+            }"""
+            )
+            check(
+                "a track that left every playlist is kept as an orphan",
+                orphan.get("skipped") or (orphan["kept"] and orphan["orphan"] and orphan["listed"]),
+                str(orphan),
+            )
+
+            page.goto(f"{base}/music?view=maintenance", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            page.wait_for_selector('[data-act="orphan-delete"]', timeout=10000)
+            orphans_before = page.locator('[data-act="orphan-delete"]').count()
+            check("maintenance lists the orphaned download", orphans_before > 0, str(orphans_before))
+            page.locator('[data-act="orphan-delete"]').first.click()
+            page.wait_for_timeout(700)
+            orphans_after = page.locator('[data-act="orphan-delete"]').count()
+            check(
+                "maintenance frees space only when asked",
+                orphans_after < orphans_before,
+                f"{orphans_before} -> {orphans_after}",
+            )
+
+            repair = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const audio = await import('/static/music/audio-store.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track);
+                const row = rows[rows.length - 1];
+                if (!row) return { skipped: true };
+                await audio.del(row.key);
+                const result = await offline.verifyAll();
+                const after = offline.rowFor(row.key);
+                return { skipped: false, result, status: after ? after.status : 'gone' };
+            }"""
+            )
+            check(
+                "'Sprawdź pobrane' detects a missing file and re-queues it",
+                repair.get("skipped")
+                or (
+                    repair["result"]["missing"] >= 1
+                    and repair["status"] in ("queued", "downloading", "waiting", "done")
+                ),
+                str(repair)[:300],
+            )
+
+            page.goto(f"{base}/music?view=settings", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            page.wait_for_selector("[data-durability]", timeout=10000)
+            durability_text = page.inner_text("[data-durability]")
+            check(
+                "Settings shows the durability state",
+                "Trwałe na urządzeniu" in durability_text
+                and ("OPFS" in durability_text or "IndexedDB" in durability_text),
+                durability_text[:200],
+            )
+            check(
+                "Settings offers 'Sprawdź pobrane'",
+                page.locator('[data-act="verify-downloads"]').count() >= 1,
+            )
+
             # 4d. downloads are parallel by default and the setting sticks
             page.click('[data-testid="music-nav-settings"]')
             page.wait_for_selector("#mu-parallel", timeout=8000)
@@ -1162,20 +1269,24 @@ def main() -> int:
                 f"{stream_before} -> {stream_after}",
             )
 
-            blobs = page.evaluate("""() => new Promise((resolve, reject) => {
-                const req = indexedDB.open('ethos-music-db', 1);
-                req.onerror = () => reject(req.error);
-                req.onsuccess = () => {
-                    const db = req.result;
-                    const tx = db.transaction('blobs', 'readonly');
-                    const all = tx.objectStore('blobs').getAll();
-                    all.onsuccess = () => resolve(all.result.map((row) => ({
-                        key: row.key, size: row.audio ? row.audio.size : 0,
-                    })));
-                    all.onerror = () => reject(all.error);
-                };
-            })""")
-            check("the audio blob is stored on the device", any(row["size"] == len(WAV) for row in blobs), str(blobs))
+            stored = page.evaluate(
+                """async () => {
+                const audio = await import('/static/music/audio-store.js');
+                const offline = await import('/static/music/offline.js');
+                const keys = await audio.list();
+                let bytes = 0;
+                for (const key of keys) {
+                    const file = await audio.get(key);
+                    if (file) bytes += file.size;
+                }
+                return { keys, bytes, mode: offline.audioMode(), stats: offline.stats() };
+            }"""
+            )
+            check(
+                "the audio file is stored on the device (OPFS)",
+                stored["mode"] == "opfs" and stored["bytes"] >= len(WAV) and bool(stored["keys"]),
+                str(stored)[:300],
+            )
 
             # 7. offline-first: search + "play from the device only" without the NAS
             page.click("#mu-player-close")

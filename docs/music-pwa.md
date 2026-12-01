@@ -232,7 +232,34 @@ disables shimmer/transition animations.
 - Skeleton rows while a view loads, `.mu-error` with a working retry when it
   fails — no view can get stuck on a spinner.
 
-## NAS library and server-side downloads
+## Durability: downloads that stay
+
+The audio itself lives in the **Origin Private File System** (`audio-store.js`),
+not in IndexedDB: playback reads a real `File` (streamed by the browser) instead
+of copying a Blob through memory, and `navigator.storage.persist()` is requested
+at start and shown in Settings. `IndexedDB` keeps only the manifest (`rows`) and
+the covers; `meta.audioStoreVersion` records the one-time migration, which
+copies a blob, verifies its size and only then deletes it (interrupting it is
+safe — it resumes on the next start).
+
+A phone PWA **cannot** own a folder in the device's storage: Chrome for Android
+does not implement the File System Access pickers (desktop-only). What can be
+made durable is the app's own storage, and that is what this does:
+
+- **nothing is deleted automatically** — a track that leaves every playlist is
+  marked `orphan` and kept; ``Konserwacja`` (``?view=maintenance``) lists orphans
+  with their sizes and frees space only on request (``🔒`` keeps, ``🗑`` deletes);
+- **„Sprawdź pobrane”** (`offline.verifyAll()`) checks every finished row against
+  the storage and re-queues anything missing or truncated;
+- the start-up sweep does the same for a few rows per boot (`verified` marks a row
+  as checked), so a cleared cache heals by itself once the app is opened;
+- the quota guard pauses and notifies instead of silently dropping files.
+
+Storage state is visible in Settings: ``Trwałe na urządzeniu: tak/nie``, the
+backing store (``OPFS``/``IndexedDB``), file count, orphan count and the last
+verification result. Exporting real files to ``Downloads`` (single track / whole
+playlist ZIP) is the next step; the browser cannot read those files back.
+
 
 - `Biblioteka → Na serwerze` lists `GET /api/music/library` (200 per page, client
   side filter), plays through `library-file` (Range-capable) and reuses the row

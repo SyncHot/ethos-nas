@@ -77,6 +77,7 @@ const SHELL_URLS = [
     '/manifest-music.webmanifest',
     '/static/css/music.css',
     '/static/music/api.js',
+    '/static/music/audio-store.js',
     '/static/music/offline.js',
     '/static/music/player.js',
     '/static/music/music.js',

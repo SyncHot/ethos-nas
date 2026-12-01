@@ -24,6 +24,7 @@ import {
     abortBackgroundDownload, sweepBackgroundResults,
 } from '../core/background-download.js';
 import { artUrl, downloadSrc, tkey } from './api.js';
+import * as audio from './audio-store.js';
 
 const DB_NAME = 'ethos-music-db';
 const DB_VERSION = 1;
@@ -41,6 +42,9 @@ const AUTO_KEY = 'ethos.music.autooffline';
 const CAP_KEY = 'ethos.music.maxBytes';
 const PAUSE_META = 'paused';
 const POSITION_PREFIX = 'pos:';
+const AUDIO_META = 'audioStoreVersion';
+const AUDIO_VERSION = 1;
+const VERIFY_META = 'lastVerify';
 const RATE_WINDOW_MS = 2000;     // moving-average window for the transfer rate
 const STORAGE_MS = 5000;         // storage.estimate() sampling while downloading
 const URL_LIMIT = 6;             // audio object URLs kept alive (blob references)
@@ -69,6 +73,8 @@ let _quotaNotified = false;
 let _lastProgress = new Map();
 let _rate = new Map();
 let _lastStorageAt = 0;
+let _audioMode = 'idb';   // opfs | idb — where the audio files live
+let _persisted = false;
 const _cancelled = new Set();
 const _keepPartial = new Set();   // a user cancel keeps the bytes: resume with Range
 const _controllers = new Map();
@@ -118,6 +124,7 @@ export async function initOffline(onChange) {
     try { rows = await dbAll(ROWS); } catch (error) { logWarn('Music offline store unavailable', String(error)); }
 
     rows = await migrateKeys(rows);
+    _audioMode = audio.available() ? 'opfs' : 'idb';
 
     let bgResults = [];
     try { bgResults = await sweepBackgroundResults('music'); } catch { bgResults = []; }
@@ -192,13 +199,10 @@ export async function initOffline(onChange) {
         }
     }
     await refreshStorage();
-    try {
-        if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
-            await navigator.storage.persist();
-        }
-    } catch {  }
+    _persisted = await requestPersist();
     notifyChange('structure');
     for (const row of reattach) resumeBackgroundRow(row);
+    migrateAudio().catch(() => {});
     sweepOrphans().catch(() => {});
     if (_queue.length && navigator.onLine !== false && !_paused) pump();
     return _rows;
@@ -322,15 +326,17 @@ export function stats() {
     let count = 0;
     let bytes = 0;
     let pending = 0;
+    let orphaned = 0;
     for (const row of _rows) {
         if (row.status === 'done') {
             count += 1;
             bytes += Number(row.bytes) || 0;
+            if (row.orphan) orphaned += 1;
         } else if (ACTIVE.has(row.status) || row.status === 'paused') {
             pending += 1;
         }
     }
-    return { count, bytes, pending, total: _rows.length };
+    return { count, bytes, pending, orphaned, total: _rows.length, store: _audioMode, persisted: _persisted };
 }
 
 export async function refreshStorage() {
@@ -398,17 +404,161 @@ export async function localAudio(trackOrKey) {
     const cached = _urls.get(key);
     if (cached) { touchOrder(_urlOrder, key); return cached; }
     try {
+        const file = await audio.get(key);
+        if (file) return rememberUrl(key, file);
+    } catch { /* fall back to the IndexedDB copy */ }
+    try {
         const blob = await dbGet(BLOBS, key);
         if (!blob?.audio) return null;
-        const url = URL.createObjectURL(blob.audio);
-        _urls.set(key, url);
-        _urlOrder.push(key);
-        evict(_urlOrder, URL_LIMIT);
-        return url;
+        return rememberUrl(key, blob.audio);
     } catch (error) {
         logWarn('Music offline blob missing', `${key}: ${error}`);
         return null;
     }
+}
+
+function rememberUrl(key, blob) {
+    const url = URL.createObjectURL(blob);
+    _urls.set(key, url);
+    _urlOrder.push(key);
+    evict(_urlOrder, URL_LIMIT);
+    return url;
+}
+
+/** Where the audio files live: `opfs` (durable) or `idb` (fallback). */
+export function audioMode() {
+    return _audioMode;
+}
+
+/** True when the browser granted persistent storage (no eviction under pressure). */
+export async function isPersisted() {
+    if (_persisted) return true;
+    _persisted = await requestPersist();
+    return _persisted;
+}
+
+export async function requestPersist() {
+    try {
+        if (!navigator.storage?.persist) return false;
+        if (await navigator.storage.persisted?.()) return true;
+        await navigator.storage.persist();
+        return !!(await navigator.storage.persisted?.());
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Move audio out of IndexedDB into OPFS once (blobs stay until the copy is
+ * verified). Safe to interrupt: a blob is deleted only after its file exists
+ * with the same size, so a restart resumes where it stopped.
+ */
+async function migrateAudio() {
+    if (!audio.available()) { _audioMode = 'idb'; return; }
+    let meta = null;
+    try { meta = await dbGet(META, AUDIO_META); } catch { meta = null; }
+    if (Number(meta?.version) >= AUDIO_VERSION) return;
+    let moved = 0;
+    let failed = 0;
+    for (const row of _rows.slice()) {
+        if (row.status !== 'done') continue;
+        const existing = await audio.get(row.key).catch(() => null);
+        if (existing) continue;
+        const record = await dbGet(BLOBS, row.key).catch(() => null);
+        if (!record?.audio) continue;
+        const size = await audio.save(row.key, record.audio);
+        if (!size || size !== record.audio.size) { failed += 1; continue; }
+        await dbPut(BLOBS, { key: row.key, audio: null, thumb: record.thumb || null, type: record.type || '' })
+            .catch(() => {});
+        moved += 1;
+    }
+    if (!failed) {
+        await dbPut(META, { k: AUDIO_META, version: AUDIO_VERSION, at: Date.now(), moved }).catch(() => {});
+    }
+    _audioMode = 'opfs';
+    if (moved) logInfo('Music audio moved to OPFS', `${moved} files`);
+    if (failed) logWarn('Music audio migration incomplete', `${failed} files keep their IndexedDB copy`);
+}
+
+/** Does this row still have playable audio somewhere? */
+async function hasAudio(key) {
+    const file = await audio.get(key).catch(() => null);
+    if (file?.size > 0) return file.size;
+    const record = await dbGet(BLOBS, key).catch(() => null);
+    return record?.audio?.size || 0;
+}
+
+/**
+ * "Sprawdź pobrane": verify every finished row against the storage. Missing or
+ * truncated files are re-queued (never silently dropped).
+ */
+export async function verifyAll() {
+    let checked = 0;
+    let missing = 0;
+    let requeued = 0;
+    for (const row of _rows.slice()) {
+        if (row.status !== 'done' || !row.track) continue;
+        checked += 1;
+        const size = await hasAudio(row.key);
+        const expected = Number(row.bytes) || 0;
+        const ok = size > 0 && (!expected || size >= expected * 0.99);
+        if (ok) {
+            if (row.verified !== true || !row.verified_at) {
+                upsert({ ...row, verified: true, verified_at: Date.now() }, 'progress', row.key);
+                await dbPut(ROWS, _index.get(row.key)).catch(() => {});
+            }
+            continue;
+        }
+        missing += 1;
+        _cancelled.delete(row.key);
+        enqueue({ key: row.key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
+        requeued += 1;
+    }
+    await dbPut(META, { k: VERIFY_META, at: Date.now(), checked, missing }).catch(() => {});
+    if (requeued) pump();
+    logInfo('Music downloads verified', `${checked} checked, ${missing} re-queued`);
+    return { checked, missing, requeued };
+}
+
+export async function lastVerify() {
+    try {
+        const row = await dbGet(META, VERIFY_META);
+        return row ? { at: Number(row.at) || 0, checked: Number(row.checked) || 0, missing: Number(row.missing) || 0 } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Rows that left every playlist: kept on the device until the user decides. */
+export function orphans() {
+    return _rows.filter((row) => row.orphan && row.status !== 'queued' && row.status !== 'downloading');
+}
+
+/** Pin an orphan so the mirror will never touch it again. */
+export async function pinRow(trackOrKey) {
+    const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
+    const row = _index.get(key);
+    if (!row) return false;
+    upsert({ ...row, pinned: true, orphan: false, orphaned_at: 0 }, 'structure');
+    await dbPut(ROWS, _index.get(key)).catch(() => {});
+    return true;
+}
+
+/** Delete the given orphans (the only path that frees their space). */
+export async function deleteRows(keys) {
+    let removed = 0;
+    for (const key of keys || []) {
+        const row = _index.get(String(key));
+        if (!row) continue;
+        await removeRow(row.key, { silent: true });
+        removed += 1;
+    }
+    if (removed) {
+        notifyChange('structure');
+        await refreshStorage();
+        notifyChange('storage');
+    }
+    return removed;
 }
 
 /** Object URL for a stored cover (falls back to the network in views). */
@@ -498,15 +648,22 @@ export async function syncPlaylists(playlists) {
 
     let changed = 0;
     for (const row of _rows.slice()) {
-
         if (row.kind !== 'track' || row.pinned || desired.has(row.key)) continue;
-        if (row.status === 'cancelled') continue;
+        if (row.status === 'cancelled' || row.orphan) continue;
         if (_keepKeys.has(row.key)) continue;
-        await removeRow(row.key, { silent: true });
+        // Never delete: a track that left every playlist is kept on the device
+        // and only marked as an orphan ("Konserwacja" frees it on request).
+        upsert({ ...row, orphan: true, orphaned_at: Date.now() }, 'structure');
+        dbPut(ROWS, _index.get(row.key)).catch(() => {});
         changed += 1;
     }
     desired.forEach((track, key) => {
         const row = _index.get(key);
+        if (row?.orphan) {
+            upsert({ ...row, orphan: false, orphaned_at: 0 }, 'structure');
+            dbPut(ROWS, _index.get(row.key)).catch(() => {});
+            return;
+        }
         if (row && (['done', 'queued', 'downloading', 'waiting', 'paused', 'cancelled'].includes(row.status)
                 || row.pinned)) return;
         enqueue({ key, track, kind: 'track' }, { pinned: false });
@@ -912,7 +1069,15 @@ async function runDownload({ key, track }) {
         }
         if (_cancelled.has(key)) return;
 
-        if (!fromBackground) await dbPut(BLOBS, { key, audio: blob, thumb: null, type });
+        const savedSize = await audio.save(key, blob);
+        if (savedSize) {
+            _audioMode = 'opfs';
+            // The audio lives in OPFS now; keep the IndexedDB record only for
+            // the cover that `storeCover` writes a moment later.
+            if (fromBackground) await dbPut(BLOBS, { key, audio: null, thumb: null, type }).catch(() => {});
+        } else if (!fromBackground) {
+            await dbPut(BLOBS, { key, audio: blob, thumb: null, type });
+        }
         if (_cancelled.has(key)) return;
         clearRetry(key);
         _retryTries.delete(key);
@@ -989,8 +1154,8 @@ async function storeCover(key, track) {
         if (!res.ok) return;
         const thumb = await res.blob();
         if (thumb.size > 5 * 1024 * 1024) return;
-        const record = await dbGet(BLOBS, key);
-        if (!record) return;
+        // The audio may live in OPFS, so this record can legitimately be missing.
+        const record = (await dbGet(BLOBS, key).catch(() => null)) || { key, audio: null, thumb: null, type: '' };
         await dbPut(BLOBS, { ...record, thumb });
         const row = _index.get(key);
         if (row) upsert({ ...row, has_thumb: true }, 'progress', key);
@@ -1339,8 +1504,7 @@ async function sweepOrphans() {
         if (checked >= ORPHAN_CHECKS) break;
         if (row.status !== 'done' || row.verified === true || !row.track) continue;
         checked += 1;
-        const stored = await dbGet(BLOBS, row.key).catch(() => null);
-        if (stored?.audio) continue;
+        if (await hasAudio(row.key)) continue;
         requeued += 1;
         enqueue({ key: row.key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
     }
@@ -1381,6 +1545,7 @@ async function removeRow(key, { silent = false } = {}) {
     try { await dbDel(ROWS, key); } catch {  }
     try { await discardParts(key, removed?.parts); } catch {  }
     try { await dbDel(BLOBS, key); } catch {  }
+    try { await audio.del(key); } catch {  }
     for (const cacheKey of [key, `thumb:${key}`]) {
         const url = _urls.get(cacheKey);
         if (url) { try { URL.revokeObjectURL(url); } catch {  } _urls.delete(cacheKey); }

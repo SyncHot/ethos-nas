@@ -134,6 +134,7 @@ const ui = {
     libTab: 'playlists',    // playlists | server
     server: { items: [], query: '', loading: false, loadingMore: false, total: 0, offset: 0 },
     historySent: new Map(),
+    verify: null,           // last "Sprawdź pobrane" result
 };
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -681,7 +682,7 @@ async function startApp({ offlineOnly = false } = {}) {
         renderView();
         openPodcast(detailId, { push: false });
     } else {
-        ui.view = ['search', 'downloads', 'library', 'radio', 'podcasts', 'settings'].includes(initial) ? initial : 'home';
+        ui.view = ['search', 'downloads', 'library', 'radio', 'podcasts', 'settings', 'maintenance'].includes(initial) ? initial : 'home';
         renderView();
     }
     updateMini();
@@ -720,6 +721,7 @@ function renderView() {
         case 'library': renderLibrary(); break;
         case 'downloads': renderDownloads(); break;
         case 'settings': renderSettings(); break;
+        case 'maintenance': renderMaintenance(); break;
         case 'playlist': renderPlaylistDetail(); break;
         case 'podcast': renderPodcastDetail(); break;
         default: renderHome();
@@ -1822,9 +1824,63 @@ function patchStorageUi() {
 
 // ── settings ───────────────────────────────────────────────────────────────
 
+function verifyText() {
+    const verify = ui.verify;
+    if (!verify) return 'Pobrane nie było jeszcze sprawdzane na tym urządzeniu.';
+    const when = new Date(verify.at).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return verify.missing
+        ? `Ostatnie sprawdzenie ${when}: ${verify.checked} plików, ${verify.missing} do ponownego pobrania.`
+        : `Ostatnie sprawdzenie ${when}: ${verify.checked} plików, wszystko na miejscu.`;
+}
+
+/** Fill the verify line from IndexedDB once per render (no view rebuild). */
+async function hydrateVerifyLine() {
+    if (ui.verify) return;
+    const stored = await offline.lastVerify().catch(() => null);
+    if (!stored || ui.verify) return;
+    ui.verify = stored;
+    document.querySelectorAll('[data-verify-line]').forEach((el) => { el.textContent = verifyText(); });
+}
+
+/** "Konserwacja": orphans (left every playlist) are kept until the user decides. */
+function renderMaintenance() {
+    const rows = offline.orphans();
+    const stats = offline.stats();
+    const bytes = rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);
+    els.content.innerHTML = `
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
+        <h1 class="mu-h1">Konserwacja</h1>
+        <p class="mu-muted">Utwory, które wypadły ze wszystkich playlist, <strong>zostają na telefonie</strong>.
+        Miejsce zwalnia się dopiero tutaj — nic nie znika samo.</p>
+        <div class="mu-settings-card">
+            <p><strong>${rows.length}</strong> poza playlistami · ${esc(fmtBytes(bytes))}</p>
+            <p>Trwałe: ${esc(stats.persisted ? 'tak' : 'nie')} · magazyn: ${esc(stats.store === 'opfs' ? 'OPFS' : 'IndexedDB')} · pliki: ${stats.count}</p>
+            <p data-verify-line>${esc(verifyText())}</p>
+            <div class="mu-row-actions">
+                <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
+                ${rows.length ? '<button type="button" class="mu-btn small danger" data-act="orphans-clear">Usuń wszystkie sieroty</button>' : ''}
+            </div>
+        </div>
+        ${rows.length ? `<div class="mu-dl-list">${rows.map((row) => `
+            <div class="mu-row idle-hidden" data-act="play-download" data-key="${esc(row.key)}" role="button" tabindex="0">
+                ${artUrl(row.track) ? `<img class="mu-row-art" src="${esc(artUrl(row.track))}" data-cover-key="${esc(row.key)}" alt="" loading="lazy">` : '<span class="mu-row-art" aria-hidden="true"></span>'}
+                <div class="mu-row-main">
+                    <div class="mu-row-title">${esc(row.track?.title || row.key)}</div>
+                    <div class="mu-row-sub">${esc(row.track?.artist || '')}${row.pinned ? ' · przypięte' : ''} · ${esc(fmtBytes(row.bytes))}</div>
+                </div>
+                <button type="button" class="mu-row-more" data-act="orphan-keep" data-key="${esc(row.key)}" aria-label="Zostaw na stałe">🔒</button>
+                <button type="button" class="mu-row-more" data-act="orphan-delete" data-key="${esc(row.key)}" aria-label="Usuń z urządzenia">🗑</button>
+            </div>`).join('')}</div>`
+            : emptyHtml('Nic nie czeka na decyzję — wszystkie pobrania są w playlistach.')}
+    `;
+    hydrateCovers(els.content);
+    hydrateVerifyLine().catch(() => {});
+}
+
 function renderSettings() {
     const runnable = offline.downloadsSnapshot().filter((row) => DL_ACTIVE.has(row.status)).length;
     const paused = offline.isPaused();
+    const stats = offline.stats();
     const capMb = Math.round(offline.maxBytes() / (1024 * 1024));
     els.content.innerHTML = `
         <h1 class="mu-h1">Ustawienia</h1>
@@ -1845,8 +1901,17 @@ function renderSettings() {
                 <span>Limit miejsca na muzykę (MB, 0 = brak)</span>
                 <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Limit miejsca na muzykę w megabajtach">
             </div>
-            <div class="mu-meter" data-storage-meter><i style="width:${storagePercent().toFixed(1)}%"></i></div>
+            <div class="mu-meter" data-storage-meter><i></i></div>
             <p data-storage-text>${esc(storageText())}</p>
+            <div class="mu-durability" data-durability>
+                <p><strong>Trwałe na urządzeniu:</strong> ${esc(stats.persisted ? 'tak' : 'jeszcze nie — zainstaluj aplikację i korzystaj z niej regularnie')}</p>
+                <p><strong>Magazyn:</strong> ${esc(stats.store === 'opfs' ? 'pliki OPFS' : 'IndexedDB (fallback)')} · ${stats.count} plików${stats.orphaned ? ` · ${stats.orphaned} poza playlistami` : ''}</p>
+                <p data-verify-line>${esc(verifyText())}</p>
+                <div class="mu-row-actions">
+                    <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
+                    <button type="button" class="mu-btn small" data-act="open-maintenance">Konserwacja${stats.orphaned ? ` (${stats.orphaned})` : ''}</button>
+                </div>
+            </div>
             <div class="mu-row-actions">
                 <button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}" ${runnable || paused ? '' : 'disabled'}>${paused ? 'Wznów pobieranie' : 'Wstrzymaj pobieranie'}</button>
                 <button type="button" class="mu-btn small" data-act="open-downloads">Pobrane</button>
@@ -1895,6 +1960,7 @@ function renderSettings() {
             toast(value ? `Limit pobierania: ${fmtBytes(value)}` : 'Limit pobierania wyłączony');
         });
     }
+    hydrateVerifyLine().catch(() => {});
 }
 
 // ── sheets / prompts ───────────────────────────────────────────────────────
@@ -2554,6 +2620,7 @@ function wirePublicUi() {
         els.menu.hidden = true;
         els.menuBtn.setAttribute('aria-expanded', 'false');
         if (action === 'downloads') go('downloads');
+        else if (action === 'maintenance') go('maintenance');
         else if (action === 'theme') cycleTheme();
         else if (action === 'about') openAbout();
         else if (action === 'logout') logout();
@@ -2798,6 +2865,40 @@ async function onContentClick(event) {
     if (act === 'server-more') { await loadServerLibrary(); return; }
     if (act === 'batch-to-nas') { downloadPlaylistToNas(); return; }
     if (act === 'episode-played') { await markEpisodePlayed(key); return; }
+    if (act === 'open-maintenance') { go('maintenance'); return; }
+    if (act === 'verify-downloads') {
+        const verify = await offline.verifyAll();
+        ui.verify = { at: Date.now(), ...verify };
+        toast(verify.missing
+            ? `Sprawdzono ${verify.checked} plików — ${verify.missing} pobieram ponownie`
+            : `Sprawdzone: ${verify.checked} plików, wszystko na miejscu`, verify.missing ? 'warning' : 'info');
+        if (ui.view === 'settings' || ui.view === 'maintenance') renderView();
+        return;
+    }
+    if (act === 'orphan-keep') {
+        await offline.pinRow(key);
+        toast('Zostanie na telefonie na stałe');
+        renderMaintenance();
+        return;
+    }
+    if (act === 'orphan-delete') {
+        await offline.deleteRows([key]);
+        toast('Usunięto z urządzenia');
+        renderMaintenance();
+        return;
+    }
+    if (act === 'orphans-clear') {
+        const count = offline.orphans().length;
+        openSheet(`Usunąć ${count} utworów?`, [
+            sheetButton('Tak, usuń i zwolnij miejsce', async () => {
+                const removed = await offline.deleteRows(offline.orphans().map((row) => row.key));
+                toast(`Usunięto ${removed} utworów`);
+                renderMaintenance();
+            }),
+            sheetButton('Anuluj', () => {}),
+        ]);
+        return;
+    }
     if (act === 'play-track') { playTrackByKey(key); return; }
     if (act === 'track-menu') { openRowMenu(trackByKey(key), target.dataset.ctx || 'search'); return; }
     if (act === 'go') { go(target.dataset.view); return; }
@@ -2934,7 +3035,8 @@ async function onContentClick(event) {
     }
     if (act === 'logout') { logout(); return; }
     if (act === 'back') {
-        if (ui.view === 'playlist') go('library');
+        if (ui.view === 'maintenance') go('downloads');
+        else if (ui.view === 'playlist') go('library');
         else if (ui.view === 'podcast') go('podcasts');
         else go('home');
         return;
