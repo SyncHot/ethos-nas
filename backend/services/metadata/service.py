@@ -131,7 +131,8 @@ def mask_config(tmdb_cfg: dict) -> dict:
     """Config-safe view; the raw key never leaves the server."""
     cfg = {**DEFAULT_TMDB, **(tmdb_cfg or {})}
     key = str(cfg.get("api_key") or "")
-    provider = cfg.get("provider") if cfg.get("provider") in PROVIDER_IDS else DEFAULT_PROVIDER
+    candidate = cfg.get("provider")
+    provider = str(candidate) if candidate in PROVIDER_IDS else DEFAULT_PROVIDER
     return {
         "api_key_set": bool(key),
         "api_key_masked": ("…" + key[-4:]) if key else "",
@@ -312,7 +313,8 @@ def _normalise_match(hit: dict) -> dict:
 def _extract_matches(data) -> dict:
     if not isinstance(data, dict):
         return {}
-    raw = data.get("matches") if isinstance(data.get("matches"), dict) else data
+    matches = data.get("matches")
+    raw: dict = matches if isinstance(matches, dict) else data
     return {str(k): _normalise_match(v) for k, v in raw.items()
             if isinstance(k, str) and k.startswith("/") and isinstance(v, dict)}
 

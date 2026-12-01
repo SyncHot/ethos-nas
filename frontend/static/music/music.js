@@ -145,6 +145,7 @@ const ui = {
     verify: null,           // last "Sprawdź pobrane" result
     markerA: null,          // A–B loop start (seconds)
     eqPreset: 'flat',
+    plQuery: '',
 };
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -1628,10 +1629,30 @@ async function renderPlaylistDetail() {
             <button type="button" class="mu-smcircle" data-act="download-playlist">Pobierz na telefon</button>
             ${readOnly ? '' : '<button type="button" class="mu-smcircle" data-act="batch-to-nas">Pobierz na NAS</button>'}
             ${readOnly || !tracks.length ? '' : '<button type="button" class="mu-smcircle" data-act="export-playlist">Eksportuj ZIP</button>'}
+            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="rename-playlist">Zmień nazwę</button>`}
+            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="import-m3u">Import M3U</button>`}
             ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="delete-playlist">${playlist.id === LIKED_PLAYLIST_ID ? 'Wyczyść polubienia' : 'Usuń playlistę'}</button>`}
         </div>
-        ${tracks.length ? tracks.map((track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' })).join('') : emptyHtml('Playlista jest pusta.')}
+        ${tracks.length
+            ? `<div class="mu-inline-search"><input id="mu-pl-search" type="search" value="${esc(ui.plQuery)}" placeholder="Szukaj w playliście…" aria-label="Szukaj w playliście"></div><div data-pl-tracks></div>`
+            : emptyHtml('Playlista jest pusta.')}
     `;
+    paintPlaylistTracks();
+}
+
+/** Filter the playlist rows in place (typing must not rebuild the view). */
+function paintPlaylistTracks() {
+    const box = document.querySelector('[data-pl-tracks]');
+    const playlist = ui.activePlaylist;
+    if (!box || !playlist) return;
+    const needle = String(ui.plQuery || '').trim().toLowerCase();
+    const readOnly = !!playlist.read_only;
+    const tracks = (playlist.tracks || []).filter((track) => !needle
+        || `${track.title || ''} ${track.artist || ''}`.toLowerCase().includes(needle));
+    box.innerHTML = tracks.length
+        ? tracks.map((track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' })).join('')
+        : emptyHtml('Brak utworów pasujących do filtra.');
+    hydrateCovers(box);
 }
 
 // ── downloads ──────────────────────────────────────────────────────────────
@@ -2822,6 +2843,7 @@ function wirePublicUi() {
     // the caret and (for downloads) restart the row repaint loop.
     els.content.addEventListener('input', (event) => {
         if (event.target.id === 'mu-dl-search') { ui.dlQuery = event.target.value.trim(); paintDownloadList(); return; }
+        if (event.target.id === 'mu-pl-search') { ui.plQuery = event.target.value; paintPlaylistTracks(); return; }
         if (event.target.id === 'mu-server-search') { ui.server.query = event.target.value.trim(); paintServerList(); }
     });
     els.content.addEventListener('change', (event) => {
@@ -3108,6 +3130,59 @@ async function onContentClick(event) {
     if (act === 'server-reload') { await loadServerLibrary({ reset: true }); return; }
     if (act === 'server-more') { await loadServerLibrary(); return; }
     if (act === 'batch-to-nas') { downloadPlaylistToNas(); return; }
+    if (act === 'rename-playlist') {
+        const playlist = ui.activePlaylist;
+        if (!playlist) return;
+        const name = await promptText('Zmień nazwę playlisty', playlist.name || 'Nazwa');
+        if (!name || name === playlist.name) return;
+        try {
+            await json(`/api/music/playlists/${encodeURIComponent(playlist.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name }),
+            });
+            playlist.name = name;
+            const local = store.playlists.find((item) => item.id === playlist.id);
+            if (local) local.name = name;
+            toast('Nazwa zmieniona');
+            renderPlaylistDetail();
+        } catch (error) {
+            toast(`Nie udało się zmienić nazwy: ${errorText(error)}`, 'error');
+        }
+        return;
+    }
+    if (act === 'import-m3u') {
+        const playlist = ui.activePlaylist;
+        if (!playlist) return;
+        const area = document.createElement('textarea');
+        area.className = 'mu-sheet-input';
+        area.rows = 8;
+        area.placeholder = '#EXTM3U…';
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'mu-btn primary';
+        submit.textContent = 'Importuj';
+        submit.addEventListener('click', async () => {
+            const content = area.value.trim();
+            if (!content) { toast('Wklej listę M3U', 'warning'); return; }
+            try {
+                const result = await json(`/api/music/playlists/${encodeURIComponent(playlist.id)}/import-m3u`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content }),
+                });
+                closeSheet();
+                await refreshLibrary({ force: true });
+                const missing = (result.unmatched || []).length;
+                toast(`Dodano ${result.added}${missing ? `, nie znaleziono ${missing}` : ''}`, missing ? 'warning' : 'info');
+                if (ui.view === 'playlist') renderPlaylistDetail();
+            } catch (error) {
+                toast(`Import nie powiódł się: ${errorText(error)}`, 'error');
+            }
+        });
+        openSheet('Import listy M3U', [area, submit]);
+        return;
+    }
     if (act === 'export-playlist') { exportPlaylistZip(ui.activePlaylist); return; }
     if (act === 'episode-played') { await markEpisodePlayed(key); return; }
     if (act === 'open-maintenance') { go('maintenance'); return; }

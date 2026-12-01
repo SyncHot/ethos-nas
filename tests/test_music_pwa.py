@@ -1195,13 +1195,21 @@ def main() -> int:
             page.wait_for_selector('[data-act="orphan-delete"]', timeout=10000)
             orphans_before = page.locator('[data-act="orphan-delete"]').count()
             check("maintenance lists the orphaned download", orphans_before > 0, str(orphans_before))
-            page.locator('[data-act="orphan-delete"]').first.click()
-            page.wait_for_timeout(700)
-            orphans_after = page.locator('[data-act="orphan-delete"]').count()
+            orphans_state = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const before = offline.orphans().map((row) => row.key);
+                const first = document.querySelector('[data-act="orphan-delete"]');
+                if (!first) return { before, clicked: false, after: before };
+                first.click();
+                await new Promise((resolve) => setTimeout(resolve, 800));
+                return { before, clicked: true, after: offline.orphans().map((row) => row.key) };
+            }"""
+            )
             check(
                 "maintenance frees space only when asked",
-                orphans_after < orphans_before,
-                f"{orphans_before} -> {orphans_after}",
+                orphans_state["clicked"] and len(orphans_state["after"]) < len(orphans_state["before"]),
+                str(orphans_state)[:300],
             )
 
             repair = page.evaluate(

@@ -168,6 +168,20 @@ class PlaylistOrderRequest(BaseModel):
     keys: list[str] = Field(default_factory=list, max_length=2000)
 
 
+class PlaylistRenameRequest(BaseModel):
+    """New playlist name („Zmień nazwę" on the phone)."""
+
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=200)
+
+
+class PlaylistM3uRequest(BaseModel):
+    """Raw M3U/M3U8 text to import into a playlist (1 MiB cap)."""
+
+    model_config = {"extra": "forbid"}
+    content: str = Field(default="", max_length=1024 * 1024)
+
+
 class PlaylistCreateRequest(BaseModel):
     """Create a playlist; the client may supply the id (web + phone parity)."""
 
@@ -1570,6 +1584,98 @@ async def playlist_reorder(pid: str, payload: PlaylistOrderRequest, request: Req
             states[uid] = cur
             _save_states(states)
     return {"changed": changed, "count": len(ordered), "playlist": pl}
+
+
+@router.patch("/playlists/{pid}")
+async def playlist_rename(pid: str, payload: PlaylistRenameRequest, request: Request):
+    """Rename a playlist („Polubione” keeps its fixed name)."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Nazwa nie może być pusta")
+    if pid == LIKED_PLAYLIST_ID and name.casefold() != LIKED_PLAYLIST_NAME.casefold():
+        raise HTTPException(status_code=409, detail=f"Ta playlista zawsze nazywa się „{LIKED_PLAYLIST_NAME}”")
+    uid, _st = _user_state(request)
+    async with _lib_lock:
+        states = _load_states()
+        cur = states.get(uid) or _empty_state()
+        pl = next((p for p in cur.setdefault("playlists", []) if str(p.get("id")) == pid), None)
+        if not pl:
+            raise HTTPException(status_code=404, detail="Playlista nie istnieje")
+        pl["name"] = name
+        states[uid] = cur
+        _save_states(states)
+    return {"ok": True, "playlist": pl}
+
+
+def _parse_m3u(content: str) -> List[str]:
+    """Track names from an M3U/M3U8 document (directives and blanks dropped)."""
+    out: List[str] = []
+    for raw in (content or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name = line.replace("\\", "/").split("/")[-1].strip()
+        if name:
+            out.append(name)
+    return out
+
+
+@router.post("/playlists/{pid}/import-m3u")
+async def playlist_import_m3u(pid: str, payload: PlaylistM3uRequest, request: Request):
+    """Import an M3U/M3U8 list into a playlist by matching the NAS library.
+
+    Entries match by file name, then by title (case-insensitive); whatever is
+    not in the library is reported instead of failing the whole import.
+    """
+    entries = _parse_m3u(payload.content)
+    if not entries:
+        raise HTTPException(status_code=422, detail="Brak wpisów w tej liście M3U")
+    items = await asyncio.to_thread(music_library.library_items_cached)
+    by_name = {str(item.get("name") or "").casefold(): item for item in items}
+    by_title = {str(item.get("title") or "").strip().casefold(): item for item in items}
+
+    uid, _st = _user_state(request)
+    matched: List[str] = []
+    unmatched: List[str] = []
+    added = 0
+    async with _lib_lock:
+        states = _load_states()
+        cur = states.get(uid) or _empty_state()
+        pl = next((p for p in cur.setdefault("playlists", []) if str(p.get("id")) == pid), None)
+        if not pl:
+            raise HTTPException(status_code=404, detail="Playlista nie istnieje")
+        for entry in entries:
+            item = by_name.get(entry.casefold()) or by_title.get(entry.casefold())
+            if not item:
+                unmatched.append(entry)
+                continue
+            track = _norm_track({
+                "id": item.get("video_id") or item.get("name"),
+                "title": item.get("title") or item.get("name"),
+                "artist": item.get("artist") or "",
+                "thumb": item.get("thumbnail") or "",
+                "dur": item.get("duration") or 0,
+                "file_url": item.get("url") or "",
+            })
+            if not track:
+                unmatched.append(entry)
+                continue
+            if _add_dedup(pl.setdefault("tracks", []), track):
+                added += 1
+                matched.append(track["title"])
+            else:
+                matched.append(f"{track['title']} (już jest)")
+        if pid == LIKED_PLAYLIST_ID:
+            _playlist_to_liked(cur)
+        if added:
+            states[uid] = cur
+            _save_states(states)
+    return {
+        "added": added,
+        "matched": matched[:200],
+        "unmatched": unmatched[:200],
+        "count": len(pl.get("tracks") or []),
+    }
 
 
 @router.post("/history")

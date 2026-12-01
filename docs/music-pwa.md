@@ -310,8 +310,15 @@ its size (`12 utw. · 84 MB`) next to the offline counter.
 - `Zapisz kolejkę jako playlistę` creates the playlist and adds each track.
 - Moving a track up/down calls `PATCH /api/music/playlists/{pid}/order` with the
   whole `id|title` key list: unknown keys are ignored and tracks the client did
-  not mention stay at the end, so a stale client cannot lose tracks. „Polubione"
+  not mention stay at the end, so a stale client cannot lose tracks. „Polubione”
   keeps its legacy `liked` array in the same order.
+- `Zmień nazwę` calls `PATCH /api/music/playlists/{pid}` `{name}` (1–200 chars,
+  404 unknown, 409 for „Polubione” which keeps its fixed name) and the playlist
+  header carries a local search field that filters the rows in place.
+- `Import M3U` pastes a list into a sheet and calls
+  `POST /api/music/playlists/{pid}/import-m3u` `{content}` (1 MiB): entries are
+  matched against the NAS library by file name, then by title; the response
+  reports `added`, `matched` and `unmatched`, so nothing fails silently.
 - `Podcast → Pobieraj nowe odcinki`: per-subscription preference stored on the
   device (`ethos.music.podcastAuto`); enabling it queues the newest few episodes
   and every later feed refresh queues only what is not on the device yet.
@@ -406,6 +413,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] `P2-04`: yt-dlp and library code extracted into services
 - [x] Export to the phone: single track + playlist ZIP (`playlist.m3u8`, README, caps), Wi-Fi-only, per-playlist prefetch, playlist sizes
 - [x] Playback: EQ + normalisation, rate per podcast (0,5–3×), sleep „po N utworach” z fade-out, A–B loop, „pomiń intro”
+- [x] Playlists: rename, local search, M3U import (matched/unmatched report)
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

@@ -81,6 +81,15 @@ def _token(username: str) -> str:
     return f"{header}.{payload}.{sig}"
 
 
+def _json(raw) -> dict:
+    """JSON object from `_call`, or an empty dict for a non-JSON/empty body."""
+    try:
+        parsed = json.loads(raw or b"{}")
+    except (TypeError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 def _call(base: str, method: str, path: str, token: str | None = None, body=None):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(base + path, data=data, method=method)
@@ -161,6 +170,7 @@ def test_build_zip(workdir: Path) -> None:
             str(names),
         )
         check("entries are numbered and readable", names[0].startswith("01 - "), str(names[:2]))
+
         def escapes(entry: str) -> bool:
             """Absolute path, a separator, or a literal `..` path component."""
             clean = entry.replace("\\", "/")
@@ -294,6 +304,47 @@ def test_endpoint(workdir: Path) -> None:
         check("an empty playlist answers 409", status == 409, str(status))
         status, _body, _headers = _call(base, "GET", "/api/music/export/zip?playlist_id=pl1")
         check("export requires a token", status == 401, str(status))
+
+        print("\n[playlist rename + m3u import]")
+        status, raw, _headers = _call(base, "PATCH", "/api/music/playlists/pl1", user, {"name": "Nowa nazwa"})
+        renamed = _json(raw)
+        check(
+            "PATCH /playlists/{pid} renames a playlist",
+            status == 200 and renamed.get("playlist", {}).get("name") == "Nowa nazwa",
+            f"{status} {str(renamed)[:120]}",
+        )
+        status, _raw, _headers = _call(base, "PATCH", "/api/music/playlists/missing", user, {"name": "X"})
+        check("renaming an unknown playlist answers 404", status == 404, str(status))
+        status, _raw, _headers = _call(base, "PATCH", "/api/music/playlists/pl1", user, {"name": ""})
+        check("an empty name is rejected", status == 422, str(status))
+
+        m3u = "#EXTM3U\n#EXTINF:60,Artysta A - Pierwszy\ntrack1.m4a\ntrack2.m4a\nnie-ma.m4a\n"
+        status, raw, _headers = _call(base, "POST", "/api/music/playlists", user, {"name": "M3U import"})
+        fresh = _json(raw)
+        fresh_id = str(fresh.get("id") or "")
+        check("a fresh playlist is created for the import", status == 200 and bool(fresh_id), f"{status} {fresh}")
+        status, raw, _headers = _call(
+            base, "POST", f"/api/music/playlists/{fresh_id}/import-m3u", user, {"content": m3u}
+        )
+        imported = _json(raw)
+        check(
+            "M3U import matches the NAS library and reports the rest",
+            status == 200 and imported.get("added") == 2 and len(imported.get("unmatched") or []) == 1,
+            f"{status} {str(imported)[:200]}",
+        )
+        status, raw, _headers = _call(
+            base, "POST", f"/api/music/playlists/{fresh_id}/import-m3u", user, {"content": m3u}
+        )
+        again = _json(raw)
+        check(
+            "importing the same list twice adds nothing",
+            status == 200 and again.get("added") == 0,
+            f"{status} {str(again)[:160]}",
+        )
+        status, _raw, _headers = _call(
+            base, "POST", f"/api/music/playlists/{fresh_id}/import-m3u", user, {"content": ""}
+        )
+        check("an empty M3U answers 422", status == 422, str(status))
     finally:
         proc.terminate()
         try:
