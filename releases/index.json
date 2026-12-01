@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T16:17:15+00:00",
+  "generated_at": "2026-12-01T16:48:27+00:00",
   "latest": {
-    "version": "2.49.3",
-    "git_sha": "df10586",
-    "git_sha_full": "df105865e12f8b053b0e1af2eb44c66d45090cc6",
-    "build": 367,
-    "released_at": "2026-12-01T16:17:15+00:00",
-    "notes": "Fix: thumbnails survive a closing task registry and the extract route keeps a valid response model."
+    "version": "2.49.4",
+    "git_sha": "45cb1ac",
+    "git_sha_full": "45cb1ac9263aea3ea780112e848dd30ed616c5ca",
+    "build": 373,
+    "released_at": "2026-12-01T16:48:27+00:00",
+    "notes": "Music: malformed tokens go to the login gate; faster view switches (one download index per render)."
   },
   "releases": [
+    {
+      "version": "2.49.4",
+      "git_sha": "45cb1ac",
+      "git_sha_full": "45cb1ac9263aea3ea780112e848dd30ed616c5ca",
+      "build": 373,
+      "released_at": "2026-12-01T16:48:27+00:00",
+      "notes": "Music: malformed tokens go to the login gate; faster view switches (one download index per render)."
+    },
     {
       "version": "2.49.3",
       "git_sha": "df10586",
@@ -201,14 +209,6 @@
       "build": 295,
       "released_at": "2026-11-24T22:25:38+00:00",
       "notes": "Videos: ~2x smaller downloads (constant-quality QSV/VAAPI, 30 fps cap, HDR tone mapping), HEVC copies on iPhone, ETA/speed, and one-tap re-save from the NAS (7-day copies)."
-    },
-    {
-      "version": "2.38.5",
-      "git_sha": "28ff6ab",
-      "git_sha_full": "28ff6abd4b928264e7e59245759dcd8c7395e224",
-      "build": 293,
-      "released_at": "2026-11-24T22:03:03+00:00",
-      "notes": "PWAs: downloads resume automatically after a NAS restart; /music and /notes stay usable offline with an expired session."
     }
   ]
 }
