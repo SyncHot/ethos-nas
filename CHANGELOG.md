@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.49.2] - 2026-12-01
+
+### Fixed
+
+- **Szybszy start `/music`.** Pierwszy ekran renderuje się z migawki IndexedDB, zanim przyjdą trzy
+  zapytania do NAS (`state`, `radio/state`, `sharing/incoming`), a `navigator.storage.persist()`
+  nie blokuje już pierwszego malowania (prosi o trwałość w tle i tylko raportuje wynik). Wcześniej
+  ekran stał pusty do końca `initOffline` + `loadState`.
+- **Dolne menu i wiersze reagują natychmiast na dotyk.** Dodane `touch-action: manipulation`
+  i wyłączony tap-highlight (bez tego Android dokłada ~300 ms opóźnienia od double-tap zoom), a pasek
+  nawigacji ma własny `z-index` nad mini playerem i przyklejonymi elementami.
+
+### Changed
+
+- `.pi-lens.json`: reguły stylu `prefer-for-of` / `no-nested-ternary` są wyłączone **tylko** dla
+  `frontend/static/**` (vanilla ES modules z szablonami); zostają aktywne dla backendu, skryptów i testów.
+
 ## [2.49.1] - 2026-12-01
 
 ### Added
