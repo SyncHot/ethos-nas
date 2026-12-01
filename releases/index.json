@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T13:34:10+00:00",
+  "generated_at": "2026-12-01T14:03:11+00:00",
   "latest": {
-    "version": "2.45.0",
-    "git_sha": "8167d9b",
-    "git_sha_full": "8167d9bfb9234be4453d13f24964a23080e41858",
-    "build": 346,
-    "released_at": "2026-12-01T13:34:10+00:00",
-    "notes": "Music: podcast auto-download, playlist reorder; Settings: package data folder without inline styles; core: yt-dlp and library code moved into services."
+    "version": "2.46.0",
+    "git_sha": "7e97271",
+    "git_sha_full": "7e972711f792ccb1272afb9b5a4ed78ee1107904",
+    "build": 349,
+    "released_at": "2026-12-01T14:03:11+00:00",
+    "notes": "Music: phone downloads are durable (OPFS files, persistent storage), nothing is deleted automatically and Konserwacja frees space on request."
   },
   "releases": [
+    {
+      "version": "2.46.0",
+      "git_sha": "7e97271",
+      "git_sha_full": "7e972711f792ccb1272afb9b5a4ed78ee1107904",
+      "build": 349,
+      "released_at": "2026-12-01T14:03:11+00:00",
+      "notes": "Music: phone downloads are durable (OPFS files, persistent storage), nothing is deleted automatically and Konserwacja frees space on request."
+    },
     {
       "version": "2.45.0",
       "git_sha": "8167d9b",
@@ -201,14 +209,6 @@
       "build": 279,
       "released_at": "2026-11-24T21:11:28+00:00",
       "notes": "Phone PWAs: /videos, /books and /music keep downloading in the background (Chrome Background Fetch) even after switching apps or closing the PWA."
-    },
-    {
-      "version": "2.36.1",
-      "git_sha": "76a8b1a",
-      "git_sha_full": "76a8b1a8233eb948bd9d70114e8848b3b46657a8",
-      "build": 277,
-      "released_at": "2026-11-24T20:35:14+00:00",
-      "notes": "Settings → Packages and package settings: pick the data folder with the shared folder browser instead of typing a path."
     }
   ]
 }
