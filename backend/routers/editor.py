@@ -95,9 +95,11 @@ def _save_recents(recents: list[dict]) -> None:
 class RecentIn(BaseModel):
     path: str = Field(min_length=1, max_length=4096)
 
+
 class NewProjectIn(BaseModel):
     path: str = Field(min_length=1, max_length=4096)
     git_init: bool = False
+
 
 def _expand_request_path(request: Request, path: str) -> str:
     """Expand a leading ``~`` against the *requesting* user's home directory.
@@ -119,6 +121,7 @@ def _expand_request_path(request: Request, path: str) -> str:
         else:
             logger.warning("no username in request state; falling back to service HOME for %r", path)
     return path_scope.sanitize(path)
+
 
 @router.post("/projects/new")
 async def create_new_project(request: Request, body: NewProjectIn) -> dict:
@@ -148,16 +151,20 @@ async def create_new_project(request: Request, body: NewProjectIn) -> dict:
 
     with _LOCK:
         recents = [r for r in _load_recents() if r["path"] != path]
-        recents.insert(0, {
-            "path": path,
-            "name": os.path.basename(path.rstrip("/")) or "/",
-            "opened_at": datetime.now(UTC).isoformat(),
-        })
+        recents.insert(
+            0,
+            {
+                "path": path,
+                "name": os.path.basename(path.rstrip("/")) or "/",
+                "opened_at": datetime.now(UTC).isoformat(),
+            },
+        )
         recents = recents[:MAX_RECENTS]
         _save_recents(recents)
 
     logger.info("New project created: %s (git_init=%s, is_repo=%s)", path, body.git_init, is_repo)
     return {"ok": True, "path": path, "name": os.path.basename(path.rstrip("/")) or "/", "is_repo": is_repo}
+
 
 @router.get("/projects/recent")
 async def list_recent_projects() -> dict:
@@ -172,11 +179,14 @@ async def add_recent_project(request: Request, body: RecentIn) -> dict:
         raise HTTPException(status_code=400, detail="Not a directory")
     with _LOCK:
         recents = [r for r in _load_recents() if r["path"] != path]
-        recents.insert(0, {
-            "path": path,
-            "name": os.path.basename(path.rstrip("/")) or "/",
-            "opened_at": datetime.now(UTC).isoformat(),
-        })
+        recents.insert(
+            0,
+            {
+                "path": path,
+                "name": os.path.basename(path.rstrip("/")) or "/",
+                "opened_at": datetime.now(UTC).isoformat(),
+            },
+        )
         recents = recents[:MAX_RECENTS]
         _save_recents(recents)
     return {"recents": recents}
@@ -232,7 +242,7 @@ def _check_python(text: str) -> list[dict]:
         ast.parse(text)
     except SyntaxError as exc:
         return [_problem("error", exc.lineno, exc.offset, exc.msg, "python")]
-    except ValueError as exc:        # e.g. null bytes in the source
+    except ValueError as exc:  # e.g. null bytes in the source
         return [_problem("error", 1, 1, str(exc), "python")]
     return []
 
@@ -325,8 +335,9 @@ def _check_with_tool(cmd: list[str], suffix: str, text: str, source: str) -> lis
             logger.warning("syntax check: cannot write temp file: %s", exc)
             return None
         try:
-            proc = subprocess.run([*cmd, str(target)], capture_output=True, text=True,
-                                  timeout=CHECK_TIMEOUT_S, check=False)
+            proc = subprocess.run(
+                [*cmd, str(target)], capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, check=False
+            )
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("syntax check (%s) failed to run: %s", source, exc)
             return None
@@ -368,12 +379,18 @@ async def check_file(body: CheckIn) -> dict:
             return {"path": body.path, "language": language, "checked": False, "problems": []}
     except Exception as exc:  # a checker bug must never break the editor
         logger.error("syntax check failed: path=%s: %s", body.path, exc, exc_info=True)
-        return {"path": body.path, "language": language, "checked": False, "problems": [],
-                "detail": "syntax check failed"}
+        return {
+            "path": body.path,
+            "language": language,
+            "checked": False,
+            "problems": [],
+            "detail": "syntax check failed",
+        }
     return {"path": body.path, "language": language, "checked": checked, "problems": problems}
 
 
 # ── Git helpers ─────────────────────────────────────────────────────────────
+
 
 def _repo_root(repo: str) -> Path:
     root = Path(path_scope.sanitize(repo))
@@ -386,8 +403,12 @@ def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     try:
         r = subprocess.run(
             ["git", "-c", "advice.detachedHead=false", *GIT_TRUST_ARGS, *args],
-            cwd=str(root), capture_output=True, text=True, timeout=GIT_TIMEOUT_S,
-            env=_git_env())
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_S,
+            env=_git_env(),
+        )
     except subprocess.TimeoutExpired as exc:
         raise GitError(f"git {' '.join(args[:2])}… timed out after {GIT_TIMEOUT_S}s") from exc
     except OSError as exc:
@@ -406,9 +427,14 @@ def _repo_toplevel(root: Path) -> str | None:
     to decide whether the folder is its own repository.
     """
     try:
-        r = subprocess.run(["git", *GIT_TRUST_ARGS, "rev-parse", "--show-toplevel"],
-                           env=_git_env(),
-                           cwd=str(root), capture_output=True, text=True, timeout=10)
+        r = subprocess.run(
+            ["git", *GIT_TRUST_ARGS, "rev-parse", "--show-toplevel"],
+            env=_git_env(),
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0:
@@ -448,8 +474,7 @@ _STATUS_CHARS = set("MADRCU?! ")
 
 def _status_payload(root: Path) -> dict:
     toplevel = _repo_toplevel(root)
-    is_repo = (toplevel is not None
-               and os.path.realpath(toplevel) == os.path.realpath(str(root)))
+    is_repo = toplevel is not None and os.path.realpath(toplevel) == os.path.realpath(str(root))
     inside_repo = None if is_repo else toplevel
     branch = None
     ahead = behind = None
@@ -465,16 +490,24 @@ def _status_payload(root: Path) -> dict:
         out = _git(root, "status", "--porcelain=v1", "-z").stdout
         for rec in out.split("\x00"):
             if len(rec) < 4 or rec[0] not in _STATUS_CHARS or rec[1] not in _STATUS_CHARS:
-                continue   # skips rename source-name records ("R  new\0old\0")
+                continue  # skips rename source-name records ("R  new\0old\0")
             files.append({"path": rec[3:], "status": rec[:2]})
         merging = _git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
     else:
         merging = False
-    return {"is_repo": is_repo, "inside_repo": inside_repo, "branch": branch,
-            "ahead": ahead, "behind": behind, "merging": merging, "files": files}
+    return {
+        "is_repo": is_repo,
+        "inside_repo": inside_repo,
+        "branch": branch,
+        "ahead": ahead,
+        "behind": behind,
+        "merging": merging,
+        "files": files,
+    }
 
 
 # ── Git endpoints ───────────────────────────────────────────────────────────
+
 
 @router.get("/git/status")
 async def git_status(repo: str = Query(...)) -> dict:
@@ -589,7 +622,7 @@ async def git_diff(repo: str = Query(...), path: str = Query(...)) -> dict:
 # The patch is regenerated server-side at apply time, filtered to the requested
 # hunks, and piped to git apply via stdin (no shell, no temp files).
 
-MAX_DIFF_VIEW_CHARS = 200_000   # per-side cap for the side-by-side view
+MAX_DIFF_VIEW_CHARS = 200_000  # per-side cap for the side-by-side view
 
 
 def _git_show_bytes(root: Path, spec: str) -> bytes | None:
@@ -600,9 +633,13 @@ def _git_show_bytes(root: Path, spec: str) -> bytes | None:
     built from a _safe_paths-validated relative path (never starts with '-').
     """
     try:
-        r = subprocess.run(["git", *GIT_TRUST_ARGS, "show", spec],
-                           cwd=str(root), capture_output=True, timeout=GIT_TIMEOUT_S,
-                           env=_git_env())
+        r = subprocess.run(
+            ["git", *GIT_TRUST_ARGS, "show", spec],
+            cwd=str(root),
+            capture_output=True,
+            timeout=GIT_TIMEOUT_S,
+            env=_git_env(),
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError(f"git show failed: {exc}") from exc
     if r.returncode != 0:
@@ -620,9 +657,8 @@ def _filter_hunks(diff_text: str, indices: list[int]) -> str:
     bounds = [i for i, line in enumerate(lines) if line.startswith("@@")]
     if not bounds:
         return ""
-    spans = [(bounds[k], bounds[k + 1] if k + 1 < len(bounds) else len(lines))
-             for k in range(len(bounds))]
-    out = list(lines[:bounds[0]])
+    spans = [(bounds[k], bounds[k + 1] if k + 1 < len(bounds) else len(lines)) for k in range(len(bounds))]
+    out = list(lines[: bounds[0]])
     for k in dict.fromkeys(indices):
         if 0 <= k < len(spans):
             start, end = spans[k]
@@ -638,27 +674,34 @@ def _apply_to_index(root: Path, patch: str, reverse: bool) -> tuple[bool, str]:
     if reverse:
         cmd.append("-R")
     try:
-        r = subprocess.run(cmd, input=patch, cwd=str(root), capture_output=True,
-                           text=True, timeout=GIT_TIMEOUT_S, env=_git_env())
+        r = subprocess.run(
+            cmd, input=patch, cwd=str(root), capture_output=True, text=True, timeout=GIT_TIMEOUT_S, env=_git_env()
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"git apply failed: {exc}"
     if r.returncode != 0:
-        detail = ((r.stderr or r.stdout).strip().splitlines()[-1]
-                  if (r.stderr or r.stdout) else f"exit {r.returncode}")
+        detail = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout) else f"exit {r.returncode}"
         return False, detail[:300]
     return True, ""
 
 
 def _diff_view_empty(rel: str, side: str, **flags) -> dict:
-    base = {"path": rel, "side": side, "old": "", "new": "", "unified": "",
-            "untracked": False, "binary": False, "too_large": False}
+    base = {
+        "path": rel,
+        "side": side,
+        "old": "",
+        "new": "",
+        "unified": "",
+        "untracked": False,
+        "binary": False,
+        "too_large": False,
+    }
     base.update(flags)
     return base
 
 
 @router.get("/git/diff-view")
-async def git_diff_view(repo: str = Query(...), path: str = Query(...),
-                        side: str = Query(default="changes")) -> dict:
+async def git_diff_view(repo: str = Query(...), path: str = Query(...), side: str = Query(default="changes")) -> dict:
     """Old/new file contents + unified diff for the Git Diff app.
 
     side=changes: old=index, new=worktree (unified diff index→worktree)
@@ -699,8 +742,16 @@ async def git_diff_view(repo: str = Query(...), path: str = Query(...),
     old, new = _text(old_bytes), _text(new_bytes)
     if len(old) > MAX_DIFF_VIEW_CHARS or len(new) > MAX_DIFF_VIEW_CHARS:
         return _diff_view_empty(rel, side, untracked=untracked, too_large=True)
-    return {"path": rel, "side": side, "old": old, "new": new, "unified": unified,
-            "untracked": untracked, "binary": False, "too_large": False}
+    return {
+        "path": rel,
+        "side": side,
+        "old": old,
+        "new": new,
+        "unified": unified,
+        "untracked": untracked,
+        "binary": False,
+        "too_large": False,
+    }
 
 
 class HunksIn(BaseModel):
@@ -736,9 +787,10 @@ async def git_stage_hunks(body: HunksIn) -> dict:
     ok, err = _apply_to_index(root, _filter_hunks(diff, body.hunks), reverse=False)
     if not ok:
         logger.error("stage-hunks apply failed: repo=%s path=%s: %s", root, rel, err)
-        raise HTTPException(status_code=400 if err == "empty patch" else 409,
-                            detail="No unstaged changes to stage" if err == "empty patch"
-                            else f"Could not stage hunks: {err}") from None
+        raise HTTPException(
+            status_code=400 if err == "empty patch" else 409,
+            detail="No unstaged changes to stage" if err == "empty patch" else f"Could not stage hunks: {err}",
+        ) from None
     logger.info("stage-hunks: staged hunks %s of %s in %s", body.hunks, rel, root)
     return {"ok": True, "whole_file": False}
 
@@ -766,9 +818,10 @@ async def git_unstage_hunks(body: HunksIn) -> dict:
     ok, err = _apply_to_index(root, _filter_hunks(diff, body.hunks), reverse=True)
     if not ok:
         logger.error("unstage-hunks apply failed: repo=%s path=%s: %s", root, rel, err)
-        raise HTTPException(status_code=400 if err == "empty patch" else 409,
-                            detail="No staged changes to unstage" if err == "empty patch"
-                            else f"Could not unstage hunks: {err}") from None
+        raise HTTPException(
+            status_code=400 if err == "empty patch" else 409,
+            detail="No staged changes to unstage" if err == "empty patch" else f"Could not unstage hunks: {err}",
+        ) from None
     logger.info("unstage-hunks: unstaged hunks %s of %s in %s", body.hunks, rel, root)
     return {"ok": True, "whole_file": False}
 
@@ -781,18 +834,38 @@ async def git_unstage_hunks(body: HunksIn) -> dict:
 # files are read, so a search on a NAS share cannot stall the event loop.
 
 SEARCH_SKIP_DIRS = {
-    ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env",
-    "__pycache__", ".mypy_cache", ".pytest_cache", ".tox", ".cache",
-    "dist", "build", "target", ".next", ".nuxt", ".gradle", ".idea",
-    ".vscode", "vendor", "coverage", ".parcel-cache",
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    ".venv",
+    "venv",
+    "env",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".tox",
+    ".cache",
+    "dist",
+    "build",
+    "target",
+    ".next",
+    ".nuxt",
+    ".gradle",
+    ".idea",
+    ".vscode",
+    "vendor",
+    "coverage",
+    ".parcel-cache",
 }
 MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024
 MAX_SEARCH_FILES = 5000
 MAX_RESULT_LINE_CHARS = 400
 
 
-def _content_search(root: Path, q: str, *, regex: bool, case_sensitive: bool,
-                    max_results: int) -> tuple[list[dict], bool, int]:
+def _content_search(
+    root: Path, q: str, *, regex: bool, case_sensitive: bool, max_results: int
+) -> tuple[list[dict], bool, int]:
     """Search file contents under root; returns (results, truncated, files_scanned)."""
     if regex:
         try:
@@ -807,10 +880,7 @@ def _content_search(root: Path, q: str, *, regex: bool, case_sensitive: bool,
     files_scanned = 0
     stop = False
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(
-            d for d in dirnames
-            if d not in SEARCH_SKIP_DIRS and not d.startswith(".git")
-        )
+        dirnames[:] = sorted(d for d in dirnames if d not in SEARCH_SKIP_DIRS and not d.startswith(".git"))
         for name in sorted(filenames):
             full = os.path.join(dirpath, name)
             try:
@@ -846,8 +916,7 @@ def _content_search(root: Path, q: str, *, regex: bool, case_sensitive: bool,
                     if pos < 0:
                         continue
                     column = pos + 1
-                results.append({"path": rel, "line": lineno, "column": column,
-                                "text": line[:MAX_RESULT_LINE_CHARS]})
+                results.append({"path": rel, "line": lineno, "column": column, "text": line[:MAX_RESULT_LINE_CHARS]})
                 if len(results) >= max_results:
                     truncated = stop = True
                     break
@@ -859,27 +928,34 @@ def _content_search(root: Path, q: str, *, regex: bool, case_sensitive: bool,
 
 
 @router.get("/search")
-async def project_search(repo: str = Query(...),
-                         q: str = Query(..., min_length=1, max_length=200),
-                         regex: bool = Query(default=False),
-                         case_sensitive: bool = Query(default=False),
-                         max_results: int = Query(default=200, ge=1, le=1000)) -> dict:
+async def project_search(
+    repo: str = Query(...),
+    q: str = Query(..., min_length=1, max_length=200),
+    regex: bool = Query(default=False),
+    case_sensitive: bool = Query(default=False),
+    max_results: int = Query(default=200, ge=1, le=1000),
+) -> dict:
     """Search file contents inside a project folder (VS Code-style)."""
     root = _repo_root(repo)
     try:
         results, truncated, files_scanned = await asyncio.to_thread(
-            _content_search, root, q, regex=regex,
-            case_sensitive=case_sensitive, max_results=max_results)
+            _content_search, root, q, regex=regex, case_sensitive=case_sensitive, max_results=max_results
+        )
     except ValueError as exc:
         logger.warning("project search rejected: repo=%s q=%r: %s", root, q, exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         logger.error("project search failed: repo=%s q=%r: %s", root, q, exc)
         raise HTTPException(status_code=500, detail=f"Search failed: {exc}") from exc
-    logger.info("project search: repo=%s q=%r → %d hit(s) in %d file(s)%s",
-                root, q, len(results), files_scanned, " (truncated)" if truncated else "")
-    return {"query": q, "results": results, "truncated": truncated,
-            "files_scanned": files_scanned}
+    logger.info(
+        "project search: repo=%s q=%r → %d hit(s) in %d file(s)%s",
+        root,
+        q,
+        len(results),
+        files_scanned,
+        " (truncated)" if truncated else "",
+    )
+    return {"query": q, "results": results, "truncated": truncated, "files_scanned": files_scanned}
 
 
 # ── Go to Definition ────────────────────────────────────────────────────────
@@ -938,7 +1014,8 @@ async def find_definition(body: DefinitionIn) -> dict:
     combined = "|".join(f"(?P<g{i}>{pat})" for i, (_, pat, _q) in enumerate(patterns))
     try:
         hits, truncated, scanned = await asyncio.to_thread(
-            _content_search, root, combined, regex=True, case_sensitive=True, max_results=300)
+            _content_search, root, combined, regex=True, case_sensitive=True, max_results=300
+        )
     except ValueError as exc:
         logger.warning("definition: bad pattern for %r: %s", qualified, exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -967,15 +1044,14 @@ async def find_definition(body: DefinitionIn) -> dict:
         elif name_l in hit["path"].lower():
             score -= 1
         if hit["path"] == from_rel:
-            score += 1        # prefer the declaration elsewhere over a local mention
+            score += 1  # prefer the declaration elsewhere over a local mention
         ranked.append((score, {**hit, "kind": kind_name}))
     ranked.sort(key=lambda t: (t[0], t[1]["path"], t[1]["line"]))
 
     candidates = [h for _s, h in ranked[:10]]
     if not candidates:
         logger.info("definition: %r not found in %s (%d file(s) scanned)", qualified, root, scanned)
-        return {"found": False, "symbol": qualified, "candidates": [],
-                "truncated": truncated, "files_scanned": scanned}
+        return {"found": False, "symbol": qualified, "candidates": [], "truncated": truncated, "files_scanned": scanned}
     best = candidates[0]
     logger.info("definition: %r → %s:%d (%s)", qualified, best["path"], best["line"], best["kind"])
     return {
@@ -1004,8 +1080,13 @@ async def git_pull(body: RepoIn) -> dict:
         # git pull/fetch talks to the network — running it on the event loop
         # froze every other request in the UI until it finished.
         r = await asyncio.to_thread(
-            subprocess.run, ["git", *GIT_TRUST_ARGS, "pull"], cwd=str(root),
-            capture_output=True, text=True, timeout=GIT_TIMEOUT_S * 2, env=_git_env(),
+            subprocess.run,
+            ["git", *GIT_TRUST_ARGS, "pull"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_S * 2,
+            env=_git_env(),
         )
         tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
         return {"ok": r.returncode == 0, "detail": tail[:300]}
@@ -1020,8 +1101,13 @@ async def git_push(body: RepoIn) -> dict:
         raise HTTPException(status_code=400, detail="Not a git repository")
     try:
         r = await asyncio.to_thread(
-            subprocess.run, ["git", *GIT_TRUST_ARGS, "push"], cwd=str(root),
-            capture_output=True, text=True, timeout=GIT_TIMEOUT_S * 2, env=_git_env(),
+            subprocess.run,
+            ["git", *GIT_TRUST_ARGS, "push"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_S * 2,
+            env=_git_env(),
         )
         if r.returncode != 0 and "upstream" in (r.stderr or ""):
             # No upstream yet — auto-setup like VS Code does: with a single
@@ -1032,8 +1118,11 @@ async def git_push(body: RepoIn) -> dict:
                 r = await asyncio.to_thread(
                     subprocess.run,
                     ["git", *GIT_TRUST_ARGS, "push", "-u", remotes[0], branch],
-                    cwd=str(root), capture_output=True, text=True,
-                    timeout=GIT_TIMEOUT_S * 2, env=_git_env(),
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    timeout=GIT_TIMEOUT_S * 2,
+                    env=_git_env(),
                 )
         tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
         return {"ok": r.returncode == 0, "detail": tail[:300]}
@@ -1055,8 +1144,14 @@ def _check_branch_name(root: Path, name: str) -> None:
     if not name or name.startswith("-") or "\x00" in name or "\n" in name or ".." in name:
         raise HTTPException(status_code=400, detail=f"Invalid branch name: {name!r}")
     try:
-        r = subprocess.run(["git", *GIT_TRUST_ARGS, "check-ref-format", "--branch", name],
-                           cwd=str(root), capture_output=True, text=True, timeout=10, env=_git_env())
+        r = subprocess.run(
+            ["git", *GIT_TRUST_ARGS, "check-ref-format", "--branch", name],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env=_git_env(),
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(status_code=500, detail=f"check-ref-format failed: {exc}") from exc
     if r.returncode != 0:
@@ -1078,9 +1173,17 @@ async def _git_net(root: Path, args: list[str], timeout: int) -> subprocess.Comp
 
     Keeps the event loop responsive while fetch/merge/clone can take minutes.
     """
+
     def _run() -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *GIT_TRUST_ARGS, *args], cwd=str(root),
-                              capture_output=True, text=True, timeout=timeout, env=_git_env())
+        return subprocess.run(
+            ["git", *GIT_TRUST_ARGS, *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=_git_env(),
+        )
+
     try:
         return await asyncio.to_thread(_run)
     except subprocess.TimeoutExpired as exc:
@@ -1126,11 +1229,14 @@ async def git_clone(request: Request, body: CloneIn) -> dict:
         return {"ok": False, "path": path, "detail": detail[:300]}
     with _LOCK:
         recents = [r for r in _load_recents() if r["path"] != path]
-        recents.insert(0, {
-            "path": path,
-            "name": os.path.basename(path.rstrip("/")) or "/",
-            "opened_at": datetime.now(UTC).isoformat(),
-        })
+        recents.insert(
+            0,
+            {
+                "path": path,
+                "name": os.path.basename(path.rstrip("/")) or "/",
+                "opened_at": datetime.now(UTC).isoformat(),
+            },
+        )
         recents = recents[:MAX_RECENTS]
         _save_recents(recents)
     logger.info("git clone ok: url=%s → %s", body.url, path)
@@ -1164,16 +1270,16 @@ async def git_branches(repo: str = Query(...)) -> dict:
     if not _is_repo_root(root):
         return {"current": None, "branches": [], "remote_branches": []}
     try:
-        out = _git(root, "branch", "--format=%(refname:short)%00%(upstream:short)%00%(objectname:short)%00%(subject)").stdout
+        out = _git(
+            root, "branch", "--format=%(refname:short)%00%(upstream:short)%00%(objectname:short)%00%(subject)"
+        ).stdout
         branches = []
         for line in out.splitlines():
             parts = line.split("\x00")
             if len(parts) >= 4:
-                branches.append({"name": parts[0], "upstream": parts[1] or None,
-                                 "hash": parts[2], "subject": parts[3]})
+                branches.append({"name": parts[0], "upstream": parts[1] or None, "hash": parts[2], "subject": parts[3]})
         r = _git(root, "branch", "-r", "--format=%(refname:short)").stdout
-        remote_branches = [ln.strip() for ln in r.splitlines()
-                           if ln.strip() and not ln.strip().startswith("HEAD")]
+        remote_branches = [ln.strip() for ln in r.splitlines() if ln.strip() and not ln.strip().startswith("HEAD")]
         current = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or None
     except GitError as exc:
         logger.error("git branches failed: repo=%s: %s", root, exc)
@@ -1214,12 +1320,16 @@ async def git_checkout(body: CheckoutIn) -> dict:
     if not ref or ref.startswith("-") or "\x00" in ref or "\n" in ref or ".." in ref:
         raise HTTPException(status_code=400, detail=f"Invalid ref: {ref!r}")
     try:
-        is_remote_ref = _git(root, "rev-parse", "--verify", "--quiet",
-                             f"refs/remotes/{ref}^{{commit}}", check=False).returncode == 0
+        is_remote_ref = (
+            _git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}^{{commit}}", check=False).returncode
+            == 0
+        )
         if is_remote_ref:
             local = ref.split("/", 1)[1]
-            has_local = _git(root, "rev-parse", "--verify", "--quiet",
-                             f"refs/heads/{local}^{{commit}}", check=False).returncode == 0
+            has_local = (
+                _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{local}^{{commit}}", check=False).returncode
+                == 0
+            )
             if has_local:
                 _git(root, "switch", local)
             else:
@@ -1300,9 +1410,9 @@ async def git_remotes(repo: str = Query(...)) -> dict:
             name, url_and_kind = parts
             entry = remotes.setdefault(name, {"name": name, "fetch_url": None, "push_url": None})
             if url_and_kind.endswith(" (fetch)"):
-                entry["fetch_url"] = url_and_kind[:-len(" (fetch)")]
+                entry["fetch_url"] = url_and_kind[: -len(" (fetch)")]
             elif url_and_kind.endswith(" (push)"):
-                entry["push_url"] = url_and_kind[:-len(" (push)")]
+                entry["push_url"] = url_and_kind[: -len(" (push)")]
     except GitError as exc:
         logger.error("git remotes failed: repo=%s: %s", root, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -1505,8 +1615,9 @@ async def git_discard(body: PathsIn) -> dict:
             else:
                 tracked.append(p)
         if unmerged:
-            raise HTTPException(status_code=400,
-                                detail=f"Unmerged paths — resolve conflicts first: {', '.join(unmerged)}")
+            raise HTTPException(
+                status_code=400, detail=f"Unmerged paths — resolve conflicts first: {', '.join(unmerged)}"
+            )
         if tracked:
             _git(root, "checkout", "HEAD", "--", *tracked)
         if added:
@@ -1518,8 +1629,14 @@ async def git_discard(body: PathsIn) -> dict:
     except GitError as exc:
         logger.error("git discard failed: repo=%s paths=%s: %s", root, paths, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git discard: %d path(s) in %s (tracked=%d added=%d untracked=%d)",
-                len(paths), root, len(tracked), len(added), len(untracked))
+    logger.info(
+        "git discard: %d path(s) in %s (tracked=%d added=%d untracked=%d)",
+        len(paths),
+        root,
+        len(tracked),
+        len(added),
+        len(untracked),
+    )
     return {"ok": True, "discarded": len(tracked) + len(added) + len(untracked)}
 
 
@@ -1556,4 +1673,3 @@ async def git_merge_abort(body: RepoIn) -> dict:
     except GitError as exc:
         logger.error("git merge abort failed: repo=%s: %s", root, exc)
         return {"ok": False, "detail": str(exc)}
-

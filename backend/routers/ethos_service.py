@@ -38,7 +38,9 @@ def _detect_scope() -> str:
     try:
         result = subprocess.run(
             ["systemctl", "--user", "is-active", _SERVICE_NAME],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode == 0 and result.stdout.strip() == "active":
             return "user"
@@ -48,7 +50,9 @@ def _detect_scope() -> str:
     try:
         result = subprocess.run(
             ["systemctl", "is-active", _SERVICE_NAME],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode == 0 and result.stdout.strip() == "active":
             return "system"
@@ -67,14 +71,17 @@ def _get_systemctl_cmd(scope: str = None) -> list[str]:
         return ["systemctl", "--user"]
 
 
-async def _run_systemctl(args: list[str], timeout: int = 15,
-                         scope: str = None) -> Optional[dict]:
+async def _run_systemctl(args: list[str], timeout: int = 15, scope: str = None) -> Optional[dict]:
     """Run systemctl and return {stdout, stderr, returncode}."""
     prefix = _get_systemctl_cmd(scope)
     cmd = prefix + args
     try:
         result = await asyncio.to_thread(
-            subprocess.run, cmd, capture_output=True, text=True, timeout=timeout,
+            subprocess.run,
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         return {
             "stdout": result.stdout.strip(),
@@ -103,7 +110,9 @@ async def get_status() -> dict:
     """
     scope = _detect_scope()
     result = await _run_systemctl(
-        ["is-active", _SERVICE_NAME], timeout=5, scope=scope,
+        ["is-active", _SERVICE_NAME],
+        timeout=5,
+        scope=scope,
     )
 
     active_state = "inactive"
@@ -116,23 +125,30 @@ async def get_status() -> dict:
         else:
             active_state = state or "inactive"
 
-
     # Check if the service file exists at either level
-    user_exists = (await asyncio.to_thread(
-        subprocess.run,
-        ["test", "-f", f"{__import__('os').path.expanduser('~/.config/systemd/user/ethos-nas.service')}"],
-        capture_output=True, timeout=5,
-    )).returncode == 0
+    user_exists = (
+        await asyncio.to_thread(
+            subprocess.run,
+            ["test", "-f", f"{__import__('os').path.expanduser('~/.config/systemd/user/ethos-nas.service')}"],
+            capture_output=True,
+            timeout=5,
+        )
+    ).returncode == 0
 
-    sys_exists = (await asyncio.to_thread(
-        subprocess.run,
-        ["test", "-f", "/etc/systemd/system/ethos-nas.service"],
-        capture_output=True, timeout=5,
-    )).returncode == 0
+    sys_exists = (
+        await asyncio.to_thread(
+            subprocess.run,
+            ["test", "-f", "/etc/systemd/system/ethos-nas.service"],
+            capture_output=True,
+            timeout=5,
+        )
+    ).returncode == 0
 
     # Check enabled state
     enable_result = await _run_systemctl(
-        ["is-enabled", _SERVICE_NAME], timeout=5, scope=scope,
+        ["is-enabled", _SERVICE_NAME],
+        timeout=5,
+        scope=scope,
     )
     enabled_state = "unknown"
     if enable_result:
@@ -166,7 +182,9 @@ async def service_action(body: ServiceActionRequest) -> dict:
 
     scope = _detect_scope()
     result = await _run_systemctl(
-        [body.action, _SERVICE_NAME], timeout=15, scope=scope,
+        [body.action, _SERVICE_NAME],
+        timeout=15,
+        scope=scope,
     )
 
     if not result or result["returncode"] != 0:
@@ -187,13 +205,17 @@ async def toggle_enable() -> dict:
 
     # First check current state
     current = await _run_systemctl(
-        ["is-enabled", _SERVICE_NAME], timeout=5, scope=scope,
+        ["is-enabled", _SERVICE_NAME],
+        timeout=5,
+        scope=scope,
     )
     is_enabled = current and "enabled" in (current["stdout"] or "").lower()
 
     action = "disable" if is_enabled else "enable"
     result = await _run_systemctl(
-        [action, _SERVICE_NAME], timeout=15, scope=scope,
+        [action, _SERVICE_NAME],
+        timeout=15,
+        scope=scope,
     )
 
     if not result or result["returncode"] != 0:

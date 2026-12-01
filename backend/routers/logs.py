@@ -74,6 +74,7 @@ def _ingest_allowed(username: str, budget: int) -> bool:
 
 # ── path helpers ─────────────────────────────────────────────────────────────
 
+
 def _validate_log_path(path: str) -> str:
     """Resolve a log path (symlinks included) against the allowlist."""
     if not path or not isinstance(path, str):
@@ -112,6 +113,7 @@ def _tail_gz(path: str, lines: int) -> list[str]:
 @router.get("/files", dependencies=_ADMIN)
 async def list_log_files() -> dict:
     """Return readable host log files (journald is a separate endpoint)."""
+
     def _scan() -> list[dict]:
         files = []
         for entry in KNOWN_LOG_FILES:
@@ -182,6 +184,7 @@ async def journal_tail(
 @router.get("/containers", dependencies=_ADMIN)
 async def list_containers() -> dict:
     """Containers grouped by compose project; package projects carry their id."""
+
     def _scan() -> list[dict]:
         import docker
 
@@ -195,13 +198,15 @@ async def list_containers() -> dict:
         for container in client.containers.list(all=True):
             labels = container.labels or {}
             project = labels.get("com.docker.compose.project", "") or ""
-            items.append({
-                "name": container.name,
-                "state": container.status,
-                "project": project,
-                "service": labels.get("com.docker.compose.service", ""),
-                "package_id": project if project in installed else "",
-            })
+            items.append(
+                {
+                    "name": container.name,
+                    "state": container.status,
+                    "project": project,
+                    "service": labels.get("com.docker.compose.service", ""),
+                    "package_id": project if project in installed else "",
+                }
+            )
         items.sort(key=lambda item: (item["package_id"] == "", item["project"], item["name"]))
         return items
 
@@ -215,6 +220,7 @@ async def list_containers() -> dict:
 
 # ── unified event store ──────────────────────────────────────────────────────
 
+
 class ClientLogRequest(BaseModel):
     """Body for `POST /api/logs/ingest` (single object or array of these)."""
 
@@ -225,11 +231,13 @@ class ClientLogRequest(BaseModel):
     package_id: Optional[str] = Field(default=None, max_length=60)
 
 
-def _query(limit: int, level: Optional[str], app: Optional[str], source: Optional[str],
-           search: str, since: Optional[float]) -> dict:
+def _query(
+    limit: int, level: Optional[str], app: Optional[str], source: Optional[str], search: str, since: Optional[float]
+) -> dict:
     service = log_service.get_service()
-    entries = service.get(limit=limit, level=level, app=app or None, source=source or None,
-                          search=search or "", since=since)
+    entries = service.get(
+        limit=limit, level=level, app=app or None, source=source or None, search=search or "", since=since
+    )
     return {
         "entries": entries,
         # `events` kept so a cached pre-refactor client still renders during rollout.
@@ -293,8 +301,7 @@ async def ingest_events(request: Request) -> dict:
         if event.package_id:
             if not packages_store.get_package(event.package_id):
                 if not is_batch:
-                    raise HTTPException(status_code=403,
-                                        detail=f"Package {event.package_id} is not installed")
+                    raise HTTPException(status_code=403, detail=f"Package {event.package_id} is not installed")
                 dropped += 1
                 continue
             app = f"pkg:{event.package_id}"
@@ -323,6 +330,7 @@ async def clear_events() -> dict:
 
 # ── legacy aliases (one release) ────────────────────────────────────────────
 
+
 @router.get("/app", dependencies=_ADMIN)
 async def list_app_events(
     limit: int = Query(200, ge=1, le=500),
@@ -343,4 +351,3 @@ async def report_client_event(request: Request) -> dict:
 async def clear_app_events() -> dict:
     """Legacy alias for `DELETE /api/logs`."""
     return await clear_events()
-

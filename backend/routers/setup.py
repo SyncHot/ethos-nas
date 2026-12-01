@@ -151,8 +151,7 @@ def _code_required(state: dict, request: Request) -> bool:
         return False
     if mode == "code":
         return True
-    if request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip") \
-            or request.headers.get("forwarded"):
+    if request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip") or request.headers.get("forwarded"):
         return True
     client = request.client.host if request.client else ""
     return not _is_private_host(client)
@@ -181,19 +180,24 @@ def _helper_command() -> list[str]:
 
 def _call_helper(username: str, password: str, new_username: str = "") -> tuple[bool, str]:
     """Run the root helper on a thread; returns (ok, detail)."""
-    request = json.dumps({
-        "action": "setup-password",
-        "username": username,
-        "password": password,
-        **({"new_username": new_username} if new_username else {}),
-    }).encode()
+    request = json.dumps(
+        {
+            "action": "setup-password",
+            "username": username,
+            "password": password,
+            **({"new_username": new_username} if new_username else {}),
+        }
+    ).encode()
 
     def _run() -> tuple[bool, str]:
         import subprocess
 
         try:
             result = subprocess.run(
-                _helper_command(), input=request, capture_output=True, timeout=30,
+                _helper_command(),
+                input=request,
+                capture_output=True,
+                timeout=30,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.error("Setup helper could not run: %s", exc, exc_info=True)
@@ -245,10 +249,7 @@ async def setup_claim(req: ClaimRequest, request: Request) -> dict:
 
     if _code_required(state, request):
         matched = (
-            bool(expected)
-            and expected.isascii()
-            and supplied.isascii()
-            and hmac.compare_digest(expected, supplied)
+            bool(expected) and expected.isascii() and supplied.isascii() and hmac.compare_digest(expected, supplied)
         )
     else:
         matched = True

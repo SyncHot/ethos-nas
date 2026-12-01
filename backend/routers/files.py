@@ -52,8 +52,14 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from backend.config import settings
 from backend.models import (
-    FavoriteRequest, FileContentRequest, FileExtractRequest, FilePathRequest, FileRenameRequest,
-    MkdirRequest, TrashRestoreRequest, VideoCoverRequest,
+    FavoriteRequest,
+    FileContentRequest,
+    FileExtractRequest,
+    FilePathRequest,
+    FileRenameRequest,
+    MkdirRequest,
+    TrashRestoreRequest,
+    VideoCoverRequest,
 )
 from backend.services import json_store
 from backend.services import path_scope
@@ -62,6 +68,7 @@ from backend.services import media_cache
 from backend.services import system_deps
 from backend.services import task_registry
 from backend.services import transcode
+
 # Thumbnail engine + covers + face crop (services/thumbnails.py) and the
 # transcode worker (services/transcode.py) — the endpoints below stay thin.
 from backend.services.thumbnails import (  # noqa: F401 — re-exported for endpoints
@@ -86,7 +93,10 @@ from backend.services.thumbnails import (  # noqa: F401 — re-exported for endp
 )
 from backend.services import trash_service
 from backend.services.files_service import (
-    MissingExtractor, broadcast_mutation, extract_archive, is_extractable_name,
+    MissingExtractor,
+    broadcast_mutation,
+    extract_archive,
+    is_extractable_name,
 )
 
 try:
@@ -172,19 +182,23 @@ def _permission_denied(exc: Exception, path: str) -> HTTPException:
         mode = format(st.st_mode & 0o7777, "o").rjust(4, "0")
     except (OSError, KeyError):
         pass  # probe failure means 'not present'
-    logger.error("Permission denied on %s: running as %s, %s is %s:%s mode %s",
-                 path, me, probe, owner, group, mode)
+    logger.error("Permission denied on %s: running as %s, %s is %s:%s mode %s", path, me, probe, owner, group, mode)
     if pwd is None:
-        hint = "Fix: re-run `sudo bash setup_scripts/setup_service.sh` (grants the service user an ACL on the admin home)."
+        hint = (
+            "Fix: re-run `sudo bash setup_scripts/setup_service.sh` (grants the service user an ACL on the admin home)."
+        )
     else:
-        hint = (f"Fix: re-run `sudo bash setup_scripts/setup_service.sh` (grants the service user "
-                f"an ACL on the admin home), or grant this path directly: "
-                f"`sudo setfacl -R -m u:{me}:rwx -dm u:{me}:rwx '{probe}'`.")
+        hint = (
+            f"Fix: re-run `sudo bash setup_scripts/setup_service.sh` (grants the service user "
+            f"an ACL on the admin home), or grant this path directly: "
+            f"`sudo setfacl -R -m u:{me}:rwx -dm u:{me}:rwx '{probe}'`."
+        )
     return HTTPException(
         status_code=403,
-        detail=(f"Permission denied — the server runs as '{me}', not your login user, "
-                f"and cannot access {path} ({probe} is owned by {owner}:{group}, mode {mode}). "
-                + hint),
+        detail=(
+            f"Permission denied — the server runs as '{me}', not your login user, "
+            f"and cannot access {path} ({probe} is owned by {owner}:{group}, mode {mode}). " + hint
+        ),
     )
 
 
@@ -224,8 +238,21 @@ def _format_info(name: str, fpath: str, stat, is_dir: bool) -> dict:
         ftype = "text"
     elif is_extractable_name(name):
         ftype = "archive"
-    elif ext in (".py", ".js", ".ts", ".html", ".css", ".json", ".yaml",
-                 ".yml", ".sh", ".bash", ".xml", ".csv", ".toml"):
+    elif ext in (
+        ".py",
+        ".js",
+        ".ts",
+        ".html",
+        ".css",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".sh",
+        ".bash",
+        ".xml",
+        ".csv",
+        ".toml",
+    ):
         ftype = "code"
     else:
         ftype = "other"
@@ -285,8 +312,7 @@ async def transcode_stream(path: str = Query(...), height: int = Query(720, ge=3
     """
     abs_path = _sanitize_read(path)
     if transcode.output_is_fresh(abs_path, height):
-        return FileResponse(str(transcode.output_file(abs_path, height)),
-                            media_type="video/mp4")
+        return FileResponse(str(transcode.output_file(abs_path, height)), media_type="video/mp4")
     running = transcode.active(abs_path)
     if running is None:
         # Stale or missing output with no active job — nothing to stream.
@@ -318,6 +344,7 @@ async def start_transcode(path: str = Query(...), height: int = Query(720, ge=36
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
+
 
 @router.get("")
 async def list_directory(
@@ -356,7 +383,7 @@ async def list_directory(
                     is_dir = False
                 entries.append((entry.name, entry.path, is_dir))
         entries.sort(key=lambda e: (0 if e[2] else 1, e[0].lower()))
-        window = entries[offset:offset + limit] if limit else entries[offset:]
+        window = entries[offset : offset + limit] if limit else entries[offset:]
         page = [info for info in (_file_info(path) for _name, path, _dir in window) if info]
         return len(entries), page
 
@@ -455,10 +482,7 @@ async def list_favorites(request: Request) -> dict:
     # star — instead of showing phantom folders in the sidebar forever.
     if any(not os.path.isdir(p) and not _favorite_on_unmounted_media(p) for p in paths):
         paths = _FAVORITES_STORE.update(lambda data: _prune_missing_favorites(data, user))
-    favorites = [
-        {"path": p, "name": os.path.basename(p.rstrip("/")) or p, "exists": os.path.isdir(p)}
-        for p in paths
-    ]
+    favorites = [{"path": p, "name": os.path.basename(p.rstrip("/")) or p, "exists": os.path.isdir(p)} for p in paths]
     return {"favorites": favorites, "total": len(favorites)}
 
 
@@ -499,7 +523,8 @@ async def make_directory(body: MkdirRequest) -> dict:
         logger.error("mkdir failed for %s: %s", abs_path, exc)
         raise HTTPException(status_code=500, detail=f"Cannot create folder: {exc}") from exc
     broadcast_mutation(
-        "mkdir", os.path.dirname(abs_path),
+        "mkdir",
+        os.path.dirname(abs_path),
         [{"name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "path": abs_path}
@@ -519,7 +544,8 @@ async def create_file(body: FilePathRequest) -> dict:
         logger.error("touch failed for %s: %s", abs_path, exc)
         raise HTTPException(status_code=500, detail=f"Cannot create file: {exc}") from exc
     broadcast_mutation(
-        "touch", os.path.dirname(abs_path),
+        "touch",
+        os.path.dirname(abs_path),
         [{"name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "path": abs_path}
@@ -529,6 +555,7 @@ def _emit_extract_event(kind: str, title: str, message: str) -> None:
     """Emit a Notification Center event; never raises (notification failures must not break extraction)."""
     try:
         from backend.services.notifications_service import emit_event
+
         emit_event(kind, title, message=message, source="files")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("Failed to emit extract notification: %s", exc)
@@ -542,11 +569,9 @@ def _clean_extract_subfolder(value: str | None) -> str | None:
     if not name:
         return ""
     if name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
-        raise HTTPException(status_code=400,
-                            detail="Folder name must not contain path separators")
+        raise HTTPException(status_code=400, detail="Folder name must not contain path separators")
     if len(name) > 200:
-        raise HTTPException(status_code=400,
-                            detail="Folder name is too long (max 200 characters)")
+        raise HTTPException(status_code=400, detail="Folder name is too long (max 200 characters)")
     return name
 
 
@@ -565,8 +590,7 @@ async def extract_archive_api(body: FileExtractRequest) -> dict | JSONResponse:
         raise HTTPException(status_code=404, detail="File not found")
     if not is_extractable_name(abs_path):
         ext = Path(abs_path).suffix.lower()
-        raise HTTPException(status_code=400,
-                            detail=f"Not a supported archive type ({ext or 'no extension'})")
+        raise HTTPException(status_code=400, detail=f"Not a supported archive type ({ext or 'no extension'})")
 
     dest = _sanitize(body.dest_dir) if body.dest_dir else os.path.dirname(abs_path)
     if not os.path.isdir(dest):
@@ -587,11 +611,14 @@ async def extract_archive_api(body: FileExtractRequest) -> dict | JSONResponse:
         # admin install for `missing_requirement` instead of a dead end.
         logger.warning("Extraction needs host tools for %s: %s", abs_path, exc)
         _emit_extract_event("error", "Extraction failed", str(exc))
-        return JSONResponse(status_code=409, content={
-            "detail": str(exc),
-            "missing_requirement": exc.requirement,
-            "hint": system_deps.install_hint(exc.requirement),
-        })
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": str(exc),
+                "missing_requirement": exc.requirement,
+                "hint": system_deps.install_hint(exc.requirement),
+            },
+        )
     except ValueError as exc:  # unsupported/corrupt/unsafe archive — client error
         logger.error("Extract failed for %s: %s", abs_path, exc)
         _emit_extract_event("error", "Extraction failed", str(exc))
@@ -614,16 +641,19 @@ async def extract_archive_api(body: FileExtractRequest) -> dict | JSONResponse:
     if skipped_existing:
         notes.append(f"{skipped_existing} existing file(s) kept")
     skip_note = (" (" + ", ".join(notes) + ")") if notes else ""
-    logger.info("Extracted %s → %s (%d files%s, tool=%s)",
-                abs_path, dest_dir, count, skip_note, result.get("tool") or "stdlib")
+    logger.info(
+        "Extracted %s → %s (%d files%s, tool=%s)", abs_path, dest_dir, count, skip_note, result.get("tool") or "stdlib"
+    )
     if skipped:
         logger.warning("Skipped special files in %s: %s", abs_path, ", ".join(skipped[:20]))
     broadcast_mutation(
-        "extract", dest_dir,
+        "extract",
+        dest_dir,
         [{"name": os.path.basename(dest_dir) or dest_dir, "status": "ok"}],
     )
-    _emit_extract_event("success", "Archive extracted",
-                        f'"{os.path.basename(abs_path)}" → {dest_dir} ({count} files{skip_note})')
+    _emit_extract_event(
+        "success", "Archive extracted", f'"{os.path.basename(abs_path)}" → {dest_dir} ({count} files{skip_note})'
+    )
     return {
         "ok": True,
         "dest_dir": dest_dir,
@@ -663,7 +693,8 @@ async def delete_item(body: FilePathRequest) -> dict:
         logger.error("delete failed for %s: %s", abs_path, exc)
         raise HTTPException(status_code=500, detail=f"Delete failed: {exc}") from exc
     broadcast_mutation(
-        "delete_hard", os.path.dirname(abs_path),
+        "delete_hard",
+        os.path.dirname(abs_path),
         [{"name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "path": abs_path}
@@ -701,7 +732,8 @@ async def rename_item(body: FileRenameRequest) -> dict:
         raise HTTPException(status_code=500, detail=f"Rename failed: {exc}") from exc
     # Notify other Files windows so the parent directory refreshes.
     broadcast_mutation(
-        "rename", os.path.dirname(abs_path),
+        "rename",
+        os.path.dirname(abs_path),
         [{"name": new_name, "old_name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "path": new_path}
@@ -731,10 +763,14 @@ async def raw_file(path: str = Query(...)) -> FileResponse:
     abs_path = _sanitize_read(path)
     if not os.path.isfile(abs_path):
         raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(abs_path, headers={
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-    })
+    return FileResponse(
+        abs_path,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        },
+    )
+
 
 @router.put("/content")
 async def write_file_content(body: FileContentRequest) -> dict:
@@ -756,8 +792,7 @@ async def write_file_content(body: FileContentRequest) -> dict:
         except OSError as exc:
             raise HTTPException(status_code=404, detail="File not found") from exc
         if abs(cur_mtime - body.mtime) > 0.001:
-            logger.info("Write to %s rejected: modified on disk (mtime %.6f → %.6f)",
-                        abs_path, body.mtime, cur_mtime)
+            logger.info("Write to %s rejected: modified on disk (mtime %.6f → %.6f)", abs_path, body.mtime, cur_mtime)
             raise HTTPException(
                 status_code=409,
                 detail="File was modified on disk after it was opened",
@@ -803,13 +838,12 @@ async def write_file_content(body: FileContentRequest) -> dict:
     except OSError:
         new_mtime = None
     logger.info("Wrote %d bytes to %s", len(body.content.encode(enc)), abs_path)
-    return {"ok": True, "path": abs_path, "bytes": len(body.content.encode(enc)),
-            "mtime": new_mtime}
+    return {"ok": True, "path": abs_path, "bytes": len(body.content.encode(enc)), "mtime": new_mtime}
 
 
 # ── Image Thumbnail ───────────────────────────────────────────────────────────
 
-_THUMB_SEM = asyncio.Semaphore(4)          # CPU-bound PIL renders at once
+_THUMB_SEM = asyncio.Semaphore(4)  # CPU-bound PIL renders at once
 _THUMB_INFLIGHT: dict[str, asyncio.Task] = {}
 
 
@@ -841,9 +875,11 @@ async def thumbnail(
         return FileResponse(abs_path)
 
     cache_file = THUMB_DIR / f"{_make_thumb_key(abs_path, size)}.webp"
-    headers = ({"Cache-Control": "public, max-age=31536000, immutable"}
-               if request.query_params.get("v")
-               else {"Cache-Control": "private, max-age=600"})
+    headers = (
+        {"Cache-Control": "public, max-age=31536000, immutable"}
+        if request.query_params.get("v")
+        else {"Cache-Control": "private, max-age=600"}
+    )
 
     # Return cached thumbnail if source hasn't changed
     if cache_file.exists() and _cache_is_fresh(cache_file, abs_path):
@@ -875,6 +911,7 @@ async def thumbnail(
 
 
 # ── Video Thumbnail ───────────────────────────────────────────────────────────
+
 
 @router.get("/video-thumbnail")
 async def video_thumbnail(
@@ -910,15 +947,13 @@ async def video_thumbnail(
     # no-cache so a freshly captured cover shows up on the next grid load;
     # unchanged entries still answer as cheap 304s via If-Modified-Since.
     def _serve(p: Path) -> FileResponse:
-        return FileResponse(str(p), media_type="image/webp",
-                            headers={"Cache-Control": "no-cache"})
+        return FileResponse(str(p), media_type="image/webp", headers={"Cache-Control": "no-cache"})
 
     # Custom covers are authoritative and live in their own cache slot — the
     # automatic pipeline never writes there, so an in-flight or queued frame
     # extraction can't overwrite a user-picked cover.
     if _cover_is_fresh(abs_path):
-        cover_file = (THUMB_DIR / f"{_video_cache_base(abs_path)}_"
-                      f"{_VIDEO_THUMB_VERSION}_cover_{width}.webp")
+        cover_file = THUMB_DIR / f"{_video_cache_base(abs_path)}_{_VIDEO_THUMB_VERSION}_cover_{width}.webp"
         if not _cover_slot_is_fresh(cover_file, abs_path):
             await asyncio.to_thread(_render_cover_to_cache, abs_path, width, cover_file)
         if cover_file.exists():
@@ -937,8 +972,7 @@ async def video_thumbnail(
                 delay = int(float(backoff.get("next_try", 0)) - time.time())
             except (TypeError, ValueError):
                 delay = 2
-            return Response(status_code=202,
-                            headers={"Retry-After": str(max(2, min(10, delay)))})
+            return Response(status_code=202, headers={"Retry-After": str(max(2, min(10, delay)))})
         if not _queue_video_thumb(abs_path, use_face):
             # Worker pool saturated — ask the client to poll again shortly.
             return Response(status_code=202, headers={"Retry-After": "5"})
@@ -954,6 +988,7 @@ async def video_thumbnail(
             # The master is a usable thumbnail at any size.
             return _serve(master)
     return _serve(slot)
+
 
 @router.post("/video-cover")
 async def set_video_cover(body: VideoCoverRequest) -> dict:
@@ -1005,6 +1040,7 @@ async def set_video_cover(body: VideoCoverRequest) -> dict:
 
     return {"ok": True, "path": str(abs_path), "t": round(t, 3)}
 
+
 @router.post("/warm-thumbnails")
 async def warm_thumbnails(paths: str = Query(...)):
     """Pre-generate video thumbnails in the bounded background worker.
@@ -1034,6 +1070,7 @@ async def warm_thumbnails(paths: str = Query(...)):
 
 # ── Upload ───────────────────────────────────────────────────────────────────
 
+
 @router.post("/upload")
 async def upload_file(
     path: str = Query(...),
@@ -1061,6 +1098,7 @@ async def upload_file(
     # Never silently replace an existing file, and stream into a temp file so an
     # aborted transfer cannot leave a truncated file under the real name.
     from backend.services.files_service import unique_dest
+
     dest = await asyncio.to_thread(unique_dest, abs_path, filename)
     filename = os.path.basename(dest)
     tmp_dest = dest + ".part"
@@ -1150,8 +1188,7 @@ async def universal_search(
     """
     term = q.strip().lower()
     if not term:
-        return {"query": q, "type": file_type, "roots": [], "skipped_roots": [],
-                "total": 0, "results": []}
+        return {"query": q, "type": file_type, "roots": [], "skipped_roots": [], "total": 0, "results": []}
 
     exts = search_service.type_extensions(file_type)
     min_size = int(min_size_mb * 1024 * 1024)
@@ -1178,9 +1215,13 @@ async def universal_search(
         else:
             skipped.append({"root": raw, "reason": "not a directory"})
 
-    outcomes = await asyncio.gather(
-        *[asyncio.to_thread(search_service.walk_search, r, term, limit, exts, min_size) for r in valid]
-    ) if valid else []
+    outcomes = (
+        await asyncio.gather(
+            *[asyncio.to_thread(search_service.walk_search, r, term, limit, exts, min_size) for r in valid]
+        )
+        if valid
+        else []
+    )
 
     merged, root_stats = search_service.merge_results(zip(valid, outcomes, strict=True))
 
@@ -1258,37 +1299,37 @@ async def move_to_trash(body: FilePathRequest, request: Request) -> dict:
         raise HTTPException(status_code=500, detail=f"Move to trash failed: {e}") from e
     # delete_soft → other windows optimistically remove the item from view.
     broadcast_mutation(
-        "delete_soft", os.path.dirname(abs_path),
+        "delete_soft",
+        os.path.dirname(abs_path),
         [{"name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "trashed_as": result["name"], "owner": result["owner"]}
 
 
 @router.get("/trash")
-async def list_trash(request: Request,
-                     limit: int = Query(0, ge=0, le=5000),
-                     offset: int = Query(0, ge=0),
-                     all_users: bool = Query(False, alias="all")) -> dict:
+async def list_trash(
+    request: Request,
+    limit: int = Query(0, ge=0, le=5000),
+    offset: int = Query(0, ge=0),
+    all_users: bool = Query(False, alias="all"),
+) -> dict:
     """The caller's trash (admins may pass `all=1` for every namespace)."""
     owner, is_admin = _trash_actor(request)
     if all_users and not is_admin:
         logger.warning("Trash: %s requested the all-users view", owner)
         raise HTTPException(status_code=403, detail="Admin access required")
     try:
-        return await asyncio.to_thread(
-            trash_service.list_items, owner, all_users, limit, offset)
+        return await asyncio.to_thread(trash_service.list_items, owner, all_users, limit, offset)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/trash/restore")
-async def restore_from_trash(body: TrashRestoreRequest, request: Request,
-                             owner: str | None = Query(None)) -> dict:
+async def restore_from_trash(body: TrashRestoreRequest, request: Request, owner: str | None = Query(None)) -> dict:
     """Restore an item owned by the caller (admin may pass `owner=`)."""
     target_owner, _is_admin = _trash_target_owner(request, owner)
     try:
-        src, meta_file, meta = await asyncio.to_thread(
-            trash_service.resolve_item, target_owner, body.name)
+        src, meta_file, meta = await asyncio.to_thread(trash_service.resolve_item, target_owner, body.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -1307,8 +1348,12 @@ async def restore_from_trash(body: TrashRestoreRequest, request: Request,
         # Original parent directory is gone — restore into the owner's home
         # directory instead of failing with an opaque 500.
         final_dest = _trash_fallback_home(target_owner, os.path.basename(dest))
-        logger.warning("Trash restore: original parent %s missing for %s — restoring to %s",
-                       os.path.dirname(dest), body.name, final_dest)
+        logger.warning(
+            "Trash restore: original parent %s missing for %s — restoring to %s",
+            os.path.dirname(dest),
+            body.name,
+            final_dest,
+        )
 
     try:
         # Restoring can move gigabytes across filesystems.
@@ -1318,7 +1363,8 @@ async def restore_from_trash(body: TrashRestoreRequest, request: Request,
         raise HTTPException(status_code=500, detail=f"Restore failed: {exc}") from exc
     meta_file.unlink(missing_ok=True)
     broadcast_mutation(
-        "restore", os.path.dirname(final_dest),
+        "restore",
+        os.path.dirname(final_dest),
         [{"name": os.path.basename(final_dest)}],
     )
     # A restored photo/video (or an encrypted private item) must reappear in
@@ -1328,37 +1374,33 @@ async def restore_from_trash(body: TrashRestoreRequest, request: Request,
         lower = final_dest.lower()
         if lower.endswith(".ethos.enc") or os.path.splitext(lower)[1] in (IMAGE_EXTS | _VIDEO_EXTS):
             from backend.routers.gallery import _run_rescan
+
             asyncio.get_running_loop().create_task(_run_rescan())
     except Exception as exc:
         logger.warning("Trash restore: gallery rescan trigger failed: %s", exc)
-    return {"ok": True, "restored_to": final_dest, "fallback_home": final_dest != dest,
-            "owner": target_owner}
+    return {"ok": True, "restored_to": final_dest, "fallback_home": final_dest != dest, "owner": target_owner}
 
 
 @router.delete("/trash")
-async def empty_trash(request: Request,
-                      all_users: bool = Query(False, alias="all")) -> dict:
+async def empty_trash(request: Request, all_users: bool = Query(False, alias="all")) -> dict:
     """Permanently delete the caller's trash items (admins: `all=1`)."""
     owner, is_admin = _trash_actor(request)
     if all_users and not is_admin:
         logger.warning("Trash: %s tried to empty every account's trash", owner)
         raise HTTPException(status_code=403, detail="Admin access required")
-    count, failed = await asyncio.to_thread(
-        trash_service.empty, owner, all_users)
+    count, failed = await asyncio.to_thread(trash_service.empty, owner, all_users)
     if failed:
-        logger.error("Empty trash: %d item(s) could not be removed (%s)", failed,
-                     "all users" if all_users else owner)
+        logger.error("Empty trash: %d item(s) could not be removed (%s)", failed, "all users" if all_users else owner)
     from backend.services.notifications_service import emit_event
-    emit_event("info", "Trash emptied",
-               f"{owner}: {count} item(s){' (all users)' if all_users else ''}",
-               source="files")
-    return {"ok": True, "deleted_count": count, "failed_count": failed,
-            "scope": "all" if all_users else owner}
+
+    emit_event(
+        "info", "Trash emptied", f"{owner}: {count} item(s){' (all users)' if all_users else ''}", source="files"
+    )
+    return {"ok": True, "deleted_count": count, "failed_count": failed, "scope": "all" if all_users else owner}
 
 
 @router.delete("/trash/item/{name}")
-async def delete_trash_item(name: str, request: Request,
-                            owner: str | None = Query(None)) -> dict:
+async def delete_trash_item(name: str, request: Request, owner: str | None = Query(None)) -> dict:
     """Permanently delete one item owned by the caller (admin may pass `owner=`)."""
     target_owner, _is_admin = _trash_target_owner(request, owner)
     try:

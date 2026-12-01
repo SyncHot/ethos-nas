@@ -38,33 +38,33 @@ CONFIG_FILE = DATA_DIR / "downloads_config.json"
 DEFAULT_CONFIG = {
     "download_dir": str(Path.home() / "Downloads"),
     "max_concurrent": 3,
-    "auto_download_debrid": True,   # auto-pull cached debrid files to the NAS
-    "auto_retry": True,            # re-queue transient failures with backoff
-    "retry_max": 3,                # retries after the first failure (0 = never)
-    "retry_delay": 60,             # base seconds; doubled per attempt
+    "auto_download_debrid": True,  # auto-pull cached debrid files to the NAS
+    "auto_retry": True,  # re-queue transient failures with backoff
+    "retry_max": 3,  # retries after the first failure (0 = never)
+    "retry_delay": 60,  # base seconds; doubled per attempt
     "duplicate_policy": "rename",  # rename | skip | overwrite when the target file exists
-    "auto_extract": True,           # unpack completed archives next to the download
-    "auto_extract_delete": True,    # remove archive sources after a successful extraction
-    "watch_folder": "",             # legacy single watch folder — migrated into watch_folders on load
-    "watch_enabled": False,         # master switch for the watch-folder scanners
-    "watch_folders": [              # watched dirs; entry: {name, folder, destination}
+    "auto_extract": True,  # unpack completed archives next to the download
+    "auto_extract_delete": True,  # remove archive sources after a successful extraction
+    "watch_folder": "",  # legacy single watch folder — migrated into watch_folders on load
+    "watch_enabled": False,  # master switch for the watch-folder scanners
+    "watch_folders": [  # watched dirs; entry: {name, folder, destination}
         {"name": "Default", "folder": "", "destination": ""},  # "" destination = save into the watched folder itself
     ],
-    "schedule": {                   # only start transfers inside this daily window
+    "schedule": {  # only start transfers inside this daily window
         "enabled": False,
-        "start": "01:00",           # HH:MM, local time
-        "end": "06:00",             # may be earlier than start → overnight window
+        "start": "01:00",  # HH:MM, local time
+        "end": "06:00",  # may be earlier than start → overnight window
     },
-    "speed_limit": {                # 0 = unlimited
+    "speed_limit": {  # 0 = unlimited
         "global_bps": 0,
         "per_task_bps": 0,
     },
-    "package_limits": {},           # {package_key: bps} — a shared cap for one multi-part package
-    "categories": [],               # [{name, save_path}] — "" = <download_dir>/<name>
-    "rss_feeds": [],                # [{id,url,enabled,pattern,exclude,category,destination,interval_minutes}]
+    "package_limits": {},  # {package_key: bps} — a shared cap for one multi-part package
+    "categories": [],  # [{name, save_path}] — "" = <download_dir>/<name>
+    "rss_feeds": [],  # [{id,url,enabled,pattern,exclude,category,destination,interval_minutes}]
     "debrid": {
-        "provider": "",             # torrent slot: "" | realdebrid | alldebrid | torbox
-        "link_provider": "",        # hoster-link slot: "" | alldebrid | tb7
+        "provider": "",  # torrent slot: "" | realdebrid | alldebrid | torbox
+        "link_provider": "",  # hoster-link slot: "" | alldebrid | tb7
         "realdebrid_api_token": "",
         "alldebrid_api_key": "",
         "torbox_api_key": "",
@@ -123,13 +123,26 @@ def _migrate_config(from_version: int, to_version: int, data: dict) -> dict:
 # Fields that belong to the NAS-wide engine and may only be changed by an
 # admin. Everything else is stored in the caller's per-user slice.
 ENGINE_FIELDS = (
-    "max_concurrent", "auto_download_debrid", "auto_retry", "retry_max",
-    "retry_delay", "schedule", "speed_limit", "package_limits", "debrid",
+    "max_concurrent",
+    "auto_download_debrid",
+    "auto_retry",
+    "retry_max",
+    "retry_delay",
+    "schedule",
+    "speed_limit",
+    "package_limits",
+    "debrid",
     "qb_api_key",
 )
 USER_FIELDS = (
-    "download_dir", "categories", "watch_enabled", "watch_folders",
-    "rss_feeds", "duplicate_policy", "auto_extract", "auto_extract_delete",
+    "download_dir",
+    "categories",
+    "watch_enabled",
+    "watch_folders",
+    "rss_feeds",
+    "duplicate_policy",
+    "auto_extract",
+    "auto_extract_delete",
 )
 
 
@@ -193,7 +206,7 @@ def norm_categories(raw) -> list:
     """Normalize the category list: unique names, bounded length, string paths."""
     out: list[dict] = []
     seen: set = set()
-    for item in (raw if isinstance(raw, list) else []):
+    for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
         name = str(item.get("name") or "").strip()[:64]
@@ -246,8 +259,7 @@ def upsert_category(name: str, save_path: str = "", view: "str | None" = None) -
         with path_scope.system_scope(view):
             return upsert_category(name, save_path)
     cfg = load_config()
-    cats = [c for c in (cfg.get("categories") or [])
-            if str(c.get("name") or "").lower() != str(name).strip().lower()]
+    cats = [c for c in (cfg.get("categories") or []) if str(c.get("name") or "").lower() != str(name).strip().lower()]
     cats.append({"name": name, "save_path": save_path})
     cfg["categories"] = norm_categories(cats)
     save_config(cfg)
@@ -259,8 +271,9 @@ def remove_category(name: str, view: "str | None" = None) -> list:
         with path_scope.system_scope(view):
             return remove_category(name)
     cfg = load_config()
-    cfg["categories"] = [c for c in (cfg.get("categories") or [])
-                         if str(c.get("name") or "").lower() != str(name).strip().lower()]
+    cfg["categories"] = [
+        c for c in (cfg.get("categories") or []) if str(c.get("name") or "").lower() != str(name).strip().lower()
+    ]
     save_config(cfg)
     return cfg["categories"]
 
@@ -269,7 +282,7 @@ def norm_rss_feeds(raw) -> list:
     """Normalize RSS rules: http(s) URLs only, unique ids, bounded intervals."""
     out: list[dict] = []
     seen: set = set()
-    for item in (raw if isinstance(raw, list) else []):
+    for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
         url = str(item.get("url") or "").strip()[:4096]
@@ -283,16 +296,18 @@ def norm_rss_feeds(raw) -> list:
             interval = max(5, min(1440, int(item.get("interval_minutes") or 15)))
         except (TypeError, ValueError):
             interval = 15
-        out.append({
-            "id": feed_id,
-            "url": url,
-            "enabled": bool(item.get("enabled")),
-            "pattern": str(item.get("pattern") or "").strip()[:512],
-            "exclude": str(item.get("exclude") or "").strip()[:512],
-            "category": str(item.get("category") or "").strip()[:64],
-            "destination": str(item.get("destination") or "").strip()[:4096],
-            "interval_minutes": interval,
-        })
+        out.append(
+            {
+                "id": feed_id,
+                "url": url,
+                "enabled": bool(item.get("enabled")),
+                "pattern": str(item.get("pattern") or "").strip()[:512],
+                "exclude": str(item.get("exclude") or "").strip()[:512],
+                "category": str(item.get("category") or "").strip()[:64],
+                "destination": str(item.get("destination") or "").strip()[:4096],
+                "interval_minutes": interval,
+            }
+        )
         if len(out) >= 20:
             break
     return out
@@ -337,7 +352,7 @@ def norm_package_limits(raw) -> dict:
     no-op — the key only exists while a limit is actually in force.
     """
     out: dict = {}
-    for key, value in (raw.items() if isinstance(raw, dict) else []):
+    for key, value in raw.items() if isinstance(raw, dict) else []:
         name = str(key or "").strip().lower()
         if not re.fullmatch(r"[0-9a-f]{6,32}", name):
             continue
@@ -385,9 +400,11 @@ def _load_config() -> dict:
             user_slice = raw if isinstance(raw, dict) else {}
         # Keys starting with `_` are internal migration markers, never config.
         visible_slice = {k: v for k, v in user_slice.items() if not str(k).startswith("_")}
-        merged = {**DEFAULT_CONFIG, **{
-            k: v for k, v in global_data.items() if k in ENGINE_FIELDS or username == "system"
-        }, **visible_slice}
+        merged = {
+            **DEFAULT_CONFIG,
+            **{k: v for k, v in global_data.items() if k in ENGINE_FIELDS or username == "system"},
+            **visible_slice,
+        }
         if not global_data and not user_slice:
             # First boot (no config yet) is normal, not a warning: this function
             # is called on every engine tick and by several endpoints.
@@ -402,7 +419,9 @@ def _load_config() -> dict:
         if username != "system" and "download_dir" not in user_slice:
             merged["download_dir"] = _default_download_dir()
         merged["max_concurrent"] = max(1, min(16, int(merged.get("max_concurrent", 3))))
-        merged["download_dir"] = os.path.abspath(os.path.expanduser(str(merged.get("download_dir", DEFAULT_CONFIG["download_dir"]))))
+        merged["download_dir"] = os.path.abspath(
+            os.path.expanduser(str(merged.get("download_dir", DEFAULT_CONFIG["download_dir"])))
+        )
         if not isinstance(merged.get("auto_download_debrid"), bool):
             merged["auto_download_debrid"] = True
         if not isinstance(merged.get("auto_retry"), bool):
