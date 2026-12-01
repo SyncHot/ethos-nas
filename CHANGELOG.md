@@ -11,6 +11,45 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-01
+
+### Added
+
+- **Muzyka na telefonie wygląda i działa jak pełna aplikacja**: na tablecie nawigacja
+  zmienia się w lewą szufladę (z „Pobrane”), treść dostaje trzy–cztery kolumny, a odtwarzacz
+  staje się wycentrowanym oknem (na szerokich ekranach — panelem z boku). Telefon zachowuje
+  dotychczasowy dolny pasek.
+- **Mini player z pełną obsługą**: poprzedni/następny, przewijalny pasek postępu, gest
+  przesunięcia w górę otwiera odtwarzacz; w pełnym odtwarzaczu gest w dół lub `Escape` zamyka.
+- **Prędkość odtwarzania** 0,75–2× (zapamiętana osobno dla utworów i odcinków), **wyłącznik
+  czasowy** z presetami, opcją „koniec utworu” i własną liczbą minut, a dla podcastów
+  **−15 s / +30 s** oraz „Oznacz jako przesłuchane” z plakietką.
+- **Offline-first**: każde wyszukiwanie sprawdza też utwory na telefonie (sekcja „Na tym
+  urządzeniu”), a bez sieci to jedyne źródło wyników; w „Pobrane” doszło szukanie, sortowanie
+  i przełącznik **„Tylko z urządzenia”**, który pomija w kolejce utwory spoza telefonu.
+- **Biblioteka NAS** (zakładka „Na serwerze”): lista plików z serwera, odtwarzanie bez
+  pobierania i „Pobierz na to urządzenie”; **„Pobierz na NAS”** dla całej playlisty z kartą
+  postępu (silnik yt-dlp pracuje na NAS) oraz **„Zapisz kolejkę jako playlistę”**.
+- **Historia odtwarzania** trafia do NAS (raz na utwór na 30 min) i od razu zasila „Ostatnio
+  odtwarzane” na ekranie startowym.
+
+### Changed
+
+- Motyw: jasny / ciemny / **automatyczny (z systemu)**; wspólny klucz `ethos-theme` nadal
+  przechowuje tylko jasny/ciemny, więc aplikacja desktopowa nie widzi „auto”.
+- Status połączenia rozróżnia **„Offline”** i **„NAS nieosiągalny”** (z banerem, przyciskiem
+  ponowienia i skrótem do pobranych), a sondowanie `/api/system/status` nie wywołuje już
+  wylogowania przy 401.
+- Każdy widok ma stan ładowania (szkielety), pusty stan z akcją i kartę błędu z „Spróbuj
+  ponownie” zamiast zawieszonego spinnera; elementy dotykowe mają min. 44 px, doszły
+  pierścienie fokusa i respektowanie `prefers-reduced-motion`.
+
+### Fixed
+
+- Wyszukiwanie bez sieci nie kończy się już komunikatem o błędzie — pokazuje pobrane utwory.
+- Kolejka nie odtwarza w trybie „tylko z urządzenia” utworów spoza telefonu i zgłasza to
+  jednym powiadomieniem z licznikiem.
+
 ## [2.43.0] - 2026-11-28
 
 ### Added
