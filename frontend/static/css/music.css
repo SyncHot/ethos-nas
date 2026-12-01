@@ -949,3 +949,16 @@ button { font-family: inherit; }
     .mu-skeleton { animation: none; }
     .mu-card, .mu-mini, .mu-dlbar { transition: none; }
 }
+
+/* Android tap responsiveness + stacking: without `touch-action: manipulation`
+ * the nav and rows pay the 300 ms double-tap-zoom delay and feel dead; the
+ * bottom bar also has to stay above the mini player and sticky content. */
+.mu-navitem, .mu-row, .mu-icon-btn, .mu-btn, .mu-chip, .mu-mini-btn,
+.mu-mini-toggle, .mu-row-more, .mu-tab, .mu-sheet-item, .mu-ctl, .mu-playbig,
+.mu-more, .mu-back, .mu-searchfield, .mu-chip.play {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.mu-nav { position: relative; z-index: 30; }
+.mu-mini { position: relative; z-index: 29; }
+.mu-app { min-height: 0; }

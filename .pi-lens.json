@@ -7,7 +7,8 @@
     "sink: every flagged site in frontend/static is an escaped template. The rules stay enabled for",
     "backend, scripts and tests.",
     "Review rule: a new innerHTML assignment must interpolate only escapeHtml()/escapeAttr()/uiIcon()/",
-    "DOM-node values — raw user data in innerHTML is a review blocker."
+    "DOM-node values — raw user data in innerHTML is a review blocker.",
+    "Style rules `prefer-for-of` / `no-nested-ternary` are disabled for frontend/static/** only: the app is vanilla ES modules where forEach over NodeLists and ternaries inside escaped template strings are the established style. They stay enabled for backend, scripts and tests."
   ],
   "rules": {
     "no-inner-html-js": {
@@ -16,6 +17,16 @@
       ]
     },
     "no-inner-html": {
+      "ignorePaths": [
+        "frontend/static/**"
+      ]
+    },
+    "prefer-for-of": {
+      "ignorePaths": [
+        "frontend/static/**"
+      ]
+    },
+    "no-nested-ternary": {
       "ignorePaths": [
         "frontend/static/**"
       ]

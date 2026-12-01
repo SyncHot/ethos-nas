@@ -708,13 +708,23 @@ async function startApp({ offlineOnly = false } = {}) {
         if (payload?.reason === 'storage') { if (visible) { patchStorageUi(); patchDownloadBar(); } return; }
         if (visible) renderView();
     });
-    if (!offlineOnly) {
-        await loadState();
-        probeNet().catch(() => {});
-    }
+    // Wire before the first paint: the optimistic screen below must be tappable.
     engine.restoreSession();
     wireEngine();
     wirePublicUi();
+    if (!offlineOnly) {
+        // Paint from the IndexedDB snapshot first — the three NAS round-trips in
+        // loadState() must not leave the user looking at an empty sidebar.
+        const cached = await offline.loadLibraryState().catch(() => null);
+        if (cached) {
+            applyState(cached);
+            ui.lastSync = Number(cached.saved_at) || null;
+            if (!ui.view || ui.view === 'home') renderView();
+            updateMini();
+        }
+        await loadState();
+        probeNet().catch(() => {});
+    }
     if (offlineOnly) {
         // A plane can outlast the JWT: play what is already on the device and
         // keep every server-backed view out of reach.

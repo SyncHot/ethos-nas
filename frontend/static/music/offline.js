@@ -201,7 +201,14 @@ export async function initOffline(onChange) {
         }
     }
     await refreshStorage();
-    _persisted = await requestPersist();
+    // `persist()` may block for seconds on Android while the browser decides;
+    // it must not delay the first paint. Ask for it, then report the result.
+    requestPersist()
+        .then((ok) => {
+            _persisted = ok;
+            notifyChange('storage');
+        })
+        .catch(() => {});
     notifyChange('structure');
     for (const row of reattach) resumeBackgroundRow(row);
     migrateAudio().catch(() => {});
