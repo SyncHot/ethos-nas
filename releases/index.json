@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T12:32:59+00:00",
+  "generated_at": "2026-12-01T13:34:10+00:00",
   "latest": {
-    "version": "2.44.0",
-    "git_sha": "ded2ff0",
-    "git_sha_full": "ded2ff0eca2b04a6fc070cdc44d1d4f83be88663",
-    "build": 342,
-    "released_at": "2026-12-01T12:32:59+00:00",
-    "notes": "Music: tablet layout, offline-first search and player (rate, sleep timer, gestures), NAS library and batch downloads to the NAS."
+    "version": "2.45.0",
+    "git_sha": "8167d9b",
+    "git_sha_full": "8167d9bfb9234be4453d13f24964a23080e41858",
+    "build": 346,
+    "released_at": "2026-12-01T13:34:10+00:00",
+    "notes": "Music: podcast auto-download, playlist reorder; Settings: package data folder without inline styles; core: yt-dlp and library code moved into services."
   },
   "releases": [
+    {
+      "version": "2.45.0",
+      "git_sha": "8167d9b",
+      "git_sha_full": "8167d9bfb9234be4453d13f24964a23080e41858",
+      "build": 346,
+      "released_at": "2026-12-01T13:34:10+00:00",
+      "notes": "Music: podcast auto-download, playlist reorder; Settings: package data folder without inline styles; core: yt-dlp and library code moved into services."
+    },
     {
       "version": "2.44.0",
       "git_sha": "ded2ff0",
@@ -201,14 +209,6 @@
       "build": 277,
       "released_at": "2026-11-24T20:35:14+00:00",
       "notes": "Settings → Packages and package settings: pick the data folder with the shared folder browser instead of typing a path."
-    },
-    {
-      "version": "2.36.0",
-      "git_sha": "3dd44ac",
-      "git_sha_full": "3dd44ac664b131560a82559ffa02fa87a01e149b",
-      "build": 275,
-      "released_at": "2026-11-24T20:26:11+00:00",
-      "notes": "Settings → Packages: set the default folder for data of new Docker-based packages (for example on a data disk); installed packages keep their folder."
     }
   ]
 }
