@@ -523,6 +523,9 @@ export class Engine {
     }
 
     _onEnded() {
+        // Let the UI prune "keep only the last N played episodes" downloads.
+        const ended = this.current;
+        if (ended && isEpisode(ended)) this._emit('episode-finished', { track: ended });
         // Sleep timer set to "end of track": stop here instead of advancing.
         if (this._sleepMode === 'end-of-track') {
             this._sleepMode = 'off';

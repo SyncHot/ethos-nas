@@ -322,6 +322,11 @@ its size (`12 utw. · 84 MB`) next to the offline counter.
 - `Podcast → Pobieraj nowe odcinki`: per-subscription preference stored on the
   device (`ethos.music.podcastAuto`); enabling it queues the newest few episodes
   and every later feed refresh queues only what is not on the device yet.
+- `Podcast → Odcinki: ostatnie N`: when an episode finishes, the downloads of that
+  subscription are pruned to the newest N (`ethos.music.keepPlayed`, 0 = keep
+  everything, never touches pinned rows, tracks or orphans).
+- The NAS library tab groups files by **artist** with a `▶ Wszystko (n)` header per
+  group (the NAS library has no album tag, so artist is the only grouping).
 - `GET /api/music/thumb` keeps covers available offline (SSRF-guarded proxy).
 
 ## Feature parity with the retired APK
@@ -414,6 +419,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] Export to the phone: single track + playlist ZIP (`playlist.m3u8`, README, caps), Wi-Fi-only, per-playlist prefetch, playlist sizes
 - [x] Playback: EQ + normalisation, rate per podcast (0,5–3×), sleep „po N utworach” z fade-out, A–B loop, „pomiń intro”
 - [x] Playlists: rename, local search, M3U import (matched/unmatched report)
+- [x] Library: artist grouping in the NAS tab, play counter + „Najczęściej grane”, podcast „keep last N played”
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

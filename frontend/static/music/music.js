@@ -1235,6 +1235,7 @@ async function renderPodcastDetail() {
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-auto" data-id="${esc(subscribed.id)}" aria-pressed="${isPodcastAuto(subscribed.id)}">${isPodcastAuto(subscribed.id) ? '✓ Pobieraj nowe odcinki' : 'Pobieraj nowe odcinki'}</button>` : ''}
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-rate" data-id="${esc(subscribed.id)}">Prędkość ${String(podcastRate(subscribed.id) || ratePrefs().episode).replace('.', ',')}×</button>` : ''}
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-intro" data-id="${esc(subscribed.id)}">Pomiń intro${introSkip(subscribed.id) ? ` (${introSkip(subscribed.id)} s)` : ''}</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-keep" data-id="${esc(subscribed.id)}">Odcinki: ${keepPlayed(subscribed.id) ? `ostatnie ${keepPlayed(subscribed.id)}` : 'wszystkie'}</button>` : ''}
             ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-unsubscribe" data-id="${esc(subscribed.id)}">Odsubskrybuj</button>` : ''}
         </div>
         ${episodes.length ? episodes.map((episode) => rowHtml(episode, {
@@ -1511,7 +1512,13 @@ function playlistsHtml() {
         ? `<p class="mu-sync-line">Ostatnia synchronizacja: ${esc(new Date(ui.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }))}
            · <button type="button" class="mu-chip" data-act="refresh-library">Odśwież</button></p>`
         : '';
-    return `${sync}<button type="button" class="mu-more" data-act="new-playlist">+ Nowa playlista</button>${cards}${shared}`;
+    const top = mostPlayed(8);
+    const topSection = top.length
+        ? `<h2 class="mu-section-title">Najczęściej grane</h2>${top
+            .map((entry) => rowHtml(entry.track, { ctx: 'library-top', sub: `${entry.count}×` }))
+            .join('')}`
+        : '';
+    return `${sync}<button type="button" class="mu-more" data-act="new-playlist">+ Nowa playlista</button>${topSection}${cards}${shared}`;
 }
 
 function renderLibrary() {
@@ -1554,12 +1561,26 @@ function paintServerList() {
     const more = !needle && ui.server.items.length < ui.server.total
         ? `<button type="button" class="mu-more" data-act="server-more">Więcej plików (${ui.server.items.length}/${ui.server.total})</button>`
         : '';
-    box.innerHTML = `${tracks.length
-        ? tracks.map((track) => rowHtml(track, { ctx: 'server' })).join('')
-        : emptyHtml(ui.server.loading
-            ? 'Wczytywanie biblioteki…'
-            : needle ? 'Brak plików pasujących do filtra.'
-                : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.')}${more}`;
+    let artistRows = '';
+    if (tracks.length) {
+        const groups = new Map();
+        for (const track of tracks) {
+            const artist = track.artist || 'Bez wykonawcy';
+            if (!groups.has(artist)) groups.set(artist, []);
+            groups.get(artist).push(track);
+        }
+        const parts = [];
+        for (const [artist, list] of groups) {
+            parts.push(`<div class="mu-section-head"><h2 class="mu-section-title">${esc(artist)}</h2>`
+                + `<button type="button" class="mu-chip" data-act="server-play-artist" data-artist="${esc(artist)}">▶ Wszystko (${list.length})</button></div>`);
+            parts.push(list.map((track) => rowHtml(track, { ctx: 'server' })).join(''));
+        }
+        artistRows = parts.join('');
+    }
+    box.innerHTML = `${tracks.length ? artistRows : emptyHtml(ui.server.loading
+        ? 'Wczytywanie biblioteki…'
+        : needle ? 'Brak plików pasujących do filtra.'
+            : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.')}${more}`;
     hydrateCovers(box);
 }
 
@@ -2405,6 +2426,47 @@ function triggerDownload(url, name) {
     }
 }
 
+// ── "keep only the last N played episodes" (per subscription) ───────────────
+
+function keepPlayedPrefs() {
+    try { return JSON.parse(localStorage.getItem('ethos.music.keepPlayed') || '{}') || {}; } catch { return {}; }
+}
+
+function keepPlayed(podcastId) {
+    if (!podcastId) return 0;
+    const value = Number(keepPlayedPrefs()[podcastId]);
+    return Number.isFinite(value) && value > 0 ? Math.min(50, value) : 0;
+}
+
+function setKeepPlayed(podcastId, count) {
+    if (!podcastId) return 0;
+    const next = Math.max(0, Math.min(50, Math.round(Number(count) || 0)));
+    const map = keepPlayedPrefs();
+    if (next > 0) map[podcastId] = next;
+    else delete map[podcastId];
+    try { localStorage.setItem('ethos.music.keepPlayed', JSON.stringify(map)); } catch { /* private mode */ }
+    return next;
+}
+
+/**
+ * After an episode ends: keep the newest N downloaded, unplayed episodes of that
+ * subscription and delete the older ones (never pinned, never tracks).
+ */
+async function prunePlayedEpisodes(track) {
+    const podcastId = track?.podcast_id || '';
+    const keep = keepPlayed(podcastId);
+    if (!podcastId || !keep) return 0;
+    const rows = offline.downloadsSnapshot()
+        .filter((row) => row.kind === 'episode' && row.status === 'done' && !row.pinned
+            && (row.track?.podcast_id || '') === podcastId)
+        .sort((a, b) => (Number(b.track?.date) || 0) - (Number(a.track?.date) || 0));
+    const doomed = rows.slice(keep).map((row) => row.key);
+    if (!doomed.length) return 0;
+    const removed = await offline.deleteRows(doomed);
+    if (removed) toast(`Usunięto ${removed} starszych odcinków (zostawiam ${keep})`);
+    return removed;
+}
+
 async function downloadToNas(track) {
     try {
         await apiPost('/api/music/download', { video_id: track.id, url: track.file_url || '' });
@@ -2791,6 +2853,9 @@ function wireEngine() {
         offline.prioritise(playbackKeys());
     });
     engine.on('played', ({ track } = {}) => { if (track) mirrorHistory(track); });
+    engine.on('episode-finished', ({ track } = {}) => {
+        if (track) prunePlayedEpisodes(track).catch(() => {});
+    });
     engine.on('rate', () => paintRateChip());
     engine.on('playing', () => { updatePlayer(); updateMini(); });
     engine.on('time', (data) => updateProgress(data || {}));
@@ -2817,11 +2882,38 @@ function wireEngine() {
 /** Home's "Ostatnio odtwarzane" stays useful offline: mirror the play locally. */
 function mirrorHistory(track) {
     const key = tkey(track);
+    bumpPlays(track);
     const at = ui.historySent.get(key) || 0;
     if (Date.now() - at < 30000) return;
     ui.historySent.set(key, Date.now());
     store.history = [track, ...store.history.filter((item) => tkey(item) !== key)].slice(0, 50);
-    if (ui.view === 'home') renderView();
+    if (ui.view === 'home' || ui.view === 'library') renderView();
+}
+
+/** Play counter for "Najczęściej grane" (device-local, capped at 1000 keys). */
+function bumpPlays(track) {
+    const key = tkey(track);
+    if (!key) return;
+    try {
+        const map = JSON.parse(localStorage.getItem('ethos.music.plays') || '{}') || {};
+        map[key] = (Number(map[key]) || 0) + 1;
+        const entries = Object.entries(map).slice(-1000);
+        localStorage.setItem('ethos.music.plays', JSON.stringify(Object.fromEntries(entries)));
+    } catch { /* private mode */ }
+}
+
+function playsMap() {
+    try { return JSON.parse(localStorage.getItem('ethos.music.plays') || '{}') || {}; } catch { return {}; }
+}
+
+/** Top tracks by play count, resolved against everything we know about tracks. */
+function mostPlayed(limit = 8) {
+    const counts = playsMap();
+    return Object.entries(counts)
+        .map(([key, count]) => ({ track: trackByKey(key), count: Number(count) || 0 }))
+        .filter((entry) => entry.track && entry.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, limit);
 }
 
 function wirePublicUi() {
@@ -3129,6 +3221,15 @@ async function onContentClick(event) {
     }
     if (act === 'server-reload') { await loadServerLibrary({ reset: true }); return; }
     if (act === 'server-more') { await loadServerLibrary(); return; }
+    if (act === 'server-play-artist') {
+        const artist = target.dataset.artist || '';
+        const tracks = serverTracks().filter((track) => (track.artist || 'Bez wykonawcy') === artist);
+        if (!tracks.length) return;
+        setQueueContext(tracks);
+        engine.playQueue(tracks, 0);
+        openPlayer();
+        return;
+    }
     if (act === 'batch-to-nas') { downloadPlaylistToNas(); return; }
     if (act === 'rename-playlist') {
         const playlist = ui.activePlaylist;
@@ -3282,6 +3383,23 @@ async function onContentClick(event) {
         const value = await promptText('Pomiń intro', 'Sekundy (0 = nie pomijaj, maks. 300)');
         const seconds = setIntroSkip(id, value);
         toast(seconds ? `Intro pomijane: ${seconds} s` : 'Pomijanie intra wyłączone');
+        if (ui.view === 'podcast') renderPodcastDetail();
+        return;
+    }
+    if (act === 'podcast-keep') {
+        const id = target.dataset.id || '';
+        if (!id) return;
+        const value = await promptText(
+            'Ile przesłuchanych odcinków zostawiać?',
+            '0 = wszystkie, maks. 50',
+        );
+        const keep = setKeepPlayed(id, value);
+        if (!keep) {
+            toast('Wszystkie pobrane odcinki zostają');
+        } else {
+            await prunePlayedEpisodes({ podcast_id: id });
+            toast(`Po odsłuchaniu zostaną ${keep} najnowsze odcinki`);
+        }
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
     }
