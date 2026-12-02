@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T03:49:06+00:00",
+  "generated_at": "2026-12-02T03:52:06+00:00",
   "latest": {
-    "version": "2.51.0",
-    "git_sha": "f4b8e9f",
-    "git_sha_full": "f4b8e9f5d0895afc940565bdad8fab9b13fa36f7",
-    "build": 381,
-    "released_at": "2026-12-02T03:49:06+00:00",
-    "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
+    "version": "2.51.1",
+    "git_sha": "395f1f6",
+    "git_sha_full": "395f1f6b8674541adf4b80bb999d7c030fd38123",
+    "build": 383,
+    "released_at": "2026-12-02T03:52:06+00:00",
+    "notes": "Fix: podcast chapters actually ship (parser, /api/music/chapters, episode sheet)."
   },
   "releases": [
+    {
+      "version": "2.51.1",
+      "git_sha": "395f1f6",
+      "git_sha_full": "395f1f6b8674541adf4b80bb999d7c030fd38123",
+      "build": 383,
+      "released_at": "2026-12-02T03:52:06+00:00",
+      "notes": "Fix: podcast chapters actually ship (parser, /api/music/chapters, episode sheet)."
+    },
     {
       "version": "2.51.0",
       "git_sha": "f4b8e9f",
@@ -201,14 +209,6 @@
       "build": 309,
       "released_at": "2026-11-24T23:07:31+00:00",
       "notes": "Books offline: covers are cached on the phone (IndexedDB) when first shown and for every downloaded title; Settings shows how many are stored and adds a \"Pobierz okładki\" button to cache the whole library before a flight."
-    },
-    {
-      "version": "2.39.2",
-      "git_sha": "0b81926",
-      "git_sha_full": "0b819269c6571c99f9def36677a7cf90c9064354",
-      "build": 307,
-      "released_at": "2026-11-24T22:58:20+00:00",
-      "notes": "Videos: downloads resume by themselves after a NAS restart or a dropped connection — the Wznów wszystkie button is now only a fallback."
     }
   ]
 }
