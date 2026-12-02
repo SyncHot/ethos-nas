@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.0] - 2026-12-01
+
+### Added
+
+- **Rozdziały podcastów.** Parser feedu czyta `<podcast:chapters url>` dla każdego odcinka,
+  `GET /api/music/chapters?url=` pobiera dokument przez ten sam SSRF-guard co audio odcinka
+  (tylko JSON, cap 1 MiB) i normalizuje `{startTime, title}` → `{start, title}`. W arkuszu odcinka
+  jest „Rozdziały”: lista z czasami, a tapnięcie zaczyna odcinek od tego miejsca.
+- Parser toleruje brak rozdziałów (puste `chapters_url`) — starsze feedy działają bez zmian.
 ## [2.50.1] - 2026-12-01
 
 ### Fixed

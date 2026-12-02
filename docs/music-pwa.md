@@ -319,6 +319,11 @@ its size (`12 utw. · 84 MB`) next to the offline counter.
   `POST /api/music/playlists/{pid}/import-m3u` `{content}` (1 MiB): entries are
   matched against the NAS library by file name, then by title; the response
   reports `added`, `matched` and `unmatched`, so nothing fails silently.
+- **Rozdziały podcastów**: `podcast_service` carries `<podcast:chapters url>` per
+  episode, `GET /api/music/chapters?url=` fetches it through the same SSRF guard
+  as episode audio (JSON only, 1 MiB cap) and normalises `{startTime, title}` to
+  `{start, title}`; the episode sheet lists them and tapping one starts the
+  episode at that offset.
 - `Podcast → Pobieraj nowe odcinki`: per-subscription preference stored on the
   device (`ethos.music.podcastAuto`); enabling it queues the newest few episodes
   and every later feed refresh queues only what is not on the device yet.
@@ -437,6 +442,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] Playback: EQ + normalisation, rate per podcast (0,5–3×), sleep „po N utworach” z fade-out, A–B loop, „pomiń intro”
 - [x] Playlists: rename, local search, M3U import (matched/unmatched report)
 - [x] `share_target` (link from the OS) and the Diagnostyka screen
+- [x] Podcast chapters (`podcast:chapters` + `/api/music/chapters`)
 - [x] Library: artist grouping in the NAS tab, play counter + „Najczęściej grane”, podcast „keep last N played”
 - [x] Docs, guards and CHANGELOG updated
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
