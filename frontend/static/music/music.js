@@ -144,6 +144,7 @@ const ui = {
     historySent: new Map(),
     verify: null,           // last "Sprawdź pobrane" result
     errors: [],             // ring of network failures for the diagnostics view
+    warmed: new Set(),      // video ids whose stream URL is already being resolved
     diagReport: '',
     appVersion: '',
     markerA: null,          // A–B loop start (seconds)
@@ -2959,6 +2960,24 @@ function openSleepSheet() {
     openSheet('Wyłącznik czasowy', nodes);
 }
 
+/**
+ * A streamed (not downloaded) track costs a yt-dlp resolve on the NAS, which is
+ * where the 2–10 s "nothing happens" gap comes from. Resolve the next couple of
+ * queue entries in the background so the NAS has the URL cached by the time the
+ * user gets there (the backend keeps resolved URLs for 30 min).
+ */
+function warmUpcomingTracks() {
+    const queue = engine.queue || [];
+    for (let i = engine.index + 1; i < Math.min(queue.length, engine.index + 3); i += 1) {
+        const track = queue[i];
+        if (!track || !track.id || track.is_live || isEpisode(track)) continue;
+        if (offline.hasLocal(track) || ui.warmed.has(track.id)) continue;
+        ui.warmed.add(track.id);
+        if (ui.warmed.size > 50) ui.warmed = new Set([...ui.warmed].slice(-25));
+        json(`/api/music/resolve?video_id=${encodeURIComponent(track.id)}`).catch(() => {});
+    }
+}
+
 function playbackKeys() {
     const keys = [];
     if (engine.current) keys.push(tkey(engine.current));
@@ -2976,6 +2995,7 @@ function wireEngine() {
         renderQueue();
         // What is playing (and next) downloads first, and is never evicted.
         offline.prioritise(playbackKeys());
+        warmUpcomingTracks();
     });
     engine.on('played', ({ track } = {}) => { if (track) mirrorHistory(track); });
     engine.on('episode-finished', ({ track } = {}) => {
@@ -2984,7 +3004,7 @@ function wireEngine() {
     engine.on('rate', () => paintRateChip());
     engine.on('playing', () => { updatePlayer(); updateMini(); });
     engine.on('time', (data) => updateProgress(data || {}));
-    engine.on('queue', () => { renderQueue(); offline.prioritise(playbackKeys()); });
+    engine.on('queue', () => { renderQueue(); offline.prioritise(playbackKeys()); warmUpcomingTracks(); });
     engine.on('mode', () => updatePlayer());
     engine.on('sleep', () => { updateSleepHint(); updatePlayer(); });
     engine.on('skip-missing', ({ count = 0 } = {}) => {

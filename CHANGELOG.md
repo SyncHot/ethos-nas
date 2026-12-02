@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.50.1] - 2026-12-01
+
+### Fixed
+
+- **Szybszy start utworu, który nie jest pobrany.** Odtworzenie strumienia kosztowało
+  rozwiązywanie URL-a przez yt-dlp na NAS (2–10 s), bo `player` ustawiał `audio.src` na
+  `/api/music/stream` i czekał, aż serwer to zrobi. Teraz aplikacja **rozgrzewa cache**:
+  przy zmianie utworu/kolejki wysyła `GET /api/music/resolve?video_id=` dla dwóch następnych
+  pozycji kolejki (pomija pobrane, odcinki i radio). Backend trzyma rozwiązane URL-e 30 min,
+  więc następny utwór startuje bez tego opóźnienia.
 ## [2.50.0] - 2026-12-01
 
 ### Added

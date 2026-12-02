@@ -505,6 +505,20 @@ def main() -> int:
                     sleep["mode"] == "off" and sleep["paused"] and not sleep["moved"],
                     str(sleep),
                 )
+                warmed = page.evaluate("""async () => {
+                    const { engine } = await import('/static/music/player.js');
+                    engine.playQueue([
+                        { id: 'vidwarm1', title: 'Cieplo 1', artist: 'QA', thumbnail: '' },
+                        { id: 'vidwarm2', title: 'Cieplo 2', artist: 'QA', thumbnail: '' },
+                    ], 0);
+                    await new Promise((r) => setTimeout(r, 900));
+                    return true;
+                }""")
+                check(
+                    "the next queue entry is resolved in the background",
+                    any(p == "/api/music/resolve" for _m, p in calls),
+                    str(calls[-6:]),
+                )
                 check("no pageerror in the player", not errors, "; ".join(errors)[:200])
                 ctx.close()
 
