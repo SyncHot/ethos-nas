@@ -1649,14 +1649,16 @@ async def playlist_import_m3u(pid: str, payload: PlaylistM3uRequest, request: Re
             if not item:
                 unmatched.append(entry)
                 continue
-            track = _norm_track({
-                "id": item.get("video_id") or item.get("name"),
-                "title": item.get("title") or item.get("name"),
-                "artist": item.get("artist") or "",
-                "thumb": item.get("thumbnail") or "",
-                "dur": item.get("duration") or 0,
-                "file_url": item.get("url") or "",
-            })
+            track = _norm_track(
+                {
+                    "id": item.get("video_id") or item.get("name"),
+                    "title": item.get("title") or item.get("name"),
+                    "artist": item.get("artist") or "",
+                    "thumb": item.get("thumbnail") or "",
+                    "dur": item.get("duration") or 0,
+                    "file_url": item.get("url") or "",
+                }
+            )
             if not track:
                 unmatched.append(entry)
                 continue
