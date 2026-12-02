@@ -1,15 +1,31 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-02T02:15:38+00:00",
+  "generated_at": "2026-12-02T03:49:06+00:00",
   "latest": {
-    "version": "2.50.1",
-    "git_sha": "e470c37",
-    "git_sha_full": "e470c37d2b55dc0d7e2d7cc348581ff20a7733fe",
-    "build": 378,
-    "released_at": "2026-12-02T02:15:38+00:00",
-    "notes": "Music: the next queued track is resolved in the background, so playback starts without the yt-dlp wait."
+    "version": "2.51.0",
+    "git_sha": "f4b8e9f",
+    "git_sha_full": "f4b8e9f5d0895afc940565bdad8fab9b13fa36f7",
+    "build": 381,
+    "released_at": "2026-12-02T03:49:06+00:00",
+    "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
   },
   "releases": [
+    {
+      "version": "2.51.0",
+      "git_sha": "f4b8e9f",
+      "git_sha_full": "f4b8e9f5d0895afc940565bdad8fab9b13fa36f7",
+      "build": 381,
+      "released_at": "2026-12-02T03:49:06+00:00",
+      "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
+    },
+    {
+      "version": "2.51.0",
+      "git_sha": "7b27790",
+      "git_sha_full": "7b27790660559951f3b1c41413d9bf22ad0b52c2",
+      "build": 380,
+      "released_at": "2026-12-02T03:48:19+00:00",
+      "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
+    },
     {
       "version": "2.50.1",
       "git_sha": "e470c37",
@@ -193,22 +209,6 @@
       "build": 307,
       "released_at": "2026-11-24T22:58:20+00:00",
       "notes": "Videos: downloads resume by themselves after a NAS restart or a dropped connection — the Wznów wszystkie button is now only a fallback."
-    },
-    {
-      "version": "2.39.1",
-      "git_sha": "41de72e",
-      "git_sha_full": "41de72e8ec4dc041965efd32367ca0fc12ec1c8f",
-      "build": 303,
-      "released_at": "2026-11-24T22:48:56+00:00",
-      "notes": "Videos: one-tap downloads on the fastest path (copy when the phone can play it, otherwise a quick 480p/720p copy), an Auto default and a cleaner sheet; saving settings no longer resets other options."
-    },
-    {
-      "version": "2.39.0",
-      "git_sha": "e78fed8",
-      "git_sha_full": "e78fed83073353e3a4af0b27045d495721b1b1b3",
-      "build": 300,
-      "released_at": "2026-11-24T22:43:41+00:00",
-      "notes": "Books: the /books phone sheet shows narrator, series/volume, year, publisher, description and the metadata source; package ethos-books 2.0.0 parses real-world folder names and audio tags offline and fills missing metadata and covers from Apple Books, Google Books and Open Library, with a generated poster when nothing is found."
     }
   ]
 }
