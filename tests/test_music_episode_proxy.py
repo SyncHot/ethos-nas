@@ -242,6 +242,47 @@ def test_thumb_proxy() -> None:
         check(f"cover proxy rejects {bad}", blocked)
 
 
+def test_chapters() -> None:
+    print("\n[podcast chapters]")
+    from backend.services.podcast_service import parse_feed
+
+    xml = """<rss><channel><title>P</title><item><title>Odc</title>
+      <enclosure url="https://cdn/e.mp3" type="audio/mpeg"/>
+      <podcast:chapters xmlns:podcast="https://podcastindex.org/namespace/1.0" url="https://cdn/e-chapters.json"/>
+    </item></channel></rss>"""
+    feed = parse_feed(xml, 5)
+    check(
+        "podcast:chapters url is carried per episode",
+        bool(feed["episodes"]) and feed["episodes"][0].get("chapters_url") == "https://cdn/e-chapters.json",
+        str(feed["episodes"])[:200],
+    )
+
+    original = M._open_public_media
+    try:
+        M._open_public_media = lambda url, rng, kind="Adres rozdziałów": FakeUpstream(
+            ctype="application/json",
+            chunks=(b'{"chapters":[{"startTime":12.7,"title":"Wstep"},{"start":70,"title":""}]}', b""),
+        )
+        result = asyncio.run(M.chapters(make_request(), "https://cdn/e-chapters.json"))
+        check(
+            "chapters are normalised to {start, title}",
+            result["chapters"][0] == {"start": 12, "title": "Wstep"} and result["chapters"][1]["start"] == 70,
+            str(result),
+        )
+
+        M._open_public_media = lambda url, rng, kind="Adres rozdziałów": FakeUpstream(
+            ctype="text/html", chunks=(b"<html>", b"")
+        )
+        rejected = False
+        try:
+            asyncio.run(M.chapters(make_request(), "https://cdn/x.json"))
+        except HTTPException as exc:
+            rejected = exc.status_code == 502
+        check("a non-JSON chapters document is rejected", rejected)
+    finally:
+        M._open_public_media = original
+
+
 def test_retired_apk() -> None:
     print("\n[retired APK]")
     for label, call in (("version", U.get_app_version), ("download", U.download_apk)):
@@ -260,6 +301,7 @@ def main() -> int:
     test_content_type()
     test_streaming_and_cap()
     test_thumb_proxy()
+    test_chapters()
     test_retired_apk()
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

@@ -216,12 +216,9 @@ def parse_feed(xml_text: str, max_episodes: int = MAX_EPISODES) -> dict:
     else:
         raise FeedError("To nie wygląda na feed RSS/Atom")
 
-    title = (_text(_child(channel, "title")) or _text(_child(channel, "itunes:title"))
-             or "Podcast")
+    title = _text(_child(channel, "title")) or _text(_child(channel, "itunes:title")) or "Podcast"
     description = clean_html(
-        _text(_child(channel, "description"))
-        or _text(_child(channel, "summary"))
-        or _text(_child(channel, "subtitle"))
+        _text(_child(channel, "description")) or _text(_child(channel, "summary")) or _text(_child(channel, "subtitle"))
     )[:300]
     cover_url = _cover_url(channel)
 
@@ -240,17 +237,28 @@ def parse_feed(xml_text: str, max_episodes: int = MAX_EPISODES) -> dict:
             continue  # no audio file — the episode cannot be played
         ep_title = _text(_child(item, "title")) or "Odcinek"
         link = _episode_link(item, is_atom)
-        ep_id = (_text(_child(item, "guid")) or _text(_child(item, "id")) or link
-                 or hashlib.sha256(ep_title.encode()).hexdigest()[:16])
-        episodes.append({
-            "id": ep_id,
-            "title": ep_title,
-            "artist": title,
-            "thumb": cover_url,
-            "dur": parse_duration(_text(_child(item, "duration"))),
-            "file_url": media_url,
-            "date": _episode_date(item, is_atom),
-        })
+        ep_id = (
+            _text(_child(item, "guid"))
+            or _text(_child(item, "id"))
+            or link
+            or hashlib.sha256(ep_title.encode()).hexdigest()[:16]
+        )
+        chapters_el = _child(item, "chapters")
+        chapters_url = ""
+        if chapters_el is not None:
+            chapters_url = (chapters_el.get("url") or chapters_el.get("href") or _text(chapters_el) or "").strip()
+        episodes.append(
+            {
+                "id": ep_id,
+                "title": ep_title,
+                "chapters_url": chapters_url,
+                "artist": title,
+                "thumb": cover_url,
+                "dur": parse_duration(_text(_child(item, "duration"))),
+                "file_url": media_url,
+                "date": _episode_date(item, is_atom),
+            }
+        )
 
     if not episodes:
         raise FeedError("Feed nie zawiera odcinków z plikiem audio")
@@ -260,5 +268,5 @@ def parse_feed(xml_text: str, max_episodes: int = MAX_EPISODES) -> dict:
         "title": title,
         "description": description,
         "cover_url": cover_url,
-        "episodes": episodes[:max(1, max_episodes)],
+        "episodes": episodes[: max(1, max_episodes)],
     }

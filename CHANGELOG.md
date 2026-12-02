@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.1] - 2026-12-01
+
+### Fixed
+
+- **Rozdziały podcastów faktycznie w kodzie.** 2.51.0 opisało funkcję w dokumentacji, ale commit
+  z kodem nie powstał (drzewo zostało zresetowane przez updater między testem a commitem), więc
+  `/api/music/chapters` zwracał 404. Teraz w drzewie są: `chapters_url` w parserze feedu, endpoint
+  `GET /api/music/chapters?url=` (SSRF-guard, tylko JSON, cap 1 MiB, normalizacja `{start, title}`)
+  oraz arkusz „Rozdziały” w aplikacji. Testy: `test_music_episode_proxy` 29/29, `test_music_pwa` 90/90.
 ## [2.51.0] - 2026-12-01
 
 ### Added

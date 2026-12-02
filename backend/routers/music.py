@@ -1990,6 +1990,61 @@ async def episode_audio(request: Request, url: str = Query(...)):
     return StreamingResponse(_pipe(), status_code=status, headers=headers)
 
 
+# ── Podcast chapters (podcast:chapters JSON) ─────────────────────────
+# The chapters document lives on the publisher's host, so it goes through the
+# same SSRF guard as episode audio and is capped like a cover.
+
+CHAPTERS_MAX_BYTES = 1024 * 1024
+
+
+@router.get("/chapters")
+async def chapters(request: Request, url: str = Query(...)):
+    """Fetch and normalise a `podcast:chapters` JSON document."""
+    try:
+        upstream = await asyncio.to_thread(_open_public_media, url, None, "Adres rozdziałów")
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as exc:
+        logger.warning("music: chapters rejected (HTTP %s): %s", exc.code, url[:200])
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać rozdziałów (HTTP {exc.code})") from exc
+    except Exception as exc:
+        logger.warning("music: chapters failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać rozdziałów: {exc}") from exc
+    if upstream is None:  # pragma: no cover — the opener raises instead of returning None
+        raise HTTPException(status_code=502, detail="Serwer nie zwrócił odpowiedzi")
+    try:
+        ctype = (upstream.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype and "json" not in ctype and "text/plain" not in ctype:
+            raise HTTPException(status_code=502, detail="Adres nie zwrócił JSON-a z rozdziałami")
+        body = await asyncio.to_thread(upstream.read, CHAPTERS_MAX_BYTES + 1)
+    finally:
+        try:
+            upstream.close()
+        except Exception:
+            pass  # best-effort cleanup
+    if len(body) > CHAPTERS_MAX_BYTES:
+        raise HTTPException(status_code=502, detail="Lista rozdziałów jest za duża")
+    try:
+        payload = json.loads(body)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Nieprawidłowy JSON rozdziałów") from exc
+    raw = payload.get("chapters") if isinstance(payload, dict) else payload
+    out = []
+    for entry in (raw or [])[:500]:
+        if not isinstance(entry, dict):
+            continue
+        raw_start = entry.get("startTime", entry.get("start", entry.get("time")))
+        try:
+            start = max(0, int(float(str(raw_start if raw_start is not None else 0))))
+        except (TypeError, ValueError):
+            start = 0
+        title = str(entry.get("title") or entry.get("name") or "").strip()
+        if not title and not start:
+            continue
+        out.append({"start": start, "title": title or f"{start // 60}:{start % 60:02d}"})
+    return {"chapters": out}
+
+
 # ── Cover art proxy (offline covers for the PWA) ─────────────────────
 # YouTube (i.ytimg.com) and podcast CDNs serve images without CORS headers, so
 # the browser cannot read them into a Blob and a downloaded track loses its

@@ -1302,6 +1302,7 @@ async function refreshPodcast(pod, subscribed) {
             thumbnail: episode.thumb || '',
             duration: Number(episode.dur) || 0,
             file_url: episode.file_url,
+            chapters_url: episode.chapters_url || '',
             date: episode.date,
             is_episode: true,
             podcast_id: sub.id,
@@ -2330,6 +2331,7 @@ function openRowMenu(track, ctx) {
     }
     if (isEpisode(track) && ctx !== 'live') {
         nodes.push(sheetButton('Oznacz jako przesłuchane', () => markEpisodePlayed(tkey(track))));
+        if (track.chapters_url) nodes.push(sheetButton('Rozdziały', () => openChapters(track)));
     }
     if (!track.is_live) {
         nodes.push(sheetButton(offline.hasLocal(track) ? 'Usuń z tego urządzenia' : 'Pobierz na to urządzenie', async () => {
@@ -2697,6 +2699,25 @@ async function saveQueueAsPlaylist() {
     } catch (error) {
         noteNetworkError();
         toast(`Nie udało się zapisać kolejki: ${errorText(error)}`, 'error');
+    }
+}
+
+/** `podcast:chapters` list for an episode; tapping a chapter seeks there. */
+async function openChapters(track) {
+    const url = track?.chapters_url;
+    if (!url) return;
+    try {
+        const data = await json(`/api/music/chapters?url=${encodeURIComponent(url)}`);
+        const list = (data.chapters || []).slice(0, 100);
+        if (!list.length) { toast('Ten odcinek nie ma rozdziałów', 'warning'); return; }
+        const nodes = list.map((chapter) => sheetButton(`${fmtDur(chapter.start)} · ${chapter.title}`, () => {
+            engine.playQueue([track]);
+            openPlayer();
+            setTimeout(() => engine.seek(chapter.start), 500);
+        }));
+        openSheet('Rozdziały', nodes);
+    } catch (error) {
+        toast(`Nie udało się pobrać rozdziałów: ${errorText(error)}`, 'error');
     }
 }
 
