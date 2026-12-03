@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T13:14:48+00:00",
+  "generated_at": "2026-12-03T14:00:20+00:00",
   "latest": {
-    "version": "2.51.5",
-    "git_sha": "7c3fff2",
-    "git_sha_full": "7c3fff232f382641d1deac4ef4eca1a523c6fd7c",
-    "build": 403,
-    "released_at": "2026-12-03T13:14:48+00:00",
-    "notes": "Music: „Sprawdź pobrane” bierze świeży indeks NAS, więc brakujące pliki wracają z serwera, a nie z YouTube"
+    "version": "2.51.6",
+    "git_sha": "b5e26c1",
+    "git_sha_full": "b5e26c1a794414f3c74ba096e8e24ab11042e665",
+    "build": 405,
+    "released_at": "2026-12-03T14:00:20+00:00",
+    "notes": "Music: telefon po wyczyszczeniu danych pyta raz — Odtwórz z NAS / Pobierz z YouTube / Nie pobieraj; nic nie ściąga się samo"
   },
   "releases": [
+    {
+      "version": "2.51.6",
+      "git_sha": "b5e26c1",
+      "git_sha_full": "b5e26c1a794414f3c74ba096e8e24ab11042e665",
+      "build": 405,
+      "released_at": "2026-12-03T14:00:20+00:00",
+      "notes": "Music: telefon po wyczyszczeniu danych pyta raz — Odtwórz z NAS / Pobierz z YouTube / Nie pobieraj; nic nie ściąga się samo"
+    },
     {
       "version": "2.51.5",
       "git_sha": "7c3fff2",
@@ -201,14 +209,6 @@
       "build": 321,
       "released_at": "2026-11-27T10:10:31+00:00",
       "notes": "Videos: the Android app downloads offline through the NAS render queue (smaller ready-to-play files, resumable transfers, automatic retry) and `/videos` shows transfer speed and ETA"
-    },
-    {
-      "version": "2.39.7",
-      "git_sha": "beab07a",
-      "git_sha_full": "beab07acee420ad3fdec68256ad0d66c3c3ff604",
-      "build": 318,
-      "released_at": "2026-11-27T08:21:51+00:00",
-      "notes": "Cameras, Downloads and Health Monitor: four edge-case crashes and type gaps closed"
     }
   ]
 }
