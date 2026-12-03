@@ -88,7 +88,7 @@ UI pakietu jest osobnym plikiem (`~/apps/compose/ethos-packages/ethos-music/fron
 własny harness wydajnościowy — nie potrzeba NAS-a ani instalacji pakietu:
 
 ```bash
-.venv/bin/python tests/qa_package_music.py          # 92 przypadki
+.venv/bin/python tests/qa_package_music.py          # 110 przypadków
 .venv/bin/python tests/qa_package_music.py --json   # wynik maszynowy
 ```
 
@@ -107,6 +107,10 @@ bez przebudowy listy, sortowanie i grupowanie biblioteki NAS oraz skróty `/`, `
 boot z kopii w `localStorage` (stale-while-revalidate) i jej wymiana po odpowiedzi sieci,
 zapis „przesłuchane”, półka „Kontynuuj słuchanie”, filtry odcinków, dialogowa semantyka
 playera i kolejki (fokus, Escape, `aria-live`), skrót `M` i ponowienie listy NAS,
+gesty (swipe w prawo = polubienie, w lewo = akcje, długie przytrzymanie = menu, swipe
+góra/dół na mini-pasku i playerze), przeciąganie za uchwyt w playliście i kolejce
+(z `Alt+↑/↓` i Escape), serduszka na wierszach, filtr „Tylko polubione” i sortowanie
+polubionych oraz siatki playlist,
 przewijanie z mini-playera, rail 218 px na szerokim oknie i kafelki liczb na starcie.
 
 Wynik baseline'u 1.0.3 → 1.1.0: kolekcja 2 000 utworów **542 ms → 68 ms** (chunki po 120 +

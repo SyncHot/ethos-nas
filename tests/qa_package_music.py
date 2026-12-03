@@ -1330,6 +1330,258 @@ def main() -> int:
             check("the retry loads the NAS list", False, "no retry button")
         a11y.close()
 
+        # ── Swipe gestures ───────────────────────────────────────────────────
+        swipe = context.new_page()
+        swipe.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(swipe)
+        swipe.goto(base)
+        swipe.wait_for_function("window.__ready === true", timeout=15000)
+        swipe.evaluate(JS_HELPERS)
+        swipe.evaluate("__click('[data-testid=em-nav-4]')")
+        swipe.wait_for_timeout(200)
+        swipe.evaluate("__click('.em-card')")          # liked collection
+        swipe.wait_for_selector("[data-swipe=liked] .em-row", timeout=5000)
+        swipe.wait_for_timeout(200)
+
+        def row_box(selector: str) -> dict[str, float]:
+            box = swipe.locator(selector).first.bounding_box()
+            if box is None:
+                raise AssertionError(f"no bounding box for {selector}")
+            return {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
+
+        def drag(selector, dx, dy=0, steps=8):
+            box = row_box(selector)
+            x = box["x"] + box["width"] / 2
+            y = box["y"] + box["height"] / 2
+            swipe.mouse.move(x, y)
+            swipe.mouse.down()
+            swipe.mouse.move(x + dx, y + dy, steps=steps)
+            swipe.mouse.up()
+            swipe.wait_for_timeout(250)
+
+        # A restored session can legitimately show the mini bar, so prove the tap did
+        # not reach the row instead of looking at the player.
+        swipe.evaluate("""(() => {
+            window.__rowClicks = 0;
+            const row = document.querySelector('[data-swipe=liked] .em-row');
+            row.addEventListener('click', () => { window.__rowClicks += 1; });
+        })()""")
+        CALLS.clear()
+        drag("[data-swipe=liked] .em-row", 90)
+        likes = [c for c in CALLS if c == "/api/music/liked"]
+        clicks = swipe.evaluate("window.__rowClicks")
+        check("a right swipe likes the track", len(likes) == 1, f"{len(likes)} /liked")
+        check("the swipe never becomes a tap", clicks == 0, f"{clicks} row clicks")
+
+        drag("[data-swipe=liked] .em-row", -90)
+        offset = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)")
+        strip_actions = swipe.evaluate("__qs('[data-swipe=liked] [data-testid=em-swipe-action]')")
+        check("a left swipe reveals the action strip", offset <= -56 and strip_actions >= 2,
+              f"x={offset}, {strip_actions} actions")
+
+        swipe.evaluate("""(() => {
+            const stats = Array.from(document.querySelectorAll('[data-swipe=liked] [data-testid=em-swipe-action]'));
+            const queueAction = stats.find(b => /kolejki/i.test(b.getAttribute('aria-label') || ''));
+            if (queueAction) queueAction.click();
+        })()""")
+        swipe.wait_for_timeout(300)
+        toasts = swipe.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
+        closed = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)") == 0
+        check("a swipe action runs and closes the strip", "Dodano do kolejki" in toasts and closed,
+              f"{toasts[-40:]} closed={closed}")
+
+        drag("[data-swipe=liked] .em-row", 0, 120, steps=6)
+        vertical = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)")
+        check("a vertical drag scrolls instead of opening the strip", vertical == 0, f"x={vertical}")
+
+        # Escape closes an open strip.
+        drag("[data-swipe=liked] .em-row", -90)
+        swipe.evaluate("document.activeElement.blur()")
+        swipe.keyboard.press("Escape")
+        swipe.wait_for_timeout(200)
+        escaped = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)")
+        check("Escape closes an open action strip", escaped == 0, f"x={escaped}")
+
+        # Long press (touch) opens the row menu.
+        longpressed = swipe.evaluate("""() => {
+            const row = document.querySelector('[data-swipe=liked] .em-row');
+            const r = row.getBoundingClientRect();
+            const opts = { bubbles: true, pointerType: 'touch', clientX: r.left + 40, clientY: r.top + r.height / 2 };
+            row.dispatchEvent(new PointerEvent('pointerdown', opts));
+            return new Promise(resolve => setTimeout(() => {
+                row.dispatchEvent(new PointerEvent('pointerup', opts));
+                resolve(!!document.querySelector('.em-menu'));
+            }, 650));
+        }""")
+        check("a long press opens the row menu", bool(longpressed))
+        swipe.evaluate("document.querySelector('.em-menu')?.remove()")
+
+        # Mini bar up / player down.
+        swipe.evaluate("document.querySelector('[data-swipe=liked] .em-row').click()")
+        swipe.wait_for_timeout(250)
+        mini = row_box(".em-mini")
+        swipe.mouse.move(mini["x"] + mini["width"] / 2, mini["y"] + mini["height"] / 2)
+        swipe.mouse.down()
+        swipe.mouse.move(mini["x"] + mini["width"] / 2, mini["y"] - 70, steps=6)
+        swipe.mouse.up()
+        swipe.wait_for_timeout(300)
+        check("swiping up on the mini bar opens the player",
+              swipe.evaluate("__qs('.em-full')") == 1)
+
+        full = row_box(".em-full")
+        swipe.mouse.move(full["x"] + full["width"] / 2, full["y"] + 60)
+        swipe.mouse.down()
+        swipe.mouse.move(full["x"] + full["width"] / 2, full["y"] + 160, steps=6)
+        swipe.mouse.up()
+        swipe.wait_for_timeout(300)
+        check("swiping down closes the player", swipe.evaluate("__qs('.em-full')") == 0)
+        swipe.close()
+
+        # ── Drag to reorder ──────────────────────────────────────────────────
+        drag_page = context.new_page()
+        drag_page.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(drag_page)
+        drag_page.goto(base)
+        drag_page.wait_for_function("window.__ready === true", timeout=15000)
+        drag_page.evaluate(JS_HELPERS)
+        drag_page.evaluate("__click('[data-testid=em-nav-4]')")
+        drag_page.wait_for_timeout(200)
+        drag_page.evaluate("__click('[data-playlist-id]')")
+        drag_page.wait_for_selector("[data-drag-handle]", timeout=5000)
+        drag_page.wait_for_timeout(200)
+
+        def box_of(locator) -> dict[str, float]:
+            rect = locator.bounding_box()
+            if rect is None:
+                raise AssertionError("element has no bounding box")
+            return {"x": rect["x"], "y": rect["y"], "width": rect["width"], "height": rect["height"]}
+
+        def drag_box(selector):
+            return box_of(drag_page.locator(selector).first)
+
+        handles = drag_page.evaluate("__qs('[data-reorder-list] [data-drag-handle]')")
+        check("playlist rows carry a drag handle", handles == 120, f"{handles} handles")
+
+        BODIES.clear()
+        first = drag_box("[data-reorder-list] [data-reorder-item]")
+        second = drag_box("[data-reorder-list] [data-reorder-item]:nth-child(2)")
+        handle = box_of(drag_page.locator("[data-reorder-list] [data-drag-handle]").first)
+        drag_page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
+        drag_page.mouse.down()
+        drag_page.mouse.move(handle["x"] + handle["width"] / 2,
+                             second["y"] + second["height"] * 0.9, steps=10)
+        drag_page.mouse.up()
+        drag_page.wait_for_timeout(900)
+        order_calls = [b for path, b in BODIES if path.endswith("/order")]
+        keys = order_calls[-1].get("keys", []) if order_calls else []
+        check("dragging a playlist row persists the new order",
+              bool(order_calls) and keys[:2] == ["p01|Utwór numer 1", "p00|Utwór numer 0"],
+              f"{len(order_calls)} PATCH, first keys {keys[:2]}")
+
+        drag_page.evaluate("""(() => {
+            const row = document.querySelector('[data-reorder-list] [data-reorder-item] .em-row');
+            row.focus();
+        })()""")
+        BODIES.clear()
+        drag_page.keyboard.down("Alt")
+        drag_page.keyboard.press("ArrowDown")
+        drag_page.keyboard.up("Alt")
+        drag_page.wait_for_timeout(900)
+        alt_calls = [b for path, b in BODIES if path.endswith("/order")]
+        alt_keys = alt_calls[-1].get("keys", []) if alt_calls else []
+        check("Alt+ArrowDown moves the focused row", bool(alt_calls) and alt_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
+              f"{len(alt_calls)} PATCH, {alt_keys[:2]}")
+
+        drag_page.evaluate("__click('.em-playcircle')")   # queue the playlist
+        drag_page.wait_for_timeout(250)
+        drag_page.evaluate("document.querySelector('.em-mini').click()")
+        drag_page.wait_for_selector("[data-testid=em-fp-queue]", timeout=5000)
+        drag_page.click("[data-testid=em-fp-queue]")
+        drag_page.wait_for_selector(".em-queuepanel [data-drag-handle]", timeout=5000)
+        drag_page.wait_for_timeout(200)
+        titles_before = drag_page.evaluate(
+            "Array.from(document.querySelectorAll('.em-queuepanel .em-row-title')).slice(0, 3).map(n => n.textContent)"
+        )
+        q_handle = box_of(drag_page.locator(".em-queuepanel [data-drag-handle]").first)
+        q_second = box_of(drag_page.locator(".em-queuepanel [data-reorder-item]").nth(1))
+        drag_page.mouse.move(q_handle["x"] + q_handle["width"] / 2, q_handle["y"] + q_handle["height"] / 2)
+        drag_page.mouse.down()
+        drag_page.mouse.move(q_handle["x"] + q_handle["width"] / 2,
+                             q_second["y"] + q_second["height"] * 0.9, steps=10)
+        drag_page.mouse.up()
+        drag_page.wait_for_timeout(350)
+        titles_after = drag_page.evaluate(
+            "Array.from(document.querySelectorAll('.em-queuepanel .em-row-title')).slice(0, 3).map(n => n.textContent)"
+        )
+        check("dragging a queue row reorders it",
+              titles_after[:2] == [titles_before[1], titles_before[0]],
+              f"{titles_before} -> {titles_after}")
+        drag_page.keyboard.press("Escape")
+        drag_page.wait_for_timeout(150)
+        drag_page.close()
+
+        # ── Row hearts, liked filter, sort chips ─────────────────────────────
+        fav = context.new_page()
+        fav.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(fav)
+        fav.goto(base)
+        fav.wait_for_function("window.__ready === true", timeout=15000)
+        fav.evaluate(JS_HELPERS)
+        fav.evaluate("__click('[data-testid=em-nav-1]')")
+        fav.wait_for_timeout(150)
+        fav.evaluate("""(() => {
+            const f = document.querySelector('[data-testid=em-search]');
+            f.value = 'test serca';
+            f.dispatchEvent(new Event('input', { bubbles: true }));
+        })()""")
+        fav.wait_for_selector("[data-testid=em-row-heart]", timeout=5000)
+        fav.wait_for_timeout(200)
+        CALLS.clear()
+        fav.evaluate("document.querySelectorAll('[data-testid=em-row-heart]')[0].click()")
+        fav.wait_for_timeout(400)
+        heart_state = fav.evaluate("document.querySelectorAll('[data-testid=em-row-heart]')[0].getAttribute('aria-pressed')")
+        likes = [c for c in CALLS if c == "/api/music/liked"]
+        check("the row heart likes the track", heart_state == "true" and len(likes) == 1,
+              f"aria-pressed={heart_state}, {len(likes)} /liked")
+
+        fav.click("[data-testid=em-filter-liked]")
+        fav.wait_for_timeout(300)
+        filtered_rows = fav.evaluate("__qs('.em-row')")
+        check("‘Tylko polubione’ keeps only the liked result", filtered_rows == 1, f"{filtered_rows} rows")
+        fav.click("[data-testid=em-filter-liked]")
+        fav.wait_for_timeout(300)
+        unfiltered_rows = fav.evaluate("__qs('.em-row')")
+        check("turning the liked filter off restores the results", unfiltered_rows > 1, f"{unfiltered_rows} rows")
+
+        # Liked collection sorting.
+        fav.evaluate("__click('[data-testid=em-nav-4]')")
+        fav.wait_for_timeout(150)
+        fav.evaluate("__click('.em-card')")
+        fav.wait_for_selector("[data-testid=em-liked-sort-title]", timeout=5000)
+        fav.wait_for_timeout(200)
+        fav.click("[data-testid=em-liked-sort-title]")
+        fav.wait_for_timeout(400)
+        first_titles = fav.evaluate(
+            "Array.from(document.querySelectorAll('.em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
+        )
+        liked_mode = fav.evaluate("localStorage.getItem('ethos.music.likedSort')")
+        ordered = first_titles == sorted(first_titles, key=str.casefold)
+        check("sorting the liked collection by title works and persists",
+              liked_mode == "title" and ordered, f"{liked_mode} {first_titles}")
+
+        # Playlist grid sorting.
+        fav.evaluate("__click('[data-testid=em-nav-4]')")
+        fav.wait_for_selector("[data-testid=em-playlist-sort-name]", timeout=5000)
+        fav.click("[data-testid=em-playlist-sort-newest]")
+        fav.wait_for_timeout(400)
+        playlist_mode = fav.evaluate("localStorage.getItem('ethos.music.playlistSort')")
+        cards = fav.evaluate(
+            "Array.from(document.querySelectorAll('[data-playlist-id] .em-card-label')).map(n => n.textContent)"
+        )
+        check("the playlist grid sorts and remembers the mode", playlist_mode == "newest" and len(cards) >= 8,
+              f"{playlist_mode}, {len(cards)} cards")
+        fav.close()
+
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land
         # in the shared CALLS list and look like a failed throttle.
