@@ -57,6 +57,7 @@ const COUNT_KEY = 'ethos.music.offline.count';
 const REMOVED_KEY = 'ethos.music.removed';
 const REMOVED_MAX = 500;
 const LOST_ACK_KEY = 'ethos.music.offline.lostAck';
+const MIRROR_ACK_KEY = 'ethos.music.offline.mirrorAck';
 
 /** Rows that still represent work for the batch task. */
 const ACTIVE = new Set(['queued', 'downloading', 'waiting']);
@@ -552,6 +553,28 @@ export function lastKnownCount() {
  * data (or a reinstall). The mirror must not silently re-download everything;
  * the Downloads view offers "restore from NAS" / "download again" instead.
  */
+/** True once this device agreed to mirror playlists (a wipe resets it). */
+export function mirrorAcknowledged() {
+    try { return localStorage.getItem(MIRROR_ACK_KEY) === '1'; } catch { return false; }
+}
+
+/** Remember the decision — after this the mirror runs on its own. */
+export function acknowledgeMirror() {
+    try { localStorage.setItem(MIRROR_ACK_KEY, '1'); } catch { /* private mode */ }
+}
+
+/**
+ * A device with no downloads that never agreed to mirroring: a fresh install or
+ * one whose data was cleared (history + site data also wipes localStorage, so
+ * there is no marker to rely on). It must be asked once instead of downloading
+ * every playlist track again.
+ */
+export function needsMirrorDecision() {
+    if (!isAutoDownload()) return false;
+    if (_rows.some((row) => row.status === 'done')) return false;
+    return !mirrorAcknowledged();
+}
+
 export function downloadsLost() {
     if (_rows.some((row) => row.status === 'done')) return false;
     if (lastKnownCount() <= 0) return false;
@@ -689,6 +712,7 @@ export function isAutoDownload() {
 }
 
 export function setAutoDownload(on) {
+    if (on) acknowledgeMirror();
     try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch {  }
 }
 
@@ -806,8 +830,11 @@ export function setDownloadParallelism(value) {
  */
 export async function syncPlaylists(playlists) {
     if (!isAutoDownload()) return;
-    // A device that lost its downloads must not silently re-fetch everything:
-    // the Downloads view asks first (restore from NAS or download again).
+    const doneCount = _rows.filter((row) => row.status === 'done').length;
+    // Fresh install or wiped data: ask once instead of downloading everything.
+    // An install that still has its files keeps mirroring on its own.
+    if (doneCount === 0 && !mirrorAcknowledged()) return;
+    if (doneCount > 0 && !mirrorAcknowledged()) acknowledgeMirror();
     if (downloadsLost()) return;
     const desired = new Map();
     const prefetch = prefetchPerPlaylist();

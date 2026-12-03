@@ -42,6 +42,8 @@ sys.path.insert(0, str(ROOT))
 from backend.routers.auth import _create_token  # noqa: E402
 
 results: list[tuple[str, bool, str]] = []
+BASE_URL = ""
+TOKEN = ""
 
 # A tiny WAV so the download has a real audio body to store.
 WAV = (
@@ -66,6 +68,28 @@ BIG_WAV = WAV + b"\x00" * 2048
 def check(name: str, ok: bool, detail: str = "") -> None:
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
+
+
+def api(method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+    """Authenticated JSON call against the isolated instance (admin token)."""
+    body = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(
+        BASE_URL + path,
+        data=body,
+        method=method,
+        headers={
+            "Authorization": f"Bearer {TOKEN}",
+            **({"Content-Type": "application/json"} if body else {}),
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            return exc.code, json.loads(exc.read() or b"{}")
+        except ValueError:
+            return exc.code, {}
 
 
 def free_port() -> int:
@@ -106,6 +130,8 @@ def main() -> int:
     )
     base = f"http://127.0.0.1:{port}"
     token = _create_token("music-pwa", "music-pwa", "admin")
+    global BASE_URL, TOKEN
+    BASE_URL, TOKEN = base, token
 
     playlist = {"id": "pl1", "name": "Test", "tracks": []}
     state = {
@@ -432,7 +458,12 @@ def main() -> int:
             )
 
             # 2. signed-in session (JWT injected like an existing desktop session)
-            page.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
+            page.add_init_script(
+                f"localStorage.setItem('token', {json.dumps(token)});"
+                # An install that already agreed to mirroring: without this the
+                # fresh-device gate (2.51.6) would ask instead of downloading.
+                "localStorage.setItem('ethos.music.offline.mirrorAck', '1');"
+            )
             page.route("**/api/music/**", handler)
             page.goto(f"{base}/music", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=10000)
@@ -1381,6 +1412,63 @@ def main() -> int:
                 )
             else:
                 check("“Odtwórz z NAS” rebuilds the device from the server copies", False, "no card")
+
+            # 4d17. history + site data cleared: ask once, never re-download silently
+            # A dedicated context without the mirror acknowledgement — exactly what a
+            # phone looks like after "clear history + site data".
+            wiped_ctx = browser.new_context(viewport={"width": 390, "height": 844})
+            wiped = wiped_ctx.new_page()
+            wiped.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
+            wiped.route("**/api/music/**", handler)
+            stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
+            wiped.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
+            wiped.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            try:
+                wiped.wait_for_selector('[data-testid="dl-lost"]', timeout=8000)
+                decision = wiped.locator('[data-testid="dl-lost"]').count()
+            except Exception:  # noqa: BLE001 — the card is what we are testing
+                decision = 0
+            wiped.wait_for_timeout(1500)
+            stream_after = sum(1 for _m, path in calls if path == "/api/music/stream")
+            check(
+                "a wiped phone asks before downloading anything again",
+                decision == 1 and stream_after == stream_before,
+                f"card={decision} stream {stream_before}->{stream_after}",
+            )
+            if decision:
+                library_before = sum(1 for _m, path in calls if path == "/api/music/library-file")
+                wiped.locator('[data-act="nas-restore"]').first.click()
+                wiped.wait_for_timeout(3000)
+                rows_after = wiped.evaluate(
+                    """async () => {
+                    const offline = await import('/static/music/offline.js');
+                    return offline.downloadsSnapshot().filter((row) => row.status === 'done').length;
+                }"""
+                )
+                library_after = sum(1 for _m, path in calls if path == "/api/music/library-file")
+                check(
+                    "the wiped phone restores from the NAS copies",
+                    rows_after >= 1 and library_after > library_before,
+                    f"rows={rows_after} library {library_before}->{library_after}",
+                )
+            else:
+                check("the wiped phone restores from the NAS copies", False, "no decision card")
+            wiped_ctx.close()
+
+            # 4d18. the account remembers how many files a device had
+            status, cfg = api("GET", "/api/music/config")
+            check(
+                "the NAS reports the last device download count",
+                status == 200 and "device_count" in cfg,
+                f"{status} {str(cfg)[:120]}",
+            )
+            status, stored = api("POST", "/api/music/device-state", {"count": 7})
+            status2, cfg2 = api("GET", "/api/music/config")
+            check(
+                "a client can report its download count",
+                status == 200 and status2 == 200 and int(cfg2.get("device_count") or 0) == 7,
+                f"{status} {stored} -> {cfg2.get('device_count')}",
+            )
 
             # 4d13. export: single track download + playlist ZIP + transfer settings
             page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")

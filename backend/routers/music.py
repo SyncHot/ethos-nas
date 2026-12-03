@@ -217,6 +217,17 @@ class MusicConfigResponse(BaseModel):
     download_dir: str
     ffmpeg_available: bool
     ytdlp_version: Optional[str] = None
+    # How many tracks the account had on a device the last time a client synced —
+    # lets a wiped phone say "there were 120 here" instead of downloading silently.
+    device_count: int = 0
+    device_at: int = 0
+
+
+class MusicDeviceStateRequest(BaseModel):
+    """`{"count": N}` — how many downloads the calling device currently holds."""
+
+    model_config = {"extra": "forbid"}
+    count: int = Field(default=0, ge=0, le=100_000)
 
 
 # ── yt-dlp helpers (blocking — always call via asyncio.to_thread) ─────────────
@@ -1062,7 +1073,24 @@ async def get_config():
         "download_dir": str(Path(cfg["download_dir"]).expanduser()),
         "ffmpeg_available": bool(shutil.which("ffmpeg")),
         "ytdlp_version": _ytdlp_version(),
+        "device_count": int(cfg.get("device_count") or 0),
+        "device_at": int(cfg.get("device_at") or 0),
     }
+
+
+@router.post("/device-state")
+async def set_device_state(payload: MusicDeviceStateRequest):
+    """Remember how many downloads the calling device holds.
+
+    Written by the PWA after it syncs. A device whose storage was cleared can then
+    say "last time this account had N tracks here" instead of re-downloading
+    everything without asking.
+    """
+    cfg = _load_config()
+    cfg["device_count"] = int(payload.count)
+    cfg["device_at"] = int(time.time())
+    _save_config(cfg)
+    return {"count": cfg["device_count"], "at": cfg["device_at"]}
 
 
 @router.post("/config")

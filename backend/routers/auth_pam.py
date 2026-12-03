@@ -15,7 +15,7 @@ import secrets
 try:
     import pwd
 except ImportError:  # pwd is Linux-only
-    pass
+    pwd = None  # type: ignore[assignment]
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -64,6 +64,8 @@ def _get_eligible_system_users() -> list[dict]:
     UIDs >= 1000 but shouldn't be able to log into EthOS.
     """
     eligible: list[dict] = []
+    if pwd is None:  # non-POSIX host: nothing to enumerate
+        return eligible
     try:
         for entry in pwd.getpwall():
             uid = entry.pw_uid

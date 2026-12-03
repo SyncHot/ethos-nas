@@ -246,3 +246,20 @@ trzyma `download_dir`, a same pliki leżą w tym katalogu (domyślnie `~/Music/E
 pakietu **nie dotyka** ani configu, ani plików — po ponownej instalacji lista „Pobrane na NAS”
 jest taka sama. Jedyny wyjątek (katalog wskazany w `<DATA_DIR>/packages/data/<id>`) jest teraz
 zablokowany przy zapisie configu i łapany fallbackiem w `music_dir()`.
+
+## Telefon po „wyczyść historię + dane witryn” (2.51.6)
+
+Czyszczenie **historii razem z danymi witryn** usuwa też localStorage, więc znacznik
+`ethos.music.offline.count` z 2.51.3 znikał i mirror startował od zera. Teraz decyduje
+**jednorazowa zgoda urządzenia**:
+
+- `ethos.music.offline.mirrorAck` w localStorage; brak tej zgody + zero pobranych plików =
+  `needsMirrorDecision()`. `syncPlaylists()` wtedy **nic nie pobiera**, a widok „Pobrane”
+  pokazuje kartę z trzema wyborami: **Odtwórz z NAS**, **Pobierz z YouTube**,
+  **Nie pobieraj na to urządzenie** (wyłącza auto-pobieranie). Instalacja, która ma pliki,
+  dostaje zgodę automatycznie i działa jak dotąd.
+- `POST /api/music/device-state {count}` zapisuje w configu `device_count`/`device_at`;
+  `GET /api/music/config` je zwraca. Dzięki temu karta po pełnym wyczyszczeniu mówi
+  „na tym koncie było ostatnio N utworów”, a nie tylko „pobrać?”.
+- Testy: `tests/test_music_pwa.py` **100/100** — czysty kontekst (jak po czyszczeniu) pyta
+  i nie pobiera; „Odtwórz z NAS” odbudowuje pliki przez `library-file`; API przyjmuje licznik.

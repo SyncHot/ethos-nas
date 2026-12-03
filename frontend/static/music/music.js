@@ -784,6 +784,8 @@ async function startApp({ offlineOnly = false } = {}) {
             updateMini();
         }
         await loadState();
+        loadDeviceState().catch(() => {});
+        reportDeviceCount().catch(() => {});
         probeNet().catch(() => {});
     }
     if (offlineOnly) {
@@ -1922,6 +1924,31 @@ function downloadListHtml(rows, all) {
 
 const NAS_INDEX_MS = 60_000;
 let _nasIndexAt = 0;
+const DEVICE_STATE_MS = 5 * 60_000;
+let _deviceStateAt = 0;
+
+/**
+ * How many tracks this account last reported having on a phone — the only hint a
+ * device has left when "clear history + site data" wiped its localStorage.
+ */
+async function loadDeviceState() {
+    try {
+        const cfg = await json('/api/music/config');
+        const count = Number(cfg.device_count) || 0;
+        const changed = count !== (Number(ui.deviceCount) || 0);
+        ui.deviceCount = count;
+        if (changed && ui.view === 'downloads') renderDownloads();
+    } catch { /* offline — the local marker is all we have */ }
+}
+
+/** Tell the NAS how many downloads this device holds (throttled). */
+async function reportDeviceCount() {
+    if (Date.now() - _deviceStateAt < DEVICE_STATE_MS) return;
+    _deviceStateAt = Date.now();
+    try {
+        await apiPost('/api/music/device-state', { count: offline.stats().count });
+    } catch { /* offline */ }
+}
 
 /**
  * The NAS library is the cheapest source for a download that went missing on the
@@ -1959,19 +1986,25 @@ function renderDownloads() {
     const filterChips = DL_FILTERS.map((filter) => `<button type="button" class="mu-chip${ui.dlFilter === filter.id ? ' active' : ''}" data-act="dl-filter" data-filter="${filter.id}" role="tab" aria-selected="${ui.dlFilter === filter.id}">${filter.label}</button>`).join('');
     const sortOptions = [['recent', 'Najnowsze'], ['az', 'A–Z'], ['size', 'Rozmiar']]
         .map(([value, label]) => `<option value="${value}"${ui.dlSort === value ? ' selected' : ''}>${label}</option>`).join('');
-    const lost = offline.downloadsLost();
+    // A device that never agreed to mirroring (fresh install, or data cleared
+    // including localStorage) is asked once instead of downloading everything.
+    const lost = offline.needsMirrorDecision() || offline.downloadsLost();
+    const hadBefore = Math.max(offline.lastKnownCount(), Number(ui.deviceCount) || 0);
     const statsRow = offline.stats();
     const persistNotice = !statsRow.persisted && (Number(statsRow.bytes) || 0) > 50 * 1024 * 1024
         && localStorage.getItem('ethos.music.persistNotice') !== '1';
     els.content.innerHTML = `
         <h1 class="mu-h1">Pobrane</h1>
         ${lost ? `<div class="mu-settings-card" data-testid="dl-lost">
-            <h3>Pobrane pliki zniknęły</h3>
-            <p>Urządzenie nie ma już plików (czyszczenie danych przeglądarki albo reinstalacja).
-               Nic nie zostało pobrane ponownie — wybierz, co zrobić.</p>
+            <h3>${hadBefore ? 'Pobrane pliki zniknęły' : 'Pobrać playlisty na to urządzenie?'}</h3>
+            <p>${hadBefore
+                ? `Na tym koncie było ostatnio ${hadBefore} utworów na telefonie (czyszczenie danych
+                   przeglądarki albo reinstalacja). Nic nie zostało pobrane ponownie — wybierz, co zrobić.`
+                : 'Nic nie jest jeszcze pobrane, a automatyczne pobieranie playlist jest włączone.'}</p>
             <div class="mu-dl-filters">
-                <button type="button" class="mu-btn small" data-act="nas-restore">Odtwórz z NAS</button>
-                <button type="button" class="mu-btn small" data-act="lost-again">Pobierz od nowa</button>
+                <button type="button" class="mu-btn small" data-act="nas-restore">${hadBefore ? 'Odtwórz z NAS' : 'Pobierz z NAS'}</button>
+                <button type="button" class="mu-btn small" data-act="lost-again">Pobierz z YouTube</button>
+                <button type="button" class="mu-chip" data-act="mirror-off">Nie pobieraj na to urządzenie</button>
             </div>
         </div>` : ''}
         ${persistNotice ? `<p class="mu-dl-pause" data-testid="dl-persist-notice">
@@ -2007,6 +2040,8 @@ function renderDownloads() {
     patchStorageUi();
     hydrateCovers(els.content);
     loadNasIndex().catch(() => {});
+    loadDeviceState().catch(() => {});
+    reportDeviceCount().catch(() => {});
 }
 
 /** Paint the rows and the sticky bar without touching the DOM structure. */
@@ -3569,18 +3604,29 @@ async function onContentClick(event) {
     if (act === 'nas-restore') {
         // Restore the device from the NAS copies: no YouTube traffic at all.
         await loadNasIndex({ force: true });
+        offline.acknowledgeMirror();
         offline.acknowledgeLost();
         offline.setAutoDownload(true);
         await offline.syncPlaylists(store.playlists);
         toast('Odtwarzam pobrane z NAS — pliki kopiują się z serwera');
+        reportDeviceCount().catch(() => {});
         renderView();
         return;
     }
     if (act === 'lost-again') {
+        offline.acknowledgeMirror();
         offline.acknowledgeLost();
         offline.setAutoDownload(true);
         await offline.syncPlaylists(store.playlists);
         toast('Pobieram playlisty od nowa');
+        reportDeviceCount().catch(() => {});
+        renderView();
+        return;
+    }
+    if (act === 'mirror-off') {
+        offline.setAutoDownload(false);
+        offline.acknowledgeLost();
+        toast('Automatyczne pobieranie wyłączone — włącz je w Ustawieniach');
         renderView();
         return;
     }

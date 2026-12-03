@@ -11,6 +11,27 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.6] - 2026-12-02
+
+### Fixed
+
+- **Czyszczenie historii razem z danymi witryn nie pobiera już wszystkiego od nowa.** Taki
+  reset usuwa też localStorage, więc znacznik „urządzenie miało N plików” z 2.51.3 ginął i
+  mirror startował od zera. Teraz liczy się **jednorazowa zgoda urządzenia**
+  (`ethos.music.offline.mirrorAck`): bez plików i bez zgody `syncPlaylists()` nic nie pobiera,
+  a widok „Pobrane” pyta raz — **Odtwórz z NAS** / **Pobierz z YouTube** / **Nie pobieraj na
+  to urządzenie**. Instalacja, która ma pliki, dostaje zgodę automatycznie.
+- **NAS pamięta, ile utworów miało urządzenie.** Nowy `POST /api/music/device-state {count}`
+  zapisuje `device_count`/`device_at` w configu użytkownika, a `GET /api/music/config` je
+  zwraca — karta po wyczyszczeniu mówi „na tym koncie było ostatnio N utworów”.
+- `routers/auth_pam.py`: `pwd` jest `None` na systemie bez PAM-owego `pwd`, zamiast NameError
+  przy enumeracji kont.
+
+### Changed
+
+- `tests/test_music_pwa.py` 96 → **100** przypadków: czysty kontekst (jak po czyszczeniu)
+  pyta i nie pobiera, „Odtwórz z NAS” odbudowuje pliki, API licznika urządzenia.
+
 ## [2.51.5] - 2026-12-02
 
 ### Fixed
