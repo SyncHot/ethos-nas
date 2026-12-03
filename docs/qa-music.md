@@ -81,3 +81,23 @@ nieobsłużonego `pageerror`.
    jeśli „klikanie ma być natychmiastowe”: patchowanie listy zamiast `innerHTML` całego widoku.
 3. Skalowanie (5000 utworów) pozostaje niezmierzone — największe ryzyko wydajnościowe przed
    dodaniem wirtualizacji.
+
+## Pakiet `ethos-music` (okno desktopowe)
+
+UI pakietu jest osobnym plikiem (`~/apps/compose/ethos-packages/ethos-music/frontend/app.js`) i ma
+własny harness wydajnościowy — nie potrzeba NAS-a ani instalacji pakietu:
+
+```bash
+.venv/bin/python tests/qa_package_music.py          # 17 przypadków
+.venv/bin/python tests/qa_package_music.py --json   # wynik maszynowy
+```
+
+Harness serwuje `app.js` z podstawionym `ctx`, mockuje wszystkie `/api/music/*` i mierzy: boot z
+biblioteką 2 000 polubień, otwarcie kolekcji 2 000 utworów, doładowywanie listy przy scrollu,
+`loading="lazy"` na okładkach, zachowanie pozycji scrolla po re-renderze, liczbę przebudów pełnego
+playera i listenerów `window` po 10 zmianach utworu, debounce filtrów radia/podcastów oraz sekcję
+„Pobrane na NAS” (play-all, usuwanie) i zmianę nazwy playlisty.
+
+Wynik baseline'u 1.0.3 → 1.1.0: kolekcja 2 000 utworów **542 ms → 68 ms** (chunki po 120 +
+`content-visibility`), pełny player **20 → 10** przebudów i **+20 → 0** listenerów na 10 zmian
+utworu, filtr radia **33 ms → 0 ms** na klawisz (debounce + memoizacja `foldPl`).

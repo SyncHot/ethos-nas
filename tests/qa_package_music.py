@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Performance / robustness harness for the `ethos-music` **package** UI.
+
+The package lives in a separate signed repository
+(`~/apps/compose/ethos-packages/ethos-music/frontend/app.js`). This script loads
+that module in Chromium with a `ctx` shim and every `/api/music/*` call mocked,
+then measures the cost of the paths the window hits on a real library:
+
+* boot with a large library,
+* opening a 500-track playlist with 2 000 liked tracks,
+* a keystroke in the radio filter (synchronous repaint),
+* scroll preservation when a re-render follows an action,
+* event-listener growth across track changes in the full player,
+* `loading="lazy"` on list artwork.
+
+    .venv/bin/python tests/qa_package_music.py            # all cases
+    .venv/bin/python tests/qa_package_music.py --json     # machine-readable
+
+Exits non-zero when a case fails. Not part of `run_tests.py` (the `qa_` prefix
+keeps it out of the suite, like `qa_music_deep.py`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PKG = Path.home() / "apps/compose/ethos-packages/ethos-music/frontend/app.js"
+
+# 1x1 transparent PNG — keeps artwork present without a network round-trip.
+PIXEL = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
+    "nGNgYAgAAAIAAQDJ6gAAAABJRU5ErkJggg=="
+)
+
+PAGE = """<!doctype html>
+<html class="light"><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;background:#111}</style></head>
+<body><div id="host" style="height:100%"></div>
+<script type="module">
+const toasts = window.__toasts = [];
+const t0 = performance.now();
+const mod = await import('/app.js');
+const ctx = {
+    apiFetch: (path, opts) => fetch(path, opts),
+    notifications: { toast: (m, k) => toasts.push([String(m), k || 'info']), emit: () => {}, open: () => {} },
+    progress: { startTask: () => ({ update() {}, finish() {} }) },
+    log: () => {},
+    logger: { info() {}, warn() {}, error() {} },
+};
+await mod.render(document.getElementById('host'), ctx);
+window.__bootMs = performance.now() - t0;
+window.__ready = true;
+</script></body></html>
+"""
+
+
+def track(i: int, prefix: str = "t") -> dict:
+    return {
+        "id": f"{prefix}{i}",
+        "title": f"Utwór numer {i}",
+        "artist": f"Wykonawca {i % 17}",
+        "thumb": PIXEL,
+        "dur": 180 + (i % 90),
+        "file_url": "",
+        "date": 1_700_000_000 - i * 3600,
+    }
+
+
+def mock_state() -> dict:
+    return {
+        "liked": [track(i, "like") for i in range(2000)],
+        "playlists": [
+            {"id": f"pl{k}", "name": f"Playlista {k}",
+             "tracks": [track(k * 1000 + i, f"p{k}") for i in range(500)]}
+            for k in range(8)
+        ],
+        "history": [track(i, "hist") for i in range(50)],
+        "podcasts": {"subscribed": [], "episodes": {}},
+    }
+
+
+def mock_stations(n: int = 180) -> dict:
+    cats = ["Polskie", "Rock", "Jazz", "Dance", "Klasyka"]
+    return {
+        "categories": cats,
+        "stations": [
+            {"id": f"s{i}", "name": f"Stacja {i}", "category": cats[i % len(cats)],
+             "city": "Warszawa", "logo": PIXEL, "stream_url": f"http://example.invalid/{i}.m3u8",
+             "tags": ["muzyka", "radio"]}
+            for i in range(n)
+        ],
+    }
+
+
+def mock_library(n: int = 30) -> dict:
+    items = []
+    for i in range(n):
+        name = f"utwor-{i}.m4a"
+        items.append({
+            "name": name, "title": f"Z dysku {i}", "artist": f"Artysta {i % 5}",
+            "thumbnail": PIXEL, "duration": 200 + i, "video_id": f"vid{i:08d}",
+            "size": 4_000_000, "modified": 1_700_000_000,
+            "url": f"/api/music/library-file?name={name}",
+        })
+    return {"items": items, "dir": "/mnt/music", "count": n, "total": n}
+
+
+def mock_podcasts(n: int = 240) -> dict:
+    cats = ["Kryminał", "Historia", "Nauka", "Biznes"]
+    return {
+        "categories": cats,
+        "items": [
+            {"name": f"Podcast {i}", "author": f"Autor {i % 9}", "category": cats[i % len(cats)],
+             "rss_url": f"https://example.invalid/{i}.xml", "cover_url": PIXEL,
+             "episode_count": 10 + i % 40}
+            for i in range(n)
+        ],
+        "total": n,
+        "generated_at": "2026-01-01",
+    }
+
+
+def mock_search(q: str, n: int = 50) -> dict:
+    items = [track(i, "yt") for i in range(n)]
+    return {
+        "query": q,
+        "tracks": {"items": items, "total": n, "has_more": False, "cached": True},
+        "podcasts": {"items": [], "total": 0},
+        "radio": {"items": [], "total": 0},
+        "library": {"items": [], "total": 0},
+        "playlists": {"items": [], "total": 0},
+        "cached": True,
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    """Serves only the page shell and the package module."""
+
+    app_js = b""
+
+    def log_message(self, *_a):  # keep the console clean
+        return
+
+    def do_GET(self):  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path in ("/", "/index.html"):
+            body = PAGE.encode()
+            ctype = "text/html; charset=utf-8"
+        elif path == "/app.js":
+            body = self.app_js
+            ctype = "text/javascript; charset=utf-8"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def build_router(page) -> None:
+    """Answer every /api/* call the window makes."""
+
+    def handler(route):
+        req = route.request
+        url = req.url
+        path = re.sub(r"^https?://[^/]+", "", url).split("?", 1)[0]
+        method = req.method
+        body: dict | list | None = None
+        if path == "/api/music/state":
+            body = mock_state()
+        elif path == "/api/sharing/incoming":
+            body = {"grants": []}
+        elif path == "/api/music/library":
+            body = mock_library()
+        elif path == "/api/music/library-file":
+            route.fulfill(status=404, body=b"")
+            return
+        elif path == "/api/music/radio/stations":
+            body = mock_stations()
+        elif path == "/api/music/radio/state":
+            body = {"favorites": [], "recents": []}
+        elif path == "/api/music/podcasts/catalog":
+            body = mock_podcasts()
+        elif path == "/api/music/config":
+            body = {"download_dir": "/mnt/music", "ffmpeg_available": True, "ytdlp_version": "2026.1.1"}
+        elif path == "/api/music/downloads/progress":
+            body = {"running": False, "total": 0, "done": 0, "failed": 0}
+        elif path == "/api/music/search/suggest":
+            body = {"items": []}
+        elif path == "/api/music/search":
+            q = ""
+            if "?" in url:
+                from urllib.parse import parse_qs, urlparse
+
+                q = (parse_qs(urlparse(url).query).get("q") or [""])[0]
+            body = mock_search(q)
+        elif path == "/api/music/stream":
+            route.fulfill(status=404, body=b"")
+            return
+        elif method in ("PUT", "POST", "PATCH", "DELETE"):
+            body = {}
+        else:
+            body = {}
+
+        route.fulfill(
+            status=200,
+            headers={"Content-Type": "application/json"},
+            body=json.dumps(body).encode(),
+        )
+
+    page.route("**/api/**", handler)
+
+
+CASES: list[dict] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    CASES.append({"name": name, "ok": bool(ok), "detail": detail})
+    mark = "PASS" if ok else "FAIL"
+    print(f"  {mark}  {name}" + (f" — {detail}" if detail else ""))
+
+
+JS_HELPERS = """
+window.__click = (sel) => {
+    const n = document.querySelector(sel);
+    if (!n) throw new Error('missing ' + sel);
+    n.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    n.click();
+    return true;
+};
+window.__time = (label, fn) => { const t = performance.now(); fn(); return performance.now() - t; };
+window.__qs = (sel) => document.querySelectorAll(sel).length;
+"""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true", help="print results as JSON")
+    ap.add_argument("--headed", action="store_true")
+    args = ap.parse_args()
+
+    if not PKG.exists():
+        print(f"skip: {PKG} not present")
+        return 0
+
+    Handler.app_js = PKG.read_bytes()
+    port = free_port()
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    from playwright.sync_api import sync_playwright
+
+    errors: list[str] = []
+    base = f"http://127.0.0.1:{port}/"
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=not args.headed)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(page)
+
+        t0 = time.monotonic()
+        page.goto(base)
+        page.wait_for_function("window.__ready === true", timeout=15_000)
+        wall = (time.monotonic() - t0) * 1000
+        page.evaluate(JS_HELPERS)
+        boot_ms = page.evaluate("window.__bootMs")
+
+        check("boot renders the app", page.evaluate("!!document.querySelector('.em-root')"), f"{boot_ms:.0f} ms in-page, {wall:.0f} ms wall")
+        check("boot under 1,5 s with a 2 000-like library", boot_ms < 1500, f"{boot_ms:.0f} ms")
+
+        # ── Library tab: 8 playlists × 500 tracks ────────────────────────────
+        lib_ms = page.evaluate("__time('lib', () => __click('[data-testid=em-nav-4]'))")
+        check("library tab repaint under 250 ms", lib_ms < 250, f"{lib_ms:.0f} ms")
+
+        # ── Open a 500-track playlist with 2 000 liked tracks ────────────────
+        open_ms = page.evaluate("__time('detail', () => __click('.em-card'))")
+        rows = page.evaluate("__qs('.em-row')")
+        check("2 000-track collection paints under 300 ms", open_ms < 300, f"{open_ms:.0f} ms, {rows} rows")
+
+        imgs = page.evaluate("__qs('.em-row .em-row-thumb')")
+        lazy = page.evaluate(
+            "Array.from(document.querySelectorAll('.em-row .em-row-thumb'))"
+            ".filter(i => i.tagName === 'IMG' && i.loading === 'lazy').length"
+        )
+        check("list artwork is lazy-loaded", imgs > 0 and lazy == imgs, f"{lazy}/{imgs} img lazy")
+
+        # ── Incremental list: the rest arrives when the scroll reaches it ────
+        page.evaluate("document.querySelector('.em-content').scrollTop = 1e6")
+        page.wait_for_timeout(500)
+        grown_rows = page.evaluate("__qs('.em-row')")
+        check("scrolling appends the next list chunk", grown_rows > rows,
+              f"{rows} -> {grown_rows} rows")
+        page.evaluate("document.querySelector('.em-content').scrollTop = 0")
+
+        # ── Scroll survives a re-render triggered by an action ───────────────
+        page.evaluate("document.querySelector('.em-content').scrollTop = 900")
+        before = page.evaluate("document.querySelector('.em-content').scrollTop")
+        page.evaluate("__click('.em-row .hidden-idx')")
+        page.wait_for_selector(".em-menu .em-menuitem")
+        page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /polub/i.test(b.textContent)).click()"
+        )
+        page.wait_for_timeout(400)
+        after = page.evaluate("document.querySelector('.em-content').scrollTop")
+        check("scroll position survives a like/unlike re-render", abs(after - before) < 40,
+              f"{before:.0f} -> {after:.0f} px")
+
+        # ── Full player: rebuilds + listener growth on VOD tracks ────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(150)
+        page.evaluate("__click('.em-card')")
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")  # play a track
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-mini').click()")      # open full player
+        page.wait_for_selector("[data-testid=em-fp-next]", timeout=5000)
+
+        cdp = page.context.new_cdp_session(page)
+        obj = cdp.send("Runtime.evaluate", {"expression": "window"})["result"]["objectId"]
+
+        def listeners() -> int:
+            res = cdp.send("DOMDebugger.getEventListeners", {"objectId": obj})
+            return len(res.get("listeners", []))
+
+        base_listeners = listeners()
+        rebuilt = page.evaluate(
+            """(async () => {
+                let n = 0;
+                const obs = new MutationObserver(list => list.forEach(m =>
+                    m.addedNodes.forEach(node => {
+                        if (node.nodeType === 1 && node.classList?.contains('em-full')) n += 1;
+                    })));
+                obs.observe(document.body, { childList: true, subtree: true });
+                for (let i = 0; i < 10; i += 1) {
+                    document.querySelector('[data-testid=em-fp-next]').click();
+                    await new Promise(r => setTimeout(r, 30));
+                }
+                obs.disconnect();
+                return n;
+            })()"""
+        )
+        grown = listeners()
+        check("10 track changes rebuild the player at most 11 times", rebuilt <= 11, f"{rebuilt} rebuilds")
+        check("no window-listener growth across 10 track changes", grown - base_listeners <= 2,
+              f"{base_listeners} -> {grown}")
+        page.evaluate("document.querySelector('[data-testid=em-fp-collapse]')?.click()")
+        page.wait_for_timeout(100)
+
+        # ── Radio filter: repaint per keystroke ──────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-3]')")
+        page.wait_for_timeout(300)
+        page.wait_for_timeout(150)
+        type_ms = page.evaluate(
+            """(() => {
+                const f = document.querySelector('[data-testid=em-radio-search]');
+                if (!f) return -1;
+                f.value = '';
+                const t = performance.now();
+                for (const ch of 'stacja 1') {
+                    f.value += ch;
+                    f.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                return performance.now() - t;
+            })()"""
+        )
+        page.wait_for_timeout(250)
+        rendered = page.evaluate("__qs('.em-row')")
+        check("8 keystrokes in the radio filter under 60 ms (debounced)", 0 <= type_ms < 60,
+              f"{type_ms:.0f} ms, {rendered} rows after the debounce")
+
+        # ── Search: 50 results ───────────────────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-1]')")
+        page.wait_for_timeout(150)
+        page.evaluate(
+            """(() => {
+                const f = document.querySelector('.em-searchfield');
+                f.value = 'test';
+                f.dispatchEvent(new Event('input', { bubbles: true }));
+            })()"""
+        )
+        page.wait_for_timeout(900)
+        res_ms = page.evaluate("""(() => {
+            const t = performance.now();
+            (document.querySelector('.em-chip') || { click() {} }).click();
+            return performance.now() - t;
+        })()""")
+        search_rows = page.evaluate("__qs('.em-row')")
+        check("search results repaint under 200 ms", res_ms < 200, f"{res_ms:.0f} ms, {search_rows} rows")
+
+        # ── Podcast catalog grid keeps its artwork ───────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-2]')")
+        page.wait_for_timeout(600)
+        cards = page.evaluate("__qs('[data-podcast-url]')")
+        covers = page.evaluate("__qs('[data-podcast-url] .em-card-cover')")
+        check("podcast grid renders covers for every card", cards > 0 and covers == cards,
+              f"{covers}/{cards} covers")
+
+        # ── NAS library section (browse what was downloaded) ─────────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_selector("[data-testid=em-nas-play]", timeout=5000)
+        nas_rows = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+        check("library lists the tracks downloaded to the NAS", nas_rows >= 30, f"{nas_rows} rows")
+
+        page.evaluate("__click('[data-testid=em-nas-play]')")
+        page.wait_for_timeout(150)
+        check("play-all on the NAS list starts playback",
+              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+
+        page.evaluate(
+            "document.querySelectorAll('[data-testid=em-nas-library] .em-row')[0]"
+            ".querySelector('.hidden-idx').click()"
+        )
+        page.wait_for_selector(".em-menu .em-menuitem")
+        page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /Usuń z NAS/.test(b.textContent)).click()"
+        )
+        page.wait_for_timeout(400)
+        after_rows = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+        check("deleting a NAS track removes it from the list", after_rows == nas_rows - 1,
+              f"{nas_rows} -> {after_rows} rows")
+
+        # ── Playlist rename (parity with the phone app) ──────────────────────
+        page.evaluate("__click('[data-playlist-id]')")
+        page.wait_for_selector("[data-testid=em-playlist-rename]", timeout=5000)
+        page.evaluate("__click('[data-testid=em-playlist-rename]')")
+        page.fill("[data-testid=em-rename-input]", "Nowa nazwa")
+        page.click("[data-testid=em-rename-save]")
+        page.wait_for_timeout(300)
+        title = page.evaluate("document.querySelector('.em-detail-title')?.textContent")
+        check("playlist rename updates the detail header", title == "Nowa nazwa", str(title))
+
+        check("no pageerror during the whole run", not errors, "; ".join(errors)[:200])
+
+        browser.close()
+
+    server.shutdown()
+
+    failed = [c for c in CASES if not c["ok"]]
+    if args.json:
+        print(json.dumps({"cases": CASES, "failed": len(failed)}, indent=2))
+    else:
+        print(f"\n{len(CASES) - len(failed)}/{len(CASES)} PASS")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
