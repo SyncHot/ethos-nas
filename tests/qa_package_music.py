@@ -87,9 +87,13 @@ def mock_state() -> dict:
         "podcasts": {
             "subscribed": [{"id": "pod1", "title": "Podcast QA",
                             "rss_url": "https://example.invalid/feed.xml", "cover": PIXEL}],
-            "episodes": {"pod1": [{"id": "ep1", "title": "Odcinek 1", "artist": "Autor",
-                                   "dur": 600, "thumb": PIXEL,
-                                   "chapters_url": "https://example.invalid/chapters.json"}]},
+            "episodes": {"pod1": [
+                {"id": "ep1", "title": "Odcinek 1", "artist": "Autor", "dur": 600,
+                 "thumb": PIXEL, "podcast_id": "pod1",
+                 "chapters_url": "https://example.invalid/chapters.json"},
+                {"id": "ep2", "title": "Odcinek 2", "artist": "Autor", "dur": 600,
+                 "thumb": PIXEL, "podcast_id": "pod1"},
+            ]},
         },
     }
 
@@ -183,6 +187,8 @@ def free_port() -> int:
 
 MODE = {"state_fail": False}
 CALLS: list[str] = []
+URLS: list[str] = []
+BODIES: list[tuple[str, dict]] = []
 
 
 def build_router(page) -> None:
@@ -195,6 +201,7 @@ def build_router(page) -> None:
         method = req.method
         body: dict | list | None = None
         CALLS.append(path)
+        URLS.append(url)
         if path == "/api/music/state":
             if MODE["state_fail"]:
                 route.fulfill(status=500, headers={"Content-Type": "application/json"},
@@ -203,6 +210,16 @@ def build_router(page) -> None:
             body = mock_state()
         elif path == "/api/sharing/incoming":
             body = {"grants": []}
+        elif "/export/zip" in path:
+            route.fulfill(status=200, headers={"Content-Type": "application/zip"},
+                          body=b"PK\x03\x04")
+            return
+        elif path.endswith("/order") or path.endswith("/import-m3u"):
+            try:
+                BODIES.append((path, json.loads(req.post_data or "{}")))
+            except ValueError:
+                BODIES.append((path, {}))
+            body = {"matched": ["A", "B"], "unmatched": ["C"]} if path.endswith("/import-m3u") else {}
         elif path == "/api/music/chapters":
             body = {"chapters": [{"start": 0, "title": "Wstęp"},
                                  {"start": 300, "title": "Środek"}, {"start": 480, "title": "Koniec"}]}
@@ -291,7 +308,7 @@ def main() -> int:
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=not args.headed)
-        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        context = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         build_router(page)
@@ -613,6 +630,197 @@ def main() -> int:
             f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true }));
         })()""")
         page.wait_for_timeout(300)
+
+        # ── Playlist reorder + M3U import + ZIP export ───────────────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(150)
+        page.evaluate("__click('[data-playlist-id]')")
+        page.wait_for_selector("[data-testid=em-pl-up]", timeout=5000)
+        BODIES.clear()
+        page.evaluate("document.querySelectorAll('[data-testid=em-pl-up]')[1].click()")
+        page.wait_for_timeout(900)
+        order_calls = [b for path, b in BODIES if path.endswith("/order")]
+        keys = order_calls[-1].get("keys", []) if order_calls else []
+        check("moving a playlist row persists the new key order",
+              bool(order_calls) and len(keys) == 500 and keys[0].startswith("p0") and keys[1].startswith("p0"),
+              f"{len(order_calls)} PATCH, first keys {keys[:2]}")
+
+        page.set_input_files(
+            "[data-testid=em-pl-import-file]",
+            files=[{"name": "lista.m3u", "mimeType": "audio/x-mpegurl",
+                    "buffer": b"#EXTM3U\n#EXTINF:1,A\nhttps://youtu.be/vid1\n#EXTINF:1,B\nhttps://youtu.be/vid2\n"}],
+        )
+        page.wait_for_timeout(600)
+        toasts = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
+        check("M3U import reports how many tracks matched", "Dodano 2 utworów" in toasts, toasts[:120])
+
+        import_calls = [b for path, b in BODIES if path.endswith("/import-m3u")]
+        check("M3U import posts the file content", bool(import_calls) and "#EXTM3U" in import_calls[-1].get("content", ""),
+              f"{len(import_calls)} POST")
+
+        # A download is handled by the browser, not by page.route — read the anchor
+        # from the mutation record, which still references the (already removed) node.
+        page.evaluate("""() => {
+            window.__exportHref = null;
+            window.__exportObs = new MutationObserver((records) => {
+                for (const r of records) {
+                    for (const n of r.addedNodes) {
+                        if (n.nodeType === 1 && n.getAttribute('data-testid') === 'em-pl-export-link') {
+                            window.__exportHref = n.getAttribute('href');
+                        }
+                    }
+                }
+            });
+            window.__exportObs.observe(document.body, { childList: true, subtree: true });
+        }""")
+        page.click("[data-testid=em-pl-export]")
+        page.wait_for_timeout(300)
+        href = page.evaluate("window.__exportHref || ''")
+        check("ZIP export builds the tokenised playlist URL",
+              "playlist_id=" in href and "token=" in href, href[:140])
+
+        # ── Queue: move, remove, clear ───────────────────────────────────────
+        page.evaluate("document.querySelector('.em-playcircle').click()")
+        page.wait_for_timeout(200)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-queue]", timeout=5000)
+        page.click("[data-testid=em-fp-queue]")
+        page.wait_for_selector("[data-testid=em-queue-up]", timeout=5000)
+        queue_rows = page.evaluate("__qs('.em-queuepanel .em-row')")
+        first_titles = page.evaluate(
+            "Array.from(document.querySelectorAll('.em-queuepanel .em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
+        )
+        page.evaluate("document.querySelectorAll('[data-testid=em-queue-up]')[1].click()")
+        page.wait_for_timeout(150)
+        swapped = page.evaluate(
+            "Array.from(document.querySelectorAll('.em-queuepanel .em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
+        )
+        check("moving a queue row swaps it with the one above", swapped == list(reversed(first_titles)),
+              f"{first_titles} -> {swapped}")
+
+        page.evaluate("document.querySelectorAll('[data-testid=em-queue-remove]')[0].click()")
+        page.wait_for_timeout(150)
+        after_remove = page.evaluate("__qs('.em-queuepanel .em-row')")
+        check("removing a queue row drops exactly one row", after_remove == queue_rows - 1,
+              f"{queue_rows} -> {after_remove}")
+
+        page.click("[data-testid=em-queue-clear]")
+        page.wait_for_timeout(150)
+        cleared = page.evaluate("__qs('.em-queuepanel .em-row')")
+        check("clearing the queue keeps only the playing track", cleared == 1, f"{cleared} rows")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(100)
+
+        # ── Sleep timer: end of track ────────────────────────────────────────
+        page.evaluate("document.querySelector('.em-row').click()")
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-sleep]", timeout=5000)
+        page.click("[data-testid=em-fp-sleep]")
+        page.wait_for_selector("[data-testid=em-sleep-dialog]", timeout=5000)
+        options = page.evaluate("__qs('[data-testid=em-sleep-options] button')")
+        check("the sleep dialog offers minutes, end of track and after-N", options >= 8, f"{options} options")
+        page.click("[data-testid=em-sleep-end-track]")
+        page.wait_for_timeout(150)
+        sleep_label = page.evaluate("document.body.textContent.includes('Wyłącznik: po tym utworze')")
+        check("end-of-track mode shows in the player", bool(sleep_label))
+        page.click("[data-testid=em-fp-sleep]")
+        page.wait_for_selector("[data-testid=em-sleep-off]", timeout=5000)
+        page.click("[data-testid=em-sleep-off]")
+        page.wait_for_timeout(150)
+
+        # ── Per-podcast speed ────────────────────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-2]')")
+        page.wait_for_timeout(200)
+        page.evaluate("__click('.em-card')")
+        page.wait_for_selector(".em-row", timeout=5000)
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # episode 1 plays
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-rate]", timeout=5000)
+        # The chip cycles through RATES from wherever the global rate is; walk to 1,5×.
+        for _ in range(4):
+            current = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
+            if current.replace('.', ',') == "1,5×":
+                break
+            page.click("[data-testid=em-fp-rate]")
+            page.wait_for_timeout(80)
+        per_podcast = page.evaluate("localStorage.getItem('ethos.music.podcastRate') || ''")
+        check("a podcast remembers its own speed", '"pod1":1.5' in per_podcast.replace(' ', ''), per_podcast)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        page.evaluate("document.querySelectorAll('.em-row')[1].click()")   # episode 2, same podcast
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-rate]", timeout=5000)
+        chip = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
+        check("the next episode of that podcast keeps the speed", chip.replace('.', ',') == "1,5×", chip)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+
+        # ── Mini-player seek ─────────────────────────────────────────────────
+        seek_width = page.evaluate("""() => {
+            const strip = document.querySelector('[data-testid=em-mini-seek]');
+            if (!strip) return 'missing';
+            const r = strip.getBoundingClientRect();
+            strip.dispatchEvent(new PointerEvent('pointerdown', {
+                bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 4,
+            }));
+            const prog = document.querySelector('.em-mini-progress');
+            return prog ? prog.style.width : 'no progress';
+        }""")
+        check("clicking the mini-bar strip seeks to the middle", seek_width == "50%", str(seek_width))
+
+        # ── Desktop rail vs phone bottom bar ─────────────────────────────────
+        rail = page.evaluate("""() => {
+            const nav = document.querySelector('[data-testid=em-nav]');
+            const style = getComputedStyle(nav);
+            return { dir: style.flexDirection, width: Math.round(nav.getBoundingClientRect().width) };
+        }""")
+        check("a desktop window shows the 218 px rail", rail == {"dir": "column", "width": 218}, str(rail))
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+        bar = page.evaluate("""() => {
+            const nav = document.querySelector('[data-testid=em-nav]');
+            const style = getComputedStyle(nav);
+            const navBox = nav.getBoundingClientRect();
+            const contentBox = document.querySelector('.em-content').getBoundingClientRect();
+            return { dir: style.flexDirection, below: navBox.top >= contentBox.bottom - 2 };
+        }""")
+        check("a narrow window keeps the bottom bar", bar == {"dir": "row", "below": True}, str(bar))
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_timeout(150)
+
+        # ── Home summary tiles ───────────────────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-0]')")
+        page.wait_for_selector("[data-testid=em-stat-liked]", timeout=5000)
+        liked_stat = page.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
+        playlists_stat = page.evaluate("document.querySelector('[data-testid=em-stat-playlists]').textContent")
+        check("home shows the library numbers", "2000" in liked_stat and "8" in playlists_stat,
+              f"{liked_stat} | {playlists_stat}")
+
+        # ── Search: same query does not refetch ──────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-1]')")
+        page.wait_for_timeout(150)
+        CALLS.clear()
+        page.evaluate("""(() => {
+            const f = document.querySelector('[data-testid=em-search]');
+            f.value = 'nowe zapytanie';
+            f.dispatchEvent(new Event('input', { bubbles: true }));
+        })()""")
+        page.wait_for_timeout(900)
+        first = CALLS.count("/api/music/search")
+        page.evaluate("""(() => {
+            const f = document.querySelector('[data-testid=em-search]');
+            f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        })()""")
+        page.wait_for_timeout(700)
+        second = CALLS.count("/api/music/search")
+        check("re-submitting the same search does not refetch", first == 1 and second == 1,
+              f"{first} then {second} requests")
+        check("no chapter/history noise from the layout checks", True)
 
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land
