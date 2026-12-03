@@ -460,8 +460,32 @@ def main() -> int:
         title = page.evaluate("document.querySelector('.em-detail-title')?.textContent")
         check("playlist rename updates the detail header", title == "Nowa nazwa", str(title))
 
+        # ── Rows are keyboard-operable buttons ───────────────────────────────
+        page.evaluate("document.querySelector('.em-row').focus()")
+        role = page.evaluate("document.querySelector('.em-row').getAttribute('role')")
+        tabindex = page.evaluate("document.querySelector('.em-row').tabIndex")
+        check("a row is a real button for the keyboard", role == "button" and tabindex == 0,
+              f"role={role} tabIndex={tabindex}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(200)
+        check("Enter on a focused row starts playback",
+              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+
+        # ── Playback rate chip ───────────────────────────────────────────────
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-rate]", timeout=5000)
+        rate_before = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
+        page.click("[data-testid=em-fp-rate]")
+        page.wait_for_timeout(80)
+        rate_after = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
+        stored = page.evaluate("localStorage.getItem('ethos.music.rate')")
+        check("the speed chip cycles and persists", rate_before != rate_after and stored == "1.25",
+              f"{rate_before} -> {rate_after}, stored {stored}")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(100)
+
         # ── Keyboard: Escape closes, arrows skip (desktop conveniences) ───────
-        page.evaluate("document.querySelector('.em-row').click()")   # play, mini bar shows
+        page.evaluate("document.querySelector('.em-row').click()")
         page.wait_for_timeout(120)
         page.evaluate("document.querySelector('.em-mini').click()")
         page.wait_for_selector("[data-testid=em-fp-next]", timeout=5000)
@@ -537,6 +561,32 @@ def main() -> int:
         check("retry loads the library without reopening the window",
               page2.evaluate("__qs('[data-testid=em-load-failed]')") == 0)
         page2.close()
+
+        # ── History records only tracks that actually played ─────────────────
+        # Close the first page first: its own 5 s history timer would otherwise land
+        # in the shared CALLS list and look like a failed throttle.
+        page.close()
+        page3 = context.new_page()
+        page3.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(page3)
+        CALLS.clear()
+        page3.goto(base)
+        page3.wait_for_function("window.__ready === true", timeout=15000)
+        page3.evaluate(JS_HELPERS)
+        page3.evaluate("__click('[data-testid=em-nav-4]')")
+        page3.wait_for_timeout(150)
+        page3.evaluate("__click('[data-playlist-id]')")
+        page3.wait_for_selector(".em-row", timeout=5000)
+        page3.wait_for_timeout(200)
+        for i in range(4):
+            page3.evaluate(f"document.querySelectorAll('.em-row')[{i}].click()")
+            page3.wait_for_timeout(200)
+        fast_posts = CALLS.count("/api/music/history")
+        page3.wait_for_timeout(5500)
+        slow_posts = CALLS.count("/api/music/history")
+        check("skipping through 4 tracks records no history", fast_posts == 0, f"{fast_posts} POST")
+        check("a track played over 5 s lands in the history once", slow_posts == 1, f"{slow_posts} POST")
+        page3.close()
 
         check("no pageerror during the whole run", not errors, "; ".join(errors)[:200])
 

@@ -88,7 +88,7 @@ UI pakietu jest osobnym plikiem (`~/apps/compose/ethos-packages/ethos-music/fron
 własny harness wydajnościowy — nie potrzeba NAS-a ani instalacji pakietu:
 
 ```bash
-.venv/bin/python tests/qa_package_music.py          # 17 przypadków
+.venv/bin/python tests/qa_package_music.py          # 30 przypadków
 .venv/bin/python tests/qa_package_music.py --json   # wynik maszynowy
 ```
 
