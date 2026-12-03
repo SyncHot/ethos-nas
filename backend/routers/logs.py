@@ -16,6 +16,10 @@ Every failure is logged with ``exc_info`` and surfaced as a real HTTP error, nev
 as the 200-with-"[Error …]" trick the old viewer relied on (docs/api-conventions.md).
 """
 
+# docker-py ships no inline types; `docker.from_env()` is a function-level import
+# below and types-docker does not resolve for pyright here. Scoped to this file.
+# pyright: reportAttributeAccessIssue=false
+
 import asyncio
 import gzip
 import logging

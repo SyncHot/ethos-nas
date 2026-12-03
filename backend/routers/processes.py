@@ -5,6 +5,10 @@ REST:
 - DELETE /api/processes/{pid} — send SIGTERM to a process
 """
 
+# docker-py ships no inline types; `docker.from_env()` is a function-level import
+# in this module and types-docker does not resolve for pyright here.
+# pyright: reportAttributeAccessIssue=false
+
 import asyncio
 import logging
 import re

@@ -16,6 +16,10 @@ diagnostic data (auth.log, env values) and stay admin-only, matching the HTTP
 router. ``core/ws.js`` stops reconnecting on both codes.
 """
 
+# docker-py ships no inline types; `docker.from_env()` is a function-level import
+# in this module and types-docker does not resolve for pyright here.
+# pyright: reportAttributeAccessIssue=false
+
 import asyncio
 import json
 import logging
