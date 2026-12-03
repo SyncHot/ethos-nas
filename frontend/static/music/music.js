@@ -1791,6 +1791,7 @@ function badgeFor(row) {
 /** Second line of a download row: artist, size, transfer rate, error. */
 function downloadSub(row) {
     const parts = [];
+    if (row.source === 'nas') parts.push('z NAS');
     if (row.track?.artist) parts.push(row.track.artist);
     if (row.pinned) parts.push('przypięte');
     if (row.status === 'downloading' || row.status === 'paused') {
@@ -1919,6 +1920,25 @@ function downloadListHtml(rows, all) {
     return `<div class="mu-dl-list">${rows.map(renderDownloadRow).join('')}</div>`;
 }
 
+const NAS_INDEX_MS = 60_000;
+let _nasIndexAt = 0;
+
+/**
+ * The NAS library is the cheapest source for a download that went missing on the
+ * device, so its index is loaded at boot and refreshed when Downloads opens.
+ */
+async function loadNasIndex({ force = false } = {}) {
+    if (ui.net !== 'online') return 0;
+    if (!force && Date.now() - _nasIndexAt < NAS_INDEX_MS) return -1;
+    _nasIndexAt = Date.now();
+    try {
+        const res = await json('/api/music/library?limit=5000');
+        return offline.setNasLibrary(res.items || []);
+    } catch {
+        return 0;   // the restore path simply falls back to the stream
+    }
+}
+
 /** Repaint only the list body (search/sort keystrokes must not rebuild the view). */
 function paintDownloadList() {
     const body = document.querySelector('[data-dl-list-body]');
@@ -1939,8 +1959,26 @@ function renderDownloads() {
     const filterChips = DL_FILTERS.map((filter) => `<button type="button" class="mu-chip${ui.dlFilter === filter.id ? ' active' : ''}" data-act="dl-filter" data-filter="${filter.id}" role="tab" aria-selected="${ui.dlFilter === filter.id}">${filter.label}</button>`).join('');
     const sortOptions = [['recent', 'Najnowsze'], ['az', 'A–Z'], ['size', 'Rozmiar']]
         .map(([value, label]) => `<option value="${value}"${ui.dlSort === value ? ' selected' : ''}>${label}</option>`).join('');
+    const lost = offline.downloadsLost();
+    const statsRow = offline.stats();
+    const persistNotice = !statsRow.persisted && (Number(statsRow.bytes) || 0) > 50 * 1024 * 1024
+        && localStorage.getItem('ethos.music.persistNotice') !== '1';
     els.content.innerHTML = `
         <h1 class="mu-h1">Pobrane</h1>
+        ${lost ? `<div class="mu-settings-card" data-testid="dl-lost">
+            <h3>Pobrane pliki zniknęły</h3>
+            <p>Urządzenie nie ma już plików (czyszczenie danych przeglądarki albo reinstalacja).
+               Nic nie zostało pobrane ponownie — wybierz, co zrobić.</p>
+            <div class="mu-dl-filters">
+                <button type="button" class="mu-btn small" data-act="nas-restore">Odtwórz z NAS</button>
+                <button type="button" class="mu-btn small" data-act="lost-again">Pobierz od nowa</button>
+            </div>
+        </div>` : ''}
+        ${persistNotice ? `<p class="mu-dl-pause" data-testid="dl-persist-notice">
+            System może usunąć pobrane pliki przy braku miejsca — włącz trwałe przechowywanie.
+            <button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe</button>
+            <button type="button" class="mu-chip" data-act="dismiss-persist-notice">Ukryj</button>
+        </p>` : ''}
         ${downloadBarHtml(all)}
         ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(pauseReasonText())}.</p>` : ''}
         <div class="mu-inline-search">
@@ -1960,10 +1998,15 @@ function renderDownloads() {
             <div class="mu-meter" data-storage-meter><i></i></div>
             <p data-storage-text>${esc(storageText())}</p>
             <p>${stats.count} utworów na telefonie · pobieranie jest najszybsze przy otwartej aplikacji.</p>
+            <p data-testid="dl-persist-state">Trwałe przechowywanie: <strong>${statsRow.persisted ? 'tak' : 'nie'}</strong>
+                ${statsRow.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe</button>'}</p>
+            <p>Czyszczenie danych witryny usuwa pobrane pliki — po nim użyj „Sprawdź pobrane” albo
+               „Odtwórz z NAS” (pliki z NAS kopiują się bez pobierania z YouTube).</p>
         </div>
     `;
     patchStorageUi();
     hydrateCovers(els.content);
+    loadNasIndex().catch(() => {});
 }
 
 /** Paint the rows and the sticky bar without touching the DOM structure. */
@@ -2256,6 +2299,16 @@ function renderDiagnostics() {
         <p class="mu-muted">Stan urządzenia i aplikacji. „Kopiuj raport” wkleja go do zgłoszenia błędu.</p>
         <div class="mu-settings-card">
             ${rows.map(([label, value]) => `<div class="mu-diag-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
+        </div>
+        <div class="mu-settings-card">
+            <h3>Magazyn pobranych plików</h3>
+            <p data-testid="diag-persist">Trwałe przechowywanie: <strong>${stats.persisted ? 'tak' : 'nie'}</strong>
+                ${stats.persisted
+                    ? '— system nie usunie pobranych plików przy braku miejsca.'
+                    : '— przeglądarka może usunąć pobrane pliki pod presją miejsca.'}</p>
+            ${stats.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe przechowywanie</button>'}
+            <p class="mu-muted">Czyszczenie danych witryny usuwa pliki mimo tego ustawienia. Po nim
+                „Sprawdź pobrane” odtworzy je z NAS, zanim cokolwiek poleci z YouTube.</p>
         </div>
         <div class="mu-row-actions">
             <button type="button" class="mu-btn small" data-act="copy-diagnostics">Kopiuj raport</button>
@@ -3507,6 +3560,39 @@ async function onContentClick(event) {
             ? `Sprawdzono ${verify.checked} plików — ${verify.missing} pobieram ponownie`
             : `Sprawdzone: ${verify.checked} plików, wszystko na miejscu`, verify.missing ? 'warning' : 'info');
         if (ui.view === 'settings' || ui.view === 'maintenance') renderView();
+        return;
+    }
+    if (act === 'nas-restore') {
+        // Restore the device from the NAS copies: no YouTube traffic at all.
+        await loadNasIndex({ force: true });
+        offline.acknowledgeLost();
+        offline.setAutoDownload(true);
+        await offline.syncPlaylists(store.playlists);
+        toast('Odtwarzam pobrane z NAS — pliki kopiują się z serwera');
+        renderView();
+        return;
+    }
+    if (act === 'lost-again') {
+        offline.acknowledgeLost();
+        offline.setAutoDownload(true);
+        await offline.syncPlaylists(store.playlists);
+        toast('Pobieram playlisty od nowa');
+        renderView();
+        return;
+    }
+    if (act === 'persist-request') {
+        const ok = await offline.requestPersist();
+        localStorage.setItem('ethos.music.persistNotice', '1');
+        toast(ok
+            ? 'Trwałe przechowywanie włączone — system nie usunie pobranych plików'
+            : 'Przeglądarka nie zgodziła się jeszcze — spróbuj po dodaniu aplikacji do ekranu głównego',
+        ok ? 'success' : 'warning');
+        renderView();
+        return;
+    }
+    if (act === 'dismiss-persist-notice') {
+        try { localStorage.setItem('ethos.music.persistNotice', '1'); } catch { /* private mode */ }
+        renderView();
         return;
     }
     if (act === 'orphan-keep') {

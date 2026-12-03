@@ -195,3 +195,30 @@ After P0 lands: `APP_VERSION` bump, `CHANGELOG.md` section, signed index via
 `scripts/ethos-release publish` (`release-tag-changelog` skill), then P1/P2 the
 same way per PR. Guards: `run_tests.py`, `tests/test_music_pwa.py`,
 `tests/test_pwa_assets.py`, `tests/test_frontend_modules.py`.
+
+## Pliki nie giną po czyszczeniu danych (2.51.3)
+
+Telefon trzyma audio w OPFS + metadane w IndexedDB, więc **wyczyszczenie danych witryny**
+(„Clear browsing data → Cookies and other site data”, reinstalacja PWA na Androidzie) usuwa
+pobrane pliki. Wcześniej mirror po prostu ściągał wszystko od nowa z YouTube — teraz:
+
+1. **Odtwarzanie z NAS zamiast pobierania.** `music.js` ładuje indeks biblioteki NAS
+   (`GET /api/music/library`, cap 5000 wpisów) i przekazuje go do `offline.setNasLibrary()`.
+   Gdy brakuje pliku na urządzeniu, `runDownload()` bierze `/api/music/library-file?name=…`
+   (LAN, bez yt-dlp), a wiersz dostaje `source: 'nas'` i plakietkę „z NAS”. Brak kopii na
+   NAS → dotychczasowy `/api/music/stream`.
+2. **Nic nie pobiera się po cichu.** `ethos.music.offline.count` w localStorage pamięta, ile
+   plików urządzenie miało. Jeśli jest ich zero, a licznik > 0, `downloadsLost()` wstrzymuje
+   automatyczny mirror i widok „Pobrane” pokazuje kartę **„Pobrane pliki zniknęły”** z
+   akcjami **Odtwórz z NAS** / **Pobierz od nowa**. Wybór (`acknowledgeLost()`) zdejmuje kartę,
+   a pierwszy udany transfer znów ją uzbraja na przyszłość.
+3. **Trwałe magazynowanie widać.** `navigator.storage.persist()` było proszone po cichu;
+   teraz Diagnostyka i „Pobrane” pokazują „Trwałe przechowywanie: tak/nie” z przyciskiem
+   **Ustaw trwałe przechowywanie** (oraz pasek ostrzegawczy powyżej 50 MB, raz).
+4. **Ręczne usunięcia są trwałe.** Anulowane/usunięte klucze lądują w `ethos.music.removed`
+   (localStorage, cap 500) i mirror oraz „Sprawdź pobrane” ich nie wskrzeszają — czyszczenie
+   *historii* (localStorage przeżywa) nie przywraca tego, co użytkownik sam skasował.
+
+Testy: `tests/test_music_pwa.py` (96/96) — adopcja z NAS (`library-file`, zero streamu dla
+tego utworu), fallback na stream, nagrobek po anulowaniu, rozpoznanie „plików zniknęły” bez
+pobierania i odbudowa przez „Odtwórz z NAS”.

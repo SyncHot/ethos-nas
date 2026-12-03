@@ -1250,6 +1250,138 @@ def main() -> int:
                 page.locator('[data-act="verify-downloads"]').count() >= 1,
             )
 
+            # 4d13. a cleared download is restored from the NAS, not from YouTube
+            stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
+            library_before = sum(1 for _m, path in calls if path == "/api/music/library-file")
+            restore = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const audio = await import('/static/music/audio-store.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track);
+                if (!rows.length) return { skipped: true };
+                const row = rows[0];
+                await audio.del(row.key);                  // czyszczenie danych: plik znika
+                offline.setNasLibrary([{
+                    name: 'aaa.m4a', video_id: row.track.id,
+                    url: '/api/music/library-file?name=aaa.m4a',
+                }]);
+                const verify = await offline.verifyAll();
+                return { skipped: false, key: row.key, requeued: verify.requeued };
+            }"""
+            )
+            if restore.get("skipped"):
+                check("a missing download is restored from the NAS", False, "no downloaded row to test")
+            else:
+                page.wait_for_timeout(3000)
+                restored = page.evaluate(
+                    """async (key) => {
+                    const offline = await import('/static/music/offline.js');
+                    const row = offline.rowFor(key);
+                    return { status: row?.status || '', source: row?.source || '' };
+                }""",
+                    restore["key"],
+                )
+                stream_after = sum(1 for _m, path in calls if path == "/api/music/stream")
+                library_after = sum(1 for _m, path in calls if path == "/api/music/library-file")
+                check(
+                    "a missing download is restored from the NAS",
+                    restored["status"] == "done" and restored["source"] == "nas"
+                    and library_after > library_before,
+                    f"{restored} · stream {stream_before}->{stream_after} · library {library_before}->{library_after}",
+                )
+
+            # 4d14. no NAS copy → the stream is used (fallback unchanged)
+            stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
+            fallback = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                await offline.syncPlaylists([{ id: 'plz', name: 'Z', tracks: [
+                    { id: 'vidnotonnas', title: 'Nie ma na NAS', artist: 'Test' },
+                ] }]);
+                return offline.downloadsSnapshot().some((row) => row.track?.id === 'vidnotonnas');
+            }"""
+            )
+            page.wait_for_timeout(2500)
+            stream_after = sum(1 for _m, path in calls if path == "/api/music/stream")
+            check(
+                "a track the NAS does not have still downloads from the stream",
+                bool(fallback) and stream_after > stream_before,
+                f"enqueued={fallback} stream {stream_before}->{stream_after}",
+            )
+
+            # 4d15. a hand-cancelled download is not resurrected by verify
+            tomb = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const rows = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track);
+                if (!rows.length) return { skipped: true };
+                const track = rows[0].track;
+                await offline.cancelDownload(track);
+                const before = offline.rowFor(track)?.status || '';
+                const verify = await offline.verifyAll();
+                return {
+                    skipped: false, before,
+                    after: offline.rowFor(track)?.status || '',
+                    removed: offline.wasRemoved(track),
+                    requeued: verify.requeued,
+                };
+            }"""
+            )
+            check(
+                "a hand-cancelled download is not re-queued",
+                tomb.get("skipped") or (tomb["after"] == "cancelled" and tomb["removed"]),
+                str(tomb),
+            )
+
+            # 4d16. wiped device: nothing downloads until the user decides
+            wiped = page.evaluate(
+                """async () => {
+                const offline = await import('/static/music/offline.js');
+                const keys = offline.downloadsSnapshot().map((row) => row.key);
+                await offline.deleteRows(keys);
+                localStorage.removeItem('ethos.music.removed');   // pełne czyszczenie danych
+                localStorage.setItem('ethos.music.offline.count', '5');
+                return { lost: offline.downloadsLost(), rows: offline.downloadsSnapshot().length };
+            }"""
+            )
+            check(
+                "an emptied device is recognised as “downloads lost”",
+                wiped["lost"] and wiped["rows"] == 0,
+                str(wiped),
+            )
+            page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            try:
+                page.wait_for_selector('[data-testid="dl-lost"]', timeout=8000)
+                lost_card = page.locator('[data-testid="dl-lost"]').count()
+            except Exception:  # noqa: BLE001 — the card is what we are testing
+                lost_card = 0
+            stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
+            page.wait_for_timeout(1500)
+            stream_after = sum(1 for _m, path in calls if path == "/api/music/stream")
+            check(
+                "the downloads view asks before re-downloading anything",
+                lost_card == 1 and stream_after == stream_before,
+                f"card={lost_card} stream {stream_before}->{stream_after}",
+            )
+            if lost_card:
+                page.locator('[data-act="nas-restore"]').first.click()
+                page.wait_for_timeout(2500)
+                restored_rows = page.evaluate(
+                    """async () => {
+                    const offline = await import('/static/music/offline.js');
+                    return offline.downloadsSnapshot().filter((row) => row.status === 'done').length;
+                }"""
+                )
+                library_after = sum(1 for _m, path in calls if path == "/api/music/library-file")
+                check(
+                    "“Odtwórz z NAS” rebuilds the device from the server copies",
+                    restored_rows >= 1 and library_after > library_before,
+                    f"rows={restored_rows} library={library_after}",
+                )
+            else:
+                check("“Odtwórz z NAS” rebuilds the device from the server copies", False, "no card")
+
             # 4d13. export: single track download + playlist ZIP + transfer settings
             page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)

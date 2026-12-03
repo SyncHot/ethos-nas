@@ -52,6 +52,11 @@ const STORAGE_MS = 5000;         // storage.estimate() sampling while downloadin
 const URL_LIMIT = 6;             // audio object URLs kept alive (blob references)
 const THUMB_LIMIT = 48;
 const ORPHAN_CHECKS = 25;        // rows verified per start (missing blob → re-queue)
+const NAS_INDEX_MAX = 5000;      // NAS library entries kept for restore-from-NAS
+const COUNT_KEY = 'ethos.music.offline.count';
+const REMOVED_KEY = 'ethos.music.removed';
+const REMOVED_MAX = 500;
+const LOST_ACK_KEY = 'ethos.music.offline.lostAck';
 
 /** Rows that still represent work for the batch task. */
 const ACTIVE = new Set(['queued', 'downloading', 'waiting']);
@@ -77,6 +82,7 @@ let _rate = new Map();
 let _lastStorageAt = 0;
 let _audioMode = 'idb';   // opfs | idb — where the audio files live
 let _persisted = false;
+let _nasIndex = new Map();       // video_id → { name, url } (NAS library copies)
 const _cancelled = new Set();
 const _keepPartial = new Set();   // a user cancel keeps the bytes: resume with Range
 const _controllers = new Map();
@@ -498,6 +504,94 @@ async function hasAudio(key) {
 }
 
 /**
+ * The NAS library is the cheapest source for a download that went missing on the
+ * device (cleared site data, reinstall): copying it over the LAN beats yt-dlp.
+ */
+export function setNasLibrary(items) {
+    const next = new Map();
+    for (const item of items || []) {
+        const id = String(item?.video_id || '').trim();
+        const name = String(item?.name || '').trim();
+        if (!id || !name) continue;
+        if (next.size >= NAS_INDEX_MAX) break;
+        next.set(id, {
+            name,
+            url: String(item.url || '').startsWith('/api/')
+                ? String(item.url)
+                : `/api/music/library-file?name=${encodeURIComponent(name)}`,
+        });
+    }
+    _nasIndex = next;
+    return _nasIndex.size;
+}
+
+/** Same-origin NAS URL for this track, or '' when the library does not have it. */
+export function nasSource(track) {
+    const id = String(track?.id || '').trim();
+    if (!id || !_nasIndex.size) return '';
+    const hit = _nasIndex.get(id);
+    return hit ? hit.url : '';
+}
+
+/** Counts written to localStorage so a wiped device is recognisable next time. */
+function writeDownloadCount() {
+    try {
+        const count = _rows.filter((row) => row.status === 'done').length;
+        localStorage.setItem(COUNT_KEY, String(count));
+        if (count > 0) localStorage.removeItem(LOST_ACK_KEY);
+    } catch { /* private mode */ }
+}
+
+/** How many downloads the device had the last time this code ran. */
+export function lastKnownCount() {
+    try { return Number(localStorage.getItem(COUNT_KEY)) || 0; } catch { return 0; }
+}
+
+/**
+ * The device used to hold downloads and now holds none — usually cleared site
+ * data (or a reinstall). The mirror must not silently re-download everything;
+ * the Downloads view offers "restore from NAS" / "download again" instead.
+ */
+export function downloadsLost() {
+    if (_rows.some((row) => row.status === 'done')) return false;
+    if (lastKnownCount() <= 0) return false;
+    try { return localStorage.getItem(LOST_ACK_KEY) !== '1'; } catch { return false; }
+}
+
+/** The user answered the "downloads are gone" card — stop asking. */
+export function acknowledgeLost() {
+    try { localStorage.setItem(LOST_ACK_KEY, '1'); } catch { /* private mode */ }
+}
+
+function readRemoved() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(REMOVED_KEY) || '[]');
+        return Array.isArray(raw) ? raw.filter((key) => typeof key === 'string') : [];
+    } catch { return []; }
+}
+
+function isRemoved(key) {
+    return readRemoved().includes(String(key));
+}
+
+/** A user removal is sticky: the mirror must not resurrect it after a wipe. */
+function rememberRemoved(key) {
+    const next = [String(key), ...readRemoved().filter((item) => item !== String(key))].slice(0, REMOVED_MAX);
+    try { localStorage.setItem(REMOVED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+function forgetRemoved(key) {
+    const next = readRemoved().filter((item) => item !== String(key));
+    try { localStorage.setItem(REMOVED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+/** True when the user removed this track by hand (kept across history clears). */
+export function wasRemoved(trackOrKey) {
+    const key = typeof trackOrKey === 'string' ? trackOrKey : tkey(trackOrKey);
+    return isRemoved(key);
+}
+
+/**
  * "Sprawdź pobrane": verify every finished row against the storage. Missing or
  * truncated files are re-queued (never silently dropped).
  */
@@ -518,12 +612,14 @@ export async function verifyAll() {
             }
             continue;
         }
+        if (isRemoved(row.key)) continue;   // the user deleted it on purpose
         missing += 1;
         _cancelled.delete(row.key);
         enqueue({ key: row.key, track: row.track, kind: row.kind }, { pinned: !!row.pinned });
         requeued += 1;
     }
     await dbPut(META, { k: VERIFY_META, at: Date.now(), checked, missing }).catch(() => {});
+    writeDownloadCount();
     if (requeued) pump();
     logInfo('Music downloads verified', `${checked} checked, ${missing} re-queued`);
     return { checked, missing, requeued };
@@ -710,6 +806,9 @@ export function setDownloadParallelism(value) {
  */
 export async function syncPlaylists(playlists) {
     if (!isAutoDownload()) return;
+    // A device that lost its downloads must not silently re-fetch everything:
+    // the Downloads view asks first (restore from NAS or download again).
+    if (downloadsLost()) return;
     const desired = new Map();
     const prefetch = prefetchPerPlaylist();
     (playlists || []).forEach((playlist) => {
@@ -726,7 +825,7 @@ export async function syncPlaylists(playlists) {
     for (const row of _rows.slice()) {
         if (row.kind !== 'track' || row.pinned || desired.has(row.key)) continue;
         if (row.status === 'cancelled' || row.orphan) continue;
-        if (_keepKeys.has(row.key)) continue;
+        if (_keepKeys.has(row.key) || isRemoved(row.key)) continue;
         // Never delete: a track that left every playlist is kept on the device
         // and only marked as an orphan ("Konserwacja" frees it on request).
         upsert({ ...row, orphan: true, orphaned_at: Date.now() }, 'structure');
@@ -788,6 +887,7 @@ function enqueue(item, { pinned = false } = {}) {
     const existing = _index.get(item.key);
 
     _cancelled.delete(item.key);
+    forgetRemoved(item.key);   // the user asked for it again
     const row = {
         key: item.key,
         kind: item.kind,
@@ -943,6 +1043,7 @@ export async function cancelDownload(trackOrKey) {
     const row = _index.get(key);
     if (!row) return;
     _cancelled.add(key);
+    rememberRemoved(key);   // the mirror must not undo an explicit cancel
     clearRetry(key);
     _retryTries.delete(key);
     const controller = _controllers.get(key);
@@ -1041,10 +1142,17 @@ function tickProgress(key, done, total) {
 async function runDownload({ key, track }) {
     const row = _index.get(key);
     if (!row || _cancelled.has(key)) return;
-    const src = downloadSrc(track);
+    // NAS first: a copy on the server restores the device without yt-dlp.
+    const nas = nasSource(track);
+    const src = nas || downloadSrc(track);
     if (!src) {
         markFailed(key, 'Brak adresu utworu');
         return;
+    }
+    const source = nas ? 'nas' : 'stream';
+    if (row.source !== source) {
+        row.source = source;
+        dbPut(ROWS, row).catch(() => {});
     }
     const limit = await quotaExceeded();
     if (!limit && isWifiOnly() && !onWifi()) {
@@ -1177,6 +1285,7 @@ async function runDownload({ key, track }) {
             completed_at: Date.now(),
         });
         await dbPut(ROWS, done);
+        writeDownloadCount();
         batchTaskTick();
         logInfo('Music download stored', `${key} ${blob.size} B`);
         storeCover(key, track).catch(() => {});
@@ -1605,6 +1714,7 @@ export async function deleteDownload(trackOrKey) {
 async function removeRow(key, { silent = false } = {}) {
 
     _cancelled.add(key);
+    rememberRemoved(key);
     _keepPartial.delete(key);
     clearRetry(key);
     _retryTries.delete(key);

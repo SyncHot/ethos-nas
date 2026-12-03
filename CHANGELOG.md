@@ -11,6 +11,30 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.3] - 2026-12-02
+
+### Fixed
+
+- **Pobrane pliki nie giną bez śladu i nie są ściągane drugi raz.** Po wyczyszczeniu danych
+  witryny (albo reinstalacji) telefon najpierw szuka brakującego utworu w bibliotece NAS
+  (`GET /api/music/library` → `/api/music/library-file`) i kopiuje go po LAN, zamiast wołać
+  yt-dlp; wiersz dostaje plakietkę „z NAS”. Jeśli NAS nie ma pliku, zostaje dotychczasowy
+  strumień — nic się nie psuje.
+- **Koniec cichego masowego re-downloadu.** Licznik `ethos.music.offline.count` pamięta, ile
+  plików urządzenie miało. Gdy po czyszczeniu jest ich zero, mirror **nie startuje sam**:
+  widok „Pobrane” pokazuje kartę „Pobrane pliki zniknęły” z akcjami **Odtwórz z NAS** /
+  **Pobierz od nowa**.
+- **Trwałe przechowywanie jest widoczne.** Diagnostyka i „Pobrane” pokazują, czy magazyn jest
+  trwały, z przyciskiem „Ustaw trwałe przechowywanie” (plus jednorazowy pasek powyżej 50 MB).
+- **Ręczne usunięcia są trwałe.** Anulowane i usunięte pobrania trafiają do
+  `ethos.music.removed`, więc mirror ani „Sprawdź pobrane” ich nie wskrzeszają po czyszczeniu
+  historii.
+
+### Changed
+
+- `tests/test_music_pwa.py` 90 → **96** przypadków: adopcja z NAS, fallback na stream,
+  nagrobek po anulowaniu, rozpoznanie utraty plików i odbudowa z NAS.
+
 ## [2.51.2] - 2026-12-02
 
 ### Changed

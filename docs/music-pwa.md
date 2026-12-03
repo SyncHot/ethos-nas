@@ -37,6 +37,10 @@ browser and no icon can be pinned.
 
 ## Device downloads
 
+> Od 2.51.3 brakujący plik jest najpierw szukany na NAS (`/api/music/library-file`) i tylko
+> w ostateczności pobierany ze streamu; wyczyszczone dane nie uruchamiają mirrora bez decyzji
+> użytkownika. Szczegóły: `docs/music-downloads-progress.md`.
+
 The rule matches the Android app's `OfflineStore`:
 
 - **every track in any playlist is downloaded** to the device;
