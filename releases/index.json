@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T13:02:28+00:00",
+  "generated_at": "2026-12-03T13:14:48+00:00",
   "latest": {
-    "version": "2.51.4",
-    "git_sha": "fdb8de2",
-    "git_sha_full": "fdb8de22c4f1595aef1b0b1876459fdd81433ebf",
-    "build": 401,
-    "released_at": "2026-12-03T13:02:28+00:00",
-    "notes": "Music: katalog pobierania nie może leżeć w danych aplikacji, więc odinstalowanie pakietu nie usunie biblioteki; typy w docker/procesy/logi bez błędów"
+    "version": "2.51.5",
+    "git_sha": "7c3fff2",
+    "git_sha_full": "7c3fff232f382641d1deac4ef4eca1a523c6fd7c",
+    "build": 403,
+    "released_at": "2026-12-03T13:14:48+00:00",
+    "notes": "Music: „Sprawdź pobrane” bierze świeży indeks NAS, więc brakujące pliki wracają z serwera, a nie z YouTube"
   },
   "releases": [
+    {
+      "version": "2.51.5",
+      "git_sha": "7c3fff2",
+      "git_sha_full": "7c3fff232f382641d1deac4ef4eca1a523c6fd7c",
+      "build": 403,
+      "released_at": "2026-12-03T13:14:48+00:00",
+      "notes": "Music: „Sprawdź pobrane” bierze świeży indeks NAS, więc brakujące pliki wracają z serwera, a nie z YouTube"
+    },
     {
       "version": "2.51.4",
       "git_sha": "fdb8de2",
@@ -201,14 +209,6 @@
       "build": 318,
       "released_at": "2026-11-27T08:21:51+00:00",
       "notes": "Cameras, Downloads and Health Monitor: four edge-case crashes and type gaps closed"
-    },
-    {
-      "version": "2.39.6",
-      "git_sha": "426d009",
-      "git_sha_full": "426d009c84cd460fc5aadbaf3936389524dd8278",
-      "build": 316,
-      "released_at": "2026-11-27T08:11:49+00:00",
-      "notes": "Packages: installing a package that needs a password asks for it first, in a setup dialog"
     }
   ]
 }
