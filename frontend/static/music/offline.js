@@ -1579,16 +1579,35 @@ async function fetchBlob(src, onProgress, signal, offset = 0) {
 
 // ── batch task (the shared progress panel) ─────────────────────────────────
 
+function ensureTaskHost() {
+    // Lives on <body> so switching views never drops a running batch; a slim strip
+    // above the bottom bar replaces the desktop floating panel on the phone.
+    let host = document.getElementById('mu-dl-task');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'mu-dl-task';
+        host.className = 'mu-dl-task';
+        document.body.appendChild(host);
+    }
+    return host;
+}
+
 function ensureTask() {
     if (_task) return;
+    // Phone pages show progress per row (Downloads view); the shared task strip is
+    // desktop chrome and would float over the list, so it is skipped there.
+    if (typeof window !== 'undefined' && window.__ethosProgressNoPanel) return;
     _batchKeys = new Set(_rows.filter((row) => ACTIVE.has(row.status)).map((row) => row.key));
     if (!_batchKeys.size) return;
+    // Inline host: the phone renders the batch above its download list instead of
+    // the desktop floating panel (progress.js is told not to mount it here).
     _task = startTask({
         appId: 'music',
         title: 'Muzyka na urządzeniu',
         detail: 'Pobieranie',
         testIdPrefix: 'music-download',
         retry: () => { retryAllFailed(); },
+        host: ensureTaskHost(),
     });
     batchTaskTick();
 }

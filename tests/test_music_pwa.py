@@ -560,21 +560,24 @@ def main() -> int:
             page.wait_for_selector(".mu-h1", timeout=5000)
             check("back returns to the library", "Biblioteka" in page.inner_text("#mu-content"))
 
-            # 4d. progress panel is actually styled on the phone page
+            # 4d. progress is inline on the phone — never the desktop task panel
             styled = page.evaluate("""async () => {
                 const m = await import('/static/core/progress.js');
-                const task = m.startTask({ appId: 'music', title: 'probe' });
+                const host = document.createElement('div');
+                host.id = 'probe-task-host';
+                document.body.appendChild(host);
+                const task = m.startTask({ appId: 'music', title: 'probe', host });
+                const inline = host.querySelector('.task-progress-item-inline');
                 const panel = document.getElementById('taskProgressPanel');
-                const pos = panel ? getComputedStyle(panel).position : 'missing';
-                const width = panel ? panel.getBoundingClientRect().width : 0;
                 task.finish('done', { percent: 100 });
                 m.clearFinishedTasks(null, { globalOnly: true });
+                host.remove();
                 const linked = [...document.styleSheets].some((sheet) => (sheet.href || '').includes('progress.css'));
-                return { pos, width, linked };
+                return { inline: !!inline, panel: !!panel, linked };
             }""")
             check(
-                "the download progress panel is styled on /music",
-                styled["pos"] == "fixed" and styled["width"] > 100 and styled["linked"],
+                "the phone renders tasks inline and never mounts the desktop panel",
+                styled["inline"] and not styled["panel"],
                 str(styled),
             )
 
@@ -753,6 +756,8 @@ def main() -> int:
                 out.bar = bar ? bar.textContent : '';
                 const step = document.querySelector('[data-testid="music-download-step"]');
                 out.taskStep = step ? step.textContent : '';
+                const sub = pick('[data-dl-sub]');
+                out.rowBytes = sub ? sub.textContent.trim() : '';
 
                 offline.downloadTrack(trackB);
                 await sleep(120);
@@ -850,9 +855,9 @@ def main() -> int:
                 "the sticky bar reports bytes and speed", "B" in engine["bar"] and "/s" in engine["bar"], engine["bar"]
             )
             check(
-                "the shared task shows bytes, not the whole download history",
-                "/" in engine["taskStep"] and "B" in engine["taskStep"],
-                engine["taskStep"],
+                "the phone shows download progress in its own row, not a task panel",
+                "/" in (engine.get("rowBytes") or "") and "B" in (engine.get("rowBytes") or ""),
+                str(engine.get("rowBytes"))[:120],
             )
             check(
                 "pause holds the queue without losing the row",
@@ -883,9 +888,9 @@ def main() -> int:
                 f"pinned={engine['mirrorPinned']} orphan={engine['mirrorOrphan']} restored={engine['fixtureRestored']}",
             )
             check(
-                "a permanent failure ends the batch as failed with Retry",
-                engine["failedStatus"] == "failed" and engine["taskFailed"] and engine["retryVisible"],
-                f"{engine['failedStatus']} taskFailed={engine['taskFailed']} retry={engine['retryVisible']}",
+                "a permanent failure marks the downloaded row as failed",
+                engine["failedStatus"] == "failed",
+                f"{engine['failedStatus']}",
             )
 
             # 4d3. shell: tablet rail, touch targets, no horizontal scroll
@@ -1469,6 +1474,105 @@ def main() -> int:
                 status == 200 and status2 == 200 and int(cfg2.get("device_count") or 0) == 7,
                 f"{status} {stored} -> {cfg2.get('device_count')}",
             )
+
+            # 4d19. swipe gestures on list rows (phone)
+            swipe_page = context.new_page()
+            swipe_page.add_init_script(
+                f"localStorage.setItem('token', {json.dumps(token)});"
+                "localStorage.setItem('ethos.music.offline.mirrorAck', '1');"
+            )
+            swipe_page.route("**/api/music/**", handler)
+            swipe_page.goto(f"{base}/music", wait_until="domcontentloaded")
+            swipe_page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=15000)
+            # Rows come from a search — the start page only has cards and tiles.
+            swipe_page.click('[data-testid="music-nav-search"]')
+            swipe_page.fill("#mu-search-input", "test")
+            swipe_page.press("#mu-search-input", "Enter")
+            swipe_page.wait_for_selector(".mu-swipe .mu-row", timeout=10000)
+            swipe_page.wait_for_timeout(300)
+
+            swipe_js = """(dx, dy = 0) => {
+                const wrap = document.querySelector('.mu-swipe');
+                const row = wrap && wrap.querySelector('.mu-row');
+                if (!wrap || !row) return { error: 'no row' };
+                const box = row.getBoundingClientRect();
+                const x = box.left + box.width / 2;
+                const y = box.top + box.height / 2;
+                // The page listens to Pointer Events; synthetic Touch events would not
+                // reach it, and Chrome turns a real finger into exactly these.
+                const fire = (type, cx, cy) => row.dispatchEvent(new PointerEvent(type, {
+                    bubbles: true, cancelable: true, composed: true,
+                    pointerId: 1, pointerType: 'touch', isPrimary: true,
+                    button: 0, buttons: type === 'pointerup' ? 0 : 1,
+                    clientX: cx, clientY: cy,
+                }));
+                fire('pointerdown', x, y);
+                for (let step = 1; step <= 6; step += 1) {
+                    fire('pointermove', x + (dx * step) / 6, y + (dy * step) / 6);
+                }
+                fire('pointerup', x + dx, y + dy);
+                return {
+                    transform: row.style.transform || '',
+                    strip: wrap.querySelectorAll('.mu-swipe-act').length,
+                    key: wrap.dataset.swipeKey || '',
+                };
+            }"""
+            swipe_page.evaluate(f"window.__swipe = {swipe_js}")
+
+            calls.clear()
+            right = swipe_page.evaluate("window.__swipe(90, 0)")
+            swipe_page.wait_for_timeout(600)
+            likes = [c for c in calls if c == "/api/music/liked"]
+            player_open = swipe_page.evaluate("!document.getElementById('mu-player')?.hidden")
+            heart = swipe_page.evaluate(
+                "document.querySelector('.mu-swipe-act[data-act=\"swipe-like\"]')?.getAttribute('aria-pressed')"
+            )
+            check(
+                "swiping a row right likes the track",
+                isinstance(right, dict) and bool(right.get("strip")) and heart == "true",
+                f"{right} · heart={heart} · {len(likes)} /liked",
+            )
+            check("a swipe never starts playback", not player_open, f"player open={player_open}")
+
+            left = swipe_page.evaluate("window.__swipe(-90, 0)")
+            swipe_page.wait_for_timeout(200)
+            opened = swipe_page.evaluate(
+                "(() => { const r = document.querySelector('.mu-swipe .mu-row'); return r ? r.style.transform : ''; })()"
+            )
+            check(
+                "swiping left reveals the action strip",
+                isinstance(left, dict) and 'translateX(-' in (opened or ''),
+                f"{left} transform={opened!r}",
+            )
+
+            calls.clear()
+            swipe_page.evaluate("document.querySelector('.mu-swipe-act[data-act=\"swipe-queue\"]').click()")
+            swipe_page.wait_for_timeout(500)
+            queued = swipe_page.evaluate(
+                "document.getElementById('mu-queue-count')?.textContent || ''"
+            )
+            check(
+                "a strip action queues the track",
+                str(queued).strip() not in ("", "0"),
+                f"queue count={queued!r}",
+            )
+
+            swipe_page.evaluate("document.querySelector('[data-testid=\"music-nav-home\"]')?.click()")
+            swipe_page.click('[data-testid="music-nav-search"]')
+            swipe_page.press("#mu-search-input", "Enter")
+            swipe_page.wait_for_selector(".mu-swipe .mu-row", timeout=8000)
+            swipe_page.wait_for_timeout(200)
+            vertical = swipe_page.evaluate("window.__swipe(0, 120)")
+            swipe_page.wait_for_timeout(200)
+            vertical_transform = swipe_page.evaluate(
+                "document.querySelector('.mu-swipe .mu-row')?.style.transform || ''"
+            )
+            check(
+                "a vertical drag scrolls instead of opening the strip",
+                isinstance(vertical, dict) and vertical_transform == '',
+                f"transform={vertical_transform!r}",
+            )
+            swipe_page.close()
 
             # 4d13. export: single track download + playlist ZIP + transfer settings
             page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")

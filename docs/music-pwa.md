@@ -37,6 +37,10 @@ browser and no icon can be pinned.
 
 ## Device downloads
 
+> 2.51.7: strona telefonu **wyłącza pływający panel zadań** (`window.__ethosProgressNoPanel`);
+> postęp „Pobierz na NAS” i pobrań na urządzenie widać w wierszach i w pasku nad dolną
+> nawigacją, nie w desktopowym okienku „Zadania”.
+>
 > Od 2.51.3 brakujący plik jest najpierw szukany na NAS (`/api/music/library-file`) i tylko
 > w ostateczności pobierany ze streamu; wyczyszczone dane nie uruchamiają mirrora bez decyzji
 > użytkownika. Szczegóły: `docs/music-downloads-progress.md`.

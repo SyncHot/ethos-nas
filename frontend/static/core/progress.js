@@ -340,6 +340,9 @@ function _renderInline(task) {
 // ── Floating panel ──────────────────────────────────────────────────────────
 
 function _ensurePanel() {
+    // The phone PWAs render their own progress (per-row bars) and must not get the
+    // desktop task panel: they set `window.__ethosProgressNoPanel = true`.
+    if (typeof window !== 'undefined' && window.__ethosProgressNoPanel) return null;
     let panel = document.getElementById('taskProgressPanel');
     if (!panel) {
         panel = document.createElement('div');
@@ -430,6 +433,7 @@ function _ensurePanel() {
 
 function _renderPanelRow(task) {
     const panel = _ensurePanel();
+    if (!panel) return;   // phone pages opt out of the floating panel
     const body = panel.querySelector('.task-progress-body');
     if (!task.el || !body.contains(task.el)) {
         task.el = _buildRow(task);

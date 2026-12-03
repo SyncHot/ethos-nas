@@ -12,6 +12,10 @@
 
 import { getToken, setToken, getCurrentClaims, apiFetch } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
+// The phone page shows download progress per row; the desktop task panel would
+// float over the PWA, so progress.js is told not to mount it.
+window.__ethosProgressNoPanel = true;
+
 import { startTask } from '../core/progress.js';
 import { logError, logWarn, setLogContext } from '../core/logger.js';
 import '../core/error-reporter.js';
@@ -901,8 +905,10 @@ function rowHtml(track, { sub = '', badge = '', ctx = 'search', duration = true 
     const art = artUrl(track);
     const local = offline.hasLocal(track);
     const dur = trackDuration(track);
-    const badgeCls = badge?.cls ? ` ${esc(badge.cls)}` : '';
+    const badgeCls = badge?.cls ? ` ${badge.cls}` : '';
     return `
+    <div class="mu-swipe" data-swipe-key="${esc(key)}" data-swipe-ctx="${esc(ctx)}">
+    ${swipeActionsHtml(track, ctx)}
     <div class="mu-row idle-hidden" data-act="play-track" data-key="${esc(key)}" data-ctx="${esc(ctx)}" role="button" tabindex="0">
         ${art ? `<img class="mu-row-art" src="${esc(art)}" data-cover-key="${esc(key)}" alt="" loading="lazy" decoding="async">`
         : '<span class="mu-row-art" aria-hidden="true"></span>'}
@@ -914,7 +920,28 @@ function rowHtml(track, { sub = '', badge = '', ctx = 'search', duration = true 
         ${badge ? `<span class="mu-row-badge${badgeCls}">${esc(badge.text)}</span>` : ''}
         ${duration && dur ? `<span class="mu-row-dur">${fmtDur(dur)}</span>` : ''}
         <button type="button" class="mu-row-more" data-act="track-menu" data-key="${esc(key)}" data-ctx="${esc(ctx)}" aria-label="Opcje utworu">⋮</button>
+    </div>
     </div>`;
+}
+
+/**
+ * Buttons revealed under a row: like + queue always, plus one that fits the list.
+ */
+function swipeActionsHtml(track, ctx = 'search') {
+    const key = tkey(track);
+    const liked = store.liked.some((item) => tkey(item) === key);
+    const buttons = [
+        `<button type="button" class="mu-swipe-act${liked ? ' on' : ''}" data-act="swipe-like" data-key="${esc(key)}" aria-label="Polub" aria-pressed="${liked}">${liked ? '♥' : '♡'}</button>`,
+        `<button type="button" class="mu-swipe-act" data-act="swipe-queue" data-key="${esc(key)}" aria-label="Do kolejki">＋</button>`,
+    ];
+    if (ctx === 'playlist') {
+        buttons.push(`<button type="button" class="mu-swipe-act danger" data-act="swipe-remove" data-key="${esc(key)}" aria-label="Usuń z playlisty">✕</button>`);
+    } else if (ctx === 'server') {
+        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-device" data-key="${esc(key)}" aria-label="Pobierz na telefon">↓</button>`);
+    } else if (isEpisode(track)) {
+        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-played" data-key="${esc(key)}" aria-label="Oznacz jako przesłuchane">✓</button>`);
+    }
+    return `<div class="mu-swipe-actions">${buttons.join('')}</div>`;
 }
 
 function cardHtml({ image, label, sub, act, id, playlistId = '', coverKey = '' }) {
@@ -2746,17 +2773,27 @@ async function downloadPlaylistToNas() {
         toast('Ta playlista nie ma utworów z YouTube, które można pobrać na NAS', 'warning');
         return;
     }
+    // Inline strip on <body>: the desktop floating panel is disabled on the phone.
+    let host = document.getElementById('mu-nas-task');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'mu-nas-task';
+        host.className = 'mu-dl-task mu-nas-task';
+        document.body.appendChild(host);
+    }
     const task = startTask({
         appId: 'music',
         title: `NAS: ${playlist.name || 'playlista'}`,
         detail: 'Zlecanie pobierania…',
         total: ids.length,
         testIdPrefix: 'music-nas',
+        host,
     });
     try {
         await apiPost('/api/music/download-batch', { video_ids: ids });
     } catch (error) {
         task.finish('failed', { detail: errorText(error) });
+        setTimeout(() => host.remove(), 4000);
         notify({
             kind: 'error',
             title: 'Pobieranie na NAS',
@@ -2787,6 +2824,7 @@ function pollNasBatch(task) {
                 stopped = true;
                 if (failed) task.finish('failed', { detail: `${done} gotowych, ${failed} nie udało się` });
                 else task.finish('done', { wait: true, detail: `${done} plików w bibliotece NAS` });
+                setTimeout(() => document.getElementById('mu-nas-task')?.remove(), 4000);
                 toast(failed
                     ? `NAS: ${done} pobranych, ${failed} błędów`
                     : `NAS: ${done} utworów w bibliotece`, failed ? 'warning' : 'info');
@@ -3212,6 +3250,8 @@ function mostPlayed(limit = 8) {
 function wirePublicUi() {
     if (ui.wired) return;
     ui.wired = true;
+    bindSwipeRows(els.content);
+    bindSwipeRows(els.queueList);
     // nav
     els.nav.addEventListener('click', (event) => {
         const button = event.target.closest('[data-view]');
@@ -3416,6 +3456,152 @@ function wirePublicUi() {
 
 function toggleTheme() {
     cycleTheme();
+}
+
+/**
+ * Horizontal row gestures: swipe right likes, swipe left opens the action strip
+ * (like / queue / the list-specific action). The Android back gesture starts at
+ * the very edge, so gestures beginning within 24 px of either side are ignored,
+ * vertical movement is left to the scroller and the click after a swipe is
+ * swallowed so a swipe never starts playback.
+ */
+function bindSwipeRows(root) {
+    if (!root || root.__swipeRows) return;
+    root.__swipeRows = true;
+    const EDGE = 24;
+    const OPEN = 56;
+    let active = null;
+    let open = null;
+    let startX = 0;
+    let startY = 0;
+    let axis = null;
+    let guardedUntil = 0;
+
+    const closeOpen = () => {
+        if (!open) return;
+        open.querySelector('.mu-row')?.style.setProperty('transform', '');
+        open.classList.remove('dragging');
+        open = null;
+    };
+    const stripWidth = (wrap) => wrap.querySelectorAll('.mu-swipe-act').length * 56;
+
+    root.addEventListener('pointerdown', (event) => {
+        const wrap = event.target.closest('.mu-swipe');
+        if (!wrap || event.button) return;
+        if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return;
+        active = wrap;
+        startX = event.clientX;
+        startY = event.clientY;
+        axis = null;
+    }, { passive: true });
+
+    root.addEventListener('pointermove', (event) => {
+        if (!active) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (axis === null) {
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+            axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+            if (axis === 'y') { active = null; return; }
+            active.classList.add('dragging');
+            try { active.setPointerCapture(event.pointerId); } catch { /* unsupported */ }
+        }
+        if (axis !== 'x') return;
+        const row = active.querySelector('.mu-row');
+        if (!row) return;
+        const limit = stripWidth(active);
+        row.style.transform = `translateX(${Math.max(-limit - 20, Math.min(48, dx))}px)`;
+    }, { passive: true });
+
+    const finish = (event) => {
+        if (!active) return;
+        if (axis !== 'x') { active = null; return; }
+        const dx = event.clientX - startX;
+        const wrap = active;
+        const row = wrap.querySelector('.mu-row');
+        active = null;
+        wrap.classList.remove('dragging');
+        guardedUntil = Date.now() + 320;
+        if (!row) return;
+        if (dx >= OPEN) {
+            row.style.transform = '';
+            // The strip key and the row key are the same; fall back to the row so a
+            // list rendered before indexTracks() ran still resolves its track.
+            const key = wrap.dataset.swipeKey || row.dataset.key || '';
+            const track = trackByKey(key) || trackByKey(row.dataset.key || '');
+            if (track) toggleLike(track).then(() => paintSwipeHearts(key));
+            return;
+        }
+        if (dx <= -OPEN) {
+            closeOpen();
+            open = wrap;
+            row.style.transform = `translateX(${-stripWidth(wrap)}px)`;
+            return;
+        }
+        row.style.transform = '';
+    };
+    root.addEventListener('pointerup', finish);
+    root.addEventListener('pointercancel', () => {
+        if (active) active.querySelector('.mu-row')?.style.setProperty('transform', '');
+        active = null;
+    });
+    root.addEventListener('click', (event) => {
+        if (Date.now() < guardedUntil) { event.preventDefault(); event.stopPropagation(); return; }
+        if (open && !open.contains(event.target)) closeOpen();
+    }, true);
+}
+
+/** Repaint every strip heart for a key (a gesture and a tap both land here). */
+function paintSwipeHearts(key) {
+    const liked = store.liked.some((item) => tkey(item) === key);
+    document.querySelectorAll('[data-act="swipe-like"]').forEach((button) => {
+        if (button.dataset.key !== key) return;
+        button.textContent = liked ? '♥' : '♡';
+        button.classList.toggle('on', liked);
+        button.setAttribute('aria-pressed', String(liked));
+    });
+}
+
+/** Swipe actions need the same behaviour as the row menu, without the sheet. */
+async function swipeAction(act, key) {
+    const track = trackByKey(key);
+    if (!track) return;
+    if (act === 'swipe-like') {
+        await toggleLike(track);
+        paintSwipeHearts(key);
+        return;
+    }
+    if (act === 'swipe-queue') {
+        engine.addToQueue(track);
+        toast('Dodano do kolejki');
+        return;
+    }
+    if (act === 'swipe-remove') {
+        const playlist = ui.activePlaylist;
+        if (!playlist || playlist.read_only) return;
+        try {
+            await json(`/api/music/playlists/${encodeURIComponent(playlist.id)}/tracks`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key }),
+            });
+        } catch (error) {
+            toast(`Nie udało się usunąć z playlisty: ${errorText(error)}`, 'error');
+            return;
+        }
+        playlist.tracks = (playlist.tracks || []).filter((item) => tkey(item) !== key);
+        toast('Usunięto z playlisty');
+        renderView();
+        return;
+    }
+    if (act === 'swipe-device') {
+        offline.downloadTrack(track);
+        toast('Pobieranie na to urządzenie…');
+        return;
+    }
+    if (act === 'swipe-played') {
+        await markEpisodePlayed(key);
+    }
 }
 
 /** Swipe gestures: vertical only (mobile OS owns horizontal back/forward). */
@@ -3670,6 +3856,7 @@ async function onContentClick(event) {
         return;
     }
     if (act === 'play-track') { playTrackByKey(key); return; }
+    if (act.startsWith('swipe-')) { swipeAction(act, key); return; }
     if (act === 'track-menu') { openRowMenu(trackByKey(key), target.dataset.ctx || 'search'); return; }
     if (act === 'go') { go(target.dataset.view); return; }
     if (act === 'category') {

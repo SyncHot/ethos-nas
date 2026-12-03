@@ -105,6 +105,9 @@ def bdecode(data: bytes) -> dict:
     if not data or data[0:1] != b"d":
         raise ValueError("not a torrent file")
     value, _ = _bdecode_at(data, 0)
+    if not isinstance(value, dict):
+        # The decoder returns any bencode value; a torrent must be a dictionary.
+        raise ValueError("not a torrent file")
     return value
 
 

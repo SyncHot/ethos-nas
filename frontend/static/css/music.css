@@ -968,3 +968,36 @@ button { font-family: inherit; }
 .mu-nav { position: relative; z-index: 30; }
 .mu-mini { position: relative; z-index: 29; }
 .mu-app { min-height: 0; }
+
+/* Swipe shell for list rows (phone): the strip sits behind the row and is
+   revealed by translating it. `touch-action: pan-y` keeps vertical scrolling. */
+.mu-swipe { position: relative; overflow: hidden; border-radius: 9px; }
+.mu-swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; align-items: stretch; }
+.mu-swipe-act {
+    width: 56px; min-width: 56px; border: none; cursor: pointer;
+    background: var(--mu-elev); color: var(--mu-text);
+    font: 600 18px/1 inherit; display: flex; align-items: center; justify-content: center;
+}
+.mu-swipe-act.on { color: var(--mu-green); }
+.mu-swipe-act.danger { color: #f87171; }
+.mu-swipe .mu-row {
+    position: relative; z-index: 1; background: var(--mu-bg);
+    touch-action: pan-y; will-change: transform;
+    transition: transform 0.12s ease-out;
+}
+.mu-swipe.dragging .mu-row { transition: none; }
+
+/* Inline task strip (phone): replaces the desktop floating task panel. */
+.mu-dl-task {
+    position: fixed; left: 8px; right: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    z-index: 40; display: flex; flex-direction: column; gap: 6px;
+    pointer-events: none;
+}
+.mu-dl-task:empty { display: none; }
+.mu-dl-task .task-progress-item-inline {
+    pointer-events: auto;
+    background: var(--mu-card); border: 1px solid var(--mu-stroke);
+    border-radius: 10px; padding: 8px 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}

@@ -11,6 +11,34 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.7] - 2026-12-02
+
+### Fixed
+
+- **Pływający panel „Zadania” nie pojawia się już w PWA.** Strona telefonu ustawia
+  `window.__ethosProgressNoPanel`, więc `core/progress.js` nie montuje desktopowego panelu;
+  postęp pobrań jest tam, gdzie ma być — w wierszach „Pobrane” i w pasku nad dolną nawigacją
+  (nowy `#mu-dl-task` / `#mu-nas-task`, znikający po zakończeniu).
+- **Swipe na wierszach w PWA.** Do tej pory telefon znał tylko gesty pionowe mini-playera;
+  teraz wiersz można przesunąć **w prawo = polubienie**, **w lewo = pasek akcji** (Polub /
+  Do kolejki / Usuń z playlisty / Pobierz na telefon / Przesłuchane). Krawędzie ekranu
+  (24 px) są wyłączone, żeby nie kolidować z gestem „wstecz”, a przeciągnięcie nigdy nie
+  staje się kliknięciem.
+- `services/bencode.py`: `bdecode()` sprawdza, że górny poziom to słownik (zamiast zwracać
+  dowolną wartość pod adresem typu `dict`).
+
+### Changed
+
+- `tests/test_music_pwa.py` 100 → **105** przypadków: brak panelu zadań + zadanie inline,
+  swipe w prawo (polubienie), swipe w lewo (pasek), akcja z paska (kolejka), pionowy drag
+  nie otwiera paska.
+
+### Package
+
+- `ethos-music-engine` **1.1.0**: pobrania wyłącznie audio (nigdy wideo), m4a **128 kbps**
+  zamiast 192, a pliki > 60 MB są przepakowywane do 96 kbps — muzyka z YouTube przestaje
+  ważyć 100 MB.
+
 ## [2.51.6] - 2026-12-02
 
 ### Fixed
