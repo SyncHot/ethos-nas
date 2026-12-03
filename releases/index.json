@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T02:23:30+00:00",
+  "generated_at": "2026-12-03T12:10:58+00:00",
   "latest": {
-    "version": "2.51.2",
-    "git_sha": "b8b1c75",
-    "git_sha_full": "b8b1c75df69686853ab5cf84d3a47257b6b03f7b",
-    "build": 386,
-    "released_at": "2026-12-03T02:23:30+00:00",
-    "notes": "Music: playlists and the queue open instantly — long lists load as you scroll (a 2 000-track playlist went from ~800 ms to ~60 ms)"
+    "version": "2.51.3",
+    "git_sha": "1fd376f",
+    "git_sha_full": "1fd376ff36aff938521190f80cec137985c57441",
+    "build": 397,
+    "released_at": "2026-12-03T12:10:58+00:00",
+    "notes": "Music: po wyczyszczeniu danych pobrane pliki odtwarzają się z NAS, a nie z YouTube — i nic nie ściąga się po cichu bez Twojej decyzji"
   },
   "releases": [
+    {
+      "version": "2.51.3",
+      "git_sha": "1fd376f",
+      "git_sha_full": "1fd376ff36aff938521190f80cec137985c57441",
+      "build": 397,
+      "released_at": "2026-12-03T12:10:58+00:00",
+      "notes": "Music: po wyczyszczeniu danych pobrane pliki odtwarzają się z NAS, a nie z YouTube — i nic nie ściąga się po cichu bez Twojej decyzji"
+    },
     {
       "version": "2.51.2",
       "git_sha": "b8b1c75",
@@ -201,14 +209,6 @@
       "build": 314,
       "released_at": "2026-11-27T07:59:46+00:00",
       "notes": "Progress: the task panel reserves its own space, so the last button of a window is always clickable"
-    },
-    {
-      "version": "2.39.4",
-      "git_sha": "a475e2f",
-      "git_sha_full": "a475e2fc0fe6a068df9f1f4771c737de68546f26",
-      "build": 311,
-      "released_at": "2026-11-24T23:12:05+00:00",
-      "notes": "Books: covers are cached automatically in the background after every library load (downloaded titles immediately), so the phone is ready for airplane mode without pressing a button; Settings keeps the counter and a manual retry."
     }
   ]
 }
