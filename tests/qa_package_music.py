@@ -54,6 +54,7 @@ const ctx = {
     progress: { startTask: () => ({ update() {}, finish() {} }) },
     log: () => {},
     logger: { info() {}, warn() {}, error() {} },
+    pickFolder: async () => '/mnt/wybrany-folder',
 };
 await mod.render(document.getElementById('host'), ctx);
 window.__bootMs = performance.now() - t0;
@@ -174,6 +175,10 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+MODE = {"state_fail": False}
+CALLS: list[str] = []
+
+
 def build_router(page) -> None:
     """Answer every /api/* call the window makes."""
 
@@ -183,7 +188,12 @@ def build_router(page) -> None:
         path = re.sub(r"^https?://[^/]+", "", url).split("?", 1)[0]
         method = req.method
         body: dict | list | None = None
+        CALLS.append(path)
         if path == "/api/music/state":
+            if MODE["state_fail"]:
+                route.fulfill(status=500, headers={"Content-Type": "application/json"},
+                              body=b'{"detail": "boom"}')
+                return
             body = mock_state()
         elif path == "/api/sharing/incoming":
             body = {"grants": []}
@@ -272,7 +282,8 @@ def main() -> int:
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=not args.headed)
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         build_router(page)
 
@@ -448,6 +459,84 @@ def main() -> int:
         page.wait_for_timeout(300)
         title = page.evaluate("document.querySelector('.em-detail-title')?.textContent")
         check("playlist rename updates the detail header", title == "Nowa nazwa", str(title))
+
+        # ── Keyboard: Escape closes, arrows skip (desktop conveniences) ───────
+        page.evaluate("document.querySelector('.em-row').click()")   # play, mini bar shows
+        page.wait_for_timeout(120)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-next]", timeout=5000)
+        first_title = page.evaluate("document.querySelector('.em-track-title')?.textContent")
+        page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(120)
+        second_title = page.evaluate("document.querySelector('.em-track-title')?.textContent")
+        check("ArrowRight skips to the next track", second_title and second_title != first_title,
+              f"{first_title} -> {second_title}")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        check("Escape closes the full player", page.evaluate("__qs('.em-full')") == 0)
+
+        # ── Keyboard: Escape closes a dialog and returns focus ────────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(150)
+        page.evaluate("__click('[data-playlist-id]')")
+        page.wait_for_selector("[data-testid=em-playlist-rename]", timeout=5000)
+        page.click("[data-testid=em-playlist-rename]")
+        page.wait_for_selector("[data-testid=em-rename-input]")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        check("Escape closes the rename dialog", page.evaluate("__qs('[data-testid=em-rename-input]')") == 0)
+        check("focus returns to the button that opened the dialog",
+              page.evaluate("document.activeElement?.getAttribute('data-testid')") == "em-playlist-rename")
+
+        # ── Settings: the shared folder picker fills the path ─────────────────
+        page.evaluate("__click('[data-testid=em-nav-5]')")
+        page.wait_for_selector("[data-testid=em-pick-folder]", timeout=5000)
+        page.wait_for_timeout(200)
+        page.click("[data-testid=em-pick-folder]")
+        page.wait_for_timeout(150)
+        picked = page.evaluate("document.querySelector('[data-testid=em-download-dir]').value")
+        check("the EthOS folder picker fills the download dir", picked == "/mnt/wybrany-folder", str(picked))
+
+        # ── A finished download invalidates the NAS list ──────────────────────
+        page.evaluate("__click('[data-testid=em-nav-1]')")
+        page.wait_for_timeout(120)
+        page.evaluate(
+            """(() => {
+                const f = document.querySelector('[data-testid=em-search]');
+                f.value = 'test'; f.dispatchEvent(new Event('input', { bubbles: true }));
+            })()"""
+        )
+        page.wait_for_timeout(800)
+        library_before = CALLS.count("/api/music/library")
+        page.evaluate("document.querySelector('.em-row .hidden-idx').click()")
+        page.wait_for_selector(".em-menu .em-menuitem")
+        page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /Pobierz na NAS/.test(b.textContent)).click()"
+        )
+        page.wait_for_timeout(400)
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(500)
+        library_after = CALLS.count("/api/music/library")
+        check("a download invalidates the cached NAS list", library_after > library_before,
+              f"{library_before} -> {library_after} GET /library")
+
+        # ── The library retries when /state failed ───────────────────────────
+        MODE["state_fail"] = True
+        page2 = context.new_page()   # same context, fresh JS realm
+        page2.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(page2)
+        page2.goto(base)
+        page2.wait_for_function("window.__ready === true", timeout=15000)
+        page2.evaluate(JS_HELPERS)
+        page2.wait_for_selector("[data-testid=em-load-failed]", timeout=5000)
+        check("a failed /state shows a retry card", True)
+        MODE["state_fail"] = False
+        page2.click("[data-testid=em-retry-load]")
+        page2.wait_for_timeout(600)
+        check("retry loads the library without reopening the window",
+              page2.evaluate("__qs('[data-testid=em-load-failed]')") == 0)
+        page2.close()
 
         check("no pageerror during the whole run", not errors, "; ".join(errors)[:200])
 

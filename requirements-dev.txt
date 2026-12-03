@@ -17,3 +17,7 @@ requests>=2.31
 
 # Linting — CI runs `ruff check backend tests`
 ruff>=0.6
+
+# Types for the docker SDK (docker-py ships no py.typed, so pyright reports every
+# `docker.DockerClient` / `docker.from_env` as an unknown attribute without this).
+types-docker>=7.2
