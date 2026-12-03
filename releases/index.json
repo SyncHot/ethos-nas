@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T14:00:20+00:00",
+  "generated_at": "2026-12-03T14:32:52+00:00",
   "latest": {
-    "version": "2.51.6",
-    "git_sha": "b5e26c1",
-    "git_sha_full": "b5e26c1a794414f3c74ba096e8e24ab11042e665",
-    "build": 405,
-    "released_at": "2026-12-03T14:00:20+00:00",
-    "notes": "Music: telefon po wyczyszczeniu danych pyta raz — Odtwórz z NAS / Pobierz z YouTube / Nie pobieraj; nic nie ściąga się samo"
+    "version": "2.51.7",
+    "git_sha": "5f213a8",
+    "git_sha_full": "5f213a86983ce642790a6a3780d8c075ab71b620",
+    "build": 407,
+    "released_at": "2026-12-03T14:32:52+00:00",
+    "notes": "Music: telefon nie pokazuje panelu „Zadania”, wiersze mają swipe (prawo = polubienie, lewo = akcje), a pobrania z YouTube są mniejsze (128 kbps AAC)"
   },
   "releases": [
+    {
+      "version": "2.51.7",
+      "git_sha": "5f213a8",
+      "git_sha_full": "5f213a86983ce642790a6a3780d8c075ab71b620",
+      "build": 407,
+      "released_at": "2026-12-03T14:32:52+00:00",
+      "notes": "Music: telefon nie pokazuje panelu „Zadania”, wiersze mają swipe (prawo = polubienie, lewo = akcje), a pobrania z YouTube są mniejsze (128 kbps AAC)"
+    },
     {
       "version": "2.51.6",
       "git_sha": "b5e26c1",
@@ -201,14 +209,6 @@
       "build": 324,
       "released_at": "2026-11-27T10:49:41+00:00",
       "notes": "Videos: HLS startuje 2x szybciej (3,5 s zamiast 7,4 s), pobierane pliki są 4-9% mniejsze przy tej samej jakości, a 1080p z czarnymi pasami dostaje właściwy bitrate"
-    },
-    {
-      "version": "2.40.0",
-      "git_sha": "f55cc78",
-      "git_sha_full": "f55cc788c922af2eed323508cee4b8a12a79b1c4",
-      "build": 321,
-      "released_at": "2026-11-27T10:10:31+00:00",
-      "notes": "Videos: the Android app downloads offline through the NAS render queue (smaller ready-to-play files, resumable transfers, automatic retry) and `/videos` shows transfer speed and ETA"
     }
   ]
 }
