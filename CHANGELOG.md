@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.8] - 2026-12-02
+
+### Added
+
+- **Zmniejszanie całej biblioteki muzyki na NAS.** `POST /api/music/library/optimize` bierze
+  każdy plik powyżej progu (domyślnie 8 MB) i przekonwertowuje go do AAC 96/64 kbps w miejscu —
+  oryginał jest zastępowany **tylko** po udanej konwersji i gdy wynik jest mniejszy, a sidecar
+  `*.meta.json` zostaje z dopisanym `optimized_bitrate`. Postęp: `GET …/optimize`
+  (`total/done/failed/saved`), jedno zadanie na raz (409), pliki spoza biblioteki i poniżej
+  progu są pomijane. UI: karta w Ustawieniach pakietu `ethos-music` 1.19.0 i przycisk
+  „Zmniejsz pliki” w zakładce NAS w `/music`.
+- `tests/test_music_optimize.py` (10/10): próg, konwersja w miejscu, sidecar, `saved`,
+  nietknięty mały plik, 422 dla nieobsługiwanego bitrate.
+
 ## [2.51.7] - 2026-12-02
 
 ### Fixed

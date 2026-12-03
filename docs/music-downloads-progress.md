@@ -263,3 +263,22 @@ Czyszczenie **historii razem z danymi witryn** usuwa też localStorage, więc zn
   „na tym koncie było ostatnio N utworów”, a nie tylko „pobrać?”.
 - Testy: `tests/test_music_pwa.py` **100/100** — czysty kontekst (jak po czyszczeniu) pyta
   i nie pobiera; „Odtwórz z NAS” odbudowuje pliki przez `library-file`; API przyjmuje licznik.
+
+## Zmniejszanie całej biblioteki (2.51.8)
+
+Nowe pobrania są już lekkie (silnik 1.1.0: wyłącznie audio, 128 kbps, >60 MB → 96 kbps), ale
+stare pliki zostawały. `POST /api/music/library/optimize {threshold_mb, bitrate}` uruchamia
+zadanie w tle (`services/music_optimize.py`):
+
+- bierze każdy plik audio z biblioteki użytkownika **powyżej progu** (domyślnie 8 MB),
+- konwertuje do AAC (`96` lub `64` kbps) do pliku tymczasowego, a `os.replace` wykonuje się
+  **tylko** gdy ffmpeg się powiódł i wynik jest mniejszy — oryginał nigdy nie ginie bez zamiennika,
+- zostawia `*.meta.json` (dopisuje `optimized_bitrate`, `optimized_from_bytes`, `size`),
+- pomija pliki spoza katalogu biblioteki (także przez symlinki) i pliki poniżej progu,
+- jedno zadanie na raz (`409` przy drugim), postęp w `GET /api/music/library/optimize`
+  (`total/done/failed/saved/current`), na końcu unieważnia cache listingu.
+
+UI: karta **„Zmniejsz bibliotekę NAS”** w Ustawieniach pakietu `ethos-music` (1.19.0) oraz
+przycisk **„Zmniejsz pliki”** w zakładce NAS w `/music`. Test: `tests/test_music_optimize.py`
+(10/10 — próg, konwersja w miejscu, sidecar, `saved`, plik poniżej progu nietknięty, 422 dla
+nieobsługiwanego bitrate).

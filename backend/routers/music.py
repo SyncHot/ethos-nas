@@ -47,6 +47,7 @@ from backend.config import settings
 from backend.services import (
     music_export,
     music_library,
+    music_optimize,
     music_search,
     path_scope,
     pressure_guard,
@@ -221,6 +222,14 @@ class MusicConfigResponse(BaseModel):
     # lets a wiped phone say "there were 120 here" instead of downloading silently.
     device_count: int = 0
     device_at: int = 0
+
+
+class MusicOptimizeRequest(BaseModel):
+    """`{"threshold_mb": 8, "bitrate": 96}` — shrink files above the threshold."""
+
+    model_config = {"extra": "forbid"}
+    threshold_mb: int = Field(default=8, ge=2, le=500)
+    bitrate: int = Field(default=96)
 
 
 class MusicDeviceStateRequest(BaseModel):
@@ -813,6 +822,26 @@ async def library(limit: int = Query(0, ge=0, le=5000), offset: int = Query(0, g
     total = len(items)
     window = items[offset : offset + limit] if limit else items[offset:]
     return {"dir": str(_music_dir()), "count": total, "total": total, "items": window, "limit": limit, "offset": offset}
+
+
+@router.get("/library/optimize")
+async def optimize_status():
+    """Progress of the current (or last) library shrink job."""
+    return music_optimize.snapshot()
+
+
+@router.post("/library/optimize")
+async def optimize_start(payload: MusicOptimizeRequest):
+    """Re-encode every file above `threshold_mb` to a smaller AAC, in place."""
+    if payload.bitrate not in music_optimize.ALLOWED_BITRATES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Dozwolone bitraty: {', '.join(str(b) for b in music_optimize.ALLOWED_BITRATES)}",
+        )
+    try:
+        return await music_optimize.start(payload.threshold_mb, payload.bitrate)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/library-file")

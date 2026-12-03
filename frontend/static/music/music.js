@@ -1699,6 +1699,7 @@ function renderServerTab() {
             <input id="mu-server-search" type="search" value="${esc(ui.server.query)}"
                    placeholder="Filtruj pliki na NAS…" aria-label="Filtruj bibliotekę NAS">
             <button type="button" class="mu-btn small" data-act="server-reload">Odśwież</button>
+            <button type="button" class="mu-btn small" data-act="server-shrink" data-testid="server-shrink">Zmniejsz pliki</button>
         </div>
         <div data-server-list></div>`;
     paintServerList();
@@ -3700,6 +3701,32 @@ async function onContentClick(event) {
         return;
     }
     if (act === 'server-reload') { await loadServerLibrary({ reset: true }); return; }
+    if (act === 'server-shrink') {
+        // Convert heavy NAS files to 96 kbps AAC (server side, one at a time).
+        try {
+            await apiPost('/api/music/library/optimize', { threshold_mb: 8, bitrate: 96 });
+            toast('Optymalizacja biblioteki NAS rozpoczęta');
+        } catch (error) {
+            toast(error?.status === 409
+                ? 'Optymalizacja już trwa'
+                : `Nie udało się zlecić optymalizacji: ${errorText(error)}`, 'warning');
+            return;
+        }
+        const poll = async () => {
+            let state = null;
+            try { state = await json('/api/music/library/optimize'); } catch { return; }
+            if (!state) return;
+            if (state.running) { setTimeout(poll, 2000); return; }
+            if (state.total) {
+                toast(`Biblioteka mniejsza o ${fmtBytes(state.saved || 0)} (${state.done} plików)`, 'success');
+                loadServerLibrary({ reset: true }).catch(() => {});
+            } else {
+                toast('Brak plików powyżej progu — biblioteka jest już lekka');
+            }
+        };
+        setTimeout(poll, 2000);
+        return;
+    }
     if (act === 'server-more') { await loadServerLibrary(); return; }
     if (act === 'server-play-artist') {
         const artist = target.dataset.artist || '';
