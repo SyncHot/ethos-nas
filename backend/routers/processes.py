@@ -60,7 +60,11 @@ def _container_map() -> dict[str, str]:
         import docker
         client = docker.from_env()
         for c in client.containers.list():
-            mapping[c.id] = c.name
+            # docker-py types both as Optional; an unnamed container cannot be attributed.
+            cid = str(c.id or "").strip()
+            name = str(c.name or "").strip()
+            if cid and name:
+                mapping[cid] = name
     except Exception as exc:  # docker missing/permission — not fatal
         logger.debug("container attribution unavailable: %s", exc)
     _container_cache.update({"at": now, "map": mapping})
