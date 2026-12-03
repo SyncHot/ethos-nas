@@ -104,15 +104,17 @@ def main() -> int:
         status, cfg = api("GET", "/api/music/config")
         default_dir = str(cfg.get("download_dir") or "")
         check("the default music library is configured", status == 200 and bool(default_dir), f"{status} {cfg}")
-        check("the default library is outside the state directory", not default_dir.startswith(str(DATA)),
-              default_dir)
+        check("the default library is outside the state directory", not default_dir.startswith(str(DATA)), default_dir)
 
         # 2. a package-data path is refused with a readable reason
         poisoned = str(DATA / "packages" / "data" / "ethos-music")
         status, payload = api("POST", "/api/music/config", {"download_dir": poisoned})
         detail = str(payload.get("detail") or "")
-        check("a library inside the package data directory is refused",
-              status == 422 and "katalogu danych" in detail, f"{status} {detail[:120]}")
+        check(
+            "a library inside the package data directory is refused",
+            status == 422 and "katalogu danych" in detail,
+            f"{status} {detail[:120]}",
+        )
 
         # 3. the state directory itself is refused too
         status, payload = api("POST", "/api/music/config", {"download_dir": str(DATA)})
@@ -121,8 +123,9 @@ def main() -> int:
         # 4. a normal folder is accepted and stored
         allowed = Path(tempfile.mkdtemp(prefix="ethos-music-lib-"))
         status, payload = api("POST", "/api/music/config", {"download_dir": str(allowed)})
-        check("a normal folder is accepted", status == 200 and str(allowed) in json.dumps(payload),
-              f"{status} {payload}")
+        check(
+            "a normal folder is accepted", status == 200 and str(allowed) in json.dumps(payload), f"{status} {payload}"
+        )
 
         # 5. a hand-edited config still cannot hand back a DATA_DIR path
         poisoned_cfg = Path(DATA) / "users" / "music-path" / "music_config.json"
@@ -131,8 +134,11 @@ def main() -> int:
         from backend.services import music_library
 
         resolved = music_library.music_dir()
-        check("a poisoned config falls back to the default library",
-              not str(resolved).startswith(str(DATA)), str(resolved))
+        check(
+            "a poisoned config falls back to the default library",
+            not str(resolved).startswith(str(DATA)),
+            str(resolved),
+        )
         shutil.rmtree(allowed, ignore_errors=True)
     finally:
         proc.terminate()

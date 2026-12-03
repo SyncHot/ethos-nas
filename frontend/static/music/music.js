@@ -3554,10 +3554,14 @@ async function onContentClick(event) {
         return;
     }
     if (act === 'verify-downloads') {
+        // Refresh the NAS index first: a missing file should come back from the
+        // server copies, not from YouTube (the index is cached for a minute).
+        const nasCount = await loadNasIndex({ force: true });
         const verify = await offline.verifyAll();
         ui.verify = { at: Date.now(), ...verify };
+        const fromNas = nasCount > 0 && verify.missing > 0;
         toast(verify.missing
-            ? `Sprawdzono ${verify.checked} plików — ${verify.missing} pobieram ponownie`
+            ? `Sprawdzono ${verify.checked} plików — ${verify.missing} odtwarzam${fromNas ? ' (najpierw z NAS)' : ''}`
             : `Sprawdzone: ${verify.checked} plików, wszystko na miejscu`, verify.missing ? 'warning' : 'info');
         if (ui.view === 'settings' || ui.view === 'maintenance') renderView();
         return;

@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.5] - 2026-12-02
+
+### Fixed
+
+- **„Sprawdź pobrane” zawsze korzysta ze świeżego indeksu NAS.** Wcześniej indeks był
+  odświeżany tylko przy otwarciu widoku „Pobrane” (cache 60 s), więc weryfikacja z Diagnostyki
+  mogła ominąć nowe pliki na serwerze i sięgnąć po YouTube. Teraz akcja wymusza odświeżenie,
+  a toast mówi wprost „…odtwarzam (najpierw z NAS)”.
+
+### Docs
+
+- `docs/music-downloads-progress.md`: potwierdzone zachowanie przy odinstalowaniu pakietu
+  `ethos-music` — pakiet jest `files`-only, więc config i biblioteka (`download_dir`) zostają
+  nietknięte; jedyny ryzykowny wariant (katalog w `<DATA_DIR>/packages/data`) jest zablokowany
+  od 2.51.4.
+
 ## [2.51.4] - 2026-12-02
 
 ### Fixed

@@ -237,3 +237,12 @@ bibliotekę muzyki — dlatego:
 
 Test: `tests/test_music_library_path.py` (6/6) — domyślny katalog poza DATA_DIR, odrzucenie
 ścieżki pakietu i samego DATA_DIR, akceptacja zwykłego folderu, fallback dla zatrutego configu.
+
+## Odinstalowanie pakietu `ethos-music` (sprawdzone 2.51.4)
+
+Pakiet jest `files`-only (jeden `frontend/app.js` + ikona), więc odinstalowanie usuwa tylko
+jego pliki i manifest. Biblioteka muzyki leży poza pakietem: `<DATA_DIR>/users/<konto>/music_config.json`
+trzyma `download_dir`, a same pliki leżą w tym katalogu (domyślnie `~/Music/Ethos`). Usunięcie
+pakietu **nie dotyka** ani configu, ani plików — po ponownej instalacji lista „Pobrane na NAS”
+jest taka sama. Jedyny wyjątek (katalog wskazany w `<DATA_DIR>/packages/data/<id>`) jest teraz
+zablokowany przy zapisie configu i łapany fallbackiem w `music_dir()`.
