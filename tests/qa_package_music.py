@@ -216,7 +216,7 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-MODE = {"state_fail": False}
+MODE = {"state_fail": False, "state_delay": 0.0, "state_title_suffix": "", "library_fail_once": False}
 CALLS: list[str] = []
 URLS: list[str] = []
 BODIES: list[tuple[str, dict]] = []
@@ -234,11 +234,16 @@ def build_router(page) -> None:
         CALLS.append(path)
         URLS.append(url)
         if path == "/api/music/state":
+            if MODE["state_delay"]:
+                time.sleep(MODE["state_delay"])
             if MODE["state_fail"]:
                 route.fulfill(status=500, headers={"Content-Type": "application/json"},
                               body=b'{"detail": "boom"}')
                 return
-            body = mock_state()
+            state = mock_state()
+            if MODE["state_title_suffix"] and state["playlists"]:
+                state["playlists"][0]["name"] = state["playlists"][0]["name"] + MODE["state_title_suffix"]
+            body = state
         elif path == "/api/sharing/incoming":
             body = {"grants": []}
         elif "/export/zip" in path:
@@ -255,6 +260,11 @@ def build_router(page) -> None:
             body = {"chapters": [{"start": 0, "title": "Wstęp"},
                                  {"start": 300, "title": "Środek"}, {"start": 480, "title": "Koniec"}]}
         elif path == "/api/music/library":
+            if MODE["library_fail_once"]:
+                MODE["library_fail_once"] = False
+                route.fulfill(status=500, headers={"Content-Type": "application/json"},
+                              body=b'{"detail": "boom"}')
+                return
             body = mock_library()
         elif path == "/api/music/library-file":
             route.fulfill(status=200, headers={"Content-Type": "audio/wav"}, body=wav_seconds())
@@ -620,6 +630,8 @@ def main() -> int:
         MODE["state_fail"] = True
         page2 = context.new_page()   # same context, fresh JS realm
         page2.on("pageerror", lambda e: errors.append(str(e)))
+        # No cached copy: the retry card is the only way back in.
+        page2.add_init_script("try { localStorage.removeItem('ethos.music.stateCache'); } catch (e) {}")
         build_router(page2)
         page2.goto(base)
         page2.wait_for_function("window.__ready === true", timeout=15000)
@@ -1031,6 +1043,292 @@ def main() -> int:
               "Escape" in keys and "Space" in keys and "/" in keys, keys[:80])
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
+
+        # ── Cache-first boot (stale-while-revalidate) ────────────────────────
+        # A small cached library (the mocked 6 000-track one exceeds the cache cap,
+        # which is the intended behaviour for huge libraries).
+        cached_payload = json.dumps({
+            "v": 1, "at": int(time.time() * 1000),
+            "state": {"liked": [{"id": "c1", "title": "Z kopii"}, {"id": "c2", "title": "Z kopii 2"}],
+                      "playlists": [], "history": [],
+                      "podcasts": {"subscribed": [], "episodes": {}}},
+        })
+        MODE["state_delay"] = 0.8
+        MODE["state_title_suffix"] = ""
+        boot3 = context.new_page()
+        boot3.on("pageerror", lambda e: errors.append(str(e)))
+        boot3.add_init_script(f"try {{ localStorage.setItem('ethos.music.stateCache', {json.dumps(cached_payload)}); }} catch (e) {{}}")
+        build_router(boot3)
+        t0 = time.monotonic()
+        boot3.goto(base)
+        boot3.wait_for_selector("[data-testid=em-stat-liked]", timeout=5000)
+        cached_ms = (time.monotonic() - t0) * 1000
+        cached_count = boot3.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
+        print(f"  [INFO] cached boot painted after {cached_ms:.0f} ms with an 800 ms /state delay")
+        check("the cached library paints before /state answers", cached_count.startswith("2"),
+              f"tile {cached_count!r}")
+        boot3.wait_for_timeout(1400)
+        after_count = boot3.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
+        check("the network answer replaces the cached copy", after_count.startswith("2000"),
+              f"tile {after_count!r}")
+        MODE["state_delay"] = 0.0
+        boot3.close()
+
+        MODE["state_title_suffix"] = " (z sieci)"
+        boot4 = context.new_page()
+        boot4.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(boot4)
+        boot4.goto(base)
+        boot4.wait_for_function("window.__ready === true", timeout=15000)
+        boot4.wait_for_timeout(700)
+        refreshed = boot4.evaluate(
+            "Array.from(document.querySelectorAll('.em-card-label')).map(n => n.textContent).join('|')"
+        )
+        check("the refreshed state is what is on screen", "(z sieci)" in refreshed, refreshed[:80])
+        MODE["state_title_suffix"] = ""
+        boot4.close()
+
+        MODE["state_fail"] = True
+        boot5 = context.new_page()
+        boot5.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(boot5)
+        boot5.goto(base)
+        boot5.wait_for_function("window.__ready === true", timeout=15000)
+        boot5.evaluate(JS_HELPERS)
+        boot5.wait_for_timeout(700)
+        toast_text = boot5.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
+        check("a failed refresh keeps the cached copy and says so",
+              "ostatnią kopię biblioteki" in toast_text and boot5.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
+              toast_text[:120])
+        MODE["state_fail"] = False
+        boot5.close()
+
+        # ── Finished episodes get a badge (and lose it on restart) ───────────
+        fin = context.new_page()
+        fin.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(fin)
+        fin.goto(base)
+        fin.wait_for_function("window.__ready === true", timeout=15000)
+        fin.evaluate(JS_HELPERS)
+        fin.evaluate("__click('[data-testid=em-nav-2]')")
+        fin.wait_for_timeout(250)
+        fin.evaluate("__click('.em-card')")
+        fin.wait_for_selector(".em-row", timeout=5000)
+        fin.evaluate("document.querySelectorAll('.em-row')[0].click()")
+        fin.wait_for_timeout(250)
+        fin.evaluate("document.querySelector('.em-mini').click()")
+        fin.wait_for_selector("[data-testid=em-fp-progress]", timeout=5000)
+        fin.evaluate("""(() => {
+            const r = document.querySelector('[data-testid=em-fp-progress]');
+            r.value = '999';                                  // 59,9 s z 60 s
+            r.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        fin.wait_for_timeout(2500)                            # let it end
+        finished_keys = fin.evaluate("localStorage.getItem('ethos.music.finished') || '{}'")
+        check("a track played to the end is remembered as finished", "ep1" in finished_keys, finished_keys[:120])
+        fin.keyboard.press("Escape")
+        fin.wait_for_timeout(150)
+        fin.evaluate("__click('[data-testid=em-nav-2]')")
+        fin.wait_for_timeout(250)
+        fin.evaluate("__click('.em-card')")
+        fin.wait_for_selector("[data-testid=em-played-badge]", timeout=5000)
+        check("the podcast row shows the “przesłuchane” badge", True)
+        fin.evaluate("document.querySelectorAll('.em-row')[0].querySelector('.hidden-idx').click()")
+        fin.wait_for_selector(".em-menu .em-menuitem")
+        fin.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /Zacznij od początku/.test(b.textContent))?.click()"
+        )
+        fin.wait_for_timeout(300)
+        fin.evaluate("document.querySelector('.em-icon-btn[data-act=\"back\"]')?.click()")
+        fin.evaluate("__click('[data-testid=em-nav-4]')")
+        fin.wait_for_timeout(200)
+        fin.evaluate("__click('[data-testid=em-nav-2]')")
+        fin.wait_for_timeout(250)
+        fin.evaluate("__click('.em-card')")
+        fin.wait_for_selector(".em-row", timeout=5000)
+        fin.wait_for_timeout(250)
+        badges = fin.evaluate("__qs('[data-testid=em-played-badge]')")
+        check("“start from the beginning” clears the badge", badges == 0, f"{badges} badges")
+        fin.close()
+
+        # ── Two windows: one shortcut owner ──────────────────────────────────
+        w1 = context.new_page()
+        w1.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(w1)
+        w1.goto(base)
+        w1.wait_for_function("window.__ready === true", timeout=15000)
+        w1.evaluate(JS_HELPERS)
+        w1.evaluate("__click('[data-testid=em-nav-4]')")
+        w1.wait_for_timeout(150)
+        w1.evaluate("__click('[data-playlist-id]')")
+        w1.wait_for_selector(".em-row", timeout=5000)
+        w1.evaluate("document.querySelector('.em-row').click()")
+        w1.wait_for_timeout(200)
+        w2 = context.new_page()
+        w2.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(w2)
+        w2.goto(base)
+        w2.wait_for_function("window.__ready === true", timeout=15000)
+        w2.evaluate(JS_HELPERS)
+        w2.evaluate("__click('[data-testid=em-nav-4]')")
+        w2.wait_for_timeout(150)
+        w2.evaluate("__click('[data-playlist-id]')")
+        w2.wait_for_selector(".em-row", timeout=5000)
+        w2.evaluate("document.querySelector('.em-row').click()")
+        w2.wait_for_timeout(200)
+        before = w2.evaluate("document.querySelector('[data-testid=em-mini-like]')?.getAttribute('aria-pressed')")
+        CALLS.clear()
+        w2.keyboard.press("l")
+        w2.wait_for_timeout(500)
+        like_posts = [c for c in CALLS if c == "/api/music/liked"]
+        check("only the newest window reacts to the like shortcut", len(like_posts) == 1,
+              f"{len(like_posts)} POST /liked (before aria-pressed={before})")
+        w1.close()
+        w2.close()
+
+        # ── Continue listening + episode filters ─────────────────────────────
+        resumed = context.new_page()
+        resumed.on("pageerror", lambda e: errors.append(str(e)))
+        resumed.add_init_script(
+            "try {"
+            " localStorage.setItem('ethos.music.positions', JSON.stringify({'ep1|Odcinek 1': {pos: 20, at: Date.now()}}));"
+            " localStorage.removeItem('ethos.music.finished');"
+            " } catch (e) {}"
+        )
+        build_router(resumed)
+        resumed.goto(base)
+        resumed.wait_for_function("window.__ready === true", timeout=15000)
+        resumed.evaluate(JS_HELPERS)
+        resumed.wait_for_selector("[data-testid=em-resume-shelf]", timeout=5000)
+        card_text = resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').textContent")
+        check("home lists the half-listened episode", "Odcinek 1" in card_text and "pozostało" in card_text,
+              card_text[:80])
+
+        resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').click()")
+        resumed.wait_for_timeout(400)
+        mini_title = resumed.evaluate("document.querySelector('.em-mini-title')?.textContent")
+        check("clicking the shelf card resumes that episode", mini_title == "Odcinek 1", str(mini_title))
+        resumed.evaluate("document.querySelector('.em-mini').click()")
+        resumed.wait_for_selector("[data-testid=em-fp-progress]", timeout=5000)
+        resumed.wait_for_timeout(400)
+        pos_now = resumed.evaluate("document.querySelector('[data-testid=em-fp-progress]').value")
+        check("the resume starts at the stored offset", int(pos_now) > 250, f"progress {pos_now}/1000")
+        resumed.keyboard.press("Escape")
+        resumed.wait_for_timeout(150)
+
+        # Episode filter uses the same listening state.
+        resumed.evaluate("__click('[data-testid=em-nav-2]')")
+        resumed.wait_for_timeout(250)
+        resumed.evaluate("__click('.em-card')")
+        resumed.wait_for_selector("[data-testid=em-ep-filter-all]", timeout=5000)
+        resumed.evaluate("__click('[data-testid=em-nav-0]')")
+        resumed.wait_for_timeout(150)
+        badge = resumed.evaluate("__qs('[data-testid=em-remaining-badge]')")
+        resumed.evaluate("__click('[data-testid=em-nav-2]')")
+        resumed.wait_for_timeout(200)
+        resumed.evaluate("__click('.em-card')")
+        resumed.wait_for_selector(".em-row", timeout=5000)
+        resumed.wait_for_timeout(150)
+        remaining = resumed.evaluate("__qs('[data-testid=em-remaining-badge]')")
+        check("an in-progress episode shows the remaining time", remaining == 1, f"{remaining} badges")
+
+        resumed.evaluate("__click('[data-testid=em-nav-0]')")
+        resumed.wait_for_timeout(150)
+        resumed.evaluate("__click('[data-testid=em-nav-2]')")
+        resumed.wait_for_timeout(200)
+        resumed.evaluate("__click('.em-card')")
+        resumed.wait_for_selector("[data-testid=em-ep-filter-unplayed]", timeout=5000)
+        resumed.click("[data-testid=em-ep-filter-played]")
+        resumed.wait_for_timeout(250)
+        played_rows = resumed.evaluate("__qs('.em-row')")
+        resumed.click("[data-testid=em-ep-filter-unplayed]")
+        resumed.wait_for_timeout(250)
+        unplayed_rows = resumed.evaluate("__qs('.em-row')")
+        check("the played filter hides unplayed episodes and vice versa",
+              played_rows == 0 and unplayed_rows == 2, f"played={played_rows} unplayed={unplayed_rows}")
+        resumed.click("[data-testid=em-ep-filter-all]")
+        resumed.wait_for_timeout(200)
+        resumed.evaluate("__click('[data-testid=em-nav-0]')")
+        resumed.wait_for_timeout(150)
+        resumed.evaluate("__click('[data-testid=em-nav-2]')")
+        resumed.wait_for_timeout(200)
+        resumed.evaluate("__click('.em-card')")
+        resumed.wait_for_selector(".em-row", timeout=5000)
+        active_filter = resumed.evaluate(
+            "document.querySelector('[data-testid=em-ep-filter-all]').classList.contains('active')"
+        )
+        check("the episode filter resets when the podcast is reopened", active_filter is True)
+        resumed.close()
+
+        # ── Player dialog semantics, focus, live region, M key ──────────────
+        a11y = context.new_page()
+        a11y.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(a11y)
+        a11y.goto(base)
+        a11y.wait_for_function("window.__ready === true", timeout=15000)
+        a11y.evaluate(JS_HELPERS)
+        a11y.evaluate("__click('[data-testid=em-nav-4]')")
+        a11y.wait_for_timeout(150)
+        a11y.evaluate("__click('[data-playlist-id]')")
+        a11y.wait_for_selector(".em-row", timeout=5000)
+        a11y.evaluate("document.querySelector('.em-row').click()")
+        a11y.wait_for_timeout(200)
+        a11y.evaluate("document.querySelector('.em-mini').click()")
+        a11y.wait_for_selector("[data-testid=em-fp-collapse]", timeout=5000)
+        dialog = a11y.evaluate("""(() => {
+            const fp = document.querySelector('.em-full');
+            return { role: fp.getAttribute('role'), modal: fp.getAttribute('aria-modal'), label: fp.getAttribute('aria-label') };
+        })()""")
+        check("the player is announced as a dialog",
+              dialog == {"role": "dialog", "modal": "true", "label": "Odtwarzacz"}, str(dialog))
+        focused = a11y.evaluate("document.activeElement?.getAttribute('data-testid')")
+        check("opening the player moves focus inside it", focused == "em-fp-collapse", str(focused))
+        live = a11y.evaluate("document.querySelector('[data-testid=em-live]')?.textContent || ''")
+        check("the live region announces the track", live.startswith("Odtwarzam"), live[:60])
+
+        a11y.click("[data-testid=em-fp-queue]")
+        a11y.wait_for_selector(".em-queuepanel", timeout=5000)
+        panel_role = a11y.evaluate("document.querySelector('.em-queuepanel').getAttribute('role')")
+        a11y.keyboard.press("Escape")
+        a11y.wait_for_timeout(150)
+        panel_gone = a11y.evaluate("__qs('.em-queuepanel')") == 0
+        player_open = a11y.evaluate("__qs('.em-full')") == 1
+        check("Escape closes the queue panel first", panel_role == "dialog" and panel_gone and player_open,
+              f"role={panel_role} panelGone={panel_gone} playerOpen={player_open}")
+        a11y.keyboard.press("Escape")
+        a11y.wait_for_timeout(150)
+        check("Escape then closes the player", a11y.evaluate("__qs('.em-full')") == 0)
+
+        a11y.evaluate("window.__modal.mode = 'confirm'")
+        a11y.keyboard.press("m")
+        a11y.wait_for_timeout(200)
+        muted = a11y.evaluate("localStorage.getItem('ethos.music.muted')")
+        check("M toggles mute", muted == "1", str(muted))
+        a11y.evaluate("document.activeElement.blur()")
+        a11y.keyboard.press("?")
+        a11y.wait_for_selector("[data-testid=em-shortcuts]", timeout=5000)
+        listed = a11y.evaluate("document.querySelector('[data-testid=em-shortcuts]').textContent")
+        check("the shortcut list mentions M", "M" in listed and "wycisz" in listed, listed[-60:])
+        a11y.keyboard.press("Escape")
+        a11y.wait_for_timeout(120)
+
+        # ── NAS error card offers a retry ────────────────────────────────────
+        a11y.evaluate("__click('[data-testid=em-nav-4]')")
+        a11y.wait_for_selector("[data-testid=em-nas-refresh]", timeout=5000)
+        MODE["library_fail_once"] = True
+        a11y.click("[data-testid=em-nas-refresh]")     # forces a refetch, which fails once
+        a11y.wait_for_timeout(500)
+        retry_btn = a11y.evaluate("__qs('[data-testid=em-nas-retry]')")
+        check("a failed NAS listing offers a retry", retry_btn == 1, f"{retry_btn} buttons")
+        if retry_btn:
+            a11y.click("[data-testid=em-nas-retry]")
+            a11y.wait_for_timeout(600)
+            rows_after = a11y.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+            check("the retry loads the NAS list", rows_after > 0, f"{rows_after} rows")
+        else:
+            check("the retry loads the NAS list", False, "no retry button")
+        a11y.close()
 
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land
