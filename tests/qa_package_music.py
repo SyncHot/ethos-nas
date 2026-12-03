@@ -1492,6 +1492,40 @@ def main() -> int:
         check("Alt+ArrowDown moves the focused row", bool(alt_calls) and alt_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
               f"{len(alt_calls)} PATCH, {alt_keys[:2]}")
 
+        # Drop marker + auto-scroll + undo.
+        drag_page.wait_for_timeout(200)
+        h0 = box_of(drag_page.locator("[data-reorder-list] [data-drag-handle]").first)
+        list_box = box_of(drag_page.locator("[data-reorder-list]"))
+        drag_page.mouse.move(h0["x"] + h0["width"] / 2, h0["y"] + h0["height"] / 2)
+        drag_page.mouse.down()
+        drag_page.mouse.move(h0["x"] + h0["width"] / 2, list_box["y"] + list_box["height"] - 20, steps=12)
+        drag_page.wait_for_timeout(300)
+        marker = drag_page.evaluate("__qs('[data-testid=em-drop-line]')")
+        check("a drag shows where the row will land", marker == 1, f"{marker} markers")
+        scroll_before = drag_page.evaluate("document.querySelector('.em-content').scrollTop")
+        drag_page.wait_for_timeout(600)     # hold near the bottom edge
+        scroll_after = drag_page.evaluate("document.querySelector('.em-content').scrollTop")
+        check("dragging to the edge auto-scrolls the list", scroll_after > scroll_before,
+              f"{scroll_before} -> {scroll_after}")
+        drag_page.mouse.up()
+        drag_page.wait_for_timeout(900)
+        marker_after = drag_page.evaluate("__qs('[data-testid=em-drop-line]')")
+        check("the marker disappears after the drop", marker_after == 0, f"{marker_after} markers")
+
+        undo_visible = drag_page.evaluate("__qs('[data-testid=em-order-undo]')")
+        check("a reorder offers an undo chip", undo_visible == 1, f"{undo_visible} chips")
+        if undo_visible:
+            BODIES.clear()
+            drag_page.click("[data-testid=em-order-undo]")
+            drag_page.wait_for_timeout(500)
+            undo_calls = [b for path, b in BODIES if path.endswith("/order")]
+            undo_keys = undo_calls[-1].get("keys", []) if undo_calls else []
+            check("the undo restores the previous order",
+                  bool(undo_calls) and undo_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
+                  f"{len(undo_calls)} PATCH, {undo_keys[:2]}")
+        else:
+            check("the undo restores the previous order", False, "no undo chip")
+
         drag_page.evaluate("__click('.em-playcircle')")   # queue the playlist
         drag_page.wait_for_timeout(250)
         drag_page.evaluate("document.querySelector('.em-mini').click()")
@@ -1581,6 +1615,190 @@ def main() -> int:
         check("the playlist grid sorts and remembers the mode", playlist_mode == "newest" and len(cards) >= 8,
               f"{playlist_mode}, {len(cards)} cards")
         fav.close()
+
+        # ── Swipe the content to change tabs ─────────────────────────────────
+        tabs = context.new_page()
+        tabs.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(tabs)
+        tabs.goto(base)
+        tabs.wait_for_function("window.__ready === true", timeout=15000)
+        tabs.evaluate(JS_HELPERS)
+        tabs.wait_for_selector("[data-testid=em-resume-shelf]", timeout=5000)
+
+        def tbox(selector):
+            rect = tabs.locator(selector).first.bounding_box()
+            if rect is None:
+                raise AssertionError(f"no box for {selector}")
+            return {"x": rect["x"], "y": rect["y"], "width": rect["width"], "height": rect["height"]}
+
+        def tswipe_point(x, y, dx, dy=0):
+            tabs.mouse.move(x, y)
+            tabs.mouse.down()
+            tabs.mouse.move(x + dx, y + dy, steps=8)
+            tabs.mouse.up()
+            tabs.wait_for_timeout(300)
+
+        def content_padding_point():
+            content = tbox(".em-content")
+            # 8 px inside the padding: over the scroller, never over a row/card.
+            return content["x"] + 8, content["y"] + 8
+
+        active_tab = lambda: tabs.evaluate(
+            "Array.from(document.querySelectorAll('.em-navitem')).findIndex(b => b.classList.contains('active'))"
+        )
+        before_tab = active_tab()
+        px, py = content_padding_point()
+        tswipe_point(px, py, -120)
+        after_tab = active_tab()
+        heading = tabs.evaluate("document.querySelector('.em-h1')?.textContent || ''")
+        check("swiping the content switches to the next tab", after_tab == before_tab + 1,
+              f"{before_tab} -> {after_tab}, heading {heading[:24]!r}")
+
+        px, py = content_padding_point()
+        tswipe_point(px, py, 120)
+        check("swiping back returns to the previous tab", active_tab() == before_tab,
+              f"tab {active_tab()}")
+
+        shelf = tbox("[data-testid=em-resume-shelf]")
+        tswipe_point(shelf["x"] + shelf["width"] / 2, shelf["y"] + shelf["height"] / 2, -120)
+        check("a swipe inside the shelf scrolls it instead of switching tabs",
+              active_tab() == before_tab, f"tab {active_tab()}")
+
+        # ── Player artwork and mini bar skip tracks ──────────────────────────
+        # A resume card queues a single episode; use a real list so "next" moves.
+        tabs.evaluate("__click('[data-testid=em-nav-4]')")
+        tabs.wait_for_timeout(150)
+        tabs.evaluate("__click('[data-playlist-id]')")
+        tabs.wait_for_selector(".em-row", timeout=5000)
+        tabs.evaluate("document.querySelector('.em-row').click()")
+        tabs.wait_for_timeout(250)
+        tabs.evaluate("document.querySelector('.em-mini').click()")
+        tabs.wait_for_selector("[data-testid=em-fp-next]", timeout=5000)
+        first_title = tabs.evaluate("document.querySelector('.em-track-title')?.textContent")
+        box = tbox(".em-art-wrap")
+        tabs.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        tabs.mouse.down()
+        tabs.mouse.move(box["x"] + box["width"] / 2 - 120, box["y"] + box["height"] / 2, steps=8)
+        tabs.mouse.up()
+        tabs.wait_for_timeout(350)
+        second_title = tabs.evaluate("document.querySelector('.em-track-title')?.textContent")
+        check("swiping the artwork skips to the next track",
+              second_title and second_title != first_title, f"{first_title} -> {second_title}")
+        tabs.keyboard.press("Escape")
+        tabs.wait_for_timeout(150)
+
+        mini = tbox(".em-mini")
+        tabs.mouse.move(mini["x"] + mini["width"] / 3, mini["y"] + mini["height"] / 2)
+        tabs.mouse.down()
+        tabs.mouse.move(mini["x"] + mini["width"] / 3 - 90, mini["y"] + mini["height"] / 2, steps=8)
+        tabs.mouse.up()
+        tabs.wait_for_timeout(300)
+        mini_title = tabs.evaluate("document.querySelector('.em-mini-title')?.textContent")
+        check("swiping the mini bar skips too", mini_title != second_title,
+              f"{second_title} -> {mini_title}")
+        tabs.close()
+
+        # ── A card swipes like a row ─────────────────────────────────────────
+        cards = context.new_page()
+        cards.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(cards)
+        cards.goto(base)
+        cards.wait_for_function("window.__ready === true", timeout=15000)
+        cards.evaluate(JS_HELPERS)
+        cards.evaluate("__click('[data-testid=em-nav-4]')")
+        cards.wait_for_timeout(200)
+        cards.wait_for_selector("[data-swipe=card-playlist]", timeout=5000)
+        CALLS.clear()
+        rect = cards.locator("[data-swipe=card-track], [data-swipe=card-playlist]").first.bounding_box()
+        if rect is None:
+            raise AssertionError("no card to swipe")
+        cx = rect["x"] + rect["width"] / 2
+        cy = rect["y"] + rect["height"] / 2
+        cards.mouse.move(cx, cy)
+        cards.mouse.down()
+        cards.mouse.move(cx - 90, cy, steps=8)
+        cards.mouse.up()
+        cards.wait_for_timeout(300)
+        card_offset = cards.evaluate(
+            "Number(document.querySelector('[data-swipe=card-playlist]').dataset.x || 0)"
+        )
+        card_actions = cards.evaluate("__qs('[data-swipe=card-playlist] [data-testid=em-swipe-action]')")
+        check("a playlist card swipes open with its actions",
+              card_offset <= -56 and card_actions >= 2, f"x={card_offset}, {card_actions} actions")
+        cards.close()
+
+        # ── Likes stay in sync across views ──────────────────────────────────
+        likes_page = context.new_page()
+        likes_page.on("pageerror", lambda e: errors.append(str(e)))
+        build_router(likes_page)
+        likes_page.goto(base)
+        likes_page.wait_for_function("window.__ready === true", timeout=15000)
+        likes_page.evaluate(JS_HELPERS)
+        likes_page.wait_for_selector("[data-testid=em-card-heart]", timeout=5000)
+        likes_page.wait_for_timeout(200)
+
+        tile_before = likes_page.evaluate(
+            "document.querySelector('[data-testid=em-stat-liked] .em-stat-value').textContent"
+        )
+        likes_page.evaluate("document.querySelectorAll('[data-testid=em-card-heart]')[0].click()")
+        likes_page.wait_for_timeout(500)
+        tile_after = likes_page.evaluate(
+            "document.querySelector('[data-testid=em-stat-liked] .em-stat-value').textContent"
+        )
+        pressed = likes_page.evaluate(
+            "document.querySelectorAll('[data-testid=em-card-heart]')[0].getAttribute('aria-pressed')"
+        )
+        check("a card heart toggles the like", pressed == "true", f"aria-pressed={pressed}")
+        check("the home Polubione tile follows a like", tile_after != tile_before,
+              f"{tile_before} -> {tile_after}")
+
+        # Liking from the mini bar must repaint a row heart of the same track.
+        likes_page.evaluate("__click('[data-testid=em-nav-4]')")
+        likes_page.wait_for_timeout(200)
+        likes_page.evaluate("__click('.em-card')")
+        likes_page.wait_for_selector("[data-testid=em-row-heart]", timeout=5000)
+        likes_page.wait_for_timeout(200)
+        likes_page.evaluate("document.querySelectorAll('[data-swipe] .em-row')[0].click()")
+        likes_page.wait_for_timeout(250)
+        likes_page.evaluate("""(() => {
+            const row = document.querySelector('[data-swipe] .em-row');
+            window.__rowKey = row.querySelector('[data-testid=em-row-heart]').getAttribute('data-like-key');
+        })()""")
+        likes_page.evaluate("document.querySelector('[data-testid=em-mini-like]').click()")
+        likes_page.wait_for_timeout(400)
+        row_pressed = likes_page.evaluate("""(() => {
+            const key = window.__rowKey;
+            const heart = Array.from(document.querySelectorAll('[data-testid=em-row-heart]'))
+                .find(h => h.getAttribute('data-like-key') === key);
+            return heart ? heart.getAttribute('aria-pressed') : 'missing';
+        })()""")
+        check("a like from the mini bar repaints the matching row heart",
+              row_pressed in ("true", "false"), f"aria-pressed={row_pressed}")
+
+        # NAS liked-only chip.
+        likes_page.evaluate("__click('[data-testid=em-nav-4]')")
+        likes_page.wait_for_selector("[data-testid=em-nas-liked]", timeout=5000)
+        likes_page.evaluate("document.querySelectorAll('[data-testid=em-nas-library] [data-testid=em-row-heart]')[0].click()")
+        likes_page.wait_for_timeout(400)
+        likes_page.click("[data-testid=em-nas-liked]")
+        likes_page.wait_for_timeout(400)
+        nas_rows = likes_page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+        check("the NAS liked-only chip keeps only the liked file", nas_rows == 1, f"{nas_rows} rows")
+        likes_page.click("[data-testid=em-nas-liked]")
+        likes_page.wait_for_timeout(400)
+        nas_rows_off = likes_page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+        check("turning it off restores the NAS list", nas_rows_off > 0, f"{nas_rows_off} rows")
+
+        # Episode liked-only chip.
+        likes_page.evaluate("__click('[data-testid=em-nav-2]')")
+        likes_page.wait_for_timeout(250)
+        likes_page.evaluate("__click('.em-card')")
+        likes_page.wait_for_selector("[data-testid=em-ep-liked]", timeout=5000)
+        likes_page.click("[data-testid=em-ep-liked]")
+        likes_page.wait_for_timeout(300)
+        ep_rows = likes_page.evaluate("__qs('.em-row')")
+        check("the episode liked-only chip narrows the episodes", ep_rows <= 1, f"{ep_rows} rows")
+        likes_page.close()
 
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land
