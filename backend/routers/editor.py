@@ -867,6 +867,10 @@ def _content_search(
     root: Path, q: str, *, regex: bool, case_sensitive: bool, max_results: int
 ) -> tuple[list[dict], bool, int]:
     """Search file contents under root; returns (results, truncated, files_scanned)."""
+    # Both names exist on every path: pyright cannot correlate `regex` with the
+    # branch that assigns them, and an unbound local would be a crash here.
+    pattern = None
+    needle = ""
     if regex:
         try:
             pattern = re.compile(q, 0 if case_sensitive else re.IGNORECASE)
@@ -906,7 +910,7 @@ def _content_search(
             rel = os.path.relpath(full, root).replace(os.sep, "/")
             for lineno, line in enumerate(text.splitlines(), 1):
                 if regex:
-                    match = pattern.search(line)
+                    match = pattern.search(line) if pattern else None
                     if not match:
                         continue
                     column = match.start() + 1

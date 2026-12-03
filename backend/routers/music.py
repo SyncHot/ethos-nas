@@ -1074,7 +1074,17 @@ async def set_config(payload: MusicConfigRequest):
         # Absolute-path requirement, symlink resolution and the caller's scope
         # all live in path_scope.sanitize(); a non-admin cannot point the
         # library outside their home or the shared mounts.
-        cfg["download_dir"] = path_scope.sanitize(new_dir)
+        safe = path_scope.sanitize(new_dir)
+        # data_dir is never user-facing, and an admin *could* point it at
+        # packages/data/<id> — uninstalling that package (with data) would delete
+        # the whole music library. Refuse it instead of losing files on an update.
+        data_dir = os.path.realpath(str(settings.DATA_DIR))
+        if os.path.realpath(safe) == data_dir or os.path.realpath(safe).startswith(data_dir + os.sep):
+            raise HTTPException(
+                status_code=422,
+                detail="Katalog muzyki nie może leżeć w katalogu danych EthOS — zostałby usunięty razem z danymi aplikacji",
+            )
+        cfg["download_dir"] = safe
     _save_config(cfg)
     return {"download_dir": str(Path(cfg["download_dir"]).expanduser())}
 

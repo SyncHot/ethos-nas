@@ -10,6 +10,7 @@ source metadata; audio without a sidecar is still listed (and playable).
 
 import json
 import logging
+import os
 import time
 import urllib.parse
 from pathlib import Path
@@ -51,10 +52,25 @@ def save_config(cfg: dict) -> None:
 
 
 def music_dir() -> Path:
-    """The per-user folder downloads land in (created on demand)."""
-    d = Path(load_config()["download_dir"]).expanduser()
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    """The per-user folder downloads land in (created on demand).
+
+    A hand-edited or legacy config could point inside DATA_DIR, where package
+    data removal would wipe the library; that path is ignored and the default
+    is used instead (with a warning), so files never live next to app state.
+    """
+    from backend.config import settings
+
+    configured = Path(load_config()["download_dir"]).expanduser()
+    data_dir = Path(os.path.realpath(str(settings.DATA_DIR)))
+    real = Path(os.path.realpath(str(configured)))
+    if real == data_dir or str(real).startswith(str(data_dir) + os.sep):
+        logger.warning(
+            "music: download_dir %s lives inside the EthOS state directory — using the default library",
+            configured,
+        )
+        configured = Path(DEFAULT_CONFIG["download_dir"]).expanduser()
+    configured.mkdir(parents=True, exist_ok=True)
+    return configured
 
 
 def file_info(meta_file: Path) -> dict:

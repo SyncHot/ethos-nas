@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.4] - 2026-12-02
+
+### Fixed
+
+- **Katalog muzyki nie może leżeć w danych aplikacji.** Odinstalowanie pakietu z usunięciem
+  danych czyści `<DATA_DIR>/packages/data/<id>`; gdy `download_dir` wskazywał w to miejsce,
+  aktualizacja zabierała całą bibliotekę. `POST /api/music/config` odrzuca teraz taką ścieżkę
+  (422, także dla admina), a `music_dir()` przy starym configu w `<DATA_DIR>` loguje ostrzeżenie
+  i wraca do `~/Music/Ethos`. Nowy test `tests/test_music_library_path.py` (6/6).
+- **Typy w `routers/docker.py`.** Kontener bez nazwy nie wywala już komunikatu (`_container_label`
+  zamiast `container.id[:12]` na `None`), filtr compose ma poprawny typ, a odpowiedź
+  `_engine_prune_all` jest parsowana w `try/except` z czytelnym 502. `routers/editor.py`:
+  `pattern`/`needle` zainicjowane przed rozgałęzieniem (pyright nie łączył ich z `regex`).
+
 ## [2.51.3] - 2026-12-02
 
 ### Fixed

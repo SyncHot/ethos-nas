@@ -222,3 +222,18 @@ pobrane pliki. Wcześniej mirror po prostu ściągał wszystko od nowa z YouTube
 Testy: `tests/test_music_pwa.py` (96/96) — adopcja z NAS (`library-file`, zero streamu dla
 tego utworu), fallback na stream, nagrobek po anulowaniu, rozpoznanie „plików zniknęły” bez
 pobierania i odbudowa przez „Odtwórz z NAS”.
+
+## Katalog biblioteki nigdy w danych aplikacji (2.51.4)
+
+Odinstalowanie pakietu z opcją usunięcia danych czyści `<DATA_DIR>/packages/data/<id>`.
+Gdyby `download_dir` wskazywał w to miejsce, aktualizacja/odinstalowanie zabrałoby całą
+bibliotekę muzyki — dlatego:
+
+- `POST /api/music/config` odrzuca ścieżkę wewnątrz `<DATA_DIR>` (422, „Katalog muzyki nie
+  może leżeć w katalogu danych EthOS…”), także dla admina;
+- `music_library.music_dir()` przy starym/ręcznie edytowanym configu, który i tak wskazuje
+  w `<DATA_DIR>`, loguje ostrzeżenie i używa domyślnego `~/Music/Ethos` zamiast ryzykować
+  pliki obok stanu aplikacji.
+
+Test: `tests/test_music_library_path.py` (6/6) — domyślny katalog poza DATA_DIR, odrzucenie
+ścieżki pakietu i samego DATA_DIR, akceptacja zwykłego folderu, fallback dla zatrutego configu.

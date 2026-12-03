@@ -33,6 +33,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+# docker-py ships no inline types; types-docker is a dev dependency and pyright's
+# stub resolution still reports every docker.<attr> access as unknown. Scoped here
+# so the rest of the file stays type-checked.
+# pyright: reportAttributeAccessIssue=false
 import docker
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -79,12 +83,22 @@ def _get_docker() -> docker.DockerClient:
     global _docker_client
     if _docker_client is None:
         try:
-            _docker_client = docker.from_env()
-            _docker_client.ping()
-            logger.info("Docker client initialised")
+            client = docker.from_env()
+            client.ping()
         except Exception as exc:
             raise HTTPException(status_code=503, detail=f"Docker daemon unreachable: {exc}")
+        _docker_client = client
+        logger.info("Docker client initialised")
     return _docker_client
+
+
+def _container_label(container) -> str:
+    """Name (or a short id) for user-facing messages — both are Optional in docker-py."""
+    name = str(container.name or "").strip()
+    if name:
+        return name
+    cid = str(container.id or "").strip()
+    return cid[:12] if cid else "kontener"
 
 
 def _engine_prune_all(client: docker.DockerClient, path: str) -> dict:
@@ -97,7 +111,12 @@ def _engine_prune_all(client: docker.DockerClient, path: str) -> dict:
     url = client.api._url(path)
     res = client.api.post(url, params={"all": 1})
     # api.post() returns a requests.Response — body is in .content (bytes).
-    return json.loads(res.content or b"{}")
+    raw = res.content or b"{}"
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=502, detail=f"Silnik Dockera zwrócił niepoprawny JSON dla {path}") from None
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _verify_running(container, settle_seconds: float = 3.0) -> Optional[str]:
@@ -147,10 +166,12 @@ def _explain_port_conflict(err: str) -> str:
     holders: set[str] = set()
     try:
         for other in _get_docker().containers.list():
+            if not other.name:
+                continue
             for bindings in (other.ports or {}).values():
                 for binding in bindings or []:
                     if str(binding.get("HostPort", "")) == host_port:
-                        holders.add(other.name)
+                        holders.add(str(other.name))
     except Exception:
         pass  # intentional: a failure here must not break the caller
     who = f" (currently held by {', '.join(sorted(holders))})" if holders else ""
@@ -297,13 +318,14 @@ def _volume_dict(v, holders: dict) -> dict:
     }
 
 
-def _fmt(b: int) -> str:
+def _fmt(b: float) -> str:
     """Format bytes to human-readable string."""
+    size = float(b)
     for unit in ("B", "KB", "MB", "GB", "TB"):
-        if b < 1024:
-            return f"{b:.1f} {unit}"
-        b /= 1024
-    return f"{b:.1f} PB"
+        if size < 1024:
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} PB"
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -760,16 +782,16 @@ def _teardown_project_by_label(name: str, remove_volumes: bool) -> str:
     stack would otherwise be impossible to remove from the UI.
     """
     client = _get_docker()
-    selector = {"label": f"com.docker.compose.project={name}"}
+    selector: dict[str, str | list[str] | bool] = {"label": f"com.docker.compose.project={name}"}
     removed: list[str] = []
     skipped: list[str] = []
 
     for container in client.containers.list(all=True, filters=selector):
         try:
             container.remove(force=True, v=remove_volumes)
-            removed.append(container.name)
+            removed.append(_container_label(container))
         except Exception as exc:
-            skipped.append(f"{container.name} ({exc})")
+            skipped.append(f"{_container_label(container)} ({exc})")
 
     for network in client.networks.list(filters=selector):
         try:
