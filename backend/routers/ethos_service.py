@@ -63,7 +63,7 @@ def _detect_scope() -> str:
     return "user"
 
 
-def _get_systemctl_cmd(scope: str = None) -> list[str]:
+def _get_systemctl_cmd(scope: Optional[str] = None) -> list[str]:
     """Build systemctl command prefix based on scope."""
     if scope == "system":
         return ["systemctl"]
@@ -71,7 +71,7 @@ def _get_systemctl_cmd(scope: str = None) -> list[str]:
         return ["systemctl", "--user"]
 
 
-async def _run_systemctl(args: list[str], timeout: int = 15, scope: str = None) -> Optional[dict]:
+async def _run_systemctl(args: list[str], timeout: int = 15, scope: Optional[str] = None) -> Optional[dict]:
     """Run systemctl and return {stdout, stderr, returncode}."""
     prefix = _get_systemctl_cmd(scope)
     cmd = prefix + args

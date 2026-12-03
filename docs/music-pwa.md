@@ -396,6 +396,7 @@ version. “Kopiuj raport” puts the same data on the clipboard for a bug repor
 .venv/bin/python tests/test_music_export_zip.py     # ZIP contract: naming, M3U8, caps, traversal, 200/404/409/401
 .venv/bin/python tests/test_music_liked_playlist.py # like ↔ „Polubione” mirroring, legacy migration, playlist reorder
 .venv/bin/python tests/test_music_episode_proxy.py  # SSRF guard, redirects, Range, size caps, cover proxy, retired APK
+.venv/bin/python tests/qa_music_deep.py             # QA matrix A–N (incl. a 2 000-track playlist)
 .venv/bin/python tests/test_pwa_assets.py           # manifest, icons, public paths, worker precache
 .venv/bin/python tests/test_app_ui.py               # Settings contract (music-pwa-link, no apk-link-music)
 .venv/bin/python tests/test_frontend_modules.py     # import graph + worker references
@@ -445,5 +446,7 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
 - [x] Podcast chapters (`podcast:chapters` + `/api/music/chapters`)
 - [x] Library: artist grouping in the NAS tab, play counter + „Najczęściej grane”, podcast „keep last N played”
 - [x] Docs, guards and CHANGELOG updated
+- [x] Long lists render in chunks (`htmlList`): a 2 000-track playlist opened in 60 ms instead of
+  800 ms, and only the first 120 rows exist until the user scrolls
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI

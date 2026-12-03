@@ -186,6 +186,48 @@ function trackDuration(track) {
     return Number(track?.duration || track?.dur || 0);
 }
 
+/**
+ * Rows appended in chunks as the scroll reaches the sentinel.
+ *
+ * A 2 000-track playlist used to be one `innerHTML` assignment: the tap blocked
+ * for ~800 ms while the browser parsed 14 000 nodes. Only the first screen is
+ * on display anyway, so the rest arrives when the user gets there.
+ * `renderItem` returns the row markup, `emptyText` is shown for no matches.
+ */
+const LIST_CHUNK = 120;
+
+function htmlList(box, items, renderItem, emptyText = '') {
+    if (!box) return;
+    box.innerHTML = '';
+    if (!items.length) { box.innerHTML = emptyHtml(emptyText); return; }
+    if (typeof IntersectionObserver !== 'function') {
+        box.innerHTML = items.map((item, index) => renderItem(item, index)).join('');
+        hydrateCovers(box);
+        return;
+    }
+    const sentinel = document.createElement('div');
+    sentinel.className = 'mu-list-more';
+    sentinel.dataset.listMore = '1';
+    box.appendChild(sentinel);
+    let shown = 0;
+    const append = () => {
+        const start = shown;
+        const end = Math.min(items.length, start + LIST_CHUNK);
+        const frag = document.createElement('div');
+        frag.innerHTML = items.slice(start, end).map((item, offset) => renderItem(item, start + offset)).join('');
+        hydrateCovers(frag);
+        sentinel.before(...frag.childNodes);
+        shown = end;
+        if (shown >= items.length) { sentinel.remove(); observer.disconnect(); }
+    };
+    const observer = new IntersectionObserver((entries) => {
+        if (!sentinel.isConnected) { observer.disconnect(); return; }
+        if (entries.some((entry) => entry.isIntersecting)) append();
+    }, { rootMargin: '600px' });
+    append();
+    observer.observe(sentinel);
+}
+
 function indexTracks(tracks) {
     (tracks || []).forEach((track) => { if (track) ui.trackIndex.set(tkey(track), track); });
 }
@@ -1598,27 +1640,25 @@ function paintServerList() {
     const more = !needle && ui.server.items.length < ui.server.total
         ? `<button type="button" class="mu-more" data-act="server-more">Więcej plików (${ui.server.items.length}/${ui.server.total})</button>`
         : '';
-    let artistRows = '';
-    if (tracks.length) {
-        const groups = new Map();
-        for (const track of tracks) {
-            const artist = track.artist || 'Bez wykonawcy';
-            if (!groups.has(artist)) groups.set(artist, []);
-            groups.get(artist).push(track);
+    // Group headers are emitted by the row renderer as the artist changes, so the
+    // list can still be appended in chunks (a NAS library can hold thousands).
+    let previousArtist = null;
+    const renderRow = (track) => {
+        const artist = track.artist || 'Bez wykonawcy';
+        let head = '';
+        if (artist !== previousArtist) {
+            previousArtist = artist;
+            const count = tracks.filter((item) => (item.artist || 'Bez wykonawcy') === artist).length;
+            head = `<div class="mu-section-head"><h2 class="mu-section-title">${esc(artist)}</h2>`
+                + `<button type="button" class="mu-chip" data-act="server-play-artist" data-artist="${esc(artist)}">▶ Wszystko (${count})</button></div>`;
         }
-        const parts = [];
-        for (const [artist, list] of groups) {
-            parts.push(`<div class="mu-section-head"><h2 class="mu-section-title">${esc(artist)}</h2>`
-                + `<button type="button" class="mu-chip" data-act="server-play-artist" data-artist="${esc(artist)}">▶ Wszystko (${list.length})</button></div>`);
-            parts.push(list.map((track) => rowHtml(track, { ctx: 'server' })).join(''));
-        }
-        artistRows = parts.join('');
-    }
-    box.innerHTML = `${tracks.length ? artistRows : emptyHtml(ui.server.loading
+        return head + rowHtml(track, { ctx: 'server' });
+    };
+    htmlList(box, tracks, renderRow, ui.server.loading
         ? 'Wczytywanie biblioteki…'
         : needle ? 'Brak plików pasujących do filtra.'
-            : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.')}${more}`;
-    hydrateCovers(box);
+            : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.');
+    if (more) box.insertAdjacentHTML('beforeend', more);
 }
 
 function renderServerTab() {
@@ -1707,10 +1747,8 @@ function paintPlaylistTracks() {
     const readOnly = !!playlist.read_only;
     const tracks = (playlist.tracks || []).filter((track) => !needle
         || `${track.title || ''} ${track.artist || ''}`.toLowerCase().includes(needle));
-    box.innerHTML = tracks.length
-        ? tracks.map((track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' })).join('')
-        : emptyHtml('Brak utworów pasujących do filtra.');
-    hydrateCovers(box);
+    htmlList(box, tracks, (track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' }),
+        'Brak utworów pasujących do filtra.');
 }
 
 // ── downloads ──────────────────────────────────────────────────────────────
@@ -2914,7 +2952,7 @@ function updateSleepHint() {
 }
 
 function renderQueue() {
-    const rows = engine.queue.map((track, index) => `
+    const rows = (track, index) => `
         <div class="mu-row${index === engine.index ? ' playing' : ''}" data-act="queue-jump" data-index="${index}" role="button" tabindex="0">
             <span class="mu-row-art" aria-hidden="true"></span>
             <div class="mu-row-main">
@@ -2924,8 +2962,9 @@ function renderQueue() {
             ${index > 0 ? `<button type="button" class="mu-row-more" data-act="queue-up" data-index="${index}" aria-label="Przesuń w górę">↑</button>` : ''}
             ${index < engine.queue.length - 1 ? `<button type="button" class="mu-row-more" data-act="queue-down" data-index="${index}" aria-label="Przesuń w dół">↓</button>` : ''}
             <button type="button" class="mu-row-more" data-act="queue-remove" data-index="${index}" aria-label="Usuń z kolejki">✕</button>
-        </div>`).join('');
-    els.queueList.innerHTML = rows || emptyHtml('Kolejka jest pusta.');
+        </div>`;
+    // The queue can be a whole 2 000-track playlist — append it in chunks too.
+    htmlList(els.queueList, engine.queue, rows, 'Kolejka jest pusta.');
     updateQueueCount();
 }
 

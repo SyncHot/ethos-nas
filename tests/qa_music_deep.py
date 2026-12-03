@@ -876,6 +876,68 @@ def main() -> int:
                 check("no pageerror in share/diagnostics", not errors, "; ".join(errors)[:200])
                 ctx.close()
 
+            # ── QA-N: scale (2 000-track library) ──────────────────────────
+            if area("n"):
+                print("\n[QA-N scale]")
+                big = [
+                    {"id": f"vidbig{i}", "title": f"Utwór numer {i}", "artist": f"Artysta {i % 20}",
+                     "thumb": "", "dur": 180 + (i % 60), "file_url": ""}
+                    for i in range(2000)
+                ]
+                state["liked"] = big
+                playlist["name"] = "Duża playlista"
+                playlist["tracks"] = big
+                ctx, page, errors = new_page(390, 844, True)
+                page.goto(f"{base}/music?view=library", wait_until="domcontentloaded")
+                page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=20000)
+                page.wait_for_timeout(300)
+                # Blocking cost of the tap: the click runs the render synchronously.
+                sync_ms = page.evaluate("""() => {
+                    const t = performance.now();
+                    document.querySelector('[data-act="open-playlist"]')?.click();
+                    return performance.now() - t;
+                }""")
+                page.wait_for_timeout(600)
+                rows = page.evaluate("document.querySelectorAll('[data-pl-tracks] .mu-row').length")
+                nodes = page.evaluate("document.getElementsByTagName('*').length")
+                heap = page.evaluate(
+                    "performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null"
+                )
+                print(f"  [INFO] 2 000-track playlist: tap blocks {sync_ms:.0f} ms · {rows} rows · "
+                      f"{nodes} nodes · heap {heap} MB")
+                check("2 000-track playlist renders in under 150 ms", 0 <= sync_ms < 150,
+                      f"{sync_ms:.0f} ms, {rows} rows, {nodes} nodes, heap {heap} MB")
+                check("only the first screen of rows is built", rows <= 130, f"{rows} rows")
+
+                filter_ms = page.evaluate("""() => {
+                    const input = document.getElementById('mu-pl-search');
+                    if (!input) return -1;
+                    const t = performance.now();
+                    input.value = 'utwór numer 1999';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    return performance.now() - t;
+                }""")
+                page.wait_for_timeout(400)
+                filtered = page.evaluate("document.querySelectorAll('[data-pl-tracks] .mu-row').length")
+                check("typing in the playlist filter stays under 250 ms", 0 <= filter_ms < 250,
+                      f"{filter_ms:.0f} ms, {filtered} rows")
+
+                page.evaluate("""() => {
+                    const input = document.getElementById('mu-pl-search');
+                    input.value = '';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                }""")
+                page.wait_for_timeout(300)
+                page.evaluate("""() => {
+                    document.querySelector('[data-pl-tracks] [data-list-more]')?.scrollIntoView();
+                }""")
+                page.wait_for_timeout(700)
+                grown = page.evaluate("document.querySelectorAll('[data-pl-tracks] .mu-row').length")
+                check("scrolling the playlist appends the next chunk", grown > rows,
+                      f"{rows} -> {grown} rows")
+                check("no pageerror on a 2 000-track playlist", not errors, "; ".join(errors)[:200])
+                ctx.close()
+
             browser.close()
 
         failed = [row for row in results if not row[1]]

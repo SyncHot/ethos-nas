@@ -115,7 +115,7 @@ def _state() -> Optional[dict]:
     return state
 
 
-def _normalise(code: str) -> str:
+def _normalise(code: object) -> str:
     return "".join(str(code or "").upper().split()).replace("-", "")
 
 

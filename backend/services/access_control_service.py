@@ -816,7 +816,7 @@ def list_bans(rules: list[dict] | None = None) -> list[dict]:
     if rules is None:
         rules = ufw_status()["rules"]
     bans = []
-    for idx, r in enumerate(rules):
+    for idx, r in enumerate(rules or []):
         tokens = r["comment"].split()
         tag = next((t for t in tokens if t in BAN_COMMENT_TOKENS), None)
         if tag:

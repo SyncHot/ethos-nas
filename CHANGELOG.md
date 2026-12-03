@@ -11,6 +11,25 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.51.2] - 2026-12-02
+
+### Changed
+
+- **`/music` otwiera duże playlisty ~13× szybciej.** Lista utworów (playlista, „Polubione”,
+  kolejka odtwarzania, biblioteka NAS) buduje się teraz w kawałkach po 120 wierszy, a resztę
+  doczytuje scroll — kolejka liczy wiersze po indeksach modelu, więc „w górę / w dół / usuń”
+  działa też poza pierwszym ekranem. Playlista z 2 000 utworów blokowała dotąd dotknięcie na
+  ~800 ms i tworzyła 14 000 węzłów; teraz to ~60 ms i 1 000 węzłów. Wiersze poza ekranem nie są
+  stylowane (`content-visibility`), więc przewijanie długiej listy jest tańsze.
+
+### Fixed
+
+- **Testy: trzy nieaktualne suite'y muzyczne.** `test_music.py`, `test_music_smoke.py` i
+  `test_music_add_to_playlist.py` sterowały interfejsem desktopowym, który przeniósł się do
+  pakietu `ethos-music` (commit `4957692`), więc od tamtej pory były czerwone. Leżą teraz w
+  `tests/reference/` jako dokumentacja, a okno pakietu pilnuje `tests/qa_package_music.py`
+  (17 przypadków, mierzy też wydajność). `test_music_pwa.py` 90/90, QA-N zielone.
+
 ## [2.51.1] - 2026-12-01
 
 ### Fixed

@@ -325,6 +325,9 @@ button { font-family: inherit; }
     transition: background 0.15s;
 }
 .mu-card:hover { background: var(--mu-elev); }
+/* Off-screen cards/rows are skipped by the layout and paint engines: a 2 000-track
+   library stays cheap to scroll because only the visible rows are styled. */
+.mu-card { content-visibility: auto; contain-intrinsic-size: auto 190px; }
 .mu-card-cover {
     display: block; width: 100%;
     aspect-ratio: 1 / 1;
@@ -391,6 +394,9 @@ button { font-family: inherit; }
     min-width: 0;
 }
 .mu-row:hover { background: var(--mu-hover); }
+.mu-row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+/* Sentinel for chunked lists (music.js htmlList) — no visual weight. */
+.mu-list-more { height: 1px; }
 .mu-row.playing { background: var(--mu-hover); }
 .mu-row.playing .mu-row-title { color: var(--mu-green); }
 .mu-back { margin: 0 0 2px -8px; }
