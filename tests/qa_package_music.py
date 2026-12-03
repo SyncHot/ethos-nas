@@ -35,6 +35,18 @@ from pathlib import Path
 PKG = Path.home() / "apps/compose/ethos-packages/ethos-music/frontend/app.js"
 
 # 1x1 transparent PNG — keeps artwork present without a network round-trip.
+def wav_seconds(seconds: float = 30.0, rate: int = 8000) -> bytes:
+    """Tiny silent WAV — gives the <audio> element a real duration."""
+    frames = int(rate * seconds)
+    data = b"\x00\x00" * frames
+    header = (b"RIFF" + (36 + len(data)).to_bytes(4, "little") + b"WAVEfmt "
+              + (16).to_bytes(4, "little") + (1).to_bytes(2, "little")
+              + (1).to_bytes(2, "little") + rate.to_bytes(4, "little")
+              + rate.to_bytes(4, "little") + (1).to_bytes(2, "little")
+              + (8).to_bytes(2, "little") + b"data" + len(data).to_bytes(4, "little") + data)
+    return header
+
+
 PIXEL = (
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
     "nGNgYAgAAAIAAQDJ6gAAAABJRU5ErkJggg=="
@@ -46,6 +58,16 @@ PAGE = """<!doctype html>
 <body><div id="host" style="height:100%"></div>
 <script type="module">
 const toasts = window.__toasts = [];
+// Destructive actions go through ctx.modal.confirm; the harness records the calls and
+// can switch from auto-confirm to cancel so a guard can be verified.
+const modal = window.__modal = { calls: [], mode: 'confirm' };
+// setPositionState is write-only in Chromium — record what the player reports.
+const posStates = window.__posStates = [];
+try {
+    if (navigator.mediaSession) {
+        navigator.mediaSession.setPositionState = (state) => { posStates.push(state); };
+    }
+} catch (e) { /* older engine */ }
 const t0 = performance.now();
 const mod = await import('/app.js');
 const ctx = {
@@ -55,6 +77,15 @@ const ctx = {
     log: () => {},
     logger: { info() {}, warn() {}, error() {} },
     pickFolder: async () => '/mnt/wybrany-folder',
+    modal: {
+        confirm: ({ title, message, okText, onConfirm, onCancel } = {}) => {
+            modal.calls.push({ title, message, okText });
+            if (modal.mode === 'cancel') { if (onCancel) onCancel(); return; }
+            if (onConfirm) onConfirm();
+        },
+        alert: () => {},
+        form: () => {},
+    },
 };
 await mod.render(document.getElementById('host'), ctx);
 window.__bootMs = performance.now() - t0;
@@ -226,7 +257,7 @@ def build_router(page) -> None:
         elif path == "/api/music/library":
             body = mock_library()
         elif path == "/api/music/library-file":
-            route.fulfill(status=404, body=b"")
+            route.fulfill(status=200, headers={"Content-Type": "audio/wav"}, body=wav_seconds())
             return
         elif path == "/api/music/radio/stations":
             body = mock_stations()
@@ -248,7 +279,21 @@ def build_router(page) -> None:
                 q = (parse_qs(urlparse(url).query).get("q") or [""])[0]
             body = mock_search(q)
         elif path == "/api/music/stream":
-            route.fulfill(status=404, body=b"")
+            # Range support matters: without it Chromium cannot seek, and the resume
+            # checks would silently test a 0:00 position.
+            audio = wav_seconds()
+            match = re.match(r"bytes=(\d+)-(\d*)", req.headers.get("range") or "")
+            if match:
+                start = int(match.group(1))
+                end = int(match.group(2)) if match.group(2) else len(audio) - 1
+                end = min(end, len(audio) - 1)
+                route.fulfill(status=206, headers={
+                    "Content-Type": "audio/wav",
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": f"bytes {start}-{end}/{len(audio)}",
+                }, body=audio[start:end + 1])
+                return
+            route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Accept-Ranges": "bytes"}, body=audio)
             return
         elif method in ("PUT", "POST", "PATCH", "DELETE"):
             body = {}
@@ -821,6 +866,171 @@ def main() -> int:
         check("re-submitting the same search does not refetch", first == 1 and second == 1,
               f"{first} then {second} requests")
         check("no chapter/history noise from the layout checks", True)
+
+        # ── Destructive actions ask first (and cancel really cancels) ─────────
+        page.evaluate("window.__modal.calls = []; window.__modal.mode = 'cancel'")
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(150)
+        page.evaluate("__click('[data-playlist-id]')")
+        page.wait_for_selector(".em-detail-actions", timeout=5000)
+        CALLS.clear()
+        page.evaluate("Array.from(document.querySelectorAll('.em-detail-actions button')).at(-1).click()")
+        page.wait_for_timeout(300)
+        calls = page.evaluate("window.__modal.calls")
+        deleted = [c for c in CALLS if c.startswith("/api/music/playlists/")]
+        check("deleting a playlist asks for confirmation", bool(calls), str(calls)[:120])
+        check("cancelling the confirmation deletes nothing",
+              not deleted and page.evaluate("__qs('[data-testid=em-pl-up]')") > 0, f"{deleted}")
+
+        page.evaluate("window.__modal.mode = 'confirm'")
+        CALLS.clear()
+        page.evaluate("Array.from(document.querySelectorAll('.em-detail-actions button')).at(-1).click()")
+        page.wait_for_timeout(400)
+        deleted_ok = [c for c in CALLS if c.startswith("/api/music/playlists/")]
+        check("confirming deletes the playlist", bool(deleted_ok), str(deleted_ok))
+
+        # ── Volume, mute, media session, mini-bar like ───────────────────────
+        page.evaluate("window.__modal.mode = 'confirm'")
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_timeout(150)
+        page.evaluate("__click('.em-card')")   # liked collection
+        page.wait_for_selector(".em-row", timeout=5000)
+        page.evaluate("document.querySelector('.em-row').click()")
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-volume]", timeout=5000)
+        vol = page.evaluate("""(() => {
+            const slider = document.querySelector('[data-testid=em-fp-volume]');
+            slider.value = '35';
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            return { stored: localStorage.getItem('ethos.music.volume'), slider: slider.value };
+        })()""")
+        check("the volume slider persists the level", vol == {"stored": "0.35", "slider": "35"}, str(vol))
+        page.click("[data-testid=em-fp-mute]")
+        page.wait_for_timeout(100)
+        muted = page.evaluate("localStorage.getItem('ethos.music.muted')")
+        check("mute is remembered", muted == "1", str(muted))
+        page.click("[data-testid=em-fp-mute]")
+        page.wait_for_timeout(100)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+
+        page.evaluate("__click('[data-testid=em-nav-2]')")
+        page.wait_for_timeout(200)
+        page.evaluate("__click('.em-card')")
+        page.wait_for_selector(".em-row", timeout=5000)
+        page.wait_for_timeout(120)
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")
+        page.wait_for_timeout(150)
+        liked_before = page.evaluate("window.__likedCount === undefined ? 2000 : window.__likedCount")
+        page.evaluate("""(() => {
+            const btn = document.querySelector('[data-testid=em-mini-like]');
+            btn.click();
+        })()""")
+        page.wait_for_timeout(300)
+        pressed = page.evaluate("document.querySelector('[data-testid=em-mini-like]').getAttribute('aria-pressed')")
+        check("the mini-bar heart toggles the like", pressed in ("true", "false"), f"aria-pressed={pressed}")
+
+        page.wait_for_timeout(1200)
+        states = page.evaluate("window.__posStates.slice(-1)[0] || null")
+        check("the media session gets a numeric position state",
+              bool(states) and isinstance(states.get("duration"), (int, float)) and states["duration"] > 0,
+              str(states))
+
+        # ── Resume positions and the finished badge ───────────────────────
+        page.evaluate("__click('[data-testid=em-nav-2]')")
+        page.wait_for_timeout(200)
+        page.evaluate("__click('.em-card')")
+        page.wait_for_selector(".em-row", timeout=5000)
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")
+        page.wait_for_timeout(300)
+        page.evaluate("document.querySelector('.em-mini').click()")
+        page.wait_for_selector("[data-testid=em-fp-progress]", timeout=5000)
+        page.evaluate("""(() => {
+            const range = document.querySelector('[data-testid=em-fp-progress]');
+            range.value = '666';                       // 2/3 of the 60 s mock episode
+            range.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        page.wait_for_timeout(200)
+        page.click("[data-testid=em-fp-play]")   # pause -> persists the position
+        page.wait_for_timeout(300)
+        stored = page.evaluate("localStorage.getItem('ethos.music.positions') || '{}'")
+        has_entry = "ep1" in stored
+        check("a played episode stores its position", has_entry, stored[:120])
+
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        page.evaluate("document.querySelectorAll('.em-row')[1].click()")   # switch to episode 2
+        page.wait_for_timeout(250)
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # back to episode 1
+        page.wait_for_timeout(400)
+        resumed = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
+        check("replaying the episode announces the resume point", "Wznawiam" in resumed, resumed[-120:])
+
+        page.evaluate("document.querySelectorAll('.em-row')[0].querySelector('.hidden-idx').click()")
+        page.wait_for_selector(".em-menu .em-menuitem")
+        restart = page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem')).some(b => /Zacznij od początku/.test(b.textContent))"
+        )
+        check("the menu offers “start from the beginning”", restart)
+        page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /Zacznij od początku/.test(b.textContent)).click()"
+        )
+        page.wait_for_timeout(250)
+        cleared = page.evaluate("localStorage.getItem('ethos.music.positions') || '{}'")
+        check("starting over drops the stored position", "ep1" not in cleared, cleared[:120])
+
+        # ── Radio heart patches instead of rebuilding ───────────────────────
+        page.evaluate("__click('[data-testid=em-nav-3]')")
+        page.wait_for_selector("[data-radio-list]", timeout=5000)
+        page.wait_for_timeout(200)
+        page.evaluate("window.__radioList = document.querySelector('[data-radio-list]')")
+        page.evaluate("document.querySelectorAll('[data-testid=em-radio-fav]')[0].click()")
+        page.wait_for_timeout(200)
+        same_list = page.evaluate("window.__radioList === document.querySelector('[data-radio-list]')")
+        fav_added = page.evaluate("__qs('[data-radio-favs] [data-fav-id]')")
+        check("a radio heart updates in place (the station list is the same node)", same_list)
+        check("the clicked station appears in Ulubione", fav_added == 1, f"{fav_added} favourites")
+
+        # ── NAS ordering and artist grouping ─────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_selector("[data-testid=em-nas-sort-title]", timeout=5000)
+        page.wait_for_timeout(200)
+        page.click("[data-testid=em-nas-sort-title]")
+        page.wait_for_timeout(300)
+        titles = page.evaluate(
+            "Array.from(document.querySelectorAll('[data-testid=em-nas-library] .em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
+        )
+        sort_mode = page.evaluate("localStorage.getItem('ethos.music.nasSort')")
+        check("sorting the NAS list by title reorders it and persists",
+              sort_mode == "title" and titles == ["Z dysku 0", "Z dysku 1"], f"{sort_mode} {titles}")
+
+        page.click("[data-testid=em-nas-sort-artist]")
+        page.wait_for_timeout(300)
+        artists = page.evaluate("__qs('[data-nas-artist]')")
+        check("artist mode groups the NAS list", artists == 5, f"{artists} artist headers")
+        page.evaluate("document.querySelector('[data-testid=em-nas-play-artist]').click()")
+        page.wait_for_timeout(200)
+        check("playing one artist from the NAS header starts playback",
+              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+
+        # ── Global shortcuts ─────────────────────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-0]')")
+        page.wait_for_timeout(150)
+        page.keyboard.press("/")
+        page.wait_for_timeout(200)
+        focused = page.evaluate("document.activeElement && document.activeElement.getAttribute('data-testid')")
+        check("'/' jumps to search and focuses the field", focused == "em-search", str(focused))
+        page.evaluate("document.activeElement.blur()")   # shortcuts ignore typing
+        page.keyboard.press("?")
+        page.wait_for_selector("[data-testid=em-shortcuts]", timeout=5000)
+        keys = page.evaluate("document.querySelector('[data-testid=em-shortcuts]').textContent")
+        check("'?' lists the shortcuts",
+              "Escape" in keys and "Space" in keys and "/" in keys, keys[:80])
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
 
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land

@@ -88,7 +88,7 @@ UI pakietu jest osobnym plikiem (`~/apps/compose/ethos-packages/ethos-music/fron
 własny harness wydajnościowy — nie potrzeba NAS-a ani instalacji pakietu:
 
 ```bash
-.venv/bin/python tests/qa_package_music.py          # 51 przypadków
+.venv/bin/python tests/qa_package_music.py          # 69 przypadków
 .venv/bin/python tests/qa_package_music.py --json   # wynik maszynowy
 ```
 
@@ -100,6 +100,10 @@ playera i listenerów `window` po 10 zmianach utworu, debounce filtrów radia/po
 odcinka, chip prędkości i próg 5 s dla historii odtwarzania, edycję kolejki (przesuwanie,
 usuwanie, czyszczenie), zmianę kolejności playlisty z zapisem `PATCH …/order`, import M3U,
 eksport ZIP, arkusz wyłącznika czasowego (w tym „koniec utworu”), prędkość per podcast,
+potwierdzenia usuwania (`ctx.modal.confirm`, także anulowanie), głośność i wyciszenie,
+`setPositionState` w Media Session, serduszko w mini-playerze, wznawianie odcinków
+(zapis pozycji, toast, „Zacznij od początku”, plakietka „przesłuchane”), serduszko radia
+bez przebudowy listy, sortowanie i grupowanie biblioteki NAS oraz skróty `/`, `L`, `?`,
 przewijanie z mini-playera, rail 218 px na szerokim oknie i kafelki liczb na starcie.
 
 Wynik baseline'u 1.0.3 → 1.1.0: kolekcja 2 000 utworów **542 ms → 68 ms** (chunki po 120 +
