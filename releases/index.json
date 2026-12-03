@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T14:32:52+00:00",
+  "generated_at": "2026-12-03T15:53:54+00:00",
   "latest": {
-    "version": "2.51.7",
-    "git_sha": "5f213a8",
-    "git_sha_full": "5f213a86983ce642790a6a3780d8c075ab71b620",
-    "build": 407,
-    "released_at": "2026-12-03T14:32:52+00:00",
-    "notes": "Music: telefon nie pokazuje panelu „Zadania”, wiersze mają swipe (prawo = polubienie, lewo = akcje), a pobrania z YouTube są mniejsze (128 kbps AAC)"
+    "version": "2.51.8",
+    "git_sha": "36e5b5d",
+    "git_sha_full": "36e5b5dfe8c3529f2f8f2d893f8ec93c156e5728",
+    "build": 409,
+    "released_at": "2026-12-03T15:53:54+00:00",
+    "notes": "Music: „Zmniejsz bibliotekę NAS” — wszystkie pliki powyżej progu są przekonwertowane do AAC 96 kbps, z raportem zaoszczędzonego miejsca"
   },
   "releases": [
+    {
+      "version": "2.51.8",
+      "git_sha": "36e5b5d",
+      "git_sha_full": "36e5b5dfe8c3529f2f8f2d893f8ec93c156e5728",
+      "build": 409,
+      "released_at": "2026-12-03T15:53:54+00:00",
+      "notes": "Music: „Zmniejsz bibliotekę NAS” — wszystkie pliki powyżej progu są przekonwertowane do AAC 96 kbps, z raportem zaoszczędzonego miejsca"
+    },
     {
       "version": "2.51.7",
       "git_sha": "5f213a8",
@@ -201,14 +209,6 @@
       "build": 327,
       "released_at": "2026-11-27T16:17:24+00:00",
       "notes": "Videos: 4K HDR nie udaje już transmisji na żywo (jasny komunikat + pobieranie offline), poprawiony wybór dekodera sprzętowego (XviD 0,8x → 1,9x realtime)"
-    },
-    {
-      "version": "2.41.0",
-      "git_sha": "895bf3b",
-      "git_sha_full": "895bf3b77da04af34394387bf076703632d88fbe",
-      "build": 324,
-      "released_at": "2026-11-27T10:49:41+00:00",
-      "notes": "Videos: HLS startuje 2x szybciej (3,5 s zamiast 7,4 s), pobierane pliki są 4-9% mniejsze przy tej samej jakości, a 1080p z czarnymi pasami dostaje właściwy bitrate"
     }
   ]
 }
