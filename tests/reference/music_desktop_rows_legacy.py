@@ -10,6 +10,7 @@ Verifies the hover-reveal fix for the track-row ⋮ menu (frontend/static/apps/m
 Run:  ETHOS_TEST_PASSWORD=… .venv/bin/python tests/test_music_add_to_playlist.py
       (server must be up on :9000; the PAM credential is passed via env, not stored here)
 """
+
 import os
 import sys
 import time
@@ -93,20 +94,24 @@ def main() -> int:
         more_btn = rows.first.locator("button[title='Opcje']")
         page.mouse.move(10, 450)  # neutral spot — not over any row
         hidden_default = page.evaluate(
-            """() => getComputedStyle(document.querySelector('.em-content .em-row button[title="Opcje"]')).visibility""")
+            """() => getComputedStyle(document.querySelector('.em-content .em-row button[title="Opcje"]')).visibility"""
+        )
         check("⋮ hidden by default", hidden_default == "hidden", f"got {hidden_default!r}")
 
         rows.first.hover()
         visible_hover = page.evaluate(
-            """() => getComputedStyle(document.querySelector('.em-content .em-row button[title="Opcje"]')).visibility""")
+            """() => getComputedStyle(document.querySelector('.em-content .em-row button[title="Opcje"]')).visibility"""
+        )
         check("⋮ visible on row hover", visible_hover == "visible", f"got {visible_hover!r}")
 
         print("\nStep 4: open menu → Dodaj do playlisty…")
         more_btn.click()
         menu = page.locator(".em-menu")
         menu.wait_for(state="visible", timeout=5_000)
-        check("menu opened with 'Dodaj do playlisty…'",
-              menu.locator(".em-menuitem", has_text="Dodaj do playlisty").count() == 1)
+        check(
+            "menu opened with 'Dodaj do playlisty…'",
+            menu.locator(".em-menuitem", has_text="Dodaj do playlisty").count() == 1,
+        )
 
         page.locator(".em-menu .em-menuitem", has_text="Dodaj do playlisty").click()
         dlg = page.locator(".em-dialog")
@@ -137,23 +142,32 @@ def main() -> int:
             detail_title = page.locator(".em-detail-title")
             try:
                 detail_title.wait_for(state="visible", timeout=10_000)
-                check("playlist detail opened with correct title",
-                      PLAYLIST_NAME in (detail_title.inner_text() or ""), detail_title.inner_text())
+                check(
+                    "playlist detail opened with correct title",
+                    PLAYLIST_NAME in (detail_title.inner_text() or ""),
+                    detail_title.inner_text(),
+                )
             except Exception as e:
                 check("playlist detail opened with correct title", False, str(e))
 
             n_rows = page.locator(".em-content .em-row").count()
             row_titles = [t.strip() for t in page.locator(".em-content .em-row-title").all_inner_texts()]
-            check("detail lists exactly 1 track (the added song)",
-                  n_rows == 1 and song_title in row_titles, f"rows={n_rows} titles={row_titles}")
+            check(
+                "detail lists exactly 1 track (the added song)",
+                n_rows == 1 and song_title in row_titles,
+                f"rows={n_rows} titles={row_titles}",
+            )
 
             print("\nStep 7: server state shared with the Android app")
             s, st = api("/api/music/state", token)
             pls = [pl for pl in (st.get("playlists") or []) if pl.get("name") == PLAYLIST_NAME]
             check(f"GET /api/music/state has playlist {PLAYLIST_NAME!r}", s == 200 and len(pls) == 1, f"s={s}")
             tracks = pls[0].get("tracks", []) if pls else []
-            check("server-side track matches the added song",
-                  any(t.get("title") == song_title for t in tracks), str([t.get("title") for t in tracks]))
+            check(
+                "server-side track matches the added song",
+                any(t.get("title") == song_title for t in tracks),
+                str([t.get("title") for t in tracks]),
+            )
 
             print("\nStep 8: page JS errors")
             check("no uncaught page JS errors", not js_errors, "; ".join(js_errors[:3]))
@@ -168,13 +182,18 @@ def main() -> int:
                 if s2 == 200 and body.get("deleted"):
                     deleted += 1
             print("\nStep 9: cleanup — test playlist removed")
-            check("cleanup: no leftover test playlist",
-                  deleted == len(created), f"created={len(created)} deleted={deleted}")
+            check(
+                "cleanup: no leftover test playlist",
+                deleted == len(created),
+                f"created={len(created)} deleted={deleted}",
+            )
 
         browser.close()
 
-    print(f"\n{'=' * 60}\nRESULT: {'ALL PASS' if not failures else str(len(failures)) + ' FAILURES'}"
-          + ("\n" + "\n".join(" - " + f for f in failures) if failures else ""))
+    print(
+        f"\n{'=' * 60}\nRESULT: {'ALL PASS' if not failures else str(len(failures)) + ' FAILURES'}"
+        + ("\n" + "\n".join(" - " + f for f in failures) if failures else "")
+    )
     return len(failures)
 
 

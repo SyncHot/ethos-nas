@@ -13,11 +13,13 @@ Env:  ETHOS_TEST_BASE (default http://localhost:9000), ETHOS_TEST_USER, ETHOS_TE
 The 50-track playback suite lives in ``test_music.py``; it targets DOM hooks the
 rewritten player no longer exposes, so it is currently obsolete.
 """
+
 import base64
 import hashlib
 import hmac
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -25,6 +27,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import sys
 import time
 import urllib.error
@@ -49,10 +53,17 @@ def _token() -> str:
         return base64.urlsafe_b64encode(d).decode().rstrip("=")
 
     h = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    p = b64url(json.dumps({
-        "sub": "smoke", "username": USER, "role": "admin",
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    p = b64url(
+        json.dumps(
+            {
+                "sub": "smoke",
+                "username": USER,
+                "role": "admin",
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = b64url(hmac.new(settings.JWT_SECRET.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
     return f"{h}.{p}.{sig}"
 
@@ -90,8 +101,10 @@ status, body = api("/api/music/state")
 check("state API 200", status == 200, f"status={status}")
 
 # SSRF guard: a localhost feed must be rejected (never fetched).
-status, body = api("/api/music/podcast-feed?url=" + urllib.parse.quote("http://127.0.0.1:9000/api/system/status", safe=""))
-check("podcast-feed blocks localhost", status == 422, f"status={status} {body.get('detail','')}")
+status, body = api(
+    "/api/music/podcast-feed?url=" + urllib.parse.quote("http://127.0.0.1:9000/api/system/status", safe="")
+)
+check("podcast-feed blocks localhost", status == 422, f"status={status} {body.get('detail', '')}")
 
 # ── UI ───────────────────────────────────────────────────────────────────────
 with sync_playwright() as p:
@@ -119,9 +132,7 @@ with sync_playwright() as p:
     )
     page.wait_for_timeout(1500)
 
-    nav = page.evaluate(
-        "() => [...document.querySelectorAll('#smoke nav button')].map(b => b.textContent.trim())"
-    )
+    nav = page.evaluate("() => [...document.querySelectorAll('#smoke nav button')].map(b => b.textContent.trim())")
     check("six nav tabs", nav == TABS, str(nav))
 
     for label in TABS:

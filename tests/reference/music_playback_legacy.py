@@ -25,11 +25,13 @@ Uncaught page JS errors collected during the whole run fail the suite.
 
 Run:  .venv/bin/python tests/test_music.py   (server must be up on :9000)
 """
+
 import base64
 import hashlib
 import hmac
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -37,6 +39,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import subprocess
 import sys
@@ -58,6 +62,7 @@ TEST_DIR = Path(f"/tmp/ethos-music-pwtest-{int(time.time())}")
 
 # ── API helper (issues its own JWT, independent of the browser) ───────────────
 
+
 def _token() -> str:
     sys.path.insert(0, str(Path(__file__).parent.parent))
     from backend.config import settings
@@ -66,10 +71,17 @@ def _token() -> str:
         return base64.urlsafe_b64encode(d).decode().rstrip("=")
 
     h = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    p = b64url(json.dumps({
-        "sub": "pw-test", "username": USER, "role": "admin",
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    p = b64url(
+        json.dumps(
+            {
+                "sub": "pw-test",
+                "username": USER,
+                "role": "admin",
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = b64url(hmac.new(settings.JWT_SECRET.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
     return f"{h}.{p}.{sig}"
 
@@ -99,14 +111,33 @@ def lib_url(name: str) -> str:
 
 # ── Test library generation (50 m4a tracks via ffmpeg) ───────────────────────
 
+
 def make_track(path: Path, freq: float, duration: int) -> None:
-    subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", f"sine=frequency={freq:.0f}:duration={duration}",
-        "-f", "lavfi", "-i", f"sine=frequency={freq * 1.5:.0f}:duration={duration}",
-        "-filter_complex", "[0:a][1:a]amix=inputs=2:normalize=0,volume=0.3",
-        "-c:a", "aac", "-b:a", "96k", str(path),
-    ], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency={freq:.0f}:duration={duration}",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency={freq * 1.5:.0f}:duration={duration}",
+            "-filter_complex",
+            "[0:a][1:a]amix=inputs=2:normalize=0,volume=0.3",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "96k",
+            str(path),
+        ],
+        check=True,
+    )
 
 
 def build_library() -> list[dict]:
@@ -203,9 +234,11 @@ def main() -> int:
         s, _, b = api("/api/music/library")
         lib = json.loads(b).get("items", []) if s == 200 else []
         check("library count == 50", len(lib) == N_TRACKS, f"got {len(lib)}")
-        check("API order matches generated order",
-              [it["title"] for it in lib] == [it["title"] for it in items],
-              str([it["title"] for it in lib[:3]]))
+        check(
+            "API order matches generated order",
+            [it["title"] for it in lib] == [it["title"] for it in items],
+            str([it["title"] for it in lib[:3]]),
+        )
 
         print("\nStep 1b: /api/music/config exposes ytdlp_version")
         s, _, b = api("/api/music/config")
@@ -258,10 +291,14 @@ def main() -> int:
             # ── Library tab shows 50 rows ─────────────────────────────────────
             print("\nStep 4: library tab")
             page.click('[data-music-tab="library"]')
-            ok = wait_until(page, """() => {
+            ok = wait_until(
+                page,
+                """() => {
                 const b = document.querySelector('[data-music-tab="library"]');
                 return b && b.textContent.includes('50');
-            }""", timeout_ms=20_000)
+            }""",
+                timeout_ms=20_000,
+            )
             check("tab label shows Library (50)", ok)
             n_rows = page.evaluate("document.querySelectorAll('#musicLibrary [data-lib-idx]').length")
             check("50 rows rendered", n_rows == N_TRACKS, str(n_rows))
@@ -286,7 +323,9 @@ def main() -> int:
             box = page.locator("#miniBarWrap").bounding_box()
             assert box, "mini progress bar not visible"
             page.click("#miniBarWrap", position={"x": box["width"] * 0.5, "y": box["height"] / 2})
-            ok = wait_until(page, f"""() => Math.abs(window.__musicAudio.currentTime - {half:.1f}) < 4.0""", timeout_ms=8_000)
+            ok = wait_until(
+                page, f"""() => Math.abs(window.__musicAudio.currentTime - {half:.1f}) < 4.0""", timeout_ms=8_000
+            )
             check("seek landed near 50%", ok, f"t={audio_state(page)['t']:.1f} want≈{half:.1f}")
 
             # ── Next / previous buttons ───────────────────────────────────────
@@ -301,8 +340,11 @@ def main() -> int:
             page.click('#musicLibrary [data-lib-idx="0"]')
             wait_playing(page, title=items[0]["title"])
             page.evaluate("window.__musicAudio.currentTime = window.__musicAudio.duration - 0.3")
-            check("ended → next track auto-plays",
-                  wait_playing(page, title=items[1]["title"], timeout_ms=12_000), str(audio_state(page)))
+            check(
+                "ended → next track auto-plays",
+                wait_playing(page, title=items[1]["title"], timeout_ms=12_000),
+                str(audio_state(page)),
+            )
 
             # ── Repeat-one restarts the same track ────────────────────────────
             print("\nStep 9: repeat-one")
@@ -311,10 +353,14 @@ def main() -> int:
             page.click("[data-mini-repeat]")  # off → all
             page.click("[data-mini-repeat]")  # all → one
             page.evaluate("window.__musicAudio.currentTime = window.__musicAudio.duration - 0.3")
-            ok = wait_until(page, """() => {
+            ok = wait_until(
+                page,
+                """() => {
                 const a = window.__musicAudio;
                 return !a.paused && a.currentTime < 1.5;   // restarted from the top
-            }""", timeout_ms=12_000)
+            }""",
+                timeout_ms=12_000,
+            )
             check("repeat-one restarts same track", ok, str(audio_state(page)))
             page.click("[data-mini-repeat]")  # one → off
 
@@ -330,8 +376,11 @@ def main() -> int:
             new_idx = page.evaluate("""() => [...document.querySelectorAll('#musicLibrary [data-lib-idx]')]
                 .findIndex(r => r.querySelector('.text-sm').textContent ===
                                 document.getElementById('miniTitle').textContent)""")
-            check("shuffle next plays a different track", ok and new_idx >= 0 and new_idx != cur_idx,
-                  f"before={cur_idx} after={new_idx}")
+            check(
+                "shuffle next plays a different track",
+                ok and new_idx >= 0 and new_idx != cur_idx,
+                f"before={cur_idx} after={new_idx}",
+            )
             page.click("[data-mini-shuffle]")  # off
 
             # ── Full player: queue + seek slider ──────────────────────────────
@@ -339,7 +388,9 @@ def main() -> int:
             page.click('#musicLibrary [data-lib-idx="2"]')  # back to a known long track
             wait_playing(page, title=items[2]["title"])
             page.click("[data-mini-expand]")
-            check("full player opens", wait_until(page, "() => !!document.getElementById('musicFull')", timeout_ms=8_000))
+            check(
+                "full player opens", wait_until(page, "() => !!document.getElementById('musicFull')", timeout_ms=8_000)
+            )
             n_q = page.evaluate("document.querySelectorAll('#musicQueue [data-q-idx]').length")
             check("queue lists all 50 tracks", n_q == N_TRACKS, str(n_q))
             st = audio_state(page)
@@ -350,7 +401,9 @@ def main() -> int:
                 s.dispatchEvent(new Event('input', {{bubbles: true}}));
                 s.dispatchEvent(new Event('change', {{bubbles: true}}));
             }}""")
-            ok = wait_until(page, f"""() => Math.abs(window.__musicAudio.currentTime - {target:.1f}) < 2.0""", timeout_ms=8_000)
+            ok = wait_until(
+                page, f"""() => Math.abs(window.__musicAudio.currentTime - {target:.1f}) < 2.0""", timeout_ms=8_000
+            )
             check("full-player seek slider works", ok, f"t={audio_state(page)['t']:.1f} want≈{target:.0f}")
             page.click("[data-full-close]")
 
@@ -358,16 +411,18 @@ def main() -> int:
             print("\nStep 12: YouTube search + /api/music/stream playback")
             page.click('[data-music-tab="search"]')
             page.fill("#musicSearchInput", "never gonna give you up rick astley")
-            ok = wait_until(page, "() => document.querySelectorAll('#musicResults [data-idx]').length >= 2", timeout_ms=45_000)
+            ok = wait_until(
+                page, "() => document.querySelectorAll('#musicResults [data-idx]').length >= 2", timeout_ms=45_000
+            )
             check("search returns results", ok)
             if ok:
                 first_title = page.evaluate(
-                    "document.querySelector('#musicResults [data-idx] .text-sm')?.textContent || ''")
+                    "document.querySelector('#musicResults [data-idx] .text-sm')?.textContent || ''"
+                )
                 page.click("#musicResults [data-idx='0']")
                 ok = wait_playing(page, title=first_title or None, timeout_ms=45_000)
                 st = audio_state(page)
-                check("YouTube track 1 plays via stream proxy (duration > 30s)",
-                      ok and st["d"] > 30, str(st))
+                check("YouTube track 1 plays via stream proxy (duration > 30s)", ok and st["d"] > 30, str(st))
 
                 # direct ranged request against the same video id
                 vid = page.evaluate("""() => {
@@ -375,25 +430,38 @@ def main() -> int:
                     return m ? decodeURIComponent(m[1]) : '';
                 }""")
                 if vid:
-                    s, h, body = api(f"/api/music/stream?video_id={vid}&token=" + urllib.parse.quote(TOK),
-                                     headers={"Range": "bytes=0-2047"})
-                    check("stream API ranged GET → 206/200 with bytes",
-                          s in (200, 206) and len(body) >= 1024, f"{s} n={len(body)}")
+                    s, h, body = api(
+                        f"/api/music/stream?video_id={vid}&token=" + urllib.parse.quote(TOK),
+                        headers={"Range": "bytes=0-2047"},
+                    )
+                    check(
+                        "stream API ranged GET → 206/200 with bytes",
+                        s in (200, 206) and len(body) >= 1024,
+                        f"{s} n={len(body)}",
+                    )
 
                 # seek to the middle of the song through the proxy
                 st = audio_state(page)
                 if st["d"] > 60:
                     mid = st["d"] / 2
                     page.evaluate(f"window.__musicAudio.currentTime = {mid:.1f}")
-                    ok = wait_until(page, f"""() => Math.abs(window.__musicAudio.currentTime - {mid:.1f}) < 3.0""", timeout_ms=20_000)
+                    ok = wait_until(
+                        page,
+                        f"""() => Math.abs(window.__musicAudio.currentTime - {mid:.1f}) < 3.0""",
+                        timeout_ms=20_000,
+                    )
                     check("seek to mid-song through proxy", ok, f"t={audio_state(page)['t']:.1f}")
 
                 # next result plays too
                 second_title = page.evaluate(
-                    "document.querySelector('#musicResults [data-idx=\"1\"] .text-sm')?.textContent || ''")
+                    "document.querySelector('#musicResults [data-idx=\"1\"] .text-sm')?.textContent || ''"
+                )
                 page.click("[data-mini-next]")
-                check("YouTube track 2 plays (next)",
-                      wait_playing(page, title=second_title or None, timeout_ms=45_000), str(audio_state(page)))
+                check(
+                    "YouTube track 2 plays (next)",
+                    wait_playing(page, title=second_title or None, timeout_ms=45_000),
+                    str(audio_state(page)),
+                )
 
             # ── No uncaught JS errors during the whole run ────────────────────
             print("\nStep 13: page JS errors")
@@ -408,8 +476,10 @@ def main() -> int:
         shutil.rmtree(TEST_DIR, ignore_errors=True)
         print(f"\nCleanup done (restored download_dir={original_dir}, removed {TEST_DIR})")
 
-    print(f"\n{'=' * 60}\nRESULT: {'ALL PASS' if not failures else str(len(failures)) + ' FAILURES'}"
-          + ("\n" + "\n".join(" - " + f for f in failures) if failures else ""))
+    print(
+        f"\n{'=' * 60}\nRESULT: {'ALL PASS' if not failures else str(len(failures)) + ' FAILURES'}"
+        + ("\n" + "\n".join(" - " + f for f in failures) if failures else "")
+    )
     return len(failures)
 
 

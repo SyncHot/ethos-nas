@@ -88,7 +88,7 @@ UI pakietu jest osobnym plikiem (`~/apps/compose/ethos-packages/ethos-music/fron
 własny harness wydajnościowy — nie potrzeba NAS-a ani instalacji pakietu:
 
 ```bash
-.venv/bin/python tests/qa_package_music.py          # 30 przypadków
+.venv/bin/python tests/qa_package_music.py          # 34 przypadki
 .venv/bin/python tests/qa_package_music.py --json   # wynik maszynowy
 ```
 
@@ -96,7 +96,8 @@ Harness serwuje `app.js` z podstawionym `ctx`, mockuje wszystkie `/api/music/*` 
 biblioteką 2 000 polubień, otwarcie kolekcji 2 000 utworów, doładowywanie listy przy scrollu,
 `loading="lazy"` na okładkach, zachowanie pozycji scrolla po re-renderze, liczbę przebudów pełnego
 playera i listenerów `window` po 10 zmianach utworu, debounce filtrów radia/podcastów oraz sekcję
-„Pobrane na NAS” (play-all, usuwanie) i zmianę nazwy playlisty.
+„Pobrane na NAS” (play-all, usuwanie, filtr), zmianę nazwy playlisty, listę rozdziałów
+odcinka, chip prędkości i próg 5 s dla historii odtwarzania.
 
 Wynik baseline'u 1.0.3 → 1.1.0: kolekcja 2 000 utworów **542 ms → 68 ms** (chunki po 120 +
 `content-visibility`), pełny player **20 → 10** przebudów i **+20 → 0** listenerów na 10 zmian

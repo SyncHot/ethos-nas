@@ -84,7 +84,13 @@ def mock_state() -> dict:
             for k in range(8)
         ],
         "history": [track(i, "hist") for i in range(50)],
-        "podcasts": {"subscribed": [], "episodes": {}},
+        "podcasts": {
+            "subscribed": [{"id": "pod1", "title": "Podcast QA",
+                            "rss_url": "https://example.invalid/feed.xml", "cover": PIXEL}],
+            "episodes": {"pod1": [{"id": "ep1", "title": "Odcinek 1", "artist": "Autor",
+                                   "dur": 600, "thumb": PIXEL,
+                                   "chapters_url": "https://example.invalid/chapters.json"}]},
+        },
     }
 
 
@@ -197,6 +203,9 @@ def build_router(page) -> None:
             body = mock_state()
         elif path == "/api/sharing/incoming":
             body = {"grants": []}
+        elif path == "/api/music/chapters":
+            body = {"chapters": [{"start": 0, "title": "Wstęp"},
+                                 {"start": 300, "title": "Środek"}, {"start": 480, "title": "Koniec"}]}
         elif path == "/api/music/library":
             body = mock_library()
         elif path == "/api/music/library-file":
@@ -561,6 +570,49 @@ def main() -> int:
         check("retry loads the library without reopening the window",
               page2.evaluate("__qs('[data-testid=em-load-failed]')") == 0)
         page2.close()
+
+        # ── Podcast chapters (parity with the phone app) ─────────────────────
+        page.evaluate("__click('[data-testid=em-nav-2]')")
+        page.wait_for_timeout(250)
+        page.evaluate("document.querySelector('[data-testid=em-nav] ~ * .em-card, .em-card').click()")
+        page.wait_for_selector(".em-row", timeout=5000)
+        page.wait_for_timeout(150)
+        page.evaluate("document.querySelector('.em-row .hidden-idx').click()")
+        page.wait_for_selector(".em-menu .em-menuitem")
+        chapter_item = page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".some(b => /Rozdziały/.test(b.textContent))"
+        )
+        check("an episode with a chapters URL offers the chapter list", chapter_item)
+        page.evaluate(
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
+            ".find(b => /Rozdziały/.test(b.textContent)).click()"
+        )
+        page.wait_for_selector("[data-testid=em-chapters]", timeout=5000)
+        chapters = page.evaluate("__qs('[data-testid=em-chapters] button')")
+        check("the chapter dialog lists every chapter", chapters == 3, f"{chapters} chapters")
+        page.evaluate("document.querySelectorAll('[data-testid=em-chapters] button')[1].click()")
+        page.wait_for_timeout(300)
+        check("picking a chapter starts playback, not the raw episode",
+              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+
+        # ── NAS library filter ───────────────────────────────────────────────
+        page.evaluate("__click('[data-testid=em-nav-4]')")
+        page.wait_for_selector("[data-testid=em-nas-search]", timeout=5000)
+        page.evaluate("""(() => {
+            const f = document.querySelector('[data-testid=em-nas-search]');
+            f.value = 'dysku 2'; f.dispatchEvent(new Event('input', { bubbles: true }));
+        })()""")
+        page.wait_for_timeout(300)
+        filtered = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
+        total_rows = 30
+        check("the NAS filter narrows the downloaded list", 0 < filtered < total_rows,
+              f"{filtered} of {total_rows} rows")
+        page.evaluate("""(() => {
+            const f = document.querySelector('[data-testid=em-nas-search]');
+            f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true }));
+        })()""")
+        page.wait_for_timeout(300)
 
         # ── History records only tracks that actually played ─────────────────
         # Close the first page first: its own 5 s history timer would otherwise land
