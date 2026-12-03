@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T12:10:58+00:00",
+  "generated_at": "2026-12-03T13:02:28+00:00",
   "latest": {
-    "version": "2.51.3",
-    "git_sha": "1fd376f",
-    "git_sha_full": "1fd376ff36aff938521190f80cec137985c57441",
-    "build": 397,
-    "released_at": "2026-12-03T12:10:58+00:00",
-    "notes": "Music: po wyczyszczeniu danych pobrane pliki odtwarzają się z NAS, a nie z YouTube — i nic nie ściąga się po cichu bez Twojej decyzji"
+    "version": "2.51.4",
+    "git_sha": "fdb8de2",
+    "git_sha_full": "fdb8de22c4f1595aef1b0b1876459fdd81433ebf",
+    "build": 401,
+    "released_at": "2026-12-03T13:02:28+00:00",
+    "notes": "Music: katalog pobierania nie może leżeć w danych aplikacji, więc odinstalowanie pakietu nie usunie biblioteki; typy w docker/procesy/logi bez błędów"
   },
   "releases": [
+    {
+      "version": "2.51.4",
+      "git_sha": "fdb8de2",
+      "git_sha_full": "fdb8de22c4f1595aef1b0b1876459fdd81433ebf",
+      "build": 401,
+      "released_at": "2026-12-03T13:02:28+00:00",
+      "notes": "Music: katalog pobierania nie może leżeć w danych aplikacji, więc odinstalowanie pakietu nie usunie biblioteki; typy w docker/procesy/logi bez błędów"
+    },
     {
       "version": "2.51.3",
       "git_sha": "1fd376f",
@@ -201,14 +209,6 @@
       "build": 316,
       "released_at": "2026-11-27T08:11:49+00:00",
       "notes": "Packages: installing a package that needs a password asks for it first, in a setup dialog"
-    },
-    {
-      "version": "2.39.5",
-      "git_sha": "e232f45",
-      "git_sha_full": "e232f45b3aa999ac7203d59fc7ce6dd60f554094",
-      "build": 314,
-      "released_at": "2026-11-27T07:59:46+00:00",
-      "notes": "Progress: the task panel reserves its own space, so the last button of a window is always clickable"
     }
   ]
 }
