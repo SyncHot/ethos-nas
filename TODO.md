@@ -521,7 +521,7 @@ and swap code paths (keeping `.venv`, `backend/data`, untracked files). Reuse th
 | **F-04** | **Storage health: mdadm RAID status + SMART self-tests + temperature history** | SMART trend alerts exist; RAID degradation (the actual data-loss event) is invisible. | `M` | — |
 | **F-05** | **Snapshot browser (btrfs/zfs) + restore** | "I deleted the wrong folder" is the #1 home-NAS incident; trash covers only deletes. Detect FS support and hide when unavailable. | `L` | — |
 | **F-06** | **UPS (NUT) integration + graceful shutdown + power schedule/WoL** | Unclean shutdown is how NAS filesystems die. | `M` | — |
-| **F-07** | **Remote access: WireGuard UI, DDNS, reverse proxy + ACME** | Every DSM competitor ships QuickConnect; today remote access means port-forwarding the admin UI. | `L` | P0-05, F-02 |
+| **F-07** | **Remote access: WireGuard UI, DDNS, reverse proxy + ACME** | Every DSM competitor ships QuickConnect; today remote access means port-forwarding the admin UI. WireGuard VPN shipped as the `ethos-vpn` package (core capability `net_admin`, `docs/vpn.md`); still missing: a built-in DDNS updater. | `L` | P0-05, F-02 |
 | **F-08** | **Audit Log app** | `deletion_log.json` and login-failure parsing already exist, with no UI and no retention policy. | `S–M` | P0-11 |
 | **F-09** | **Media: DLNA/UPnP server, subtitle auto-fetch, transcode presets** | Videos can stream but not serve a TV; subtitles are the most-requested gap. | `L` | P2-05 |
 | **F-10** | **Photos: face clustering, AI tags, map view, permissioned shared albums** | GPS EXIF is already parsed; Haar cascades are already a dependency — clustering is the missing layer. | `L` | P2-02 |

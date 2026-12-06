@@ -50,7 +50,12 @@ CHANNELS = ("stable", "beta")
 # render nodes (Intel/AMD VAAPI/QuickSync) and `nvidia` the /dev/nvidia* nodes
 # plus `runtime: nvidia` / `deploy…devices[driver: nvidia]`. Hardware is still
 # materialised by EthOS from the host probe (services/package_gpu.py).
-PACKAGE_CAPABILITIES = frozenset({"compose", "kvm", "dri", "nvidia"})
+# `net_admin` unlocks `cap_add: ["NET_ADMIN"]` and the namespaced forwarding
+# sysctls for a VPN endpoint (ethos-vpn). It is deliberately the narrowest
+# exception available: the capability is granted inside the container's own
+# network namespace, host networking stays forbidden, and no other capability
+# id is accepted (services/compose_policy.py).
+PACKAGE_CAPABILITIES = frozenset({"compose", "kvm", "dri", "nvidia", "net_admin"})
 # Host dependencies a package may declare in `system_requires`. The allowlist is
 # the registry in services/system_deps.py: each id maps to the binaries EthOS
 # probes and the apt package the operator is told to install. EthOS never runs

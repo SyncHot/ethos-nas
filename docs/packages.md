@@ -387,6 +387,21 @@ carries the same list (`ethos-pack build` copies it) and Packages shows a badge 
 | `kvm` | the **only** `devices:` exception: `/dev/kvm` (optionally `"/dev/kvm:/dev/kvm:rwm"`) |
 | `dri` | `/dev/dri` and `/dev/dri/renderD*` devices (Intel/AMD VAAPI/QuickSync) — passed through only when the host has an openable render node |
 | `nvidia` | `/dev/nvidia*` devices plus `runtime: nvidia`, `gpus:` and GPU `deploy…devices[]` reservations — only when the driver **and** the Docker nvidia runtime are present |
+| `net_admin` | `cap_add: ["NET_ADMIN"]` and the forwarding sysctls `net.ipv4.ip_forward`, `net.ipv4.conf.all.src_valid_mark`, `net.ipv6.conf.all.forwarding` (values `"0"`/`"1"`). `NET_ADMIN` is granted inside the container's own network namespace; `network_mode: host`, `privileged` and host devices stay rejected, so the package cannot change host interfaces, routes or firewall rules. Used by `ethos-vpn` |
+
+### The `net_admin` exception (VPN endpoints)
+
+A WireGuard endpoint has to create its own `wg` interface and its own NAT rules, which needs
+`NET_ADMIN`. It is the narrowest exception that makes that possible:
+
+- only the id `NET_ADMIN` is accepted; `NET_RAW`, `SYS_ADMIN`, `ALL` and every other capability are
+  rejected, with or without the manifest capability;
+- the sysctl allowlist is fixed (three namespaced forwarding keys, `"0"`/`"1"` only) — `kernel.*`
+  and friends stay rejected;
+- the container keeps bridge networking, published ports only (the VPN publishes UDP 51820),
+  no host PID/IPC, no devices, no docker socket — everything else in this document still applies.
+
+Spec for the package that uses it: `docs/vpn.md`.
 
 ### Hardware transcoding (GPUs)
 

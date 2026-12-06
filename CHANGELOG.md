@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-12-06
+
+### Added
+
+- **VPN WireGuard na NAS-ie, jako pakiet.** Nowy pakiet `ethos-vpn` w Package Center stawia
+  endpoint WireGuard: dodajesz peera (telefon, laptop), pobierasz jego plik `.conf` i importujesz
+  w aplikacji WireGuard. Każdy peer działa w trybie pełnego tunelu (cały ruch IPv4 wychodzi w domu)
+  albo split (tylko domowa sieć LAN i NAS), a klucze X25519 i preshared generuje NAS — nic nie
+  wychodzi na zewnątrz. Okno pakietu pokazuje handshake i licznik transferu, a zmiana peera trafia
+  do tunelu w ~4 s, bez restartu kontenera. Szczegóły i kroki sieciowe: `docs/vpn.md`.
+- **Nowa capability pakietów `net_admin`.** Manifest może poprosić o `cap_add: ["NET_ADMIN"]`
+  i trzy namespaced `sysctls` forwardingu — wyłącznie wewnątrz własnego network namespace
+  kontenera. `network_mode: host`, `privileged` i urządzenia hosta pozostają zablokowane dla
+  każdego pakietu, a inne capability (`SYS_ADMIN`, `NET_RAW`, `ALL`) są odrzucane. Kontener VPN
+  nie widzi więc hostowych interfejsów, tras, UFW ani Caddy.
+
 ## [2.51.8] - 2026-12-02
 
 ### Added

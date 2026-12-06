@@ -187,6 +187,57 @@ for name, service in {
     check(f"compose rejects {name}", bool(errors), str(errors))
 check("latest image warns", bool(lint_compose({"services": {"a": {"image": "nginx:latest"}}})[1]))
 
+print("Compose policy — net_admin exception")
+
+
+def _net_admin(service):
+    return lint_compose({"services": {"app": {"image": "x:1", **service}}}, capabilities=["compose", "net_admin"])[0]
+
+
+check(
+    "NET_ADMIN accepted with the net_admin capability",
+    not _net_admin({"cap_add": ["NET_ADMIN"], "sysctls": {"net.ipv4.ip_forward": "1"}}),
+)
+check("NET_RAW rejected even with the capability", bool(_net_admin({"cap_add": ["NET_RAW"]})))
+check("SYS_ADMIN rejected even with the capability", bool(_net_admin({"cap_add": ["SYS_ADMIN"]})))
+check("ALL rejected even with the capability", bool(_net_admin({"cap_add": ["ALL"]})))
+check(
+    "a second capability next to NET_ADMIN is rejected",
+    bool(_net_admin({"cap_add": ["NET_ADMIN", "SYS_TIME"]})),
+)
+check(
+    "cap_add needs the net_admin capability",
+    bool(lint_compose({"services": {"a": {"image": "x:1", "cap_add": ["NET_ADMIN"]}}}, capabilities=["compose"])[0]),
+)
+check(
+    "sysctls need the net_admin capability",
+    bool(lint_compose({"services": {"a": {"image": "x:1", "sysctls": {"net.ipv4.ip_forward": "1"}}}})[0]),
+)
+check(
+    "an off-list sysctl is rejected",
+    bool(_net_admin({"sysctls": {"kernel.unprivileged_userns_clone": "1"}})),
+)
+check(
+    "a non 0/1 sysctl value is rejected",
+    bool(_net_admin({"sysctls": {"net.ipv4.ip_forward": "2"}})),
+)
+check(
+    "host networking stays rejected with net_admin",
+    bool(_net_admin({"network_mode": "host", "cap_add": ["NET_ADMIN"]})),
+)
+check(
+    "privileged stays rejected with net_admin",
+    bool(_net_admin({"privileged": True})),
+)
+check(
+    "devices stay rejected with net_admin",
+    bool(_net_admin({"devices": ["/dev/net/tun:/dev/net/tun"]})),
+)
+check(
+    "a package without the capability still rejects cap_add",
+    bool(lint_compose({"services": {"a": {"image": "x:1", "cap_add": ["SYS_ADMIN"]}}})[0]),
+)
+
 print("Compose policy — share writes")
 
 

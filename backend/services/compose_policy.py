@@ -8,6 +8,11 @@ The device exceptions are the hardware ones a media/virtualisation package
 cannot emulate: `/dev/kvm` (`capabilities: ["kvm"]`), the `/dev/dri` render
 nodes (`["dri"]`, Intel/AMD VAAPI/QuickSync) and `/dev/nvidia*`
 (`["nvidia"]`, NVENC). Every other device stays rejected.
+
+The one capability exception is the VPN endpoint: `cap_add: ["NET_ADMIN"]` and
+the namespaced forwarding sysctls are accepted only for a manifest that declares
+`capabilities: ["net_admin"]`. Host networking, privileged mode and host devices
+stay rejected for every package, so the exception cannot reach the host network.
 """
 
 import logging
@@ -28,6 +33,19 @@ _FORBIDDEN_DEVICES = ("/dev/", "/var/run/docker.sock", "/run/docker.sock")
 # and it needs the `nvidia` capability; anything else (kata, sysbox, …) is an
 # unvetted escape hatch and stays rejected.
 _ALLOWED_RUNTIMES = {"runc", "nvidia"}
+# The single capability a package may request, and only when its manifest
+# declares `net_admin`: a VPN endpoint needs NET_ADMIN to create its own wg
+# interface and NAT rules. It is granted inside the container's own network
+# namespace; host networking stays rejected, so this cannot touch the host.
+_ALLOWED_CAPABILITIES = {"NET_ADMIN"}
+# Namespaced forwarding sysctls a VPN endpoint needs. Anything outside this
+# list (kernel.*, vm.*, net.core.*) would affect behaviour beyond the
+# container's own netns and stays rejected.
+_ALLOWED_SYSCTLS = {
+    "net.ipv4.ip_forward",
+    "net.ipv4.conf.all.src_valid_mark",
+    "net.ipv6.conf.all.forwarding",
+}
 # `deploy.resources.reservations.devices[].capabilities` the NVIDIA runtime takes.
 _NVIDIA_DEVICE_CAPABILITIES = {"gpu", "video", "compute", "utility"}
 
@@ -110,6 +128,45 @@ def _check_devices(devices: Any, service: str, capabilities: set[str], errors: l
             errors.append(f'{service}: device {source} requires capabilities: ["{required}"] in the manifest')
             continue
         errors.append(f"{service}: devices are not allowed: {entry}")
+
+
+def _check_cap_add(cap_add: Any, service: str, capabilities: set[str], errors: list[str]) -> None:
+    """Gate `cap_add` on the `net_admin` capability, one capability only."""
+    if not cap_add:
+        return
+    if not isinstance(cap_add, list) or not all(isinstance(item, str) for item in cap_add):
+        errors.append(f"{service}: cap_add must be a list of capability names")
+        return
+    if "net_admin" not in capabilities:
+        errors.append(f'{service}: cap_add is not allowed (requires capabilities: ["net_admin"] in the manifest)')
+        return
+    for entry in cap_add:
+        name = str(entry or "").strip().upper()
+        if name not in _ALLOWED_CAPABILITIES:
+            errors.append(
+                f"{service}: capability {entry!r} is not allowed "
+                f"(net_admin unlocks {', '.join(sorted(_ALLOWED_CAPABILITIES))} only)"
+            )
+
+
+def _check_sysctls(sysctls: Any, service: str, capabilities: set[str], errors: list[str]) -> None:
+    """Allow only the namespaced forwarding sysctls, only with `net_admin`."""
+    if not sysctls:
+        return
+    if "net_admin" not in capabilities:
+        errors.append(f'{service}: sysctls are not allowed (requires capabilities: ["net_admin"] in the manifest)')
+        return
+    if isinstance(sysctls, list):
+        sysctls = dict(item.split("=", 1) for item in (str(entry) for entry in sysctls) if "=" in item)
+    if not isinstance(sysctls, dict):
+        errors.append(f"{service}: sysctls must be a mapping")
+        return
+    for key in sorted(sysctls):
+        if str(key) not in _ALLOWED_SYSCTLS:
+            errors.append(f"{service}: sysctl {key!r} is not allowed (known: {', '.join(sorted(_ALLOWED_SYSCTLS))})")
+            continue
+        if str(sysctls[key]).strip() not in {"0", "1"}:
+            errors.append(f'{service}: sysctl {key} must be "0" or "1"')
 
 
 def _binds_share_rw(volumes: list) -> bool:
@@ -294,9 +351,11 @@ def lint_compose(
                 errors.append(f"{name}: {key}: host is not allowed")
         if str(service.get("network_mode") or "").lower() == "host":
             errors.append(f"{name}: network_mode: host is not allowed")
-        for key in ("cap_add", "security_opt", "volumes_from"):
+        for key in ("security_opt", "volumes_from"):
             if service.get(key):
                 errors.append(f"{name}: {key} is not allowed")
+        _check_cap_add(service.get("cap_add"), name, caps, errors)
+        _check_sysctls(service.get("sysctls"), name, caps, errors)
         _check_devices(service.get("devices"), name, caps, errors)
         _check_gpu(service, name, caps, errors)
         if service.get("extends"):
