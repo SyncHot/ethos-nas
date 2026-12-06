@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-03T15:53:54+00:00",
+  "generated_at": "2026-12-06T13:41:57+00:00",
   "latest": {
-    "version": "2.51.8",
-    "git_sha": "36e5b5d",
-    "git_sha_full": "36e5b5dfe8c3529f2f8f2d893f8ec93c156e5728",
-    "build": 409,
-    "released_at": "2026-12-03T15:53:54+00:00",
-    "notes": "Music: „Zmniejsz bibliotekę NAS” — wszystkie pliki powyżej progu są przekonwertowane do AAC 96 kbps, z raportem zaoszczędzonego miejsca"
+    "version": "2.52.0",
+    "git_sha": "6a04487",
+    "git_sha_full": "6a0448754e23d761c0a1b1f35c02d8b03ecebb85",
+    "build": 411,
+    "released_at": "2026-12-06T13:41:57+00:00",
+    "notes": "Pakiety: VPN WireGuard jako pakiet ethos-vpn (nowa capability net_admin, pełny i split tunel, pliki .conf dla telefonu)"
   },
   "releases": [
+    {
+      "version": "2.52.0",
+      "git_sha": "6a04487",
+      "git_sha_full": "6a0448754e23d761c0a1b1f35c02d8b03ecebb85",
+      "build": 411,
+      "released_at": "2026-12-06T13:41:57+00:00",
+      "notes": "Pakiety: VPN WireGuard jako pakiet ethos-vpn (nowa capability net_admin, pełny i split tunel, pliki .conf dla telefonu)"
+    },
     {
       "version": "2.51.8",
       "git_sha": "36e5b5d",
@@ -201,14 +209,6 @@
       "build": 329,
       "released_at": "2026-11-28T10:55:48+00:00",
       "notes": "Jellyfin and Plex packages with hardware transcoding (VAAPI/QuickSync via /dev/dri, NVENC via the Docker nvidia runtime) and the GPU capability model behind them; ui.embed for apps that refuse framing."
-    },
-    {
-      "version": "2.41.1",
-      "git_sha": "bb3598c",
-      "git_sha_full": "bb3598c6b85843741107fa3ea33eac43a125fb65",
-      "build": 327,
-      "released_at": "2026-11-27T16:17:24+00:00",
-      "notes": "Videos: 4K HDR nie udaje już transmisji na żywo (jasny komunikat + pobieranie offline), poprawiony wybór dekodera sprzętowego (XviD 0,8x → 1,9x realtime)"
     }
   ]
 }
