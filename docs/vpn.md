@@ -138,8 +138,12 @@ deleted and gone from `wg show`, stack removed with `down -v`.
 - [x] Native window (shared shell, light + dark, Overview/Peers/Settings/Diagnostics)
 - [x] Package tests (84 checks) and `ethos-pack build/lint/sign/verify`
 - [x] End-to-end compose run on the NAS host
+- [x] DNS: `vpn.myserver.pl` already resolves to the WAN IP (zone wildcard), so ACME HTTP-01 works
+- [x] Domains route `vpn.myserver.pl → 172.17.0.1:9000` (`r_8804f640`, preserve_host) — added
+      2026-12-06 through the Domains control plane; Caddy issued a Let's Encrypt certificate
+      (89 days) and `https://vpn.myserver.pl` answers EthOS (200 on `/`, 401 on `/api/*`)
 - [ ] Install on the production NAS (needs the 2.52.0 core restart) — operator
-- [ ] DNS record, Domains route, UFW rule and router UDP forward — operator
+- [ ] UFW `allow 51820/udp` + router UDP 51820 forward — operator (sudo/UI, router)
 - [ ] Phone handshake from mobile data — operator
 
 ## Deferred
