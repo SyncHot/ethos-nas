@@ -62,7 +62,13 @@ phone ── UDP 51820 ──► [ethos-vpn]  wg0 + NAT (its own netns, cap_add:
    `ListenPort` from the container's own key file. A peer file without an `[Interface]` section is
    refused by the watcher (this exact mistake would silently wipe the server key — it was hit and
    fixed during the first end-to-end run).
-4. The control plane never learns the server private key through the API: it reads it from the shared
+4. The container gets the server address as `10.8.0.1/32` (the image adds it without a prefix), so
+   **no route to `10.8.0.0/24` exists**. Without it, replies un-NAT-ed to the peer's tunnel address
+   fall through the default route and the peer "connects" but reaches nothing — measured as 87 KiB
+   received / 220 B sent with 0 packets in `FORWARD (* → wg0)`. The watcher therefore re-asserts
+   `ip route replace 10.8.0.0/24 dev wg0` every cycle (package 1.0.1), which also heals a container
+   restart.
+5. The control plane never learns the server private key through the API: it reads it from the shared
    volume, uses it once to render, and never returns or logs it.
 
 ### Peer model
