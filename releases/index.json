@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-07T04:42:12+00:00",
+  "generated_at": "2026-12-07T04:51:12+00:00",
   "latest": {
-    "version": "2.52.3",
-    "git_sha": "8224a6b",
-    "git_sha_full": "8224a6ba99d9f0e49a39121ee37e563adb2ce78c",
-    "build": 419,
-    "released_at": "2026-12-07T04:42:12+00:00",
-    "notes": "Firewall: reguły ethos-docker dla podsieci Dockera — SSH z telefonu przez WireGuard działa przy włączonym UFW; reconcile w tle co 5 min"
+    "version": "2.52.4",
+    "git_sha": "b03b939",
+    "git_sha_full": "b03b93968c60747f94c2a601e465a1f1a778f182",
+    "build": 421,
+    "released_at": "2026-12-07T04:51:12+00:00",
+    "notes": "Firewall: reguły ethos-docker dla podsieci Dockera bez duplikatów (2 reguły zamiast 17) i z poszanowaniem reguł portowych — SSH z WireGuard działa przy włączonym UFW"
   },
   "releases": [
+    {
+      "version": "2.52.4",
+      "git_sha": "b03b939",
+      "git_sha_full": "b03b93968c60747f94c2a601e465a1f1a778f182",
+      "build": 421,
+      "released_at": "2026-12-07T04:51:12+00:00",
+      "notes": "Firewall: reguły ethos-docker dla podsieci Dockera bez duplikatów (2 reguły zamiast 17) i z poszanowaniem reguł portowych — SSH z WireGuard działa przy włączonym UFW"
+    },
     {
       "version": "2.52.3",
       "git_sha": "8224a6b",
@@ -201,14 +209,6 @@
       "build": 349,
       "released_at": "2026-12-01T14:03:11+00:00",
       "notes": "Music: phone downloads are durable (OPFS files, persistent storage), nothing is deleted automatically and Konserwacja frees space on request."
-    },
-    {
-      "version": "2.45.0",
-      "git_sha": "8167d9b",
-      "git_sha_full": "8167d9bfb9234be4453d13f24964a23080e41858",
-      "build": 346,
-      "released_at": "2026-12-01T13:34:10+00:00",
-      "notes": "Music: podcast auto-download, playlist reorder; Settings: package data folder without inline styles; core: yt-dlp and library code moved into services."
     }
   ]
 }
