@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-06T13:41:57+00:00",
+  "generated_at": "2026-12-07T03:56:58+00:00",
   "latest": {
-    "version": "2.52.0",
-    "git_sha": "6a04487",
-    "git_sha_full": "6a0448754e23d761c0a1b1f35c02d8b03ecebb85",
-    "build": 411,
-    "released_at": "2026-12-06T13:41:57+00:00",
-    "notes": "Pakiety: VPN WireGuard jako pakiet ethos-vpn (nowa capability net_admin, pełny i split tunel, pliki .conf dla telefonu)"
+    "version": "2.52.1",
+    "git_sha": "cbdf277",
+    "git_sha_full": "cbdf27753f75b39bf81316cb8735a6cf02c464fa",
+    "build": 415,
+    "released_at": "2026-12-07T03:56:58+00:00",
+    "notes": "Backup: czytelny powód błędu (ścieżki nieczytelne przez użytkownika ethos-nas) i izolacja nieczytelnego projektu docker — przebieg nie przepada już w całości"
   },
   "releases": [
+    {
+      "version": "2.52.1",
+      "git_sha": "cbdf277",
+      "git_sha_full": "cbdf27753f75b39bf81316cb8735a6cf02c464fa",
+      "build": 415,
+      "released_at": "2026-12-07T03:56:58+00:00",
+      "notes": "Backup: czytelny powód błędu (ścieżki nieczytelne przez użytkownika ethos-nas) i izolacja nieczytelnego projektu docker — przebieg nie przepada już w całości"
+    },
     {
       "version": "2.52.0",
       "git_sha": "6a04487",
@@ -201,14 +209,6 @@
       "build": 339,
       "released_at": "2026-12-01T11:58:39+00:00",
       "notes": "Backup: package schedules plus in-place restore of app, data, volumes and images. Music: download progress with bytes, rate and ETA, pause/cancel and offline covers."
-    },
-    {
-      "version": "2.42.0",
-      "git_sha": "a8dedea",
-      "git_sha_full": "a8dedeabc5608e3e2fd44f9d2d5bbbc9cd8de9b5",
-      "build": 329,
-      "released_at": "2026-11-28T10:55:48+00:00",
-      "notes": "Jellyfin and Plex packages with hardware transcoding (VAAPI/QuickSync via /dev/dri, NVENC via the Docker nvidia runtime) and the GPU capability model behind them; ui.embed for apps that refuse framing."
     }
   ]
 }
