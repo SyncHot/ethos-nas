@@ -38,6 +38,22 @@ WHEEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.whl$")
 FLOATING_TAGS = {"latest", "stable", "edge", "main", "master", "nightly", "beta",
                  "alpha", "dev", "unstable", "release", "rolling"}
 
+#: Compose env keys that make a container write files as the EthOS service user
+#: (docs/packages.md §data folder).
+SERVICE_IDENTITY_ENV = {"PUID", "PGID", "USER_UID", "USER_GID"}
+
+
+def runs_as_service_identity(spec: dict) -> bool:
+    """True when a compose service is pinned to the EthOS service uid/gid."""
+    if str(spec.get("user") or "").strip():
+        return True
+    env = spec.get("environment")
+    if isinstance(env, dict):
+        return any(str(key).strip() in SERVICE_IDENTITY_ENV for key in env)
+    if isinstance(env, list):
+        return any(str(item).split("=", 1)[0].strip() in SERVICE_IDENTITY_ENV for item in env)
+    return False
+
 
 def _wheel_arch(filename: str) -> str:
     """Infer the manifest arch key from a wheel file name."""
@@ -317,6 +333,11 @@ def _lint_manifest(pkg_dir: Path, manifest: dict) -> tuple[list[str], list[str]]
     for url in manifest.get("screenshots") or []:
         if not str(url).startswith("https://"):
             errors.append(f"{pkg_id}: screenshot is not https: {url}")
+    data = manifest.get("data") if isinstance(manifest.get("data"), dict) else {}
+    data_declared = bool(str(data.get("mount") or "").strip() or str(data.get("label") or "").strip())
+    # `data.uid`/`gid` is an explicit identity: EthOS creates the folder and grants
+    # that uid an ACL, so the manifest author already said who writes there.
+    data_identity = data.get("uid") is not None or data.get("gid") is not None
 
     compose = manifest.get("compose")
     if compose:
@@ -349,6 +370,18 @@ def _lint_manifest(pkg_dir: Path, manifest: dict) -> tuple[list[str], list[str]]
                     errors.append(f"{pkg_id}: {service}: restart policy is required (survives a reboot)")
                 if not spec.get("healthcheck"):
                     warnings.append(f"{pkg_id}: {service}: no healthcheck")
+                if data_declared and not data_identity and not runs_as_service_identity(spec):
+                    # The backup engine copies the package data folder as the
+                    # `ethos-nas` service user. A container running as the image's
+                    # default user (usually root) creates folders owned by that
+                    # uid, and a `0700` one — Home Assistant's `config/.storage` is
+                    # the known case — is then unreadable, so the package backup
+                    # fails on that package (docs/packages.md §data folder).
+                    warnings.append(
+                        f"{pkg_id}: {service}: data folder without user:/PUID — if the image runs as "
+                        "root, folders it creates with 0700 are unreadable by the ethos-nas backup "
+                        "service; use user: '${ETHOS_SERVICE_UID}:${ETHOS_SERVICE_GID}' or a PUID/PGID "
+                        "env, or grant read access with 'setfacl -m u:ethos-nas:rX <data folder>'")
                 memory_limit = spec.get("mem_limit")
                 if not memory_limit:
                     deploy = spec.get("deploy")

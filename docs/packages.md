@@ -299,6 +299,18 @@ volumes:
   folder. Without `setfacl` on the host the folder falls back to 0777 so the service still starts
   (logged as a warning). The ACL is re-applied on install, update, a settings save, package
   start/restart and port repair, so an existing install repairs itself on the next start.
+- **The backup service must be able to *read* the data folder.** `type: "packages"` backups rsync it
+  as the `ethos-nas` service user. EthOS owns the folder, so its own files are always readable — but
+  a container that runs as **root** writes root-owned files, and a folder it creates with `0700` on
+  the host becomes unreadable (Home Assistant's `config/.storage` is the real case: root-owned 0700,
+  `rsync` exits 23, the package backup fails). Rules for a manifest that declares `data`:
+  run the service as the EthOS identity (`user: "${ETHOS_SERVICE_UID}:${ETHOS_SERVICE_GID}"` or a
+  `PUID`/`PGID`/`USER_UID`/`USER_GID` env) when the image honours it, declare `data.uid`/`gid` for a
+  fixed non-root uid, or document that the operator must grant access to the existing installs:
+  `setfacl -m u:ethos-nas:rX <data folder>` (the mask is what blocks it — `getfacl` shows
+  `user:ethos-nas:rwx #effective:---`). `ethos-pack lint` warns about a data folder with no
+  `user:`/`PUID` and no `data.uid` (`homeassistant`, `jellyfin`, `plex` today), and a package that
+  cannot be read is now skipped instead of failing the whole packages run (`docs/backup.md`).
 
 ## Runtimes: compose, venv and files
 

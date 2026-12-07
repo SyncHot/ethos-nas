@@ -45,8 +45,7 @@ async def _tick() -> None:
             if not due and cron_utils.matches(cron, now):
                 due = True
         except Exception:
-            logger.warning("Backup schedule %s has an invalid cron expression %r",
-                           schedule_id, cron, exc_info=True)
+            logger.warning("Backup schedule %s has an invalid cron expression %r", schedule_id, cron, exc_info=True)
             continue
         if not due:
             continue
@@ -104,21 +103,27 @@ def _maybe_send_digest(now: datetime) -> None:
         return
 
     cutoff = now - timedelta(days=7)
-    runs = [entry for entry in backup_store.load_history()
-            if _recent(entry.get("finished_at"), cutoff)]
+    runs = [entry for entry in backup_store.load_history() if _recent(entry.get("finished_at"), cutoff)]
     success = sum(1 for run in runs if run.get("status") == "success")
     warned = [run for run in runs if run.get("status") == "success" and run.get("warnings")]
     failed = sum(1 for run in runs if run.get("status") == "failed")
     skipped = sum(1 for run in runs if run.get("status") == "skipped")
     cancelled = sum(1 for run in runs if run.get("status") == "cancelled")
-    total_bytes = sum(int(run.get("bytes_total") or 0) for run in runs
-                      if run.get("kind") == "backup")
+    total_bytes = sum(int(run.get("bytes_total") or 0) for run in runs if run.get("kind") == "backup")
     schedules = backup_store.load_schedules()
-    stale = [s.get("name") or s.get("id") for s in schedules
-             if s.get("enabled") is not False and not _recent(s.get("last_run_at"), cutoff)]
+    stale = [
+        s.get("name") or s.get("id")
+        for s in schedules
+        if s.get("enabled") is not False and not _recent(s.get("last_run_at"), cutoff)
+    ]
 
-    parts = [f"{success} succeeded", f"{failed} failed", f"{skipped} skipped",
-             f"{cancelled} cancelled", f"{total_bytes // (1024 ** 3)} GB protected"]
+    parts = [
+        f"{success} succeeded",
+        f"{failed} failed",
+        f"{skipped} skipped",
+        f"{cancelled} cancelled",
+        f"{total_bytes // (1024**3)} GB protected",
+    ]
     if warned:
         first = str((warned[0].get("warnings") or [""])[0])[:120]
         names = ", ".join(sorted({str(run.get("schedule_name") or "?") for run in warned})[:3])
@@ -126,8 +131,12 @@ def _maybe_send_digest(now: datetime) -> None:
     if stale:
         parts.append("no recent run: " + ", ".join(str(name) for name in stale[:5]))
     try:
-        emit_event("warning" if failed or skipped or stale or warned else "success",
-                   "Weekly backup report", " · ".join(parts), source="backup")
+        emit_event(
+            "warning" if failed or skipped or stale or warned else "success",
+            "Weekly backup report",
+            " · ".join(parts),
+            source="backup",
+        )
         backup_store.save_settings({"last_digest_date": today})
         logger.info("Weekly backup digest sent: %s", " · ".join(parts))
     except Exception:

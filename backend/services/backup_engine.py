@@ -53,12 +53,12 @@ _ITEMIZE_RE = re.compile(r"^(?:\*deleting|[<>ch][fdLDS])")
 # started mid-word. These helpers keep the first errors and the offending paths.
 _UNAUTHORISED_RE = re.compile(
     r'rsync: (?:\[[^\]]+\] )?(?:opendir|open|readlink|stat|lstat) "([^"]+)" failed: '
-    r'(?:Permission denied|Operation not permitted)',
+    r"(?:Permission denied|Operation not permitted)",
     re.IGNORECASE,
 )
 _RSYNC_ERROR_RE = re.compile(
-    r'rsync:|rsync error:|file has vanished|failed:|denied|No space left|Input/output error|'
-    r'Read-only file system|Too many open files',
+    r"rsync:|rsync error:|file has vanished|failed:|denied|No space left|Input/output error|"
+    r"Read-only file system|Too many open files",
     re.IGNORECASE,
 )
 _STATS_PREFIXES = ("sent ", "total size ", "Number of ", "Total ", "Literal ", "Matched ")
@@ -370,9 +370,7 @@ async def _snapshot_docker(
             # folder produced a failed backup every night *and* no restore point.
             # Record it, drop this project's partial payload and keep going.
             logger.error("Backup %s: compose project %s failed: %s", schedule.get("id"), name, exc)
-            await asyncio.to_thread(
-                shutil.rmtree, os.path.join(workspace, "projects", safe_name(name)), True
-            )
+            await asyncio.to_thread(shutil.rmtree, os.path.join(workspace, "projects", safe_name(name)), True)
             failed.append(str(exc))
             continue
         entries.append(result["entry"])
@@ -437,9 +435,7 @@ async def _snapshot_project(
                 stats["size_bytes"] += info["size"]
                 stats["bytes_copied"] += info["size"]
         if include_images and project.get("images"):
-            previous_images = {
-                image["tag"]: image for image in (previous_projects.get(name, {}).get("images") or [])
-            }
+            previous_images = {image["tag"]: image for image in (previous_projects.get(name, {}).get("images") or [])}
             for image in project["images"]:
                 op.check()
                 filename = safe_name(image["tag"].replace("/", "__")) + ".tar"
@@ -572,16 +568,14 @@ async def _verify_packages(gen_dir: str, manifest: dict, result: dict, *, deep: 
         if os.path.isdir(app_dir) and os.path.isdir(live_app):
             rc, text = await _rsync_verify(live_app + "/", app_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed",
-                        "detail": _rsync_failure_text(rc, text, label=pkg_id)}
+                return {**result, "status": "failed", "detail": _rsync_failure_text(rc, text, label=pkg_id)}
             diffs += _diff_count(text)
         data_dir = os.path.join(base, "data")
         recorded = str(entry.get("data_dir") or "")
         if os.path.isdir(data_dir) and recorded and os.path.isdir(recorded):
             rc, text = await _rsync_verify(recorded + "/", data_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed",
-                        "detail": _rsync_failure_text(rc, text, label=pkg_id)}
+                return {**result, "status": "failed", "detail": _rsync_failure_text(rc, text, label=pkg_id)}
             diffs += _diff_count(text)
         for archive in entry.get("volumes") or []:
             path = os.path.join(base, "volumes", str(archive.get("file") or ""))
@@ -624,8 +618,11 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: 
             return {**result, "status": "failed", "detail": f"Source is not available: {source}"}
         rc, text = await _rsync_verify(source + "/", data_dir + "/", deep=deep, schedule=schedule)
         if rc != 0:
-            return {**result, "status": "failed",
-                    "detail": _rsync_failure_text(rc, text, label=os.path.basename(source))}
+            return {
+                **result,
+                "status": "failed",
+                "detail": _rsync_failure_text(rc, text, label=os.path.basename(source)),
+            }
         diffs = _diff_count(text)
         result.update(
             {
@@ -650,8 +647,7 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: 
         if working_dir and os.path.isdir(working_dir) and os.path.isdir(config_dir):
             rc, text = await _rsync_verify(working_dir + "/", config_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed",
-                        "detail": _rsync_failure_text(rc, text, label=name)}
+                return {**result, "status": "failed", "detail": _rsync_failure_text(rc, text, label=name)}
             diffs += _diff_count(text)
         for archive in (project.get("volumes") or []) + (project.get("images") or []):
             path = os.path.join(
@@ -752,6 +748,8 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
                     "warnings": warnings,
                 }
             )
+            if snapshot.get("failed"):
+                manifest["failed"] = list(snapshot["failed"])
             await asyncio.to_thread(_write, workspace, manifest)
 
             op.set_phase("finalize", f"publishing {generation}")

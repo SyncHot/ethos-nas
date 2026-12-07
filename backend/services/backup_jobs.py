@@ -37,8 +37,7 @@ def is_busy() -> bool:
 def duplicate(schedule_id: str, kind: str) -> bool:
     if _current is not None and _current.schedule_id == schedule_id and _current.kind == kind:
         return True
-    return any(entry["op"].schedule_id == schedule_id and entry["op"].kind == kind
-               for entry in _queue)
+    return any(entry["op"].schedule_id == schedule_id and entry["op"].kind == kind for entry in _queue)
 
 
 def submit(schedule: dict, kind: str, trigger: str, **kwargs) -> OperationHandle:
@@ -46,8 +45,9 @@ def submit(schedule: dict, kind: str, trigger: str, **kwargs) -> OperationHandle
         raise QueueFull("Too many backup operations are queued")
     op = OperationHandle(backup_store.new_id(), kind, schedule, trigger)
     _queue.append({"op": op, "schedule": dict(schedule), "kwargs": kwargs})
-    logger.info("Backup queue: %s %s for %s (op %s, %d waiting)",
-                kind, trigger, schedule.get("name"), op.op_id, len(_queue))
+    logger.info(
+        "Backup queue: %s %s for %s (op %s, %d waiting)", kind, trigger, schedule.get("name"), op.op_id, len(_queue)
+    )
     _ensure_worker()
     return op
 
@@ -67,14 +67,17 @@ def status() -> dict:
     return {
         "running": _current is not None,
         "op": _current.snapshot() if _current is not None else None,
-        "queue": [{
-            "op_id": entry["op"].op_id,
-            "kind": entry["op"].kind,
-            "schedule_id": entry["op"].schedule_id,
-            "schedule_name": entry["op"].schedule_name,
-            "trigger": entry["op"].trigger,
-            "queued_at": entry["op"].started_at,
-        } for entry in _queue],
+        "queue": [
+            {
+                "op_id": entry["op"].op_id,
+                "kind": entry["op"].kind,
+                "schedule_id": entry["op"].schedule_id,
+                "schedule_name": entry["op"].schedule_name,
+                "trigger": entry["op"].trigger,
+                "queued_at": entry["op"].started_at,
+            }
+            for entry in _queue
+        ],
     }
 
 
@@ -112,13 +115,17 @@ async def _worker_loop() -> None:
                 result = await backup_engine.run_backup(schedule, op)
             elif op.kind == "restore":
                 result = await backup_engine.run_restore(
-                    schedule, kwargs.get("generation"), mode=kwargs.get("mode", "in_place"),
-                    target=kwargs.get("target"), delete_extra=bool(kwargs.get("delete_extra")),
-                    op=op)
+                    schedule,
+                    kwargs.get("generation"),
+                    mode=kwargs.get("mode", "in_place"),
+                    target=kwargs.get("target"),
+                    delete_extra=bool(kwargs.get("delete_extra")),
+                    op=op,
+                )
             elif op.kind == "verify":
                 result = await backup_engine.verify_generation(
-                    schedule, kwargs.get("generation") or "", deep=bool(kwargs.get("deep")),
-                    op=op)
+                    schedule, kwargs.get("generation") or "", deep=bool(kwargs.get("deep")), op=op
+                )
             elif op.kind == "dry-run":
                 result = await backup_engine.run_dry_run(schedule, op)
             else:
@@ -178,12 +185,15 @@ def _record(op: OperationHandle, schedule: dict, result: dict) -> None:
 
     if op.kind == "backup":
         try:
-            backup_store.patch_schedule(schedule.get("id") or "", {
-                "last_run_at": entry["finished_at"],
-                "last_status": status,
-                "last_generation": entry["generation"],
-                "last_error": (error or "; ".join(warnings))[:300],
-            })
+            backup_store.patch_schedule(
+                schedule.get("id") or "",
+                {
+                    "last_run_at": entry["finished_at"],
+                    "last_status": status,
+                    "last_generation": entry["generation"],
+                    "last_error": (error or "; ".join(warnings))[:300],
+                },
+            )
         except Exception:
             logger.error("Could not update schedule %s after a run", schedule.get("id"), exc_info=True)
 
@@ -192,17 +202,15 @@ def _record(op: OperationHandle, schedule: dict, result: dict) -> None:
 
 def _notify(op: OperationHandle, schedule: dict, status: str, error: str, entry: dict) -> None:
     name = schedule.get("name") or "Backup"
-    detail = f'{schedule.get("source", "")} → {schedule.get("destination", "")}'
-    verb = {"restore": "Restore", "verify": "Backup verify", "dry-run": "Backup dry run"}.get(
-        op.kind, "Backup")
+    detail = f"{schedule.get('source', '')} → {schedule.get('destination', '')}"
+    verb = {"restore": "Restore", "verify": "Backup verify", "dry-run": "Backup dry run"}.get(op.kind, "Backup")
     try:
         if status == "skipped":
-            emit_event("warning", f"{verb} skipped",
-                       f'"{name}" — {error or detail}', source="backup")
+            emit_event("warning", f"{verb} skipped", f'"{name}" — {error or detail}', source="backup")
         elif status == "cancelled":
             emit_event("info", f"{verb} cancelled", f'"{name}" — {detail}', source="backup")
         elif status == "success":
-            suffix = f" · {entry.get('bytes_total', 0) // (1024 ** 2)} MB"
+            suffix = f" · {entry.get('bytes_total', 0) // (1024**2)} MB"
             if op.kind == "verify":
                 diffs = (entry.get("verify") or {}).get("diffs")
                 suffix = " · verified" if not diffs else f" · {diffs} difference(s)"
@@ -211,12 +219,15 @@ def _notify(op: OperationHandle, schedule: dict, status: str, error: str, entry:
                 # A run can finish with a skipped project/path: never report that
                 # as a plain success — the operator has to see what is missing.
                 extra = f" (+{len(warnings) - 1} more)" if len(warnings) > 1 else ""
-                emit_event("warning", f"{verb} completed with warnings",
-                           f'"{name}"{suffix} · {warnings[0]}{extra}', source="backup")
+                emit_event(
+                    "warning",
+                    f"{verb} completed with warnings",
+                    f'"{name}"{suffix} · {warnings[0]}{extra}',
+                    source="backup",
+                )
             else:
                 emit_event("success", f"{verb} completed", f'"{name}"{suffix}', source="backup")
         else:
-            emit_event("error", f"{verb} failed",
-                       f'"{name}" — {detail}. {error}'.strip(), source="backup")
+            emit_event("error", f"{verb} failed", f'"{name}" — {detail}. {error}'.strip(), source="backup")
     except Exception:
         logger.warning("Backup %s: could not emit notification", op.op_id, exc_info=True)

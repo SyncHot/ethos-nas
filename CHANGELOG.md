@@ -11,6 +11,33 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.2] - 2026-12-07
+
+### Fixed
+
+- **Jeden nieczytelny pakiet nie zabiera już całego backupu pakietów.** Backup `type: "packages"`
+  kopiuje wszystkie wybrane pakiety w jednym przebiegu: błąd `rsync` na jednym z nich (np. `0700`
+  `.storage` utworzony przez kontener działający jako root — Home Assistant) przerywał całość,
+  wyrzucał snapshoty pakietów już skopiowanych i trzymał ich usługi zatrzymane do końca przebiegu.
+  Teraz taki pakiet jest pomijany (`failed`, payload usunięty), a to, co zatrzymał, jest
+  **natychmiast** uruchamiane ponownie; pozostałe pakiety trafiają do generacji, a przebieg kończy
+  się sukcesem z ostrzeżeniami — tak jak przy `docker-compose` od 2.52.1.
+- Komunikaty `app copy failed` / `data copy failed` używają tego samego czytelnego podsumowania
+  (ścieżki nieczytelne przez użytkownika `ethos-nas`), a nie urwanego ogona statystyk.
+
+### Added
+
+- `ethos-pack lint` ostrzega, gdy manifest deklaruje folder danych (`data`) i nie ustawia `user:`,
+  `PUID`/`PGID` ani `data.uid`/`gid` — kontener działający jako root tworzy foldery `0700`, których
+  nie odczyta usługa backupu. Dziś dotyczy `homeassistant`, `jellyfin` i `plex`.
+- `docs/packages.md` §data folder: reguła „backup musi móc odczytać folder danych” + obejście
+  `setfacl -m u:ethos-nas:rX <folder>` (blokuje maska ACL, nie brak wpisu).
+
+### Changed
+
+- `tests/test_backup_packages.py` 39 → 49 przypadków: przebieg z jednym nieczytelnym pakietem
+  (sukces + ostrzeżenia, payload usunięty, usługa podyktowana ponownie, historia).
+
 ## [2.52.1] - 2026-12-07
 
 ### Fixed

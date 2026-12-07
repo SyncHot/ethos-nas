@@ -6,6 +6,7 @@ stores are exercised directly with isolated temp folders.
 
 Run: .venv/bin/python tests/test_backup_engine.py
 """
+
 import json
 import os
 import shutil
@@ -14,11 +15,13 @@ import tempfile
 import time
 
 _DATA = tempfile.mkdtemp(prefix="ethos-backup-engine-")
-os.environ.update({
-    "ETHOS_DATA_DIR": _DATA,
-    "ETHOS_JWT_SECRET": "backup-engine-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": _DATA,
+        "ETHOS_JWT_SECRET": "backup-engine-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -73,11 +76,21 @@ def main() -> int:
 
     print("\n[2] v1 store migration")
     # The real 2026-09 store has no `version` key at all; migrate and persist it.
-    v1 = {"schedules": [{
-        "id": "legacy01", "name": "Legacy", "type": "folder",
-        "source": _DATA, "destination": _DATA, "cron": "0 2 * * *",
-        "enabled": True, "options": {}, "created_at": "2026-01-01T00:00:00Z",
-    }]}
+    v1 = {
+        "schedules": [
+            {
+                "id": "legacy01",
+                "name": "Legacy",
+                "type": "folder",
+                "source": _DATA,
+                "destination": _DATA,
+                "cron": "0 2 * * *",
+                "enabled": True,
+                "options": {},
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+        ]
+    }
     with open(os.path.join(_DATA, "backup_schedules.json"), "w", encoding="utf-8") as handle:
         json.dump(v1, handle)
     backup_store._v2_persisted = False  # noqa: SLF001 — exercise the no-version path
@@ -87,8 +100,7 @@ def main() -> int:
     check("verify default added", migrated[0]["verify_after_run"] == "quick")
     with open(os.path.join(_DATA, "backup_schedules.json"), encoding="utf-8") as handle:
         persisted = json.load(handle)
-    check("v2 shape persisted on disk", persisted.get("version") == 2,
-          str(persisted.get("version")))
+    check("v2 shape persisted on disk", persisted.get("version") == 2, str(persisted.get("version")))
     check("defaults persisted", persisted["schedules"][0]["retention"]["keep_daily"] == 7)
 
     def _clear(data):
@@ -121,8 +133,11 @@ def main() -> int:
     backup_layout.write_manifest(legacy_dir, legacy_manifest)
     backup_layout.fill_missing_sizes(schedule)
     repaired = backup_layout.list_generations(schedule)[0]
-    check("missing size is backfilled", repaired["size_bytes"] == 4 and repaired["files_total"] == 1,
-          f"{repaired.get('size_bytes')}/{repaired.get('files_total')}")
+    check(
+        "missing size is backfilled",
+        repaired["size_bytes"] == 4 and repaired["files_total"] == 1,
+        f"{repaired.get('size_bytes')}/{repaired.get('files_total')}",
+    )
     again = backup_layout.ensure_layout(schedule)
     check("migration is idempotent", again["migrated"] is False)
 
@@ -133,12 +148,13 @@ def main() -> int:
     generations = backup_layout.list_generations(schedule)
     complete = [g for g in generations if g["status"] == "complete"]
     check("complete generation exists", len(complete) >= 1)
-    check("quick verify ran", complete[0]["verified"].get("status") == "ok",
-          str(complete[0].get("verified")))
+    check("quick verify ran", complete[0]["verified"].get("status") == "ok", str(complete[0].get("verified")))
     first_data = os.path.join(dst, target_name, "snapshots", complete[0]["generation"], "data", "sub", "one.txt")
     check("file copied", os.path.isfile(first_data))
-    check("manifest exists", os.path.isfile(os.path.join(
-        dst, target_name, "snapshots", complete[0]["generation"], "manifest.json")))
+    check(
+        "manifest exists",
+        os.path.isfile(os.path.join(dst, target_name, "snapshots", complete[0]["generation"], "manifest.json")),
+    )
 
     print("\n[5] incremental hardlink snapshot")
     time.sleep(1.1)
@@ -160,10 +176,17 @@ def main() -> int:
     generations = [g for g in backup_layout.list_generations(schedule) if g["status"] == "complete"]
     newest = generations[0]["generation"]
     older = [g for g in generations if g["generation"] != newest]
-    check("deleted file gone from newest", not os.path.exists(
-        os.path.join(dst, target_name, "snapshots", newest, "data", "sub", "one.txt")))
-    check("deleted file kept in older generation", any(os.path.exists(
-        os.path.join(dst, target_name, "snapshots", g["generation"], "data", "sub", "one.txt")) for g in older))
+    check(
+        "deleted file gone from newest",
+        not os.path.exists(os.path.join(dst, target_name, "snapshots", newest, "data", "sub", "one.txt")),
+    )
+    check(
+        "deleted file kept in older generation",
+        any(
+            os.path.exists(os.path.join(dst, target_name, "snapshots", g["generation"], "data", "sub", "one.txt"))
+            for g in older
+        ),
+    )
 
     print("\n[7] retention prunes to policy")
     complete = [g for g in backup_layout.list_generations(schedule) if g["status"] == "complete"]
@@ -173,8 +196,9 @@ def main() -> int:
     print("\n[8] restore to another folder")
     target = tempfile.mkdtemp(prefix="bm-restore-")
     op = OperationHandle("restore1", "restore", schedule, "manual")
-    restored = __import__("asyncio").run(backup_engine.run_restore(
-        schedule, newest, mode="to_folder", target=target, delete_extra=False, op=op))
+    restored = __import__("asyncio").run(
+        backup_engine.run_restore(schedule, newest, mode="to_folder", target=target, delete_extra=False, op=op)
+    )
     check("restore succeeded", restored["status"] == "success", restored.get("error", ""))
     check("restored latest content", os.path.isfile(os.path.join(target, "sub", "two.txt")))
 
@@ -182,8 +206,9 @@ def main() -> int:
     with open(os.path.join(src, "sub", "two.txt"), "w", encoding="utf-8") as handle:
         handle.write("changed after backup\n")
     op = OperationHandle("restore2", "restore", schedule, "manual")
-    restored = __import__("asyncio").run(backup_engine.run_restore(
-        schedule, newest, mode="in_place", target=None, delete_extra=False, op=op))
+    restored = __import__("asyncio").run(
+        backup_engine.run_restore(schedule, newest, mode="in_place", target=None, delete_extra=False, op=op)
+    )
     check("in-place restore succeeded", restored["status"] == "success", restored.get("error", ""))
     check("pre-restore generation recorded", bool(restored.get("pre_restore_generation")))
     with open(os.path.join(src, "sub", "two.txt"), "r", encoding="utf-8") as handle:
@@ -199,12 +224,16 @@ def main() -> int:
     print("\n[11] retention selection units")
     now = "2026-11-14T02:00:00Z"
     gens = [
-        {"generation": f"2026-11-{day:02d}T02-00-00", "created_at": f"2026-11-{day:02d}T02:00:00Z",
-         "status": "complete"}
+        {
+            "generation": f"2026-11-{day:02d}T02-00-00",
+            "created_at": f"2026-11-{day:02d}T02:00:00Z",
+            "status": "complete",
+        }
         for day in range(1, 15)
     ]
-    keep = backup_engine.select_generations(gens, {"keep_last": 2, "keep_daily": 3,
-                                                   "keep_weekly": 1, "keep_monthly": 1})
+    keep = backup_engine.select_generations(
+        gens, {"keep_last": 2, "keep_daily": 3, "keep_weekly": 1, "keep_monthly": 1}
+    )
     check("keeps newest daily bucket", "2026-11-14T02-00-00" in keep)
     check("keeps three daily buckets", len([g for g in keep if g.startswith("2026-11-")]) >= 3)
     check("selection is bounded", len(keep) <= 6, str(sorted(keep)))
@@ -230,9 +259,11 @@ def main() -> int:
             check("error explains the service user", "ethos-nas service user" in message, message)
             check("error keeps the rsync exit code", "exit 23" in message, message)
             target_root = os.path.join(locked_dst, os.path.basename(locked_src))
-            check("failed run leaves no temporary workspace",
-                  not any(name.startswith(".tmp-") for name in os.listdir(target_root)),
-                  str(os.listdir(target_root)))
+            check(
+                "failed run leaves no temporary workspace",
+                not any(name.startswith(".tmp-") for name in os.listdir(target_root)),
+                str(os.listdir(target_root)),
+            )
         finally:
             os.chmod(locked_dir, 0o755)
             shutil.rmtree(locked_src, ignore_errors=True)
@@ -252,10 +283,20 @@ def main() -> int:
         options={"include_volumes": False, "include_images": False},
     )
     discovered = [
-        {"name": "good", "working_dir": os.path.join(project_root, "good"),
-         "containers": ["good-1"], "volumes": set(), "images": {}},
-        {"name": "bad", "working_dir": os.path.join(project_root, "bad"),
-         "containers": ["bad-1"], "volumes": set(), "images": {}},
+        {
+            "name": "good",
+            "working_dir": os.path.join(project_root, "good"),
+            "containers": ["good-1"],
+            "volumes": set(),
+            "images": {},
+        },
+        {
+            "name": "bad",
+            "working_dir": os.path.join(project_root, "bad"),
+            "containers": ["bad-1"],
+            "volumes": set(),
+            "images": {},
+        },
     ]
     real_discover = backup_engine.backup_docker.discover_projects
     real_pick = backup_engine.backup_docker.pick_projects
@@ -267,8 +308,9 @@ def main() -> int:
     def fake_pick(schedule, projects):
         return list(projects), []
 
-    async def fake_rsync(schedule, source, dest, *, op, link_dest=None, delete=False,
-                         dry_run=False, detail="", extra=None):
+    async def fake_rsync(
+        schedule, source, dest, *, op, link_dest=None, delete=False, dry_run=False, detail="", extra=None
+    ):
         if source.rstrip("/").endswith("/bad"):
             return 23, (
                 f'rsync: [sender] opendir "{os.path.join(project_root, "bad", "database")}" '
@@ -288,13 +330,21 @@ def main() -> int:
         )
         captured = [entry["name"] for entry in snapshot["docker"]["projects"]]
         check("readable project still captured", captured == ["good"], str(captured))
-        check("failed project recorded", "bad" in " ".join(snapshot["docker"]["failed"]),
-              str(snapshot["docker"]["failed"]))
-        check("failure carries the path", "database" in " ".join(snapshot["docker"]["failed"]),
-              str(snapshot["docker"]["failed"]))
+        check(
+            "failed project recorded",
+            "bad" in " ".join(snapshot["docker"]["failed"]),
+            str(snapshot["docker"]["failed"]),
+        )
+        check(
+            "failure carries the path",
+            "database" in " ".join(snapshot["docker"]["failed"]),
+            str(snapshot["docker"]["failed"]),
+        )
         check("run reports a warning", bool(snapshot.get("warnings")), str(snapshot.get("warnings")))
-        check("failed project payload dropped", not os.path.isdir(
-            os.path.join(docker_ws, "projects", backup_store.safe_name("bad"))))
+        check(
+            "failed project payload dropped",
+            not os.path.isdir(os.path.join(docker_ws, "projects", backup_store.safe_name("bad"))),
+        )
     finally:
         backup_engine.backup_docker.discover_projects = real_discover
         backup_engine.backup_docker.pick_projects = real_pick

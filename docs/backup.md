@@ -97,6 +97,12 @@ A v1 store is migrated by `json_store` (`migrate=`), which also keeps a `.v1-<ts
   is a **success with warnings** — `warnings[]` in the manifest, history entry and
   `last_error`, plus a warning toast instead of a success toast (the weekly report counts them).
   A run where *every* project fails is still a failure. Verify messages use the same summary.
+  The `packages` type behaves the same way: a package whose `app/` or data folder cannot be copied
+  (or whose volume/image archive fails) is dropped (`packages[].failed`), its half-written payload
+  removed, and what it stopped is started again **immediately** — not at the end of the run — so a
+  failed package no longer leaves its service down for the rest of the backup and no longer throws
+  away the other packages' snapshots. `docs/packages.md` §data folder explains why a root-running
+  container (Home Assistant's `0700 .storage`) makes a package unreadable.
 - **Packages** (`type: "packages"`). The project of a package *is* its id (`docker compose -p <id>`),
   so discovery reuses `backup_docker.discover_projects()` matched by name; the payload is
   `app/` (rsync of `<DATA_DIR>/packages/apps/<id>`, minus `.wheelhouse/`), `data/` (rsync of the

@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.services import (  # noqa: E402
     backup_docker,
     backup_engine,
+    backup_jobs,
     backup_layout,
     backup_packages,
     backup_proc,
@@ -336,6 +337,86 @@ quick = run(backup_engine.verify_generation(sch, generation, deep=False, op=op_f
 check("quick verify of a packages generation", quick.get("status") in ("ok", "differs"), str(quick))
 deep = run(backup_engine.verify_generation(sch, generation, deep=True, op=op_for(sch, "verify-deep")))
 check("deep verify does not crash", deep.get("status") in ("ok", "differs"), str(deep))
+
+print("One unreadable package does not kill the packages run")
+BAD = "bad-pkg"
+BAD_APP = DATA_DIR / "packages" / "apps" / BAD
+BAD_DATA = TMP / "chosen-data" / BAD
+_write(BAD_APP / "docker-compose.yml", "services:\n  bad:\n    image: bad:1\n")
+_write(BAD_DATA / "settings.json", '{"x": 1}\n')
+packages_store.add_package(
+    {
+        **RECORD,
+        "id": BAD,
+        "name": "Bad",
+        "data_dir": str(BAD_DATA),
+        "ui": {"mode": "window", "port": 8098},
+    }
+)
+BAD_PROJECT = {**PROJECT, "name": BAD, "containers": [f"ethos-{BAD}"], "volumes": [], "images": []}
+real_discover = backup_docker.discover_projects
+real_copy_data = backup_packages._copy_data
+
+
+async def _discover_both(source=None):
+    return [dict(PROJECT), dict(BAD_PROJECT)]
+
+
+async def _copy_data_flaky(engine, sch_, record, base, previous_generation, op):
+    if record["id"] == BAD:
+        raise backup_engine.BackupError(
+            f"{BAD}: data copy failed: rsync exit 23: 1 path(s) unreadable by the ethos-nas "
+            "service user: /tmp/data/.storage — grant it read access"
+        )
+    return await real_copy_data(engine, sch_, record, base, previous_generation, op)
+
+
+backup_docker.discover_projects = _discover_both
+backup_packages._copy_data = _copy_data_flaky
+CALLS["stop"].clear()
+CALLS["start"].clear()
+try:
+    multi = schedule(DEST, options={"packages": [PKG, BAD]}, id="pkgtest02")
+    partial = run(backup_engine.run_backup(multi, op_for(multi, "backup-mixed")))
+finally:
+    backup_docker.discover_projects = real_discover
+    backup_packages._copy_data = real_copy_data
+check("run is a success with warnings", partial.get("status") == "success", str(partial.get("error")))
+check(
+    "warning names the skipped package",
+    any(BAD in str(item) and ".storage" in str(item) for item in (partial.get("warnings") or [])),
+    str(partial.get("warnings")),
+)
+mixed_gen = backup_layout.generation_path(multi, str(partial.get("generation") or ""))
+mixed_manifest = backup_layout.read_manifest(mixed_gen)
+listed_ids = [entry["id"] for entry in mixed_manifest.get("packages") or []]
+check("readable package still captured", listed_ids == [PKG], str(listed_ids))
+check("failed package listed in the manifest", any(BAD in str(item) for item in mixed_manifest.get("failed") or []),
+      str(mixed_manifest.get("failed")))
+check(
+    "failed package payload dropped",
+    not (Path(mixed_gen) / "packages" / BAD).exists(),
+    str(sorted(p.name for p in (Path(mixed_gen) / "packages").iterdir())),
+)
+check("core stores still written", (Path(mixed_gen) / "packages" / "_core.json").is_file())
+check(
+    "failed package service started again",
+    f"ethos-{BAD}" in CALLS["start"],
+    str(CALLS["start"]),
+)
+check(
+    "good package still quiesced",
+    f"ethos-{PKG}" in CALLS["stop"],
+    str(CALLS["stop"]),
+)
+history_op = op_for(multi, "backup-mixed")
+backup_jobs._record(history_op, multi, partial)  # noqa: SLF001 — history text for a partial run
+latest = backup_store.load_history()
+check(
+    "history entry carries the warning text",
+    bool(latest) and BAD in str(latest[0].get("error") or "") and "success" == str(latest[0].get("status")),
+    str(latest[0] if latest else {}),
+)
 
 shutil.rmtree(TMP, ignore_errors=True)
 failed = [name for name, ok, _ in results if not ok]

@@ -33,6 +33,7 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Optional
@@ -44,6 +45,7 @@ from backend.services import (
     packages_store,
     system_deps,
 )
+from backend.services.package_schema import PackageError
 
 logger = logging.getLogger("ethos-nas.services.backup_packages")
 
@@ -252,7 +254,7 @@ async def _copy_app(engine, schedule: dict, record: dict, base: str, previous_ge
         extra=list(APP_EXCLUDES),
     )
     if rc != 0:
-        raise _fail(f"{pkg_id}: app copy failed: {text[-300:].strip()}")
+        raise _fail(f"{pkg_id}: app copy failed: {engine._rsync_failure(schedule, rc, text)}")
     return engine._parse_stats(text).get("size_bytes", 0)
 
 
@@ -274,7 +276,7 @@ async def _copy_data(
         schedule, str(folder) + "/", dest + "/", op=op, link_dest=link_dest, delete=True, detail=f"{pkg_id} → data"
     )
     if rc != 0:
-        raise _fail(f"{pkg_id}: data copy failed ({folder}): {text[-300:].strip()}")
+        raise _fail(f"{pkg_id}: data copy failed ({folder}): {engine._rsync_failure(schedule, rc, text)}")
     return engine._parse_stats(text).get("size_bytes", 0), str(folder)
 
 
@@ -332,113 +334,174 @@ async def snapshot(schedule: dict, workspace: str, previous: Optional[dict], op,
     _mkdir(root)
     totals = {"size_bytes": 0, "bytes_copied": 0, "files_total": 0}
     entries: list[dict] = []
-    stopped_containers: list[str] = []
-    stopped_services: list[str] = []
-    try:
-        for record in records:
-            pkg_id = str(record["id"])
-            runtime = runtime_of(record)
-            project = projects.get(pkg_id) or {}
-            previous_entry = previous_packages.get(pkg_id) or {}
-            base = os.path.join(root, engine.safe_name(pkg_id))
-            _mkdir(base)
-            op.check()
-
-            if quiesce and runtime == "compose" and project.get("containers"):
-                op.set_phase("quiesce", f"stopping {pkg_id}")
-                stopped_containers += await backup_docker.stop_containers(project["containers"], op)
-            elif quiesce and runtime == "venv" and package_runtime.is_running(pkg_id):
-                op.set_phase("quiesce", f"stopping {pkg_id}")
-                if await package_runtime.stop(pkg_id):
-                    stopped_services.append(pkg_id)
-
-            op.set_phase("config", f"{pkg_id} → app")
-            app_bytes = await _copy_app(engine, schedule, record, base, previous, op)
-            data_bytes, data_dir = await _copy_data(engine, schedule, record, base, previous, op)
-            totals["size_bytes"] += app_bytes + data_bytes
-            totals["bytes_copied"] += app_bytes + data_bytes
-
-            volumes: list[dict] = []
-            volume_names = list(project.get("volumes") or [])
-            if not volume_names:
-                # The package is stopped or was never started: keep the volume
-                # list the previous generation recorded, so a stopped package
-                # does not silently lose its volumes.
-                volume_names = [
-                    str(item.get("volume")) for item in (previous_entry.get("volumes") or []) if item.get("volume")
-                ]
-                if volume_names:
-                    logger.info(
-                        "Package %s: no live containers — reusing %d volume(s) from the previous generation",
-                        pkg_id,
-                        len(volume_names),
-                    )
-            if options.get("include_volumes", True):
-                for volume in volume_names:
-                    op.check()
-                    archive = os.path.join(base, "volumes", f"{engine.safe_name(volume)}.tar.gz")
-                    op.set_phase("volumes", f"{pkg_id}: {volume}")
-                    info = await backup_docker.archive_volume(volume, archive, op)
-                    volumes.append(info)
-                    totals["size_bytes"] += info["size"]
-                    totals["bytes_copied"] += info["size"]
-
-            images: list[dict] = []
-            if include_images:
-                previous_images = {str(image.get("tag")): image for image in (previous_entry.get("images") or [])}
-                for image in project.get("images") or []:
-                    op.check()
-                    filename = engine.safe_name(str(image["tag"]).replace("/", "__")) + ".tar"
-                    archive = os.path.join(base, "images", filename)
-                    op.set_phase("images", f"{pkg_id}: {image['tag']}")
-                    info = await backup_docker.link_or_save_image(
-                        image["tag"], image.get("id") or "", archive, previous_images.get(str(image["tag"])), op
-                    )
-                    info["id"] = image.get("id") or info.get("id", "")
-                    images.append(info)
-                    if not info.get("reused"):
-                        totals["size_bytes"] += info["size"]
-                        totals["bytes_copied"] += info["size"]
-
-            record_path = os.path.join(base, RECORD_FILE)
-            await asyncio.to_thread(_write_json, record_path, record)
-
-            entries.append(
-                {
-                    "id": pkg_id,
-                    "name": record.get("name") or pkg_id,
-                    "version": record.get("version") or "",
-                    "runtime": runtime,
-                    "data_dir": data_dir,
-                    "data_present": bool(data_dir),
-                    "quiesced": bool(quiesce),
-                    "bytes": app_bytes + data_bytes,
-                    "volumes": volumes,
-                    "images": images,
-                }
+    failed: list[str] = []
+    for record in records:
+        pkg_id = str(record["id"])
+        base = os.path.join(root, engine.safe_name(pkg_id))
+        _mkdir(base)
+        stopped: dict[str, list[str]] = {"containers": [], "services": []}
+        try:
+            result = await _snapshot_package(
+                engine,
+                schedule,
+                record,
+                projects.get(pkg_id) or {},
+                previous_packages.get(pkg_id) or {},
+                base,
+                previous,
+                op,
+                options=options,
+                quiesce=quiesce,
+                include_images=include_images,
+                stopped=stopped,
             )
-            logger.info(
-                "Package backup %s: %s app + data, %d volume(s), %d image(s)",
-                schedule.get("id"),
-                pkg_id,
-                len(volumes),
-                len(images),
-            )
-    finally:
-        if stopped_services:
-            for pkg_id in stopped_services:
-                op.set_phase("quiesce", f"starting {pkg_id}")
-                try:
-                    await package_runtime.start(pkg_id)
-                except Exception:
-                    logger.error("Backup: could not restart the package service %s", pkg_id, exc_info=True)
-                    _warn_restart(pkg_id)
-        if stopped_containers:
-            await backup_docker.start_containers(stopped_containers, op)
+            entries.append(result["entry"])
+            for key in totals:
+                totals[key] += result["stats"].get(key, 0)
+        except engine.OpCancelled:
+            raise
+        except (engine.BackupError, backup_docker.DockerUnavailable, PackageError, OSError) as exc:
+            # One unreadable package used to abort the whole run *and* discard the
+            # snapshots of every package already copied. Drop this package's
+            # half-written payload, record it, and keep going; the finally below
+            # starts again exactly what this package stopped.
+            logger.error("Backup %s: package %s failed: %s", schedule.get("id"), pkg_id, exc)
+            await asyncio.to_thread(shutil.rmtree, base, True)
+            failed.append(str(exc))
+        finally:
+            await _restart_package(stopped, op)
 
+    if not entries:
+        raise _fail(f"All {len(records)} selected package(s) failed: " + "; ".join(failed[:3]))
     core_path = os.path.join(root, CORE_FILE)
     await asyncio.to_thread(_write_json, core_path, _core_payload())
-    return {"stats": totals, "packages": entries}
+    return {
+        "stats": totals,
+        "packages": entries,
+        "failed": failed,
+        "warnings": [f"package skipped — {item}" for item in failed],
+    }
+
+
+async def _snapshot_package(
+    engine,
+    schedule: dict,
+    record: dict,
+    project: dict,
+    previous_entry: dict,
+    base: str,
+    previous: Optional[dict],
+    op,
+    *,
+    options: dict,
+    quiesce: bool,
+    include_images: bool,
+    stopped: dict,
+) -> dict:
+    """Snapshot one package. Anything raised here fails only this package.
+
+    `stopped` collects what was stopped so the caller can start it again even
+    when the copy fails (a package left stopped for the length of a whole run is
+    a worse outcome than the failed copy itself).
+    """
+    pkg_id = str(record["id"])
+    runtime = runtime_of(record)
+    stats = {"size_bytes": 0, "bytes_copied": 0, "files_total": 0}
+    op.check()
+    if quiesce and runtime == "compose" and project.get("containers"):
+        op.set_phase("quiesce", f"stopping {pkg_id}")
+        stopped["containers"] += await backup_docker.stop_containers(project["containers"], op)
+    elif quiesce and runtime == "venv" and package_runtime.is_running(pkg_id):
+        op.set_phase("quiesce", f"stopping {pkg_id}")
+        if await package_runtime.stop(pkg_id):
+            stopped["services"].append(pkg_id)
+
+    op.set_phase("config", f"{pkg_id} → app")
+    app_bytes = await _copy_app(engine, schedule, record, base, previous, op)
+    data_bytes, data_dir = await _copy_data(engine, schedule, record, base, previous, op)
+    stats["size_bytes"] += app_bytes + data_bytes
+    stats["bytes_copied"] += app_bytes + data_bytes
+
+    volumes: list[dict] = []
+    volume_names = list(project.get("volumes") or [])
+    if not volume_names:
+        # The package is stopped or was never started: keep the volume list the
+        # previous generation recorded, so a stopped package does not silently
+        # lose its volumes.
+        volume_names = [
+            str(item.get("volume")) for item in (previous_entry.get("volumes") or []) if item.get("volume")
+        ]
+        if volume_names:
+            logger.info(
+                "Package %s: no live containers — reusing %d volume(s) from the previous generation",
+                pkg_id,
+                len(volume_names),
+            )
+    if options.get("include_volumes", True):
+        for volume in volume_names:
+            op.check()
+            archive = os.path.join(base, "volumes", f"{engine.safe_name(volume)}.tar.gz")
+            op.set_phase("volumes", f"{pkg_id}: {volume}")
+            info = await backup_docker.archive_volume(volume, archive, op)
+            volumes.append(info)
+            stats["size_bytes"] += info["size"]
+            stats["bytes_copied"] += info["size"]
+
+    images: list[dict] = []
+    if include_images:
+        previous_images = {str(image.get("tag")): image for image in (previous_entry.get("images") or [])}
+        for image in project.get("images") or []:
+            op.check()
+            filename = engine.safe_name(str(image["tag"]).replace("/", "__")) + ".tar"
+            archive = os.path.join(base, "images", filename)
+            op.set_phase("images", f"{pkg_id}: {image['tag']}")
+            info = await backup_docker.link_or_save_image(
+                image["tag"], image.get("id") or "", archive, previous_images.get(str(image["tag"])), op
+            )
+            info["id"] = image.get("id") or info.get("id", "")
+            images.append(info)
+            if not info.get("reused"):
+                stats["size_bytes"] += info["size"]
+                stats["bytes_copied"] += info["size"]
+
+    record_path = os.path.join(base, RECORD_FILE)
+    await asyncio.to_thread(_write_json, record_path, record)
+    logger.info(
+        "Package backup %s: %s app + data, %d volume(s), %d image(s)",
+        schedule.get("id"),
+        pkg_id,
+        len(volumes),
+        len(images),
+    )
+    return {
+        "entry": {
+            "id": pkg_id,
+            "name": record.get("name") or pkg_id,
+            "version": record.get("version") or "",
+            "runtime": runtime,
+            "data_dir": data_dir,
+            "data_present": bool(data_dir),
+            "quiesced": bool(quiesce),
+            "bytes": app_bytes + data_bytes,
+            "volumes": volumes,
+            "images": images,
+        },
+        "stats": stats,
+    }
+
+
+async def _restart_package(stopped: dict, op) -> None:
+    """Start again whatever one package's snapshot stopped (success or failure)."""
+    for pkg_id in stopped.get("services") or []:
+        op.set_phase("quiesce", f"starting {pkg_id}")
+        try:
+            await package_runtime.start(pkg_id)
+        except Exception:
+            logger.error("Backup: could not restart the package service %s", pkg_id, exc_info=True)
+            _warn_restart(pkg_id)
+    containers = stopped.get("containers") or []
+    if containers:
+        await backup_docker.start_containers(containers, op)
 
 
 def _warn_restart(pkg_id: str) -> None:
