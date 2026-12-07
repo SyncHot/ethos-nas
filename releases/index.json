@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-07T04:08:06+00:00",
+  "generated_at": "2026-12-07T04:42:12+00:00",
   "latest": {
-    "version": "2.52.2",
-    "git_sha": "af5eeb8",
-    "git_sha_full": "af5eeb878eded64beb1dd105e6cb484c5278b96f",
-    "build": 417,
-    "released_at": "2026-12-07T04:08:06+00:00",
-    "notes": "Backup pakietów: jeden nieczytelny pakiet nie przerywa już całego przebiegu (payload pominięty, usługa startuje od razu, przebieg = sukces z ostrzeżeniami); ethos-pack lint ostrzega o folderze danych bez user:/PUID"
+    "version": "2.52.3",
+    "git_sha": "8224a6b",
+    "git_sha_full": "8224a6ba99d9f0e49a39121ee37e563adb2ce78c",
+    "build": 419,
+    "released_at": "2026-12-07T04:42:12+00:00",
+    "notes": "Firewall: reguły ethos-docker dla podsieci Dockera — SSH z telefonu przez WireGuard działa przy włączonym UFW; reconcile w tle co 5 min"
   },
   "releases": [
+    {
+      "version": "2.52.3",
+      "git_sha": "8224a6b",
+      "git_sha_full": "8224a6ba99d9f0e49a39121ee37e563adb2ce78c",
+      "build": 419,
+      "released_at": "2026-12-07T04:42:12+00:00",
+      "notes": "Firewall: reguły ethos-docker dla podsieci Dockera — SSH z telefonu przez WireGuard działa przy włączonym UFW; reconcile w tle co 5 min"
+    },
     {
       "version": "2.52.2",
       "git_sha": "af5eeb8",
@@ -201,14 +209,6 @@
       "build": 346,
       "released_at": "2026-12-01T13:34:10+00:00",
       "notes": "Music: podcast auto-download, playlist reorder; Settings: package data folder without inline styles; core: yt-dlp and library code moved into services."
-    },
-    {
-      "version": "2.44.0",
-      "git_sha": "ded2ff0",
-      "git_sha_full": "ded2ff0eca2b04a6fc070cdc44d1d4f83be88663",
-      "build": 342,
-      "released_at": "2026-12-01T12:32:59+00:00",
-      "notes": "Music: tablet layout, offline-first search and player (rate, sleep timer, gestures), NAS library and batch downloads to the NAS."
     }
   ]
 }
