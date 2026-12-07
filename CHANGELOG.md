@@ -11,6 +11,26 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.4] - 2026-12-07
+
+### Fixed
+
+- **`ethos-docker` jest minimalny, a nie jeden reguła na sieć.** Pierwsza wersja dodawała
+  `allow from <podsieć>` dla **każdego** mostka Dockera — na tej instalacji 17 reguł, z czego 15
+  przykrywała już ręczna reguła `172.16.0.0/12`. Teraz podsieć przykryta istniejącą regułą
+  **bez portu** nie dostaje własnej reguły, a zbędna reguła `ethos-docker` jest usuwana.
+- **Reguła otwierająca jeden port nie liczy się jako „podsieć dozwolona”.** Ręczne
+  `allow from 192.168.16.0/20 to any port 22` (obejście dla SSH) nie może wygasić reguły dla całej
+  podsieci — inaczej tunel VPN miałby SSH, a Samba (445) zostałaby odcięta. Sprawdzenie patrzy teraz
+  na `-p`/`--dport` w regule (`any_port`).
+
+### Changed
+
+- `docs/firewall-access-control.md`: opis zachowania „minimalnego” i wynik na produkcji: **2 reguły**
+  (`192.168.16.0/20` VPN, `192.168.0.0/20` Grafana) zamiast 17.
+- `tests/test_firewall_access_control.py` 65 → **72** przypadki (`any_port`, pokrycie, powrót reguł po
+  usunięciu szerszej reguły, brak fałszywego pokrycia przez regułę portową).
+
 ## [2.52.3] - 2026-12-07
 
 ### Fixed

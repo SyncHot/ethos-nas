@@ -464,7 +464,14 @@ def _user_rules_entries() -> list[dict]:
                 continue
             if stripped.startswith("-A ufw-user-input") and "-j ACCEPT" in stripped:
                 source = re.search(r"(?:^|\s)-s (\S+)", stripped)
-                entries.append({"comment": comment, "source": source.group(1) if source else ""})
+                # A rule that names a protocol/port only opens that port, so it must
+                # not be treated as "this whole subnet is already allowed".
+                any_port = not re.search(r"(?:^|\s)(?:-p|--dport|--dports)(?:\s|=)", stripped)
+                entries.append({
+                    "comment": comment,
+                    "source": source.group(1) if source else "",
+                    "any_port": any_port,
+                })
                 comment = ""
     return entries
 
@@ -559,15 +566,44 @@ def ufw_ensure_docker_rules() -> list[str]:
     case (peers are SNAT-ed to the container subnet, so `ssh` from a phone over the
     tunnel is dropped even though the tunnel is up).
 
-    Idempotent: adds the missing subnets and drops rules for networks that no
-    longer exist. Returns the subnets that were added.
+    Idempotent and minimal: adds only the subnets that no other allow rule already
+    covers (a hand-written `allow from 172.16.0.0/12` stays the single rule) and
+    drops `ethos-docker` rules for networks that no longer exist or became
+    redundant. Returns the subnets that were added.
     """
     wanted = _docker_subnets()
-    existing = {entry["source"] for entry in _user_rules_entries() if entry["comment"] == DOCKER_COMMENT}
-    if not wanted and not existing:
+    entries = _user_rules_entries()
+    own = {entry["source"] for entry in entries if entry["comment"] == DOCKER_COMMENT}
+    if not wanted and not own:
         return []
+
+    def _network(value: str):
+        try:
+            return ipaddress.ip_network(value, strict=False)
+        except ValueError:
+            return None
+
+    # Subnets another rule already allows (with any comment) need no rule of ours;
+    # if that rule disappears the next reconcile adds them back.
+    covered = [net for net in (_network(entry["source"]) for entry in entries
+                               if entry["comment"] != DOCKER_COMMENT and entry.get("any_port")) if net is not None]
+
+    def _is_covered(value: str) -> bool:
+        net = _network(value)
+        if net is None:
+            return False
+        for other in covered:
+            if net.version != other.version:
+                continue
+            if net.prefixlen >= other.prefixlen and net.network_address in other:
+                return True
+        return False
+
     added: list[str] = []
-    for subnet in sorted(wanted - existing):
+    for subnet in sorted(wanted - own):
+        if _is_covered(subnet):
+            logger.debug("firewall: Docker subnet %s is already allowed", subnet)
+            continue
         try:
             ufw_add_rule(action="allow", protocol="any", port="", source=subnet, comment=DOCKER_COMMENT)
         except Exception:  # one bad subnet must not abort the firewall change
@@ -576,14 +612,18 @@ def ufw_ensure_docker_rules() -> list[str]:
         logger.info("firewall: allowed Docker subnet %s (%s)", subnet, DOCKER_COMMENT)
         added.append(subnet)
 
-    for subnet in sorted(existing - wanted):
+    removed = 0
+    for subnet in sorted(own):
+        if subnet in wanted and not _is_covered(subnet):
+            continue
         try:
             _ufw(["delete", "allow", "from", subnet], timeout=20)
         except Exception:  # rule already gone or ufw unavailable
             logger.error("firewall: could not remove the stale Docker subnet %s", subnet, exc_info=True)
             continue
-        logger.info("firewall: removed the stale Docker subnet rule %s", subnet)
-    if added or existing - wanted:
+        logger.info("firewall: removed the Docker subnet rule %s", subnet)
+        removed += 1
+    if added or removed:
         invalidate_block_cache()
     return added
 

@@ -80,7 +80,13 @@ is healthy (51820/udp is a Docker-published port, DNAT-ed ahead of UFW).
 - runs before `ufw enable`, and is reconciled by the background sweeper every 300 s **only while UFW
   is active** — so a package installed after the firewall was turned on works without toggling it.
 - shows up in the UI as a managed rule (`ethos-docker` is in `BASELINE_COMMENTS`): deleting it asks
-  for confirmation and the next sweep puts it back.
+  for confirmation and the next sweep puts it back;
+- **stays minimal**: a subnet already covered by an existing *port-agnostic* allow rule (typically a
+  hand-written `allow from 172.16.0.0/12`) gets no rule of its own, and such a redundant
+  `ethos-docker` rule is pruned. A rule that opens a single port (`allow from X to any port 22`) is
+  **not** coverage — that mistake would have silently re-closed Samba while SSH kept working. On the
+  production NAS this settles at two rules (`192.168.16.0/20` VPN, `192.168.0.0/20` Grafana) instead
+  of one per Docker network (17).
 
 Known follow-up (TODO): the allowance is currently *all ports*, i.e. the same trust level the
 hand-written `172.16.0.0/12` rule had. Narrowing it to admin ports (22, 445, 9000) is a separate

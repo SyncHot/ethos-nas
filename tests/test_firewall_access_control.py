@@ -395,6 +395,8 @@ def test_user_rule_entries_hex_comment():
         comments = [entry["comment"] for entry in entries]
         check("hex comments decoded", comments == ["ethos-vpn", "ethos-docker", "ethos-lan"], str(comments))
         check("source captured", entries[1]["source"] == "192.168.16.0/20", str(entries[1]))
+        check("port-scoped rule is not 'any port'", entries[1]["any_port"] is False, str(entries[1]))
+        check("portless rule is 'any port'", entries[2]["any_port"] is True, str(entries[2]))
         check("comment is bound to its rule, not the next one",
               entries[2]["source"] == "192.168.50.0/24" and entries[2]["comment"] == "ethos-lan")
         known = acs._existing_rule_comments()
@@ -411,8 +413,7 @@ def test_docker_rule_reconcile():
     added, deleted = [], []
     acs._docker_subnets = lambda: {"192.168.16.0/20"}
     acs._user_rules_entries = lambda: [
-        {"comment": "ethos-docker", "source": "192.168.99.0/24"},   # network is gone
-        {"comment": "ethos-vpn peers to NAS ssh", "source": "192.168.16.0/20"},
+        {"comment": "ethos-docker", "source": "192.168.99.0/24", "any_port": True},   # network is gone
     ]
     acs.ufw_add_rule = lambda **kw: added.append(kw) or 1
     acs._ufw = lambda args, timeout=15: deleted.append(list(args)) or ""
@@ -429,12 +430,18 @@ def test_docker_rule_reconcile():
 
         added.clear()
         deleted.clear()
-        acs._user_rules_entries = lambda: [{"comment": "ethos-docker", "source": "192.168.16.0/20"}]
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": True}
+        ]
         check("idempotent: no duplicate", acs.ufw_ensure_docker_rules() == [] and not added)
         check("idempotent: nothing deleted", not deleted)
 
+        added.clear()
+        deleted.clear()
         acs._docker_subnets = lambda: set()
-        acs._user_rules_entries = lambda: [{"comment": "ethos-docker", "source": "10.9.0.0/24"}]
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-docker", "source": "10.9.0.0/24", "any_port": True}
+        ]
         acs.ufw_ensure_docker_rules()
         check("all networks gone -> rule removed",
               deleted == [["delete", "allow", "from", "10.9.0.0/24"]], str(deleted))
@@ -470,6 +477,47 @@ def test_maybe_ensure_docker_rules():
         acs._docker_rules_at = 0.0
 
 
+def test_docker_rule_covered_by_broader_rule():
+    print("• a broader allow rule keeps the rule list short")
+    original = (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
+                acs._ufw, acs.invalidate_block_cache)
+    added, deleted = [], []
+    acs._docker_subnets = lambda: {"172.18.0.0/16", "192.168.16.0/20"}
+    acs._user_rules_entries = lambda: [
+        {"comment": "", "source": "172.16.0.0/12", "any_port": True},              # hand-written, covers 172.18/16
+        {"comment": "ethos-docker", "source": "172.18.0.0/16", "any_port": True},  # redundant next to it
+    ]
+    acs.ufw_add_rule = lambda **kw: added.append(kw) or 1
+    acs._ufw = lambda args, timeout=15: deleted.append(list(args)) or ""
+    acs.invalidate_block_cache = lambda: None
+    try:
+        acs.ufw_ensure_docker_rules()
+        check("covered subnet not added", [call["source"] for call in added] == ["192.168.16.0/20"],
+              str(added))
+        check("redundant ethos-docker rule pruned",
+              deleted == [["delete", "allow", "from", "172.18.0.0/16"]], str(deleted))
+
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [{"comment": "", "source": "10.0.0.0/8", "any_port": True}]
+        acs.ufw_ensure_docker_rules()
+        check("broad rule removed -> subnets come back",
+              [call["source"] for call in added] == ["172.18.0.0/16", "192.168.16.0/20"], str(added))
+        check("nothing to prune", not deleted, str(deleted))
+
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-vpn peers to NAS ssh", "source": "192.168.16.0/20", "any_port": False},
+        ]
+        acs.ufw_ensure_docker_rules()
+        check("a 22/tcp-only rule does not cover the subnet",
+              "192.168.16.0/20" in [call["source"] for call in added], str(added))
+    finally:
+        (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
+         acs._ufw, acs.invalidate_block_cache) = original
+
+
 def main():
     print("Firewall & Access Control — unit checks\n")
     test_parse_status()
@@ -483,6 +531,7 @@ def main():
     test_docker_subnets_parse()
     test_user_rule_entries_hex_comment()
     test_docker_rule_reconcile()
+    test_docker_rule_covered_by_broader_rule()
     test_maybe_ensure_docker_rules()
     print(f"\n{PASSED} passed, {FAILED} failed")
     return 1 if FAILED else 0
