@@ -285,6 +285,17 @@ with docker-py called through `asyncio.to_thread` in most places but JSON persis
 
 ### ☑ P2-12 · Enforce the router/service boundary with a lint check — `S`
 
+### ☐ P2-13 · Narrow the container→host firewall allowance to admin ports — `S`
+**Problem.** The firewall lets the host's own Docker bridge subnets reach **every** host port
+(`ethos-docker` rules, `services/access_control_service.py:ufw_ensure_docker_rules`). That is the same
+level of trust the hand-written `172.16.0.0/12` rule had, and it is what makes SSH/Samba from a VPN
+peer work — but a compromised container can also reach every admin-only port on the host.
+**Evidence.** `docs/firewall-access-control.md` §"Docker subnets (`ethos-docker`)"; the VPN peer case
+is `docs/vpn.md` §"Network wiring".
+**Fix.** Decide the exact port list (22, 445, 9000, package health ports?) and emit one rule per
+(subnet, port) pair instead of a blanket subnet allow; keep the reconcile + stale removal. Needs a
+UI affordance so an operator can add a port. Guard: `tests/test_firewall_access_control.py`.
+
 # §4 · P3 — Frontend architecture, UX & accessibility
 
 ### ☐ P3-01 · `core/api.js` v2 — one error path for the whole app — `M`

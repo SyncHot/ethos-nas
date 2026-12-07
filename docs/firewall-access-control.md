@@ -57,6 +57,35 @@ Sudo: `setup_scripts/setup_service.sh` (NOPASSWD for `ufw`, `journalctl`, `cat` 
 - [x] **P2 — auto-ban.** Native engine with temporary, escalating bans, allowlist protection, caps,
       dry-run and a dedicated UI tab — no fail2ban dependency. See below.
 
+## Docker subnets (`ethos-docker`)
+
+UFW's input policy is default-deny and EthOS' baseline only opens 443/tcp, 9000/tcp and the whole
+detected LAN. **Containers are not covered by that** — a container reaching a host port arrives from
+its bridge subnet. While `172.16.0.0/12` is free Docker allocates from there, but once
+`172.17–172.31` is used up (a NAS with ~15 compose projects reaches that fast) Docker switches to
+`192.168.x/20`. A container on such a network then looks *external*: host ports die silently.
+
+The known victim is the VPN package: WireGuard runs in a container, peers are SNAT-ed to that
+container, so `ssh myserver.pl` from a phone over the tunnel reaches `sshd` as
+`SRC=192.168.16.x` — not `10.8.0.2`, not the LAN — and the firewall drops it while the tunnel itself
+is healthy (51820/udp is a Docker-published port, DNAT-ed ahead of UFW).
+
+`ufw_ensure_docker_rules()` (and the throttled `maybe_ensure_docker_rules()`):
+
+- lists this host's **bridge** networks through docker-py and adds `allow from <subnet>` tagged
+  `ethos-docker` for each one (IPv4 only; `host`, `none` and macvlan/ipvlan are skipped — macvlan
+  containers already have LAN addresses and are not SNAT-ed);
+- removes `ethos-docker` rules whose network no longer exists, so uninstalling a package cannot
+  leave a stale allowance behind;
+- runs before `ufw enable`, and is reconciled by the background sweeper every 300 s **only while UFW
+  is active** — so a package installed after the firewall was turned on works without toggling it.
+- shows up in the UI as a managed rule (`ethos-docker` is in `BASELINE_COMMENTS`): deleting it asks
+  for confirmation and the next sweep puts it back.
+
+Known follow-up (TODO): the allowance is currently *all ports*, i.e. the same trust level the
+hand-written `172.16.0.0/12` rule had. Narrowing it to admin ports (22, 445, 9000) is a separate
+decision.
+
 ## Auto-ban
 
 `backend/services/autoban_service.py` runs a tracked background sweep (every 60 s) and prepends a

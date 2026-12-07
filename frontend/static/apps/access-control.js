@@ -20,7 +20,10 @@ const SECTIONS = [
 
 // Rules whose removal can cut off the NAS itself (installed by the backend
 // baseline before `ufw enable`) — deleting them needs an explicit warning.
-const BASELINE_COMMENTS = new Set(['ethos-web', 'ethos-api', 'ethos-lan']);
+// `ethos-docker` covers the host's own Docker bridge subnets (a package or a VPN
+// peer reaching host services); it is reconciled automatically, so deleting it
+// only lasts until the next sweep.
+const BASELINE_COMMENTS = new Set(['ethos-web', 'ethos-api', 'ethos-lan', 'ethos-docker']);
 
 const TILE_ACTIONS = {
     'goto-intrusions': 'View attempts →',

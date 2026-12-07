@@ -39,6 +39,12 @@ UFW_BIN = shutil.which("ufw") or "/usr/sbin/ufw"
 BAN_COMMENT = "ethos-ban"
 AUTOBAN_COMMENT = "ethos-autoban"
 BAN_COMMENT_TOKENS = frozenset({BAN_COMMENT, AUTOBAN_COMMENT})
+#: Rules that let the NAS's own Docker bridge subnets reach host services. Docker
+#: hands out 192.168.x/20 once 172.17–172.31 is used up, so a container there (the
+#: WireGuard package: peers are SNAT-ed to the container) looks *external* to the
+#: default-deny input policy and a VPN peer cannot reach sshd.
+DOCKER_COMMENT = "ethos-docker"
+DOCKER_RECONCILE_SECONDS = 300
 
 SUDO_HINT = "Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
 
@@ -425,6 +431,44 @@ def _detect_lan_subnet() -> str:
         return "192.168.1.0/24"
 
 
+def _decode_rule_comment(value: str) -> str:
+    """UFW writes comments hex-encoded (`comment=6574686f73…`) in user.rules."""
+    try:
+        return bytes.fromhex(value).decode("utf-8", "replace")
+    except ValueError:
+        return value
+
+
+def _user_rules_entries() -> list[dict]:
+    """`{comment, source}` for every configured `ufw-user-input … ACCEPT` rule.
+
+    `ufw status` hides user rules while UFW is inactive, so the rules file is the
+    only complete source of truth for "which rules exist and what are they tagged".
+    """
+    entries: list[dict] = []
+    for name in ("/etc/ufw/user.rules", "/etc/ufw/user6.rules"):
+        try:
+            raw = _run(["cat", name])
+        except RuntimeError as exc:
+            logger.debug("cannot read %s: %s", name, exc)
+            continue
+        comment = ""
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("### tuple ###"):
+                match = re.search(r"comment=([0-9a-fA-F]+)\s*$", stripped)
+                comment = _decode_rule_comment(match.group(1)) if match else ""
+                continue
+            if stripped.startswith("###"):
+                comment = ""
+                continue
+            if stripped.startswith("-A ufw-user-input") and "-j ACCEPT" in stripped:
+                source = re.search(r"(?:^|\s)-s (\S+)", stripped)
+                entries.append({"comment": comment, "source": source.group(1) if source else ""})
+                comment = ""
+    return entries
+
+
 def _existing_rule_comments() -> set:
     """Comments of all configured UFW rules.
 
@@ -440,6 +484,9 @@ def _existing_rule_comments() -> set:
         try:
             raw = _run(["cat", name])
             comments.update(re.findall(r'--comment\s+"([^"]+)"', raw))
+            comments.update(
+                _decode_rule_comment(match) for match in re.findall(r"comment=([0-9a-fA-F]+)\s*$", raw, re.M)
+            )
         except RuntimeError as exc:
             # Expected when the NOPASSWD allow-list predates this feature —
             # the duplicate check then falls back to `ufw status` only.
@@ -467,9 +514,110 @@ def ufw_ensure_baseline_rules() -> list[str]:
     return added
 
 
+def _docker_subnets() -> set[str]:
+    """IPv4 bridge subnets of this host's Docker networks (best effort).
+
+    Blocking (docker-py) — call it through `asyncio.to_thread` from async code.
+    """
+    try:
+        import docker as docker_sdk
+
+        client = docker_sdk.from_env()
+        networks = client.networks.list()
+    except Exception:  # docker missing, socket denied, engine down
+        logger.warning("firewall: cannot list Docker networks", exc_info=True)
+        return set()
+
+    subnets: set[str] = set()
+    for network in networks:
+        attrs = getattr(network, "attrs", None) or {}
+        if str(attrs.get("Driver") or "") != "bridge":
+            # macvlan/ipvlan put containers on the LAN (no SNAT, their own IPs),
+            # host/none have no subnet of their own.
+            continue
+        for cfg in ((attrs.get("IPAM") or {}).get("Config") or []):
+            subnet = str(cfg.get("Subnet") or "").strip()
+            if not subnet or ":" in subnet:  # IPv4 only: user6.rules is separate
+                continue
+            try:
+                parsed = ipaddress.ip_network(subnet, strict=False)
+            except ValueError:
+                logger.warning("firewall: ignoring a malformed Docker subnet %r", subnet)
+                continue
+            if parsed.is_loopback or parsed.prefixlen < 8:
+                continue
+            subnets.add(str(parsed))
+    return subnets
+
+
+def ufw_ensure_docker_rules() -> list[str]:
+    """Allow the host's own Docker subnets to reach host services (`ethos-docker`).
+
+    Docker assigns `192.168.x/20` once `172.17–172.31` is exhausted. A container
+    on such a network is treated as *external* by the UFW default-deny input
+    policy, so its traffic to host ports dies — the WireGuard package is the known
+    case (peers are SNAT-ed to the container subnet, so `ssh` from a phone over the
+    tunnel is dropped even though the tunnel is up).
+
+    Idempotent: adds the missing subnets and drops rules for networks that no
+    longer exist. Returns the subnets that were added.
+    """
+    wanted = _docker_subnets()
+    existing = {entry["source"] for entry in _user_rules_entries() if entry["comment"] == DOCKER_COMMENT}
+    if not wanted and not existing:
+        return []
+    added: list[str] = []
+    for subnet in sorted(wanted - existing):
+        try:
+            ufw_add_rule(action="allow", protocol="any", port="", source=subnet, comment=DOCKER_COMMENT)
+        except Exception:  # one bad subnet must not abort the firewall change
+            logger.error("firewall: could not allow Docker subnet %s", subnet, exc_info=True)
+            continue
+        logger.info("firewall: allowed Docker subnet %s (%s)", subnet, DOCKER_COMMENT)
+        added.append(subnet)
+
+    for subnet in sorted(existing - wanted):
+        try:
+            _ufw(["delete", "allow", "from", subnet], timeout=20)
+        except Exception:  # rule already gone or ufw unavailable
+            logger.error("firewall: could not remove the stale Docker subnet %s", subnet, exc_info=True)
+            continue
+        logger.info("firewall: removed the stale Docker subnet rule %s", subnet)
+    if added or existing - wanted:
+        invalidate_block_cache()
+    return added
+
+
+_docker_rules_at = 0.0
+
+
+def maybe_ensure_docker_rules(min_interval: int = DOCKER_RECONCILE_SECONDS) -> list[str]:
+    """Reconcile the Docker subnet rules at most once per `min_interval`.
+
+    Called from the background firewall sweeper so a package installed after the
+    firewall was enabled gets its subnet allowed without the operator toggling
+    UFW off and on again. Never raises.
+    """
+    global _docker_rules_at
+    now = time.monotonic()
+    if now - _docker_rules_at < min_interval:
+        return []
+    _docker_rules_at = now
+    if not ufw_installed():
+        return []
+    try:
+        if not ufw_status()["enabled"]:
+            return []
+    except RuntimeError as exc:
+        logger.debug("firewall: ufw status unavailable for the docker reconcile: %s", exc)
+        return []
+    return ufw_ensure_docker_rules()
+
+
 def ufw_set_enabled(enabled: bool) -> None:
     if enabled:
         ufw_ensure_baseline_rules()
+        ufw_ensure_docker_rules()
     _ufw(["--force", "enable" if enabled else "disable"], timeout=20)
     invalidate_block_cache()
 

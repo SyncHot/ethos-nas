@@ -36,6 +36,7 @@ from backend.services.access_control_service import (
     get_failed_logins,
     get_firewall_blocks,
     list_bans,
+    maybe_ensure_docker_rules,
     ufw_add_rule,
     ufw_status,
     unban_ip,
@@ -752,6 +753,10 @@ async def _loop() -> None:
         await asyncio.sleep(30)
         while True:
             try:
+                # The firewall's Docker-subnet allow rules are reconciled here so a
+                # package installed after UFW was enabled still reaches host ports
+                # (throttled inside the helper; a no-op while UFW is inactive).
+                await asyncio.to_thread(maybe_ensure_docker_rules)
                 cfg = await asyncio.to_thread(current_config)
                 if cfg["enabled"] and not cfg["dry_run"]:
                     await asyncio.to_thread(run_sweep, apply=True)

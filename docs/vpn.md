@@ -114,6 +114,18 @@ address must be free inside the tunnel subnet and never the server address.
 | forward `UDP 51820` → NAS | router | the only new inbound port |
 | Always-on VPN + block connections without VPN | Android settings | so a failed tunnel never leaks traffic |
 
+**Reaching the NAS itself over the tunnel is host-input traffic, not forwarded traffic.** The peer
+leaves `wg0` inside the container and is SNAT-ed to the container's Docker subnet, so `sshd` sees
+`SRC=<docker subnet>` (e.g. `192.168.16.0/20`), never `10.8.0.2` and never the LAN. With UFW enabled
+and default-deny input, that connection is dropped — the tunnel is healthy (51820/udp is a
+Docker-published port, DNAT-ed ahead of UFW) but `ssh myserver.pl` from the phone hangs or is
+refused. EthOS allows its own Docker subnets with the `ethos-docker` baseline
+(`docs/firewall-access-control.md`); on a core without it the fix is
+`ufw allow from <docker subnet> to any port 22 proto tcp`. `vpn.myserver.pl` (443 → Caddy → 9000)
+keeps working meanwhile because 443/9000 are open from anywhere and SSH is not. With a **full**
+tunnel this also means the traffic to your own public domain hairpins through the router — routing
+the peer to the LAN address directly avoids the hairpin but hits the same firewall rule.
+
 Rollback: uninstall the package (containers + `vpn-config`/`vpn-data` volumes, i.e. the server keys),
 delete the firewall rule, delete the Domains route. The core change is a normal release and the
 updater keeps its 90 s health probe and auto-rollback.
@@ -150,6 +162,8 @@ deleted and gone from `wg show`, stack removed with `down -v`.
       (89 days) and `https://vpn.myserver.pl` answers EthOS (200 on `/`, 401 on `/api/*`)
 - [ ] Install on the production NAS (needs the 2.52.0 core restart) — operator
 - [ ] UFW `allow 51820/udp` + router UDP 51820 forward — operator (sudo/UI, router)
+- [x] SSH from a peer with UFW enabled: `ethos-docker` baseline (core 2.52.3) allows the host's Docker
+      subnets, which is where the SNAT-ed peer traffic arrives
 - [ ] Phone handshake from mobile data — operator
 
 ## Deferred

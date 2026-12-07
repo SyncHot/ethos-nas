@@ -11,6 +11,37 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.3] - 2026-12-07
+
+### Fixed
+
+- **SSH do NAS-a przez WireGuard działa z włączonym firewallem.** Pakiet VPN trzyma WireGuard
+  w kontenerze, więc ruch peera jest SNAT-owany do podsieci Dockera (`192.168.16.0/20` w tej
+  instalacji) — `sshd` widzi `SRC=192.168.16.x`, nigdy `10.8.0.2`, a UFW z default-deny input
+  odrzucał to, choć tunel był zdrowy (51820/udp to opublikowany port Dockera, DNAT przed UFW).
+  Firewall sam dodaje teraz `allow from <podsieć Dockera>` z komentarzem `ethos-docker` dla każdego
+  mostka `bridge` (IPv4), usuwa reguły po sieciach, których już nie ma, i robi to przy `ufw enable`
+  oraz w tle co 5 min (tylko gdy UFW aktywne) — pakiet doinstalowany po włączeniu firewalla też
+  zadziała. W UI `ethos-docker` jest regułą baseline: usunięcie wymaga potwierdzenia i wraca przy
+  następnym przebiegu.
+
+### Added
+
+- `maybe_ensure_docker_rules()` — reconcile podpięty pod istniejący sweeper autobana (throttle 300 s,
+  bezczynny przy wyłączonym UFW). Docker przydziela `192.168.x/20`, gdy `172.17–172.31` się skończy,
+  a taki kontener był dotąd traktowany jak zewnętrzny.
+- `_user_rules_entries()` + dekodowanie hex-komentarzy z `/etc/ufw/user.rules`: dotychczas baseline
+  rozpoznawał tylko `--comment "…"`, a ten UFW zapisuje `comment=<hex>`, więc własne reguły mogły być
+  niewidoczne przy nieaktywnym firewallu.
+- `docs/firewall-access-control.md` § „Docker subnets (`ethos-docker`)”, `docs/vpn.md` (SNAT/hairpin
+  i dlaczego peer nigdy nie widać jako `10.8.0.x`), `TODO.md` P2-13 (zwężenie zaufania do portów
+  administracyjnych).
+
+### Changed
+
+- `tests/test_firewall_access_control.py` 47 → **65** przypadków (parsowanie podsieci, hex-komentarze,
+  add/no-duplicate/stale-removal, throttle) i poprawne typy `check()`/`raises()`.
+
 ## [2.52.2] - 2026-12-07
 
 ### Fixed

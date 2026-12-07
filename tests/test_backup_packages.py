@@ -391,8 +391,11 @@ mixed_gen = backup_layout.generation_path(multi, str(partial.get("generation") o
 mixed_manifest = backup_layout.read_manifest(mixed_gen)
 listed_ids = [entry["id"] for entry in mixed_manifest.get("packages") or []]
 check("readable package still captured", listed_ids == [PKG], str(listed_ids))
-check("failed package listed in the manifest", any(BAD in str(item) for item in mixed_manifest.get("failed") or []),
-      str(mixed_manifest.get("failed")))
+check(
+    "failed package listed in the manifest",
+    any(BAD in str(item) for item in mixed_manifest.get("failed") or []),
+    str(mixed_manifest.get("failed")),
+)
 check(
     "failed package payload dropped",
     not (Path(mixed_gen) / "packages" / BAD).exists(),

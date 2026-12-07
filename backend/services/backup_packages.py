@@ -428,9 +428,7 @@ async def _snapshot_package(
         # The package is stopped or was never started: keep the volume list the
         # previous generation recorded, so a stopped package does not silently
         # lose its volumes.
-        volume_names = [
-            str(item.get("volume")) for item in (previous_entry.get("volumes") or []) if item.get("volume")
-        ]
+        volume_names = [str(item.get("volume")) for item in (previous_entry.get("volumes") or []) if item.get("volume")]
         if volume_names:
             logger.info(
                 "Package %s: no live containers — reusing %d volume(s) from the previous generation",

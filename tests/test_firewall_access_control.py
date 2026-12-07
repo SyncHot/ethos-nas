@@ -28,7 +28,7 @@ PASSED = 0
 FAILED = 0
 
 
-def check(name, ok, detail=""):
+def check(name: str, ok: object, detail: object = "") -> bool:
     global PASSED, FAILED
     if ok:
         PASSED += 1
@@ -40,11 +40,16 @@ def check(name, ok, detail=""):
 
 
 def raises(fn, exc=Exception):
+    """Return the raised exception when it matches `exc`, else None.
+
+    The fallback is `BaseException` on purpose: when `exc` is `Exception` the
+    second clause is otherwise unreachable (pyright flags it).
+    """
     try:
         fn()
     except exc as e:
         return e
-    except Exception as e:  # wrong exception type
+    except BaseException:  # wrong exception type
         return None
     return None
 
@@ -313,6 +318,158 @@ def test_failed_logins():
         acs._auth_log_files = original_files
 
 
+def test_docker_subnets_parse():
+    print("• Docker bridge subnet discovery")
+    import sys as _sys
+    import types
+
+    class _Nets:
+        def __init__(self, items):
+            self._items = items
+
+        def list(self):
+            return self._items
+
+    class _Client:
+        def __init__(self, items):
+            self.networks = _Nets(items)
+
+    def _net(driver, subnets):
+        return types.SimpleNamespace(
+            attrs={"Driver": driver, "IPAM": {"Config": [{"Subnet": s} for s in subnets]}}
+        )
+
+    networks = [
+        _net("bridge", ["192.168.16.0/20"]),          # ethos-vpn: outside 172.16/12
+        _net("bridge", ["172.18.0.0/16"]),
+        _net("bridge", ["192.168.16.5/20"]),          # normalized to the network address
+        _net("host", []),
+        _net("none", []),
+        _net("macvlan", ["192.168.50.0/24"]),        # LAN-facing, no SNAT: not our business
+        _net("bridge", ["fd00::/64"]),                # IPv6 lives in user6.rules
+        _net("bridge", ["nonsense"]),
+        _net("bridge", []),
+    ]
+    fake = types.ModuleType("docker")
+    setattr(fake, "from_env", lambda: _Client(networks))
+    original = _sys.modules.get("docker")
+    _sys.modules["docker"] = fake
+    try:
+        found = acs._docker_subnets()
+    finally:
+        if original is None:
+            _sys.modules.pop("docker", None)
+        else:
+            _sys.modules["docker"] = original
+    check("bridge subnets collected", found == {"192.168.16.0/20", "172.18.0.0/16"}, str(sorted(found)))
+    check("host/none/macvlan ignored", "192.168.50.0/24" not in found)
+    check("ipv6 ignored", not any(":" in item for item in found))
+
+    broken = types.ModuleType("docker")
+    setattr(broken, "from_env", lambda: (_ for _ in ()).throw(RuntimeError("no socket")))
+    _sys.modules["docker"] = broken
+    try:
+        check("docker unavailable is not fatal", acs._docker_subnets() == set())
+    finally:
+        if original is None:
+            _sys.modules.pop("docker", None)
+        else:
+            _sys.modules["docker"] = original
+
+
+def test_user_rule_entries_hex_comment():
+    print("• user.rules hex comments")
+    rules = (
+        "### tuple ### allow any 51820 0.0.0.0/0 any 0.0.0.0/0 in comment=6574686f732d76706e\n"
+        "-A ufw-user-input -p udp --dport 51820 -j ACCEPT\n"
+        "### tuple ### allow tcp 22 0.0.0.0/0 any 192.168.16.0/20 in "
+        "comment=6574686f732d646f636b6572\n"
+        "-A ufw-user-input -p tcp --dport 22 -s 192.168.16.0/20 -j ACCEPT\n"
+        "### tuple ### allow any 22 0.0.0.0/0 any 192.168.50.0/24 in comment=6574686f732d6c616e\n"
+        "-A ufw-user-input -s 192.168.50.0/24 -j ACCEPT\n"
+    )
+    original_run = acs._run
+    acs._run = lambda cmd, timeout=15: rules if cmd[:1] == ["cat"] and str(cmd[-1]).endswith("user.rules") else ""
+    try:
+        entries = acs._user_rules_entries()
+        comments = [entry["comment"] for entry in entries]
+        check("hex comments decoded", comments == ["ethos-vpn", "ethos-docker", "ethos-lan"], str(comments))
+        check("source captured", entries[1]["source"] == "192.168.16.0/20", str(entries[1]))
+        check("comment is bound to its rule, not the next one",
+              entries[2]["source"] == "192.168.50.0/24" and entries[2]["comment"] == "ethos-lan")
+        known = acs._existing_rule_comments()
+        check("existing comments include decoded tags",
+              {"ethos-vpn", "ethos-docker", "ethos-lan"} <= known, str(sorted(known)))
+    finally:
+        acs._run = original_run
+
+
+def test_docker_rule_reconcile():
+    print("• ethos-docker rule reconcile")
+    original = (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
+                acs._ufw, acs.invalidate_block_cache)
+    added, deleted = [], []
+    acs._docker_subnets = lambda: {"192.168.16.0/20"}
+    acs._user_rules_entries = lambda: [
+        {"comment": "ethos-docker", "source": "192.168.99.0/24"},   # network is gone
+        {"comment": "ethos-vpn peers to NAS ssh", "source": "192.168.16.0/20"},
+    ]
+    acs.ufw_add_rule = lambda **kw: added.append(kw) or 1
+    acs._ufw = lambda args, timeout=15: deleted.append(list(args)) or ""
+    acs.invalidate_block_cache = lambda: None
+    try:
+        result = acs.ufw_ensure_docker_rules()
+        check("missing subnet added", added and added[0]["source"] == "192.168.16.0/20", str(added))
+        check("added as an all-protocol allow tagged ethos-docker",
+              added[0]["action"] == "allow" and added[0]["protocol"] == "any"
+              and added[0]["port"] == "" and added[0]["comment"] == "ethos-docker", str(added[0]))
+        check("returns what it added", result == ["192.168.16.0/20"], str(result))
+        check("stale network rule removed",
+              deleted == [["delete", "allow", "from", "192.168.99.0/24"]], str(deleted))
+
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [{"comment": "ethos-docker", "source": "192.168.16.0/20"}]
+        check("idempotent: no duplicate", acs.ufw_ensure_docker_rules() == [] and not added)
+        check("idempotent: nothing deleted", not deleted)
+
+        acs._docker_subnets = lambda: set()
+        acs._user_rules_entries = lambda: [{"comment": "ethos-docker", "source": "10.9.0.0/24"}]
+        acs.ufw_ensure_docker_rules()
+        check("all networks gone -> rule removed",
+              deleted == [["delete", "allow", "from", "10.9.0.0/24"]], str(deleted))
+    finally:
+        (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
+         acs._ufw, acs.invalidate_block_cache) = original
+
+
+def test_maybe_ensure_docker_rules():
+    print("• throttled reconcile")
+    original = (acs.ufw_installed, acs.ufw_status, acs.ufw_ensure_docker_rules)
+    calls = []
+    acs.ufw_installed = lambda: True
+    acs.ufw_status = lambda: {"enabled": False, "rules": []}
+    acs.ufw_ensure_docker_rules = lambda: calls.append(1) or []
+    try:
+        acs._docker_rules_at = 0.0
+        acs.maybe_ensure_docker_rules()
+        check("inactive UFW: no rules touched", not calls)
+
+        acs.ufw_status = lambda: {"enabled": True, "rules": []}
+        acs._docker_rules_at = 0.0
+        acs.maybe_ensure_docker_rules()
+        acs.maybe_ensure_docker_rules()   # inside the interval
+        check("active UFW: reconciled once per interval", len(calls) == 1, str(len(calls)))
+
+        acs.ufw_installed = lambda: False
+        acs._docker_rules_at = 0.0
+        acs.maybe_ensure_docker_rules()
+        check("ufw missing: no-op", len(calls) == 1, str(len(calls)))
+    finally:
+        (acs.ufw_installed, acs.ufw_status, acs.ufw_ensure_docker_rules) = original
+        acs._docker_rules_at = 0.0
+
+
 def main():
     print("Firewall & Access Control — unit checks\n")
     test_parse_status()
@@ -323,6 +480,10 @@ def main():
     test_unban_bounded()
     test_firewall_blocks_journal_fallback()
     test_failed_logins()
+    test_docker_subnets_parse()
+    test_user_rule_entries_hex_comment()
+    test_docker_rule_reconcile()
+    test_maybe_ensure_docker_rules()
     print(f"\n{PASSED} passed, {FAILED} failed")
     return 1 if FAILED else 0
 
