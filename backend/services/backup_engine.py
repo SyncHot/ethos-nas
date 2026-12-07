@@ -47,6 +47,23 @@ _FILES_RE = re.compile(r"Number of (?:regular )?files transferred:\s*([\d,]+)")
 _ITEMIZE_RE = re.compile(r"^(?:\*deleting|[<>ch][fdLDS])")
 
 
+# rsync prints the *reason* for a partial transfer (one line per unreadable path)
+# before the stats block. Keeping only `text[-300:]` — the old behaviour — kept
+# the stats and threw the reason away, so every failed night showed an error that
+# started mid-word. These helpers keep the first errors and the offending paths.
+_UNAUTHORISED_RE = re.compile(
+    r'rsync: (?:\[[^\]]+\] )?(?:opendir|open|readlink|stat|lstat) "([^"]+)" failed: '
+    r'(?:Permission denied|Operation not permitted)',
+    re.IGNORECASE,
+)
+_RSYNC_ERROR_RE = re.compile(
+    r'rsync:|rsync error:|file has vanished|failed:|denied|No space left|Input/output error|'
+    r'Read-only file system|Too many open files',
+    re.IGNORECASE,
+)
+_STATS_PREFIXES = ("sent ", "total size ", "Number of ", "Total ", "Literal ", "Matched ")
+
+
 class BackupError(RuntimeError):
     """A backup/restore step failed with an operator-readable message."""
 
@@ -61,6 +78,61 @@ def _rsync_excludes(schedule: dict) -> list[str]:
         patterns.extend(DEFAULT_EXCLUDES)
     patterns.extend(str(p) for p in (options.get("exclude") or []) if str(p).strip())
     return patterns
+
+
+def _problem_lines(text: str, limit: int = 8) -> list[str]:
+    """The first `limit` error-bearing lines of rsync output (stats excluded)."""
+    lines: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(_STATS_PREFIXES):
+            continue
+        if _RSYNC_ERROR_RE.search(line):
+            lines.append(line[:400])
+            if len(lines) >= limit:
+                break
+    return lines
+
+
+def _unreadable_paths(text: str) -> list[str]:
+    """Source paths rsync could not read, in the order rsync reported them."""
+    paths: list[str] = []
+    for match in _UNAUTHORISED_RE.finditer(text):
+        path = match.group(1)
+        if path not in paths:
+            paths.append(path)
+    return paths
+
+
+def _rsync_failure_text(rc: int, text: str, *, label: str = "") -> str:
+    """Short, actionable summary of a failed rsync (reason first, not the tail)."""
+    unreadable = _unreadable_paths(text)
+    problems = _problem_lines(text)
+    if unreadable:
+        shown = ", ".join(unreadable[:4]) + ("…" if len(unreadable) > 4 else "")
+        detail = (
+            f"{len(unreadable)} path(s) unreadable by the ethos-nas service user: {shown} — "
+            "grant it read access (docs/service-user.md) or add them to the schedule's exclude list"
+        )
+    elif problems:
+        detail = " · ".join(problems[:4])
+    else:
+        detail = text.strip()[-300:] or "no output"
+    return f"{'rsync exit ' if not label else label + ': rsync exit '}{rc}: {detail}"[:700]
+
+
+def _rsync_failure(schedule: dict, rc: int, text: str, *, label: str = "") -> str:
+    """Log the full error lines for the event log and return the summary."""
+    summary = _rsync_failure_text(rc, text, label=label)
+    lines = _problem_lines(text, limit=40)
+    logger.error(
+        "Backup %s: %s failed (rsync exit %s)\n%s",
+        schedule.get("id"),
+        label or "copy",
+        rc,
+        "\n".join(lines) or text.strip()[-500:] or "no output",
+    )
+    return summary
 
 
 def _parse_stats(text: str) -> dict:
@@ -213,8 +285,24 @@ def _remove_dir(path: str) -> None:
         return
     try:
         shutil.rmtree(path)
+        return
     except OSError:
-        logger.error("Could not remove backup workspace %s", path, exc_info=True)
+        # rsync recreates an unreadable source directory with its restrictive
+        # mode, which blocks rmtree of a workspace we own: open it up and retry.
+        logger.warning("Backup workspace %s needs a chmod before removal", path, exc_info=True)
+    for root, dirs, _files in os.walk(path):
+        for name in dirs:
+            try:
+                os.chmod(os.path.join(root, name), 0o700)
+            except OSError:
+                logger.debug("Could not chmod %s", os.path.join(root, name), exc_info=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        logger.debug("Could not chmod workspace root %s", path, exc_info=True)
+    shutil.rmtree(path, ignore_errors=True)
+    if os.path.isdir(path):
+        logger.error("Could not remove backup workspace %s", path)
 
 
 # ── snapshots ────────────────────────────────────────────────────────────────
@@ -237,9 +325,9 @@ async def _snapshot_folder(schedule: dict, workspace: str, previous: Optional[di
         detail=f"{os.path.basename(source)} → snapshot",
     )
     if rc != 0:
-        raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
+        raise BackupError(_rsync_failure(schedule, rc, text, label=os.path.basename(source)))
     stats = _parse_stats(text)
-    return {"stats": stats, "docker": None}
+    return {"stats": stats, "docker": None, "warnings": []}
 
 
 async def _snapshot_docker(
@@ -267,79 +355,118 @@ async def _snapshot_docker(
 
     totals = {"size_bytes": 0, "bytes_copied": 0, "files_total": 0}
     entries = []
+    failed: list[str] = []
     for project in projects:
         name = project["name"]
-        working_dir = (project.get("working_dir") or "").rstrip("/")
-        if not working_dir or not os.path.isdir(working_dir):
-            raise BackupError(f"Compose project {name}: folder not found ({working_dir or 'unknown'})")
-        base = os.path.join(workspace, "projects", safe_name(name))
-        config_dir = os.path.join(base, "config")
-        os.makedirs(config_dir, exist_ok=True)
-
-        op.set_phase("config", f"{name} → config")
-        previous_config = _previous_dir(schedule, previous, "projects", safe_name(name), "config")
-        rc, text = await _rsync(
-            schedule,
-            working_dir + "/",
-            config_dir + "/",
-            op=op,
-            link_dest=previous_config,
-            delete=True,
-            detail=f"{name} → config",
-        )
-        if rc != 0:
-            raise BackupError(f"{name}: config copy failed: {text[-300:].strip()}")
-        stats = _parse_stats(text)
-        for key in totals:
-            totals[key] += stats.get(key, 0)
-
-        volumes = []
-        images = []
-        stopped: list[str] = []
         try:
-            if options.get("include_volumes", True) and project.get("volumes"):
-                if options.get("quiesce"):
-                    stopped = await backup_docker.stop_containers(project["containers"], op)
-                for volume in project["volumes"]:
-                    op.check()
-                    archive = os.path.join(base, "volumes", f"{safe_name(volume)}.tar.gz")
-                    op.set_phase("volumes", f"snapshotting {volume}")
-                    info = await backup_docker.archive_volume(volume, archive, op)
-                    volumes.append(info)
-                    totals["size_bytes"] += info["size"]
-                    totals["bytes_copied"] += info["size"]
-            if include_images and project.get("images"):
-                previous_images = {
-                    image["tag"]: image for image in (previous_projects.get(name, {}).get("images") or [])
-                }
-                for image in project["images"]:
-                    op.check()
-                    filename = safe_name(image["tag"].replace("/", "__")) + ".tar"
-                    archive = os.path.join(base, "images", filename)
-                    op.set_phase("images", f"saving {image['tag']}")
-                    info = await backup_docker.link_or_save_image(
-                        image["tag"], image.get("id") or "", archive, previous_images.get(image["tag"]), op
-                    )
-                    info["id"] = image.get("id") or info.get("id", "")
-                    images.append(info)
-                    if not info.get("reused"):
-                        totals["size_bytes"] += info["size"]
-                        totals["bytes_copied"] += info["size"]
-        finally:
-            if stopped:
-                await backup_docker.start_containers(stopped, op)
+            result = await _snapshot_project(
+                schedule, project, workspace, previous, previous_projects, options, include_images, op
+            )
+        except OpCancelled:
+            raise
+        except (BackupError, DockerUnavailable, OSError) as exc:
+            # One unreadable project must not throw away the whole run: v2 aborted
+            # the entire schedule on the first bad project, so a single root-owned
+            # folder produced a failed backup every night *and* no restore point.
+            # Record it, drop this project's partial payload and keep going.
+            logger.error("Backup %s: compose project %s failed: %s", schedule.get("id"), name, exc)
+            await asyncio.to_thread(
+                shutil.rmtree, os.path.join(workspace, "projects", safe_name(name)), True
+            )
+            failed.append(str(exc))
+            continue
+        entries.append(result["entry"])
+        for key in totals:
+            totals[key] += result["stats"].get(key, 0)
+    if not entries:
+        raise BackupError(f"All {len(projects)} compose project(s) failed: " + "; ".join(failed[:5]))
+    return {
+        "stats": totals,
+        "docker": {"projects": entries, "failed": failed},
+        "warnings": [f"compose project skipped — {item}" for item in failed],
+    }
 
-        entries.append(
-            {
-                "name": name,
-                "working_dir": working_dir,
-                "containers": project.get("containers") or [],
-                "volumes": volumes,
-                "images": images,
+
+async def _snapshot_project(
+    schedule: dict,
+    project: dict,
+    workspace: str,
+    previous: Optional[dict],
+    previous_projects: dict,
+    options: dict,
+    include_images: bool,
+    op: OperationHandle,
+) -> dict:
+    """Snapshot one compose project. A failure here fails only this project."""
+    name = project["name"]
+    working_dir = (project.get("working_dir") or "").rstrip("/")
+    if not working_dir or not os.path.isdir(working_dir):
+        raise BackupError(f"Compose project {name}: folder not found ({working_dir or 'unknown'})")
+    base = os.path.join(workspace, "projects", safe_name(name))
+    config_dir = os.path.join(base, "config")
+    os.makedirs(config_dir, exist_ok=True)
+
+    op.set_phase("config", f"{name} → config")
+    previous_config = _previous_dir(schedule, previous, "projects", safe_name(name), "config")
+    rc, text = await _rsync(
+        schedule,
+        working_dir + "/",
+        config_dir + "/",
+        op=op,
+        link_dest=previous_config,
+        delete=True,
+        detail=f"{name} → config",
+    )
+    if rc != 0:
+        raise BackupError(f"{name}: config copy failed: {_rsync_failure(schedule, rc, text)}")
+    stats = _parse_stats(text)
+
+    volumes = []
+    images = []
+    stopped: list[str] = []
+    try:
+        if options.get("include_volumes", True) and project.get("volumes"):
+            if options.get("quiesce"):
+                stopped = await backup_docker.stop_containers(project["containers"], op)
+            for volume in project["volumes"]:
+                op.check()
+                archive = os.path.join(base, "volumes", f"{safe_name(volume)}.tar.gz")
+                op.set_phase("volumes", f"snapshotting {volume}")
+                info = await backup_docker.archive_volume(volume, archive, op)
+                volumes.append(info)
+                stats["size_bytes"] += info["size"]
+                stats["bytes_copied"] += info["size"]
+        if include_images and project.get("images"):
+            previous_images = {
+                image["tag"]: image for image in (previous_projects.get(name, {}).get("images") or [])
             }
-        )
+            for image in project["images"]:
+                op.check()
+                filename = safe_name(image["tag"].replace("/", "__")) + ".tar"
+                archive = os.path.join(base, "images", filename)
+                op.set_phase("images", f"saving {image['tag']}")
+                info = await backup_docker.link_or_save_image(
+                    image["tag"], image.get("id") or "", archive, previous_images.get(image["tag"]), op
+                )
+                info["id"] = image.get("id") or info.get("id", "")
+                images.append(info)
+                if not info.get("reused"):
+                    stats["size_bytes"] += info["size"]
+                    stats["bytes_copied"] += info["size"]
+    finally:
+        if stopped:
+            await backup_docker.start_containers(stopped, op)
 
-    return {"stats": totals, "docker": {"projects": entries}}
+    return {
+        "entry": {
+            "name": name,
+            "working_dir": working_dir,
+            "containers": project.get("containers") or [],
+            "volumes": volumes,
+            "images": images,
+        },
+        "stats": stats,
+    }
 
 
 # ── retention ────────────────────────────────────────────────────────────────
@@ -445,14 +572,16 @@ async def _verify_packages(gen_dir: str, manifest: dict, result: dict, *, deep: 
         if os.path.isdir(app_dir) and os.path.isdir(live_app):
             rc, text = await _rsync_verify(live_app + "/", app_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed", "detail": f"{pkg_id}: {text[-300:].strip()}"}
+                return {**result, "status": "failed",
+                        "detail": _rsync_failure_text(rc, text, label=pkg_id)}
             diffs += _diff_count(text)
         data_dir = os.path.join(base, "data")
         recorded = str(entry.get("data_dir") or "")
         if os.path.isdir(data_dir) and recorded and os.path.isdir(recorded):
             rc, text = await _rsync_verify(recorded + "/", data_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed", "detail": f"{pkg_id}: {text[-300:].strip()}"}
+                return {**result, "status": "failed",
+                        "detail": _rsync_failure_text(rc, text, label=pkg_id)}
             diffs += _diff_count(text)
         for archive in entry.get("volumes") or []:
             path = os.path.join(base, "volumes", str(archive.get("file") or ""))
@@ -495,7 +624,8 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: 
             return {**result, "status": "failed", "detail": f"Source is not available: {source}"}
         rc, text = await _rsync_verify(source + "/", data_dir + "/", deep=deep, schedule=schedule)
         if rc != 0:
-            return {**result, "status": "failed", "detail": text[-300:].strip()}
+            return {**result, "status": "failed",
+                    "detail": _rsync_failure_text(rc, text, label=os.path.basename(source))}
         diffs = _diff_count(text)
         result.update(
             {
@@ -520,7 +650,8 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: 
         if working_dir and os.path.isdir(working_dir) and os.path.isdir(config_dir):
             rc, text = await _rsync_verify(working_dir + "/", config_dir + "/", deep=deep, schedule=schedule)
             if rc != 0:
-                return {**result, "status": "failed", "detail": f"{name}: {text[-300:].strip()}"}
+                return {**result, "status": "failed",
+                        "detail": _rsync_failure_text(rc, text, label=name)}
             diffs += _diff_count(text)
         for archive in (project.get("volumes") or []) + (project.get("images") or []):
             path = os.path.join(
@@ -594,6 +725,7 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
         if os.path.isdir(workspace):
             await asyncio.to_thread(shutil.rmtree, workspace, True)
         os.makedirs(workspace, exist_ok=True)
+        warnings: list[str] = []
 
         try:
             if schedule.get("type") == "docker-compose":
@@ -604,6 +736,7 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
                 snapshot = await _snapshot_folder(schedule, workspace, previous, op)
             op.check()
             stats = snapshot.get("stats") or {}
+            warnings = [str(item) for item in (snapshot.get("warnings") or []) if str(item).strip()]
             manifest = _manifest_for(schedule, generation, op.trigger)
             manifest.update(
                 {
@@ -616,6 +749,7 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
                     "rsync": stats,
                     "docker": snapshot.get("docker"),
                     "packages": snapshot.get("packages"),
+                    "warnings": warnings,
                 }
             )
             await asyncio.to_thread(_write, workspace, manifest)
@@ -670,6 +804,7 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
             "verified": verify_result,
             "pruned": pruned,
             "remote": remote_result,
+            "warnings": warnings,
         }
     except OpCancelled as exc:
         return {
@@ -794,7 +929,7 @@ async def _restore_docker(schedule: dict, gen_dir: str, manifest: dict, delete_e
                     schedule, config_dir + "/", working_dir + "/", op=op, delete=delete_extra, detail=f"{name} → config"
                 )
                 if rc != 0:
-                    raise BackupError(f"{name}: config restore failed: {text[-300:].strip()}")
+                    raise BackupError(f"{name}: config restore failed: {_rsync_failure(schedule, rc, text)}")
             for volume in project.get("volumes") or []:
                 archive = os.path.join(gen_dir, "projects", safe_name(name), "volumes", volume.get("file") or "")
                 if not volume.get("file") or not os.path.isfile(archive):
@@ -866,7 +1001,7 @@ async def run_restore(
                 detail=f"{entry['generation']} → restore",
             )
             if rc != 0:
-                raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
+                raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
             return {
                 "status": "success",
@@ -896,7 +1031,7 @@ async def run_restore(
                 detail="snapshot → source",
             )
             if rc != 0:
-                raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
+                raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
         return {
             "status": "success",
@@ -977,7 +1112,7 @@ async def run_dry_run(schedule: dict, op: OperationHandle) -> dict:
                     detail="dry run",
                 )
                 if rc != 0:
-                    raise BackupError(text[-300:].strip() or f"rsync exited {rc}")
+                    raise BackupError(_rsync_failure(schedule, rc, text, label="dry run"))
                 changes = _diff_count(text)
                 details.append(f"{changes} file(s) would change")
             finally:

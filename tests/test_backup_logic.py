@@ -95,6 +95,38 @@ def main() -> int:
                                              "keep_weekly": 0, "keep_monthly": 0})
     check("legacy kept while only one native generation exists", "legacy" in keep, str(keep))
 
+    print("\n[7] rsync failure summaries keep the reason")
+    text = (
+        'rsync: [sender] opendir "/srv/homeassistant/database" failed: Permission denied (13)\n'
+        'rsync: [sender] opendir "/srv/homeassistant/config/.storage" failed: Permission denied (13)\n'
+        "sent 12,439,110,290 bytes  received 118,562 bytes  101,544,725.32 bytes/sec\n"
+        "total size is 12,438,178,571  speedup is 1.00\n"
+        "rsync error: some files/attrs were not transferred (see previous errors) "
+        "(code 23) at main.c(1416) [sender=3.5.2]"
+    )
+    summary = backup_engine._rsync_failure_text(23, text)  # noqa: SLF001
+    check("summary keeps the exit code", "rsync exit 23" in summary, summary)
+    check("summary names the unreadable paths", "/srv/homeassistant/database" in summary, summary)
+    check("summary counts the paths", "2 path(s)" in summary, summary)
+    check("summary explains the service user", "ethos-nas service user" in summary, summary)
+    check("summary is bounded", len(summary) <= 700, str(len(summary)))
+    check("summary does not start mid-word", not summary.split(": ", 1)[1].startswith(("econds", "bytes")),
+          summary)
+    paths = backup_engine._unreadable_paths(text)  # noqa: SLF001
+    check("unreadable paths extracted once each", paths == ["/srv/homeassistant/database",
+                                                             "/srv/homeassistant/config/.storage"],
+          str(paths))
+    tail_only = "sent 12,439,110,290 bytes  received 118,562 bytes"
+    fallback = backup_engine._rsync_failure_text(23, tail_only, label="Drive backup")  # noqa: SLF001
+    check("label prefixes the summary", fallback.startswith("Drive backup: rsync exit 23"), fallback)
+    vanished = (
+        "file has vanished: \"/mnt/SharedDrive/Drive/tmp/render.mkv\"\n"
+        "rsync warning: some files vanished before they could be transferred (code 24) at main.c(1338)"
+    )
+    vanished_summary = backup_engine._rsync_failure_text(24, vanished)  # noqa: SLF001
+    check("vanished file named", "render.mkv" in vanished_summary, vanished_summary)
+    check("stats lines never become the message", "bytes/sec" not in fallback, fallback)
+
     print(f"\n{len(FAILURES)} failure(s)")
     return 0 if not FAILURES else 1
 

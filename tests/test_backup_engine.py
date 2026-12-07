@@ -209,6 +209,99 @@ def main() -> int:
     check("keeps three daily buckets", len([g for g in keep if g.startswith("2026-11-")]) >= 3)
     check("selection is bounded", len(keep) <= 6, str(sorted(keep)))
 
+    print("\n[12] an unreadable source path is named, not buried in the tail")
+    if os.geteuid() != 0:
+        locked_src = tempfile.mkdtemp(prefix="bm-locked-src-")
+        locked_dst = tempfile.mkdtemp(prefix="bm-locked-dst-")
+        os.makedirs(os.path.join(locked_src, "open"))
+        with open(os.path.join(locked_src, "open", "ok.txt"), "w", encoding="utf-8") as handle:
+            handle.write("ok\n")
+        locked_dir = os.path.join(locked_src, "secret")
+        os.makedirs(locked_dir)
+        with open(os.path.join(locked_dir, "hidden.txt"), "w", encoding="utf-8") as handle:
+            handle.write("nope\n")
+        os.chmod(locked_dir, 0o000)
+        try:
+            locked_schedule = make_schedule(locked_src, locked_dst)
+            locked_result = __import__("asyncio").run(run_backup(locked_schedule))
+            message = str(locked_result.get("error") or "")
+            check("unreadable source fails the run", locked_result["status"] == "failed", message)
+            check("error names the unreadable path", "secret" in message, message)
+            check("error explains the service user", "ethos-nas service user" in message, message)
+            check("error keeps the rsync exit code", "exit 23" in message, message)
+            target_root = os.path.join(locked_dst, os.path.basename(locked_src))
+            check("failed run leaves no temporary workspace",
+                  not any(name.startswith(".tmp-") for name in os.listdir(target_root)),
+                  str(os.listdir(target_root)))
+        finally:
+            os.chmod(locked_dir, 0o755)
+            shutil.rmtree(locked_src, ignore_errors=True)
+            shutil.rmtree(locked_dst, ignore_errors=True)
+    else:
+        check("unreadable-path test skipped (running as root)", True)
+
+    print("\n[13] one unreadable compose project does not kill the docker run")
+    project_root = tempfile.mkdtemp(prefix="bm-docker-src-")
+    docker_ws = tempfile.mkdtemp(prefix="bm-docker-ws-")
+    for project_name in ("good", "bad"):
+        os.makedirs(os.path.join(project_root, project_name))
+    docker_schedule = make_schedule(
+        project_root,
+        docker_ws,
+        type="docker-compose",
+        options={"include_volumes": False, "include_images": False},
+    )
+    discovered = [
+        {"name": "good", "working_dir": os.path.join(project_root, "good"),
+         "containers": ["good-1"], "volumes": set(), "images": {}},
+        {"name": "bad", "working_dir": os.path.join(project_root, "bad"),
+         "containers": ["bad-1"], "volumes": set(), "images": {}},
+    ]
+    real_discover = backup_engine.backup_docker.discover_projects
+    real_pick = backup_engine.backup_docker.pick_projects
+    real_rsync = backup_engine._rsync  # noqa: SLF001
+
+    async def fake_discover(source=None):
+        return discovered
+
+    def fake_pick(schedule, projects):
+        return list(projects), []
+
+    async def fake_rsync(schedule, source, dest, *, op, link_dest=None, delete=False,
+                         dry_run=False, detail="", extra=None):
+        if source.rstrip("/").endswith("/bad"):
+            return 23, (
+                f'rsync: [sender] opendir "{os.path.join(project_root, "bad", "database")}" '
+                "failed: Permission denied (13)\n"
+                "rsync error: some files/attrs were not transferred (see previous errors) "
+                "(code 23) at main.c(1416)"
+            )
+        return 0, "Number of regular files transferred: 1\nTotal file size: 3 bytes\n"
+
+    backup_engine.backup_docker.discover_projects = fake_discover
+    backup_engine.backup_docker.pick_projects = fake_pick
+    backup_engine._rsync = fake_rsync  # noqa: SLF001
+    try:
+        docker_op = OperationHandle("docker-iso", "backup", docker_schedule, "manual")
+        snapshot = __import__("asyncio").run(
+            backup_engine._snapshot_docker(docker_schedule, docker_ws, None, docker_op)  # noqa: SLF001
+        )
+        captured = [entry["name"] for entry in snapshot["docker"]["projects"]]
+        check("readable project still captured", captured == ["good"], str(captured))
+        check("failed project recorded", "bad" in " ".join(snapshot["docker"]["failed"]),
+              str(snapshot["docker"]["failed"]))
+        check("failure carries the path", "database" in " ".join(snapshot["docker"]["failed"]),
+              str(snapshot["docker"]["failed"]))
+        check("run reports a warning", bool(snapshot.get("warnings")), str(snapshot.get("warnings")))
+        check("failed project payload dropped", not os.path.isdir(
+            os.path.join(docker_ws, "projects", backup_store.safe_name("bad"))))
+    finally:
+        backup_engine.backup_docker.discover_projects = real_discover
+        backup_engine.backup_docker.pick_projects = real_pick
+        backup_engine._rsync = real_rsync  # noqa: SLF001
+        shutil.rmtree(project_root, ignore_errors=True)
+        shutil.rmtree(docker_ws, ignore_errors=True)
+
     shutil.rmtree(src, ignore_errors=True)
     shutil.rmtree(dst, ignore_errors=True)
     shutil.rmtree(target, ignore_errors=True)

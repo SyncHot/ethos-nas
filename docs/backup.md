@@ -88,6 +88,15 @@ A v1 store is migrated by `json_store` (`migrate=`), which also keeps a `.v1-<ts
   default; `delete_extra` makes an exact copy. Docker restore stops project containers, restores
   config/volumes/images, then starts them again. `to_folder` restores into a chosen folder without a
   pre-snapshot.
+- Failure handling (2026-12): a failed rsync is summarised from the **first** error lines, not the
+  tail — `rsync exit 23: 2 path(s) unreadable by the ethos-nas service user: <paths> — grant it read
+  access (docs/service-user.md) or add them to the schedule's exclude list`. The full error lines go
+  to the event log (`logger.error`), so the journal keeps what the 500-char history entry cannot.
+  One unreadable compose project no longer aborts the whole docker-compose run: the project is
+  dropped from the snapshot (`docker.failed`), the other projects are still captured, and the run
+  is a **success with warnings** — `warnings[]` in the manifest, history entry and
+  `last_error`, plus a warning toast instead of a success toast (the weekly report counts them).
+  A run where *every* project fails is still a failure. Verify messages use the same summary.
 - **Packages** (`type: "packages"`). The project of a package *is* its id (`docker compose -p <id>`),
   so discovery reuses `backup_docker.discover_projects()` matched by name; the payload is
   `app/` (rsync of `<DATA_DIR>/packages/apps/<id>`, minus `.wheelhouse/`), `data/` (rsync of the
@@ -168,6 +177,9 @@ Advanced), Restore (generation list, in-place/other folder, merge/exact), Activi
       the destination, which left root-owned archives the service user could not hash/rename on a
       folder with an ACL.
 - [x] rclone mirror + 30-day remote history
+- [x] failure reporting: first-error summaries with the unreadable paths, per-project isolation in a
+      docker-compose run (success + `warnings` instead of one project aborting the run)
+- [ ] Live E2E against the real `Backup1`/`Backup2` schedules after the next production restart
 - [x] package UI, package published (1.0.0), built-in app removed + layout migration
 - [x] installer ships rclone; docs updated
 - [ ] Live E2E against the real `Backup1`/`Backup2` schedules after the next production restart

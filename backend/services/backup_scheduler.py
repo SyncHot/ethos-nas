@@ -107,6 +107,7 @@ def _maybe_send_digest(now: datetime) -> None:
     runs = [entry for entry in backup_store.load_history()
             if _recent(entry.get("finished_at"), cutoff)]
     success = sum(1 for run in runs if run.get("status") == "success")
+    warned = [run for run in runs if run.get("status") == "success" and run.get("warnings")]
     failed = sum(1 for run in runs if run.get("status") == "failed")
     skipped = sum(1 for run in runs if run.get("status") == "skipped")
     cancelled = sum(1 for run in runs if run.get("status") == "cancelled")
@@ -118,10 +119,14 @@ def _maybe_send_digest(now: datetime) -> None:
 
     parts = [f"{success} succeeded", f"{failed} failed", f"{skipped} skipped",
              f"{cancelled} cancelled", f"{total_bytes // (1024 ** 3)} GB protected"]
+    if warned:
+        first = str((warned[0].get("warnings") or [""])[0])[:120]
+        names = ", ".join(sorted({str(run.get("schedule_name") or "?") for run in warned})[:3])
+        parts.append(f"{len(warned)} run(s) with warnings ({names}) — {first}")
     if stale:
         parts.append("no recent run: " + ", ".join(str(name) for name in stale[:5]))
     try:
-        emit_event("warning" if failed or skipped or stale else "success",
+        emit_event("warning" if failed or skipped or stale or warned else "success",
                    "Weekly backup report", " · ".join(parts), source="backup")
         backup_store.save_settings({"last_digest_date": today})
         logger.info("Weekly backup digest sent: %s", " · ".join(parts))

@@ -11,6 +11,35 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.1] - 2026-12-07
+
+### Fixed
+
+- **Backup: komunikat błędu mówi wreszcie, co jest nie tak.** Awaria `rsync` była raportowana
+  z **końca** wyjścia (`text[-300:]`), czyli z bloku statystyk — w powiadomieniu i w Historii
+  lądowało urwane w pół słowa `econds … sent 12,439,110,290 bytes`. Teraz komunikat zaczyna się
+  od pierwszych linii błędu, np. `rsync exit 23: 2 path(s) unreadable by the ethos-nas service
+  user: /…/homeassistant/database, /…/config/.storage — grant it read access
+  (docs/service-user.md) or add them to the schedule's exclude list`, a pełne linie błędu trafiają
+  do logu zdarzeń. Dotyczy backapu, przywracania, weryfikacji i dry-runu.
+- **Jeden nieczytelny projekt nie zabiera już całego backupu docker-compose.** Do tej pory pierwszy
+  projekt z folderem bez prawa odczytu (np. `homeassistant/database` owned by `dnsmasq`, maska ACL
+  `---`) przerywał cały przebieg: żadnej generacji, żadnego punktu przywracania — co noc. Teraz
+  taki projekt jest pomijany (`docker.failed`), jego niekompletny payload usuwany, a reszta
+  projektów trafia do snapshotu. Przebieg kończy się jako **sukces z ostrzeżeniami**:
+  `warnings[]` w manifeście, w Historii (kolumna „Details”) i w `last_error`, a powiadomienie jest
+  ostrzeżeniem, nie zielonym „completed” — tygodniowy raport liczy takie przebiegi osobno. Przebieg,
+  w którym padły **wszystkie** projekty, nadal jest błędem.
+- **Sprzątanie porzuconego workspace'u backupu.** Katalog `.tmp-<op>` z nieczytelnym podkatalogiem
+  nie dawał się usunąć (`shutil.rmtree` → `Permission denied`) i zostawał na dysku docelowym;
+  teraz uprawnienia są poprawiane i sprzątanie ponawiane.
+
+### Changed
+
+- `tests/test_backup_logic.py` +10 przypadków (podsumowanie błędu: ścieżki, licznik, kod wyjścia,
+  brak „ogonka” statystyk, `file has vanished`), `tests/test_backup_engine.py` +14 (nieczytelny
+  folder nazwany w błędzie, brak `.tmp-*` po porażce, izolacja projektów docker).
+
 ## [2.52.0] - 2026-12-06
 
 ### Added

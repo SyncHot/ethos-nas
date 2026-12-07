@@ -141,6 +141,7 @@ async def _worker_loop() -> None:
 def _record(op: OperationHandle, schedule: dict, result: dict) -> None:
     status = str(result.get("status") or "failed")
     error = str(result.get("error") or "")
+    warnings = [str(item)[:300] for item in (result.get("warnings") or []) if str(item).strip()][:20]
     op.status = status
     op.error = error[:300]
     op.generation = result.get("generation") or op.generation
@@ -164,7 +165,8 @@ def _record(op: OperationHandle, schedule: dict, result: dict) -> None:
         "bytes_total": result.get("bytes_total", 0),
         "bytes_copied": result.get("bytes_copied", 0),
         "files_total": result.get("files_total", 0),
-        "error": error[:500],
+        "error": error[:500] if error else "; ".join(warnings)[:500],
+        "warnings": warnings,
         "remote_status": remote.get("status", ""),
         "verify": result.get("verified") or {},
         "changes": result.get("changes"),
@@ -180,7 +182,7 @@ def _record(op: OperationHandle, schedule: dict, result: dict) -> None:
                 "last_run_at": entry["finished_at"],
                 "last_status": status,
                 "last_generation": entry["generation"],
-                "last_error": error[:300],
+                "last_error": (error or "; ".join(warnings))[:300],
             })
         except Exception:
             logger.error("Could not update schedule %s after a run", schedule.get("id"), exc_info=True)
@@ -204,7 +206,15 @@ def _notify(op: OperationHandle, schedule: dict, status: str, error: str, entry:
             if op.kind == "verify":
                 diffs = (entry.get("verify") or {}).get("diffs")
                 suffix = " · verified" if not diffs else f" · {diffs} difference(s)"
-            emit_event("success", f"{verb} completed", f'"{name}"{suffix}', source="backup")
+            warnings = [str(item) for item in (entry.get("warnings") or []) if str(item).strip()]
+            if warnings:
+                # A run can finish with a skipped project/path: never report that
+                # as a plain success — the operator has to see what is missing.
+                extra = f" (+{len(warnings) - 1} more)" if len(warnings) > 1 else ""
+                emit_event("warning", f"{verb} completed with warnings",
+                           f'"{name}"{suffix} · {warnings[0]}{extra}', source="backup")
+            else:
+                emit_event("success", f"{verb} completed", f'"{name}"{suffix}', source="backup")
         else:
             emit_event("error", f"{verb} failed",
                        f'"{name}" — {detail}. {error}'.strip(), source="backup")
