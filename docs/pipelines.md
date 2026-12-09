@@ -269,5 +269,14 @@ and the delete toast-suppression list). The `master` run at `79dd924` is green e
 - `ethos-nas` branch is `master` while most repos use `main`; keep per-repo branch names.
 - GitHub branch protection on the mirrored repos is a convention only; without it a stray direct
   push makes the next publish job fail loudly (by design).
+- **Forgejo becomes the single source of truth** — the NAS is now a deployment dependency. Keep the
+  workstation clones and the (last-green) GitHub mirror as backup, and back up the Forgejo data
+  volume (`ethos-git_forgejo-data`) on the normal schedule. A failed/red publish leaves GitHub at
+  the last green commit, which is the intended failure mode: nothing half-tested is deployed.
+- **Mirrored pushes re-trigger the GitHub workflows** until they are downgraded to
+  `workflow_dispatch`; do the downgrade per repo after its first green release cycle.
+- Repos that serve consumers through `raw.githubusercontent.com` or unauthenticated release
+  downloads (`ethos-nas`, `ethos-packages`, the extension) must **stay public** on GitHub even
+  though Forgejo is the source.
 - Runner image and label images never auto-update — bump deliberately (`runner:13`,
   `node:22-bookworm`).
