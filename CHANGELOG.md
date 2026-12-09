@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.5] - 2026-12-09
+
+### Fixed
+- Music: the resolved stream-URL cache is now hard-capped (expired entries first,
+  then the oldest fresh ones past 256), so a long listening session cannot grow
+  it without bound.
+
+### Changed
+- CI: GitHub Actions now runs the fast suite through `scripts/ci_fast.sh`, shared
+  with the new Forgejo pipeline; nothing is mirrored to GitHub unless the gate is
+  green.
+
 ## [2.52.4] - 2026-12-07
 
 ### Fixed

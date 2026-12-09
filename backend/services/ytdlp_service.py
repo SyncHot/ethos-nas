@@ -35,6 +35,7 @@ stream_cache: Dict[str, Tuple[str, str, float]] = {}  # video_id -> (url, conten
 # concurrent identical queries share a single call (single-flight per key).
 SEARCH_CACHE_TTL = 600.0  # seconds
 SEARCH_CACHE_MAX = 200  # distinct (query, fetch) pairs
+STREAM_CACHE_MAX = 256  # resolved stream URLs kept at most
 _search_cache: "OrderedDict[Tuple[str, int], Tuple[float, List[dict]]]" = OrderedDict()
 _search_locks: Dict[Tuple[str, int], asyncio.Lock] = {}
 
@@ -124,9 +125,13 @@ def resolve_stream(video_id: str) -> Tuple[str, str]:
 
     ctype = f"audio/{'mp4' if info['ext'] in ('m4a', 'aac', 'mp4') else 'webm'}"
     stream_cache[video_id] = (url, ctype, now + STREAM_CACHE_TTL_SEC)
-    if len(stream_cache) > 256:
+    if len(stream_cache) > STREAM_CACHE_MAX:
         for stale in [key for key, value in stream_cache.items() if value[2] <= now]:
             stream_cache.pop(stale, None)
+        # Every entry may still be fresh — hard-cap with the oldest inserts so
+        # a long listening session cannot grow the cache without bound.
+        while len(stream_cache) > STREAM_CACHE_MAX:
+            stream_cache.pop(next(iter(stream_cache)), None)
     return url, ctype
 
 

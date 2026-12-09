@@ -62,7 +62,7 @@ _BOUND_CACHES = (
     ("backend/routers/gallery.py", "_DURATION_CACHE", "len(_DURATION_CACHE) >"),
     ("backend/routers/share_links.py", "_THUMB_CACHE", "_THUMB_MAX_ENTRIES"),
     ("backend/routers/music.py", "_search_cache", "SEARCH_CACHE_MAX"),
-    ("backend/routers/music.py", "_stream_cache", "len(_stream_cache) >"),
+    ("backend/services/ytdlp_service.py", "stream_cache", "len(stream_cache) >"),
     ("backend/services/sharing_service.py", "_PATH_CACHE", "len(_PATH_CACHE) >"),
     ("backend/services/sharing_service.py", "_INCOMING_CACHE", "len(_INCOMING_CACHE) >"),
     ("backend/routers/video_station.py", "_LIB_CACHE", "_LIB_CACHE_TTL"),
