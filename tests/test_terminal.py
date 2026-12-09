@@ -149,6 +149,34 @@ def test_read_resize() -> None:
     check("non-dict JSON passes through as input", not control and size is None)
 
 
+def test_reap_candidates() -> None:
+    now = 1_000_000
+    stale = now - term.TMUX_REAP_AGE_S - 3600  # idle longer than the reap age
+    fresh = now - 60  # active a minute ago
+    lines = [
+        f"et-stale\t{stale}\t0",  # unattached + idle → reap
+        f"et-fresh\t{fresh}\t0",  # unattached but recently active → keep
+        f"et-busy\t{stale}\t1",  # attached → never reap, however old
+        f"other\t{stale}\t0",  # not an EthOS session → keep
+        "et-malformed",  # wrong field count → skipped
+        f"et-badts\tnotanumber\t0",  # unparsable timestamp → skipped
+    ]
+    candidates = dict(term._reap_candidates(lines, now))
+    check("stale unattached session reaped", "et-stale" in candidates)
+    check("recently active session kept", "et-fresh" not in candidates)
+    check("attached session never reaped", "et-busy" not in candidates)
+    check("foreign session untouched", "other" not in candidates)
+    check("malformed lines skipped", len(candidates) == 1, detail=str(candidates))
+
+
+def test_backpressure_marks() -> None:
+    check(
+        "water marks ordered and sane",
+        0 < term.PTY_BUF_LOW_S < term.PTY_BUF_HIGH_S,
+        detail=f"low={term.PTY_BUF_LOW_S} high={term.PTY_BUF_HIGH_S}",
+    )
+
+
 def test_options_admin_guard() -> None:
     route = next((r for r in term.router.routes if getattr(r, "path", "") == "/api/terminal/options"), None)
     check("options route exists", route is not None)
@@ -164,6 +192,8 @@ def main() -> int:
     test_session_cmd_tmux()
     test_build_env()
     test_read_resize()
+    test_reap_candidates()
+    test_backpressure_marks()
     test_options_admin_guard()
     print(f"\n{_PASS} passed, {_FAIL} failed")
     return 1 if _FAIL else 0

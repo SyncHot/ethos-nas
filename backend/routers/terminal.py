@@ -31,7 +31,8 @@ Wire protocol:
                    Any other text is written to the PTY verbatim.
 
 Query params:
-- token  → JWT (required)
+- token  → JWT (required; a browser session cookie is accepted as fallback,
+           same pattern as `_get_token` in backend/main.py)
 - sid    → optional stable session id (frontend generates one per tab);
            enables tmux persistence when valid
 - cwd    → optional working directory for the shell (absolute path, must exist).
@@ -92,8 +93,13 @@ MAX_SESSIONS_PER_USER = 8
 IDLE_TIMEOUT_S = 4 * 3600  # no client input for 4 h → close (tmux keeps the work)
 IDLE_CHECK_INTERVAL_S = 60
 TMUX_SESSION_PREFIX = "et-"
-TMUX_REAP_AGE_S = 24 * 3600  # reap unattached et-* sessions older than 24 h
+TMUX_REAP_AGE_S = 24 * 3600  # reap unattached et-* sessions idle over 24 h
 PTY_READ_CHUNK = 65536
+# Backpressure water marks for PTY output: reads pause above the high mark and
+# resume once the drain task brings the buffer below the low mark, so a stalled
+# client cannot make out_buf grow without bound.
+PTY_BUF_HIGH_S = 8 * 1024 * 1024
+PTY_BUF_LOW_S = 2 * 1024 * 1024
 
 # Only these are inherited from the server environment; everything else
 # (secrets, tokens, service config) stays out of user shells.
@@ -324,8 +330,33 @@ def _build_session_cmd(target: str, username: str, sid: str, cwd: str | None) ->
     return argv, session_name
 
 
+def _reap_candidates(lines: list[str], now: float) -> list[tuple[str, float]]:
+    """Pure parsing helper: stale `et-*` sessions from `tmux ls -F` output.
+
+    Input lines are ``name\tactivity\tattached``. Staleness is measured with
+    ``#{session_activity}`` (last activity), **not** creation time — a session
+    used yesterday must survive when it detaches today. Attached sessions are
+    never reaped, however old they are.
+    """
+    candidates: list[tuple[str, float]] = []
+    for line in lines:
+        parts = line.split("\t")
+        if len(parts) != 3:
+            continue
+        name, activity_s, attached = parts
+        if not name.startswith(TMUX_SESSION_PREFIX) or attached != "0":
+            continue
+        try:
+            age = now - int(activity_s)
+        except ValueError:
+            continue
+        if age > TMUX_REAP_AGE_S:
+            candidates.append((name, age))
+    return candidates
+
+
 def _reap_tmux_sessions() -> None:
-    """Kill stale EthOS tmux sessions (unattached `et-*` older than 24 h).
+    """Kill stale EthOS tmux sessions (unattached `et-*` idle over 24 h).
 
     Runs on every new terminal connection; failures are non-fatal (a missing
     tmux server just means there is nothing to reap).
@@ -335,7 +366,7 @@ def _reap_tmux_sessions() -> None:
         return
     try:
         out = subprocess.run(
-            [tmux, "ls", "-F", "#{session_name}\t#{session_created}\t#{session_attached}"],
+            [tmux, "ls", "-F", "#{session_name}\t#{session_activity}\t#{session_attached}"],
             capture_output=True,
             text=True,
             timeout=5.0,
@@ -347,21 +378,10 @@ def _reap_tmux_sessions() -> None:
     if out.returncode != 0:
         return  # no tmux server running / no sessions — nothing to do
     now = time.time()
-    for line in out.stdout.splitlines():
-        parts = line.split("\t")
-        if len(parts) != 3:
-            continue
-        name, created_s, attached = parts
-        if not name.startswith(TMUX_SESSION_PREFIX) or attached != "0":
-            continue
-        try:
-            age = now - int(created_s)
-        except ValueError:
-            continue
-        if age > TMUX_REAP_AGE_S:
-            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                subprocess.run([tmux, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
-            logger.info("Reaped stale terminal session %s (%.0f h unattached)", name, age / 3600)
+    for name, age in _reap_candidates(out.stdout.splitlines(), now):
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run([tmux, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
+        logger.info("Reaped stale terminal session %s (%.0f h idle)", name, age / 3600)
 
 
 def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
@@ -421,6 +441,10 @@ def _pty_preexec() -> None:
     sits between the PTY and the login shell.  Popen redirects fds before
     running preexec_fn, so fd 0 is already the PTY slave here; TIOCSCTTY
     makes it the controlling terminal for the whole session.
+
+    Note: ``preexec_fn`` is documented as unsafe in multi-threaded processes;
+    the risk is accepted here because Popen is only ever called from the
+    event-loop thread and the child execs immediately.
     """
     if fcntl is None or termios is None:
         return
@@ -541,6 +565,13 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
     """
 
     token = websocket.query_params.get("token", "")
+    if not token:
+        # Cookie fallback — same pattern as `_get_token` in backend/main.py, so a
+        # browser session cookie works without the JWT landing in access logs.
+        for value in websocket.cookies.values():
+            if isinstance(value, str) and value.startswith("eyJ"):
+                token = value
+                break
     from backend.routers.auth import _verify_token
 
     payload = _verify_token(token)
@@ -686,6 +717,18 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
         # per session, starving every other asyncio.to_thread caller). ──
         out_buf = bytearray()
         eof = loop.create_future()
+        reader_paused = [False]  # mutable cell shared by the closures below
+
+        def _pause_reader() -> None:
+            if not reader_paused[0]:
+                reader_paused[0] = True
+                with contextlib.suppress(Exception):
+                    loop.remove_reader(fd)
+
+        def _resume_reader() -> None:
+            if reader_paused[0]:
+                reader_paused[0] = False
+                loop.add_reader(fd, _on_readable)
 
         async def _drain() -> None:
             while out_buf:
@@ -694,7 +737,12 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 try:
                     await websocket.send_bytes(take)
                 except Exception:
-                    return  # client gone — the receive loop will tear down
+                    # Client gone — stop reading the PTY so out_buf cannot grow
+                    # without bound; _finalize still reports the exit.
+                    _pause_reader()
+                    return
+                if reader_paused[0] and len(out_buf) <= PTY_BUF_LOW_S:
+                    _resume_reader()
 
         def _on_readable() -> None:
             nonlocal pump_task
@@ -704,6 +752,9 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 chunk = b""
             if chunk:
                 out_buf.extend(chunk)
+                if len(out_buf) > PTY_BUF_HIGH_S and not reader_paused[0]:
+                    # Slow/stalled client: stop reading until the drain catches up.
+                    _pause_reader()
                 if pump_task is None or pump_task.done():
                     pump_task = loop.create_task(_drain())
             elif not eof.done():

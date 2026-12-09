@@ -10,7 +10,7 @@ Verifies the hardened wire protocol against a running instance:
     (the frontend heartbeat used to land in the shell/agent TUI as text)
   - plain non-JSON text passthrough
   - `exit` → "[shell exited with code 0]" notice + clean close 1000
-  - optional `cwd` param: valid dir → shell starts in it; nonexistent/relative → close 4003
+  - optional `cwd` param: valid dir → shell starts in it; nonexistent/relative → close 4004
   - no orphaned shell processes left under the server
 
 Requires the `websockets` package (ships with uvicorn[standard]).
@@ -19,6 +19,7 @@ Self-cleaning: every session it opens is closed and reaped; nothing persists.
 Run:  .venv/bin/python tests/test_terminal_ws.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9002 to target an isolated instance.
 """
+
 import asyncio
 import json
 import os
@@ -44,7 +45,12 @@ if not PASS:
     raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
 
 
+_CHECKS = 0
+
+
 def check(name, ok, detail=""):
+    global _CHECKS
+    _CHECKS += 1
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     return bool(ok)
 
@@ -68,14 +74,14 @@ async def wait_for(ws, needle: str, timeout: float = 8.0) -> str:
         remaining = end - asyncio.get_running_loop().time()
         if remaining <= 0:
             raise AssertionError(
-                f"timeout waiting for {needle!r}; got: "
-                f"{(''.join(texts) + blob.decode('utf-8', 'replace'))[-800:]!r}")
+                f"timeout waiting for {needle!r}; got: {(''.join(texts) + blob.decode('utf-8', 'replace'))[-800:]!r}"
+            )
         try:
             msg = await asyncio.wait_for(ws.recv(), timeout=remaining)
         except TimeoutError:
             raise AssertionError(
-                f"timeout waiting for {needle!r}; got: "
-                f"{(''.join(texts) + blob.decode('utf-8', 'replace'))[-800:]!r}") from None
+                f"timeout waiting for {needle!r}; got: {(''.join(texts) + blob.decode('utf-8', 'replace'))[-800:]!r}"
+            ) from None
         if isinstance(msg, str):
             texts.append(msg)
         else:
@@ -100,8 +106,7 @@ def _server_pid() -> str | None:
     """PID of the uvicorn server for BASE (python process only — pgrep -f also
     matches nohup wrapper shells whose cmdline contains the same text)."""
     port = urllib.parse.urlparse(BASE).port or 80
-    out = subprocess.run(["pgrep", "-f", "uvicorn backend.main:app"],
-                         capture_output=True, text=True).stdout.split()
+    out = subprocess.run(["pgrep", "-f", "uvicorn backend.main:app"], capture_output=True, text=True).stdout.split()
     for pid in out:
         try:
             with open(f"/proc/{pid}/comm") as f:
@@ -179,9 +184,11 @@ async def run(token: str) -> int:
         await asyncio.sleep(0.5)
         await ws.send(b"echo PINGDROP_OK\r")
         ping_blob = await wait_for(ws, "PINGDROP_OK", timeout=6.0)
-        if not check("ping keepalive frame dropped (never typed into PTY)",
-                     "ping" not in ping_blob and '{type:"ping"' not in ping_blob,
-                     ping_blob[-200:]):
+        if not check(
+            "ping keepalive frame dropped (never typed into PTY)",
+            "ping" not in ping_blob and '{type:"ping"' not in ping_blob,
+            ping_blob[-200:],
+        ):
             failures += 1
 
         # Plain non-JSON text path.
@@ -203,8 +210,7 @@ async def run(token: str) -> int:
             closed_code = e.rcvd.code if e.rcvd else None
         except TimeoutError:
             pass
-        if not check("shell exit notice sent (code 0)", "[shell exited with code 0]" in notices,
-                     notices[-200:]):
+        if not check("shell exit notice sent (code 0)", "[shell exited with code 0]" in notices, notices[-200:]):
             failures += 1
         if not check("clean close after exit (1000)", closed_code == 1000, f"got {closed_code}"):
             failures += 1
@@ -213,8 +219,7 @@ async def run(token: str) -> int:
     # ── cwd param ─────────────────────────────────────────────────────────
     cwd_dir = service_readable_tmpdir(prefix="ethos-term-cwd-")
     try:
-        async with connect(
-            f"{WS_BASE}/ws/terminal/host?token={token}&cwd={urllib.parse.quote(cwd_dir)}") as ws:
+        async with connect(f"{WS_BASE}/ws/terminal/host?token={token}&cwd={urllib.parse.quote(cwd_dir)}") as ws:
             await wait_for(ws, "$")
             await ws.send(b"pwd\r")
             out = await wait_for(ws, cwd_dir, timeout=8.0)
@@ -227,16 +232,14 @@ async def run(token: str) -> int:
             except (ConnectionClosed, TimeoutError):
                 pass
 
-        async with connect(
-            f"{WS_BASE}/ws/terminal/host?token={token}&cwd=/nonexistent/ethos-test-dir") as ws:
-            await expect_close(ws, 4003, "nonexistent cwd")
-        if not check("cwd= nonexistent dir (close 4003)", True):
+        async with connect(f"{WS_BASE}/ws/terminal/host?token={token}&cwd=/nonexistent/ethos-test-dir") as ws:
+            await expect_close(ws, 4004, "nonexistent cwd")
+        if not check("cwd= nonexistent dir (close 4004)", True):
             failures += 1
 
-        async with connect(
-            f"{WS_BASE}/ws/terminal/host?token={token}&cwd=some/relative/dir") as ws:
-            await expect_close(ws, 4003, "relative cwd")
-        if not check("cwd= relative path (close 4003)", True):
+        async with connect(f"{WS_BASE}/ws/terminal/host?token={token}&cwd=some/relative/dir") as ws:
+            await expect_close(ws, 4004, "relative cwd")
+        if not check("cwd= relative path (close 4004)", True):
             failures += 1
     finally:
         shutil.rmtree(cwd_dir, ignore_errors=True)
@@ -272,7 +275,7 @@ def main() -> int:
         return 1
     t0 = time.time()
     failures = asyncio.run(run(token))
-    total = 14
+    total = _CHECKS  # counted by check() — never drifts from the real number
     print(f"\n{total - failures}/{total} passed in {time.time() - t0:.1f}s")
     return 1 if failures else 0
 

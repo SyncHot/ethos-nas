@@ -567,7 +567,8 @@ and swap code paths (keeping `.venv`, `backend/data`, untracked files). Reuse th
 - [ ] **Replace the remaining native `confirm()`/`prompt()` calls** → folded into **P3-04**.
 - [ ] **Light-theme support for the editor** — token colours are hardcoded VS Code Dark+. Decide: adapt
       to CSS variables, or document "editor is always dark" and keep it consistent. `S`
-- [ ] **Terminal theme follows the app theme** — `_termTheme()` + xterm background, same decision as above. `S`
+- [x] **Terminal theme follows the app theme** — shipped: `_termTheme()` reads the CSS variables and a
+      MutationObserver re-themes every tab on theme switch.
 - [ ] **Git status auto-refresh** — poll `GET /git/status` every ~15 s while the SCM view is visible, or
       consume the existing file-events WS for the project root. `S`
 - [ ] **Per-file conflict actions in the merge flow** — reuse `git-diff.js` hunk APIs for Accept Ours /
@@ -578,8 +579,8 @@ and swap code paths (keeping `.venv`, `backend/data`, untracked files). Reuse th
 - [ ] **Save As (`Ctrl+Shift+S`)** — copy to a new path via `PUT /api/files/content`. `S`
 - [ ] **Large-file read-only mode** — 5 MB hard wall today; allow read-only up to ~20 MB for logs. `S`
 - [ ] **Binary/image preview** — render images instead of the 🚫 screen. `S`
-- [ ] **Vendor CodeMirror/xterm/marked/DOMPurify locally** — an offline NAS currently breaks the editor
-      and terminal; keep CDN as fallback. `S–M`
+- [ ] **Vendor CodeMirror/marked/DOMPurify locally** — an offline NAS currently breaks the editor;
+      keep CDN as fallback. (xterm is already vendored in `frontend/static/vendor/xterm/`.) `S–M`
 - [ ] **Split `editor.js`** → folded into **P3-04**.
 
 ### From the File Manager backlog

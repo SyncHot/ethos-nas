@@ -5,8 +5,10 @@ import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
 import { showFormModal } from '../core/modal.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
+const SID_KEY = 'ethos-terminal-sid';
 const SCROLLBACK = 5000;
 const _VALID_CONTAINER = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
+const _VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Stable per-tab session id — the backend turns it into a persistent tmux
  *  session (`et-<sid>`), so reconnects re-attach to the same shell instead of
@@ -22,6 +24,27 @@ function _newSid() {
         const r = (Math.random() * 16) | 0;
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
     });
+}
+
+/** Boot sid for the first session after a page load — persisted in
+ *  sessionStorage so a browser reload re-attaches to the same tmux session
+ *  (`et-<sid>`) instead of orphaning it. Additional tabs get fresh sids. */
+let _bootSid;
+try {
+    const stored = sessionStorage.getItem(SID_KEY);
+    _bootSid = (stored && _VALID_SID.test(stored)) ? stored : _newSid();
+    sessionStorage.setItem(SID_KEY, _bootSid);
+} catch {  // storage unavailable (private mode etc.) — ephemeral sid is fine
+    _bootSid = _newSid();
+}
+
+function _nextSid() {
+    if (_bootSid !== undefined) {
+        const sid = _bootSid;
+        _bootSid = undefined;   // subsequent tabs get a fresh sid
+        return sid;
+    }
+    return _newSid();
 }
 
 // Multi-tab state: each tab is an independent PTY session (own xterm + WS).
@@ -164,7 +187,7 @@ function _createSession(target) {
     if (!_termArea) return null;
 
     if (typeof window.Terminal === 'undefined' || typeof window.FitAddon === 'undefined') {
-        _termArea.innerHTML = `<div style="padding:16px;color:var(--ui-bad);font-size:13px;">xterm.js failed to load from the CDN. Check the internet connection and reopen the Terminal.</div>`;
+        _termArea.innerHTML = `<div style="padding:16px;color:var(--ui-bad);font-size:13px;">xterm.js failed to load from the local vendor files — reload the page, or contact the administrator if it persists.</div>`;
         return null;
     }
 
@@ -206,7 +229,7 @@ function _createSession(target) {
 
     const s = {
         id: ++_sessionIdSeq, target, container, term, fit,
-        sid: _newSid(),
+        sid: _nextSid(),
         ws: null, disposed: false, intentionalClose: false, ownCloseMsg: false,
         encoder: new TextEncoder(),
         statusKind: 'connecting', statusText: `connecting → ${target}`,
@@ -383,7 +406,7 @@ function _connectWs(s) {
         appId: 'terminal',
         isJson: false,
         name: `terminal:${s.target}`,
-        stopOnCodes: [4002, 4003, 4004],
+        stopOnCodes: [1000, 4002, 4003, 4004],
         heartbeatMs: 30_000,
         onOpen: (ws) => {
             ws.binaryType = 'arraybuffer';
@@ -400,6 +423,7 @@ function _connectWs(s) {
             // would overwrite our text via onAuthFailure — ownCloseMsg suppresses
             // that (4004 = invalid cwd, no longer colliding with auth codes).
             s.ownCloseMsg = true;
+            if (ev.code === 1000) { _setStatus(s, 'disconnected', 'shell exited — pick a target to reconnect'); return; }
             if (ev.code === 4002) { _setStatus(s, 'error', 'target rejected — pick another target'); return; }
             if (ev.code === 4003) { _setStatus(s, 'error', 'admin access required'); return; }
             if (ev.code === 4004) { _setStatus(s, 'error', 'invalid working directory'); return; }
@@ -451,7 +475,7 @@ window._termShowTargetPicker = async function() {
     try { opts = await apiJsonFetch('/api/terminal/options'); } catch { /* notes below */ }
     let containers = null;
     try {
-        const data = await apiJsonFetch('/api/docker/containers');
+        const data = await apiJsonFetch('/api/containers');
         containers = (data && Array.isArray(data.containers) ? data.containers : [])
             .filter(c => c.status === 'running');
     } catch { containers = null; }
@@ -469,6 +493,7 @@ window._termShowTargetPicker = async function() {
                     <option value="sudo">🔑 Sudo shell</option>
                 </optgroup>
                 <optgroup id="termUserGroup" label="Log in as user"></optgroup>
+                <optgroup id="termAgentGroup" label="AI agents"></optgroup>
                 <optgroup id="termContainerGroup" label="Containers (running)"></optgroup>
             </select>
             <div id="termSudoNote" style="font-size:11px;color:#f59e0b;margin-top:6px;display:none;"></div>
@@ -477,6 +502,7 @@ window._termShowTargetPicker = async function() {
                 style="width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;font-family:monospace;outline:none;" />`,
         onReady(body) {
             const userGroup = body.querySelector('#termUserGroup');
+            const agentGroup = body.querySelector('#termAgentGroup');
             const containerGroup = body.querySelector('#termContainerGroup');
             const select = body.querySelector('#termTargetSelect');
 
@@ -500,6 +526,18 @@ window._termShowTargetPicker = async function() {
                 const note = body.querySelector('#termSudoNote');
                 note.textContent = opts.sudo_reason || 'Sudo shell not available for the server account.';
                 note.style.display = 'block';
+            }
+
+            const agents = (opts && Array.isArray(opts.agents)) ? opts.agents : [];
+            if (!agents.length) {
+                agentGroup.remove();   // no agent CLIs installed — keep the picker quiet
+            } else {
+                for (const a of agents) {
+                    const opt = document.createElement('option');
+                    opt.value = `agent:${a.name}`;
+                    opt.textContent = `🤖 ${a.label || a.name}`;
+                    agentGroup.append(opt);
+                }
             }
 
             if (containers === null) {

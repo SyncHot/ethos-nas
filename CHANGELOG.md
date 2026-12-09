@@ -11,6 +11,28 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.53.1] - 2026-12-09
+
+### Fixed
+- Terminal: the target picker now lists **running containers** — it called a
+  non-existent endpoint (`/api/docker/containers`), so it always claimed Docker was
+  unavailable (9efe1db-era regression surface, fixed at `fix(terminal)`).
+- Terminal: installed **AI agent CLIs** (pi / opencode / claude) now appear in the
+  target picker — the backend supported them but the UI never offered them.
+- Terminal: stale tmux sessions are reaped by **last activity**, not creation time,
+  so a session used yesterday is no longer killed when it detaches today.
+- Terminal: reloading the page **re-attaches to the same persistent session** — the
+  session id is now kept in `sessionStorage`, so a reload no longer orphans the old
+  tmux session and starts a fresh one.
+
+### Changed
+- Terminal: when the shell exits, the tab **stops** instead of silently respawning a
+  new shell — status reads "shell exited — pick a target to reconnect".
+- Terminal: PTY output is **backpressured** (reads pause above an 8 MiB buffer), so a
+  stalled browser tab can no longer grow server memory without bound.
+- Terminal: the WebSocket accepts the **session cookie** as an auth fallback, so the
+  JWT no longer has to travel in the URL / access logs.
+
 ## [2.53.0] - 2026-12-09
 
 ### Changed
