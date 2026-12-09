@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T13:55:25+00:00",
+  "generated_at": "2026-12-09T17:58:44+00:00",
   "latest": {
-    "version": "2.52.7",
-    "git_sha": "a7f36bd",
-    "git_sha_full": "a7f36bdb224e175d2acf042e8f93dda995395850",
-    "build": 442,
-    "released_at": "2026-12-09T13:55:25+00:00",
-    "notes": "Terminal: heartbeat keepalive no longer typed into shell/agent TUI"
+    "version": "2.53.0",
+    "git_sha": "0b05243",
+    "git_sha_full": "0b05243ed01abb032642398d3ecc781d373aab27",
+    "build": 444,
+    "released_at": "2026-12-09T17:58:44+00:00",
+    "notes": "Terminal: sessions now survive reconnects and server restarts (tmux persistence), all targets are admin-only, xterm.js vendored for offline use"
   },
   "releases": [
+    {
+      "version": "2.53.0",
+      "git_sha": "0b05243",
+      "git_sha_full": "0b05243ed01abb032642398d3ecc781d373aab27",
+      "build": 444,
+      "released_at": "2026-12-09T17:58:44+00:00",
+      "notes": "Terminal: sessions now survive reconnects and server restarts (tmux persistence), all targets are admin-only, xterm.js vendored for offline use"
+    },
     {
       "version": "2.52.7",
       "git_sha": "a7f36bd",
@@ -201,14 +209,6 @@
       "build": 361,
       "released_at": "2026-12-01T15:46:43+00:00",
       "notes": "Music: NAS library grouped by artist, most-played list and per-podcast keep-last-N played episodes."
-    },
-    {
-      "version": "2.49.0",
-      "git_sha": "55a8fb8",
-      "git_sha_full": "55a8fb8779fcf46847f9dd4fcc05b60959af2d06",
-      "build": 358,
-      "released_at": "2026-12-01T15:41:46+00:00",
-      "notes": "Music: rename playlists, search inside a playlist and import an M3U list (matched/unmatched report)."
     }
   ]
 }
