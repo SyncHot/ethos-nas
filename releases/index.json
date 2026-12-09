@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T17:58:44+00:00",
+  "generated_at": "2026-12-09T19:37:51+00:00",
   "latest": {
-    "version": "2.53.0",
-    "git_sha": "0b05243",
-    "git_sha_full": "0b05243ed01abb032642398d3ecc781d373aab27",
-    "build": 444,
-    "released_at": "2026-12-09T17:58:44+00:00",
-    "notes": "Terminal: sessions now survive reconnects and server restarts (tmux persistence), all targets are admin-only, xterm.js vendored for offline use"
+    "version": "2.53.1",
+    "git_sha": "9d6d43d",
+    "git_sha_full": "9d6d43d9a9b93f137240e18078c27f1e8d8d5a04",
+    "build": 447,
+    "released_at": "2026-12-09T19:37:51+00:00",
+    "notes": "Terminal: fixed container list and agent picker, sessions survive page reload, activity-based tmux reaping, output backpressure, no silent shell respawn"
   },
   "releases": [
+    {
+      "version": "2.53.1",
+      "git_sha": "9d6d43d",
+      "git_sha_full": "9d6d43d9a9b93f137240e18078c27f1e8d8d5a04",
+      "build": 447,
+      "released_at": "2026-12-09T19:37:51+00:00",
+      "notes": "Terminal: fixed container list and agent picker, sessions survive page reload, activity-based tmux reaping, output backpressure, no silent shell respawn"
+    },
     {
       "version": "2.53.0",
       "git_sha": "0b05243",
@@ -201,14 +209,6 @@
       "build": 364,
       "released_at": "2026-12-01T15:53:50+00:00",
       "notes": "Music: instant first paint from the device cache and tap-responsive navigation."
-    },
-    {
-      "version": "2.49.1",
-      "git_sha": "ae5d5de",
-      "git_sha_full": "ae5d5de7893ac91699a23441456147eeef0ddec0",
-      "build": 361,
-      "released_at": "2026-12-01T15:46:43+00:00",
-      "notes": "Music: NAS library grouped by artist, most-played list and per-podcast keep-last-N played episodes."
     }
   ]
 }
