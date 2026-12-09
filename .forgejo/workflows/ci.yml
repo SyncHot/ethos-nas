@@ -25,11 +25,16 @@ jobs:
     container:
       # Python 3.14 is what the NAS runs (AGENTS.md: Python 3.14, .venv).
       image: docker.io/library/python:3.14
+    env:
+      # Tests resolve ~/ under /home/<user> (one guard refuses /root); GitHub's
+      # runner also runs as a non-root user with a home under /home.
+      HOME: /home/runner
     steps:
       # actions/checkout@v4 is a Node action: no node in this image would fail
       # the job before the first step ("exec: node: executable file not found").
       - name: Node.js for actions/checkout and the JS syntax check
         run: |
+          mkdir -p /home/runner
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends nodejs
 
