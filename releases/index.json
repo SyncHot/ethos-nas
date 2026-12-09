@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T09:28:05+00:00",
+  "generated_at": "2026-12-09T13:55:25+00:00",
   "latest": {
-    "version": "2.52.6",
-    "git_sha": "376c4b4",
-    "git_sha_full": "376c4b4074b5b9265b0bd209e4db1ddb972f7046",
-    "build": 427,
-    "released_at": "2026-12-09T09:28:05+00:00",
-    "notes": "Logging: every service logs under its module name, so App Events filtering by module is reliable again."
+    "version": "2.52.7",
+    "git_sha": "a7f36bd",
+    "git_sha_full": "a7f36bdb224e175d2acf042e8f93dda995395850",
+    "build": 442,
+    "released_at": "2026-12-09T13:55:25+00:00",
+    "notes": "Terminal: heartbeat keepalive no longer typed into shell/agent TUI"
   },
   "releases": [
+    {
+      "version": "2.52.7",
+      "git_sha": "a7f36bd",
+      "git_sha_full": "a7f36bdb224e175d2acf042e8f93dda995395850",
+      "build": 442,
+      "released_at": "2026-12-09T13:55:25+00:00",
+      "notes": "Terminal: heartbeat keepalive no longer typed into shell/agent TUI"
+    },
     {
       "version": "2.52.6",
       "git_sha": "376c4b4",
@@ -201,14 +209,6 @@
       "build": 358,
       "released_at": "2026-12-01T15:41:46+00:00",
       "notes": "Music: rename playlists, search inside a playlist and import an M3U list (matched/unmatched report)."
-    },
-    {
-      "version": "2.48.0",
-      "git_sha": "b26a60b",
-      "git_sha_full": "b26a60b4b6aa3747665cecbfff49b756db8f3d2a",
-      "build": 355,
-      "released_at": "2026-12-01T15:30:24+00:00",
-      "notes": "Music: 5-band EQ with normalisation, per-podcast speed 0,5-3x, sleep after N tracks, A-B loop and intro skip."
     }
   ]
 }
