@@ -80,19 +80,17 @@ jobs:
       group: publish-ethos-nas
       cancel-in-progress: false
     steps:
-      - name: Node.js for actions/checkout
+      # actions/checkout needs git (clone) and node (the action itself); the
+      # debian image ships neither — without git it downloads a tarball and
+      # the publish push fails with "not a git repository".
+      - name: Tools for actions/checkout (git, node)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends nodejs
+          apt-get install -y -qq --no-install-recommends git ca-certificates nodejs
 
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Tools
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends git ca-certificates
 
       - name: Push the tested commit to GitHub (fast-forward only)
         env:

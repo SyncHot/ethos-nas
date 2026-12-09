@@ -59,19 +59,14 @@ jobs:
     container:
       image: docker.io/library/debian:bookworm
     steps:
-      - name: Node.js for actions/checkout
+      - name: Tools for actions/checkout (git, node, curl, jq)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends nodejs
+          apt-get install -y -qq --no-install-recommends git ca-certificates nodejs curl jq
 
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Tools
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends git ca-certificates curl jq
 
       - name: Verify tag, APP_VERSION and changelog section
         run: |
