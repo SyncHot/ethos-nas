@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T09:25:50+00:00",
+  "generated_at": "2026-12-09T09:28:05+00:00",
   "latest": {
-    "version": "2.52.5",
-    "git_sha": "5bb2e0b",
-    "git_sha_full": "5bb2e0bd063e6cf7115e13abfea0891afca18071",
-    "build": 425,
-    "released_at": "2026-12-09T09:25:50+00:00",
-    "notes": "Music: resolved stream-URL cache is hard-capped, so long sessions cannot grow it without bound."
+    "version": "2.52.6",
+    "git_sha": "376c4b4",
+    "git_sha_full": "376c4b4074b5b9265b0bd209e4db1ddb972f7046",
+    "build": 427,
+    "released_at": "2026-12-09T09:28:05+00:00",
+    "notes": "Logging: every service logs under its module name, so App Events filtering by module is reliable again."
   },
   "releases": [
+    {
+      "version": "2.52.6",
+      "git_sha": "376c4b4",
+      "git_sha_full": "376c4b4074b5b9265b0bd209e4db1ddb972f7046",
+      "build": 427,
+      "released_at": "2026-12-09T09:28:05+00:00",
+      "notes": "Logging: every service logs under its module name, so App Events filtering by module is reliable again."
+    },
     {
       "version": "2.52.5",
       "git_sha": "5bb2e0b",
@@ -201,14 +209,6 @@
       "build": 355,
       "released_at": "2026-12-01T15:30:24+00:00",
       "notes": "Music: 5-band EQ with normalisation, per-podcast speed 0,5-3x, sleep after N tracks, A-B loop and intro skip."
-    },
-    {
-      "version": "2.47.0",
-      "git_sha": "9254b7e",
-      "git_sha_full": "9254b7edd74533ce5e7fff0613e1b2fdac0e3eaa",
-      "build": 352,
-      "released_at": "2026-12-01T15:20:13+00:00",
-      "notes": "Music: export a track or a whole playlist (ZIP with M3U8), Wi-Fi-only transfers and a per-playlist download budget."
     }
   ]
 }
