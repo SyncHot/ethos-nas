@@ -241,6 +241,12 @@ icon template in `jellyfin` and `plex`; and the floating `ghcr.io/home-assistant
 tag (pinned to `2026.11.2`). All five packages got a patch bump, the README catalog and the signed
 index were regenerated.
 
+Running the full fast suite on GitHub for the first time in a while surfaced pre-existing red that
+was fixed so the gate is meaningful: an unbounded `_stream_cache` (v2.52.5), missing module loggers
+in eight services plus two mismatched logger names (v2.52.6), a missing `httpx` dev dependency, and
+three stale guards (the `/music` per-row progressbar allowlist, the notifications store schema v3,
+and the delete toast-suppression list). The `master` run at `79dd924` is green end to end.
+
 - [x] Runner stack prepared (`~/apps/compose/forgejo-runner`, `runner:13`, validated)
 - [ ] Runner registered (admin token → `README.md` step 2)
 - [ ] Forgejo org `SyncHot` + repos migrated, `origin` switched
