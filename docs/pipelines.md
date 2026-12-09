@@ -205,8 +205,8 @@ Forgejo first; a GitHub mirror is optional.
 
 | Secret | Scope | Used by |
 |---|---|---|
-| `GH_PUBLISH_TOKEN` | fine-grained PAT, Contents RW on mirrored repos | every `publish` job |
-| `ETHOS_TEST_PASSWORD` | Forgejo org secret | ethos-nas tests |
+| `GH_PUBLISH_TOKEN` | org secret; currently the existing classic `repo`-scope token — replace with a dedicated fine-grained PAT (Contents RW on the mirrored repos) | every `publish` job |
+| `ETHOS_TEST_PASSWORD` | org secret, CI-only value (the throwaway instance in tests; not a real credential) | ethos-nas tests |
 
 GitHub PAT is never printed; jobs use `x-access-token` URLs. Rotate on any exposure. Forgejo
 branch protection: `master`/`main` protected, required status check = the `fast` job.
@@ -215,16 +215,41 @@ branch protection: `master`/`main` protected, required status check = the `fast`
 
 1. Create Forgejo org `SyncHot`; **migrate** each GitHub repo (code + issues; PRs import as
    issues; tags included). Do not configure pull mirrors — Forgejo is canonical.
-2. On workstations: `git remote set-url origin git@git.myserver.pl:SyncHot/<repo>.git` and
-   `git remote add github git@github.com:SyncHot/<repo>.git` (read-only for humans).
+2. On workstations: `git remote set-url origin ssh://git@git.myserver.pl:2222/SyncHot/<repo>.git`
+   and `git remote add github git@github.com:SyncHot/<repo>.git` (read-only for humans). The SSH
+   key must be added once at `/-/settings/keys` (the API calls it `POST /user/keys`).
 3. Land the workflows repo by repo (see phases), verify the first green run and the mirror push.
 4. After two green release cycles, downgrade the GitHub workflows to `workflow_dispatch` (safety
    net), then delete them.
 
+## Runner environment (lessons from the first runs, 2026-12-09)
+
+- **`actions/checkout` needs both `git` and `node` inside the job container.** Debian/dotnet job
+  images ship neither; without `git` the action silently downloads a tarball (no `.git`), and the
+  later `git push` fails with `not a git repository`. Every publish job installs
+  `git ca-certificates nodejs` in a step before checkout.
+- **`HOME` and the account matter.** The isolation tests resolve a user's home through `pwd` and
+  one guard refuses `/root`, so the fast suite runs as a real `runner` user
+  (`useradd -u 1000 …; su -p runner -c './scripts/ci_fast.sh'`) with `HOME=/home/runner`.
+- **`ffmpeg` is installed** in the gate image to mirror the GitHub runner (video tests use it when
+  present).
+- **No Docker socket in job containers** (by design). Docker-backed routes answer a graceful 503
+  and `tests/test_router_smoke.py` accepts that only when `/var/run/docker.sock` is absent.
+- Images are pinned and never auto-update (`python:3.14`, `python:3.12-bookworm`, `node:22-bookworm`,
+  `debian:bookworm`, `mcr.microsoft.com/dotnet/sdk:10.0`).
+
 ## Status
 
-Implemented 2026-12-09 — workflows are committed in every repo and stay **inert** until that
-repository is migrated to Forgejo and the runner is registered:
+Implemented 2026-12-09 and **live**: the Forgejo org `SyncHot` owns all ten repositories (history,
+branches and tags pushed; `origin` switched, GitHub kept as the `github` remote), the runner
+`nas` is registered with labels `docker`/`ubuntu-latest`, and org secrets are set.
+
+Verified green on the NAS runner: `ethos-packages` (run 18, publish mirrored `main`),
+`ethos-nas` (run 27: full fast suite as the non-root `runner` user + publish; GitHub `master` =
+Forgejo `HEAD`), `ethos-os-release`, `nas-site`, `ethos-nas-chrome-extensions` — GitHub refs equal
+the Forgejo heads. `wawalocal.pl` runs the gate but stays red on the committed tree
+(`GenericDataEventAdapterTests.Fetch_Csv_MapsRowsToFeedItems`), so its publish job is correctly
+skipped and GitHub keeps the previous commit.
 
 | Repo | Files |
 |---|---|
@@ -248,17 +273,16 @@ three stale guards (the `/music` per-row progressbar allowlist, the notification
 and the delete toast-suppression list). The `master` run at `79dd924` is green end to end.
 
 - [x] Runner stack prepared (`~/apps/compose/forgejo-runner`, `runner:13`, validated)
-- [ ] Runner registered (admin token → `README.md` step 2)
-- [ ] Forgejo org `SyncHot` + repos migrated, `origin` switched
-- [ ] Secrets `GH_PUBLISH_TOKEN`, `ETHOS_TEST_PASSWORD`
+- [x] Runner registered (`nas`, labels `docker`/`ubuntu-latest`, instance-level token via API)
+- [x] Forgejo org `SyncHot` + 10 repos migrated (refs pushed), `origin` switched, `github` remote kept
+- [x] Org secrets `GH_PUBLISH_TOKEN`, `ETHOS_TEST_PASSWORD`
 - [x] ethos-nas: `scripts/ci_fast.sh` extraction + `ci.yml` + `release.yml`
-- [x] ethos-packages: validate + mirror `main` (green locally: signature, hashes, icons)
+- [x] ethos-packages: validate + mirror `main` (signature, hashes, icons green)
 - [x] ethos-os-release, nas-site, chrome-extensions: checks + mirror
-- [x] wawalocal.pl: unit tests + mirror (suite currently red in the dirty working tree —
-      unrelated to the pipeline)
+- [x] wawalocal.pl: workflow works; gate red on a pre-existing unit test — publish blocked by design
 - [ ] wawa-events: Android tests + APK release (optional)
-- [ ] sasidu.pl: services + import (optional)
-- [ ] GitHub workflows downgraded/removed after cutover
+- [ ] sasidu.pl: keep the imported CI as-is; services work on the runner (optional pipeline work)
+- [ ] GitHub workflows downgraded/removed after two green release cycles
 
 ## Known gaps / next steps
 
