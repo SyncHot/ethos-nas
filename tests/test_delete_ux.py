@@ -159,7 +159,7 @@ def main() -> int:
     check("optimistic removal covers search rows",
           "'.fm-file-item, .fm-list-row, .fm-search-result'" in files_js)
     check("delete events do not double-toast",
-          "['delete_soft', 'delete_hard', 'restore'].includes(ev.action)" in files_js)
+          "['delete_soft', 'delete_hard', 'restore', 'extract'].includes(ev.action)" in files_js)
 
     # ── 9. Backend primitives ──────────────────────────────────────────────
     worker = _py_function_body(service, "_delete_worker")
