@@ -200,7 +200,9 @@ def main() -> int:
                       legacy.get("action") is None and legacy.get("read_by") == []
                       and legacy.get("count") == 1, str(legacy))
             stored = json.loads((tmp / "notifications.json").read_text(encoding="utf-8"))
-            check("store file is version 2", stored.get("version") == 2, str(stored.get("version")))
+            # SCHEMA_VERSION in services/notifications_service.py is the source
+            # of truth; a v1 legacy store must be migrated to the current schema.
+            check("store file is version 3", stored.get("version") == 3, str(stored.get("version")))
             check("pre-migration backup kept",
                   any(p.name.startswith("notifications.v1-") for p in tmp.iterdir()))
 
