@@ -41,6 +41,12 @@ SKIP = {
     "/api/shares/accounts",  # Requires Samba tools and the installed passdb helper.
 }
 
+# With no reachable Docker daemon the docker-backed routers answer a graceful
+# 503 ("docker is not available"), which is correct behaviour rather than a
+# server error. Job containers deliberately do not get /var/run/docker.sock.
+DOCKER_PREFIXES = ("/api/containers", "/api/compose", "/api/images")
+DOCKER_SOCKET = Path(os.environ.get("ETHOS_DOCKER_SOCKET", "/var/run/docker.sock"))
+
 _results: list[tuple[str, bool, str]] = []
 
 
@@ -122,7 +128,9 @@ def main() -> int:
                 continue
             status = _call(base, path, admin)
             checked += 1
-            check(f"GET {path} [{status}]", status not in (0, 500, 502, 503, 504),
+            docker_offline = path.startswith(DOCKER_PREFIXES) and not DOCKER_SOCKET.exists()
+            ok = status not in (0, 500, 502, 504) and (status != 503 or docker_offline)
+            check(f"GET {path} [{status}]", ok,
                   "server error" if status >= 500 else "unreachable")
 
         # Every non-public route must reject an anonymous request.

@@ -39,7 +39,8 @@ jobs:
           useradd -u 1000 -M -s /bin/bash runner 2>/dev/null || true
           install -d -o runner -g runner /home/runner
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends nodejs
+          # ffmpeg mirrors the GitHub runner; the video tests use it when present.
+          apt-get install -y -qq --no-install-recommends nodejs ffmpeg
 
       - uses: actions/checkout@v4
 
