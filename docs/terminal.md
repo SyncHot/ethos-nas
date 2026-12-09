@@ -25,6 +25,7 @@ PTY emulator (xterm.js), and harden the backend WebSocket endpoint.
 | --- |---|
 | binary (client→server) | raw PTY input, written verbatim to the slave fd |
 | text `{"type":"resize","cols":N,"rows":M}` | resize control (clamped 1–500 × 1–200) |
+| text `{"type":"ping"}` | keepalive — dropped, never typed into the PTY |
 | any other text (client→server) | plain PTY input (never JSON-parsed away) |
 | binary (server→client) | raw PTY output |
 | text (server→client) | control notices only: startup errors, `[shell exited with code N]` |

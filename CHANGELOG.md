@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.7] - 2026-12-09
+
+### Fixed
+- Terminal: the heartbeat keepalive frame (`{"type":"ping"}`) is now dropped instead of typed into the PTY, so `pi` no longer prints stray "ping" into the shell/agent TUI.
+
 ## [2.52.6] - 2026-12-09
 
 ### Fixed

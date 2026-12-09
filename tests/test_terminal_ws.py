@@ -6,6 +6,8 @@ Verifies the hardened wire protocol against a running instance:
   - host shell round-trip over binary frames
   - resize control frame actually resizes the PTY (stty size)
   - JSON-looking text is written to the PTY verbatim (old bug: killed session)
+  - `{"type":"ping"}` keepalive frame is dropped — never typed into the PTY
+    (the frontend heartbeat used to land in the shell/agent TUI as text)
   - plain non-JSON text passthrough
   - `exit` → "[shell exited with code 0]" notice + clean close 1000
   - optional `cwd` param: valid dir → shell starts in it; nonexistent/relative → close 4003
@@ -168,6 +170,18 @@ async def run(token: str) -> int:
         await ws.send(b"echo ALIVE_AFTER_JSON\r")
         await wait_for(ws, "ALIVE_AFTER_JSON", timeout=6.0)
         if not check("JSON-like text survives (written verbatim)", True):
+            failures += 1
+
+        # Heartbeat keepalive: the frontend sends {"type":"ping"} every 30 s —
+        # it must be dropped, never typed into the PTY (old bug: "ping" landed
+        # in the shell/agent TUI as text).
+        await ws.send(json.dumps({"type": "ping"}))
+        await asyncio.sleep(0.5)
+        await ws.send(b"echo PINGDROP_OK\r")
+        ping_blob = await wait_for(ws, "PINGDROP_OK", timeout=6.0)
+        if not check("ping keepalive frame dropped (never typed into PTY)",
+                     "ping" not in ping_blob and '{type:"ping"' not in ping_blob,
+                     ping_blob[-200:]):
             failures += 1
 
         # Plain non-JSON text path.

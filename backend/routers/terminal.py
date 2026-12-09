@@ -228,16 +228,22 @@ def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
 
     Returns ``(size, is_control)``:
     * ``((cols, rows), True)`` — valid resize, apply it;
-    * ``(None, True)``         — a resize frame with unusable geometry: drop it.
-      It must NEVER be written to the PTY, otherwise the JSON lands in the
-      shell/agent prompt as text;
+    * ``(None, True)``         — a resize frame with unusable geometry: drop it;
+      a ``{"type":"ping"}`` keepalive frame: drop it. Both must NEVER be
+      written to the PTY, otherwise the JSON lands in the shell/agent prompt
+      as text (the frontend heartbeat used to do exactly that);
     * ``(None, False)``        — not a control message, i.e. typed user input.
     """
     try:
         obj = json.loads(text)
     except (ValueError, TypeError):
         return None, False  # not JSON → plain PTY input
-    if not isinstance(obj, dict) or obj.get("type") != "resize":
+    if not isinstance(obj, dict):
+        return None, False  # non-dict JSON is user input too — never swallow it
+    kind = obj.get("type")
+    if kind == "ping":
+        return None, True   # keepalive control frame — dropped, never typed
+    if kind != "resize":
         return None, False  # other JSON is user input too — never swallow it
     try:
         cols = int(obj.get("cols", 0))
