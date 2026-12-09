@@ -44,7 +44,8 @@ SKIP = {
 # With no reachable Docker daemon the docker-backed routers answer a graceful
 # 503 ("docker is not available"), which is correct behaviour rather than a
 # server error. Job containers deliberately do not get /var/run/docker.sock.
-DOCKER_PREFIXES = ("/api/containers", "/api/compose", "/api/images")
+DOCKER_PREFIXES = ("/api/containers", "/api/compose", "/api/images",
+                   "/api/volumes", "/api/networks")
 DOCKER_SOCKET = Path(os.environ.get("ETHOS_DOCKER_SOCKET", "/var/run/docker.sock"))
 
 _results: list[tuple[str, bool, str]] = []
