@@ -20,6 +20,11 @@ STATIC = ROOT / "frontend/static"
 
 PROGRESS = "frontend/static/core/progress.js"
 INDEX_HTML = "frontend/index.html"
+# The standalone /music PWA has no desktop shell (index.html ships the only
+# #taskProgressPanel), so its per-track download bar is the page's only progress
+# surface and stays a local, row-level indicator (docs/music-pwa.md). Every
+# other file still has to use core/progress.js.
+ALLOWED_PROGRESSBAR = {"frontend/static/music/music.js"}
 # Panel styles live in the shared stylesheet since the CSS extraction; index.html
 # only ships the #taskProgressPanel placeholder and the <link>.
 STYLES = "frontend/static/css/progress.css"
@@ -102,11 +107,12 @@ def main() -> int:
     # ── 3. Single implementation: nobody else builds progress bars ─────────
     offenders = []
     for path in sorted(STATIC.rglob("*.js")):
-        if path.name == "progress.js":
+        rel = str(path.relative_to(ROOT))
+        if path.name == "progress.js" or rel in ALLOWED_PROGRESSBAR:
             continue
         text = path.read_text(encoding="utf-8")
         if 'role="progressbar"' in text or "role='progressbar'" in text:
-            offenders.append(str(path.relative_to(ROOT)))
+            offenders.append(rel)
     check("only core/progress.js renders role=progressbar", not offenders, ", ".join(offenders))
 
     legacy = []

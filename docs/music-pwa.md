@@ -167,6 +167,12 @@ number of rows ever downloaded: `index/total` is this batch, `bytesDone` /
 rough ETA. A full disk (or the user cap) pauses the queue and emits one
 Notification Center warning instead of failing every track.
 
+**Row-level bar.** Each download row also carries a small inline
+`role="progressbar"` indicator (percentage, bytes, rate, ETA patched in place).
+It is the one documented exception to the “only `core/progress.js` renders a
+progressbar” guard (`tests/test_progress_ui.py`): the batch itself still reports
+to the global task panel, and the row bar must never grow into a second panel.
+
 **Row keys.** A row is keyed by `id` (`i:<id>`), then by a hash of `file_url`
 (`u:<hash>`), then title+artist. The title is deliberately not part of the key for
 a track that has an id — a rename used to look like a new file (double download,
