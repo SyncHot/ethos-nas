@@ -89,10 +89,10 @@ AGENT_LABELS = {
 
 MAX_SESSIONS = 32
 MAX_SESSIONS_PER_USER = 8
-IDLE_TIMEOUT_S = 4 * 3600          # no client input for 4 h → close (tmux keeps the work)
+IDLE_TIMEOUT_S = 4 * 3600  # no client input for 4 h → close (tmux keeps the work)
 IDLE_CHECK_INTERVAL_S = 60
 TMUX_SESSION_PREFIX = "et-"
-TMUX_REAP_AGE_S = 24 * 3600        # reap unattached et-* sessions older than 24 h
+TMUX_REAP_AGE_S = 24 * 3600  # reap unattached et-* sessions older than 24 h
 PTY_READ_CHUNK = 65536
 
 # Only these are inherited from the server environment; everything else
@@ -130,6 +130,7 @@ def _check_user_target(name: str) -> tuple[bool, str]:
     except KeyError:
         return False, f"user '{name}' does not exist"
     from backend.routers.auth_pam import VALID_SHELLS
+
     if entry.pw_shell not in VALID_SHELLS:
         return False, f"user '{name}' has no interactive shell ({entry.pw_shell})"
     return True, ""
@@ -271,8 +272,15 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
     if target.startswith("container:"):
         name = target.split(":", 1)[1]
         # Not every image ships bash (alpine/busybox) — fall back to sh.
-        return ["docker", "exec", "-it", name, "/bin/sh", "-c",
-                "if [ -x /bin/bash ]; then exec /bin/bash; else exec /bin/sh; fi"]
+        return [
+            "docker",
+            "exec",
+            "-it",
+            name,
+            "/bin/sh",
+            "-c",
+            "if [ -x /bin/bash ]; then exec /bin/bash; else exec /bin/sh; fi",
+        ]
     if target.startswith("agent:"):
         name = target.split(":", 1)[1]
         binary = _agent_binary(name)
@@ -283,8 +291,11 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
             session_dir = _agent_session_dir(username)
             if session_dir:
                 logger.info(
-                    "agent %s: %s/.pi is not writable for the server account — "
-                    "using --session-dir %s", name, username, session_dir)
+                    "agent %s: %s/.pi is not writable for the server account — using --session-dir %s",
+                    name,
+                    username,
+                    session_dir,
+                )
                 args += ["--session-dir", session_dir]
         return args
     return ["/bin/bash", "--login"]
@@ -325,7 +336,11 @@ def _reap_tmux_sessions() -> None:
     try:
         out = subprocess.run(
             [tmux, "ls", "-F", "#{session_name}\t#{session_created}\t#{session_attached}"],
-            capture_output=True, text=True, timeout=5.0, check=False)
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("tmux reaper: cannot list sessions: %s", exc)
         return
@@ -345,8 +360,7 @@ def _reap_tmux_sessions() -> None:
             continue
         if age > TMUX_REAP_AGE_S:
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                subprocess.run([tmux, "kill-session", "-t", name],
-                               capture_output=True, timeout=5.0, check=False)
+                subprocess.run([tmux, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
             logger.info("Reaped stale terminal session %s (%.0f h unattached)", name, age / 3600)
 
 
@@ -387,7 +401,8 @@ def _apply_resize(fd: int, cols: int, rows: int) -> None:
     if fcntl is None or termios is None:
         raise OSError("PTY resize not supported on this platform")
     fcntl.ioctl(
-        fd, termios.TIOCSWINSZ,
+        fd,
+        termios.TIOCSWINSZ,
         struct.pack("HHHH", rows, cols, 0, 0),
     )
 
@@ -469,9 +484,10 @@ def _sudo_shell_capability() -> tuple[bool, str]:
     except KeyError:
         return False, "unknown process user — sudo shell unavailable"
     if os.path.basename(entry.pw_shell or "") in ("nologin", "false"):
-        return (False,
-                f"server runs as service account '{entry.pw_name}' without a login "
-                "shell — use 'Log in as user' instead")
+        return (
+            False,
+            f"server runs as service account '{entry.pw_name}' without a login shell — use 'Log in as user' instead",
+        )
     return True, ""
 
 
@@ -481,6 +497,7 @@ _SUDO_CAPABILITY = _sudo_shell_capability()
 def _admin_only(request: Request) -> dict:
     """Route guard: lazy import keeps this module free of an auth import cycle."""
     from backend.routers.auth import require_admin
+
     return require_admin(request)
 
 
@@ -525,9 +542,9 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
 
     token = websocket.query_params.get("token", "")
     from backend.routers.auth import _verify_token
+
     payload = _verify_token(token)
     if not payload:
-
         await websocket.accept()
         logger.warning("Terminal WebSocket rejected: missing or invalid token")
         await websocket.close(code=4001, reason="Authentication required")
@@ -544,14 +561,16 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
 
     global _active_sessions
     if _active_sessions >= MAX_SESSIONS:
-        logger.warning("Terminal session rejected for %s: %d sessions already active",
-                       username, _active_sessions)
+        logger.warning("Terminal session rejected for %s: %d sessions already active", username, _active_sessions)
         await websocket.accept()
         await websocket.close(code=1013, reason="Too many terminal sessions; try again later")
         return
     if _user_sessions.get(username, 0) >= MAX_SESSIONS_PER_USER:
-        logger.warning("Terminal session rejected for %s: %d sessions already active for this user",
-                       username, _user_sessions.get(username, 0))
+        logger.warning(
+            "Terminal session rejected for %s: %d sessions already active for this user",
+            username,
+            _user_sessions.get(username, 0),
+        )
         await websocket.accept()
         await websocket.close(code=1013, reason="Too many terminal sessions for this user")
         return
@@ -581,8 +600,9 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             reason = ""
             if target.startswith("user:"):
                 _ok, reason = _check_user_target(target.split(":", 1)[1])
-            logger.warning("Rejected invalid terminal target %r from user %s%s",
-                           target, username, f" ({reason})" if reason else "")
+            logger.warning(
+                "Rejected invalid terminal target %r from user %s%s", target, username, f" ({reason})" if reason else ""
+            )
             await websocket.send_text(f"[Error: {reason or 'invalid terminal target'}]")
             await websocket.close(code=4002)
             return
@@ -595,15 +615,15 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             else:
                 resolved_cwd = _validate_cwd(cwd_param)
                 if resolved_cwd is None:
-                    logger.warning(
-                        "Rejected terminal session for %s: invalid cwd %r", username, cwd_param)
+                    logger.warning("Rejected terminal session for %s: invalid cwd %r", username, cwd_param)
                     await websocket.send_text(f"[Error: invalid working directory {cwd_param!r}]")
                     await websocket.close(code=4004, reason="Invalid working directory")
                     return
 
         try:
             argv, tmux_session = _build_session_cmd(
-                target, username, websocket.query_params.get("sid", ""), resolved_cwd)
+                target, username, websocket.query_params.get("sid", ""), resolved_cwd
+            )
         except ValueError as exc:
             logger.warning("Terminal target %r rejected for %s: %s", target, username, exc)
             await websocket.send_text(f"[Error: {exc}]")
@@ -652,8 +672,14 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 os.close(slave_fd)
         proc = child
 
-        logger.info("Terminal session started: target=%s user=%s pid=%d cwd=%s tmux=%s",
-                    target, username, child.pid, resolved_cwd, tmux_session or "-")
+        logger.info(
+            "Terminal session started: target=%s user=%s pid=%d cwd=%s tmux=%s",
+            target,
+            username,
+            child.pid,
+            resolved_cwd,
+            tmux_session or "-",
+        )
 
         # ── PTY output pump: loop.add_reader keeps this thread-free (the old
         # run_in_executor(None, os.read, …) blocked default-pool threads, one
@@ -664,7 +690,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
         async def _drain() -> None:
             while out_buf:
                 take = bytes(out_buf[:PTY_READ_CHUNK])
-                del out_buf[:len(take)]
+                del out_buf[: len(take)]
                 try:
                     await websocket.send_bytes(take)
                 except Exception:
@@ -689,6 +715,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             code = -1
             child = proc
             if child is not None:
+
                 def _reap() -> int | None:
                     try:
                         return child.wait(timeout=5.0)
@@ -703,8 +730,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 await websocket.send_text(f"\r\n\x1b[90m[shell exited with code {code}]\x1b[0m\r\n")
                 await websocket.close(code=1000, reason="shell exited")
             except Exception as exc:
-                logger.debug("Could not send shell-exit notice for %s (client likely gone): %s",
-                             target, exc)
+                logger.debug("Could not send shell-exit notice for %s (client likely gone): %s", target, exc)
 
         loop.add_reader(fd, _on_readable)
         reader_installed = True
@@ -722,12 +748,17 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 except asyncio.TimeoutError:
                     timed_out = True  # check interval elapsed — evaluate below
                 if timed_out and loop.time() - last_activity[0] >= IDLE_TIMEOUT_S:
-                    logger.info("Terminal session idle over %d h — closing: target=%s user=%s",
-                                IDLE_TIMEOUT_S // 3600, target, username)
+                    logger.info(
+                        "Terminal session idle over %d h — closing: target=%s user=%s",
+                        IDLE_TIMEOUT_S // 3600,
+                        target,
+                        username,
+                    )
                     try:
                         await websocket.send_text(
                             f"\r\n\x1b[90m[idle timeout — closing after "
-                            f"{IDLE_TIMEOUT_S // 3600} h without input]\x1b[0m\r\n")
+                            f"{IDLE_TIMEOUT_S // 3600} h without input]\x1b[0m\r\n"
+                        )
                         await websocket.close(code=4000, reason="idle timeout")
                     except Exception as exc:
                         logger.debug("Idle-timeout notice not delivered (client likely gone): %s", exc)
@@ -782,5 +813,4 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             _user_sessions[username] = remaining
         else:
             _user_sessions.pop(username, None)
-        logger.info("Terminal session ended: target=%s user=%s after %.1fs",
-                    target, username, loop.time() - started_at)
+        logger.info("Terminal session ended: target=%s user=%s after %.1fs", target, username, loop.time() - started_at)

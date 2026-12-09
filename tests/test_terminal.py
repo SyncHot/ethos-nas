@@ -50,10 +50,11 @@ def test_build_cmd() -> None:
     check("user target", term._build_cmd("user:alice") == ["su", "-", "alice"])
 
     ccmd = term._build_cmd("container:web")
-    check("container uses sh wrapper (bash fallback)",
-          ccmd[:4] == ["docker", "exec", "-it", "web"] and ccmd[4] == "/bin/sh"
-          and "exec /bin/bash" in ccmd[-1],
-          detail=str(ccmd))
+    check(
+        "container uses sh wrapper (bash fallback)",
+        ccmd[:4] == ["docker", "exec", "-it", "web"] and ccmd[4] == "/bin/sh" and "exec /bin/bash" in ccmd[-1],
+        detail=str(ccmd),
+    )
 
     unknown_ok = True
     try:
@@ -73,8 +74,7 @@ def test_session_cmd_tmux() -> None:
         check("tmux cwd flag", "-c" in argv and "/tmp" in argv, detail=str(argv))
         # The command must survive shell round-trip as exactly one quoted arg.
         payload = argv[-1]
-        check("command is a single shlex-joined arg",
-              shlex.split(payload) == ["/bin/bash", "--login"], detail=payload)
+        check("command is a single shlex-joined arg", shlex.split(payload) == ["/bin/bash", "--login"], detail=payload)
 
         # Containers ignore cwd (docker exec has no meaningful -c here).
         argv2, _s2 = term._build_session_cmd("container:web", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", "/tmp")
@@ -82,8 +82,11 @@ def test_session_cmd_tmux() -> None:
 
         # Invalid sid → ephemeral fallback (no tmux).
         argv3, session3 = term._build_session_cmd("host", "marcin", "../etc/passwd", None)
-        check("invalid sid falls back to ephemeral", session3 is None and argv3 == ["/bin/bash", "--login"],
-              detail=str((argv3, session3)))
+        check(
+            "invalid sid falls back to ephemeral",
+            session3 is None and argv3 == ["/bin/bash", "--login"],
+            detail=str((argv3, session3)),
+        )
 
         # Missing sid → ephemeral fallback.
         argv4, session4 = term._build_session_cmd("host", "marcin", "", None)
@@ -105,21 +108,26 @@ def test_build_env() -> None:
     try:
         env = term._build_env("host", "marcin")
         check("env has no server secrets", "ETHOS_TEST_SECRET_LEAK" not in env)
-        check("env keeps PATH/TERM/SHELL",
-              all(k in env for k in ("PATH", "TERM", "SHELL")) and env["TERM"] == "xterm-256color")
-        check("env sets HOME/USER for service account",
-              "HOME" in env and "USER" in env and "LOGNAME" in env)
+        check(
+            "env keeps PATH/TERM/SHELL",
+            all(k in env for k in ("PATH", "TERM", "SHELL")) and env["TERM"] == "xterm-256color",
+        )
+        check("env sets HOME/USER for service account", "HOME" in env and "USER" in env and "LOGNAME" in env)
 
         # user: target → HOME points at the target account (if it exists here).
         import pwd
+
         try:
             entry = pwd.getpwnam("marcin")
         except KeyError:
             entry = None
         if entry is not None:
             env_u = term._build_env("user:marcin", "marcin")
-            check("user target HOME is the target user's home",
-                  env_u.get("HOME") == entry.pw_dir, detail=str(env_u.get("HOME")))
+            check(
+                "user target HOME is the target user's home",
+                env_u.get("HOME") == entry.pw_dir,
+                detail=str(env_u.get("HOME")),
+            )
     finally:
         os.environ.pop("ETHOS_TEST_SECRET_LEAK", None)
 
@@ -142,15 +150,13 @@ def test_read_resize() -> None:
 
 
 def test_options_admin_guard() -> None:
-    route = next((r for r in term.router.routes
-                  if getattr(r, "path", "") == "/api/terminal/options"), None)
+    route = next((r for r in term.router.routes if getattr(r, "path", "") == "/api/terminal/options"), None)
     check("options route exists", route is not None)
     if route is None:
         return
     dependant = getattr(route, "dependant", None)  # APIRoute-only attribute
     deps = [d.call for d in getattr(dependant, "dependencies", [])]
-    check("options route guarded by admin dependency", term._admin_only in deps,
-          detail=str(deps))
+    check("options route guarded by admin dependency", term._admin_only in deps, detail=str(deps))
 
 
 def main() -> int:
