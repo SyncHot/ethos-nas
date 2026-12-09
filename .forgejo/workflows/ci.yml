@@ -26,12 +26,14 @@ jobs:
       # Python 3.14 is what the NAS runs (AGENTS.md: Python 3.14, .venv).
       image: docker.io/library/python:3.14
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Node.js for the JS syntax check
+      # actions/checkout@v4 is a Node action: no node in this image would fail
+      # the job before the first step ("exec: node: executable file not found").
+      - name: Node.js for actions/checkout and the JS syntax check
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends nodejs
+
+      - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
@@ -78,6 +80,11 @@ jobs:
       group: publish-ethos-nas
       cancel-in-progress: false
     steps:
+      - name: Node.js for actions/checkout
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nodejs
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

@@ -18,12 +18,13 @@ jobs:
     container:
       image: docker.io/library/python:3.14
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Node.js for the JS syntax check
+      # actions/checkout@v4 is a Node action; see the note in ci.yml.
+      - name: Node.js for actions/checkout and the JS syntax check
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends nodejs
+
+      - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
@@ -58,6 +59,11 @@ jobs:
     container:
       image: docker.io/library/debian:bookworm
     steps:
+      - name: Node.js for actions/checkout
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nodejs
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
