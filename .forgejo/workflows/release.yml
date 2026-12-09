@@ -23,7 +23,8 @@ jobs:
       # actions/checkout@v4 is a Node action; see the note in ci.yml.
       - name: Node.js for actions/checkout and the JS syntax check
         run: |
-          mkdir -p /home/runner
+          useradd -u 1000 -M -s /bin/bash runner 2>/dev/null || true
+          install -d -o runner -g runner /home/runner
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends nodejs
 
@@ -53,7 +54,7 @@ jobs:
       - name: Fast test suite
         env:
           ETHOS_TEST_PASSWORD: ${{ secrets.ETHOS_TEST_PASSWORD }}
-        run: ./scripts/ci_fast.sh
+        run: su -p runner -c './scripts/ci_fast.sh'
 
   release:
     needs: [check]
