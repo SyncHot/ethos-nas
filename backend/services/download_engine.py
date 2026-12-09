@@ -8,7 +8,10 @@ inline:
 - when the retry timer should fire next.
 """
 
+import logging
 from typing import Iterable, Optional
+
+logger = logging.getLogger("ethos-nas.services.download_engine")
 
 
 def queue_order(tasks: Iterable[dict], status: str = "waiting") -> list:

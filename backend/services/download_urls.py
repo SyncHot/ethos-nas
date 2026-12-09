@@ -11,8 +11,11 @@ exemption for private targets.
 """
 
 import ipaddress
+import logging
 import os
 import urllib.parse
+
+logger = logging.getLogger("ethos-nas.services.download_urls")
 
 #: Only plain web links may enter the engine.
 ALLOWED_SCHEMES = {"http", "https"}

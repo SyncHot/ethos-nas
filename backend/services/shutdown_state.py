@@ -19,6 +19,9 @@ set once per process.
 """
 
 import asyncio
+import logging
+
+logger = logging.getLogger("ethos-nas.services.shutdown_state")
 
 _event: asyncio.Event | None = None
 

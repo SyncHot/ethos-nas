@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.52.6] - 2026-12-09
+
+### Fixed
+- Logging: every service now defines its module logger, and the OS image/update
+  services log under names that match their file paths, so App Events filtered
+  by module is reliable again.
+
 ## [2.52.5] - 2026-12-09
 
 ### Fixed

@@ -30,7 +30,7 @@ from backend.services import json_store, package_repo
 from backend.services.notifications_service import emit_event
 from backend.services.package_schema import version_gt
 
-logger = logging.getLogger("ethos-nas.services.os_image")
+logger = logging.getLogger("ethos-nas.services.os_image_service")
 
 STATE_VERSION = 1
 _CHECK_LOCK = asyncio.Lock()

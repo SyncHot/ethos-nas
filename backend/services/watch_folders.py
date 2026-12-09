@@ -10,8 +10,11 @@ The background thread, its stop event and the per-user path scope stay in the
 router — they are application lifecycle, not scanning logic.
 """
 
+import logging
 import os
 import shutil
+
+logger = logging.getLogger("ethos-nas.services.watch_folders")
 
 DEFAULT_SEEN_CAP = 5000
 

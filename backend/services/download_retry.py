@@ -7,7 +7,10 @@ keeps the task-state side of a failure; this module owns the decision and the
 backoff curve so both are unit-testable.
 """
 
+import logging
 import re
+
+logger = logging.getLogger("ethos-nas.services.download_retry")
 
 #: Failure messages another identical attempt cannot fix.
 PERMANENT_ERROR_RE = re.compile(

@@ -37,7 +37,7 @@ from backend.config import settings
 from backend.services import json_store
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.os_update")
+logger = logging.getLogger("ethos-nas.services.os_update_service")
 
 STATE_VERSION = 1
 _CHECK_LOCK = asyncio.Lock()

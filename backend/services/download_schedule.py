@@ -7,10 +7,13 @@ that decision; the router keeps only the timer that wakes the pump when the
 window opens.
 """
 
+import logging
 from datetime import datetime
 from typing import Optional
 
 from backend.services.download_config import parse_hhmm
+
+logger = logging.getLogger("ethos-nas.services.download_schedule")
 
 
 def in_window(cfg: dict, now: Optional[datetime] = None) -> bool:

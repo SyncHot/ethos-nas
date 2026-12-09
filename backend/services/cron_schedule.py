@@ -12,7 +12,10 @@ by crontab but has no predictable future run, so previews report ``None``.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
+
+logger = logging.getLogger("ethos-nas.services.cron_schedule")
 
 MACROS = {
     "@hourly": "0 * * * *",

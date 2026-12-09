@@ -11,10 +11,13 @@ so ``files.py`` keeps shrinking. The endpoints stay responsible for auth, path
 scope (``sanitize``) and HTTP error shapes.
 """
 
+import logging
 import os
 from typing import Iterable
 
 from backend.services import path_scope
+
+logger = logging.getLogger("ethos-nas.services.search_service")
 
 #: Directories never worth crawling on a NAS search (VCS metadata, dependency
 #: trees, caches, virtualenvs). They dominate the walk time and almost never
