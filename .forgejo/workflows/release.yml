@@ -1,0 +1,108 @@
+# Forgejo Actions release for ethos-nas: a vX.Y.Z tag runs the same gate as
+# `ci`, verifies the tag against APP_VERSION and CHANGELOG.md, then pushes the
+# tag to GitHub and creates the GitHub release with the changelog section.
+#
+# The signed releases/index.json is still produced locally (scripts/ethos-release)
+# — CI only verifies what the tag points at (docs/pipelines.md).
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  check:
+    runs-on: docker
+    timeout-minutes: 30
+    container:
+      image: docker.io/library/python:3.14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node.js for the JS syntax check
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nodejs
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Static gate
+        run: |
+          python -m compileall -q backend
+          python -c "import backend.main; print('import OK')"
+          ruff check backend tests
+          python scripts/check_boundaries.py
+          python scripts/check_logging.py
+
+      - name: JavaScript syntax check
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            node --check "$f" || { echo "syntax error: $f"; fail=1; }
+          done < <(find frontend/static -name '*.js' -not -path '*/vendor/*')
+          exit $fail
+
+      - name: Fast test suite
+        env:
+          ETHOS_TEST_PASSWORD: ${{ secrets.ETHOS_TEST_PASSWORD }}
+        run: ./scripts/ci_fast.sh
+
+  release:
+    needs: [check]
+    runs-on: docker
+    timeout-minutes: 10
+    container:
+      image: docker.io/library/debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates curl jq
+
+      - name: Verify tag, APP_VERSION and changelog section
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VER="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' backend/config.py)"
+          test -n "$VER" || { echo "APP_VERSION not found in backend/config.py"; exit 1; }
+          test "v$VER" = "$TAG" || { echo "tag $TAG does not match APP_VERSION $VER"; exit 1; }
+          grep -q "^## \[$VER\]" CHANGELOG.md || { echo "CHANGELOG.md has no '## [$VER]' section"; exit 1; }
+          awk -v v="$VER" '$0 ~ "^## \\["v"\\]" {f=1; next} f && /^## \[/ {exit} f' CHANGELOG.md > /tmp/notes.md
+          test -s /tmp/notes.md || { echo "empty changelog section for $VER"; exit 1; }
+          echo "release $TAG verified against APP_VERSION and CHANGELOG.md"
+
+      - name: Push the tag to GitHub
+        env:
+          GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
+        run: |
+          test -n "${GH_PUBLISH_TOKEN}" || { echo "GH_PUBLISH_TOKEN secret is not configured"; exit 1; }
+          git push \
+            "https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git" \
+            "refs/tags/${GITHUB_REF_NAME}"
+
+      - name: Create the GitHub release
+        env:
+          GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          payload="$(jq -n --arg tag "$TAG" --rawfile body /tmp/notes.md '{tag_name: $tag, name: $tag, body: $body}')"
+          code="$(curl -sS -o /tmp/resp.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${GH_PUBLISH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/SyncHot/ethos-nas/releases \
+            -d "$payload")"
+          case "$code" in
+            201) echo "GitHub release $TAG created";;
+            422) echo "GitHub release $TAG already exists — leaving it untouched";;
+            *) cat /tmp/resp.json; exit 1;;
+          esac

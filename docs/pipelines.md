@@ -223,14 +223,33 @@ branch protection: `master`/`main` protected, required status check = the `fast`
 
 ## Status
 
+Implemented 2026-12-09 — workflows are committed in every repo and stay **inert** until that
+repository is migrated to Forgejo and the runner is registered:
+
+| Repo | Files |
+|---|---|
+| ethos-nas | `.forgejo/workflows/ci.yml` (gate + mirror), `.forgejo/workflows/release.yml` (tag → GitHub release), `.github/workflows/ci.yml` now calls `scripts/ci_fast.sh` |
+| ethos-packages | `.forgejo/workflows/validate.yml` (validate + mirror `main`) |
+| ethos-os-release | `.forgejo/workflows/checks.yml` (guards + mirror) |
+| nas-site | `.forgejo/workflows/ci.yml` (guards + renderer + migrations + mirror) |
+| ethos-nas-chrome-extensions | `.forgejo/workflows/test.yml`, `.forgejo/workflows/release-tag.yml` |
+| wawalocal.pl | `.forgejo/workflows/ci.yml` (unit tests + mirror; integration tests need Testcontainers and stay out) |
+
+Enabling the ethos-packages gate surfaced real drift that blocked the first green run and was
+fixed in `ethos-packages`: missing icons for `aurral`, `lidarr`, `homeassistant`; the old 64 px
+icon template in `jellyfin` and `plex`; and the floating `ghcr.io/home-assistant/home-assistant:stable`
+tag (pinned to `2026.11.2`). All five packages got a patch bump, the README catalog and the signed
+index were regenerated.
+
 - [x] Runner stack prepared (`~/apps/compose/forgejo-runner`, `runner:13`, validated)
 - [ ] Runner registered (admin token → `README.md` step 2)
 - [ ] Forgejo org `SyncHot` + repos migrated, `origin` switched
 - [ ] Secrets `GH_PUBLISH_TOKEN`, `ETHOS_TEST_PASSWORD`
-- [ ] ethos-nas: `scripts/ci_fast.sh` extraction + `ci.yml` + `release.yml`
-- [ ] ethos-packages: validate + mirror `main`
-- [ ] ethos-os-release, nas-site, chrome-extensions: checks + mirror
-- [ ] wawalocal.pl: `dotnet test` + mirror
+- [x] ethos-nas: `scripts/ci_fast.sh` extraction + `ci.yml` + `release.yml`
+- [x] ethos-packages: validate + mirror `main` (green locally: signature, hashes, icons)
+- [x] ethos-os-release, nas-site, chrome-extensions: checks + mirror
+- [x] wawalocal.pl: unit tests + mirror (suite currently red in the dirty working tree —
+      unrelated to the pipeline)
 - [ ] wawa-events: Android tests + APK release (optional)
 - [ ] sasidu.pl: services + import (optional)
 - [ ] GitHub workflows downgraded/removed after cutover

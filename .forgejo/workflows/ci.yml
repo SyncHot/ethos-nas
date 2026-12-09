@@ -1,0 +1,97 @@
+# Forgejo Actions gate for ethos-nas (NAS runner: ~/apps/compose/forgejo-runner).
+#
+# Mirrors .github/workflows/ci.yml and adds the publish job: nothing reaches
+# GitHub unless every check above passed. The GitHub repository stays the
+# downstream mirror (docs/pipelines.md).
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# Forgejo cancels the previous run of the same ref by default; keep that for
+# checks (a superseded commit should not finish), but the publish job below
+# opts out with its own group so a mirror push is never cancelled mid-flight.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    runs-on: docker
+    timeout-minutes: 30
+    container:
+      # Python 3.14 is what the NAS runs (AGENTS.md: Python 3.14, .venv).
+      image: docker.io/library/python:3.14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node.js for the JS syntax check
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends nodejs
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Compile backend
+        run: python -m compileall -q backend
+
+      - name: Import smoke test
+        run: python -c "import backend.main; print('import OK')"
+
+      - name: Ruff (undefined names / redefinitions)
+        run: ruff check backend tests
+
+      - name: Architecture boundaries
+        run: python scripts/check_boundaries.py
+
+      - name: Logging rule (no silent failure paths)
+        run: python scripts/check_logging.py
+
+      - name: JavaScript syntax check
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            node --check "$f" || { echo "syntax error: $f"; fail=1; }
+          done < <(find frontend/static -name '*.js' -not -path '*/vendor/*')
+          exit $fail
+
+      - name: Fast test suite
+        env:
+          ETHOS_TEST_PASSWORD: ${{ secrets.ETHOS_TEST_PASSWORD }}
+        run: ./scripts/ci_fast.sh
+
+  publish:
+    needs: [fast]
+    if: github.event_name == 'push' && github.ref_name == 'master'
+    runs-on: docker
+    timeout-minutes: 10
+    container:
+      image: docker.io/library/debian:bookworm
+    # Never cancel a mirror push halfway; the next run waits for it.
+    concurrency:
+      group: publish-ethos-nas
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates
+
+      - name: Push the tested commit to GitHub (fast-forward only)
+        env:
+          GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
+        run: |
+          test -n "${GH_PUBLISH_TOKEN}" || { echo "GH_PUBLISH_TOKEN secret is not configured"; exit 1; }
+          git push \
+            "https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git" \
+            "HEAD:refs/heads/master"
