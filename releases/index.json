@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-07T04:51:12+00:00",
+  "generated_at": "2026-12-09T09:25:50+00:00",
   "latest": {
-    "version": "2.52.4",
-    "git_sha": "b03b939",
-    "git_sha_full": "b03b93968c60747f94c2a601e465a1f1a778f182",
-    "build": 421,
-    "released_at": "2026-12-07T04:51:12+00:00",
-    "notes": "Firewall: reguły ethos-docker dla podsieci Dockera bez duplikatów (2 reguły zamiast 17) i z poszanowaniem reguł portowych — SSH z WireGuard działa przy włączonym UFW"
+    "version": "2.52.5",
+    "git_sha": "5bb2e0b",
+    "git_sha_full": "5bb2e0bd063e6cf7115e13abfea0891afca18071",
+    "build": 425,
+    "released_at": "2026-12-09T09:25:50+00:00",
+    "notes": "Music: resolved stream-URL cache is hard-capped, so long sessions cannot grow it without bound."
   },
   "releases": [
+    {
+      "version": "2.52.5",
+      "git_sha": "5bb2e0b",
+      "git_sha_full": "5bb2e0bd063e6cf7115e13abfea0891afca18071",
+      "build": 425,
+      "released_at": "2026-12-09T09:25:50+00:00",
+      "notes": "Music: resolved stream-URL cache is hard-capped, so long sessions cannot grow it without bound."
+    },
     {
       "version": "2.52.4",
       "git_sha": "b03b939",
@@ -201,14 +209,6 @@
       "build": 352,
       "released_at": "2026-12-01T15:20:13+00:00",
       "notes": "Music: export a track or a whole playlist (ZIP with M3U8), Wi-Fi-only transfers and a per-playlist download budget."
-    },
-    {
-      "version": "2.46.0",
-      "git_sha": "7e97271",
-      "git_sha_full": "7e972711f792ccb1272afb9b5a4ed78ee1107904",
-      "build": 349,
-      "released_at": "2026-12-01T14:03:11+00:00",
-      "notes": "Music: phone downloads are durable (OPFS files, persistent storage), nothing is deleted automatically and Konserwacja frees space on request."
     }
   ]
 }
