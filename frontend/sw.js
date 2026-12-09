@@ -45,6 +45,11 @@ const SHELL_URLS = [
     '/manifest.webmanifest',
     '/static/icons/icon-192.png',
     '/static/icons/icon-512.png',
+    // Terminal app: xterm.js is vendored locally (no CDN) so the shell works
+    // offline too — precache it with the desktop shell.
+    '/static/vendor/xterm/xterm.css',
+    '/static/vendor/xterm/xterm.js',
+    '/static/vendor/xterm/addon-fit.js',
     // Sticky Notes PWA: the standalone capture page and its shell. The module
     // graph below `/static/notes/` is cached on first visit by the fetch
     // handler, so an installed PWA opens offline after one online load.

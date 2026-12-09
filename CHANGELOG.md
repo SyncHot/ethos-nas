@@ -11,6 +11,35 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.53.0] - 2026-12-09
+
+### Changed
+- Terminal: **every target is now admin-only** — `container:<name>` and `user:<name>`
+  previously let any logged-in user open a shell (docker exec bypasses path_scope and
+  file permissions). Non-admins get close 4003; `/api/terminal/options` answers 403;
+  the app is hidden from non-admin desktops.
+- Terminal: **sessions survive disconnects and server restarts** — with tmux installed,
+  each tab runs in a persistent `et-<sid>` session (`new-session -A`), so reconnecting
+  re-attaches to the same shell with its processes and scrollback. Stale unattached
+  sessions are reaped after 24 h; without tmux the old ephemeral behavior remains.
+- Terminal: session environment is now built from an allowlist (PATH/locale) plus the
+  target account's HOME/USER — server secrets no longer leak into shells.
+- Terminal: PTY output uses `loop.add_reader` instead of one blocked executor thread
+  per session; added a per-user session cap (8, global stays 32) and a 4 h idle timeout
+  (close 4000; tmux keeps the work).
+
+### Fixed
+- Terminal: invalid `cwd` now closes with 4004 instead of colliding with the auth code
+  4003, so the tab shows "invalid working directory" instead of "authentication failed —
+  reload the page".
+- Terminal: container targets fall back to `sh` when the image has no bash (alpine/busybox).
+- Terminal: xterm.js is vendored locally and precached by the service worker — the app
+  works offline instead of failing on a CDN error.
+
+### Added
+- Terminal: Alt+N (new tab) / Alt+W (close tab) shortcuts; the target picker now uses
+  the shared modal (Escape, focus trap, inline validation).
+
 ## [2.52.7] - 2026-12-09
 
 ### Fixed

@@ -36,8 +36,10 @@ export function getRegistry() {
 }
 
 // UI-only visibility: these apps are useless to non-admins (every endpoint is
-// admin-only). The backend still answers 403; this just avoids a dead window.
-const APP_MIN_ROLE = { security: 'admin' };
+// admin-only — the Terminal WS rejects non-admin targets with close 4003 and
+// /api/terminal/options answers 403). The backend still enforces it; this just
+// avoids a dead window.
+const APP_MIN_ROLE = { security: 'admin', terminal: 'admin' };
 
 export function isAppVisible(appId) {
     return APP_MIN_ROLE[appId] !== 'admin' || isAdmin();

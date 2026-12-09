@@ -1,127 +1,100 @@
-# Terminal — Pro PTY Emulation
+# Terminal — spec
 
-Upgrade the Terminal app from a line-based pseudo-terminal to a professional-grade
-PTY emulator (xterm.js), and harden the backend WebSocket endpoint.
+Browser PTY terminal: WebSocket → PTY → xterm.js. One process serves it; no
+build step, no external terminal service.
 
-## Problems found in the old implementation
+- Backend: `backend/routers/terminal.py` (`WS /ws/terminal/{target}`,
+  `GET /api/terminal/options`)
+- Frontend: `frontend/static/apps/terminal.js` (tabs, status, target picker),
+  `frontend/static/core/terminal-target.js` (default target), vendored
+  `frontend/static/vendor/xterm/` (xterm 5.5.0 + addon-fit 0.10.0, precached by
+  `frontend/sw.js`)
+- Tests: `tests/test_terminal.py`
 
-**Backend (`backend/routers/terminal.py`)**
-- [x] No JWT validation — any client on the network could open a shell via `/ws/terminal/host`.
-- [x] `receive_text()` only: binary frames were never handled; all input was JSON-parsed, so typing `{` or `[` (valid bash) raised and killed the session.
-- [x] No resize support — PTY stayed 80×24 forever; `vim`/`top` unusable in wide windows.
-- [x] No concurrent-session cap.
-- [x] Process group not isolated (`start_new_session`) — background children survived disconnect.- [x] **PTY was not made the controlling terminal** (`start_new_session=True` without `TIOCSCTTY`): `su - <name>` sessions printed `cannot set terminal process group …: Inappropriate ioctl for device` / `no job control in this shell` and interactive programs broke. Fixed with a `preexec_fn` that calls `ioctl(0, TIOCSCTTY, 0)` after `setsid()`.- [x] No logging on session start/end/failure (ethos logger rule).
+## Targets and authorization
 
-**Frontend (`frontend/static/apps/terminal.js`)**
-- [x] Line-based echo UI: no ANSI colors, no cursor, interactive programs impossible.
-- [x] WebSocket built with a raw URL — **no JWT token attached**, so it failed against the hardened backend (and would have been rejected by any auth check).
-- [x] No reconnect on network blips / server restarts.
-- [x] Dead code: `renderTerminalModal` + modal HTML never used by the windowed app.
+**Every target is admin-only.** A shell on the host, as another user, inside a
+container or in an agent CLI all bypass `path_scope` and file permissions, so a
+non-admin JWT gets close code 4003. `GET /api/terminal/options` answers 403 for
+non-admins, and the registry hides the app (`APP_MIN_ROLE.terminal = 'admin'`)
+so no dead window appears.
 
-## Design
+| Target | Command |
+|---|---|
+| `host` | `/bin/bash --login` (the account running the server) |
+| `sudo` | `sudo /bin/bash --login` (hidden when the service account has no sudo rule) |
+| `user:<name>` | `su - <name>` — PAM password prompt inside the PTY |
+| `container:<name>` | `docker exec -it <name> /bin/sh -c '…exec bash or sh…'` (bash fallback for alpine/busybox images) |
+| `agent:<name>` | allowlisted agent CLI (`pi`, `opencode`, `claude`) with the login user's HOME + a service-owned XDG cache |
 
-### Wire protocol (`/ws/terminal/{target}`)
-| Frame | Meaning |
-| --- |---|
-| binary (client→server) | raw PTY input, written verbatim to the slave fd |
-| text `{"type":"resize","cols":N,"rows":M}` | resize control (clamped 1–500 × 1–200) |
-| text `{"type":"ping"}` | keepalive — dropped, never typed into the PTY |
-| any other text (client→server) | plain PTY input (never JSON-parsed away) |
-| binary (server→client) | raw PTY output |
-| text (server→client) | control notices only: startup errors, `[shell exited with code N]` |
+## Session persistence (tmux) and reconnect
 
-Close codes: `4001` auth failed · `4002` invalid target · `1013` too many sessions ·
-`1000` shell exited / clean close.
+The frontend generates a stable per-tab session id (`sid`, `crypto.randomUUID`
+with an insecure-context fallback) and passes it as `?sid=`. When tmux is
+installed and the sid matches `^[A-Za-z0-9_-]{8,64}$`, the target command runs
+inside tmux session `et-<sid>` via `tmux new-session -A`:
 
-### Targets (allowlist)
-- `host` → `/bin/bash --login`
-- `sudo` → `sudo /bin/bash --login`
-- `user:<name>` → `su - <name>` — interactive PAM login as another system user.
-  Name validated against `^[a-z_][a-z0-9._-]{0,31}$`, must exist in `/etc/passwd` and
-  have an interactive shell (same eligibility rules as PAM UI login). No sudoers rule
-  needed — the target account's password is typed into the PTY. This is the sanctioned
-  way to reach root from the UI when the server runs as the dedicated service account:
-  log in as your own user, then `sudo -i` inside the session.
-  **Default target is `host`** (the server account — no password prompt on login or
-  project open). `user:<name>` is an explicit picker choice; options that require a
-  password are labelled `(password)`, the server's own account `(server)`.
-- `container:<name>` → `docker exec -it <name> /bin/bash` — name validated against
-  `^[a-zA-Z0-9][a-zA-Z0-9._\-]{0,62}$` (mirrors Docker's own rules; no shell metacharacters).
+- WebSocket drop / browser reload → `core/ws.js` reconnects with the same sid →
+  **re-attaches to the same shell** (processes and scrollback survive);
+- server restart → the tmux server is a separate daemon, sessions survive;
+- no tmux or invalid/missing sid → ephemeral direct PTY (the old behavior).
 
-### Frontend
-- xterm.js **5.5.0** + FitAddon **0.10.0**, pinned UMD builds from jsDelivr in `index.html`
-  (`window.Terminal`, `window.FitAddon`). No build step, consistent with the CDN approach used for Tailwind/CodeMirror.
-- Toolbar: target badge (click → picker), A−/A+ font size (persisted to localStorage, 9–28 px),
-  Clear (wipes screen + sends Ctrl-L so the shell redraws its prompt), status dot
-  (connecting / connected / reconnecting / error).
-- Target picker: host/sudo + "Log in as user" group from `GET /api/terminal/options`
-  (eligible users, same rules as PAM login; the server's own account is marked
-  `(server)`) + running containers from `GET /api/docker/containers` (DOM-API-built
-  options) + free-text container name with client-side validation. When the process
-  user cannot open a sudo shell (dedicated service account), the Sudo option is
-  disabled and an explanatory note is shown (`sudo_available`/`sudo_reason`).
-- Auto-reconnect with exponential backoff (1.5 s → 15 s cap) into the same xterm instance,
-  preserving scrollback; no retry on close code `4001` (auth — reload required).
-- Resize: `ResizeObserver` + rAF-debounced `fit.fit()` → resize control frame.
-- Theme follows EthOS light/dark via CSS custom properties (MutationObserver on `<html class>`).
-- DOM construction: static markup templates with **no interpolation**; all dynamic values set
-  via `textContent` / DOM APIs (container names from the Docker API are never interpolated into HTML).
+Stale `et-*` sessions unattached for over 24 h are reaped (best-effort) on each
+new connection. Reconnect UX: the tab keeps its scrollback (no `term.reset()`),
+status shows `disconnected — retrying in Ns`, and tmux's attach redraw restores
+the live screen.
 
-## Tabs (multiple concurrent sessions)
+## Wire protocol
 
-The Terminal window supports multiple tabs; each tab is an independent PTY session
-(own xterm.js instance + own `/ws/terminal/{target}` WebSocket). No backend change was
-needed — the endpoint already serves concurrent sessions (`MAX_SESSIONS = 32`).
+- Binary frames → raw PTY input; text frames are control messages
+  (`{"type":"resize","cols":N,"rows":M}`, `{"type":"ping"}` keepalive — both
+  dropped, never typed into the PTY) or verbatim user input.
+- PTY output is pumped with `loop.add_reader` + a buffered drain task — no
+  blocked executor threads per session.
 
-- Tab bar under the toolbar: one tab per session (status dot + target label, truncated,
-  full target in `title`), `×` closes a tab, `+` opens a new one (defaults to the most
-  recently used target).
-- Background tabs stay alive: their WebSocket/PTY keep running while hidden; scrollback
-  is preserved. Switching tabs refits xterm + sends a resize frame for the newly visible
-  session only.
-- Toolbar (target badge, status dot/label) always reflects the **active** tab. Clear and
-  the target picker act on the active tab; font size applies to all open tabs.
-- Target picker "Connect" reconnects the active tab in place (`term.reset()` + new WS)
-  instead of adding a tab.
-- Closing the last tab spawns a fresh default tab (window is never left empty).
-- Close code `1013` (session cap) shows "too many sessions — retrying…" and keeps
-  backoff-retrying so it self-heals when other tabs close.
-- **Leak fix:** closing the Terminal window now disposes every session via a
-  `registerCloseGuard('terminal', …)` hook — previously each open tab leaked its WS +
-  shell process until page reload (the guard is what makes multi-tab safe against the
-  32-session cap).
-- Shell exit still auto-respawns the tab's connection (existing behavior, unchanged).
+## Limits and lifecycle
 
-## Status
-- [x] Tabs: `frontend/static/apps/terminal.js` restructured to per-tab sessions + tab bar;
-      window-close guard disposes all sessions. Verified on isolated :9002 — concurrent
-      sessions independent (env + resize isolation), existing 11-test WS suite still green.
-- [x] Backend rewrite (`backend/routers/terminal.py`) — auth, protocol, resize, caps, cleanup, logging.
-- [x] Frontend rewrite (`frontend/static/apps/terminal.js`) — xterm.js session, toolbar, picker, reconnect.
-- [x] `index.html` — pinned xterm CDN assets; removed dead `.terminal-*` CSS from the old line UI.
-- [x] `user:<name>` (su) target + `GET /api/terminal/options` — verified on isolated :9002:
-      options payload, 4001 no-token, 4002 unknown/nologin user with specific reason,
-      `Password:` prompt over WS for a valid user.
-- [ ] End-to-end verification on isolated instance (:9001).
+- 32 sessions global, **8 per user**, close 1013 when exceeded.
+- Idle timeout: 4 h without client input → notice + close 4000 (tmux keeps the
+  work; reconnect re-attaches).
+- Session env is built from an allowlist (`PATH`, locale vars) plus
+  HOME/USER/LOGNAME of the account the session runs as — **server secrets never
+  leak into shells**.
 
-## Verification checklist (isolated instance)
+## Close codes
+
+| Code | Meaning |
+|---|---|
+| 4001 | auth required (JWT missing/invalid) |
+| 4002 | invalid target / agent not installed |
+| 4003 | admin access required |
+| 4004 | invalid working directory (`cwd` param) |
+| 4000 | idle timeout |
+| 1013 | too many sessions (global or per user) |
+| 1000 | shell exited normally |
+
+Note: `ws.js` treats 4003 as an auth close code (logs WS shares it); the
+terminal app suppresses the generic auth-failure message for codes it messages
+itself (`ownCloseMsg`).
+
+## File map / status
+
+- [x] `backend/routers/terminal.py` — admin-only targets, tmux persistence +
+      reaper, minimal env, add_reader pump, per-user limit, idle timeout, 4004
+- [x] `frontend/static/apps/terminal.js` — sid, close-code mapping, Alt+N /
+      Alt+W tabs, picker via `core/modal.js` (`showFormModal`)
+- [x] `frontend/static/vendor/xterm/` + `frontend/index.html` — local xterm,
+      no CDN; precached in `frontend/sw.js`
+- [x] `frontend/static/core/registry.js` — Terminal hidden for non-admins
+- [x] `tests/test_terminal.py` — unit coverage (commands, tmux wrapper, env,
+      frames, admin guard wiring)
+
+## Verification
+
 ```bash
-ETHOS_PORT=9001 ETHOS_DATA_DIR=/tmp/ethos-test-data nohup .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 9001 > /tmp/ethos-nas-test.log 2>&1 & disown
+.venv/bin/python tests/test_terminal.py          # 24 checks, no server needed
 ```
-- [ ] WS without token → closed `4001`.
-- [ ] WS with valid JWT (`POST /api/auth/login`) → shell prompt round-trip over binary frames.
-- [ ] Resize JSON frame accepted; non-resize text (e.g. `{`) reaches the PTY verbatim.
-- [ ] Invalid target (`container:bad name!`) → closed `4002`.
-- [ ] `exit` in shell → `[shell exited with code 0]` notice, clean close, no orphan bash.
 
-## 2026-11-09 — PTY job control + no password prompt on startup
-- `_pty_preexec()` now sets `TIOCSCTTY` on fd 0 in the child (after
-  `start_new_session`), so the PTY is the session's controlling terminal. Verified
-  with a raw WebSocket client against an isolated instance (:9008):
-  `user:marcin` no longer prints `cannot set terminal process group …` /
-  `no job control in this shell` (host target remains clean).
-- Default terminal target is now **`host`** in both the Terminal app and the Code
-  Editor — no `Password:` prompt when logging in or opening a project. Switching to
-  `user:<name>` stays available and is labelled `(password)`.
-- Editor terminal verifies its cwd again (`_currentCwdFor` accepted the shell
-  element itself), so it starts in the project root instead of the server's cwd.
+Manual: open Terminal → run `sleep 300` → kill the WS (DevTools → Network →
+offline) → back online → the same `sleep` is still running (`tmux ls` shows
+`et-<sid>`). Restart the server mid-session and reconnect — same result.

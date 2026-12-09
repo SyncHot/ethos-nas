@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""EthOS NAS — Terminal router unit tests (no server needed).
+
+Covers the pure helpers of backend/routers/terminal.py: target command
+building (incl. the tmux persistence wrapper and the container sh fallback),
+the minimal-environment builder (server secrets must never leak into shells),
+sid validation, resize/ping frame classification and the admin guard wiring on
+GET /api/terminal/options.
+
+Run standalone:  .venv/bin/python tests/test_terminal.py
+Or via the suite: ETHOS_TEST_PASSWORD=*** .venv/bin/python run_tests.py --filter terminal
+"""
+
+import os
+import shlex
+import sys
+import tempfile
+
+# Isolate any DATA_DIR side effects before backend.config is imported.
+os.environ.setdefault("ETHOS_DATA_DIR", tempfile.mkdtemp(prefix="ethos-term-test-"))
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from backend.routers import terminal as term  # noqa: E402
+
+_PASS = 0
+_FAIL = 0
+
+
+def check(name: str, cond: bool, detail: str = "") -> None:
+    global _PASS, _FAIL
+    if cond:
+        _PASS += 1
+        print(f"[PASS] {name}")
+    else:
+        _FAIL += 1
+        print(f"[FAIL] {name}{(' — ' + detail) if detail else ''}")
+
+
+def _with_tmux(monkey_value):
+    """Temporarily override the tmux probe."""
+    original = term._tmux_path
+    term._tmux_path = lambda: monkey_value
+    return original
+
+
+def test_build_cmd() -> None:
+    check("host target", term._build_cmd("host") == ["/bin/bash", "--login"])
+    check("sudo target", term._build_cmd("sudo") == ["sudo", "/bin/bash", "--login"])
+    check("user target", term._build_cmd("user:alice") == ["su", "-", "alice"])
+
+    ccmd = term._build_cmd("container:web")
+    check("container uses sh wrapper (bash fallback)",
+          ccmd[:4] == ["docker", "exec", "-it", "web"] and ccmd[4] == "/bin/sh"
+          and "exec /bin/bash" in ccmd[-1],
+          detail=str(ccmd))
+
+    unknown_ok = True
+    try:
+        term._build_cmd("agent:definitely-not-installed-xyz")
+        unknown_ok = False
+    except ValueError:
+        pass
+    check("unknown agent raises ValueError", unknown_ok)
+
+
+def test_session_cmd_tmux() -> None:
+    original = _with_tmux("/usr/bin/tmux")
+    try:
+        argv, session = term._build_session_cmd("host", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", "/tmp")
+        check("tmux session name", session == "et-abc12345-6789-abcd-ef01-23456789abcd", detail=str(session))
+        check("tmux new-session -A", argv[:4] == ["/usr/bin/tmux", "new-session", "-A", "-s"], detail=str(argv))
+        check("tmux cwd flag", "-c" in argv and "/tmp" in argv, detail=str(argv))
+        # The command must survive shell round-trip as exactly one quoted arg.
+        payload = argv[-1]
+        check("command is a single shlex-joined arg",
+              shlex.split(payload) == ["/bin/bash", "--login"], detail=payload)
+
+        # Containers ignore cwd (docker exec has no meaningful -c here).
+        argv2, _s2 = term._build_session_cmd("container:web", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", "/tmp")
+        check("container target ignores cwd in tmux wrapper", "-c" not in argv2, detail=str(argv2))
+
+        # Invalid sid → ephemeral fallback (no tmux).
+        argv3, session3 = term._build_session_cmd("host", "marcin", "../etc/passwd", None)
+        check("invalid sid falls back to ephemeral", session3 is None and argv3 == ["/bin/bash", "--login"],
+              detail=str((argv3, session3)))
+
+        # Missing sid → ephemeral fallback.
+        argv4, session4 = term._build_session_cmd("host", "marcin", "", None)
+        check("missing sid falls back to ephemeral", session4 is None, detail=str(session4))
+    finally:
+        term._tmux_path = original
+
+    # No tmux installed → always ephemeral, even with a valid sid.
+    original = _with_tmux(None)
+    try:
+        argv, session = term._build_session_cmd("host", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", None)
+        check("no tmux → ephemeral", session is None and argv == ["/bin/bash", "--login"])
+    finally:
+        term._tmux_path = original
+
+
+def test_build_env() -> None:
+    os.environ["ETHOS_TEST_SECRET_LEAK"] = "super-secret-value"
+    try:
+        env = term._build_env("host", "marcin")
+        check("env has no server secrets", "ETHOS_TEST_SECRET_LEAK" not in env)
+        check("env keeps PATH/TERM/SHELL",
+              all(k in env for k in ("PATH", "TERM", "SHELL")) and env["TERM"] == "xterm-256color")
+        check("env sets HOME/USER for service account",
+              "HOME" in env and "USER" in env and "LOGNAME" in env)
+
+        # user: target → HOME points at the target account (if it exists here).
+        import pwd
+        try:
+            entry = pwd.getpwnam("marcin")
+        except KeyError:
+            entry = None
+        if entry is not None:
+            env_u = term._build_env("user:marcin", "marcin")
+            check("user target HOME is the target user's home",
+                  env_u.get("HOME") == entry.pw_dir, detail=str(env_u.get("HOME")))
+    finally:
+        os.environ.pop("ETHOS_TEST_SECRET_LEAK", None)
+
+
+def test_read_resize() -> None:
+    size, control = term._read_resize('{"type":"resize","cols":120,"rows":40}')
+    check("resize parsed", control and size == (120, 40))
+
+    size, control = term._read_resize('{"type":"ping"}')
+    check("ping dropped, never typed into PTY", control and size is None)
+
+    size, control = term._read_resize('{"type":"resize","cols":0,"rows":0}')
+    check("out-of-range resize dropped", control and size is None)
+
+    size, control = term._read_resize("ls -la\r")
+    check("plain text passes through as input", not control and size is None)
+
+    size, control = term._read_resize("[1,2,3]")
+    check("non-dict JSON passes through as input", not control and size is None)
+
+
+def test_options_admin_guard() -> None:
+    route = next((r for r in term.router.routes
+                  if getattr(r, "path", "") == "/api/terminal/options"), None)
+    check("options route exists", route is not None)
+    if route is None:
+        return
+    dependant = getattr(route, "dependant", None)  # APIRoute-only attribute
+    deps = [d.call for d in getattr(dependant, "dependencies", [])]
+    check("options route guarded by admin dependency", term._admin_only in deps,
+          detail=str(deps))
+
+
+def main() -> int:
+    test_build_cmd()
+    test_session_cmd_tmux()
+    test_build_env()
+    test_read_resize()
+    test_options_admin_guard()
+    print(f"\n{_PASS} passed, {_FAIL} failed")
+    return 1 if _FAIL else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

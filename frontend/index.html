@@ -20,12 +20,13 @@
          toggle (<html class="dark">) instead of the OS prefers-color-scheme. -->
     <script>tailwind.config = { darkMode: 'class' };</script>
 
-    <!-- xterm.js 5 (pinned, UMD → window.Terminal / window.FitAddon) — powers the
-         Terminal app's PTY emulation. Loaded eagerly so a shell is ready the moment
-         the window opens. -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
-    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+    <!-- xterm.js 5 (pinned 5.5.0 / addon-fit 0.10.0, UMD → window.Terminal /
+         window.FitAddon) — powers the Terminal app's PTY emulation. Vendored
+         locally (frontend/static/vendor/xterm/) and precached by sw.js so the
+         Terminal works offline; loaded eagerly so a shell is ready immediately. -->
+    <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+    <script src="/static/vendor/xterm/xterm.js"></script>
+    <script src="/static/vendor/xterm/addon-fit.js"></script>
 
     <!-- CodeMirror 5 (pinned) — powers the Code Editor app. Loaded eagerly so the
          editor is ready the moment a window opens; ~30 small files from cdnjs. -->

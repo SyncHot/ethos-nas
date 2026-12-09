@@ -6,15 +6,24 @@ WebSocket:
 REST:
 - GET /api/terminal/options — picker data: eligible login users + sudo availability
 
-Target values:
+Targets (ALL admin-only — a shell in any of them bypasses path_scope and file
+permissions, so non-admins get close 4003):
 - host            → /bin/bash --login on the host
 - sudo            → sudo /bin/bash --login
 - user:<name>     → su - <name> (interactive PAM login as another system user)
-- container:<name> → docker exec -it <name> /bin/bash
+- container:<name> → docker exec -it <name> (bash when present, else sh)
 - agent:<name>    → an AI agent CLI from AGENT_COMMANDS (pi / opencode / claude),
                     started in `cwd` with HOME pointing at the logged-in user's
-                    home so it finds that user's credentials. Admin-only, like
-                    `host`: these CLIs can read and write files.
+                    home so it finds that user's credentials.
+
+Session persistence (tmux):
+- When tmux is installed and the client passes a valid `sid` query param, the
+  command runs inside a persistent tmux session named `et-<sid>`
+  (`new-session -A` re-attaches). The shell then survives WebSocket
+  disconnects, browser reloads and server restarts — reconnecting with the
+  same sid restores the running processes and scrollback. Without tmux (or
+  without a usable sid) the session is ephemeral, as before. Stale `et-*`
+  sessions unattached for over TMUX_REAP_AGE_S are reaped on each connect.
 
 Wire protocol:
 - Binary frames  → raw PTY input (keyboard data from xterm.js)
@@ -23,10 +32,14 @@ Wire protocol:
 
 Query params:
 - token  → JWT (required)
+- sid    → optional stable session id (frontend generates one per tab);
+           enables tmux persistence when valid
 - cwd    → optional working directory for the shell (absolute path, must exist).
-           Used by the editor's embedded terminal so an open project starts
-           with a shell already inside it. Ignored for container targets.
-           Invalid value → close 4003.
+           Ignored for container targets. Invalid value → close 4004.
+
+Close codes:
+- 4001 auth required · 4002 invalid target · 4003 admin access required
+- 4004 invalid working directory · 4000 idle timeout · 1013 too many sessions
 """
 
 import asyncio
@@ -35,35 +48,34 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import struct
 import subprocess
+import time
 from pathlib import Path
 
 try:
-    import fcntl  # type: ignore[import-untyped]
-    import pty  # type: ignore[import-untyped]
-    import pwd  # type: ignore[import-untyped]
-    import termios  # type: ignore[import-untyped]
-except ImportError:  # Linux-only modules, skip on Windows
+    import fcntl
+    import pty
+    import pwd
+    import termios
+except ImportError:
     fcntl = pwd = pty = termios = None
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger("ethos-nas.routers.terminal")
 router = APIRouter()
 
 _VALID_CONTAINER = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._\-]{0,62}$")
 _VALID_USERNAME = re.compile(r"^[a-z_][a-z0-9._-]{0,31}$")
+_VALID_SID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
-# Sanity bounds for resize control messages (xterm.js reports real sizes).
 MAX_COLS = 500
 MAX_ROWS = 200
 
-# AI agent CLIs the editor's CHAT tab may attach to. Only these binaries are
-# ever executed — a client can pick a name, never a command line. See
-# docs/agent-chat.md for the credential/HOME model.
 AGENT_COMMANDS = {
     "pi": "pi",
     "opencode": "opencode",
@@ -75,9 +87,32 @@ AGENT_LABELS = {
     "claude": "Claude Code",
 }
 
-# Cap concurrent PTY sessions so a misbehaving client cannot exhaust fds.
 MAX_SESSIONS = 32
+MAX_SESSIONS_PER_USER = 8
+IDLE_TIMEOUT_S = 4 * 3600          # no client input for 4 h → close (tmux keeps the work)
+IDLE_CHECK_INTERVAL_S = 60
+TMUX_SESSION_PREFIX = "et-"
+TMUX_REAP_AGE_S = 24 * 3600        # reap unattached et-* sessions older than 24 h
+PTY_READ_CHUNK = 65536
+
+# Only these are inherited from the server environment; everything else
+# (secrets, tokens, service config) stays out of user shells.
+_SAFE_ENV_KEYS = ("PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE")
+
 _active_sessions = 0
+_user_sessions: dict[str, int] = {}
+
+_TMUX_PATH: str | None = None
+_TMUX_PROBED = False
+
+
+def _tmux_path() -> str | None:
+    """Path to the tmux binary (probed once), or None when unavailable."""
+    global _TMUX_PATH, _TMUX_PROBED
+    if not _TMUX_PROBED:
+        _TMUX_PATH = shutil.which("tmux")
+        _TMUX_PROBED = True
+    return _TMUX_PATH
 
 
 def _check_user_target(name: str) -> tuple[bool, str]:
@@ -99,6 +134,7 @@ def _check_user_target(name: str) -> tuple[bool, str]:
         return False, f"user '{name}' has no interactive shell ({entry.pw_shell})"
     return True, ""
 
+
 def _validate_cwd(cwd: str) -> str | None:
     """Validate an optional working-directory parameter.
 
@@ -112,6 +148,7 @@ def _validate_cwd(cwd: str) -> str | None:
     if not os.path.isdir(resolved):
         return None
     return resolved
+
 
 def _agent_binary(name: str) -> str | None:
     """Path to an allowlisted agent CLI, or None when unknown/not installed."""
@@ -139,7 +176,7 @@ def _agent_session_dir(username: str) -> str | None:
     if home:
         agent_dir = os.path.join(home, ".pi", "agent")
         if os.path.isdir(agent_dir) and os.access(agent_dir, os.W_OK):
-            return None      # user's own store works — keep their sessions
+            return None
     try:
         from backend.config import settings
 
@@ -179,6 +216,34 @@ def _prepare_agent_env(username: str, env: dict) -> None:
         logger.warning("Agent session: cannot prepare cache dir for %r: %s", username, exc)
 
 
+def _build_env(target: str, username: str) -> dict:
+    """Minimal environment for a session — never leak server secrets.
+
+    Only an allowlist of locale/PATH vars is inherited from the server
+    process; HOME/USER/LOGNAME point at the account the session actually runs
+    as (the target user for `user:`/`agent:`, the service account otherwise).
+    Agent CLIs get their extra cache/session overrides on top.
+    """
+    env = {key: os.environ[key] for key in _SAFE_ENV_KEYS if key in os.environ}
+    env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+    env["TERM"] = "xterm-256color"
+    env["SHELL"] = "/bin/bash"
+    login_user = username if target.startswith(("user:", "agent:")) else ""
+    entry = None
+    if pwd is not None:
+        try:
+            entry = pwd.getpwnam(login_user) if login_user else pwd.getpwuid(os.getuid())
+        except (KeyError, AttributeError):
+            entry = None
+    if entry is not None:
+        env["HOME"] = entry.pw_dir
+        env["USER"] = entry.pw_name
+        env["LOGNAME"] = entry.pw_name
+    if target.startswith("agent:"):
+        _prepare_agent_env(username, env)
+    return env
+
+
 def _validate_target(target: str) -> bool:
     """Return True if the terminal target is on the allowlist."""
     if target in ("host", "sudo"):
@@ -205,7 +270,9 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
         return ["su", "-", name]
     if target.startswith("container:"):
         name = target.split(":", 1)[1]
-        return ["docker", "exec", "-it", name, "/bin/bash"]
+        # Not every image ships bash (alpine/busybox) — fall back to sh.
+        return ["docker", "exec", "-it", name, "/bin/sh", "-c",
+                "if [ -x /bin/bash ]; then exec /bin/bash; else exec /bin/sh; fi"]
     if target.startswith("agent:"):
         name = target.split(":", 1)[1]
         binary = _agent_binary(name)
@@ -223,6 +290,66 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
     return ["/bin/bash", "--login"]
 
 
+def _build_session_cmd(target: str, username: str, sid: str, cwd: str | None) -> tuple[list[str], str | None]:
+    """Build the subprocess argv for a session.
+
+    Returns ``(argv, tmux_session_name)``. When tmux is installed and the
+    client supplied a valid ``sid``, the command runs inside a persistent tmux
+    session (``et-<sid>``): ``new-session -A`` creates it once and re-attaches
+    on every reconnect, so the shell survives WebSocket drops, browser reloads
+    and server restarts. Without tmux or without a usable sid the session is
+    ephemeral (direct Popen), exactly as before.
+    """
+    cmd = _build_cmd(target, username)
+    tmux = _tmux_path() if _VALID_SID.match(sid or "") else None
+    if not tmux:
+        return cmd, None
+    session_name = f"{TMUX_SESSION_PREFIX}{sid}"
+    argv = [tmux, "new-session", "-A", "-s", session_name]
+    if cwd and not target.startswith("container:"):
+        argv += ["-c", cwd]
+    # tmux executes the remaining argument through a shell — quote it safely.
+    argv.append(shlex.join(cmd))
+    return argv, session_name
+
+
+def _reap_tmux_sessions() -> None:
+    """Kill stale EthOS tmux sessions (unattached `et-*` older than 24 h).
+
+    Runs on every new terminal connection; failures are non-fatal (a missing
+    tmux server just means there is nothing to reap).
+    """
+    tmux = _tmux_path()
+    if not tmux:
+        return
+    try:
+        out = subprocess.run(
+            [tmux, "ls", "-F", "#{session_name}\t#{session_created}\t#{session_attached}"],
+            capture_output=True, text=True, timeout=5.0, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("tmux reaper: cannot list sessions: %s", exc)
+        return
+    if out.returncode != 0:
+        return  # no tmux server running / no sessions — nothing to do
+    now = time.time()
+    for line in out.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 3:
+            continue
+        name, created_s, attached = parts
+        if not name.startswith(TMUX_SESSION_PREFIX) or attached != "0":
+            continue
+        try:
+            age = now - int(created_s)
+        except ValueError:
+            continue
+        if age > TMUX_REAP_AGE_S:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run([tmux, "kill-session", "-t", name],
+                               capture_output=True, timeout=5.0, check=False)
+            logger.info("Reaped stale terminal session %s (%.0f h unattached)", name, age / 3600)
+
+
 def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
     """Classify a text frame as a resize control message.
 
@@ -237,14 +364,14 @@ def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
     try:
         obj = json.loads(text)
     except (ValueError, TypeError):
-        return None, False  # not JSON → plain PTY input
+        return None, False
     if not isinstance(obj, dict):
-        return None, False  # non-dict JSON is user input too — never swallow it
+        return None, False
     kind = obj.get("type")
     if kind == "ping":
-        return None, True   # keepalive control frame — dropped, never typed
+        return None, True
     if kind != "resize":
-        return None, False  # other JSON is user input too — never swallow it
+        return None, False
     try:
         cols = int(obj.get("cols", 0))
         rows = int(obj.get("rows", 0))
@@ -257,7 +384,7 @@ def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
 
 
 def _apply_resize(fd: int, cols: int, rows: int) -> None:
-    if fcntl is None or termios is None:  # non-Linux platform
+    if fcntl is None or termios is None:
         raise OSError("PTY resize not supported on this platform")
     fcntl.ioctl(
         fd, termios.TIOCSWINSZ,
@@ -280,7 +407,7 @@ def _pty_preexec() -> None:
     running preexec_fn, so fd 0 is already the PTY slave here; TIOCSCTTY
     makes it the controlling terminal for the whole session.
     """
-    if fcntl is None or termios is None:  # non-Linux platform
+    if fcntl is None or termios is None:
         return
     with contextlib.suppress(OSError):
         fcntl.ioctl(0, termios.TIOCSCTTY, 0)
@@ -298,6 +425,8 @@ def _terminate_session(proc: subprocess.Popen) -> None:
 
     The session runs in its own session/process group (start_new_session=True),
     so background children of the shell (top, vim, sleep …) are reaped too.
+    With tmux persistence this only kills the *client* process — the tmux
+    server keeps the session alive for the next attach.
     """
     pgid = _get_pgid(proc.pid)
 
@@ -313,7 +442,7 @@ def _terminate_session(proc: subprocess.Popen) -> None:
                 os.killpg(pgid, signal.SIGKILL)
         with contextlib.suppress(ProcessLookupError, OSError):
             proc.kill()
-    # Final reap; ignore if already gone.
+
     try:
         proc.wait(timeout=2.0)
     except subprocess.TimeoutExpired:
@@ -329,7 +458,7 @@ def _sudo_shell_capability() -> tuple[bool, str]:
     """
     try:
         uid = os.getuid()
-    except AttributeError:  # non-Unix platform
+    except AttributeError:
         return True, ""
     if uid == 0:
         return True, "running as root"
@@ -349,9 +478,15 @@ def _sudo_shell_capability() -> tuple[bool, str]:
 _SUDO_CAPABILITY = _sudo_shell_capability()
 
 
-@router.get("/api/terminal/options")
+def _admin_only(request: Request) -> dict:
+    """Route guard: lazy import keeps this module free of an auth import cycle."""
+    from backend.routers.auth import require_admin
+    return require_admin(request)
+
+
+@router.get("/api/terminal/options", dependencies=[Depends(_admin_only)])
 async def terminal_options() -> dict:
-    """Return picker data for the Terminal app.
+    """Return picker data for the Terminal app (admin-only).
 
     `users` mirrors PAM-login eligibility (UID >= 1000, interactive shell) so the
     'Log in as user' dropdown only offers accounts a user could actually log in
@@ -385,29 +520,27 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
     Args:
         websocket: The incoming WebSocket connection.
         target: Session target — host | sudo | user:<name> | container:<name>
+                | agent:<name>. Every target is admin-only.
     """
-    # Validate JWT from query params before accepting the connection.
+
     token = websocket.query_params.get("token", "")
     from backend.routers.auth import _verify_token
     payload = _verify_token(token)
     if not payload:
-        # Accept before closing so the client receives the semantic close code
-        # (4001) — a pre-accept close surfaces as an opaque HTTP 403 instead.
+
         await websocket.accept()
         logger.warning("Terminal WebSocket rejected: missing or invalid token")
         await websocket.close(code=4001, reason="Authentication required")
         return
     username = payload.get("username", "?")
 
-    # `host` opens a login shell as the service user, `sudo` escalates to
-    # root and `agent:<name>` runs an AI agent with file/bash tools — all
-    # admin-only. `user:<name>` stays available to everyone.
-    if target in ("host", "sudo") or target.startswith("agent:"):
-        if str(payload.get("role") or "user") != "admin":
-            logger.warning("Terminal target %r denied for non-admin user %s", target, username)
-            await websocket.accept()
-            await websocket.close(code=4003, reason="Admin access required")
-            return
+    # Every target is admin-only: a shell on the host, as another user, inside
+    # a container or in an agent CLI all bypass path_scope and file permissions.
+    if str(payload.get("role") or "user") != "admin":
+        logger.warning("Terminal target %r denied for non-admin user %s", target, username)
+        await websocket.accept()
+        await websocket.close(code=4003, reason="Admin access required")
+        return
 
     global _active_sessions
     if _active_sessions >= MAX_SESSIONS:
@@ -416,138 +549,199 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
         await websocket.accept()
         await websocket.close(code=1013, reason="Too many terminal sessions; try again later")
         return
+    if _user_sessions.get(username, 0) >= MAX_SESSIONS_PER_USER:
+        logger.warning("Terminal session rejected for %s: %d sessions already active for this user",
+                       username, _user_sessions.get(username, 0))
+        await websocket.accept()
+        await websocket.close(code=1013, reason="Too many terminal sessions for this user")
+        return
 
     await websocket.accept()
+    _active_sessions += 1
+    _user_sessions[username] = _user_sessions.get(username, 0) + 1
 
-    if pty is None:  # non-Linux platform
-        logger.error("Terminal requested but PTY support is unavailable on this platform")
-        await websocket.send_text("[Error: PTY not supported on this platform]")
-        await websocket.close(code=1011)
-        return
-
-    if not _validate_target(target):
-        reason = ""
-        if target.startswith("user:"):
-            _ok, reason = _check_user_target(target.split(":", 1)[1])
-        logger.warning("Rejected invalid terminal target %r from user %s%s",
-                       target, username, f" ({reason})" if reason else "")
-        await websocket.send_text(f"[Error: {reason or 'invalid terminal target'}]")
-        await websocket.close(code=4002, reason="Invalid target")
-        return
-
-    # Optional working directory (editor's embedded terminal starts inside the
-    # open project). Must be an absolute path that exists as a directory.
-    # Containers keep their own default — a host path is meaningless inside.
-    resolved_cwd = None
-    cwd_param = websocket.query_params.get("cwd", "")
-    if cwd_param:
-        if target.startswith("container:"):
-            logger.debug("Ignoring cwd %r for container target %s", cwd_param, target)
-        else:
-            resolved_cwd = _validate_cwd(cwd_param)
-            if resolved_cwd is None:
-                logger.warning(
-                    "Rejected terminal session for %s: invalid cwd %r", username, cwd_param)
-                await websocket.send_text(f"[Error: invalid working directory {cwd_param!r}]")
-                await websocket.close(code=4003, reason="Invalid working directory")
-                return
-
-    try:
-        cmd = _build_cmd(target, username)
-    except ValueError as exc:
-        logger.warning("Terminal target %r rejected for %s: %s", target, username, exc)
-        await websocket.send_text(f"[Error: {exc}]")
-        await websocket.close(code=4002, reason="Invalid target")
-        return
-    master_fd, slave_fd = pty.openpty()
-    # Give the shell a sane initial size before it starts (the client sends its
-    # real geometry as soon as xterm.js fits).
-    with contextlib.suppress(OSError):
-        _apply_resize(master_fd, 80, 24)
-
-    proc: subprocess.Popen | None = None
-    read_task: asyncio.Task | None = None
     loop = asyncio.get_running_loop()
     started_at = loop.time()
+    proc: subprocess.Popen | None = None
+    master_fd: int | None = None
+    reader_installed = False
+    pump_task: asyncio.Task | None = None
+    finalize_task: asyncio.Task | None = None
+    idle_task: asyncio.Task | None = None
+    idle_stop = asyncio.Event()
 
     try:
-        env = os.environ.copy()
-        env["TERM"] = "xterm-256color"
-        if target.startswith("agent:"):
-            _prepare_agent_env(username, env)
-        proc = subprocess.Popen(
-            cmd,
-            stdin=slave_fd,
-            stdout=slave_fd,
-            stderr=slave_fd,
-            close_fds=True,
-            start_new_session=True,  # own process group → clean killpg on exit
-            preexec_fn=_pty_preexec,  # PTY becomes the controlling terminal
-            env=env,
-            cwd=resolved_cwd,
-        )
-    except Exception as exc:
-        logger.error("Failed to start terminal process for %s (user=%s): %s", target, username, exc)
-        os.close(master_fd)
-        await websocket.send_text(f"[Error: could not start shell: {exc}]")
-        await websocket.close(code=1011)
-        return
-    finally:
-        # The slave end is never needed by the parent process.
-        with contextlib.suppress(OSError):
-            os.close(slave_fd)
+        if pty is None:
+            logger.error("Terminal requested but PTY support is unavailable on this platform")
+            await websocket.send_text("[Error: PTY not supported on this platform]")
+            await websocket.close(code=1011)
+            return
 
-    _active_sessions += 1
-    logger.info("Terminal session started: target=%s user=%s pid=%d cwd=%s",
-                target, username, proc.pid, resolved_cwd)
+        if not _validate_target(target):
+            reason = ""
+            if target.startswith("user:"):
+                _ok, reason = _check_user_target(target.split(":", 1)[1])
+            logger.warning("Rejected invalid terminal target %r from user %s%s",
+                           target, username, f" ({reason})" if reason else "")
+            await websocket.send_text(f"[Error: {reason or 'invalid terminal target'}]")
+            await websocket.close(code=4002)
+            return
 
-    async def _read_pty() -> None:
-        """Forward PTY output to the WebSocket until the shell exits."""
-        while True:
-            try:
-                data = await loop.run_in_executor(None, os.read, master_fd, 4096)
-            except OSError:
-                break  # master fd closed (cleanup race) — end quietly
-            if not data:
-                break  # EOF → shell exited
-            try:
-                await websocket.send_bytes(data)
-            except Exception:
-                return  # client gone; the receive loop will tear down
+        resolved_cwd = None
+        cwd_param = websocket.query_params.get("cwd", "")
+        if cwd_param:
+            if target.startswith("container:"):
+                logger.debug("Ignoring cwd %r for container target %s", cwd_param, target)
+            else:
+                resolved_cwd = _validate_cwd(cwd_param)
+                if resolved_cwd is None:
+                    logger.warning(
+                        "Rejected terminal session for %s: invalid cwd %r", username, cwd_param)
+                    await websocket.send_text(f"[Error: invalid working directory {cwd_param!r}]")
+                    await websocket.close(code=4004, reason="Invalid working directory")
+                    return
 
-        # Shell has exited. Tell the client, then close gracefully.
-        # Reap the child so returncode is set — the PTY read loop ends as soon
-        # as the slave side closes, which can beat Popen's own bookkeeping.
-        if proc is not None:
-            def _reap() -> int | None:
-                try:
-                    return proc.wait(timeout=5.0)
-                except subprocess.TimeoutExpired:
-                    return None
-
-            code = await loop.run_in_executor(None, _reap)
-            if code is None:  # shell still alive (rare) — fall back to last known state
-                code = proc.returncode if proc.returncode is not None else -1
-        else:
-            code = -1
-        logger.info("Terminal shell exited: target=%s user=%s code=%s", target, username, code)
         try:
-            await websocket.send_text(f"\r\n\x1b[90m[shell exited with code {code}]\x1b[0m\r\n")
-            await websocket.close(code=1000, reason="shell exited")
+            argv, tmux_session = _build_session_cmd(
+                target, username, websocket.query_params.get("sid", ""), resolved_cwd)
+        except ValueError as exc:
+            logger.warning("Terminal target %r rejected for %s: %s", target, username, exc)
+            await websocket.send_text(f"[Error: {exc}]")
+            await websocket.close(code=4002, reason="Invalid target")
+            return
+
+        if tmux_session:
+            # Best-effort cleanup of stale sessions from previous server runs.
+            try:
+                await asyncio.to_thread(_reap_tmux_sessions)
+            except Exception as exc:  # reaper must never block a session start
+                logger.warning("tmux reaper failed: %s", exc)
+
+        master_fd, slave_fd = pty.openpty()
+        # Narrowed alias: `master_fd` is `int | None` for the finally-block,
+        # but from here on the fd is always valid (the Popen failure path
+        # closes it and returns before the pump below is installed).
+        fd = master_fd
+
+        with contextlib.suppress(OSError):
+            _apply_resize(fd, 80, 24)
+
+        env = _build_env(target, username)
+        child: subprocess.Popen
+        try:
+            child = subprocess.Popen(
+                argv,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                close_fds=True,
+                start_new_session=True,
+                preexec_fn=_pty_preexec,
+                env=env,
+                cwd=resolved_cwd,
+            )
         except Exception as exc:
-            logger.debug("Could not send shell-exit notice for %s (client likely gone): %s",
-                         target, exc)
+            logger.error("Failed to start terminal process for %s (user=%s): %s", target, username, exc)
+            os.close(fd)
+            master_fd = None
+            await websocket.send_text(f"[Error: could not start shell: {exc}]")
+            await websocket.close(code=1011)
+            return
+        finally:
+            with contextlib.suppress(OSError):
+                os.close(slave_fd)
+        proc = child
 
-    read_task = asyncio.create_task(_read_pty())
+        logger.info("Terminal session started: target=%s user=%s pid=%d cwd=%s tmux=%s",
+                    target, username, child.pid, resolved_cwd, tmux_session or "-")
 
-    try:
+        # ── PTY output pump: loop.add_reader keeps this thread-free (the old
+        # run_in_executor(None, os.read, …) blocked default-pool threads, one
+        # per session, starving every other asyncio.to_thread caller). ──
+        out_buf = bytearray()
+        eof = loop.create_future()
+
+        async def _drain() -> None:
+            while out_buf:
+                take = bytes(out_buf[:PTY_READ_CHUNK])
+                del out_buf[:len(take)]
+                try:
+                    await websocket.send_bytes(take)
+                except Exception:
+                    return  # client gone — the receive loop will tear down
+
+        def _on_readable() -> None:
+            nonlocal pump_task
+            try:
+                chunk = os.read(fd, PTY_READ_CHUNK)
+            except OSError:
+                chunk = b""
+            if chunk:
+                out_buf.extend(chunk)
+                if pump_task is None or pump_task.done():
+                    pump_task = loop.create_task(_drain())
+            elif not eof.done():
+                eof.set_result(None)
+
+        async def _finalize() -> None:
+            """Wait for PTY EOF, reap the process and tell the client."""
+            await eof
+            code = -1
+            child = proc
+            if child is not None:
+                def _reap() -> int | None:
+                    try:
+                        return child.wait(timeout=5.0)
+                    except subprocess.TimeoutExpired:
+                        return None
+
+                code = await loop.run_in_executor(None, _reap)
+                if code is None:
+                    code = child.returncode if child.returncode is not None else -1
+            logger.info("Terminal shell exited: target=%s user=%s code=%s", target, username, code)
+            try:
+                await websocket.send_text(f"\r\n\x1b[90m[shell exited with code {code}]\x1b[0m\r\n")
+                await websocket.close(code=1000, reason="shell exited")
+            except Exception as exc:
+                logger.debug("Could not send shell-exit notice for %s (client likely gone): %s",
+                             target, exc)
+
+        loop.add_reader(fd, _on_readable)
+        reader_installed = True
+        finalize_task = loop.create_task(_finalize())
+
+        # ── Idle watchdog: close after IDLE_TIMEOUT_S without client input.
+        # With tmux persistence the work itself survives this. ──
+        last_activity = [loop.time()]
+
+        async def _idle_watchdog() -> None:
+            while not idle_stop.is_set():
+                timed_out = False
+                try:
+                    await asyncio.wait_for(idle_stop.wait(), timeout=IDLE_CHECK_INTERVAL_S)
+                except asyncio.TimeoutError:
+                    timed_out = True  # check interval elapsed — evaluate below
+                if timed_out and loop.time() - last_activity[0] >= IDLE_TIMEOUT_S:
+                    logger.info("Terminal session idle over %d h — closing: target=%s user=%s",
+                                IDLE_TIMEOUT_S // 3600, target, username)
+                    try:
+                        await websocket.send_text(
+                            f"\r\n\x1b[90m[idle timeout — closing after "
+                            f"{IDLE_TIMEOUT_S // 3600} h without input]\x1b[0m\r\n")
+                        await websocket.close(code=4000, reason="idle timeout")
+                    except Exception as exc:
+                        logger.debug("Idle-timeout notice not delivered (client likely gone): %s", exc)
+                    return
+
+        idle_task = loop.create_task(_idle_watchdog())
+
+        # ── Input pump: WebSocket → PTY ──
         while True:
             msg = await websocket.receive()
-            # Raw receive() RETURNS the disconnect message (it does not raise) —
-            # without this check the loop calls receive() again and Starlette
-            # raises "Cannot call 'receive' once a disconnect message has been received."
+
             if msg.get("type") == "websocket.disconnect":
                 break
+            last_activity[0] = loop.time()
             if "bytes" in msg:
                 data = msg["bytes"]
             elif "text" in msg:
@@ -555,27 +749,38 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 if is_control:
                     if size is not None:
                         try:
-                            _apply_resize(master_fd, *size)
+                            _apply_resize(fd, *size)
                         except OSError as exc:
                             logger.warning("Resize failed for %s: %s", target, exc)
                     continue
                 data = msg["text"].encode()
             else:
                 continue
-            # Direct write (not executor): pty writes are small and must keep
-            # keystroke ordering; the slave buffer drains as the shell reads.
+
             try:
-                os.write(master_fd, data)
+                os.write(fd, data)
             except OSError:
-                break  # PTY gone — shell exited; _read_pty ends the session
+                break
     except WebSocketDisconnect:
         logger.info("Terminal WebSocket disconnected: %s", target)
     finally:
-        if read_task is not None and not read_task.done():
-            read_task.cancel()
-        _terminate_session(proc)
-        with contextlib.suppress(OSError):
-            os.close(master_fd)
+        idle_stop.set()
+        for task in (idle_task, finalize_task, pump_task):
+            if task is not None and not task.done():
+                task.cancel()
+        if master_fd is not None:
+            if reader_installed:
+                with contextlib.suppress(Exception):
+                    loop.remove_reader(master_fd)
+            with contextlib.suppress(OSError):
+                os.close(master_fd)
+        if proc is not None:
+            _terminate_session(proc)
         _active_sessions -= 1
+        remaining = _user_sessions.get(username, 0) - 1
+        if remaining > 0:
+            _user_sessions[username] = remaining
+        else:
+            _user_sessions.pop(username, None)
         logger.info("Terminal session ended: target=%s user=%s after %.1fs",
                     target, username, loop.time() - started_at)

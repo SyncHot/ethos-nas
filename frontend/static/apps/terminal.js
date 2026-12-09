@@ -2,10 +2,27 @@ import { connectWs } from '../core/ws.js';
 import { apiJsonFetch } from '../core/api.js';
 import { registerCloseGuard } from '../core/window-manager.js';
 import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
+import { showFormModal } from '../core/modal.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
 const SCROLLBACK = 5000;
 const _VALID_CONTAINER = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
+
+/** Stable per-tab session id — the backend turns it into a persistent tmux
+ *  session (`et-<sid>`), so reconnects re-attach to the same shell instead of
+ *  starting a new one. `crypto.randomUUID` needs a secure context; the NAS is
+ *  often plain HTTP on LAN, hence the fallback generator. */
+function _newSid() {
+    try {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+    } catch { /* insecure context — fall through */ }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+}
 
 // Multi-tab state: each tab is an independent PTY session (own xterm + WS).
 let _sessions = [];      // session objects in tab order
@@ -173,6 +190,11 @@ function _createSession(target) {
     // event; xterm's built-in copy listener then fills the clipboard with the selected text.
     // Without a selection, ^C still reaches the shell as usual.
     term.attachCustomKeyEventHandler(ev => {
+        // Alt+N new tab / Alt+W close tab (ev.code survives Alt-grave layouts).
+        if (ev.type === 'keydown' && ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+            if (ev.code === 'KeyN') { window._termNewTab(); return false; }
+            if (ev.code === 'KeyW') { _closeSession(s.id); return false; }
+        }
         if (ev.type === 'keydown' && ev.key.toLowerCase() === 'v' && (ev.ctrlKey || ev.metaKey) && !ev.altKey) {
             return false;
         }
@@ -184,7 +206,8 @@ function _createSession(target) {
 
     const s = {
         id: ++_sessionIdSeq, target, container, term, fit,
-        ws: null, disposed: false, intentionalClose: false,
+        sid: _newSid(),
+        ws: null, disposed: false, intentionalClose: false, ownCloseMsg: false,
         encoder: new TextEncoder(),
         statusKind: 'connecting', statusText: `connecting → ${target}`,
     };
@@ -214,7 +237,8 @@ function _reconnectSession(s, target) {
     s.intentionalClose = false;
     s.target = target;
     _lastTarget = target;
-    s.term.reset();
+    // No term.reset(): with tmux persistence the re-attach redraws the live
+    // screen, and keeping the old scrollback gives the user continuity.
     s.term.write(`\x1b[90mConnecting to ${target}…\x1b[0m\r\n`);
     _setStatus(s, 'connecting', `connecting → ${target}`);
     _renderTabs(); // tab label changed
@@ -350,7 +374,8 @@ function _connectWs(s) {
 
     // core/ws.js handles the URL/token, jittered backoff and the codes that must
     // not be retried; this function is UI + PTY wiring only (TODO.md P3-08).
-    s.ws = connectWs(`/ws/terminal/${encodeURIComponent(s.target)}`, (data) => {
+    s.ownCloseMsg = false;
+    s.ws = connectWs(`/ws/terminal/${encodeURIComponent(s.target)}?sid=${s.sid}`, (data) => {
         if (s.disposed || !s.term) return;
         if (typeof data === 'string') s.term.write(data);
         else if (data instanceof ArrayBuffer) s.term.write(new Uint8Array(data));
@@ -358,7 +383,7 @@ function _connectWs(s) {
         appId: 'terminal',
         isJson: false,
         name: `terminal:${s.target}`,
-        stopOnCodes: [4002, 4003],
+        stopOnCodes: [4002, 4003, 4004],
         heartbeatMs: 30_000,
         onOpen: (ws) => {
             ws.binaryType = 'arraybuffer';
@@ -371,14 +396,21 @@ function _connectWs(s) {
             if (s.disposed) return;
             if (s.intentionalClose) { _setStatus(s, 'disconnected', 'disconnected'); return; }
             if (ev.code === 4001) { _setStatus(s, 'error', 'authentication failed — reload the page'); return; }
+            // Codes we message ourselves. ws.js treats 4003 as an auth code and
+            // would overwrite our text via onAuthFailure — ownCloseMsg suppresses
+            // that (4004 = invalid cwd, no longer colliding with auth codes).
+            s.ownCloseMsg = true;
             if (ev.code === 4002) { _setStatus(s, 'error', 'target rejected — pick another target'); return; }
-            if (ev.code === 4003) { _setStatus(s, 'error', 'invalid working directory'); return; }
+            if (ev.code === 4003) { _setStatus(s, 'error', 'admin access required'); return; }
+            if (ev.code === 4004) { _setStatus(s, 'error', 'invalid working directory'); return; }
         },
         onReconnectScheduled: (delay) => {
             if (s.disposed) return;
             _setStatus(s, 'reconnecting', `disconnected — retrying in ${Math.ceil(delay / 1000)}s`);
         },
-        onAuthFailure: () => _setStatus(s, 'error', 'authentication failed — reload the page'),
+        onAuthFailure: () => {
+            if (!s.ownCloseMsg) _setStatus(s, 'error', 'authentication failed — reload the page');
+        },
     });
 }
 
@@ -407,23 +439,31 @@ window._termFont = function(delta) {
     }
 };
 
+// Target picker — shared modal (Escape / focus trap / error line come free).
+// Options are built with DOM APIs (textContent), never innerHTML interpolation:
+// usernames and container names come from the system/docker API.
 window._termShowTargetPicker = async function() {
-    const s = _activeSession() || { target: 'host' };
-    const existing = document.querySelector('#term-target-dialog');
-    if (existing) existing.remove();
+    const s = _activeSession();
+    if (!s || s.disposed) return;
 
-    const dialog = document.createElement('div');
-    dialog.id = 'term-target-dialog';
-    dialog.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;';
+    // Fetch picker data first so the dialog opens fully populated.
+    let opts = null;
+    try { opts = await apiJsonFetch('/api/terminal/options'); } catch { /* notes below */ }
+    let containers = null;
+    try {
+        const data = await apiJsonFetch('/api/docker/containers');
+        containers = (data && Array.isArray(data.containers) ? data.containers : [])
+            .filter(c => c.status === 'running');
+    } catch { containers = null; }
 
-    dialog.innerHTML = `
-        <div style="background:var(--surface-1);border:1.5px solid var(--border);border-radius:16px;padding:24px 28px;width:min(420px,90vw);box-shadow:0 32px 96px rgba(0,0,0,0.7);">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-                <h3 style="margin:0;font-size:16px;color:var(--text-1);font-weight:700;">🔌 Terminal Target</h3>
-                <button onclick="document.querySelector('#term-target-dialog').remove()" style="background:none;border:none;color:var(--text-3);font-size:22px;cursor:pointer;line-height:1;">×</button>
-            </div>
+    await showFormModal({
+        title: '🔌 Terminal Target',
+        confirmLabel: 'Connect',
+        width: '420px',
+        bodyHtml: `
             <label style="font-size:12px;color:var(--text-2);display:block;margin-bottom:6px;">Connection target (reconnects the active tab)</label>
-            <select aria-label="Termtargetselect" id="termTargetSelect" style="width:100%;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;outline:none;">
+            <select aria-label="Terminal target" name="target" id="termTargetSelect" autofocus
+                style="width:100%;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;outline:none;">
                 <optgroup label="Host">
                     <option value="host">🐧 Host shell</option>
                     <option value="sudo">🔑 Sudo shell</option>
@@ -433,92 +473,66 @@ window._termShowTargetPicker = async function() {
             </select>
             <div id="termSudoNote" style="font-size:11px;color:#f59e0b;margin-top:6px;display:none;"></div>
             <div id="termDockerNote" style="font-size:11px;color:var(--text-3);margin-top:6px;display:none;">Docker unavailable — container targets disabled.</div>
-            <input id="termCustomContainer" type="text" placeholder="…or type a container name to connect directly" spellcheck="false"
-                style="width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;font-family:monospace;outline:none;" />
-            <div id="termPickerError" style="font-size:11px;color:#ef4444;margin-top:6px;"></div>
-            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
-                <button class="btn-ghost" onclick="document.querySelector('#term-target-dialog').remove()" style="padding:8px 16px;font-size:13px;">Cancel</button>
-                <button class="btn-primary" onclick="_termPickerConnect()" style="padding:8px 18px;font-size:13px;">Connect</button>
-            </div>
-        </div>`;
-    document.body.append(dialog);
+            <input id="termCustomContainer" name="custom" type="text" placeholder="…or type a container name to connect directly" spellcheck="false"
+                style="width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;font-family:monospace;outline:none;" />`,
+        onReady(body) {
+            const userGroup = body.querySelector('#termUserGroup');
+            const containerGroup = body.querySelector('#termContainerGroup');
+            const select = body.querySelector('#termTargetSelect');
 
-    const group = dialog.querySelector('#termContainerGroup');
-    const userGroup = dialog.querySelector('#termUserGroup');
-    try {
-        const opts = await apiJsonFetch('/api/terminal/options');
-        const users = (opts && Array.isArray(opts.users)) ? opts.users : [];
-        if (!users.length) {
-            const opt = document.createElement('option');
-            opt.disabled = true;
-            opt.textContent = 'no other users available';
-            userGroup.append(opt);
-        }
-        for (const u of users) {
-            const opt = document.createElement('option');
-            opt.value = `user:${u.username}`;
-            const suffix = opts.server_user === u.username ? ' (server)' : ' (password)';
-            opt.textContent = `👤 ${u.username}${suffix}`;
-            if (s.target === opt.value) opt.selected = true;
-            userGroup.append(opt);
-        }
-        if (!opts.sudo_available) {
-            const sudoOpt = dialog.querySelector('#termTargetSelect option[value="sudo"]');
-            if (sudoOpt) sudoOpt.disabled = true;
-            const note = dialog.querySelector('#termSudoNote');
-            if (note) {
+            const users = (opts && Array.isArray(opts.users)) ? opts.users : [];
+            if (!users.length) {
+                const opt = document.createElement('option');
+                opt.disabled = true;
+                opt.textContent = 'no other users available';
+                userGroup.append(opt);
+            }
+            for (const u of users) {
+                const opt = document.createElement('option');
+                opt.value = `user:${u.username}`;
+                const suffix = opts && opts.server_user === u.username ? ' (server)' : ' (password)';
+                opt.textContent = `👤 ${u.username}${suffix}`;
+                userGroup.append(opt);
+            }
+            if (opts && opts.sudo_available === false) {
+                const sudoOpt = select.querySelector('option[value="sudo"]');
+                if (sudoOpt) sudoOpt.disabled = true;
+                const note = body.querySelector('#termSudoNote');
                 note.textContent = opts.sudo_reason || 'Sudo shell not available for the server account.';
                 note.style.display = 'block';
             }
-        }
-    } catch {}
 
-    try {
-        const data = await apiJsonFetch('/api/docker/containers');
-        const running = (data.containers || []).filter(c => c.status === 'running');
-        if (!running.length) {
-            const opt = document.createElement('option');
-            opt.disabled = true;
-            opt.textContent = 'no running containers';
-            group.append(opt);
-        }
-        for (const c of running) {
-            const opt = document.createElement('option');
-            opt.value = `container:${c.name}`;
-            opt.textContent = `📦 ${c.name}`;
-            if (s.target === opt.value) opt.selected = true;
-            group.append(opt);
-        }
-    } catch {
-        const note = dialog.querySelector('#termDockerNote');
-        if (note) note.style.display = 'block';
-    }
+            if (containers === null) {
+                body.querySelector('#termDockerNote').style.display = 'block';
+            } else if (!containers.length) {
+                const opt = document.createElement('option');
+                opt.disabled = true;
+                opt.textContent = 'no running containers';
+                containerGroup.append(opt);
+            } else {
+                for (const c of containers) {
+                    const opt = document.createElement('option');
+                    opt.value = `container:${c.name}`;
+                    opt.textContent = `📦 ${c.name}`;
+                    containerGroup.append(opt);
+                }
+            }
 
-    for (const opt of dialog.querySelectorAll('#termTargetSelect option')) {
-        if (opt.value === s.target) { opt.selected = true; break; }
-    }
-};
-
-window._termPickerConnect = function() {
-    const s = _activeSession();
-    if (!s) return;
-    const custom = (document.querySelector('#termCustomContainer')?.value || '').trim();
-    const errEl = document.querySelector('#termPickerError');
-
-    let target;
-    if (custom) {
-        if (!_VALID_CONTAINER.test(custom)) {
-            if (errEl) errEl.textContent = 'Invalid container name — use letters, digits, ".", "_" or "-" (max 63 chars).';
-            return;
-        }
-        target = `container:${custom}`;
-    } else {
-        const sel = document.querySelector('#termTargetSelect');
-        if (!sel) return;
-        target = sel.value;
-    }
-
-    const dialog = document.querySelector('#term-target-dialog');
-    if (dialog) dialog.remove();
-    _reconnectSession(s, target);
+            select.value = s.target;
+            if (select.value !== s.target) select.value = 'host';
+        },
+        validate(values) {
+            const custom = (values.custom || '').trim();
+            if (custom && !_VALID_CONTAINER.test(custom)) {
+                return 'Invalid container name — use letters, digits, ".", "_" or "-" (max 63 chars).';
+            }
+            return null;
+        },
+        onSubmit(values) {
+            const custom = (values.custom || '').trim();
+            const target = custom ? `container:${custom}` : values.target;
+            if (!target) return false;
+            _reconnectSession(s, target);
+        },
+    });
 };
