@@ -10,7 +10,8 @@ Run top to bottom, stop at the first failure. This mirrors `.github/workflows/ci
 
 ## 1. Static checks
 ```bash
-.venv/bin/python -m compileall -q backend
+# backend/data is runtime state (service-user owned on a server) — exclude it
+.venv/bin/python -m compileall -q backend -x '^backend/data'
 .venv/bin/python -c "import backend.main; print('import OK')"
 ruff check backend tests
 ```

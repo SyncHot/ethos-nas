@@ -23,7 +23,9 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Compile backend
-        run: python -m compileall -q backend
+        # backend/data is runtime state (JSON stores, installed
+        # packages); on a server it belongs to the ethos-nas user.
+        run: python -m compileall -q backend -x '^backend/data'
 
       - name: Import smoke test
         run: python -c "import backend.main; print('import OK')"
@@ -41,7 +43,10 @@ jobs:
         run: |
           fail=0
           while IFS= read -r f; do
-            node --check "$f" || { echo "::error file=$f::syntax error"; fail=1; }
+            if ! node --check "$f"; then
+              echo "::error file=$f::syntax error"
+              fail=1
+            fi
           done < <(find frontend/static -name '*.js' -not -path '*/vendor/*')
           exit $fail
 
