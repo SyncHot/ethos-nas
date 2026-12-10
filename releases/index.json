@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T09:42:04+00:00",
+  "generated_at": "2026-12-10T11:52:22+00:00",
   "latest": {
-    "version": "2.53.2",
-    "git_sha": "d72992e",
-    "git_sha_full": "d72992ef37e6560b855cc3d0b2029e53c67ddf36",
-    "build": 450,
-    "released_at": "2026-12-10T09:42:04+00:00",
-    "notes": "Music (phone PWA): internal module split — same behaviour, faster to change"
+    "version": "2.54.0",
+    "git_sha": "fba58fa",
+    "git_sha_full": "fba58fab63d194399c50fe3b998d90b267f3d042",
+    "build": 457,
+    "released_at": "2026-12-10T11:52:22+00:00",
+    "notes": "Terminal PWA: installable /terminal app with notifications when a long command or the session finishes"
   },
   "releases": [
+    {
+      "version": "2.54.0",
+      "git_sha": "fba58fa",
+      "git_sha_full": "fba58fab63d194399c50fe3b998d90b267f3d042",
+      "build": 457,
+      "released_at": "2026-12-10T11:52:22+00:00",
+      "notes": "Terminal PWA: installable /terminal app with notifications when a long command or the session finishes"
+    },
     {
       "version": "2.53.2",
       "git_sha": "d72992e",
@@ -201,14 +209,6 @@
       "build": 373,
       "released_at": "2026-12-01T16:48:27+00:00",
       "notes": "Music: malformed tokens go to the login gate; faster view switches (one download index per render)."
-    },
-    {
-      "version": "2.49.3",
-      "git_sha": "df10586",
-      "git_sha_full": "df105865e12f8b053b0e1af2eb44c66d45090cc6",
-      "build": 367,
-      "released_at": "2026-12-01T16:17:15+00:00",
-      "notes": "Fix: thumbnails survive a closing task registry and the extract route keeps a valid response model."
     }
   ]
 }
