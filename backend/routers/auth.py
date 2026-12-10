@@ -196,6 +196,7 @@ class _LoginRequest(BaseModel):
 
 AUTH_COOKIE = "ethos_token"
 
+
 def _auth_response(token: str, user_info: dict) -> JSONResponse:
     """Login result as JSON **plus** the named session cookie (audit S9).
 
@@ -213,6 +214,7 @@ def _auth_response(token: str, user_info: dict) -> JSONResponse:
         path="/",
     )
     return response
+
 
 @router.post("/login")
 async def login(req: _LoginRequest, request: Request) -> JSONResponse:
@@ -232,12 +234,16 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
         if not users_store.is_active(user):
             logger.warning("Login refused for %s: account is %s", user.get("username"), users_store.status_of(user))
             raise HTTPException(status_code=403, detail="Account is disabled")
-        token = _create_token(user["id"], user["username"], user.get("role", "user"),
-                              users_store.token_epoch_of(user))
+        token = _create_token(user["id"], user["username"], user.get("role", "user"), users_store.token_epoch_of(user))
         logger.info("User %s logged in via API key", user["username"])
-        return _auth_response(token, {
-            "id": user["id"], "username": user["username"], "role": user.get("role", "user"),
-        })
+        return _auth_response(
+            token,
+            {
+                "id": user["id"],
+                "username": user["username"],
+                "role": user.get("role", "user"),
+            },
+        )
 
     if not req.username or not req.password:
         raise HTTPException(status_code=400, detail="Username and password are required")
@@ -277,11 +283,15 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     update_last_login(req.username)
     # Make sure the per-user API key exists so it can be copied from Settings.
     ensure_api_key(req.username)
-    token = _create_token(user["id"], user["username"], user["role"],
-                          users_store.token_epoch_of(user))
-    return _auth_response(token, {
-        "id": user["id"], "username": user["username"], "role": user["role"],
-    })
+    token = _create_token(user["id"], user["username"], user["role"], users_store.token_epoch_of(user))
+    return _auth_response(
+        token,
+        {
+            "id": user["id"],
+            "username": user["username"],
+            "role": user["role"],
+        },
+    )
 
 
 @router.get("/me")

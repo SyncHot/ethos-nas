@@ -155,14 +155,12 @@ def load_cached() -> list[dict]:
     signature = _signature(target)
     now = time.monotonic()
     with _CACHE_LOCK:
-        if (signature is not None and _CACHE["signature"] == signature
-                and now - _CACHE["at"] < CACHE_TTL):
+        if signature is not None and _CACHE["signature"] == signature and now - _CACHE["at"] < CACHE_TTL:
             return [dict(user) for user in _CACHE["users"]]
 
     users = load()
     with _CACHE_LOCK:
-        _CACHE.update(signature=_signature(target), at=time.monotonic(),
-                      users=[dict(user) for user in users])
+        _CACHE.update(signature=_signature(target), at=time.monotonic(), users=[dict(user) for user in users])
     return [dict(user) for user in users]
 
 
@@ -187,7 +185,7 @@ def find_username(username: str, users: list[dict] | None = None) -> dict | None
     """Return the record for `username` from `users` (default: the cached store)."""
     if not username:
         return None
-    for user in (users if users is not None else load_cached()):
+    for user in users if users is not None else load_cached():
         if str(user.get("username") or "") == username:
             return user
     return None
@@ -232,6 +230,7 @@ def token_epoch_of(user: dict) -> int:
 
 def bump_token_epoch(username: str) -> int:
     """Increment `username`'s token_epoch; returns the new value (0 if unknown)."""
+
     def _bump(users: list[dict]) -> int:
         for user in users:
             if str(user.get("username") or "") == username:

@@ -11,6 +11,7 @@ Runs the real app in-process with a temp data dir and a stubbed PAM:
 
 No real credentials are involved; the admin/user tokens are minted locally.
 """
+
 import os
 import sys
 import tempfile
@@ -19,11 +20,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-token-epoch-"))
 
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "token-epoch-test-secret",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "token-epoch-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -35,9 +38,7 @@ from backend.services import users_store  # noqa: E402
 PASSWORD = "EpochPass123"
 USER = "epochtest"
 
-auth_module.pam_authenticate = lambda username, password: (
-    password == PASSWORD and username == USER
-)
+auth_module.pam_authenticate = lambda username, password: password == PASSWORD and username == USER
 
 results = []
 
@@ -68,8 +69,7 @@ print("loose eyJ cookie scan is gone (S9)")
 fresh = TestClient(app)
 fresh.cookies.set("whatever", "eyJfake.payload.signature")
 r3 = fresh.get("/api/health/status")
-check("arbitrary eyJ-prefixed cookie does not authenticate", r3.status_code == 401,
-      str(r3.status_code))
+check("arbitrary eyJ-prefixed cookie does not authenticate", r3.status_code == 401, str(r3.status_code))
 
 print("token epoch revokes old tokens (S8)")
 token = _create_token("1", USER, "user")  # epoch 0, matches the fresh record
