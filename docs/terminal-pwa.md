@@ -113,6 +113,15 @@ reconnects and tmux re-attaches (`docs/terminal.md`).
 - `core/ws.js` `connectWs()` appends the JWT (`?token=`), handles backoff and stop codes
   (`1000, 4002, 4003, 4004`), heartbeat 30 s — same options as the desktop app.
 
+## Clipboard paste
+
+Text pastes go through xterm's own handler (Ctrl/Cmd+V is left to the browser —
+see `attachCustomKeyEventHandler`). Image pastes are intercepted, uploaded to
+`POST /api/terminal/paste-image` and the returned path is inserted into the
+prompt — same behaviour as the desktop app (spec: `docs/terminal.md`, section
+“Clipboard image paste”). Large text pastes work because the backend pumps PTY
+input in chunks with backpressure.
+
 ## Service worker
 
 `sw.js` precaches the shell (page, manifest, css, js, icons; xterm vendor files were already

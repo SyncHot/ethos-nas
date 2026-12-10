@@ -58,6 +58,11 @@ attach redraw restores the live screen.
   blocked executor threads per session. **Backpressure:** reads pause above an
   8 MiB buffer and resume once the drain brings it under 2 MiB, so a stalled
   client cannot make the buffer grow without bound.
+- PTY **input** (including big clipboard pastes) is buffered and written in
+  2 KiB chunks on a non-blocking master fd with `add_writer` backpressure —
+  the tty line discipline only holds ~4 KiB, so a single blocking write of a
+  large paste would stall the event loop or drop data. Input beyond 8 MiB
+  pending is dropped with a warning.
 - Auth: the JWT is read from `?token=` or, as a fallback, from a browser session
   cookie (same pattern as `_get_token` in `backend/main.py`), so the token need
   not land in access logs.
@@ -73,6 +78,20 @@ attach redraw restores the live screen.
 - Session env is built from an allowlist (`PATH`, locale vars) plus
   HOME/USER/LOGNAME of the account the session runs as — **server secrets never
   leak into shells**.
+
+## Clipboard image paste
+
+- The frontend (desktop app **and** `/terminal` PWA) intercepts `paste`
+  events that carry an image and no text, uploads the file to
+  `POST /api/terminal/paste-image` (admin-only, multipart: `target`, `sid`,
+  `file`) and inserts the returned path into the prompt via `term.paste()` —
+  nothing is executed; the user presses Enter.
+- Destination: the tmux pane's current directory when known (host/`user:`/
+  `sudo:`/`agent:` targets), `/tmp` inside the container for `container:`
+  targets (`docker exec -i … cat > /tmp/pasted-*`), else the system temp dir.
+- Limits: 10 MiB, `image/png|jpeg|gif|webp|bmp` only (415 otherwise);
+  filenames are server-generated `pasted-<timestamp>[-n].<ext>` and never
+  overwrite. The file is written by the service account.
 
 ## Close codes
 
@@ -93,7 +112,8 @@ itself (`ownCloseMsg`).
 ## File map / status
 
 - [x] `backend/routers/terminal.py` — admin-only targets, tmux persistence +
-      reaper, minimal env, add_reader pump, per-user limit, idle timeout, 4004
+      reaper, minimal env, add_reader pump, chunked non-blocking input pump,
+      per-user limit, idle timeout, 4004, `POST /api/terminal/paste-image`
 - [x] `frontend/static/apps/terminal.js` — sid (sessionStorage-persisted),
       close-code mapping, Alt+N / Alt+W tabs, picker via `core/modal.js`
       (`showFormModal`) with user / agent / container groups
@@ -101,7 +121,11 @@ itself (`ownCloseMsg`).
       no CDN; precached in `frontend/sw.js`
 - [x] `frontend/static/core/registry.js` — Terminal hidden for non-admins
 - [x] `tests/test_terminal.py` — unit coverage (commands, tmux wrapper, env,
-      frames, reaper candidates, backpressure marks, admin guard wiring)
+      frames, reaper candidates, backpressure marks, admin guard wiring,
+      paste-image helpers + route guard)
+- [x] `tests/test_terminal_ws.py` — large-paste integrity over the WS and
+      paste-image endpoint checks (auth 401, bad target 400, non-image 415,
+      valid PNG round-trip)
 
 ## Verification
 

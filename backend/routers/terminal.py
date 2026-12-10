@@ -63,6 +63,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -74,7 +75,7 @@ try:
 except ImportError:
     fcntl = pwd = pty = termios = None
 
-from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger("ethos-nas.routers.terminal")
 router = APIRouter()
@@ -104,6 +105,10 @@ IDLE_CHECK_INTERVAL_S = 60
 TMUX_SESSION_PREFIX = "et-"
 TMUX_REAP_AGE_S = 24 * 3600  # reap unattached et-* sessions idle over 24 h
 PTY_READ_CHUNK = 65536
+# The tty line discipline only buffers ~4 KiB of input, so a large paste (a
+# whole file, a long log) must be written to the PTY master in small chunks
+# with backpressure instead of one big blocking write.
+PTY_WRITE_CHUNK = 2048
 # Backpressure water marks for PTY output: reads pause above the high mark and
 # resume once the drain task brings the buffer below the low mark, so a stalled
 # client cannot make out_buf grow without bound.
@@ -576,6 +581,129 @@ async def terminal_options() -> dict:
     }
 
 
+# ── Clipboard image paste ────────────────────────────────────────────────
+# The Terminal app intercepts clipboard pastes that carry an image (no text),
+# uploads it here and inserts the returned path into the prompt. Container
+# targets get the file inside the container (/tmp); every other target gets it
+# in the tmux pane's current directory when known, else the system temp dir.
+_PASTE_IMAGE_MAX_S = 10 * 1024 * 1024
+_PASTE_IMAGE_EXTS = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "image/bmp": "bmp",
+}
+
+
+def _pane_current_path(sid: str) -> str | None:
+    """The tmux pane's current directory for `sid`, if that session exists."""
+    tmux = _tmux_path()
+    if not tmux or not _VALID_SID.match(sid or ""):
+        return None
+    try:
+        out = subprocess.run(
+            [tmux, "display-message", "-p", "-t", f"{TMUX_SESSION_PREFIX}{sid}", "#{pane_current_path}"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    path = out.stdout.strip()
+    return path if path.startswith("/") and os.path.isdir(path) else None
+
+
+def _unique_paste_name(directory: str, ext: str) -> str:
+    """`pasted-<timestamp>[-n].<ext>` — never overwrites an existing file."""
+    base = f"pasted-{time.strftime('%Y%m%d-%H%M%S')}"
+    name = f"{base}.{ext}"
+    n = 1
+    while os.path.exists(os.path.join(directory, name)):
+        name = f"{base}-{n}.{ext}"
+        n += 1
+    return name
+
+
+def _write_paste_image(directory: str, ext: str, data: bytes) -> str:
+    """Write `data` under `directory` with a unique pasted-* name; returns the path."""
+    name = _unique_paste_name(directory, ext)
+    dest = os.path.join(directory, name)
+    try:
+        with open(dest, "wb") as fh:  # noqa: PTH123 — plain temp-dir write, no state JSON involved
+            fh.write(data)
+    except OSError as exc:
+        logger.error("Terminal image paste: cannot write %s: %s", dest, exc)
+        raise
+    return dest
+
+
+def _write_paste_image_container(container: str, ext: str, data: bytes) -> str:
+    """Pipe `data` into a file inside the container via `docker exec -i`.
+
+    The filename is server-generated (timestamp + fixed extension), so the
+    `sh -c` body contains no client-controlled text. Returns the in-container
+    path (/tmp/pasted-*.ext).
+    """
+    name = _unique_paste_name("/tmp", ext)  # host-side uniqueness is best-effort only
+    result = subprocess.run(
+        ["docker", "exec", "-i", container, "/bin/sh", "-c", f"cat > /tmp/{name}"],
+        input=data,
+        capture_output=True,
+        timeout=30.0,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise OSError(f"docker exec failed (exit {result.returncode})")
+    return f"/tmp/{name}"
+
+
+@router.post("/api/terminal/paste-image", dependencies=[Depends(_admin_only)])
+async def terminal_paste_image(
+    target: str = Form(...),
+    sid: str = Form(""),
+    file: UploadFile | None = None,
+) -> dict:
+    """Save a clipboard image for a Terminal session and return its path.
+
+    Admin-only, same trust level as the terminal WebSocket itself. The image
+    lands in the session's current directory (host targets, when the tmux pane
+    path is known), inside the container (`container:` targets) or in the
+    system temp dir as a fallback. The client inserts the returned path into
+    the prompt — nothing is executed.
+    """
+    if not _validate_target(target):
+        raise HTTPException(status_code=400, detail="Invalid terminal target")
+    if file is None:
+        raise HTTPException(status_code=422, detail="No image provided")
+
+    ext = _PASTE_IMAGE_EXTS.get((file.content_type or "").lower())
+    if ext is None:
+        raise HTTPException(status_code=415, detail=f"Unsupported image type {file.content_type!r}")
+
+    data = await file.read(_PASTE_IMAGE_MAX_S + 1)
+    if len(data) > _PASTE_IMAGE_MAX_S:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MiB paste limit")
+    if not data:
+        raise HTTPException(status_code=422, detail="Empty image")
+
+    try:
+        if target.startswith("container:"):
+            path = await asyncio.to_thread(_write_paste_image_container, target.split(":", 1)[1], ext, data)
+        else:
+            directory = _pane_current_path(sid) or tempfile.gettempdir()
+            path = await asyncio.to_thread(_write_paste_image, directory, ext, data)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.error("Terminal image paste failed for %s: %s", target, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail=f"Could not save the image: {exc}") from exc
+
+    logger.info("Terminal image paste: target=%s path=%s (%d bytes)", target, path, len(data))
+    return {"path": path}
+
+
 @router.websocket("/ws/terminal/{target}")
 async def ws_terminal(websocket: WebSocket, target: str) -> None:
     """Provide an interactive PTY session over WebSocket.
@@ -637,6 +765,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
     proc: subprocess.Popen | None = None
     master_fd: int | None = None
     reader_installed = False
+    writer_active = [False]  # True while loop.add_writer waits for PTY writability
     pump_task: asyncio.Task | None = None
     finalize_task: asyncio.Task | None = None
     idle_task: asyncio.Task | None = None
@@ -695,6 +824,13 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
         # but from here on the fd is always valid (the Popen failure path
         # closes it and returns before the pump below is installed).
         fd = master_fd
+
+        # Non-blocking master: a paste larger than the tty input buffer would
+        # otherwise block this write and freeze the whole event loop. Input is
+        # pumped in PTY_WRITE_CHUNK pieces with add_writer backpressure below.
+        if fcntl is not None:
+            with contextlib.suppress(OSError):
+                fcntl.fcntl(fd, fcntl.F_SETFL, fcntl.fcntl(fd, fcntl.F_GETFL) | os.O_NONBLOCK)
 
         with contextlib.suppress(OSError):
             _apply_resize(fd, 80, 24)
@@ -770,6 +906,8 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             nonlocal pump_task
             try:
                 chunk = os.read(fd, PTY_READ_CHUNK)
+            except BlockingIOError:
+                return  # non-blocking fd, nothing readable right now
             except OSError:
                 chunk = b""
             if chunk:
@@ -804,6 +942,43 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 await websocket.close(code=1000, reason="shell exited")
             except Exception as exc:
                 logger.debug("Could not send shell-exit notice for %s (client likely gone): %s", target, exc)
+
+        # ── Input buffer: WebSocket → PTY master, chunked with backpressure ──
+        in_buf = bytearray()
+
+        def _pump_input() -> None:
+            """Drain `in_buf` into the PTY master without ever blocking.
+
+            A large clipboard paste arrives as a single WebSocket message far
+            beyond the tty's ~4 KiB input buffer. Writing in small chunks on a
+            non-blocking fd and waiting for writability (``add_writer``) lets
+            the shell drain at its own pace; the event loop keeps serving.
+            """
+            while in_buf:
+                take = bytes(in_buf[:PTY_WRITE_CHUNK])
+                try:
+                    written = os.write(fd, take)
+                except BlockingIOError:
+                    if not writer_active[0]:
+                        loop.add_writer(fd, _pump_input)
+                        writer_active[0] = True
+                    return
+                except OSError as exc:
+                    logger.warning("PTY write failed for %s: %s", target, exc)
+                    in_buf.clear()
+                    return
+                del in_buf[:written]
+            if writer_active[0]:
+                with contextlib.suppress(Exception):
+                    loop.remove_writer(fd)
+                writer_active[0] = False
+
+        def _enqueue_input(data: bytes) -> None:
+            if len(in_buf) + len(data) > PTY_BUF_HIGH_S:
+                logger.warning("Terminal input buffer overflow for %s — dropping input", target)
+                return
+            in_buf.extend(data)
+            _pump_input()
 
         loop.add_reader(fd, _on_readable)
         reader_installed = True
@@ -861,10 +1036,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             else:
                 continue
 
-            try:
-                os.write(fd, data)
-            except OSError:
-                break
+            _enqueue_input(data)
     except WebSocketDisconnect:
         logger.info("Terminal WebSocket disconnected: %s", target)
     finally:
@@ -872,6 +1044,9 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
         for task in (idle_task, finalize_task, pump_task):
             if task is not None and not task.done():
                 task.cancel()
+        if master_fd is not None and writer_active[0]:
+            with contextlib.suppress(Exception):
+                loop.remove_writer(master_fd)
         if master_fd is not None:
             if reader_installed:
                 with contextlib.suppress(Exception):

@@ -12,6 +12,7 @@ Or via the suite: ETHOS_TEST_PASSWORD=*** .venv/bin/python run_tests.py --filter
 """
 
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -218,6 +219,46 @@ def test_options_admin_guard() -> None:
     check("options route guarded by admin dependency", term._admin_only in deps, detail=str(deps))
 
 
+def test_paste_image_helpers() -> None:
+    check(
+        "image content types map to extensions",
+        term._PASTE_IMAGE_EXTS.get("image/png") == "png"
+        and term._PASTE_IMAGE_EXTS.get("image/jpeg") == "jpg"
+        and "image/svg+xml" not in term._PASTE_IMAGE_EXTS,
+    )
+
+    with tempfile.TemporaryDirectory() as d:
+        name = term._unique_paste_name(d, "png")
+        check("paste name pattern", re.fullmatch(r"pasted-\d{8}-\d{6}\.png", name) is not None, detail=name)
+        path = term._write_paste_image(d, "png", b"abc")
+        check(
+            "paste write lands in the directory",
+            os.path.dirname(path) == d and os.path.exists(path),
+            detail=path,
+        )
+        second = term._unique_paste_name(d, "png")
+        check("second paste name never overwrites", second != name and not os.path.exists(os.path.join(d, second)))
+
+    # Pane path lookup is inert without tmux or with a bad sid.
+    original = term._tmux_path
+    term._tmux_path = lambda: None
+    try:
+        check("pane path without tmux → None", term._pane_current_path("abcdefgh1234") is None)
+    finally:
+        term._tmux_path = original
+    check("pane path with invalid sid → None", term._pane_current_path("x") is None)
+
+
+def test_paste_image_route_guard() -> None:
+    route = next((r for r in term.router.routes if getattr(r, "path", "") == "/api/terminal/paste-image"), None)
+    check("paste-image route exists", route is not None)
+    if route is None:
+        return
+    dependant = getattr(route, "dependant", None)
+    deps = [d.call for d in getattr(dependant, "dependencies", [])]
+    check("paste-image guarded by admin dependency", term._admin_only in deps, detail=str(deps))
+
+
 def main() -> int:
     test_build_cmd()
     test_session_cmd_tmux()
@@ -227,6 +268,8 @@ def main() -> int:
     test_reap_candidates()
     test_backpressure_marks()
     test_options_admin_guard()
+    test_paste_image_helpers()
+    test_paste_image_route_guard()
     print(f"\n{_PASS} passed, {_FAIL} failed")
     return 1 if _FAIL else 0
 

@@ -102,6 +102,66 @@ async def expect_close(ws, code: int, what: str):
         raise AssertionError(f"{what}: connection stayed open")
 
 
+# 1×1 transparent PNG — smallest valid image/png payload.
+_TINY_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+    b"\x1f\x15\xc4\x89\x00\x00\x00\ndIDATx\x9ac\xf8\xcf\xc0\x00\x00\x00\x03\x00\x01"
+    b"5\xb7\x9d\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def _paste_image_checks(token: str) -> int:
+    """HTTP checks for POST /api/terminal/paste-image. Returns failure count."""
+    import requests
+
+    failures = 0
+    url = f"{BASE}/api/terminal/paste-image"
+
+    r = requests.post(url, data={"target": "host"}, files={"file": ("p.png", _TINY_PNG, "image/png")}, timeout=30)
+    if not check("paste-image requires auth (401)", r.status_code == 401, f"got {r.status_code}"):
+        failures += 1
+
+    auth = {"Authorization": f"Bearer {token}"}
+    r = requests.post(
+        url, data={"target": "container:bad name!?"}, files={"file": ("p.png", _TINY_PNG, "image/png")},
+        headers=auth, timeout=30,
+    )
+    if not check("paste-image rejects invalid target (400)", r.status_code == 400, f"got {r.status_code}"):
+        failures += 1
+
+    r = requests.post(
+        url, data={"target": "host"},
+        files={"file": ("p.exe", b"MZ\x90\x00", "application/x-msdownload")},
+        headers=auth, timeout=30,
+    )
+    if not check("paste-image rejects non-image content type (415)", r.status_code == 415, f"got {r.status_code}"):
+        failures += 1
+
+    r = requests.post(
+        url, data={"target": "host", "sid": ""}, files={"file": ("p.png", _TINY_PNG, "image/png")},
+        headers=auth, timeout=30,
+    )
+    ok = r.status_code == 200
+    path = r.json().get("path", "") if ok else ""
+    if not check("paste-image saves a valid PNG (200 + path)", ok and path.endswith(".png"), f"got {r.status_code} {path}"):
+        failures += 1
+    else:
+        try:
+            with open(path, "rb") as fh:
+                same = fh.read() == _TINY_PNG
+            if not check("paste-image file content matches upload", same):
+                failures += 1
+        except OSError as exc:
+            if not check("paste-image file readable on server", False, str(exc)):
+                failures += 1
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return failures
+
+
 def _server_pid() -> str | None:
     """PID of the uvicorn server for BASE (python process only — pgrep -f also
     matches nohup wrapper shells whose cmdline contains the same text)."""
@@ -197,6 +257,26 @@ async def run(token: str) -> int:
         if not check("plain text input passthrough", True):
             failures += 1
 
+        # Big clipboard paste: one frame far beyond the tty's ~4 KiB input
+        # buffer must arrive in full without killing or stalling the session
+        # (old bug: a single blocking os.write of the whole paste).
+        payload = "".join(f"filler line {i:06d} " + "x" * (i % 37) + "\n" for i in range(4000))
+        big_bytes = len(payload.encode())
+        here_doc = (
+            "cat > /tmp/ethos-bigpaste-test <<'ETHOS_EOF'\n"
+            + payload
+            + "ETHOS_EOF\r"
+            + "echo BIGBYTES_$(wc -c < /tmp/ethos-bigpaste-test)_END; rm -f /tmp/ethos-bigpaste-test\r"
+        )
+        await ws.send(here_doc.encode())
+        try:
+            await wait_for(ws, f"BIGBYTES_{big_bytes}_END", timeout=30.0)
+            if not check(f"large paste ({big_bytes // 1024} KiB) arrives intact", True):
+                failures += 1
+        except AssertionError as exc:
+            if not check("large paste arrives intact", False, str(exc)[-200:]):
+                failures += 1
+
         # Shell exit → notice with real exit code + clean close 1000.
         await ws.send(b"exit\r")
         notices = ""
@@ -243,6 +323,9 @@ async def run(token: str) -> int:
             failures += 1
     finally:
         shutil.rmtree(cwd_dir, ignore_errors=True)
+
+    # ── Clipboard image paste endpoint (POST /api/terminal/paste-image) ────
+    failures += _paste_image_checks(token)
 
     await asyncio.sleep(1.0)
     pid = _server_pid()

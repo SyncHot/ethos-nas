@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.0] - 2026-12-10
+
+### Added
+- Terminal: paste images from the clipboard (desktop app and `/terminal` PWA) —
+  the image is saved as `pasted-<timestamp>.png` (in the session's current
+  directory, inside the container for container targets, else `/tmp`) and its
+  path is inserted into the prompt; nothing runs until you press Enter.
+
+### Fixed
+- Terminal: large clipboard pastes (whole files, long logs) no longer stall or
+  kill the session — PTY input is now pumped in chunks with backpressure
+  instead of one blocking write that overflowed the tty's ~4 KiB buffer.
+
 ## [2.55.0] - 2026-12-10
 
 ### Added

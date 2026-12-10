@@ -1,5 +1,7 @@
 import { connectWs } from '../core/ws.js';
 import { apiJsonFetch } from '../core/api.js';
+import { notify } from '../core/notification-center.js';
+import { logError } from '../core/logger.js';
 import { registerCloseGuard } from '../core/window-manager.js';
 import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
 import { showFormModal } from '../core/modal.js';
@@ -246,12 +248,47 @@ function _createSession(target) {
         }
     });
 
+    // Clipboard image paste: xterm only handles text. When the clipboard carries
+    // an image and no text, upload it via /api/terminal/paste-image and insert
+    // the saved path into the prompt (never executed — the user presses Enter).
+    container.addEventListener('paste', ev => {
+        const cd = ev.clipboardData;
+        if (!cd) return;
+        const hasText = Array.from(cd.items || []).some(it => it.kind === 'string' && it.type === 'text/plain');
+        if (hasText) return; // plain text paste — xterm's own handler takes it
+        const image = Array.from(cd.files || []).find(f => f.type.startsWith('image/'));
+        if (!image) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        _pasteImageFile(s, image);
+    });
+
     container.addEventListener('mousedown', () => term.focus());
 
     _lastTarget = target;
     _activate(s.id);
     _connectWs(s);
     return s;
+}
+
+/** Upload a pasted clipboard image and insert its server-side path into the prompt. */
+async function _pasteImageFile(s, file) {
+    try {
+        const body = new FormData();
+        body.append('target', s.target);
+        body.append('sid', s.sid || '');
+        body.append('file', file, file.name || 'pasted-image.png');
+        const res = await apiJsonFetch('/api/terminal/paste-image', { method: 'POST', body });
+        if (!res || !res.path) throw new Error('no path returned');
+        if (!s.disposed) {
+            s.term.focus();
+            s.term.paste(res.path);
+        }
+        notify({ kind: 'success', title: 'Image pasted', message: res.path });
+    } catch (err) {
+        logError(`Terminal image paste failed: ${err.detail || err.message}`, '', { source: 'browser:terminal' });
+        notify({ kind: 'error', title: 'Image paste failed', message: err.detail || err.message });
+    }
 }
 
 function _reconnectSession(s, target) {

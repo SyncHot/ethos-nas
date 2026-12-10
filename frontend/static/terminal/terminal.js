@@ -278,6 +278,21 @@ function ensureTerm() {
         }
         if (data.includes('\r') || data.includes('\n')) watcher.noteEnter();
     });
+    // Clipboard image paste (parity with the desktop app, apps/terminal.js):
+    // xterm only handles text — upload images via /api/terminal/paste-image
+    // and insert the saved path into the prompt (never executed).
+    els.termHost.addEventListener('paste', (ev) => {
+        const cd = ev.clipboardData;
+        if (!cd) return;
+        const hasText = Array.from(cd.items || []).some((it) => it.kind === 'string' && it.type === 'text/plain');
+        if (hasText) return; // plain text paste — xterm's own handler takes it
+        const image = Array.from(cd.files || []).find((f) => f.type.startsWith('image/'));
+        if (!image) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        pasteImageFile(image);
+    });
+
     els.termHost.addEventListener('pointerdown', () => term.focus());
 
     // Theme follows the page (light/dark toggle in the menu).
@@ -290,6 +305,27 @@ function ensureTerm() {
     });
     ro.observe(els.termHost);
     return term;
+}
+
+/** Upload a pasted clipboard image and insert its server-side path into the prompt. */
+async function pasteImageFile(file) {
+    const s = state.session;
+    try {
+        const body = new FormData();
+        body.append('target', s ? s.target : (state.target || 'host'));
+        body.append('sid', (s && s.sid) || '');
+        body.append('file', file, file.name || 'pasted-image.png');
+        const res = await apiJsonFetch('/api/terminal/paste-image', { method: 'POST', body });
+        if (!res || !res.path) throw new Error('no path returned');
+        if (term) {
+            term.focus();
+            term.paste(res.path);
+        }
+        notify({ kind: 'success', title: 'Image pasted', message: res.path });
+    } catch (err) {
+        log('error', `Terminal image paste failed: ${err.detail || err.message}`, '', { source: 'browser:terminal-pwa' });
+        toast(`Image paste failed: ${err.detail || err.message}`, 'error');
+    }
 }
 
 const encoder = new TextEncoder();
