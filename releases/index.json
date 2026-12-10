@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T12:29:02+00:00",
+  "generated_at": "2026-12-10T16:17:05+00:00",
   "latest": {
-    "version": "2.55.0",
-    "git_sha": "5575d5c",
-    "git_sha_full": "5575d5c3dc9100dc7ce805bac8e4e5bd932fbff5",
-    "build": 460,
-    "released_at": "2026-12-10T12:29:02+00:00",
-    "notes": "Photos albums can be shared as public links for people without an EthOS account (issue #5)."
+    "version": "2.56.0",
+    "git_sha": "633f90a",
+    "git_sha_full": "633f90ae5d91a89578f16e4f09d1051d71ffa698",
+    "build": 462,
+    "released_at": "2026-12-10T16:17:05+00:00",
+    "notes": "Terminal: paste images from the clipboard and large text pastes arrive reliably"
   },
   "releases": [
+    {
+      "version": "2.56.0",
+      "git_sha": "633f90a",
+      "git_sha_full": "633f90ae5d91a89578f16e4f09d1051d71ffa698",
+      "build": 462,
+      "released_at": "2026-12-10T16:17:05+00:00",
+      "notes": "Terminal: paste images from the clipboard and large text pastes arrive reliably"
+    },
     {
       "version": "2.55.0",
       "git_sha": "5575d5c",
@@ -201,14 +209,6 @@
       "build": 378,
       "released_at": "2026-12-02T02:15:38+00:00",
       "notes": "Music: the next queued track is resolved in the background, so playback starts without the yt-dlp wait."
-    },
-    {
-      "version": "2.50.0",
-      "git_sha": "c2c4450",
-      "git_sha_full": "c2c4450a70ab5069370a42f2b83b0b1a4bf38a6f",
-      "build": 375,
-      "released_at": "2026-12-01T16:52:58+00:00",
-      "notes": "Music: share a link from any app into EthOS Music, plus a diagnostics screen (storage, quota, boot, errors)."
     }
   ]
 }
