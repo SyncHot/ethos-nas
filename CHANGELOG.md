@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.2] - 2026-12-10
+
+### Security
+- Sessions can now be revoked: changing your password or regenerating your API
+  key invalidates every previously issued token (other devices must log in
+  again). No session database — a per-account epoch counter inside the JWT.
+- Login now sets a named `ethos_token` session cookie (HttpOnly, SameSite=Lax)
+  so browser navigations authenticate without putting the token in a URL; the
+  middleware matches it by name instead of sniffing any `eyJ…` cookie value.
+- Logging out (desktop shell and the Notes/Music/Books/Terminal apps) now also
+  clears the server-side session cookie — a “logged out” browser can no longer
+  ride along on a stale cookie. New `POST /api/auth/logout` endpoint.
+
 ## [2.56.1] - 2026-12-10
 
 ### Security
