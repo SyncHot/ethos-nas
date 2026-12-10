@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T18:27:10+00:00",
+  "generated_at": "2026-12-10T20:53:32+00:00",
   "latest": {
-    "version": "2.56.3",
-    "git_sha": "1323c8b",
-    "git_sha_full": "1323c8b4d9540382a0d8b604d7f0c9d6e1f8a365",
-    "build": 477,
-    "released_at": "2026-12-10T18:27:10+00:00",
-    "notes": "Security: fully offline UI (vendored CDN assets + SHA-256 manifest), security headers/CSP on every response, no wildcard CORS in dev"
+    "version": "2.56.4",
+    "git_sha": "74ac8bc",
+    "git_sha_full": "74ac8bc4e4f466b595d293e37decbb7828ee430c",
+    "build": 479,
+    "released_at": "2026-12-10T20:53:32+00:00",
+    "notes": "Packages: icons load again — remote package icons are proxied same-origin, the strict CSP no longer blocks them"
   },
   "releases": [
+    {
+      "version": "2.56.4",
+      "git_sha": "74ac8bc",
+      "git_sha_full": "74ac8bc4e4f466b595d293e37decbb7828ee430c",
+      "build": 479,
+      "released_at": "2026-12-10T20:53:32+00:00",
+      "notes": "Packages: icons load again — remote package icons are proxied same-origin, the strict CSP no longer blocks them"
+    },
     {
       "version": "2.56.3",
       "git_sha": "1323c8b",
@@ -201,14 +209,6 @@
       "build": 386,
       "released_at": "2026-12-03T02:23:30+00:00",
       "notes": "Music: playlists and the queue open instantly — long lists load as you scroll (a 2 000-track playlist went from ~800 ms to ~60 ms)"
-    },
-    {
-      "version": "2.51.1",
-      "git_sha": "395f1f6",
-      "git_sha_full": "395f1f6b8674541adf4b80bb999d7c030fd38123",
-      "build": 383,
-      "released_at": "2026-12-02T03:52:06+00:00",
-      "notes": "Fix: podcast chapters actually ship (parser, /api/music/chapters, episode sheet)."
     }
   ]
 }
