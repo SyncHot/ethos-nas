@@ -142,7 +142,7 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 | Tests (API, security, Playwright) | `add-test` |
 | Pre-commit verification | `verify-changes` |
 | TODO.md item | `todo-item` |
-| Forgejo issue — implement #N or triage open issues | `work-issue` |
+| Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
 | New feature plan doc | `feature-doc` |
 | Repro / debug without touching prod | `isolated-dev-instance` |
 | Android APK release | `release-android-apk` |
@@ -155,8 +155,9 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 
 - **Server restarts:** never restart the service yourself — ask the user (UI or terminal).
 - **Git:** after each finished task, commit and push: `feat(<scope>): …` / `fix(<scope>): …`.
-  Every push of runtime changes then goes through `release-tag-changelog`: bump
-  `APP_VERSION`, add the `CHANGELOG.md` section, publish the signed index, tag `vX.Y.Z`.
+  Push to **both** remotes — `origin` (Forgejo) **and** `github` (GitHub mirror), branches
+  and tags included. Every push of runtime changes then goes through `release-tag-changelog`:
+  bump `APP_VERSION`, add the `CHANGELOG.md` section, publish the signed index, tag `vX.Y.Z`.
   Docs-only pushes keep the version.
 - **Backlog:** `TODO.md` is the only backlog. Read only the section you need; full text of completed
   items is in the private archive repo (`git log private-archive/master`), not in this checkout.
