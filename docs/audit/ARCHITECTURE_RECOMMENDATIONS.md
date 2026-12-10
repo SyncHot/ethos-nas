@@ -95,7 +95,7 @@ code). Nits:
 
 ## A7 — Recommended long-term shape (delta only)
 
-```
+```text
 core (unchanged layering)
   + security_headers middleware            (S6)
   + login throttle + to_thread PAM         (S1/S2)
