@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 
 from backend.config import settings
+from backend.services import path_scope
 
 logger = logging.getLogger("ethos-nas.services.files_service")
 
@@ -65,11 +66,20 @@ _file_events = _EventStore()
 
 
 def broadcast_mutation(action: str, path: str, items: list[dict] | None = None) -> None:
-    """Broadcast a file mutation event. Called after every successful mutation."""
-    _file_events.add({"action": action, "path": path, "items": items or []})
+    """Broadcast a file mutation event. Called after every successful mutation.
+
+    The acting account (from the request-scoped path_scope identity) tags the
+    event so the WebSocket transport can deliver it only to that user — other
+    accounts must not learn paths/names from someone else's file operations
+    (audit S5). Events without an identity (background/system workers) keep
+    the old broadcast-to-all behaviour.
+    """
+    username, _role = path_scope.current_identity()
+    event = {"action": action, "path": path, "items": items or [], "user": username}
+    _file_events.add(event)
     for cb in _broadcast_callbacks:
         try:
-            cb({"action": action, "path": path, "items": items or []})
+            cb(dict(event))
         except Exception as e:
             logger.error("Broadcast callback failed: %s", e)
 

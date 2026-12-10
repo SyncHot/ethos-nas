@@ -18,35 +18,41 @@ router = APIRouter()
 class _WsConnectionManager:
     """Manages active WebSocket connections for file event streaming.
 
-    Each connected client receives every mutation event broadcast by the FileOperationsService.
-    Dead connections are cleaned up automatically after failed sends.
+    Connections are keyed by the authenticated account: an event tagged with a
+    username is delivered only to that user's sockets, so one account never
+    learns paths/names from another account's file operations (audit S5).
+    Events without a username (background/system workers) go to everyone, as
+    before. Dead connections are cleaned up automatically after failed sends.
     """
 
     def __init__(self):
-        self._connections: list[WebSocket] = []
+        self._connections: dict[WebSocket, str] = {}
 
-    async def connect(self, websocket: WebSocket) -> None:
+    async def connect(self, websocket: WebSocket, username: str = "") -> None:
         """Accept a new client connection and add it to the manager."""
         await websocket.accept()
-        self._connections.append(websocket)
+        self._connections[websocket] = username
         logger.info("File events WS client connected (total: %d)", len(self._connections))
 
     def disconnect(self, websocket: WebSocket) -> None:
         """Remove a client from the manager when it disconnects or fails."""
         if websocket in self._connections:
-            self._connections.remove(websocket)
+            del self._connections[websocket]
         logger.info("File events WS client disconnected (remaining: %d)", len(self._connections))
 
     async def broadcast(self, event: dict) -> None:
-        """Send mutation event to all connected clients.
+        """Send a mutation event to its owner's sockets (or all, when untagged).
 
         Dead connections (failed sends) are removed automatically.
         Uses create_task so the broadcast doesn't block if a send is slow.
         """
+        actor = str(event.get("user") or "")
         msg = _json.dumps(event)
         dead: list[WebSocket] = []
 
-        for ws in self._connections:
+        for ws, owner in list(self._connections.items()):
+            if actor and owner != actor:
+                continue
             try:
                 await ws.send_text(msg)
             except Exception as exc:
@@ -83,7 +89,7 @@ async def websocket_file_events(websocket: WebSocket):
     if not payload:
         await websocket.close(code=4001, reason="Authentication required")
         return
-    await _ws_manager.connect(websocket)
+    await _ws_manager.connect(websocket, str(payload.get("username") or ""))
     try:
         # Keep the connection alive — accept incoming messages (ping/pong style)
         while True:

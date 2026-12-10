@@ -11,9 +11,10 @@ import asyncio
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from backend.routers.auth import require_admin
 from backend.services import health_monitor_service as hms
 
 logger = logging.getLogger("ethos-nas.routers.health")
@@ -50,7 +51,7 @@ async def get_status() -> dict:
     }
 
 
-@router.post("/check-now")
+@router.post("/check-now", dependencies=[Depends(require_admin)])
 async def check_now() -> dict:
     """Run a full health check right now (same logic as the background loop)."""
     try:
@@ -61,7 +62,7 @@ async def check_now() -> dict:
     return {**result, "monitor": hms.monitor_status()}
 
 
-@router.put("/config")
+@router.put("/config", dependencies=[Depends(require_admin)])
 async def update_config(body: HealthConfigUpdate) -> dict:
     """Persist threshold overrides; takes effect from the next check (no restart)."""
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -73,7 +74,7 @@ async def update_config(body: HealthConfigUpdate) -> dict:
     return {"effective": effective, "defaults": hms._defaults()}
 
 
-@router.delete("/config")
+@router.delete("/config", dependencies=[Depends(require_admin)])
 async def reset_config() -> dict:
     """Clear all overrides — back to env defaults."""
     effective = await asyncio.to_thread(hms.reset_config)

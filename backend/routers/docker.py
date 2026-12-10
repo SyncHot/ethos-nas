@@ -338,7 +338,7 @@ def _fmt(b: float) -> str:
 _ENGINE_JOB_OWNER = "system:docker"
 
 
-@router.get("/docker/engine")
+@router.get("/docker/engine", dependencies=[Depends(require_admin)])
 async def docker_engine_status() -> dict:
     """Host Docker Engine status: installed, reachable, Compose plugin, group access."""
     return await asyncio.to_thread(docker_host.engine_status)
@@ -393,7 +393,7 @@ async def docker_engine_job(job_id: str) -> dict:
 # CONTAINERS
 # ════════════════════════════════════════════════════════════════════════════════
 
-@router.get("/containers")
+@router.get("/containers", dependencies=[Depends(require_admin)])
 async def list_containers(limit: int = Query(0, ge=0, le=5000),
                           offset: int = Query(0, ge=0)) -> dict:
     """List Docker containers (running and stopped), paginated."""
@@ -476,7 +476,7 @@ async def remove_container(name: str, force: bool = False) -> dict:
 # IMAGES
 # ════════════════════════════════════════════════════════════════════════════════
 
-@router.get("/images")
+@router.get("/images", dependencies=[Depends(require_admin)])
 async def list_images() -> dict:
     """List all local Docker images."""
     try:
@@ -584,7 +584,7 @@ async def prune_images() -> dict:
 # VOLUMES
 # ════════════════════════════════════════════════════════════════════════════════
 
-@router.get("/volumes")
+@router.get("/volumes", dependencies=[Depends(require_admin)])
 async def list_volumes() -> dict:
     """List all Docker volumes with orphan detection."""
     try:
@@ -816,7 +816,7 @@ def _teardown_project_by_label(name: str, remove_volumes: bool) -> str:
     return summary
 
 
-@router.get("/compose/projects")
+@router.get("/compose/projects", dependencies=[Depends(require_admin)])
 async def list_compose_projects() -> dict:
     """List docker-compose projects: live ones plus remembered (stopped) locations."""
     try:
