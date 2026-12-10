@@ -13,11 +13,16 @@ Routes:
 
   Public (no JWT):
     GET    /public/{token}        → file: attachment download; dir: JSON listing;
-                                    multi: self-contained HTML gallery page
+                                    multi/album: self-contained HTML gallery page
     GET    /public/{token}/download?file=<rel> → one file inside a shared dir,
                                     or by display name for multi links
     GET    /public/{token}/thumb?file=<name>   → WebP thumbnail (multi links)
     GET    /public/{token}/zip                  → all files of a multi link as .zip
+
+Photos albums (`kind: "album"`, created with `album_id`) reuse the multi-link
+machinery: the album's current public items are resolved live on every request
+(private/encrypted items are always excluded by gallery.album_public_paths),
+so the share follows the album and dies with it.
 """
 
 import asyncio
@@ -39,6 +44,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from backend.config import settings
+from backend.routers.gallery import album_public_paths, get_album
 from backend.services import path_scope
 from backend.services import share_links_service as svc
 from backend.services.notifications_service import emit_event
@@ -60,6 +66,9 @@ class ShareLinkCreate(BaseModel):
     paths: list[str] | None = Field(
         None, max_length=svc.MAX_MULTI_FILES,
         description="Multiple files → ONE link with a shared gallery page (Photo Station multi-share)")
+    album_id: str | None = Field(
+        None, max_length=64,
+        description="Photos album id → live public gallery link (private items excluded)")
     name: str | None = Field(None, max_length=200, description="Display label (defaults to basename / 'N photos')")
     expires_in_days: float | None = Field(None, gt=0, description="Optional expiry in days")
     max_downloads: int | None = Field(None, gt=0, description="Optional download cap")
@@ -82,7 +91,22 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
     them individually or all at once as .zip — no account needed.
     """
     username, role = path_scope.current_identity()
-    if body.paths:
+    if body.album_id:
+        album = get_album(body.album_id)
+        if album is None:
+            raise HTTPException(status_code=404, detail="Album not found")
+        try:
+            link = svc.create_album_link(
+                album,
+                name=body.name,
+                expires_in_days=body.expires_in_days,
+                max_downloads=body.max_downloads,
+                owner=username,
+                owner_role=role,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+    elif body.paths:
         try:
             clean_paths = [path_scope.sanitize(p) for p in body.paths]
             link = svc.create_multi_link(
@@ -133,6 +157,12 @@ def _resolve_link(token: str) -> dict:
         raise HTTPException(status_code=410, detail="This share link has expired")
     if status == "limit_reached":
         raise HTTPException(status_code=410, detail="Download limit reached for this share link")
+    if link.get("kind") == "album":
+        # Live resolution: the album's current public items are re-read on
+        # every request (private/encrypted excluded), then scope-checked like
+        # any other path. An empty or deleted album yields no paths → 410 below.
+        link["files"] = album_public_paths(
+            str(link.get("owner") or ""), str(link.get("album_id") or ""))
     if not _link_in_scope(link):
         # Paths are re-validated against the creator's current scope on every
         # public request: a link cannot serve a path its creator may not read.

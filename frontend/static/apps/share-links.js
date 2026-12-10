@@ -60,6 +60,12 @@ export async function renderShareLinksPage(body) {
             </div>
             <div class="ui-fields ui-panel-body">
                 <div class="ui-field full">
+                    <label for="slNewAlbum">Photos album (optional — live share, private items excluded)</label>
+                    <select id="slNewAlbum" class="ui-select" data-testid="sl-new-album" aria-label="Photos album">
+                        <option value="">— from a path below —</option>
+                    </select>
+                </div>
+                <div class="ui-field full">
                     <label for="slNewPath">Path (file or folder)</label>
                     <input id="slNewPath" class="ui-input mono" data-testid="sl-new-path" placeholder="/home/user/photos/vacation.jpg" value="${prefillPath}">
                 </div>
@@ -104,7 +110,29 @@ export async function renderShareLinksPage(body) {
         if (event.key === 'Enter') createLink();
     });
 
+    loadAlbumOptions();
     await loadLinks();
+}
+
+// Fill the album picker from the gallery index; silently skipped when the
+// Photos backend is unavailable so path sharing keeps working.
+async function loadAlbumOptions() {
+    if (!shell) return;
+    const select = shell.view.querySelector('#slNewAlbum');
+    if (!select) return;
+    try {
+        const data = await apiRequest('/api/gallery/albums');
+        if (!shell.root.isConnected) return;
+        const albums = (data.albums || []).filter((a) => a && a.id);
+        for (const album of albums) {
+            const option = document.createElement('option');
+            option.value = String(album.id);
+            option.textContent = `${album.name || 'Album'} (${Number(album.count) || 0} items)`;
+            select.appendChild(option);
+        }
+    } catch (err) {
+        logError('Shared links: album list unavailable', err?.detail || err?.message);
+    }
 }
 
 async function loadLinks() {
@@ -125,10 +153,13 @@ async function loadLinks() {
         tbody.innerHTML = links.map((link) => {
             const status = STATUS_META[link.status] || STATUS_META.active;
             const downloads = link.max_downloads ? `${link.downloads}/${link.max_downloads}` : String(link.downloads);
-            const multi = Array.isArray(link.files) && link.files.length > 0;
-            const pathCell = multi
-                ? `<span title="${escapeAttr(link.files.join('\n'))}">${link.files.length} photos</span>`
-                : escapeHtml(link.path);
+            const album = link.kind === 'album';
+            const multi = !album && Array.isArray(link.files) && link.files.length > 0;
+            const pathCell = album
+                ? '<span class="ui-tag is-info">📷 Photos album · live</span>'
+                : multi
+                    ? `<span title="${escapeAttr(link.files.join('\n'))}">${link.files.length} photos</span>`
+                    : escapeHtml(link.path);
             return `<tr data-testid="sl-row-${escapeAttr(link.id)}">
                 <td>
                     <div>${escapeHtml(link.name)}</div>
@@ -159,10 +190,11 @@ async function loadLinks() {
 
 async function createLink() {
     if (busy || !shell) return;
+    const albumId = (shell.view.querySelector('#slNewAlbum')?.value || '').trim();
     const pathEl = shell.view.querySelector('#slNewPath');
     const path = (pathEl?.value || '').trim();
-    if (!path) {
-        notify({ kind: 'warning', message: 'Enter a file or folder path first' });
+    if (!albumId && !path) {
+        notify({ kind: 'warning', message: 'Pick a Photos album or enter a file/folder path' });
         return;
     }
 
@@ -171,7 +203,7 @@ async function createLink() {
     button.disabled = true;
     button.textContent = 'Creating…';
     try {
-        const payload = { path };
+        const payload = albumId ? { album_id: albumId } : { path };
         const name = (shell.view.querySelector('#slNewName')?.value || '').trim();
         if (name) payload.name = name;
         const expires = shell.view.querySelector('#slNewExpiry')?.value;

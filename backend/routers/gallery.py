@@ -1600,6 +1600,41 @@ def _album_path_set_for(username: str, album_id: str) -> set:
     return set()
 
 
+def get_album(album_id: str) -> Optional[dict]:
+    """The caller's album by id — public helper for the share-links router."""
+    return _find_album(album_id)
+
+
+def album_public_paths(username: str, album_id: str) -> list[str]:
+    """Public file paths of one account's Photos album.
+
+    Private items and encrypted blobs are always excluded, and only indexed
+    paths are served (a path that left the index — deleted or made private —
+    never passes). Returns [] when the album does not exist. Public helper
+    consumed by the share-links router for tokenised album URLs (#5).
+    """
+    name = user_data.safe_username(username)
+    lib = _library(name)
+    album = next((a for a in _albums_for(name) if a.get("id") == album_id), None)
+    if album is None:
+        return []
+    indexed = {it["path"]: it for it in (lib.state["items"] or [])}
+    out: list[str] = []
+    seen: set[str] = set()
+    for p in album.get("paths", []):
+        if not isinstance(p, str):
+            continue
+        ap = os.path.abspath(os.path.expanduser(p))
+        if ap in seen:
+            continue
+        it = indexed.get(ap)
+        if it is None or it.get("private") or str(it.get("path") or "").endswith(ENC_SUFFIX):
+            continue
+        seen.add(ap)
+        out.append(ap)
+    return out
+
+
 @router.get("/albums")
 async def gallery_list_albums(owner: str = Query(default="")) -> dict:
     """Album list with live counts.

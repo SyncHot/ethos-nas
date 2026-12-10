@@ -250,6 +250,54 @@ def create_multi_link(
                 len(clean), expires_at, limit)
     return dict(link)
 
+def create_album_link(
+    album: dict,
+    name: str | None = None,
+    expires_in_days: int | float | None = None,
+    max_downloads: int | None = None,
+    owner: str = "",
+    owner_role: str = "user",
+) -> dict:
+    """Create a public link for a Photos album (live view).
+
+    The link stores only the album id and the creator; the file list is
+    resolved from the album on every public request (private and encrypted
+    items excluded by the caller), so the share follows the album, never
+    outlives it, and can never expose a private item added later.
+    """
+    album_id = str((album or {}).get("id") or "")
+    if not album_id:
+        raise ValueError("Album not found")
+
+    expires_at, limit = _validate_options(expires_in_days, max_downloads)
+    label = (name or "").strip() or str(album.get("name") or "Photos album")
+    if len(label) > 200:
+        label = label[:200]
+
+    link = {
+        "id": uuid.uuid4().hex,
+        "kind": "album",
+        "album_id": album_id,
+        "path": "",
+        "name": label,
+        "token": secrets.token_urlsafe(16),
+        "created_at": _now_iso(),
+        "expires_at": expires_at,
+        "max_downloads": limit,
+        "downloads": 0,
+        "owner": owner,
+        "owner_role": owner_role,
+    }
+
+    with _LOCK:
+        store = _load()
+        store["links"].append(link)
+        _save(store)
+    logger.info("Album share link created for album %s (expires=%s max_dl=%s)",
+                album_id, expires_at, limit)
+    return dict(link)
+
+
 def list_links() -> list[dict]:
     """All links, newest first, each with a derived `status` field."""
     store = _load()

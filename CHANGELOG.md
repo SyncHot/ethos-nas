@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.55.0] - 2026-12-10
+
+### Added
+- Photos: albums can now be shared as public links (issue #5) — the Shared
+  Links app gains a “Photos album” picker and serves the album as a gallery
+  page, thumbnails, per-photo downloads and a .zip to anyone with the URL,
+  no account needed. The share is live (album edits follow), private and
+  encrypted items are always excluded, and it dies with the album.
+
 ## [2.54.0] - 2026-12-10
 
 ### Added

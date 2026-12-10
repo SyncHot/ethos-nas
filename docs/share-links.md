@@ -73,6 +73,23 @@ Same Shared Links mechanism, surfaced from Photos (`frontend/static/apps/gallery
   selected photo with those options and opens the app. Previously the multi branch hard-coded 7 days.
 - `share-links.js` create form also pre-fills the **Label** field when `__fmShareCtx.name` is set.
 
+### Phase 7 — Photos album links (issue #5)
+Share a whole Photos album as one public URL for people **without** an EthOS account
+(account-to-account sharing stays in Sharing, `docs/sharing.md`):
+- `POST /api/share-links` accepts `album_id` → a live link (`kind: "album"`,
+  `share_links_service.create_album_link`). Only the album id + creator are stored.
+- Every public request re-resolves the album through `gallery.album_public_paths()`:
+  private items and encrypted blobs are **always excluded** (a later “make private”
+  pulls an item from an already-shared link), items added to the album appear live,
+  and a deleted/empty album makes the URL 410. Paths stay scope-checked against the
+  creator exactly like file links.
+- Page, thumbnails, per-photo download and .zip reuse the multi-link machinery
+  unchanged (self-contained HTML gallery, no account needed).
+- Shared Links app: create form gains a “Photos album” picker (from `/api/gallery/albums`)
+  and album rows show a 📷 badge.
+- Follow-up (ethos-packages repo): a “Share link…” action on albums inside the Photos
+  package UI, next to the existing account-share button.
+
 ### Tests — `tests/test_share_links.py` (standalone, isolated instance on :9001)
 - Part A (API E2E): login → create link for a temp file → public GET without auth returns exact bytes →
   downloads counter increments → dir link: listing + per-file download + traversal attempt (`../`) rejected →
@@ -94,6 +111,8 @@ Same Shared Links mechanism, surfaced from Photos (`frontend/static/apps/gallery
 - [x] Phase 5 — Handoff & Commit
 - [x] Phase 6 — Photos integration: lightbox 🔗 + `s` shortcut, sidebar folder 🔗,
       multi-select options modal, label pre-fill in Shared Links form
+- [x] Phase 7 — Photos album links (#5): `album_id` create, live private-item
+      exclusion, Shared Links album picker; `tests/test_share_links_albums.py` (16 checks)
 
 ### Verification Log
 - `node --input-type=module --check`: share-links.js, registry.js, app.js, files.js — all OK.
@@ -106,3 +125,9 @@ Same Shared Links mechanism, surfaced from Photos (`frontend/static/apps/gallery
   **Part B — all 4 checks PASS**: seeded row renders with Active chip, form create adds a row,
   no page JS errors.
 - Production restarted on :9000 (health curl → 401 unauthenticated = up).
+- Phase 7 (`tests/test_share_links_albums.py`, TestClient + seeded index): **all 16 checks
+  PASS** — album link create/list, unknown album → 404, other account → 404, public page
+  without JWT serves only public items (private + `.ethos.enc` never appear), thumb/download
+  exact bytes, private download → 404, zip contains only public items, live add/remove of
+  items, make-private pulls an item from the live share, album deletion → 410, revoke → 404.
+  `tests/test_gallery_sharing.py` regression: 14/14 PASS. pyright + boundary checks clean.
