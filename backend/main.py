@@ -464,6 +464,12 @@ async def auth_middleware(request: Request, call_next):
         "/books",
         "/books/",
         "/manifest-books.webmanifest",
+        # Terminal PWA (installable browser terminal, issue #4). Same rules:
+        # the page and manifest load before sign-in; the terminal WebSocket
+        # and /api/terminal/options still require an admin JWT.
+        "/terminal",
+        "/terminal/",
+        "/manifest-terminal.webmanifest",
     }
     if path in public_paths:
         return await call_next(request)
@@ -717,6 +723,25 @@ async def serve_books_slash() -> FileResponse:
 @app.get("/manifest-books.webmanifest", include_in_schema=False)
 async def books_manifest() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "manifest-books.webmanifest"),
+                        media_type="application/manifest+json")
+
+
+# Terminal PWA: the installable standalone terminal (issue #4, docs/terminal-pwa.md).
+# A separate HTML entry like /notes — the desktop shell is a window manager and
+# cannot be pinned as an app. The page reuses the admin-only WS /ws/terminal/*.
+@app.get("/terminal", include_in_schema=False)
+async def serve_terminal() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "terminal.html"), media_type="text/html")
+
+
+@app.get("/terminal/", include_in_schema=False)
+async def serve_terminal_slash() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "terminal.html"), media_type="text/html")
+
+
+@app.get("/manifest-terminal.webmanifest", include_in_schema=False)
+async def terminal_manifest() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "manifest-terminal.webmanifest"),
                         media_type="application/manifest+json")
 
 

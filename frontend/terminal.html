@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Terminal — EthOS</title>
+    <meta name="description" content="Installable EthOS terminal: shells, containers and AI agents from your phone or desktop.">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+    <link rel="manifest" href="/manifest-terminal.webmanifest">
+    <link rel="apple-touch-icon" href="/static/icons/terminal-apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Terminal">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="stylesheet" href="/static/css/tokens.css">
+    <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+    <link rel="stylesheet" href="/static/css/terminal.css">
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('ethos-theme');
+                document.documentElement.className = theme === 'dark' ? 'dark' : 'light';
+            } catch (_) {
+                document.documentElement.className = 'light';
+            }
+        })();
+    </script>
+</head>
+<body>
+    <div id="toastContainer" class="toast-container" aria-live="polite" role="status"></div>
+
+    <div class="term-app">
+        <header class="term-top">
+            <div class="term-brand">
+                <span class="term-brand-icon" aria-hidden="true">⌨️</span>
+                <div><strong>Terminal</strong><small>EthOS NAS</small></div>
+            </div>
+            <div class="term-top-actions">
+                <span class="term-pill" id="term-pill" role="status">Connecting…</span>
+                <button class="term-icon-btn" id="term-menu-btn" type="button"
+                        aria-expanded="false" aria-controls="term-menu" title="Menu">⋯</button>
+            </div>
+        </header>
+
+        <div class="term-menu" id="term-menu" hidden>
+            <button type="button" id="term-install" hidden>Install app</button>
+            <button type="button" id="term-notif">Enable notifications</button>
+            <label class="term-menu-row" for="term-alerts">Command alerts
+                <select id="term-alerts"></select>
+            </label>
+            <button type="button" id="term-theme">Toggle theme</button>
+            <a href="/" target="_blank" rel="noopener" id="term-desktop-link">Open desktop</a>
+            <button type="button" id="term-logout">Sign out</button>
+        </div>
+
+        <main class="term-main">
+            <section id="term-login" class="term-card" hidden>
+                <h1>Sign in</h1>
+                <p class="term-muted">The terminal needs an admin account. The session is shared with the desktop on this browser.</p>
+                <form id="term-login-form" autocomplete="on">
+                    <label>Username
+                        <input name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
+                    </label>
+                    <label>Password
+                        <input name="password" type="password" autocomplete="current-password" required>
+                    </label>
+                    <button type="submit" class="term-primary">Sign in</button>
+                </form>
+                <p class="term-error" id="term-login-error" role="alert"></p>
+            </section>
+
+            <section id="term-admin" class="term-card" hidden>
+                <h1>Admin access required</h1>
+                <p class="term-muted">A terminal shell bypasses file permissions, so every EthOS terminal target is
+                admin-only. Sign in with an administrator account to use this app.</p>
+            </section>
+
+            <section id="term-main" hidden>
+                <div class="term-target-row">
+                    <label for="term-target">Target</label>
+                    <select id="term-target" aria-label="Terminal target"></select>
+                </div>
+                <div id="term-host" class="term-host" data-testid="terminal-pwa-output"></div>
+            </section>
+        </main>
+    </div>
+
+    <noscript>The EthOS terminal needs JavaScript. Open the desktop at / to use the Terminal app.</noscript>
+    <!-- xterm.js 5 (pinned, vendored — same files as the desktop app) -->
+    <script src="/static/vendor/xterm/xterm.js"></script>
+    <script src="/static/vendor/xterm/addon-fit.js"></script>
+    <script type="module" src="/static/terminal/terminal.js"></script>
+</body>
+</html>

@@ -122,6 +122,42 @@ export async function requestNotificationPermission() {
     }
 }
 
+/**
+ * Show an OS-level desktop notification. This is the only sanctioned way for
+ * app code to raise one (the Notification API stays inside this module — rule
+ * 4 in docs/notifications.md). Standalone PWAs use it for events that have no
+ * backend counterpart to hang a desktop alert on (e.g. the /terminal PWA's
+ * command-finished alerts); backend events keep flowing through
+ * `_maybeDesktopNotification`.
+ *
+ * Shows nothing — and returns false — when the browser lacks the API, the
+ * permission was never granted, or the page is visible (an in-page toast via
+ * `notify()` already covers that case).
+ *
+ * @param {Object} options
+ * @param {string} [options.title='EthOS NAS']
+ * @param {string} [options.message='']
+ * @param {string} [options.tag]          OS-side dedupe key
+ * @param {Function} [options.onActivate] clicked the notification (before focus)
+ * @returns {boolean} true when a notification was shown
+ */
+export function desktopNotify({ title = 'EthOS NAS', message = '', tag, onActivate } = {}) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+    if (document.visibilityState === 'visible') return false;
+    try {
+        const note = new Notification(title, { body: message, tag });
+        note.onclick = () => {
+            window.focus();
+            if (typeof onActivate === 'function') onActivate();
+            note.close();
+        };
+        return true;
+    } catch {
+        // Some browsers require a service worker — stay silent.
+        return false;
+    }
+}
+
 // ── Public entry point ───────────────────────────────────────────────────────
 
 /**
@@ -805,21 +841,12 @@ function _beep(kind) {
 
 function _maybeDesktopNotification(event) {
     if (!state.settings.desktop) return;
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    if (document.visibilityState === 'visible') return;
-    try {
-        const note = new Notification(event.title || 'EthOS NAS', {
-            body: event.message || '',
-            tag: event.id,
-        });
-        note.onclick = () => {
-            window.focus();
-            openNotifications();
-            note.close();
-        };
-    } catch {
-        // Some browsers require a service worker — ignore.
-    }
+    desktopNotify({
+        title: event.title || 'EthOS NAS',
+        message: event.message || '',
+        tag: event.id,
+        onActivate: openNotifications,
+    });
 }
 
 // ── Live updates ─────────────────────────────────────────────────────────────

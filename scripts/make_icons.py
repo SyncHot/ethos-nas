@@ -50,6 +50,11 @@ BOOKS_COVER = (214, 168, 96)  # page cream / gold
 BOOKS_PAGE = (247, 238, 219)  # page cream
 BOOKS_RIBBON = (200, 112, 62)  # bookmark / spine accent
 
+# Terminal PWA palette (matches frontend/manifest-terminal.webmanifest).
+TERM_TOP = (30, 41, 59)       # slate-800
+TERM_BOTTOM = (15, 23, 42)    # slate-900 (the manifest theme colour)
+TERM_GLYPH = (74, 222, 128)   # green-400 — the classic prompt green
+
 
 def _blend(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
     return (round(a[0] + (b[0] - a[0]) * t),
@@ -299,6 +304,44 @@ def render_book(size: int, *, rounded_ratio: float = 0.22,
     return bytes(rows)
 
 
+def render_terminal(size: int, *, rounded_ratio: float = 0.22,
+                    padding_ratio: float = 0.0) -> bytes:
+    """Return RGBA pixel rows for the Terminal PWA icon (a `>_` prompt)."""
+    radius = size * rounded_ratio
+    inset = size * padding_ratio
+    inner = size - 2 * inset
+    # The glyph: a chevron (`>`) plus an underscore cursor, drawn as thick
+    # line segments so it stays crisp at 192 px and below.
+    stroke = inner * 0.062
+    half = stroke / 2
+    segments = [
+        # chevron upper arm: (0.30, 0.34) → (0.48, 0.50)
+        (inset + inner * 0.30, inset + inner * 0.34,
+         inset + inner * 0.48, inset + inner * 0.50),
+        # chevron lower arm: (0.48, 0.50) → (0.30, 0.66)
+        (inset + inner * 0.48, inset + inner * 0.50,
+         inset + inner * 0.30, inset + inner * 0.66),
+        # underscore cursor: (0.54, 0.66) → (0.72, 0.66)
+        (inset + inner * 0.54, inset + inner * 0.66,
+         inset + inner * 0.72, inset + inner * 0.66),
+    ]
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)  # PNG filter type 0
+        for x in range(size):
+            px, py = x + 0.5, y + 0.5
+            if not _rounded(px, py, size, radius):
+                rows.extend((0, 0, 0, 0))
+                continue
+            t = y / max(1, size - 1)
+            r, g, b = _blend(TERM_TOP, TERM_BOTTOM, t)
+            if any(_segment_distance(px, py, x1, y1, x2, y2) <= half
+                   for x1, y1, x2, y2 in segments):
+                r, g, b = TERM_GLYPH
+            rows.extend((r, g, b, 255))
+    return bytes(rows)
+
+
 def write_png(path: Path, size: int, pixels: bytes) -> None:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return (struct.pack(">I", len(data)) + kind + data
@@ -364,6 +407,16 @@ def main() -> None:
     # Maskable: keep the book inside the 80 % safe zone.
     write_png(OUT / "books-maskable-512.png", 512,
               render_book(512, rounded_ratio=0.0, padding_ratio=0.10))
+
+    print("Writing Terminal PWA icons to", OUT)
+    for size in (192, 512):
+        write_png(OUT / f"terminal-{size}.png", size, render_terminal(size))
+    # iOS home screen: no transparency, corners are added by the OS.
+    write_png(OUT / "terminal-apple-touch-icon.png", 180,
+              render_terminal(180, rounded_ratio=0.0))
+    # Maskable: keep the glyph inside the 80 % safe zone.
+    write_png(OUT / "terminal-maskable-512.png", 512,
+              render_terminal(512, rounded_ratio=0.0, padding_ratio=0.10))
 
 
 if __name__ == "__main__":

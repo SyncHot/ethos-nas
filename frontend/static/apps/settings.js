@@ -323,6 +323,24 @@ async function renderUpdates(isCurrent) {
                 <span class="ui-muted">Add books and folders in the Books window first; the phone app reads the
                     same per-account library. Downloads need HTTPS.</span>
             </div>
+        </section>
+
+        <section class="ui-panel">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('terminal', 13)} Terminal on your phone</h2>
+                    <p class="ui-muted">An installable terminal — host, container and AI agent sessions with the
+                        same tmux persistence as the desktop window, plus a notification when a long command or
+                        the session finishes.</p>
+                </div>
+                <span class="ui-tag is-ok">PWA</span>
+            </div>
+            <div class="ui-panel-body ui-row">
+                <a class="ui-btn small primary" data-testid="terminal-pwa-link" href="/terminal"
+                   target="_blank" rel="noopener">${uiIcon('terminal', 12)} Open /terminal</a>
+                <span class="ui-muted">Admin accounts only — a shell bypasses file permissions. Install it from
+                    the browser menu (“Add to Home screen”).</span>
+            </div>
         </section>`;
 
     await Promise.all([

@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v11';
+const CACHE_VERSION = 'ethos-shell-v12';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -146,6 +146,19 @@ const SHELL_URLS = [
     '/static/icons/books-512.png',
     '/static/icons/books-maskable-512.png',
     '/static/icons/books-apple-touch-icon.png',
+    // Terminal PWA (issue #4): page, manifest, styles and app graph. The xterm
+    // vendor files and the core modules above are shared with the desktop app
+    // and the other PWAs, so they are already precached.
+    '/terminal',
+    '/terminal/',
+    '/manifest-terminal.webmanifest',
+    '/static/css/terminal.css',
+    '/static/terminal/terminal.js',
+    '/static/terminal/completion.js',
+    '/static/icons/terminal-192.png',
+    '/static/icons/terminal-512.png',
+    '/static/icons/terminal-maskable-512.png',
+    '/static/icons/terminal-apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -215,7 +228,8 @@ self.addEventListener('fetch', (event) => {
                     : (path === '/videos' || path === '/videos/') ? path
                         : (path === '/music' || path === '/music/') ? path
                             : (path === '/books' || path === '/books/') ? path
-                                : '/';
+                                : (path === '/terminal' || path === '/terminal/') ? path
+                                    : '/';
                 const shell = await caches.match(fallback, { ignoreSearch: true });
                 if (shell) return shell;
             }

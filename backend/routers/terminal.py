@@ -30,6 +30,15 @@ Wire protocol:
 - Text frame     → control message {"type":"resize","cols":N,"rows":M}
                    Any other text is written to the PTY verbatim.
 
+Shell integration (command-finished alerts, docs/terminal-pwa.md):
+- Bash-based sessions get `PROMPT_COMMAND` injected through the session env
+  (bash imports shell variables from its environment; the NAS profiles do not
+  overwrite it). After every command bash emits an invisible OSC marker
+  (ESC + `]ethos-done;<exit-code>` + BEL) that the /terminal PWA parses to alert on long
+  commands. `sudo`/`su -` reset the environment, so those targets simply never
+  emit the marker (best-effort by design); agent targets run a CLI directly and
+  have no shell at all.
+
 Query params:
 - token  → JWT (required; a browser session cookie is accepted as fallback,
            same pattern as `_get_token` in backend/main.py)
@@ -223,6 +232,14 @@ def _prepare_agent_env(username: str, env: dict) -> None:
         logger.warning("Agent session: cannot prepare cache dir for %r: %s", username, exc)
 
 
+# Shell-integration marker for command-finished alerts (docs/terminal-pwa.md).
+# Bash imports PROMPT_COMMAND from the environment and evaluates it after every
+# command; the printf captures $? directly (a function wrapper would reset $? to
+# 0 — the redefinition itself is a command). The OSC string is invisible in any
+# terminal emulator. Verified against a real PTY: exit codes arrive intact.
+_DONE_MARKER_PROMPT_COMMAND = 'printf "\\033]ethos-done;%s\\007" "$?"'
+
+
 def _build_env(target: str, username: str) -> dict:
     """Minimal environment for a session — never leak server secrets.
 
@@ -247,7 +264,12 @@ def _build_env(target: str, username: str) -> dict:
         env["USER"] = entry.pw_name
         env["LOGNAME"] = entry.pw_name
     if target.startswith("agent:"):
-        _prepare_agent_env(username, env)
+        # No shell — the CLI runs directly; "finished" == session end (close 1000).
+        return env
+    # Bash-based target: inject the invisible command-finished marker. sudo/su
+    # reset the environment, so those targets degrade to no per-command alerts
+    # (session-end alerts still work) — see docs/terminal-pwa.md.
+    env["PROMPT_COMMAND"] = _DONE_MARKER_PROMPT_COMMAND
     return env
 
 

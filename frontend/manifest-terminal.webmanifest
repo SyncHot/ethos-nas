@@ -1,0 +1,42 @@
+{
+  "name": "EthOS Terminal",
+  "short_name": "Terminal",
+  "description": "Shells, containers and AI agents from your EthOS NAS — with alerts when commands finish.",
+  "id": "/terminal",
+  "start_url": "/terminal",
+  "scope": "/terminal",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "categories": ["utilities", "developer"],
+  "icons": [
+    {
+      "src": "/static/icons/terminal-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/terminal-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/terminal-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Host shell",
+      "short_name": "Host",
+      "url": "/terminal?target=host",
+      "icons": [{ "src": "/static/icons/terminal-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-10
+
+### Added
+- Terminal (phone/desktop PWA): new installable app at `/terminal` — host,
+  sudo, user, container and AI agent sessions with the same tmux persistence
+  as the desktop window, plus a notification when a long command finishes or
+  the session ends (e.g. an agent task completes). Admin accounts only;
+  Settings → Updates links it like the other phone apps.
+
 ## [2.53.2] - 2026-12-10
 
 ### Changed

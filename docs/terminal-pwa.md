@@ -1,0 +1,133 @@
+# Terminal PWA (`/terminal`) — Spec & AI Handoff
+
+Installable standalone page for the EthOS browser terminal (issue #4): run a shell, an `su`
+session, a container or an AI agent CLI from a phone or a pinned desktop/browser window, and get
+a **notification when something finishes** — a long command completing, or the session ending
+(e.g. `pi` finished its task and exited). No sound (owner decision, 2026-12): notification only.
+
+The desktop window (`frontend/static/apps/terminal.js`, spec `docs/terminal.md`) is unchanged;
+this page reuses the same backend (`WS /ws/terminal/{target}`, `GET /api/terminal/options`) and
+the same vendored xterm.js. Everything below verified against the code on 2026-12-10.
+
+## Why a separate page
+
+The desktop shell is a window manager — unusable on a phone, and it cannot be *pinned* as an app.
+`/terminal` is a standalone document with its own manifest (same pattern as `/notes`, `/videos`,
+`/music`, `/books`), so Android/desktop browsers install it as an app with its own task.
+
+| Property | Value |
+|---|---|
+| id / start_url / scope | `/terminal` |
+| display | `standalone` |
+| orientation | any (portrait first) |
+| theme colour | `#0f172a` |
+| icons | `terminal-192`, `terminal-512`, `terminal-maskable-512`, apple-touch 180 |
+
+**Admin-only by construction.** Every terminal target bypasses `path_scope` and file permissions,
+so the backend answers 403/close-4003 for non-admins (`docs/terminal.md`). The page shows an
+"admin access required" card when `/api/terminal/options` answers 403 — there is deliberately no
+non-admin mode.
+
+## File map
+
+| What | Where |
+|---|---|
+| Page shell | `frontend/terminal.html` |
+| Manifest | `frontend/manifest-terminal.webmanifest` |
+| Styles | `frontend/static/css/terminal.css` (mobile-first, shared `tokens.css`) |
+| App logic | `frontend/static/terminal/terminal.js` |
+| Completion detection | `frontend/static/terminal/completion.js` (pure, no DOM — unit-testable) |
+| Backend marker injection | `backend/routers/terminal.py` (`_build_env` → `PROMPT_COMMAND`) |
+| Public paths + serve routes | `backend/main.py` (`/terminal`, `/terminal/`, `/manifest-terminal.webmanifest`) |
+| Worker precache | `frontend/sw.js` (`SHELL_URLS` + navigate fallback) |
+| Desktop-notify helper | `frontend/static/core/notification-center.js` (`desktopNotify`) |
+| Icons | `scripts/make_icons.py` (`render_terminal`) → `frontend/static/icons/terminal-*.png` |
+| Tests | `tests/test_terminal_pwa.py`, `tests/test_terminal.py` (env injection), `tests/test_pwa_assets.py` |
+
+## Command-finished detection (the interesting part)
+
+A PTY has no concept of "a command finished". The standard solution is shell integration with
+semantic-prompt escape sequences (OSC 133, as used by VS Code / WezTerm / Kitty). EthOS keeps it
+minimal and **never touches user dotfiles**:
+
+1. **Backend injection.** `_build_env()` sets `PROMPT_COMMAND` in the session environment for
+   bash-based targets (`host`, `sudo`, `user:`, `container:`). Bash imports shell variables from
+   its environment, and the NAS profiles do not overwrite `PROMPT_COMMAND` (verified: only a
+   commented line in `/etc/bash.bashrc`), so after every command bash evaluates:
+
+   ```bash
+   __ethos_done() { local __rc=$?; printf '\033]ethos-done;%s\007' "$__rc"; }; __ethos_done
+   ```
+
+   The marker is an OSC string — invisible in any terminal emulator, harmless to the desktop app,
+   which does not parse it. `agent:` targets get no injection (no shell; see below).
+
+2. **Frontend detection.** `terminal/completion.js` is a pure module: `feed(text)` scans the PTY
+   output stream (across chunk boundaries, bounded scan buffer) for `]ethos-done;<rc>` and calls
+   `onDone({ exitCode, elapsedMs })`; `noteEnter()` records Enter keystrokes. Elapsed time is
+   measured from the **last Enter** to the marker — prompt-to-marker would count idle-at-prompt
+   time and fire false alerts. Alerts are suppressed for `exitCode === 130` (the user hit Ctrl+C —
+   an interruption, not a completion) and below the configured threshold.
+
+3. **Threshold.** localStorage `ethos-terminal-pwa-alerts`: `off` / `10000` / `30000` (default) /
+   `120000` ms. Menu select in the page header area.
+
+### Known degradation (documented, accepted)
+
+- `sudo` and `user:` targets reset the environment (`sudo` env_reset, `su -`), so `PROMPT_COMMAND`
+  does not survive → **no per-command alerts** on those targets. Session-end alerts still work
+  (they need no shell cooperation). Fixing this would require sudoers changes — out of scope.
+- Containers whose image overwrites `PROMPT_COMMAND` in `/etc/bash.bashrc`/`~/.bashrc` degrade the
+  same way. Detection is best-effort by design; nothing breaks when the marker never arrives.
+- `sh`-only images (alpine/busybox fallback) have no `PROMPT_COMMAND` → same degradation.
+
+## Session-end alerts ("pi ended a task")
+
+Agent CLIs run directly (no shell), so completion == process exit == WebSocket close 1000. The
+page notifies **once per session** when a previously-connected session closes with 1000
+("session ended — shell exited"). Transient drops (network) do not notify — `core/ws.js`
+reconnects and tmux re-attaches (`docs/terminal.md`).
+
+## Notifications plumbing (global rules, docs/notifications.md)
+
+- In-page feedback: `notify({ kind, title, message })` from `core/notification-center.js`
+  (toast; the page hosts `#toastContainer` like `/notes`).
+- OS-level alerts: new export **`desktopNotify({ title, message, tag })`** in
+  `core/notification-center.js` — the `Notification` API stays inside the core module (rule 4).
+  It shows nothing when permission is not granted or the page is visible (the toast covers that
+  case); `_maybeDesktopNotification` now delegates to it.
+- Permission: explicit "Enable notifications" menu button → `requestNotificationPermission()`
+  (same helper the Notes PWA uses). No settings toggle beyond that; no Web Push (the completion
+  event is client-side, there is no backend event to push).
+- No sound anywhere (issue owner decision).
+
+## Auth & session
+
+- Reuses `localStorage.token` (desktop session shared with this browser); otherwise a sign-in
+  card posts `/api/auth/login` (same flow as `/notes`).
+- `sid`: `sessionStorage` key `ethos-terminal-pwa-sid` (separate from the desktop app's key so a
+  reload re-attaches to the PWA's own tmux session, never the desktop window's).
+- Target picker: `GET /api/terminal/options` + running containers from `GET /api/containers`;
+  last target persisted in localStorage `ethos-terminal-pwa-target`. Single session per page
+  (phone pattern) — no tabs.
+- `core/ws.js` `connectWs()` appends the JWT (`?token=`), handles backoff and stop codes
+  (`1000, 4002, 4003, 4004`), heartbeat 30 s — same options as the desktop app.
+
+## Service worker
+
+`sw.js` precaches the shell (page, manifest, css, js, icons; xterm vendor files were already
+precached for the desktop app) and the navigate fallback serves the cached `/terminal` shell when
+the NAS is unreachable — the page then shows its offline state (a PTY needs the network; there is
+no offline mode beyond "page opens and says so").
+
+## Status
+
+- [x] Backend: `PROMPT_COMMAND` marker injection in `_build_env` + unit tests
+- [x] Core: `desktopNotify` export in `notification-center.js`
+- [x] Page: `terminal.html`, manifest, `terminal.css`, `terminal/terminal.js`, `terminal/completion.js`
+- [x] Icons: `render_terminal` + generated PNGs
+- [x] Wiring: public paths, serve routes, sw.js precache + navigate fallback
+- [x] Tests: `tests/test_terminal_pwa.py` (E2E: page/manifest/login gate/admin card/PTY round-trip),
+      `test_terminal.py` (env injection), `test_pwa_assets.py` (asset guards)
+- [ ] Desktop window parity for command-finished alerts (deliberately desktop-only for now —
+      the desktop app already shows status inline)

@@ -383,6 +383,92 @@ def main() -> int:
           "apk-link-music" not in settings_js and "music-pwa-link" in settings_js)
     check("Settings links the /music phone app", 'href="/music"' in settings_js)
 
+    # ── Terminal PWA (`/terminal`) — installable browser terminal (issue #4) ──
+    term_manifest_path = FRONTEND / "manifest-terminal.webmanifest"
+    check("terminal manifest exists", term_manifest_path.is_file())
+    try:
+        term_manifest = json.loads(term_manifest_path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        check("terminal manifest is valid JSON", False, str(exc))
+        term_manifest = {}
+    for key in ("name", "short_name", "id", "start_url", "scope", "display",
+                "theme_color", "background_color"):
+        check(f"terminal manifest has {key}", bool(term_manifest.get(key)),
+              str(term_manifest.get(key)))
+    check("terminal manifest is scoped to /terminal",
+          term_manifest.get("id") == "/terminal"
+          and term_manifest.get("start_url") == "/terminal"
+          and term_manifest.get("scope") == "/terminal", str(term_manifest.get("scope")))
+    check("terminal manifest ships a Host shell shortcut",
+          {s.get("url") for s in term_manifest.get("shortcuts") or []}
+          >= {"/terminal?target=host"})
+    term_icons = term_manifest.get("icons") or []
+    check("terminal manifest ships 192 and 512 icons",
+          {"192x192", "512x512"} <= {i.get("sizes") for i in term_icons},
+          str({i.get("sizes") for i in term_icons}))
+    check("terminal manifest ships a maskable icon",
+          any(i.get("purpose") == "maskable" for i in term_icons), str(term_icons))
+    for icon in term_icons:
+        src = icon.get("src") or ""
+        dims = png_size(FRONTEND / src.lstrip("/"))
+        check(f"terminal icon {src} is a PNG of the declared size",
+              dims is not None and f"{dims[0]}x{dims[1]}" == icon.get("sizes"),
+              f"{dims} vs {icon.get('sizes')}")
+    term_touch = FRONTEND / "static" / "icons" / "terminal-apple-touch-icon.png"
+    check("terminal apple-touch-icon is 180×180", png_size(term_touch) == (180, 180),
+          str(png_size(term_touch)))
+
+    term_html = (FRONTEND / "terminal.html").read_text()
+    check("terminal page links its manifest",
+          'rel="manifest" href="/manifest-terminal.webmanifest"' in term_html)
+    check("terminal page loads the shared tokens + terminal styles",
+          "/static/css/tokens.css" in term_html and "/static/css/terminal.css" in term_html)
+    check("terminal page loads its module", "/static/terminal/terminal.js" in term_html)
+    check("terminal page loads the vendored xterm (no CDN)",
+          "/static/vendor/xterm/xterm.js" in term_html
+          and "/static/vendor/xterm/addon-fit.js" in term_html
+          and "cdn" not in term_html.lower())
+    check("terminal page has a toast host", 'id="toastContainer"' in term_html)
+
+    check("core serves the terminal shell",
+          "serve_terminal" in main_py and "terminal.html" in main_py)
+    check("terminal shell + manifest are public paths",
+          '"/terminal",' in main_py and '"/terminal/",' in main_py
+          and '"/manifest-terminal.webmanifest",' in main_py)
+    check("worker precaches the terminal shell",
+          "'/terminal'," in sw and "/static/terminal/terminal.js" in sw
+          and "/static/terminal/completion.js" in sw
+          and "/static/css/terminal.css" in sw)
+    check("worker falls back to the terminal shell when offline",
+          "(path === '/terminal' || path === '/terminal/')" in sw)
+    check("terminal shell cache version was bumped", max(shell_versions or [0]) >= 12,
+          str(shell_versions))
+
+    term_js = (FRONTEND / "static" / "terminal" / "terminal.js").read_text()
+    check("terminal pwa reuses the shared WebSocket + notification modules",
+          "core/ws.js" in term_js and "core/notification-center.js" in term_js
+          and "desktopNotify" in term_js and "requestNotificationPermission" in term_js)
+    check("terminal pwa never touches the Notification API directly",
+          "new Notification(" not in term_js and "Notification.requestPermission" not in term_js)
+    check("terminal pwa never builds its own toast host",
+          "toastContainer" not in term_js)
+    check("terminal pwa connects the admin-only terminal WebSocket",
+          "/ws/terminal/" in term_js and "stopOnCodes" in term_js)
+
+    completion_js = (FRONTEND / "static" / "terminal" / "completion.js").read_text()
+    check("completion watcher parses the backend's OSC marker",
+          "ethos-done" in completion_js and "\\x1b\\]" in completion_js)
+    check("completion watcher suppresses Ctrl+C (exit 130) alerts",
+          "130" in completion_js)
+
+    terminal_py = (ROOT / "backend" / "routers" / "terminal.py").read_text()
+    check("backend injects the PROMPT_COMMAND marker for bash sessions",
+          "PROMPT_COMMAND" in terminal_py and "ethos-done" in terminal_py)
+
+    settings_js = (FRONTEND / "static" / "apps" / "settings.js").read_text()
+    check("Settings links the /terminal phone app",
+          "terminal-pwa-link" in settings_js and 'href="/terminal"' in settings_js)
+
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     return 1 if failed else 0

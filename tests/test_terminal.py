@@ -132,6 +132,37 @@ def test_build_env() -> None:
         os.environ.pop("ETHOS_TEST_SECRET_LEAK", None)
 
 
+def test_done_marker_injection() -> None:
+    """Shell integration for command-finished alerts (docs/terminal-pwa.md).
+
+    Bash imports PROMPT_COMMAND from the environment; the injected printf must
+    capture $? directly (a function wrapper would reset it) and emit the OSC
+    marker as literal backslash escapes for printf to interpret — never raw ESC.
+    """
+    pc = term._DONE_MARKER_PROMPT_COMMAND
+    check(
+        "marker captures $? directly via printf",
+        pc.startswith("printf ") and "$?" in pc and "ethos-done" in pc,
+        detail=pc,
+    )
+    check(
+        "marker uses literal escapes, not raw control bytes",
+        "\\033" in pc and "\\007" in pc and "\x1b" not in pc and "\a" not in pc,
+        detail=repr(pc),
+    )
+
+    for target in ("host", "sudo", "user:marcin", "container:web", "weird"):
+        env = term._build_env(target, "marcin")
+        check(
+            f"{target} target injects the marker",
+            env.get("PROMPT_COMMAND", "") == pc,
+            detail=env.get("PROMPT_COMMAND", ""),
+        )
+
+    # Agent targets run a CLI directly — no shell, no PROMPT_COMMAND.
+    check("agent target gets no shell integration", "PROMPT_COMMAND" not in term._build_env("agent:pi", "marcin"))
+
+
 def test_read_resize() -> None:
     size, control = term._read_resize('{"type":"resize","cols":120,"rows":40}')
     check("resize parsed", control and size == (120, 40))
@@ -191,6 +222,7 @@ def main() -> int:
     test_build_cmd()
     test_session_cmd_tmux()
     test_build_env()
+    test_done_marker_injection()
     test_read_resize()
     test_reap_candidates()
     test_backpressure_marks()
