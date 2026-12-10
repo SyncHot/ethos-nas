@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.3] - 2026-12-10
+
+### Security
+- The web UI no longer loads anything from the internet: Tailwind, CodeMirror,
+  marked and DOMPurify are vendored under `/static/vendor/` with a SHA-256
+  manifest (`MANIFEST.sha256`). The interface now works fully offline/LAN-only
+  and a compromised or hijacked CDN can no longer inject script into your session.
+- Every response now carries security headers: `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin` (stops token leakage via Referer),
+  `X-Frame-Options: SAMEORIGIN` and a Content-Security-Policy (`default-src
+  'self'`, no remote objects, same-origin framing only; package UIs on their
+  loopback ports stay allowed). Inline scripts/styles remain permitted until the
+  design system is extracted from `index.html` (tracked separately).
+- Development mode CORS no longer uses a wildcard origin — loopback origins on
+  any port are matched by regex instead, so even dev never opens credentialed
+  cross-origin responses to arbitrary websites.
+
 ## [2.56.2] - 2026-12-10
 
 ### Security
