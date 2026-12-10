@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.53.2] - 2026-12-10
+
+### Changed
+- Music (phone PWA): `music.js` split into focused modules (views, player UI,
+  actions, routing) with the same behaviour — faster to change, no user-visible
+  difference; the service worker precaches the new module graph.
+
 ## [2.53.1] - 2026-12-09
 
 ### Fixed
