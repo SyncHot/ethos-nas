@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v10';
+const CACHE_VERSION = 'ethos-shell-v11';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -86,6 +86,23 @@ const SHELL_URLS = [
     '/static/music/offline.js',
     '/static/music/player.js',
     '/static/music/music.js',
+    '/static/music/actions.js',
+    '/static/music/dom.js',
+    '/static/music/gestures.js',
+    '/static/music/menus.js',
+    '/static/music/nav.js',
+    '/static/music/net.js',
+    '/static/music/playback.js',
+    '/static/music/player-ui.js',
+    '/static/music/state.js',
+    '/static/music/wire.js',
+    '/static/music/view-downloads.js',
+    '/static/music/view-home.js',
+    '/static/music/view-library.js',
+    '/static/music/view-podcasts.js',
+    '/static/music/view-radio.js',
+    '/static/music/view-search.js',
+    '/static/music/view-settings.js',
     // Core modules the standalone music page imports. The desktop shell is
     // never loaded there, so without these an offline start serves the page but
     // no script runs (the module graph would only be cached after a controlled

@@ -464,3 +464,28 @@ UI/UX and feature work: [`music-ux.md`](music-ux.md).
   800 ms, and only the first 120 rows exist until the user scrolls
 - [ ] Optional: engine/yt-dlp update card in Settings; podcast chapter list
 - [ ] Optional: deduplicate the phone UI and the desktop package UI
+
+## Module layout (since 2.53.2)
+
+`music.js` (~4 100 lines) was split 1:1 into focused ES modules — no behaviour
+change, same `/api/music/*` surface. `music.js` stays the entry point loaded by
+`music.html`; every module is in the service-worker precache list.
+
+| Module | Responsibility |
+|---|---|
+| `music.js` | entry: boot only (auth check → `startApp` / offline boot) |
+| `wire.js` | `wirePublicUi` (global listeners) + the `data-act` click dispatcher; handler maps are composed lazily (state.js ↔ wire.js cycle) |
+| `nav.js` | view routing + renderer registry (`setRenderers`) |
+| `state.js` | store, localStorage prefs, auth/session, `loadState`/`startApp` |
+| `net.js` | reachability probes, banner, theme |
+| `dom.js` | markup helpers (rows/cards/skeletons), sheets |
+| `actions.js` | mutations: likes, exports, NAS batch downloads, episodes, share links |
+| `menus.js` | row/download menus, playlist pickers |
+| `player-ui.js` | mini/full player, queue, sleep timer, engine wiring |
+| `playback.js` | queue context + play orchestration |
+| `gestures.js` | swipes |
+| `view-{home,search,library,downloads,podcasts,radio,settings}.js` | one view each; each exports its `handlers` for the dispatcher |
+
+Dependency direction is one-way (views → actions/menus → state/dom); the only
+cycle is `state.js ↔ wire.js`, safe because both sides only call each other at
+runtime. Guard: `tests/test_music_pwa.py`, `tests/qa_music_deep.py`.

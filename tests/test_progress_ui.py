@@ -24,7 +24,7 @@ INDEX_HTML = "frontend/index.html"
 # #taskProgressPanel), so its per-track download bar is the page's only progress
 # surface and stays a local, row-level indicator (docs/music-pwa.md). Every
 # other file still has to use core/progress.js.
-ALLOWED_PROGRESSBAR = {"frontend/static/music/music.js"}
+ALLOWED_PROGRESSBAR = {"frontend/static/music/view-downloads.js"}
 # Panel styles live in the shared stylesheet since the CSS extraction; index.html
 # only ships the #taskProgressPanel placeholder and the <link>.
 STYLES = "frontend/static/css/progress.css"
