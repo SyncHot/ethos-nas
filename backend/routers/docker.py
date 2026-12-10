@@ -78,6 +78,7 @@ class ComposeActionRequest(BaseModel):
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
+
 def _get_docker() -> docker.DockerClient:
     """Return a lazy-initialised Docker SDK client."""
     global _docker_client
@@ -147,9 +148,7 @@ def _verify_running(container, settle_seconds: float = 3.0) -> Optional[str]:
     return detail
 
 
-_PORT_CONFLICT_RE = re.compile(
-    r"Bind for [0-9a-fA-F.:\[\]]+:(\d+) failed: port is already allocated"
-)
+_PORT_CONFLICT_RE = re.compile(r"Bind for [0-9a-fA-F.:\[\]]+:(\d+) failed: port is already allocated")
 
 
 def _explain_port_conflict(err: str) -> str:
@@ -179,7 +178,6 @@ def _explain_port_conflict(err: str) -> str:
         f"Host port {host_port} is already published by another container{who}. "
         f"Change the published port for this project or stop the other stack, then retry."
     )
-
 
 
 def _parse_ts(value: str) -> Optional[datetime]:
@@ -353,14 +351,18 @@ async def docker_engine_install() -> dict:
     if not status["helper"]:
         raise HTTPException(
             status_code=503,
-            detail=("Docker installer helper is not installed on this host — run "
-                    "`sudo bash setup_scripts/setup_service.sh` on the NAS, then retry"),
+            detail=(
+                "Docker installer helper is not installed on this host — run "
+                "`sudo bash setup_scripts/setup_service.sh` on the NAS, then retry"
+            ),
         )
     if not status["install_supported"]:
         raise HTTPException(
             status_code=400,
-            detail=("Automatic Docker installation is supported on Ubuntu and Debian only "
-                    f"(this host reports {(status.get('os') or {}).get('id') or 'an unknown distribution'})"),
+            detail=(
+                "Automatic Docker installation is supported on Ubuntu and Debian only "
+                f"(this host reports {(status.get('os') or {}).get('id') or 'an unknown distribution'})"
+            ),
         )
     if status["conflict"]:
         raise HTTPException(status_code=409, detail=status["conflict"])
@@ -375,8 +377,12 @@ async def docker_engine_install() -> dict:
 
     if not package_jobs.start(job, _work):
         raise HTTPException(status_code=503, detail="Server is shutting down — try again in a moment")
-    emit_event("info", "Docker Engine installation started",
-               "Installing from the official Docker apt repository", source="docker")
+    emit_event(
+        "info",
+        "Docker Engine installation started",
+        "Installing from the official Docker apt repository",
+        source="docker",
+    )
     return {"job_id": job["id"]}
 
 
@@ -393,9 +399,9 @@ async def docker_engine_job(job_id: str) -> dict:
 # CONTAINERS
 # ════════════════════════════════════════════════════════════════════════════════
 
+
 @router.get("/containers", dependencies=[Depends(require_admin)])
-async def list_containers(limit: int = Query(0, ge=0, le=5000),
-                          offset: int = Query(0, ge=0)) -> dict:
+async def list_containers(limit: int = Query(0, ge=0, le=5000), offset: int = Query(0, ge=0)) -> dict:
     """List Docker containers (running and stopped), paginated."""
     try:
         client = _get_docker()
@@ -411,9 +417,8 @@ async def list_containers(limit: int = Query(0, ge=0, le=5000),
     items.sort(key=lambda x: (x["status"] != "running", x["name"].lower()))
     running = sum(1 for c in items if c["status"] == "running")
     total = len(items)
-    window = items[offset:offset + limit] if limit else items[offset:]
-    return {"containers": window, "total_count": total,
-            "running_count": running, "limit": limit, "offset": offset}
+    window = items[offset : offset + limit] if limit else items[offset:]
+    return {"containers": window, "total_count": total, "running_count": running, "limit": limit, "offset": offset}
 
 
 @router.post("/containers/{name}/action", dependencies=[Depends(require_admin)])
@@ -475,6 +480,7 @@ async def remove_container(name: str, force: bool = False) -> dict:
 # ════════════════════════════════════════════════════════════════════════════════
 # IMAGES
 # ════════════════════════════════════════════════════════════════════════════════
+
 
 @router.get("/images", dependencies=[Depends(require_admin)])
 async def list_images() -> dict:
@@ -584,6 +590,7 @@ async def prune_images() -> dict:
 # VOLUMES
 # ════════════════════════════════════════════════════════════════════════════════
 
+
 @router.get("/volumes", dependencies=[Depends(require_admin)])
 async def list_volumes() -> dict:
     """List all Docker volumes with orphan detection."""
@@ -598,9 +605,7 @@ async def list_volumes() -> dict:
         for c in containers:
             for mount in c.attrs.get("Mounts", []):
                 if mount.get("Type") == "volume" and mount.get("Name"):
-                    holders.setdefault(mount["Name"], []).append(
-                        {"name": c.name, "running": c.status == "running"}
-                    )
+                    holders.setdefault(mount["Name"], []).append({"name": c.name, "running": c.status == "running"})
 
         items = [_volume_dict(v, holders) for v in volumes]
         orphaned = sum(1 for v in items if v["is_orphaned"])
@@ -703,7 +708,9 @@ def _compose_locations_from_containers(containers) -> dict:
         wd = labels.get("com.docker.compose.project.working_dir", "")
         if wd and not entry["working_dir"]:
             entry["working_dir"] = wd
-        for f in filter(None, (p.strip() for p in labels.get("com.docker.compose.project.config_files", "").split(","))):
+        for f in filter(
+            None, (p.strip() for p in labels.get("com.docker.compose.project.config_files", "").split(","))
+        ):
             if f not in entry["config_files"]:
                 entry["config_files"].append(f)
     return locations
@@ -717,8 +724,7 @@ def _remember_compose_locations(live: dict) -> None:
         if not loc["working_dir"] and not loc["config_files"]:
             continue
         prev = registry.get(name)
-        if (not prev or prev.get("working_dir") != loc["working_dir"]
-                or prev.get("config_files") != loc["config_files"]):
+        if not prev or prev.get("working_dir") != loc["working_dir"] or prev.get("config_files") != loc["config_files"]:
             registry[name] = {
                 "working_dir": loc["working_dir"],
                 "config_files": loc["config_files"],
@@ -848,22 +854,24 @@ async def list_compose_projects() -> dict:
         config_files = loc_live.get("config_files") or loc_reg.get("config_files", [])
         members = by_project.get(name, [])
         problem = _location_problem(working_dir, config_files)
-        projects.append({
-            "name": name,
-            "working_dir": working_dir,
-            "config_files": config_files,
-            "container_count": len(members),
-            "running_count": sum(1 for c in members if c.status == "running"),
-            "restarting_count": sum(1 for c in members if c.status == "restarting"),
-            # Packages owns the stack (project name == package id); the UI
-            # groups these as system apps and shows them with the `ethos-` prefix.
-            "managed": name in installed,
-            "package_id": name if name in installed else "",
-            # Whether we can run compose commands for this project — and, when we
-            # cannot, a human-readable reason the UI can show instead of failing.
-            "known_location": not problem,
-            "location_problem": problem,
-        })
+        projects.append(
+            {
+                "name": name,
+                "working_dir": working_dir,
+                "config_files": config_files,
+                "container_count": len(members),
+                "running_count": sum(1 for c in members if c.status == "running"),
+                "restarting_count": sum(1 for c in members if c.status == "restarting"),
+                # Packages owns the stack (project name == package id); the UI
+                # groups these as system apps and shows them with the `ethos-` prefix.
+                "managed": name in installed,
+                "package_id": name if name in installed else "",
+                # Whether we can run compose commands for this project — and, when we
+                # cannot, a human-readable reason the UI can show instead of failing.
+                "known_location": not problem,
+                "location_problem": problem,
+            }
+        )
     return {"projects": projects}
 
 
@@ -890,9 +898,7 @@ async def compose_project_action(name: str, body: ComposeActionRequest) -> dict:
         # project started from a temp dir is the usual case). Removing by label
         # keeps `down`/`destroy` working instead of stranding the stack forever.
         if body.action in {"down", "destroy"}:
-            summary = await asyncio.to_thread(
-                _teardown_project_by_label, name, body.action == "destroy"
-            )
+            summary = await asyncio.to_thread(_teardown_project_by_label, name, body.action == "destroy")
             return {
                 "ok": True,
                 "project": name,
@@ -927,8 +933,13 @@ async def compose_project_action(name: str, body: ComposeActionRequest) -> dict:
     env = package_env.compose_env(name)
     try:
         proc = await asyncio.to_thread(
-            subprocess.run, cmd, cwd=working_dir, env=env,
-            capture_output=True, text=True, timeout=600,
+            subprocess.run,
+            cmd,
+            cwd=working_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Compose command timed out after 10 minutes")
@@ -941,11 +952,8 @@ async def compose_project_action(name: str, body: ComposeActionRequest) -> dict:
         if body.action in {"down", "destroy"}:
             # Removal only needs the labels: never leave a stack running because
             # compose refused to render its file (missing variable, bad YAML…).
-            summary = await asyncio.to_thread(
-                _teardown_project_by_label, name, body.action == "destroy"
-            )
-            emit_event("warning", f"Compose project {body.action} by labels", name,
-                       source="docker")
+            summary = await asyncio.to_thread(_teardown_project_by_label, name, body.action == "destroy")
+            emit_event("warning", f"Compose project {body.action} by labels", name, source="docker")
             return {
                 "ok": True,
                 "project": name,

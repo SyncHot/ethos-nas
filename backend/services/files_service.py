@@ -44,6 +44,7 @@ class _EventStore:
 
     def add(self, event: dict) -> None:
         import time as _time
+
         self._events.append({**event, "timestamp": _time.time()})
         if len(self._events) > 100:
             self._events = self._events[-50:]
@@ -96,8 +97,7 @@ def ensure_free_space(dir_path: str, needed_bytes: int = 0) -> None:
         logger.warning("Free-space precheck failed for %s: %s", dir_path, exc)
         return
     if free - needed_bytes < floor:
-        raise InsufficientSpaceError(free // (1024 * 1024),
-                                     (needed_bytes + floor) // (1024 * 1024))
+        raise InsufficientSpaceError(free // (1024 * 1024), (needed_bytes + floor) // (1024 * 1024))
 
 
 def broadcast_mutation(action: str, path: str, items: list[dict] | None = None) -> None:
@@ -125,6 +125,7 @@ def get_recent_events_for(path: str) -> list[dict]:
 
 
 # ── Path sanitization helper ────────────────────────────────────────────────
+
 
 def _sanitize(path: str) -> str:
     """Resolve and return an absolute filesystem path."""
@@ -197,9 +198,11 @@ def _copy_file_with_progress(src: str, dst: str, op: dict) -> None:
 
 def _progress_copy_function(op: dict):
     """shutil.copytree copy_function that reports byte progress."""
+
     def _cf(src: str, dst: str) -> str:
         _copy_file_with_progress(src, dst, op)
         return dst
+
     return _cf
 
 
@@ -224,7 +227,7 @@ def _unique_dest(dest_dir: str, name: str) -> str:
                 return candidate
             continue
         os.close(fd)
-        os.unlink(candidate)   # release the reservation, the caller writes it
+        os.unlink(candidate)  # release the reservation, the caller writes it
         return candidate
     raise OSError(f"Could not find a free name for {name!r} in {dest_dir}")
 
@@ -250,21 +253,24 @@ def _finish_op(op: dict) -> None:
     op["current"] = None
     ok_items = [d for d in op["details"] if d["status"] == "ok"]
     broadcast_mutation(
-        op["action"], op["dest_dir"],
-        [{"name": d["name"], "size": _path_total_size(os.path.join(op["dest_dir"], d["name"]))}
-         for d in ok_items]
+        op["action"],
+        op["dest_dir"],
+        [{"name": d["name"], "size": _path_total_size(os.path.join(op["dest_dir"], d["name"]))} for d in ok_items],
     )
     # Persistent notification (bell drawer) — must never raise.
     try:
         from backend.services.notifications_service import emit_event
+
         verb = "Copied" if op["action"] == "copy" else "Moved"
         if op["failed"]:
-            emit_event("warning", f"{verb} with errors",
-                       f'{op["succeeded"]} item(s) {op["action"]}ed to {op["dest_dir"]}, '
-                       f'{op["failed"]} failed', source="files")
+            emit_event(
+                "warning",
+                f"{verb} with errors",
+                f"{op['succeeded']} item(s) {op['action']}ed to {op['dest_dir']}, {op['failed']} failed",
+                source="files",
+            )
         else:
-            emit_event("success", f"{verb} {len(ok_items)} item(s)",
-                       f'To {op["dest_dir"]}', source="files")
+            emit_event("success", f"{verb} {len(ok_items)} item(s)", f"To {op['dest_dir']}", source="files")
     except Exception as exc:  # noqa: BLE001 — notification must not break the op
         logger.debug("Notification emit failed: %s", exc)
 
@@ -345,8 +351,7 @@ async def start_move_operation(sources: list[str], dest_dir: str) -> str:
     return await _start_operation("move", sources, dest_dir, _move_worker)
 
 
-async def _start_operation(action: str, sources: list[str], dest_dir: str,
-                           worker) -> str:
+async def _start_operation(action: str, sources: list[str], dest_dir: str, worker) -> str:
     src_dir = _sanitize(dest_dir)
     if not os.path.isdir(src_dir):
         raise ValueError(f"Destination is not a directory: {dest_dir}")
@@ -361,22 +366,26 @@ async def _start_operation(action: str, sources: list[str], dest_dir: str,
         s_real = os.path.realpath(s)
         if dest_real == s_real or dest_real.startswith(s_real + os.sep):
             label = os.path.basename(s.rstrip(os.sep)) or s
-            raise ValueError(
-                f"Cannot {action} '{label}' into itself: "
-                f"the destination is inside the source folder")
+            raise ValueError(f"Cannot {action} '{label}' into itself: the destination is inside the source folder")
     # Pre-compute total size (in a thread — dir walks can be slow) so the
     # first progress poll already has a denominator.
-    bytes_total = await asyncio.to_thread(
-        lambda: sum(_path_total_size(p) for p in abs_sources)
-    )
+    bytes_total = await asyncio.to_thread(lambda: sum(_path_total_size(p) for p in abs_sources))
 
     op_id = uuid.uuid4().hex[:12]
     op = {
-        "op_id": op_id, "action": action, "status": "running",
-        "dest_dir": src_dir, "sources": abs_sources,
-        "total": len(abs_sources), "index": 0, "current": None,
-        "bytes_total": bytes_total, "bytes_done": 0,
-        "succeeded": 0, "failed": 0, "details": [],
+        "op_id": op_id,
+        "action": action,
+        "status": "running",
+        "dest_dir": src_dir,
+        "sources": abs_sources,
+        "total": len(abs_sources),
+        "index": 0,
+        "current": None,
+        "bytes_total": bytes_total,
+        "bytes_done": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "details": [],
         "started": time.time(),
     }
     _prune_ops()
@@ -395,10 +404,8 @@ def get_file_op(op_id: str) -> dict | None:
     return snap
 
 
-
-
-
 # ── Delete (Soft & Hard) ─────────────────────────────────────────────────────
+
 
 async def soft_delete_items(paths: list[str], owner: str) -> dict:
     """Move files/directories into *owner*'s trash.
@@ -431,15 +438,15 @@ async def soft_delete_items(paths: list[str], owner: str) -> dict:
 
         item_size = os.path.getsize(abs_path) if os.path.isfile(abs_path) else -1
         try:
-            result = await asyncio.to_thread(
-                trash_service.move_to_trash, abs_path, owner)
+            result = await asyncio.to_thread(trash_service.move_to_trash, abs_path, owner)
             details.append({"name": result["name"], "status": "ok", "size": item_size})
             parents.add(os.path.dirname(abs_path))
             trashed += 1
         except (OSError, ValueError) as exc:
             logger.error("Soft delete failed %s: %s", abs_path, exc)
-            details.append({"name": os.path.basename(abs_path), "status": f"error: {exc}",
-                            "path": abs_path, "reason": str(exc)})
+            details.append(
+                {"name": os.path.basename(abs_path), "status": f"error: {exc}", "path": abs_path, "reason": str(exc)}
+            )
             failed += 1
 
     for parent in sorted(parents):
@@ -471,8 +478,7 @@ def _move_into_trash(src: str, dest, op: dict) -> None:
             os.symlink(os.readlink(src), dest)
             os.unlink(src)
         elif os.path.isdir(src):
-            shutil.copytree(src, dest, symlinks=True,
-                            copy_function=_progress_copy_function(op))
+            shutil.copytree(src, dest, symlinks=True, copy_function=_progress_copy_function(op))
             shutil.rmtree(src)
         else:
             _copy_file_with_progress(src, str(dest), op)
@@ -508,13 +514,11 @@ def _trash_worker(op: dict) -> None:
             parents.setdefault(os.path.dirname(p), []).append({"name": name})
             op["succeeded"] += 1
         except PermissionError as exc:
-            op["details"].append({"name": name, "status": "permission_denied",
-                                  "path": p, "reason": str(exc)})
+            op["details"].append({"name": name, "status": "permission_denied", "path": p, "reason": str(exc)})
             op["failed"] += 1
         except (OSError, ValueError) as exc:
             logger.error("Move to trash failed for %s: %s", p, exc)
-            op["details"].append({"name": name, "status": f"error: {exc}",
-                                  "path": p, "reason": str(exc)})
+            op["details"].append({"name": name, "status": f"error: {exc}", "path": p, "reason": str(exc)})
             op["failed"] += 1
 
     op["status"] = "done"
@@ -523,11 +527,16 @@ def _trash_worker(op: dict) -> None:
         broadcast_mutation("delete_soft", parent, parents[parent])
     try:
         from backend.services.notifications_service import emit_event
+
         if op["failed"]:
-            emit_event("warning", "Moved to Trash with errors",
-                       f'{op["succeeded"]} item(s) moved, {op["failed"]} failed', source="files")
+            emit_event(
+                "warning",
+                "Moved to Trash with errors",
+                f"{op['succeeded']} item(s) moved, {op['failed']} failed",
+                source="files",
+            )
         else:
-            emit_event("success", f'Moved {op["succeeded"]} item(s) to Trash', "", source="files")
+            emit_event("success", f"Moved {op['succeeded']} item(s) to Trash", "", source="files")
     except Exception as exc:  # noqa: BLE001 — notification must not break the op
         logger.debug("Notification emit failed: %s", exc)
 
@@ -547,24 +556,27 @@ def _purge_worker(op: dict) -> None:
             op["details"].append({"name": item["name"], "status": "not_found"})
             op["failed"] += 1
         except PermissionError as exc:
-            op["details"].append({"name": item["name"], "status": "permission_denied",
-                                  "reason": str(exc)})
+            op["details"].append({"name": item["name"], "status": "permission_denied", "reason": str(exc)})
             op["failed"] += 1
         except (OSError, ValueError) as exc:
             logger.error("Trash purge failed for %s: %s", item["name"], exc)
-            op["details"].append({"name": item["name"], "status": f"error: {exc}",
-                                  "reason": str(exc)})
+            op["details"].append({"name": item["name"], "status": f"error: {exc}", "reason": str(exc)})
             op["failed"] += 1
 
     op["status"] = "done"
     op["current"] = None
     try:
         from backend.services.notifications_service import emit_event
+
         if op["failed"]:
-            emit_event("warning", "Trash purge with errors",
-                       f'{op["succeeded"]} item(s) deleted, {op["failed"]} failed', source="files")
+            emit_event(
+                "warning",
+                "Trash purge with errors",
+                f"{op['succeeded']} item(s) deleted, {op['failed']} failed",
+                source="files",
+            )
         else:
-            emit_event("success", f'Removed {op["succeeded"]} item(s) from Trash', "", source="files")
+            emit_event("success", f"Removed {op['succeeded']} item(s) from Trash", "", source="files")
     except Exception as exc:  # noqa: BLE001 — notification must not break the op
         logger.debug("Notification emit failed: %s", exc)
 
@@ -579,19 +591,26 @@ async def start_trash_operation(paths: list[str], owner: str) -> str:
     # into the item's own volume bin (trash_service.volume_bin_for) moves no
     # bytes, so the pre-walk is pure latency and is skipped.
     from backend.services import trash_service  # local: keeps the import graph acyclic
+
     if all(trash_service.volume_bin_for(p) is not None for p in abs_paths):
         bytes_total = 0
     else:
-        bytes_total = await asyncio.to_thread(
-            lambda: sum(_path_total_size(p) for p in abs_paths)
-        )
+        bytes_total = await asyncio.to_thread(lambda: sum(_path_total_size(p) for p in abs_paths))
     op_id = uuid.uuid4().hex[:12]
     op = {
-        "op_id": op_id, "action": "trash", "status": "running",
-        "paths": abs_paths, "owner": owner,
-        "total": len(abs_paths), "index": 0, "current": None,
-        "bytes_total": bytes_total, "bytes_done": 0,
-        "succeeded": 0, "failed": 0, "details": [],
+        "op_id": op_id,
+        "action": "trash",
+        "status": "running",
+        "paths": abs_paths,
+        "owner": owner,
+        "total": len(abs_paths),
+        "index": 0,
+        "current": None,
+        "bytes_total": bytes_total,
+        "bytes_done": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "details": [],
         "started": time.time(),
     }
     _prune_ops()
@@ -610,10 +629,18 @@ async def start_purge_operation(items: list[dict]) -> str:
         raise ValueError("No trash items selected")
     op_id = uuid.uuid4().hex[:12]
     op = {
-        "op_id": op_id, "action": "purge", "status": "running",
-        "items": items, "total": len(items), "index": 0, "current": None,
-        "bytes_total": 0, "bytes_done": 0,
-        "succeeded": 0, "failed": 0, "details": [],
+        "op_id": op_id,
+        "action": "purge",
+        "status": "running",
+        "items": items,
+        "total": len(items),
+        "index": 0,
+        "current": None,
+        "bytes_total": 0,
+        "bytes_done": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "details": [],
         "started": time.time(),
     }
     _prune_ops()
@@ -670,13 +697,16 @@ def _delete_worker(op: dict) -> None:
             if problems:
                 # Some entries survived (permissions/immutable/I-O): report the
                 # item as failed instead of pretending the tree is gone.
-                op["details"].append({
-                    "name": name, "path": p, "reason": problems[0],
-                    "status": f"partial: {len(problems)} entrie(s) could not be removed",
-                })
+                op["details"].append(
+                    {
+                        "name": name,
+                        "path": p,
+                        "reason": problems[0],
+                        "status": f"partial: {len(problems)} entrie(s) could not be removed",
+                    }
+                )
                 op["failed"] += 1
-                logger.error("Hard delete left %d entrie(s) under %s (first: %s)",
-                             len(problems), p, problems[0])
+                logger.error("Hard delete left %d entrie(s) under %s (first: %s)", len(problems), p, problems[0])
                 continue
             # Record deletion for audit trail + remember parent dir so the
             # finish step can broadcast per-directory mutation events.
@@ -684,13 +714,11 @@ def _delete_worker(op: dict) -> None:
             op["details"].append({"name": name, "status": "ok", "parent": os.path.dirname(p), "path": p})
             op["succeeded"] += 1
         except PermissionError as exc:
-            op["details"].append({"name": name, "status": "permission_denied",
-                                  "path": p, "reason": str(exc)})
+            op["details"].append({"name": name, "status": "permission_denied", "path": p, "reason": str(exc)})
             op["failed"] += 1
         except OSError as exc:
             logger.error("Hard delete failed %s: %s", p, exc)
-            op["details"].append({"name": name, "status": f"error: {exc}",
-                                  "path": p, "reason": str(exc)})
+            op["details"].append({"name": name, "status": f"error: {exc}", "path": p, "reason": str(exc)})
             op["failed"] += 1
 
     # Persist deletion log (keep last 50 entries) — safe here, we are in a thread.
@@ -702,10 +730,12 @@ def _delete_worker(op: dict) -> None:
             entries = []
         log_file.write_text(json.dumps((entries + audit)[-50:]))
     except (OSError, ValueError):
-        logger.error("Could not persist the deletion audit log — %d deletion(s) not recorded",
-                     len(audit), exc_info=True)
+        logger.error(
+            "Could not persist the deletion audit log — %d deletion(s) not recorded", len(audit), exc_info=True
+        )
 
     _finish_delete_op(op)
+
 
 def _finish_delete_op(op: dict) -> None:
     """Mark a delete op done, broadcast per-parent mutation events, notify."""
@@ -720,13 +750,19 @@ def _finish_delete_op(op: dict) -> None:
 
     try:
         from backend.services.notifications_service import emit_event
+
         if op["failed"]:
-            emit_event("warning", f"Deleted {op['succeeded']} item(s) with errors",
-                       f"{op['failed']} failed to delete", source="files")
+            emit_event(
+                "warning",
+                f"Deleted {op['succeeded']} item(s) with errors",
+                f"{op['failed']} failed to delete",
+                source="files",
+            )
         else:
             emit_event("success", f"Permanently deleted {op['succeeded']} item(s)", "", source="files")
     except Exception as exc:
         logger.debug("Notification emit failed: %s", exc)
+
 
 async def start_hard_delete_operation(paths: list[str]) -> str:
     """Start a background hard delete. Returns the op_id immediately.
@@ -741,10 +777,18 @@ async def start_hard_delete_operation(paths: list[str]) -> str:
 
     op_id = uuid.uuid4().hex[:12]
     op = {
-        "op_id": op_id, "action": "hard_delete", "status": "running",
-        "paths": abs_paths, "total": len(abs_paths), "index": 0, "current": None,
-        "bytes_total": 0, "bytes_done": 0,
-        "succeeded": 0, "failed": 0, "details": [],
+        "op_id": op_id,
+        "action": "hard_delete",
+        "status": "running",
+        "paths": abs_paths,
+        "total": len(abs_paths),
+        "index": 0,
+        "current": None,
+        "bytes_total": 0,
+        "bytes_done": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "details": [],
         "started": time.time(),
     }
     _prune_ops()
@@ -754,6 +798,7 @@ async def start_hard_delete_operation(paths: list[str]) -> str:
 
 
 # ── Zip Archive (streaming) ──────────────────────────────────────────────────
+
 
 def _create_zip_archive_sync(sources: list[str], output_path: str | None = None) -> dict:
     """Blocking zip creation — run in a worker thread via create_zip_archive.
@@ -778,7 +823,7 @@ def _create_zip_archive_sync(sources: list[str], output_path: str | None = None)
     failed = 0
 
     try:
-        with zipfile.ZipFile(output_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for src in sources:
                 abs_src = _sanitize(src)
                 if not os.path.exists(abs_src):
@@ -793,7 +838,7 @@ def _create_zip_archive_sync(sources: list[str], output_path: str | None = None)
                         rel_root = os.path.relpath(root, os.path.dirname(abs_src))
                         for fname in files:
                             fpath = os.path.join(root, fname)
-                            arcname = os.path.join(rel_root, fname).replace(os.sep, '/')
+                            arcname = os.path.join(rel_root, fname).replace(os.sep, "/")
                             try:
                                 zf.write(fpath, arcname)
                                 archived_count += 1
@@ -814,10 +859,7 @@ def _create_zip_archive_sync(sources: list[str], output_path: str | None = None)
         raise RuntimeError(f"Failed to create zip archive: {exc}") from exc
 
     # Broadcast event with archive metadata
-    broadcast_mutation(
-        "zip", output_path,
-        [{"name": os.path.basename(output_path), "size": archive_size}]
-    )
+    broadcast_mutation("zip", output_path, [{"name": os.path.basename(output_path), "size": archive_size}])
 
     return {
         "path": output_path,
@@ -852,19 +894,51 @@ async def create_zip_archive(sources: list[str], output_path: str | None = None)
 # 7-Zip, unar and unrar. `frontend/static/apps/files.js` mirrors these names;
 # tests/test_archive_extract.py fails when the two lists drift apart.
 _ZIP_FAMILY_EXTS = {
-    ".zip", ".zipx", ".jar", ".war", ".ear", ".whl", ".pyz", ".cbz",
-    ".xpi", ".crx", ".vsix", ".nupkg", ".apk",
+    ".zip",
+    ".zipx",
+    ".jar",
+    ".war",
+    ".ear",
+    ".whl",
+    ".pyz",
+    ".cbz",
+    ".xpi",
+    ".crx",
+    ".vsix",
+    ".nupkg",
+    ".apk",
 }
 _TAR_EXTS = {
-    ".tar", ".tgz", ".tbz", ".txz", ".tzst", ".tlz", ".tlz4", ".tlzma", ".taz",
+    ".tar",
+    ".tgz",
+    ".tbz",
+    ".txz",
+    ".tzst",
+    ".tlz",
+    ".tlz4",
+    ".tlzma",
+    ".taz",
 }
 # Multi-suffix archives; the stdlib opens all but the lz4/lzip/lzma/.Z tars.
 _TAR_MULTI_SUFFIXES = (
-    ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz4", ".tar.lz",
-    ".tar.lzma", ".tar.z",
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.zst",
+    ".tar.lz4",
+    ".tar.lz",
+    ".tar.lzma",
+    ".tar.z",
 )
 _CLI_TAR_SUFFIXES = (
-    ".tar.lz4", ".tar.lz", ".tar.lzma", ".tar.z", ".tlz4", ".tlz", ".tlzma", ".taz",
+    ".tar.lz4",
+    ".tar.lz",
+    ".tar.lzma",
+    ".tar.z",
+    ".tlz4",
+    ".tlz",
+    ".tlzma",
+    ".taz",
 )
 # Bare single-stream files (decompressed next to the archive, not into a folder).
 _STREAM_EXTS = {".gz", ".bz2", ".xz", ".lzma", ".lz", ".z", ".zst", ".lz4"}
@@ -998,8 +1072,9 @@ def _unique_file(parent: str, filename: str) -> str:
     return candidate
 
 
-def _extract_zip(archive_path: str, dest_dir: str, *, overwrite: bool = False,
-                 password: str | None = None) -> tuple[int, int]:
+def _extract_zip(
+    archive_path: str, dest_dir: str, *, overwrite: bool = False, password: str | None = None
+) -> tuple[int, int]:
     """Extract a ZIP into dest_dir with zip-slip protection.
 
     Returns (extracted_count, skipped_existing). Existing files are skipped
@@ -1048,8 +1123,7 @@ def _extract_zip(archive_path: str, dest_dir: str, *, overwrite: bool = False,
     return count, skipped_existing
 
 
-def _extract_tar(archive_path: str, dest_dir: str, *,
-                 overwrite: bool = False) -> tuple[int, list[str], int]:
+def _extract_tar(archive_path: str, dest_dir: str, *, overwrite: bool = False) -> tuple[int, list[str], int]:
     """Extract a (possibly compressed) tar into dest_dir.
 
     Returns (file_count, skipped_special, skipped_existing). Uses the stdlib
@@ -1120,14 +1194,14 @@ def _decompress_stream_cli(archive_path: str, parent_dir: str) -> tuple[str, int
     cmd, tool = _stream_tool_command(archive_path)
     if not cmd:
         raise MissingExtractor(
-            f"No extractor installed for {os.path.basename(archive_path)}"
-            " (install libarchive-tools or p7zip-full)"
+            f"No extractor installed for {os.path.basename(archive_path)} (install libarchive-tools or p7zip-full)"
         )
     out_name = _unique_file(parent_dir, os.path.basename(archive_path)[: -len(ext)])
     try:
         with open(out_name, "wb") as dst:
-            proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=dst,
-                                  stderr=subprocess.PIPE, timeout=_CLI_TIMEOUT)
+            proc = subprocess.run(
+                cmd, stdin=subprocess.DEVNULL, stdout=dst, stderr=subprocess.PIPE, timeout=_CLI_TIMEOUT
+            )
     except (OSError, subprocess.TimeoutExpired) as exc:
         with contextlib.suppress(OSError):
             os.unlink(out_name)
@@ -1146,8 +1220,7 @@ _CLI_CANDIDATES = ("bsdtar", "7zz", "7z", "7za", "unar", "unrar")
 _CLI_SPLIT_CANDIDATES = ("7zz", "7z", "7za", "unar", "unrar")
 
 
-def _cli_command(tool: str, binary: str, archive_path: str, dest_dir: str,
-                 overwrite: bool) -> list[str]:
+def _cli_command(tool: str, binary: str, archive_path: str, dest_dir: str, overwrite: bool) -> list[str]:
     """Argument list for one extractor — never a shell string."""
     if tool == "bsdtar":
         cmd = [binary, "-xf", archive_path, "-C", dest_dir]
@@ -1171,9 +1244,9 @@ def _tree_files(root: str) -> set[str]:
     return out
 
 
-def _extract_with_cli(archive_path: str, dest_dir: str, *, overwrite: bool = False,
-                      password: str | None = None,
-                      split: bool = False) -> tuple[int, str]:
+def _extract_with_cli(
+    archive_path: str, dest_dir: str, *, overwrite: bool = False, password: str | None = None, split: bool = False
+) -> tuple[int, str]:
     """Extract via an external tool. Returns (new_file_count, tool)."""
     candidates = _CLI_SPLIT_CANDIDATES if split else _CLI_CANDIDATES
     if password:
@@ -1212,15 +1285,18 @@ def _extract_with_cli(archive_path: str, dest_dir: str, *, overwrite: bool = Fal
 
     if not errors:
         raise MissingExtractor(
-            f"No extractor installed for {os.path.basename(archive_path)}"
-            " (install libarchive-tools or p7zip-full)"
+            f"No extractor installed for {os.path.basename(archive_path)} (install libarchive-tools or p7zip-full)"
         )
     raise ValueError("Extraction failed: " + "; ".join(errors)[:400])
 
 
-def extract_archive(archive_path: str, dest_dir: str | None = None,
-                    subfolder: str | None = None, overwrite: bool = False,
-                    password: str | None = None) -> dict:
+def extract_archive(
+    archive_path: str,
+    dest_dir: str | None = None,
+    subfolder: str | None = None,
+    overwrite: bool = False,
+    password: str | None = None,
+) -> dict:
     """Extract an archive (synchronous — run in a worker thread).
 
     - ``dest_dir``   where the result lands; default: next to the archive.
@@ -1267,9 +1343,7 @@ def extract_archive(archive_path: str, dest_dir: str | None = None,
             raise ValueError(f"Cannot create destination {target}: {exc}") from exc
 
     split_info = split_volume_info(name)
-    split = bool(split_info) and len(
-        _split_members(os.path.dirname(source) or "/", split_info["base"])
-    ) > 1
+    split = bool(split_info) and len(_split_members(os.path.dirname(source) or "/", split_info["base"])) > 1
     tool = ""
     skipped: list[str] = []
     skipped_existing = 0
@@ -1279,8 +1353,7 @@ def extract_archive(archive_path: str, dest_dir: str | None = None,
         if lower.endswith(_TAR_MULTI_SUFFIXES) or ext in _TAR_EXTS:
             _ensure_target()
             if lower.endswith(_CLI_TAR_SUFFIXES):
-                count, tool = _extract_with_cli(source, target, overwrite=overwrite,
-                                                split=split)
+                count, tool = _extract_with_cli(source, target, overwrite=overwrite, split=split)
             else:
                 count, skipped, skipped_existing = _extract_tar(source, target, overwrite=overwrite)
         # 2) ZIP family
@@ -1289,12 +1362,10 @@ def extract_archive(archive_path: str, dest_dir: str | None = None,
                 raise ValueError("Not a valid ZIP archive")
             _ensure_target()
             try:
-                count, skipped_existing = _extract_zip(source, target, overwrite=overwrite,
-                                                       password=password)
+                count, skipped_existing = _extract_zip(source, target, overwrite=overwrite, password=password)
             except NotImplementedError:
                 # ZIPX / AES entries need 7-Zip.
-                count, tool = _extract_with_cli(source, target, overwrite=overwrite,
-                                                password=password)
+                count, tool = _extract_with_cli(source, target, overwrite=overwrite, password=password)
         # 3) bare single-stream files
         elif ext in _STREAM_EXTS:
             if tarfile.is_tarfile(source):
@@ -1302,29 +1373,46 @@ def extract_archive(archive_path: str, dest_dir: str | None = None,
                 count, skipped, skipped_existing = _extract_tar(source, target, overwrite=overwrite)
             elif ext in _STDLIB_STREAM_EXTS:
                 out_path, count = _extract_single_file(source, base_dir)
-                return {"dest_dir": os.path.dirname(out_path), "archive": source,
-                        "extracted_count": count, "skipped": [], "skipped_existing": 0,
-                        "tool": ""}
+                return {
+                    "dest_dir": os.path.dirname(out_path),
+                    "archive": source,
+                    "extracted_count": count,
+                    "skipped": [],
+                    "skipped_existing": 0,
+                    "tool": "",
+                }
             else:
                 out_path, count, tool = _decompress_stream_cli(source, base_dir)
-                return {"dest_dir": os.path.dirname(out_path), "archive": source,
-                        "extracted_count": count, "skipped": [], "skipped_existing": 0,
-                        "tool": tool}
+                return {
+                    "dest_dir": os.path.dirname(out_path),
+                    "archive": source,
+                    "extracted_count": count,
+                    "skipped": [],
+                    "skipped_existing": 0,
+                    "tool": tool,
+                }
         # 4) everything else needs an external extractor
         else:
             _ensure_target()
-            count, tool = _extract_with_cli(source, target, overwrite=overwrite,
-                                            password=password, split=split)
+            count, tool = _extract_with_cli(source, target, overwrite=overwrite, password=password, split=split)
     except (zipfile.BadZipFile, tarfile.TarError) as exc:
         raise ValueError(f"Corrupt or unreadable archive: {exc}") from exc
 
-    logger.info("Extracted %s → %s (%d files, %d skipped, tool=%s)",
-                source, target, count, skipped_existing, tool or "stdlib")
-    return {"dest_dir": target, "archive": source, "extracted_count": count,
-            "skipped": skipped, "skipped_existing": skipped_existing, "tool": tool}
+    logger.info(
+        "Extracted %s → %s (%d files, %d skipped, tool=%s)", source, target, count, skipped_existing, tool or "stdlib"
+    )
+    return {
+        "dest_dir": target,
+        "archive": source,
+        "extracted_count": count,
+        "skipped": skipped,
+        "skipped_existing": skipped_existing,
+        "tool": tool,
+    }
 
 
 # ── Chunked Upload ───────────────────────────────────────────────────────────
+
 
 class _ChunkStore:
     """Tracks in-progress chunked uploads per session/file.
@@ -1336,8 +1424,7 @@ class _ChunkStore:
     def __init__(self):
         self._chunks: dict[str, dict] = {}  # upload_id -> metadata
 
-    def create(self, file_id: str, dest_dir: str, filename: str,
-               total_size: int = 0) -> dict:
+    def create(self, file_id: str, dest_dir: str, filename: str, total_size: int = 0) -> dict:
         """Create a new chunked upload session.
 
         `total_size` is the exact byte count the client is about to send — the
@@ -1407,11 +1494,13 @@ class _ChunkStore:
         # raced) chunk would silently corrupt the file. Require sequential
         # delivery instead of writing garbage.
         if chunk_index != len(session["received"]):
-            logger.error("Chunk out of order for upload %s: got %d, expected %d",
-                         upload_id, chunk_index, len(session["received"]))
-            raise ValueError(
-                f"Chunk out of order: got {chunk_index}, expected {len(session['received'])}"
+            logger.error(
+                "Chunk out of order for upload %s: got %d, expected %d",
+                upload_id,
+                chunk_index,
+                len(session["received"]),
             )
+            raise ValueError(f"Chunk out of order: got {chunk_index}, expected {len(session['received'])}")
 
         session["received"].add(chunk_index)
         # Append chunk data to the temp file (binary append mode)
@@ -1460,8 +1549,7 @@ class _ChunkStore:
         if expected and actual != expected:
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            raise ValueError(
-                f"Upload incomplete: received {actual} of {expected} bytes — please retry")
+            raise ValueError(f"Upload incomplete: received {actual} of {expected} bytes — please retry")
 
         # Never overwrite a sibling — auto-suffix like copy/move does.
         dest_path = _unique_dest(os.path.dirname(dest_path), os.path.basename(dest_path))
@@ -1477,10 +1565,7 @@ class _ChunkStore:
             file_size = os.path.getsize(dest_path)
 
             # Broadcast event for the destination directory
-            broadcast_mutation(
-                "upload", session["dest_path"],
-                [{"name": session["filename"], "size": file_size}]
-            )
+            broadcast_mutation("upload", session["dest_path"], [{"name": session["filename"], "size": file_size}])
 
             return {
                 "ok": True,
@@ -1506,8 +1591,7 @@ class _ChunkStore:
 _chunk_store = _ChunkStore()
 
 
-def create_chunked_upload(file_id: str, dest_dir: str, filename: str,
-                          total_size: int = 0) -> dict:
+def create_chunked_upload(file_id: str, dest_dir: str, filename: str, total_size: int = 0) -> dict:
     """Create a new chunked upload session."""
     return _chunk_store.create(file_id, dest_dir, filename, total_size)
 
@@ -1523,6 +1607,7 @@ def complete_chunked_upload(upload_id: str) -> dict:
 
 
 # ── Utility ──────────────────────────────────────────────────────────────────
+
 
 def get_events_for_dir(dir_path: str) -> list[dict]:
     """Get recent mutation events for a directory (for reactive sync)."""

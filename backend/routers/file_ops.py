@@ -27,11 +27,18 @@ from backend.services import path_scope
 from backend.services import trash_service
 from backend.services.files_service import (
     InsufficientSpaceError,
-    start_copy_operation, start_move_operation, get_file_op,
-    start_hard_delete_operation, create_zip_archive,
-    get_events_for_dir, clear_events,
-    create_chunked_upload, append_chunk, complete_chunked_upload,
-    start_trash_operation, start_purge_operation,
+    start_copy_operation,
+    start_move_operation,
+    get_file_op,
+    start_hard_delete_operation,
+    create_zip_archive,
+    get_events_for_dir,
+    clear_events,
+    create_chunked_upload,
+    append_chunk,
+    complete_chunked_upload,
+    start_trash_operation,
+    start_purge_operation,
 )
 
 logger = logging.getLogger("ethos-nas.routers.file_ops")
@@ -42,6 +49,7 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 class CopyMoveRequest(BaseModel):
     """Body for POST /copy and /move."""
+
     model_config = {"extra": "forbid"}
 
     sources: list[str] = Field(min_length=1)
@@ -50,6 +58,7 @@ class CopyMoveRequest(BaseModel):
 
 class HardDeleteRequest(BaseModel):
     """Body for DELETE /delete."""
+
     model_config = {"extra": "forbid"}
 
     paths: list[str] = Field(min_length=1)
@@ -57,6 +66,7 @@ class HardDeleteRequest(BaseModel):
 
 class TrashBatchRequest(BaseModel):
     """Body for POST /trash/batch (move many items to the caller's trash)."""
+
     model_config = {"extra": "forbid"}
 
     paths: list[str] = Field(min_length=1)
@@ -64,6 +74,7 @@ class TrashBatchRequest(BaseModel):
 
 class TrashPurgeItem(BaseModel):
     """One trash entry to delete permanently."""
+
     model_config = {"extra": "forbid"}
 
     name: str = Field(min_length=1)
@@ -72,6 +83,7 @@ class TrashPurgeItem(BaseModel):
 
 class TrashPurgeRequest(BaseModel):
     """Body for DELETE /trash/items."""
+
     model_config = {"extra": "forbid"}
 
     items: list[TrashPurgeItem] = Field(min_length=1)
@@ -160,8 +172,7 @@ async def api_trash_batch(body: TrashBatchRequest, request: Request):
     Cross-device moves copy with byte progress; failures carry a reason.
     """
     paths = _sanitize_many(body.paths)
-    username, _is_admin = trash_service.actor_from_claims(
-        getattr(request.state, "current_user", None))
+    username, _is_admin = trash_service.actor_from_claims(getattr(request.state, "current_user", None))
     try:
         op_id = await start_trash_operation(paths, username)
     except ValueError as exc:
@@ -176,8 +187,7 @@ async def api_trash_purge(body: TrashPurgeRequest, request: Request):
     Body: {items: [{name, owner?}, ...]} — a non-admin may only name their own
     namespace; admins may pass `owner` for the all-users view.
     """
-    username, is_admin = trash_service.actor_from_claims(
-        getattr(request.state, "current_user", None))
+    username, is_admin = trash_service.actor_from_claims(getattr(request.state, "current_user", None))
     resolved: list[dict] = []
     for item in body.items:
         try:
@@ -197,22 +207,18 @@ async def api_trash_purge(body: TrashPurgeRequest, request: Request):
 
 
 @router.delete("/trash/all")
-async def api_trash_empty(request: Request,
-                         all_users: bool = Query(False, alias="all")):
+async def api_trash_empty(request: Request, all_users: bool = Query(False, alias="all")):
     """Permanently delete every trash item (background op).
 
     Admins may pass `?all=1` to purge every account's namespace. Returns
     {op_id, total}; `op_id` is null when the trash was already empty.
     """
-    username, is_admin = trash_service.actor_from_claims(
-        getattr(request.state, "current_user", None))
+    username, is_admin = trash_service.actor_from_claims(getattr(request.state, "current_user", None))
     if all_users and not is_admin:
         logger.warning("Trash: %s tried to empty every account's trash", username)
         raise HTTPException(status_code=403, detail="Admin access required")
-    listing = await asyncio.to_thread(
-        trash_service.list_items, username, all_users, 0, 0)
-    items = [{"name": it["name"], "owner": it.get("owner") or username}
-             for it in listing.get("items", [])]
+    listing = await asyncio.to_thread(trash_service.list_items, username, all_users, 0, 0)
+    items = [{"name": it["name"], "owner": it.get("owner") or username} for it in listing.get("items", [])]
     if not items:
         return {"op_id": None, "total": 0}
     try:
@@ -229,6 +235,7 @@ def _cleanup_zip(path: str) -> None:
     except OSError:
         pass  # best-effort cleanup — nothing to report
 
+
 @router.get("/zip")
 async def api_zip(path: str = Query(...)):
     """Create a zip archive from selected items.
@@ -241,7 +248,7 @@ async def api_zip(path: str = Query(...)):
     try:
         # Parse path parameter — could be a single path, comma-separated list,
         # or JSON array. (Paths containing commas must use the JSON form.)
-        if isinstance(path, str) and path.startswith('['):
+        if isinstance(path, str) and path.startswith("["):
             sources = _json.loads(path)
         else:
             sources = [p.strip() for p in path.split(",") if p.strip()]
@@ -282,8 +289,7 @@ async def api_chunk_init(body: dict):
         total_size = 0
 
     try:
-        return await asyncio.to_thread(create_chunked_upload, file_id, dest_dir,
-                                       filename, total_size)
+        return await asyncio.to_thread(create_chunked_upload, file_id, dest_dir, filename, total_size)
     except InsufficientSpaceError as exc:
         # Audit S7: the target (or the chunk-staging) filesystem is full.
         raise HTTPException(status_code=507, detail=str(exc)) from None

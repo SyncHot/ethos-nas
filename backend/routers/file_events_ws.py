@@ -85,6 +85,7 @@ async def websocket_file_events(websocket: WebSocket):
     # Validate JWT from query params before accepting connection (same as /ws/terminal)
     token = websocket.url.query.split("token=")[-1] if "token=" in websocket.url.query else ""
     from backend.routers.auth import _verify_token
+
     payload = _verify_token(token)
     if not payload:
         await websocket.close(code=4001, reason="Authentication required")
@@ -132,9 +133,7 @@ def _setup_event_broadcaster() -> None:
 
     def _ws_callback(event: dict) -> None:
         try:
-            task_registry.spawn_on_loop(
-                loop, lambda: _ws_manager.broadcast(event), name="file-event-broadcast"
-            )
+            task_registry.spawn_on_loop(loop, lambda: _ws_manager.broadcast(event), name="file-event-broadcast")
         except RuntimeError:
             pass  # loop closed during shutdown — nothing to deliver
 

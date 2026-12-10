@@ -12,6 +12,7 @@ role boundary that matters:
   * file mutation events are tagged with the acting account and the WS
     transport delivers them only to that account (no cross-account path leak).
 """
+
 import asyncio
 import os
 import sys
@@ -21,19 +22,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-authz-gaps-"))
 
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "authz-gaps-test-secret",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "authz-gaps-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from backend.routers.auth import _create_token  # noqa: E402
 from backend.main import app  # noqa: E402
 
+
 def _hdr(token):
     return {"Authorization": "Bearer " + token}
+
 
 ADMIN_HDRS = _hdr(_create_token("1", "auditadmin", "admin"))
 USER_HDRS = _hdr(_create_token("2", "audituser", "user"))
@@ -62,12 +67,10 @@ r = client.put("/api/health/config", headers=ADMIN_HDRS, json={"not_a_key": 1})
 check("admin reaches the config endpoint (not 403)", r.status_code != 403, str(r.status_code))
 
 print("docker reads (S4)")
-for path in ("/api/containers", "/api/images", "/api/volumes",
-             "/api/compose/projects", "/api/docker/engine"):
+for path in ("/api/containers", "/api/images", "/api/volumes", "/api/compose/projects", "/api/docker/engine"):
     r = client.get(path, headers=USER_HDRS)
     check(f"non-admin GET {path} is 403", r.status_code == 403, str(r.status_code))
-for path in ("/api/containers", "/api/images", "/api/volumes",
-             "/api/compose/projects", "/api/docker/engine"):
+for path in ("/api/containers", "/api/images", "/api/volumes", "/api/compose/projects", "/api/docker/engine"):
     r = client.get(path, headers=ADMIN_HDRS)
     check(f"admin GET {path} is not 403", r.status_code != 403, str(r.status_code))
 
@@ -93,16 +96,17 @@ async def _manager_checks():
     await _ws_manager.connect(alice, "alice")  # type: ignore[arg-type]
     await _ws_manager.connect(bob, "bob")  # type: ignore[arg-type]
     try:
-        await _ws_manager.broadcast({"action": "upload", "path": "/home/alice/secret.jpg",
-                                     "items": [], "user": "alice"})
-        check("owner receives their own mutation event", len(alice.received) == 1,
-              str(alice.received))
+        await _ws_manager.broadcast(
+            {"action": "upload", "path": "/home/alice/secret.jpg", "items": [], "user": "alice"}
+        )
+        check("owner receives their own mutation event", len(alice.received) == 1, str(alice.received))
         check("other account receives nothing", bob.received == [], str(bob.received))
-        await _ws_manager.broadcast({"action": "upload", "path": "/mnt/share/x.bin",
-                                     "items": [], "user": ""})
-        check("untagged system event still reaches everyone",
-              len(alice.received) == 2 and len(bob.received) == 1,
-              f"alice={len(alice.received)} bob={len(bob.received)}")
+        await _ws_manager.broadcast({"action": "upload", "path": "/mnt/share/x.bin", "items": [], "user": ""})
+        check(
+            "untagged system event still reaches everyone",
+            len(alice.received) == 2 and len(bob.received) == 1,
+            f"alice={len(alice.received)} bob={len(bob.received)}",
+        )
     finally:
         _ws_manager.disconnect(alice)  # type: ignore[arg-type]
         _ws_manager.disconnect(bob)  # type: ignore[arg-type]
@@ -119,8 +123,7 @@ with path_scope.identity_scope("carol", "user"):
     finally:
         # unregister the probe so later tests are not affected
         files_service._broadcast_callbacks.remove(captured.append)
-    check("broadcast_mutation tags the acting username",
-          captured and captured[0].get("user") == "carol", str(captured))
+    check("broadcast_mutation tags the acting username", captured and captured[0].get("user") == "carol", str(captured))
 
 failed = [name for name, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

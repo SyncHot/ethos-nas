@@ -24,6 +24,7 @@ router = APIRouter()
 
 class HealthConfigUpdate(BaseModel):
     """Partial update — only provided keys are changed."""
+
     model_config = {"extra": "forbid"}
 
     disk_warn_percent: Optional[float] = None

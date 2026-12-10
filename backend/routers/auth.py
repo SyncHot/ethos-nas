@@ -22,8 +22,13 @@ from pydantic import BaseModel
 
 from backend.config import settings
 from backend.routers.auth_pam import (
-    pam_authenticate, seed_admin_from_system, ensure_user_registered, update_last_login,
-    ensure_api_key, find_user_by_api_key, regenerate_api_key,
+    pam_authenticate,
+    seed_admin_from_system,
+    ensure_user_registered,
+    update_last_login,
+    ensure_api_key,
+    find_user_by_api_key,
+    regenerate_api_key,
 )
 from backend.services import user_accounts, users_store
 
@@ -46,6 +51,7 @@ _LOGIN_MAX_PER_USER = 5
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 _LOGIN_LOCK = threading.Lock()
 
+
 def _login_limited(client_ip: str, username: str) -> bool:
     """True when either the address or the username bucket is saturated."""
     now = time.monotonic()
@@ -58,11 +64,13 @@ def _login_limited(client_ip: str, username: str) -> bool:
                 return True
     return False
 
+
 def _login_record_failure(client_ip: str, username: str) -> None:
     now = time.monotonic()
     with _LOGIN_LOCK:
         for key in (f"ip:{client_ip}", f"user:{username.lower()}"):
             _LOGIN_ATTEMPTS.setdefault(key, []).append(now)
+
 
 def _login_clear(client_ip: str, username: str) -> None:
     with _LOGIN_LOCK:
@@ -81,8 +89,9 @@ def require_admin(request: Request) -> dict:
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     if str(user.get("role") or "user") != "admin":
-        logger.warning("Admin access denied for %s on %s %s",
-                       user.get("username", "?"), request.method, request.url.path)
+        logger.warning(
+            "Admin access denied for %s on %s %s", user.get("username", "?"), request.method, request.url.path
+        )
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
@@ -96,9 +105,13 @@ def require_role(*roles: str):
         if not user:
             raise HTTPException(status_code=401, detail="Authentication required")
         if str(user.get("role") or "user").lower() not in allowed:
-            logger.warning("Access denied for %s on %s %s (needs %s)",
-                           user.get("username", "?"), request.method,
-                           request.url.path, ", ".join(sorted(allowed)))
+            logger.warning(
+                "Access denied for %s on %s %s (needs %s)",
+                user.get("username", "?"),
+                request.method,
+                request.url.path,
+                ", ".join(sorted(allowed)),
+            )
             raise HTTPException(
                 status_code=403,
                 detail=f"{', '.join(sorted(allowed)).title()} access required",
@@ -119,14 +132,24 @@ def _b64url(data: bytes) -> str:
 
 def _create_token(user_id: str, username: str, role: str) -> str:
     header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64url(json.dumps({
-        "sub": user_id, "username": username, "role": role,
-        "exp": int(time.time()) + settings.JWT_EXPIRY_HOURS * 3600,
-        "iat": int(time.time()),
-    }).encode())
-    sig = _b64url(hmac.new(
-        settings.JWT_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256,
-    ).digest())
+    payload = _b64url(
+        json.dumps(
+            {
+                "sub": user_id,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + settings.JWT_EXPIRY_HOURS * 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
+    sig = _b64url(
+        hmac.new(
+            settings.JWT_SECRET.encode(),
+            f"{header}.{payload}".encode(),
+            hashlib.sha256,
+        ).digest()
+    )
     return f"{header}.{payload}.{sig}"
 
 
@@ -136,9 +159,13 @@ def _verify_token(token: str) -> Optional[dict]:
         if len(parts) != 3:
             return None
         header, payload, sig = parts
-        expected_sig = _b64url(hmac.new(
-            settings.JWT_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256,
-        ).digest())
+        expected_sig = _b64url(
+            hmac.new(
+                settings.JWT_SECRET.encode(),
+                f"{header}.{payload}".encode(),
+                hashlib.sha256,
+            ).digest()
+        )
         if not hmac.compare_digest(sig, expected_sig):
             return None
         padding = 4 - len(payload) % 4
@@ -151,6 +178,7 @@ def _verify_token(token: str) -> Optional[dict]:
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
 
 class _LoginRequest(BaseModel):
     username: str = ""
@@ -175,8 +203,7 @@ async def login(req: _LoginRequest, request: Request) -> dict:
             logger.warning("Login failed: unknown API key")
             raise HTTPException(status_code=401, detail="Invalid API key")
         if not users_store.is_active(user):
-            logger.warning("Login refused for %s: account is %s",
-                           user.get("username"), users_store.status_of(user))
+            logger.warning("Login refused for %s: account is %s", user.get("username"), users_store.status_of(user))
             raise HTTPException(status_code=403, detail="Account is disabled")
         token = _create_token(user["id"], user["username"], user.get("role", "user"))
         logger.info("User %s logged in via API key", user["username"])
@@ -212,8 +239,7 @@ async def login(req: _LoginRequest, request: Request) -> dict:
 
     user = next((u for u in users_data if u.get("username") == req.username), None)
     if user is not None and not users_store.is_active(user):
-        logger.warning("Login refused for %s: account is %s",
-                       req.username, users_store.status_of(user))
+        logger.warning("Login refused for %s: account is %s", req.username, users_store.status_of(user))
         raise HTTPException(status_code=403, detail="Account is disabled")
     if not user:
         # Auto-register new PAM-validated Linux user with "user" role
@@ -284,9 +310,12 @@ async def list_users(request: Request) -> dict:
     accounts = user_accounts.list_accounts(include_deleted=False)
     safe = [
         {
-            "id": u.get("id"), "username": u.get("username"),
-            "role": u.get("role") or "user", "status": u.get("status"),
-            "created_at": u.get("created_at"), "last_login": u.get("last_login"),
+            "id": u.get("id"),
+            "username": u.get("username"),
+            "role": u.get("role") or "user",
+            "status": u.get("status"),
+            "created_at": u.get("created_at"),
+            "last_login": u.get("last_login"),
         }
         for u in accounts["users"]
     ]
@@ -309,12 +338,10 @@ async def change_password(req: _PasswordChangeRequest, request: Request) -> dict
 
     now = time.time()
     with _PASSWORD_LOCK:
-        attempts = [t for t in _PASSWORD_FAILURES.get(username, [])
-                    if now - t < _PASSWORD_WINDOW_SECONDS]
+        attempts = [t for t in _PASSWORD_FAILURES.get(username, []) if now - t < _PASSWORD_WINDOW_SECONDS]
         _PASSWORD_FAILURES[username] = attempts
         if len(attempts) >= _PASSWORD_MAX_FAILURES:
-            raise HTTPException(status_code=429,
-                                detail="Too many attempts; try again in a few minutes")
+            raise HTTPException(status_code=429, detail="Too many attempts; try again in a few minutes")
 
     if not pam_authenticate(username, req.current_password):
         with _PASSWORD_LOCK:
