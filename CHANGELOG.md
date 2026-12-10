@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.4] - 2026-12-10
+
+### Fixed
+- Packages: icons load again. The new Content-Security-Policy (v2.56.3) blocked
+  package icons hosted on `raw.githubusercontent.com`, so desktop, App Drawer
+  and the Packages store showed no artwork. Icons are now proxied through
+  `GET /api/packages/icon` (allow-listed HTTPS hosts, disk-cached, served
+  same-origin) — the strict CSP stays intact and nothing external is loaded
+  by the browser anymore.
+
 ## [2.56.3] - 2026-12-10
 
 ### Security

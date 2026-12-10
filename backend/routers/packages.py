@@ -23,6 +23,7 @@ from backend.services import (
     json_store,
     package_cleanup,
     package_gpu,
+    package_icons,
     package_installer,
     package_jobs,
     package_repo,
@@ -174,6 +175,8 @@ def _record_view(pkg: dict) -> dict:
     # Absolute host paths (and the DATA_DIR default) are not user-facing; the
     # admin-only settings endpoint returns them for the folder form.
     view.pop("data_dir", None)
+    if view.get("icon_url"):
+        view["icon_url"] = _public_icon_url(view.get("icon_url"))
     return view
 
 
@@ -184,9 +187,20 @@ async def list_packages() -> dict:
 
 
 def _public_icon_url(value) -> str:
-    """Only absolute HTTPS icons are exposed on the unauthenticated endpoint."""
-    url = str(value or "").strip()
-    return url if url.startswith("https://") and len(url) <= 500 else ""
+    """Remote icons are exposed only through the local proxy (strict CSP).
+
+    ``package_icons.icon_proxy_url`` allow-lists HTTPS raw-content hosts and
+    image extensions; anything else falls back to the emoji/letter icon.
+    """
+    return package_icons.icon_proxy_url(value)
+
+
+def _proxy_package_icons(packages: list[dict]) -> list[dict]:
+    """Rewrite ``icon_url`` on catalog/installed entries to the local proxy."""
+    for package in packages:
+        if isinstance(package, dict) and package.get("icon_url"):
+            package["icon_url"] = _public_icon_url(package.get("icon_url"))
+    return packages
 
 
 @router.get("/desktop-icons")
@@ -280,13 +294,34 @@ async def remove_registry_source(index: int) -> dict:
     return {"ok": True, "removed": removed.get("url")}
 
 
+@router.get("/icon")
+async def package_icon(url: str = "") -> Response:
+    """Serve an allow-listed remote package icon from the local cache.
+
+    The strict CSP (``img-src 'self'``) blocks direct loads from GitHub raw;
+    this endpoint fetches and caches server-side so ``<img>`` stays same-origin.
+    Authenticated like every other /api route — ``<img>`` tags carry the
+    session cookie automatically.
+    """
+    try:
+        data, content_type = await asyncio.to_thread(package_icons.fetch_icon, url)
+    except PackageError as exc:
+        logger.warning("Package icon refused or unfetchable (url=%s): %s", url[:200], exc.detail)
+        raise _http_error(exc) from None
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": package_icons.CACHE_CONTROL},
+    )
+
+
 @router.get("/registry/browse")
 async def browse_registry(q: str = "", category: str = "", channel: str = "") -> dict:
     try:
         data = await package_repo.browse()
     except PackageError as exc:
         raise _http_error(exc) from None
-    packages = data["packages"]
+    packages = _proxy_package_icons(data["packages"])
     if q:
         needle = q.lower()
         packages = [
@@ -299,15 +334,17 @@ async def browse_registry(q: str = "", category: str = "", channel: str = "") ->
         packages = [p for p in packages if p.get("category") == category]
     if channel:
         packages = [p for p in packages if p.get("channel", "stable") == channel]
-    return {**data, "packages": packages}
+    return {**data, "packages": _proxy_package_icons(packages)}
 
 
 @router.post("/registry/refresh", dependencies=[Depends(require_admin)])
 async def refresh_registry() -> dict:
     try:
-        return await package_repo.browse(force=True)
+        data = await package_repo.browse(force=True)
     except PackageError as exc:
         raise _http_error(exc) from None
+    data["packages"] = _proxy_package_icons(data["packages"])
+    return data
 
 
 @router.get("/catalog/{pkg_id}")
@@ -320,6 +357,9 @@ async def catalog_detail(pkg_id: str) -> dict:
     # Preflight for the Install button: which host binaries the package needs and
     # whether this NAS has them. Probing is a few stat() calls, no subprocess —
     # except the cached `docker info` used for the NVIDIA runtime check.
+    entry["icon_url"] = _public_icon_url(entry.get("icon_url"))
+    if manifest.get("icon_url"):
+        manifest["icon_url"] = _public_icon_url(manifest.get("icon_url"))
     return {
         **entry,
         "manifest": manifest,
@@ -334,7 +374,7 @@ async def list_updates() -> dict:
         data = await package_repo.browse()
     except PackageError as exc:
         raise _http_error(exc) from None
-    updates = [p for p in data["packages"] if p.get("update_available")]
+    updates = [p for p in _proxy_package_icons(data["packages"]) if p.get("update_available")]
     return {"updates": updates, "total": len(updates)}
 
 

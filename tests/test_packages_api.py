@@ -58,7 +58,10 @@ def make_repo(port: int) -> Path:
     manifest = {
         "schema": 2, "id": "demo-pkg", "name": "Demo Package", "version": "1.0.0",
         "description": "Files-only test package", "icon": "📦", "category": "tools",
-        "author": "Test", "icon_url": "https://example.com/demo.svg",
+        "author": "Test",
+        # Remote icons are proxied through the core (strict CSP blocks direct
+        # raw.githubusercontent loads); only allow-listed hosts survive.
+        "icon_url": "https://raw.githubusercontent.com/Test/repo/main/demo.svg",
         # A window UI needs no native module and no signed source; it is enough
         # to give the package a desktop icon contract to test.
         "ui": {"mode": "window", "port": 18099, "path": "/"},
@@ -145,7 +148,8 @@ def main() -> int:
     try:
         check("instance up", wait_up(proc, app_port))
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:], file=sys.stderr)
+            if proc.stderr is not None:
+                print(proc.stderr.read()[-2000:], file=sys.stderr)
             return 1
 
         status, body = request("GET", "/api/packages")
@@ -188,8 +192,8 @@ def main() -> int:
 
         status, body = request("GET", "/api/packages/desktop-icons")
         icon_entry = next((p for p in body if p.get("id") == "demo-pkg"), {})
-        check("desktop icons expose icon_url",
-              icon_entry.get("icon_url") == "https://example.com/demo.svg", str(body))
+        check("desktop icons expose proxied icon_url",
+              icon_entry.get("icon_url", "").startswith("/api/packages/icon?url=https"), str(body))
 
         status, body = request("GET", "/api/packages/demo-pkg/status")
         check("files-only status is ready",

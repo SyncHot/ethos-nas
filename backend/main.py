@@ -392,9 +392,7 @@ app.add_middleware(
     # loopback origins on any port via regex instead — never `*`
     # (audit S6 follow-up).
     allow_origins=[] if settings.DEBUG else settings.ALLOWED_ORIGINS,
-    allow_origin_regex=(
-        r"http://(localhost|127\.0\.0\.1)(:\d+)?" if settings.DEBUG else None
-    ),
+    allow_origin_regex=(r"http://(localhost|127\.0\.0\.1)(:\d+)?" if settings.DEBUG else None),
     allow_credentials=not settings.DEBUG,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -600,6 +598,11 @@ async def frontend_cache_middleware(request: Request, call_next):
     """
     response = await call_next(request)
     ctype = response.headers.get("content-type", "")
+    # The package icon proxy sets its own long max-age: icons are immutable
+    # per URL in practice and revalidating every desktop icon on each load is
+    # pure overhead (the backend serves them from a disk cache anyway).
+    if request.url.path == "/api/packages/icon":
+        return response
     if "javascript" in ctype or "text/html" in ctype or "text/css" in ctype or "image/" in ctype or "font/" in ctype:
         response.headers["Cache-Control"] = "no-cache"
     # The module graph root must never be stale: a cached app.js that still
@@ -624,7 +627,7 @@ async def frontend_cache_middleware(request: Request, call_next):
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",  # blunts ?token= leakage via Referer
-    "X-Frame-Options": "SAMEORIGIN",   # legacy fallback for frame-ancestors
+    "X-Frame-Options": "SAMEORIGIN",  # legacy fallback for frame-ancestors
     "Content-Security-Policy": (
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
