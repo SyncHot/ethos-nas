@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T11:52:22+00:00",
+  "generated_at": "2026-12-10T12:29:02+00:00",
   "latest": {
-    "version": "2.54.0",
-    "git_sha": "fba58fa",
-    "git_sha_full": "fba58fab63d194399c50fe3b998d90b267f3d042",
-    "build": 457,
-    "released_at": "2026-12-10T11:52:22+00:00",
-    "notes": "Terminal PWA: installable /terminal app with notifications when a long command or the session finishes"
+    "version": "2.55.0",
+    "git_sha": "5575d5c",
+    "git_sha_full": "5575d5c3dc9100dc7ce805bac8e4e5bd932fbff5",
+    "build": 460,
+    "released_at": "2026-12-10T12:29:02+00:00",
+    "notes": "Photos albums can be shared as public links for people without an EthOS account (issue #5)."
   },
   "releases": [
+    {
+      "version": "2.55.0",
+      "git_sha": "5575d5c",
+      "git_sha_full": "5575d5c3dc9100dc7ce805bac8e4e5bd932fbff5",
+      "build": 460,
+      "released_at": "2026-12-10T12:29:02+00:00",
+      "notes": "Photos albums can be shared as public links for people without an EthOS account (issue #5)."
+    },
     {
       "version": "2.54.0",
       "git_sha": "fba58fa",
@@ -201,14 +209,6 @@
       "build": 375,
       "released_at": "2026-12-01T16:52:58+00:00",
       "notes": "Music: share a link from any app into EthOS Music, plus a diagnostics screen (storage, quota, boot, errors)."
-    },
-    {
-      "version": "2.49.4",
-      "git_sha": "45cb1ac",
-      "git_sha_full": "45cb1ac9263aea3ea780112e848dd30ed616c5ca",
-      "build": 373,
-      "released_at": "2026-12-01T16:48:27+00:00",
-      "notes": "Music: malformed tokens go to the login gate; faster view switches (one download index per render)."
     }
   ]
 }
