@@ -187,6 +187,7 @@ export function authed() {
     if (!payload.exp) return false;
     if (payload.exp * 1000 <= Date.now() + 5000) {
         try { localStorage.removeItem('token'); } catch { /* ignore */ }
+        fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
         return false;
     }
     return true;
@@ -234,6 +235,7 @@ export async function login(event) {
 
 export function logout() {
     try { localStorage.removeItem('token'); } catch { /* ignore */ }
+    fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
     setToken(null);
     engine.audio.pause();
     try { localStorage.removeItem('ethos.music.session'); } catch { /* ignore */ }

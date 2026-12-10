@@ -1,6 +1,6 @@
 // EthOS NAS — Window Manager (multi-window, drag-drop, snap, taskbar)
 import { escapeHtml, escapeAttr } from './utils.js';
-import { apiFetch, apiRequest } from './api.js';  // auth-header injection (plain fetch → 401 on protected routes)
+import { apiFetch, apiRequest, notifySessionEnd } from './api.js';  // auth-header injection (plain fetch → 401 on protected routes)
 import { showUnifiedToast } from './notification-center.js';  // Unified toast replaces inline showToast()
 import { showFormModal } from './modal.js';
 import { appMiniTileHtml } from './app-icons.js';
@@ -726,6 +726,7 @@ export function initTopbarMenu() {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
             closeTopbarDropdown();
+            notifySessionEnd();  // clear the server-side session cookie (audit S9)
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             document.getElementById('loginOverlay').style.display = 'flex';

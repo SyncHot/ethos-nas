@@ -88,6 +88,7 @@ function authed() {
     if (!payload) return false;
     if (payload.exp && payload.exp * 1000 <= Date.now() + 5000) {
         try { localStorage.removeItem('token'); } catch { /* ignore */ }
+        fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
         return false;
     }
     return true;
@@ -1004,6 +1005,7 @@ function bindEvents() {
             await state.push.subscription.unsubscribe().catch(() => {});
         }
         localStorage.removeItem('token');
+        fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
         localStorage.removeItem('user');
         location.href = '/notes';
     });

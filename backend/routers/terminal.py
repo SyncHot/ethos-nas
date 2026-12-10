@@ -716,12 +716,10 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
 
     token = websocket.query_params.get("token", "")
     if not token:
-        # Cookie fallback — same pattern as `_get_token` in backend/main.py, so a
-        # browser session cookie works without the JWT landing in access logs.
-        for value in websocket.cookies.values():
-            if isinstance(value, str) and value.startswith("eyJ"):
-                token = value
-                break
+        # Cookie fallback — the named session cookie set by POST /api/auth/login
+        # (audit S9), same as `_get_token` in backend/main.py, so a browser
+        # session works without the JWT landing in access logs.
+        token = (websocket.cookies.get("ethos_token") or "").strip()
     from backend.routers.auth import _verify_token
 
     payload = _verify_token(token)

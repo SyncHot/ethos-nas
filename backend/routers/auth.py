@@ -18,6 +18,7 @@ import time
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Header, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.config import settings
@@ -130,7 +131,7 @@ def _b64url(data: bytes) -> str:
     return _b64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def _create_token(user_id: str, username: str, role: str) -> str:
+def _create_token(user_id: str, username: str, role: str, epoch: int = 0) -> str:
     header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     payload = _b64url(
         json.dumps(
@@ -138,6 +139,12 @@ def _create_token(user_id: str, username: str, role: str) -> str:
                 "sub": user_id,
                 "username": username,
                 "role": role,
+                # Token epoch (audit S8): the auth middleware rejects tokens
+                # whose `e` claim no longer matches the account's current
+                # token_epoch, giving password-change / key-regenerate /
+                # revoke-sessions a real invalidation path without a session
+                # store. Tokens issued before this claim existed carry 0.
+                "e": int(epoch or 0),
                 "exp": int(time.time()) + settings.JWT_EXPIRY_HOURS * 3600,
                 "iat": int(time.time()),
             }
@@ -187,8 +194,28 @@ class _LoginRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+AUTH_COOKIE = "ethos_token"
+
+def _auth_response(token: str, user_info: dict) -> JSONResponse:
+    """Login result as JSON **plus** the named session cookie (audit S9).
+
+    The cookie lets browser navigations (media, downloads, WebSockets opened
+    by the page itself) authenticate without putting the token in a URL; the
+    middleware matches it by name, never by value shape.
+    """
+    response = JSONResponse({"token": token, "user": user_info})
+    response.set_cookie(
+        AUTH_COOKIE,
+        token,
+        max_age=settings.JWT_EXPIRY_HOURS * 3600,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
 @router.post("/login")
-async def login(req: _LoginRequest, request: Request) -> dict:
+async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     """Authenticate and issue a JWT.
 
     Two modes:
@@ -205,12 +232,12 @@ async def login(req: _LoginRequest, request: Request) -> dict:
         if not users_store.is_active(user):
             logger.warning("Login refused for %s: account is %s", user.get("username"), users_store.status_of(user))
             raise HTTPException(status_code=403, detail="Account is disabled")
-        token = _create_token(user["id"], user["username"], user.get("role", "user"))
+        token = _create_token(user["id"], user["username"], user.get("role", "user"),
+                              users_store.token_epoch_of(user))
         logger.info("User %s logged in via API key", user["username"])
-        return {
-            "token": token,
-            "user": {"id": user["id"], "username": user["username"], "role": user.get("role", "user")},
-        }
+        return _auth_response(token, {
+            "id": user["id"], "username": user["username"], "role": user.get("role", "user"),
+        })
 
     if not req.username or not req.password:
         raise HTTPException(status_code=400, detail="Username and password are required")
@@ -250,11 +277,11 @@ async def login(req: _LoginRequest, request: Request) -> dict:
     update_last_login(req.username)
     # Make sure the per-user API key exists so it can be copied from Settings.
     ensure_api_key(req.username)
-    token = _create_token(user["id"], user["username"], user["role"])
-    return {
-        "token": token,
-        "user": {"id": user["id"], "username": user["username"], "role": user["role"]},
-    }
+    token = _create_token(user["id"], user["username"], user["role"],
+                          users_store.token_epoch_of(user))
+    return _auth_response(token, {
+        "id": user["id"], "username": user["username"], "role": user["role"],
+    })
 
 
 @router.get("/me")
@@ -287,7 +314,10 @@ async def get_api_key(authorization: str = Header(default="")) -> dict:
 async def regen_api_key(authorization: str = Header(default="")) -> dict:
     """Replace the current user's API key with a fresh one.
 
-    The old key stops working immediately (e.g. after a phone is lost).
+    The old key stops working immediately (e.g. after a phone is lost). The
+    token epoch is bumped too, so every JWT issued before the rotation is
+    revoked as well — a lost device should not keep a session alive either
+    (audit S8).
     """
     token = authorization.removeprefix("Bearer ").strip()
     payload = _verify_token(token)
@@ -295,6 +325,7 @@ async def regen_api_key(authorization: str = Header(default="")) -> dict:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     username = payload["username"]
     key = regenerate_api_key(username)
+    users_store.bump_token_epoch(username)
     return {"username": username, "api_key": key}
 
 
@@ -343,7 +374,8 @@ async def change_password(req: _PasswordChangeRequest, request: Request) -> dict
         if len(attempts) >= _PASSWORD_MAX_FAILURES:
             raise HTTPException(status_code=429, detail="Too many attempts; try again in a few minutes")
 
-    if not pam_authenticate(username, req.current_password):
+    # Off the event loop like the login path (audit S2).
+    if not await asyncio.to_thread(pam_authenticate, username, req.current_password):
         with _PASSWORD_LOCK:
             _PASSWORD_FAILURES.setdefault(username, []).append(now)
         logger.warning("Password change rejected for %s: wrong current password", username)
@@ -361,5 +393,18 @@ async def change_password(req: _PasswordChangeRequest, request: Request) -> dict
 
     with _PASSWORD_LOCK:
         _PASSWORD_FAILURES.pop(username, None)
+    # A password change revokes every previously issued token (audit S8): the
+    # caller must log in again with the new credentials.
+    users_store.bump_token_epoch(username)
     logger.info("User %s changed their password", username)
     return dict(result, ok=True)
+
+
+@router.post("/logout")
+def logout() -> JSONResponse:
+    """Clear the session cookie. Other devices/sessions are unaffected; use
+    password change or API-key regeneration to revoke those (audit S8/S9).
+    """
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(AUTH_COOKIE, path="/")
+    return response

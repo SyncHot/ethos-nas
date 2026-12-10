@@ -214,3 +214,33 @@ def update(mutator: Callable[[list[dict]], T]) -> T:
         result = mutator(users)
         _write_unlocked(target, users)
         return result
+
+
+def token_epoch_of(user: dict) -> int:
+    """The account's current token epoch (0 when never bumped).
+
+    JWTs carry the epoch they were issued with (``e`` claim). Bumping the
+    record invalidates every previously issued token without a session store
+    (audit S8): password change, API-key regeneration and admin revocation all
+    call :func:`bump_token_epoch`.
+    """
+    try:
+        return int(user.get("token_epoch") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def bump_token_epoch(username: str) -> int:
+    """Increment `username`'s token_epoch; returns the new value (0 if unknown)."""
+    def _bump(users: list[dict]) -> int:
+        for user in users:
+            if str(user.get("username") or "") == username:
+                epoch = token_epoch_of(user) + 1
+                user["token_epoch"] = epoch
+                return epoch
+        return 0
+
+    epoch = update(_bump)
+    if epoch:
+        logger.info("Token epoch bumped for %s → %d (all previous tokens revoked)", username, epoch)
+    return epoch

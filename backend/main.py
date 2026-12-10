@@ -382,10 +382,12 @@ async def _get_token(request: Request) -> Optional[str]:
     auth = request.headers.get("authorization", "")
     if auth.startswith("Bearer "):
         return auth[7:].strip()
-    # Fallback: check cookies for a JWT (Playwright's page.request shares cookies)
-    for value in request.cookies.values():
-        if isinstance(value, str) and "." in value and value.startswith("eyJ"):
-            return value  # full JWT payload.header.sig
+    # Fallback: the named session cookie set by POST /api/auth/login (audit
+    # S9). Matched by name, never by value shape — an arbitrary `eyJ…` cookie
+    # from a sibling origin must not ride along as a credential.
+    cookie_token = request.cookies.get("ethos_token")
+    if cookie_token:
+        return cookie_token.strip()
     # Fallback: query param `token=` (used by direct browser navigation — downloads, zip)
     q = request.query_params.get("token", "")
     if q:
@@ -499,12 +501,16 @@ async def auth_middleware(request: Request, call_next):
         # API key auth (per-user keys, e.g. EthOS Moments Android app).
         # Keys are long-lived — no expiry check.
         from backend.routers.auth_pam import find_user_by_api_key
+        from backend.services import users_store as _users_store_epoch
         user = find_user_by_api_key(token)
         if user:
             payload = {
                 "sub": str(user.get("id", "")),
                 "username": user["username"],
                 "role": user.get("role", "user"),
+                # Carry the account's current epoch so the revocation check
+                # below applies to API-key sessions too (audit S8).
+                "e": _users_store_epoch.token_epoch_of(user),
             }
     if not payload:
         return JSONResponse(
@@ -524,6 +530,20 @@ async def auth_middleware(request: Request, call_next):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Account is disabled"},
+            )
+        # Token-epoch revocation (audit S8): a token issued before the last
+        # password change / key rotation no longer matches the account's
+        # current epoch and is rejected, even though its signature is valid.
+        try:
+            token_epoch = int(payload.get("e") or 0)
+        except (TypeError, ValueError):
+            token_epoch = 0
+        if token_epoch != users_store.token_epoch_of(record):
+            logger.info("Rejected revoked token for %s (epoch %d != %d)",
+                        payload.get("username"), token_epoch, users_store.token_epoch_of(record))
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Session revoked — please log in again"},
             )
         payload = dict(payload)
         payload["role"] = str(record.get("role") or "user")

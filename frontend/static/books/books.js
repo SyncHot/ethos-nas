@@ -293,6 +293,7 @@ function authed() {
     if (!claims) return false;
     if (claims.exp && claims.exp * 1000 <= Date.now() + 5000) {
         try { localStorage.removeItem('token'); } catch { /* ignore */ }
+        fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
         return false;
     }
     return true;
@@ -343,6 +344,7 @@ function logout() {
     engine.stop();
     offline.flushProgress().catch(() => {});
     try { localStorage.removeItem('token'); } catch { /* ignore */ }
+    fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
     setToken(null);
     showLogin();
 }

@@ -12,6 +12,21 @@ export function getToken() {
 export function setToken(t) { _token = t; }
 
 /**
+ * Tell the server to drop the session cookie (audit S9).
+ *
+ * Login sets an `ethos_token` cookie so navigations/media can authenticate;
+ * every logout path must therefore also clear it, otherwise a "logged out"
+ * browser stays authenticated via the auto-sent cookie. Fire-and-forget:
+ * logout UX must never fail because of this.
+ */
+export function notifySessionEnd() {
+    try {
+        fetch('/api/auth/logout', { method: 'POST', keepalive: true, credentials: 'same-origin' })
+            .catch(() => { /* best effort — the cookie expires on its own */ });
+    } catch { /* non-browser contexts (tests) have no fetch */ }
+}
+
+/**
  * Claims from the current JWT (decoded, not verified — the server validates
  * the signature on every request/WebSocket). Returns null when signed out.
  */
@@ -79,6 +94,7 @@ export async function apiFetch(path, options = {}) {
     const opts = _addAuthHeaders(options);
     const res = await fetch(path, opts);
     if (res.status === 401 && !path.startsWith('/api/auth/login') && getToken()) {
+        notifySessionEnd();
         _token = null;
         localStorage.removeItem('token');
         window.location.reload();
