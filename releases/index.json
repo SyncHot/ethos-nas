@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-09T19:37:51+00:00",
+  "generated_at": "2026-12-10T09:42:04+00:00",
   "latest": {
-    "version": "2.53.1",
-    "git_sha": "9d6d43d",
-    "git_sha_full": "9d6d43d9a9b93f137240e18078c27f1e8d8d5a04",
-    "build": 447,
-    "released_at": "2026-12-09T19:37:51+00:00",
-    "notes": "Terminal: fixed container list and agent picker, sessions survive page reload, activity-based tmux reaping, output backpressure, no silent shell respawn"
+    "version": "2.53.2",
+    "git_sha": "d72992e",
+    "git_sha_full": "d72992ef37e6560b855cc3d0b2029e53c67ddf36",
+    "build": 450,
+    "released_at": "2026-12-10T09:42:04+00:00",
+    "notes": "Music (phone PWA): internal module split — same behaviour, faster to change"
   },
   "releases": [
+    {
+      "version": "2.53.2",
+      "git_sha": "d72992e",
+      "git_sha_full": "d72992ef37e6560b855cc3d0b2029e53c67ddf36",
+      "build": 450,
+      "released_at": "2026-12-10T09:42:04+00:00",
+      "notes": "Music (phone PWA): internal module split — same behaviour, faster to change"
+    },
     {
       "version": "2.53.1",
       "git_sha": "9d6d43d",
@@ -201,14 +209,6 @@
       "build": 367,
       "released_at": "2026-12-01T16:17:15+00:00",
       "notes": "Fix: thumbnails survive a closing task registry and the extract route keeps a valid response model."
-    },
-    {
-      "version": "2.49.2",
-      "git_sha": "120204c",
-      "git_sha_full": "120204c96aeae8499ace891ced82de3d9bd7b90f",
-      "build": 364,
-      "released_at": "2026-12-01T15:53:50+00:00",
-      "notes": "Music: instant first paint from the device cache and tap-responsive navigation."
     }
   ]
 }
