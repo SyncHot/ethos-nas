@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="EthOS">
     <meta name="mobile-web-app-capable" content="yes">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/vendor/tailwind/tailwind.js"></script>
     <!-- Class-based dark mode: Tailwind `dark:` variants follow the EthOS theme
          toggle (<html class="dark">) instead of the OS prefers-color-scheme. -->
     <script>tailwind.config = { darkMode: 'class' };</script>
@@ -29,62 +29,62 @@
     <script src="/static/vendor/xterm/addon-fit.js"></script>
 
     <!-- CodeMirror 5 (pinned) — powers the Code Editor app. Loaded eagerly so the
-         editor is ready the moment a window opens; ~30 small files from cdnjs. -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+         editor is ready the moment a window opens; ~30 small files vendored under /static/vendor. -->
+    <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/theme/material-darker.min.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/addon/dialog/dialog.min.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/addon/fold/foldgutter.min.css">
+    <script src="/static/vendor/codemirror/codemirror.min.js"></script>
     <!-- defineSimpleMode() — required by simple-mode-based modes (e.g. rust) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/mode/simple.min.js"></script>
     <!-- overlayMode() — required by the gfm (markdown) mode -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/overlay.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/mode/overlay.min.js"></script>
     <!-- Modes -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/shell/shell.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/yaml/yaml.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/ruby/ruby.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/rust/rust.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/go/go.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/php/php.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/jsx/jsx.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/gfm/gfm.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/toml/toml.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/dockerfile/dockerfile.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/lua/lua.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/perl/perl.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/r/r.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/swift/swift.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/dart/dart.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/javascript/javascript.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/python/python.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/css/css.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/xml/xml.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/htmlmixed/htmlmixed.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/shell/shell.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/yaml/yaml.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/markdown/markdown.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/clike/clike.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/ruby/ruby.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/rust/rust.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/go/go.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/php/php.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/sql/sql.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/jsx/jsx.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/gfm/gfm.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/toml/toml.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/dockerfile/dockerfile.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/lua/lua.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/perl/perl.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/r/r.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/swift/swift.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/dart/dart.min.js"></script>
     <!-- Editing addons -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/edit/closebrackets.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
     <!-- Search / replace (Ctrl+F, Ctrl+H) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/jump-to-line.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/dialog/dialog.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/search/searchcursor.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/search/search.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/search/jump-to-line.min.js"></script>
     <!-- Code folding -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/comment-fold.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/indent-fold.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/xml-fold.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/markdown-fold.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/foldcode.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/foldgutter.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/brace-fold.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/comment-fold.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/indent-fold.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/xml-fold.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/markdown-fold.min.js"></script>
     <!-- Active line highlight -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/selection/active-line.min.js"></script>
 
     <!-- Markdown preview (Code Editor): marked renders, DOMPurify sanitizes. -->
-    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <script src="/static/vendor/marked.min.js"></script>
+    <script src="/static/vendor/purify.min.js"></script>
 
     <style>
         /* ════════════════════════════════════════════════════════════════

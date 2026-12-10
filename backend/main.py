@@ -386,10 +386,15 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    # Honour ETHOS_CORS_ORIGINS in production. The wildcard is a development
-    # convenience only: the JWT is also accepted from a cookie, so `*` would
-    # let any origin ride an authenticated session.
-    allow_origins=["*"] if settings.DEBUG else settings.ALLOWED_ORIGINS,
+    # Honour ETHOS_CORS_ORIGINS in production. Development (ETHOS_DEBUG) used
+    # to allow a bare wildcard; since the JWT is also accepted from a cookie
+    # that would let any origin ride an authenticated session, dev now allows
+    # loopback origins on any port via regex instead — never `*`
+    # (audit S6 follow-up).
+    allow_origins=[] if settings.DEBUG else settings.ALLOWED_ORIGINS,
+    allow_origin_regex=(
+        r"http://(localhost|127\.0\.0\.1)(:\d+)?" if settings.DEBUG else None
+    ),
     allow_credentials=not settings.DEBUG,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -602,6 +607,50 @@ async def frontend_cache_middleware(request: Request, call_next):
     # evaluate and the desktop silently stops working (incident 2026-11-15).
     if request.url.path == "/static/app.js" or "text/html" in ctype:
         response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# Security headers (audit S6). Registered last so it wraps the auth middleware
+# and stamps every response — including 401s. `setdefault` keeps per-route
+# overrides (e.g. the sandbox CSP on raw file downloads in files.py) intact.
+#
+# CSP notes:
+#   • script-src/style-src keep 'unsafe-inline' until the inline scripts and
+#     styles are extracted out of index.html (TODO P3-10); tighten afterwards.
+#   • localhost/127.0.0.1 with any port: packages may serve their UI from a
+#     manifest-declared loopback port that the shell iframes directly, and
+#     media/connect flows may touch those engines. Tighten once every package
+#     UI moves behind the same-origin core proxy (/api/packages/<id>/ui/…).
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",  # blunts ?token= leakage via Referer
+    "X-Frame-Options": "SAMEORIGIN",   # legacy fallback for frame-ancestors
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self' data:; "
+        "connect-src 'self' ws: wss: "
+        "http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*; "
+        "media-src 'self' blob: http://localhost:* http://127.0.0.1:*; "
+        "worker-src 'self' blob:; "
+        "manifest-src 'self'; "
+        "frame-src 'self' blob: "
+        "http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'self'"
+    ),
+}
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
     return response
 
 
