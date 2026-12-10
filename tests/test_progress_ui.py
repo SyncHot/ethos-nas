@@ -11,6 +11,7 @@ No server needed.
 
 Run:  .venv/bin/python tests/test_progress_ui.py
 """
+
 import re
 import sys
 from pathlib import Path
@@ -67,7 +68,7 @@ def _function_body(src: str, name: str) -> str:
         elif src[pos] == "}":
             depth -= 1
             if depth == 0:
-                return src[start:pos + 1]
+                return src[start : pos + 1]
     return src[start:]
 
 
@@ -86,11 +87,19 @@ def main() -> int:
     agents = _read(AGENTS)
 
     # ── 1. Public API ──────────────────────────────────────────────────────
-    for fn in ("startTask", "updateTask", "finishTask", "clearFinishedTasks",
-               "showTaskPanel", "getTaskStatus", "getAppTaskStatus"):
+    for fn in (
+        "startTask",
+        "updateTask",
+        "finishTask",
+        "clearFinishedTasks",
+        "showTaskPanel",
+        "getTaskStatus",
+        "getAppTaskStatus",
+    ):
         check(f"progress.js exports {fn}", re.search(rf"export function {fn}\b", progress) is not None)
-    check("startTask returns an update/finish handle",
-          "update(patch = {})" in progress and "finish(status =" in progress)
+    check(
+        "startTask returns an update/finish handle", "update(patch = {})" in progress and "finish(status =" in progress
+    )
 
     # ── 2. Behaviour requirements ──────────────────────────────────────────
     check("indeterminate state when percent is null", "is-indeterminate" in progress)
@@ -132,74 +141,104 @@ def main() -> int:
         ("frontend/static/apps/packages.js", "pkg-job", "host: banner"),
     ):
         src = _read(rel)
-        check(f"{rel} imports startTask", re.search(r"import \{[^}]*startTask[^}]*\} from '\.\.?/core?/?progress\.js'", src) is not None
-              or "from '../core/progress.js'" in src or "from './progress.js'" in src)
+        check(
+            f"{rel} imports startTask",
+            re.search(r"import \{[^}]*startTask[^}]*\} from '\.\.?/core?/?progress\.js'", src) is not None
+            or "from '../core/progress.js'" in src
+            or "from './progress.js'" in src,
+        )
         check(f"{rel} uses testIdPrefix '{prefix}'", f"testIdPrefix: '{prefix}'" in src)
         if host:
             check(f"{rel} renders inline via {host}", host in src)
 
     # ── 5. Styles and placeholder ──────────────────────────────────────────
-    for cls in (".task-progress-panel", ".task-progress-item", ".task-progress-bar",
-                ".task-progress-retry", ".task-progress-summary", "taskIndeterminate"):
+    for cls in (
+        ".task-progress-panel",
+        ".task-progress-item",
+        ".task-progress-bar",
+        ".task-progress-retry",
+        ".task-progress-summary",
+        "taskIndeterminate",
+    ):
         check(f"CSS defines {cls}", cls in styles)
     check("index.html ships #taskProgressPanel", 'id="taskProgressPanel"' in index_html)
     check("index.html links the progress stylesheet", "/static/css/progress.css" in index_html)
     # Panel visibility: × sticks (progress ticks must not resurrect the panel),
     # a brand-new task re-opens it, and an empty queue never shows a blank box.
-    check("close button keeps the panel closed",
-          "_panelDismissed = true" in _function_body(progress, "_hidePanel")
-          and "if (!_panelDismissed)" in _function_body(progress, "_ensurePanel"))
-    check("a new task re-opens the panel",
-          "_panelDismissed = false" in _function_body(progress, "startTask"))
-    check("empty queue does not open a blank panel",
-          "if (!_tasks.size)" in _function_body(progress, "showTaskPanel")
-          and "_panelDismissed = false" in _function_body(progress, "showTaskPanel"))
+    check(
+        "close button keeps the panel closed",
+        "_panelDismissed = true" in _function_body(progress, "_hidePanel")
+        and "if (!_panelDismissed)" in _function_body(progress, "_ensurePanel"),
+    )
+    check("a new task re-opens the panel", "_panelDismissed = false" in _function_body(progress, "startTask"))
+    check(
+        "empty queue does not open a blank panel",
+        "if (!_tasks.size)" in _function_body(progress, "showTaskPanel")
+        and "_panelDismissed = false" in _function_body(progress, "showTaskPanel"),
+    )
 
     # ── 6. Footprint contract (panel is fixed above every window) ─────────
     # The panel never lowers its z-index: it publishes the space it occupies and
     # the shell reserves it, so the last row of any app stays clickable.
     metrics_body = _function_body(progress, "_syncPanelMetrics")
-    check("panel publishes --task-panel-h / --task-panel-w",
-          "'--task-panel-h'" in metrics_body and "'--task-panel-w'" in metrics_body
-          and "document.documentElement" in metrics_body)
-    check("panel publishes data-task-panel-state hidden|idle|active",
-          "taskPanelState" in metrics_body and "'hidden'" in metrics_body
-          and "'idle'" in metrics_body and "'active'" in metrics_body)
-    check("footprint is measured in a rAF and re-measured on resize",
-          "requestAnimationFrame" in _function_body(progress, "_schedulePanelMetrics")
-          and "addEventListener('resize', _schedulePanelMetrics" in progress)
+    check(
+        "panel publishes --task-panel-h / --task-panel-w",
+        "'--task-panel-h'" in metrics_body
+        and "'--task-panel-w'" in metrics_body
+        and "document.documentElement" in metrics_body,
+    )
+    check(
+        "panel publishes data-task-panel-state hidden|idle|active",
+        "taskPanelState" in metrics_body
+        and "'hidden'" in metrics_body
+        and "'idle'" in metrics_body
+        and "'active'" in metrics_body,
+    )
+    check(
+        "footprint is measured in a rAF and re-measured on resize",
+        "requestAnimationFrame" in _function_body(progress, "_schedulePanelMetrics")
+        and "addEventListener('resize', _schedulePanelMetrics" in progress,
+    )
 
     collapse_body = _function_body(progress, "_syncCollapsed")
-    check("an idle panel collapses (no running task)",
-          "_hasRunningTasks()" in collapse_body and "'is-collapsed'" in collapse_body
-          and "_panelExpanded" in collapse_body)
-    check("a running task never collapses the panel",
-          "if (running) _panelExpanded = false;" in collapse_body)
-    check("header button toggles the collapse",
-          "_togglePanelBody" in _function_body(progress, "_ensurePanel")
-          and "_panelExpanded = !_panelExpanded" in _function_body(progress, "_togglePanelBody")
-          and "aria-expanded" in collapse_body
-          and "task-progress-toggle" in progress)
-    check("collapse is announced and wired to the body",
-          "aria-controls" in progress and "taskProgressBody" in progress)
-    check("CSS collapses the panel body",
-          ".task-progress-panel.is-collapsed" in styles
-          and ".is-collapsed .task-progress-body { display: none" in styles)
-    check("windows reserve the panel footprint",
-          re.search(r"\.window-body\s*\{[^}]*var\(--task-panel-h", index_html) is not None)
-    check("phone desktop grid reserves the panel footprint",
-          re.search(r"\.desktop-icons\s*\{[^}]*var\(--task-panel-h", index_html) is not None)
+    check(
+        "an idle panel collapses (no running task)",
+        "_hasRunningTasks()" in collapse_body
+        and "'is-collapsed'" in collapse_body
+        and "_panelExpanded" in collapse_body,
+    )
+    check("a running task never collapses the panel", "if (running) _panelExpanded = false;" in collapse_body)
+    check(
+        "header button toggles the collapse",
+        "_togglePanelBody" in _function_body(progress, "_ensurePanel")
+        and "_panelExpanded = !_panelExpanded" in _function_body(progress, "_togglePanelBody")
+        and "aria-expanded" in collapse_body
+        and "task-progress-toggle" in progress,
+    )
+    check("collapse is announced and wired to the body", "aria-controls" in progress and "taskProgressBody" in progress)
+    check(
+        "CSS collapses the panel body",
+        ".task-progress-panel.is-collapsed" in styles and ".is-collapsed .task-progress-body { display: none" in styles,
+    )
+    check(
+        "windows reserve the panel footprint",
+        re.search(r"\.window-body\s*\{[^}]*var\(--task-panel-h", index_html) is not None,
+    )
+    check(
+        "phone desktop grid reserves the panel footprint",
+        re.search(r"\.desktop-icons\s*\{[^}]*var\(--task-panel-h", index_html) is not None,
+    )
 
     # ── 7. Rules are documented (the user-facing part of this change) ──────
-    check("frontend instructions document the progress rule",
-          "## Progress UI" in instructions and "core/progress.js" in instructions)
-    check("AGENTS.md hard rules mention core/progress.js",
-          "**Progress.**" in agents and "core/progress.js" in agents)
+    check(
+        "frontend instructions document the progress rule",
+        "## Progress UI" in instructions and "core/progress.js" in instructions,
+    )
+    check("AGENTS.md hard rules mention core/progress.js", "**Progress.**" in agents and "core/progress.js" in agents)
     check("docs/progress-ui.md exists", (ROOT / DOC).is_file())
     doc = _read(DOC) if (ROOT / DOC).is_file() else ""
     check("doc lists the enforced rules", "tests/test_progress_ui.py" in doc)
-    check("doc documents the footprint contract",
-          "--task-panel-h" in doc and "data-task-panel-state" in doc)
+    check("doc documents the footprint contract", "--task-panel-h" in doc and "data-task-panel-state" in doc)
 
     print(f"\n{len(failures)} failure(s)")
     return 1 if failures else 0
