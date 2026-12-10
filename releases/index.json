@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T16:17:05+00:00",
+  "generated_at": "2026-12-10T17:16:47+00:00",
   "latest": {
-    "version": "2.56.0",
-    "git_sha": "633f90a",
-    "git_sha_full": "633f90ae5d91a89578f16e4f09d1051d71ffa698",
-    "build": 462,
-    "released_at": "2026-12-10T16:17:05+00:00",
-    "notes": "Terminal: paste images from the clipboard and large text pastes arrive reliably"
+    "version": "2.56.1",
+    "git_sha": "159b03a",
+    "git_sha_full": "159b03aefc53fb141cdabe7a8d16feffa83d55c3",
+    "build": 469,
+    "released_at": "2026-12-10T17:16:47+00:00",
+    "notes": "Security: login brute-force throttle, admin-only health/Docker reads, per-account file events, upload disk-space guard"
   },
   "releases": [
+    {
+      "version": "2.56.1",
+      "git_sha": "159b03a",
+      "git_sha_full": "159b03aefc53fb141cdabe7a8d16feffa83d55c3",
+      "build": 469,
+      "released_at": "2026-12-10T17:16:47+00:00",
+      "notes": "Security: login brute-force throttle, admin-only health/Docker reads, per-account file events, upload disk-space guard"
+    },
     {
       "version": "2.56.0",
       "git_sha": "633f90a",
@@ -201,14 +209,6 @@
       "build": 380,
       "released_at": "2026-12-02T03:48:19+00:00",
       "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
-    },
-    {
-      "version": "2.50.1",
-      "git_sha": "e470c37",
-      "git_sha_full": "e470c37d2b55dc0d7e2d7cc348581ff20a7733fe",
-      "build": 378,
-      "released_at": "2026-12-02T02:15:38+00:00",
-      "notes": "Music: the next queued track is resolved in the background, so playback starts without the yt-dlp wait."
     }
   ]
 }
