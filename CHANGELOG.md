@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.1] - 2026-12-10
+
+### Security
+- Login: request-time brute-force throttle (10 failed attempts per address / 5 per
+  username per 10 minutes → HTTP 429); PAM verification now runs on a worker
+  thread, so a login burst can no longer stall the whole server.
+- Health monitor configuration and Docker list endpoints (containers, images,
+  volumes, compose projects, engine status) now require the admin role — a
+  non-admin account can no longer silence NAS alerting or enumerate host workloads.
+- File Manager live events are delivered only to the account that performed the
+  operation — other accounts no longer receive their paths and file names.
+- Uploads are refused with HTTP 507 when the target filesystem would drop below
+  the free-space reserve (`ETHOS_UPLOAD_MIN_FREE_MB`, default 512 MiB), so one
+  account can no longer fill the disk NAS-wide. Applies to single and chunked
+  uploads, including the cross-filesystem finalize step.
+
 ## [2.56.0] - 2026-12-10
 
 ### Added
