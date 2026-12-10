@@ -142,6 +142,7 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 | Tests (API, security, Playwright) | `add-test` |
 | Pre-commit verification | `verify-changes` |
 | TODO.md item | `todo-item` |
+| Forgejo issue — implement #N or triage open issues | `work-issue` |
 | New feature plan doc | `feature-doc` |
 | Repro / debug without touching prod | `isolated-dev-instance` |
 | Android APK release | `release-android-apk` |
