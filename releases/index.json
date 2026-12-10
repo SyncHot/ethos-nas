@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T17:16:47+00:00",
+  "generated_at": "2026-12-10T17:44:42+00:00",
   "latest": {
-    "version": "2.56.1",
-    "git_sha": "159b03a",
-    "git_sha_full": "159b03aefc53fb141cdabe7a8d16feffa83d55c3",
-    "build": 469,
-    "released_at": "2026-12-10T17:16:47+00:00",
-    "notes": "Security: login brute-force throttle, admin-only health/Docker reads, per-account file events, upload disk-space guard"
+    "version": "2.56.2",
+    "git_sha": "7754c5f",
+    "git_sha_full": "7754c5f6ffcc8338beeb6defa7314d60f7a63f5b",
+    "build": 473,
+    "released_at": "2026-12-10T17:44:42+00:00",
+    "notes": "Security: revocable sessions (token epoch) + named session cookie cleared on logout"
   },
   "releases": [
+    {
+      "version": "2.56.2",
+      "git_sha": "7754c5f",
+      "git_sha_full": "7754c5f6ffcc8338beeb6defa7314d60f7a63f5b",
+      "build": 473,
+      "released_at": "2026-12-10T17:44:42+00:00",
+      "notes": "Security: revocable sessions (token epoch) + named session cookie cleared on logout"
+    },
     {
       "version": "2.56.1",
       "git_sha": "159b03a",
@@ -200,14 +208,6 @@
       "git_sha_full": "f4b8e9f5d0895afc940565bdad8fab9b13fa36f7",
       "build": 381,
       "released_at": "2026-12-02T03:49:06+00:00",
-      "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
-    },
-    {
-      "version": "2.51.0",
-      "git_sha": "7b27790",
-      "git_sha_full": "7b27790660559951f3b1c41413d9bf22ad0b52c2",
-      "build": 380,
-      "released_at": "2026-12-02T03:48:19+00:00",
       "notes": "Music: podcast chapters — list and jump to any chapter of an episode."
     }
   ]
