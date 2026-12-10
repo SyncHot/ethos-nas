@@ -303,4 +303,4 @@ async def setup_claim(req: ClaimRequest, request: Request) -> dict:
 
     # Same code path as a normal login: PAM verifies the password we just set,
     # the account is registered in users.json and the response carries a JWT.
-    return await auth_login(_LoginRequest(username=chosen, password=req.password))
+    return await auth_login(_LoginRequest(username=chosen, password=req.password), request)

@@ -8,6 +8,7 @@ REST:
 - GET  /api/users       — list users (admin only)
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -34,6 +35,39 @@ _PASSWORD_FAILURES: dict[str, list[float]] = {}
 _PASSWORD_LOCK = threading.Lock()
 _PASSWORD_WINDOW_SECONDS = 600
 _PASSWORD_MAX_FAILURES = 5
+
+# Request-time brute-force throttle for POST /api/auth/login (audit S1).
+# The autoban service is the second layer (firewall bans after a background
+# sweep); this one stops an online guesser at the door: 10 failed password
+# logins per address and 5 per username per window. A success clears both.
+_LOGIN_WINDOW_SECONDS = 600
+_LOGIN_MAX_PER_IP = 10
+_LOGIN_MAX_PER_USER = 5
+_LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+_LOGIN_LOCK = threading.Lock()
+
+def _login_limited(client_ip: str, username: str) -> bool:
+    """True when either the address or the username bucket is saturated."""
+    now = time.monotonic()
+    with _LOGIN_LOCK:
+        for key in (f"ip:{client_ip}", f"user:{username.lower()}"):
+            recent = [t for t in _LOGIN_ATTEMPTS.get(key, []) if now - t < _LOGIN_WINDOW_SECONDS]
+            _LOGIN_ATTEMPTS[key] = recent
+            limit = _LOGIN_MAX_PER_IP if key.startswith("ip:") else _LOGIN_MAX_PER_USER
+            if len(recent) >= limit:
+                return True
+    return False
+
+def _login_record_failure(client_ip: str, username: str) -> None:
+    now = time.monotonic()
+    with _LOGIN_LOCK:
+        for key in (f"ip:{client_ip}", f"user:{username.lower()}"):
+            _LOGIN_ATTEMPTS.setdefault(key, []).append(now)
+
+def _login_clear(client_ip: str, username: str) -> None:
+    with _LOGIN_LOCK:
+        _LOGIN_ATTEMPTS.pop(f"ip:{client_ip}", None)
+        _LOGIN_ATTEMPTS.pop(f"user:{username.lower()}", None)
 
 
 def require_admin(request: Request) -> dict:
@@ -126,7 +160,7 @@ class _LoginRequest(BaseModel):
 
 
 @router.post("/login")
-async def login(req: _LoginRequest) -> dict:
+async def login(req: _LoginRequest, request: Request) -> dict:
     """Authenticate and issue a JWT.
 
     Two modes:
@@ -154,12 +188,24 @@ async def login(req: _LoginRequest) -> dict:
     if not req.username or not req.password:
         raise HTTPException(status_code=400, detail="Username and password are required")
 
+    client_ip = request.client.host if request.client else "unknown"
+    if _login_limited(client_ip, req.username):
+        logger.warning("Login throttled for %s from %s", req.username, client_ip)
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts — wait a few minutes and try again",
+        )
+
     # Seed admin from system on first boot (users.json absent)
     seed_admin_from_system()
 
-    if not pam_authenticate(req.username, req.password):
+    # PAM is synchronous (pam_unix hashing, optional network modules) — run it on
+    # a worker thread so a slow or flooded login cannot stall the event loop.
+    if not await asyncio.to_thread(pam_authenticate, req.username, req.password):
+        _login_record_failure(client_ip, req.username)
         logger.warning("PAM authentication failed for user %s", req.username)
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    _login_clear(client_ip, req.username)
 
     # Check existing registration in the account store.
     users_data = users_store.load()
