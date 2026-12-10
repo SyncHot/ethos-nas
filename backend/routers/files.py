@@ -93,8 +93,10 @@ from backend.services.thumbnails import (  # noqa: F401 — re-exported for endp
 )
 from backend.services import trash_service
 from backend.services.files_service import (
+    InsufficientSpaceError,
     MissingExtractor,
     broadcast_mutation,
+    ensure_free_space,
     extract_archive,
     is_extractable_name,
 )
@@ -1105,14 +1107,27 @@ async def upload_file(
 
     # Stream in 1 MiB chunks — reading the whole upload into memory (await file.read())
     # risks OOM on large NAS files.
+    # Audit S7: refuse before writing when the target filesystem is (or would
+    # become) full, and re-check every 64 MiB so a long transfer cannot quietly
+    # eat the last blocks out from under json_store/SQLite/journald.
     size = 0
     try:
         if os.path.exists(tmp_dest):
             os.remove(tmp_dest)
+        await asyncio.to_thread(ensure_free_space, abs_path, 0)
+        last_check = 0
         while chunk := await file.read(1024 * 1024):
+            if size - last_check >= 64 * 1024 * 1024:
+                last_check = size
+                await asyncio.to_thread(ensure_free_space, abs_path, 0)
             await asyncio.to_thread(_append_bytes, tmp_dest, chunk)
             size += len(chunk)
         await asyncio.to_thread(os.replace, tmp_dest, dest)
+    except InsufficientSpaceError as exc:
+        with contextlib.suppress(OSError):
+            os.remove(tmp_dest)
+        logger.warning("Upload refused (low disk space) %s → %s: %s", filename, dest, exc)
+        raise HTTPException(status_code=507, detail=str(exc)) from None
     except PermissionError as exc:
         with contextlib.suppress(OSError):
             os.remove(tmp_dest)

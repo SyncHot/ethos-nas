@@ -65,6 +65,41 @@ class _EventStore:
 _file_events = _EventStore()
 
 
+class InsufficientSpaceError(Exception):
+    """A write was refused because the target filesystem is (or would become) full.
+
+    Routers map this to HTTP 507. `free_mb`/`needed_mb` feed the message so the
+    UI can tell the user what to free up.
+    """
+
+    def __init__(self, free_mb: int, needed_mb: int):
+        self.free_mb = free_mb
+        self.needed_mb = needed_mb
+        super().__init__(
+            f"Not enough disk space: {free_mb} MiB free, this upload needs at "
+            f"least {needed_mb} MiB (EthOS keeps a safety reserve)"
+        )
+
+
+def ensure_free_space(dir_path: str, needed_bytes: int = 0) -> None:
+    """Raise InsufficientSpaceError unless `dir_path`'s filesystem keeps its reserve.
+
+    Audit S7: unbounded uploads could fill the volume and take down json_store,
+    SQLite and journald NAS-wide. The reserve (ETHOS_UPLOAD_MIN_FREE_MB) keeps
+    a single account from doing that; `needed_bytes` accounts for data this
+    operation is about to write.
+    """
+    floor = settings.UPLOAD_MIN_FREE_MB * 1024 * 1024
+    try:
+        free = shutil.disk_usage(dir_path).free
+    except OSError as exc:  # unreadable target — let the write itself fail loudly
+        logger.warning("Free-space precheck failed for %s: %s", dir_path, exc)
+        return
+    if free - needed_bytes < floor:
+        raise InsufficientSpaceError(free // (1024 * 1024),
+                                     (needed_bytes + floor) // (1024 * 1024))
+
+
 def broadcast_mutation(action: str, path: str, items: list[dict] | None = None) -> None:
     """Broadcast a file mutation event. Called after every successful mutation.
 
@@ -1319,6 +1354,12 @@ class _ChunkStore:
         if not os.path.isdir(abs_dest):
             raise ValueError(f"Destination is not a directory: {dest_dir}")
 
+        # Audit S7: chunks stage on the DATA_DIR filesystem and the finished
+        # file lands on the destination filesystem — both must keep their
+        # reserve for the whole transfer.
+        ensure_free_space(str(tmp_dir), int(total_size or 0))
+        ensure_free_space(abs_dest, int(total_size or 0))
+
         # uuid4 instead of "<file_id>_<epoch-seconds>": two uploads of the same
         # file in the same second collided, and the second create() truncated the
         # first session's temp file while both appended into it.
@@ -1426,6 +1467,10 @@ class _ChunkStore:
         dest_path = _unique_dest(os.path.dirname(dest_path), os.path.basename(dest_path))
         session["dest_path"] = dest_path
         session["filename"] = os.path.basename(dest_path)
+
+        # Audit S7: a cross-filesystem move is a copy — the destination needs
+        # room for the whole file plus its reserve before we start.
+        ensure_free_space(os.path.dirname(dest_path), actual)
 
         try:
             shutil.move(tmp_path, dest_path)

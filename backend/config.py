@@ -353,6 +353,11 @@ class Settings:
     TEMP_CHUNK_TTL_HOURS: int = int(os.getenv("ETHOS_TEMP_CHUNK_TTL_HOURS", "24"))
     # File Manager recycle bin retention.
     TRASH_RETENTION_DAYS: int = int(os.getenv("ETHOS_TRASH_RETENTION_DAYS", "30"))
+
+    # Upload guard (audit S7): refuse uploads that would drop the target
+    # filesystem below this floor — a full disk corrupts json_store/SQLite
+    # writes NAS-wide, so one account must not be able to cause it.
+    UPLOAD_MIN_FREE_MB: int = int(os.getenv("ETHOS_UPLOAD_MIN_FREE_MB", "512"))
     # LRU caps for the two thumbnail caches.
     THUMB_CACHE_MAX_FILES: int = int(os.getenv("ETHOS_THUMB_CACHE_MAX_FILES", "20000"))
     VIDEO_THUMB_CACHE_MAX_FILES: int = int(os.getenv("ETHOS_VIDEO_THUMB_CACHE_MAX_FILES", "5000"))

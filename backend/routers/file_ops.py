@@ -26,6 +26,7 @@ from starlette.background import BackgroundTask
 from backend.services import path_scope
 from backend.services import trash_service
 from backend.services.files_service import (
+    InsufficientSpaceError,
     start_copy_operation, start_move_operation, get_file_op,
     start_hard_delete_operation, create_zip_archive,
     get_events_for_dir, clear_events,
@@ -283,6 +284,9 @@ async def api_chunk_init(body: dict):
     try:
         return await asyncio.to_thread(create_chunked_upload, file_id, dest_dir,
                                        filename, total_size)
+    except InsufficientSpaceError as exc:
+        # Audit S7: the target (or the chunk-staging) filesystem is full.
+        raise HTTPException(status_code=507, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -312,6 +316,8 @@ async def api_chunk_complete(upload_id: str = Form(...)):
     """
     try:
         return await asyncio.to_thread(complete_chunked_upload, upload_id)
+    except InsufficientSpaceError as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
