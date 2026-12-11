@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T21:22:57+00:00",
+  "generated_at": "2026-12-11T22:43:35+00:00",
   "latest": {
-    "version": "2.56.9",
-    "git_sha": "0443653",
-    "git_sha_full": "04436531caa8ccc8f60645616b35f0e13278d9b8",
-    "build": 492,
-    "released_at": "2026-12-11T21:22:57+00:00",
-    "notes": "Terminal: selecting text inside pi (or any PTY program using OSC 52) now actually copies to the browser clipboard — previously xterm.js ignored the escape sequence and pastes were empty."
+    "version": "2.56.10",
+    "git_sha": "9c9ee81",
+    "git_sha_full": "9c9ee81b491596dc38e444b930fa8fe2261c56d9",
+    "build": 495,
+    "released_at": "2026-12-11T22:43:35+00:00",
+    "notes": "Terminal: retry tmux set-clipboard so early selections actually copy"
   },
   "releases": [
+    {
+      "version": "2.56.10",
+      "git_sha": "9c9ee81",
+      "git_sha_full": "9c9ee81b491596dc38e444b930fa8fe2261c56d9",
+      "build": 495,
+      "released_at": "2026-12-11T22:43:35+00:00",
+      "notes": "Terminal: retry tmux set-clipboard so early selections actually copy"
+    },
     {
       "version": "2.56.9",
       "git_sha": "0443653",
@@ -201,14 +209,6 @@
       "build": 409,
       "released_at": "2026-12-03T15:53:54+00:00",
       "notes": "Music: „Zmniejsz bibliotekę NAS” — wszystkie pliki powyżej progu są przekonwertowane do AAC 96 kbps, z raportem zaoszczędzonego miejsca"
-    },
-    {
-      "version": "2.51.7",
-      "git_sha": "5f213a8",
-      "git_sha_full": "5f213a86983ce642790a6a3780d8c075ab71b620",
-      "build": 407,
-      "released_at": "2026-12-03T14:32:52+00:00",
-      "notes": "Music: telefon nie pokazuje panelu „Zadania”, wiersze mają swipe (prawo = polubienie, lewo = akcje), a pobrania z YouTube są mniejsze (128 kbps AAC)"
     }
   ]
 }
