@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.6] - 2026-12-10
+
+### Fixed
+- Packages: window headers and taskbar icons load again for ethos-packages
+  apps (Code Editor, Kanban Board, …). Two leaks kept raw
+  `raw.githubusercontent.com` URLs in the shell after the v2.56.4 icon proxy:
+  `GET /api/packages/<id>` returned the un-rewritten record, and the window
+  manager only accepted absolute http(s) URLs. The API now proxies that
+  endpoint's `icon_url` too, and the shell routes any leaked GitHub-raw URL
+  through `/api/packages/icon` itself — icons never depend on an external
+  origin again.
+
 ## [2.56.5] - 2026-12-10
 
 ### Fixed

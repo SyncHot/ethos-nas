@@ -80,9 +80,28 @@ function _pkgFallbackName(appId) {
         .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * Normalize a package `icon_url` for rendering under the strict CSP
+ * (img-src 'self'). The API rewrites allow-listed remote icons to the local
+ * proxy (/api/packages/icon?url=…); as defence in depth the shell also routes
+ * any leaked absolute raw.githubusercontent.com URL through the same proxy,
+ * so a window header or taskbar icon never depends on an external origin.
+ * Protocol-relative "//host/…" is treated as external and dropped.
+ */
+export function packageIconSrc(value) {
+    const url = typeof value === 'string' ? value.trim() : '';
+    if (!url) return '';
+    if (url.startsWith('/api/packages/icon?')) return url; // already proxied
+    if (url.startsWith('/') && !url.startsWith('//')) return url; // same-origin path
+    if (url.startsWith('https://raw.githubusercontent.com/')) {
+        return `/api/packages/icon?url=${encodeURIComponent(url)}`;
+    }
+    return ''; // anything else: let the emoji fallback show
+}
+
 function _pkgIconHtml(meta) {
-    const url = meta && typeof meta.icon_url === 'string' ? meta.icon_url : '';
-    if (url.startsWith('https://') || url.startsWith('http://')) {
+    const url = packageIconSrc(meta && meta.icon_url);
+    if (url) {
         return `<img src="${escapeAttr(url)}" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;display:block;">`;
     }
     return escapeHtml(meta && typeof meta.icon === 'string' && meta.icon.length <= 2 ? meta.icon : '📦');

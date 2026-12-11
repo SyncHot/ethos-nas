@@ -52,12 +52,15 @@ print("icon_proxy_url:")
 check("https github raw svg → proxy", package_icons.icon_proxy_url(GH_SVG).startswith("/api/packages/icon?url=https"))
 check("https github raw png → proxy", package_icons.icon_proxy_url(GH_PNG).startswith("/api/packages/icon?url="))
 check("http refused", package_icons.icon_proxy_url(GH_SVG.replace("https://", "http://")) == "")
-check("other host refused", package_icons.icon_proxy_url(
-    "https://evil.example.com/x/icon.svg") == "")
-check("github.com blob host refused", package_icons.icon_proxy_url(
-    "https://github.com/SyncHot/ethos-packages/raw/main/x/icon.svg") == "")
-check("non-image extension refused", package_icons.icon_proxy_url(
-    "https://raw.githubusercontent.com/a/b/main/evil.js") == "")
+check("other host refused", package_icons.icon_proxy_url("https://evil.example.com/x/icon.svg") == "")
+check(
+    "github.com blob host refused",
+    package_icons.icon_proxy_url("https://github.com/SyncHot/ethos-packages/raw/main/x/icon.svg") == "",
+)
+check(
+    "non-image extension refused",
+    package_icons.icon_proxy_url("https://raw.githubusercontent.com/a/b/main/evil.js") == "",
+)
 check("file scheme refused", package_icons.icon_proxy_url("file:///etc/passwd") == "")
 check("overlong URL refused", package_icons.icon_proxy_url(GH_SVG + "?pad=" + "x" * 600) == "")
 check("empty refused", package_icons.icon_proxy_url("") == "" and package_icons.icon_proxy_url(None) == "")
@@ -117,14 +120,26 @@ def _token(role: str, username: str) -> str:
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
     header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = encode(json.dumps({
-        "sub": username, "username": username, "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
-    sig = base64.urlsafe_b64encode(
-        __import__("hmac").new(SECRET.encode(), f"{header}.{payload}".encode(),
-                               __import__("hashlib").sha256).digest()
-    ).decode().rstrip("=")
+    payload = encode(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
+    sig = (
+        base64.urlsafe_b64encode(
+            __import__("hmac")
+            .new(SECRET.encode(), f"{header}.{payload}".encode(), __import__("hashlib").sha256)
+            .digest()
+        )
+        .decode()
+        .rstrip("=")
+    )
     return f"{header}.{payload}.{sig}"
 
 
@@ -147,21 +162,43 @@ try:
 
     # Seed an installed package with a remote icon; both endpoints must emit
     # the proxied URL, never the raw github one.
-    packages_store._INSTALLED.save({"items": [{
-        "id": "icontest-pkg", "name": "Icon Test", "version": "1.0.0",
-        "icon": "📦", "icon_url": GH_SVG, "ui": {"entry": "index.html"},
-    }]})
+    packages_store._INSTALLED.save(
+        {
+            "items": [
+                {
+                    "id": "icontest-pkg",
+                    "name": "Icon Test",
+                    "version": "1.0.0",
+                    "icon": "📦",
+                    "icon_url": GH_SVG,
+                    "ui": {"entry": "index.html"},
+                }
+            ]
+        }
+    )
 
     r = client.get("/api/packages/desktop-icons")
     icons = r.json()
     entry = next((p for p in icons if p["id"] == "icontest-pkg"), None)
-    check("desktop-icons exposes proxied url",
-          entry is not None and entry["icon_url"].startswith("/api/packages/icon?url="))
+    check(
+        "desktop-icons exposes proxied url",
+        entry is not None and entry["icon_url"].startswith("/api/packages/icon?url="),
+    )
 
     r = client.get("/api/packages", headers=headers)
     rec = next((p for p in r.json()["packages"] if p["id"] == "icontest-pkg"), None)
-    check("installed list exposes proxied url",
-          rec is not None and rec["icon_url"].startswith("/api/packages/icon?url="))
+    check(
+        "installed list exposes proxied url", rec is not None and rec["icon_url"].startswith("/api/packages/icon?url=")
+    )
+
+    # The single-package record feeds setPackageIdentity() (window header +
+    # taskbar icon) — it must expose the proxy URL too, never the raw one.
+    r = client.get("/api/packages/icontest-pkg", headers=headers)
+    check(
+        "package detail exposes proxied url",
+        r.status_code == 200 and r.json().get("icon_url", "").startswith("/api/packages/icon?url="),
+        str(r.json())[:120],
+    )
 finally:
     package_icons.get_bytes = _real_get_bytes
 

@@ -804,6 +804,11 @@ async def get_package(pkg_id: str) -> dict:
     pkg = packages_store.get_package(pkg_id)
     if not pkg:
         raise HTTPException(404, f"Package {pkg_id!r} not found")
+    # The record feeds setPackageIdentity() in the shell (window header +
+    # taskbar icon); remote icons must arrive as the same-origin proxy URL so
+    # the strict CSP does not block them. Copy — never mutate the store.
+    if pkg.get("icon_url"):
+        pkg = {**pkg, "icon_url": _public_icon_url(pkg.get("icon_url"))}
     return pkg
 
 

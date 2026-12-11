@@ -9,7 +9,7 @@ window._showDesktopCtx = _showDc;  // needed for inline oncontextmenu handlers
 // ── App Drawer ────────────────────────────────────────────────────────────
 import { initAppDrawer, refreshDrawerPackages } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
-import { openApp as _openApp, openWindows, closeCurrentModal, closeWindowWin as _closeWindowWin, initTopbarMenu, initWindowChrome, renderTaskbar, setPackageIdentity, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, showRestartOverlay } from './core/window-manager.js';
+import { openApp as _openApp, openWindows, closeCurrentModal, closeWindowWin as _closeWindowWin, initTopbarMenu, initWindowChrome, renderTaskbar, setPackageIdentity, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, showRestartOverlay, packageIconSrc } from './core/window-manager.js';
 import { apiFetch, apiJsonFetch, apiRequest } from './core/api.js';
 import { pickFile, pickFolder } from './core/file-picker.js';
 import { connectWs as _connectWs } from './core/ws.js';
@@ -293,9 +293,10 @@ async function _renderGenericPackage(winId, container = null) {
         const icon = pkg.icon || '📦';
         const name = pkg.name || pkgId;
         const headerTitle = el('span', { style: 'display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;color:#f8fafc;' });
-        if (pkg.icon_url) {
+        const headerIconSrc = packageIconSrc(pkg.icon_url);
+        if (headerIconSrc) {
             const iconImg = document.createElement('img');
-            iconImg.src = pkg.icon_url;
+            iconImg.src = headerIconSrc;
             iconImg.alt = '';
             iconImg.style.cssText = 'width:22px;height:22px;border-radius:5px;object-fit:cover;display:block;';
             headerTitle.appendChild(iconImg);
