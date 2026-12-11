@@ -94,6 +94,8 @@ def fetch_icon(url: str) -> tuple[bytes, str]:
         if time.time() - stat.st_mtime < CACHE_TTL_SECONDS and stat.st_size > 0:
             return cached.read_bytes(), _CONTENT_TYPES[cached.suffix]
     except OSError:
+        # Cache miss or unreadable cache entry — harmless: fall through and
+        # re-fetch the icon from the network below.
         pass
 
     data = get_bytes(url, MAX_ICON_BYTES)
