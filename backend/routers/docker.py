@@ -102,15 +102,21 @@ def _container_label(container) -> str:
     return cid[:12] if cid else "kontener"
 
 
-def _engine_prune_all(client: docker.DockerClient, path: str) -> dict:
-    """Call an Engine prune endpoint with ``all=1``.
+def _engine_prune_all(client: docker.DockerClient, path: str, filters: dict | None = None) -> dict:
+    """Call an Engine prune endpoint, pruning *all* unused targets.
 
-    docker-py's high-level prune wrappers don't expose the ``all`` query flag,
-    which is what makes the daemon remove *all* unused images/volumes instead
-    of only dangling/anonymous ones. Uses the stable public ``post()`` method.
+    The Engine API has no ``all`` query parameter — only ``filters``. The Docker
+    CLI expresses "not just dangling/anonymous" through filters instead:
+    ``dangling=false`` for images (``docker image prune -a``) and ``all=true``
+    for volumes (``docker volume prune -a``). Passing ``params={"all": 1}`` is
+    silently ignored by the daemon, so prune only ever removed dangling/anonymous
+    targets. Uses the stable public ``post()`` method.
     """
     url = client.api._url(path)
-    res = client.api.post(url, params={"all": 1})
+    params: dict = {}
+    if filters:
+        params["filters"] = json.dumps(filters)
+    res = client.api.post(url, params=params)
     # api.post() returns a requests.Response — body is in .content (bytes).
     raw = res.content or b"{}"
     try:
@@ -284,6 +290,10 @@ def _image_dict(img, used_image_ids: set) -> dict:
         "full_id": img.id,
         "repository": repo,
         "tag": tag,
+        # Full first tag reference (e.g. "ghcr.io/foo/bar:latest") — the exact
+        # string to re-pull for an update; avoids re-splitting repository/tag
+        # (which breaks on registry hosts with a port).
+        "ref": tags[0] if tags else None,
         "size": {"raw": img.attrs.get("Size", 0)},
         "created_at": img.attrs.get("Created", ""),
         "is_dangling": (not tags),
@@ -521,6 +531,30 @@ async def delete_image(image_id: str) -> dict:
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+def _pull_with_status(client: docker.DockerClient, name: str) -> str:
+    """Pull ``name`` and classify the outcome against the pre-pull local digest.
+
+    Returns one of ``pulled`` (not present locally before), ``updated`` (the
+    registry moved to a new image id) or ``up_to_date`` (same id). The digest
+    pre-read is best-effort: any lookup error falls back to ``pulled`` rather
+    than blocking the pull itself.
+    """
+    current_id = None
+    try:
+        current_id = client.images.get(name).id
+    except docker.errors.NotFound:
+        current_id = None
+    except Exception:  # a failed digest pre-read must never block the pull
+        logger.warning("Digest pre-read failed for %s — status will be approximate", name, exc_info=True)
+    image = client.images.pull(name)
+    new_id = getattr(image, "id", None)
+    if current_id is None:
+        return "pulled"
+    if new_id and new_id != current_id:
+        return "updated"
+    return "up_to_date"
+
+
 @router.post("/images/pull", dependencies=[Depends(require_admin)])
 async def pull_image(req: PullRequest) -> dict:
     """Pull a Docker image from registry."""
@@ -541,9 +575,9 @@ async def pull_image(req: PullRequest) -> dict:
     try:
         client = _get_docker()
         logger.info("Pulling image: %s", name)
-        await asyncio.to_thread(client.images.pull, name)
-        emit_event("success", "Image pulled", name, source="docker")
-        return {"ok": True, "image": name}
+        status = await asyncio.to_thread(_pull_with_status, client, name)
+        emit_event("success", "Image pulled", f"{name} — {status.replace('_', ' ')}", source="docker")
+        return {"ok": True, "image": name, "status": status}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Pull failed: {exc}")
 
@@ -554,10 +588,12 @@ async def prune_images() -> dict:
     try:
         client = _get_docker()
 
-        # Engine API with all=1: removes every image not referenced by any
-        # container (running or exited), not just dangling ones. docker-py's
-        # images.prune() doesn't expose the `all` flag, so call it directly.
-        result = await asyncio.to_thread(_engine_prune_all, client, "/images/prune")
+        # filters={"dangling": ["false"]} is what `docker image prune -a` sends:
+        # it removes every image not referenced by any container (running or
+        # exited), not just dangling/untagged ones. The old params={"all": 1} was
+        # not a valid Engine API query param and was silently ignored, so only
+        # dangling images were ever pruned.
+        result = await asyncio.to_thread(_engine_prune_all, client, "/images/prune", {"dangling": ["false"]})
 
         deleted_count = 0
         freed_bytes = int(result.get("SpaceReclaimed") or 0)
@@ -565,7 +601,13 @@ async def prune_images() -> dict:
         images_deleted = result.get("ImagesDeleted") if isinstance(result, dict) else None
         if isinstance(images_deleted, list):
             for item in images_deleted:
-                if isinstance(item, (list, tuple)) and len(item) >= 1:
+                if isinstance(item, dict):
+                    # Docker >= 25 reports each action as {"Untagged": ref} or
+                    # {"Deleted": id}; count real deletions so untag-only entries
+                    # (image kept alive by another tag) don't inflate the total.
+                    if "Deleted" in item:
+                        deleted_count += 1
+                elif isinstance(item, (list, tuple)) and len(item) >= 1:
                     img_id = item[0]
                     size = item[1] if len(item) > 1 else 0
                     if img_id is not None:
@@ -623,7 +665,10 @@ async def prune_volumes() -> dict:
     """
     try:
         client = _get_docker()
-        result = await asyncio.to_thread(_engine_prune_all, client, "/volumes/prune")
+        # filters={"all": ["true"]} is what `docker volume prune -a` sends: it
+        # includes named volumes, not just anonymous ones. The old params={"all": 1}
+        # was not a valid Engine API query param and was silently ignored.
+        result = await asyncio.to_thread(_engine_prune_all, client, "/volumes/prune", {"all": ["true"]})
 
         deleted: dict | list = result.get("VolumesDeleted") or []
         names = list(deleted.keys()) if isinstance(deleted, dict) else [str(x) for x in deleted]
