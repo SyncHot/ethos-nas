@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.8] - 2026-12-11
+
+### Fixed
+- Docker Manager: Prune now actually removes unused images and volumes. The
+  engine API only accepts prune *filters*, but EthOS sent an ignored `all`
+  query parameter — image pruning always ran dangling-only, so tagged-but-unused
+  images (the bulk of reclaimable disk space) were never removed. Volume prune
+  had the same bug. Image pulls also report whether the registry actually moved
+  (`updated` / `up to date`), which the Docker Manager package uses for its new
+  Update action.
+
 ## [2.56.7] - 2026-12-11
 
 ### Fixed
