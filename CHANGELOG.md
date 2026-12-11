@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.9] - 2026-12-11
+
+### Fixed
+- Terminal (desktop app and `/terminal` PWA): selecting text inside a running
+  program — e.g. pi's mouse-selection copy, which flashes "Copied!" — now
+  actually reaches the browser clipboard. Those programs write the OSC 52
+  escape sequence that xterm.js ignores; a new stream tap decodes it (including
+  sequences split across WebSocket chunks) and copies the text, with an
+  `execCommand` fallback for plain-HTTP LAN where `navigator.clipboard` is
+  unavailable.
+
 ## [2.56.8] - 2026-12-11
 
 ### Fixed
