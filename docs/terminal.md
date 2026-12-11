@@ -39,8 +39,34 @@ tmux session `et-<sid>` via `tmux new-session -A`:
 
 - WebSocket drop / browser reload → `core/ws.js` reconnects with the same sid →
   **re-attaches to the same shell** (processes and scrollback survive);
-- server restart → the tmux server is a separate daemon, sessions survive;
+- ethos-nas restart → sessions survive **when the dedicated terminal server is
+  installed** (below); without it they die with the service;
 - no tmux or invalid/missing sid → ephemeral direct PTY (the old behavior).
+
+### The dedicated terminal server (`ethos-terminal.service`)
+
+`ethos-nas.service` runs `KillMode=mixed`: a restart SIGKILLs every child, so a
+tmux server spawned by the backend would die with all its sessions. The fix is
+`deploy/ethos-terminal.service` (installed by `setup_scripts/setup_service.sh`,
+which also installs tmux on machines that lack it): a small watchdog keeps one
+`ethos-keepalive` session alive on a private socket,
+`/run/ethos-terminal/tmux.sock` (`settings.TMUX_SOCKET`, env `ETHOS_TMUX_SOCKET`),
+so the tmux server — and every `et-*` session on it — lives in *its own* cgroup
+and outlives ethos-nas restarts and deploys. A tmux server exits when its last
+session is gone (and `tmux start-server` does not keep an empty server alive),
+which is why the watchdog maintains the keepalive session; the stale-session
+reaper only ever kills `et-*`, never the keepalive.
+
+The backend uses the dedicated socket whenever the socket file — or its
+directory — exists, and falls back to tmux's default socket otherwise (the
+pre-unit behavior). Stopping/restarting `ethos-terminal.service` on purpose ends
+all persistent sessions (that is the intended admin action); an ethos-nas
+restart does not.
+
+**Existing machines:** core updates (`ethos-update`) do not add the unit — run
+`sudo bash setup_scripts/setup_service.sh` once after upgrading to get
+restart-surviving terminal sessions. New installs get it automatically
+(`install.sh` installs tmux; `setup_service.sh` installs and starts the unit).
 
 Stale `et-*` sessions **idle** for over 24 h are reaped (best-effort) on each
 new connection — staleness is measured by `#{session_activity}` (last activity),

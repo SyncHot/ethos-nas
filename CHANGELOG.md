@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.7] - 2026-12-11
+
+### Fixed
+- Terminal: sessions no longer die when the server restarts. The terminal now
+  runs inside a dedicated tmux server (`ethos-terminal.service`) in its own
+  systemd unit, so running commands, scrollback and shell state survive
+  restarts and deploys — reconnecting reattaches to the same session. Existing
+  machines pick this up by re-running `setup_scripts/setup_service.sh` once;
+  new installs get tmux and the unit automatically.
+
 ## [2.56.6] - 2026-12-10
 
 ### Fixed

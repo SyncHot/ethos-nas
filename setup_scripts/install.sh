@@ -135,7 +135,7 @@ if ! DEBIAN_FRONTEND=noninteractive apt-get install -y \
     7zip acl btrfs-progs build-essential ca-certificates cron curl dosfstools \
     exfatprogs ffmpeg git iptables libarchive-tools libffi-dev libpam0g-dev \
     libssl-dev nftables ntfs-3g openssl parted psmisc python3-dev python3-venv \
-    rclone rsync samba smartmontools software-properties-common sudo ufw xfsprogs zip; then
+    rclone rsync samba smartmontools software-properties-common sudo tmux ufw xfsprogs zip; then
     echo "ERROR: could not install the required Ubuntu packages." >&2
     echo "       If apt reports unmet dependencies (for example acl/libacl1), the" >&2
     echo "       '<codename>-updates' suite is missing from" >&2

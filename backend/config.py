@@ -7,7 +7,7 @@ from pathlib import Path
 # The value shipped in the repo. Hitting it in production means every token is
 # forgeable — main.py checks for it at startup and raises a notification event.
 DEFAULT_JWT_SECRET = "change-this-in-production"
-APP_VERSION = "2.56.6"
+APP_VERSION = "2.56.7"
 
 # Checkout root (…/ethos-nas). APK locations resolve from here instead of a
 # hardcoded home directory, so a clone works for any user.
@@ -345,6 +345,14 @@ class Settings:
 
     # systemd unit that runs EthOS itself (self-management router).
     SERVICE_UNIT: str = os.getenv("ETHOS_SERVICE_UNIT", "ethos-nas.service")
+
+    # ── Terminal persistence (routers/terminal.py, deploy/ethos-terminal.service) ─
+    # Socket of the dedicated tmux server that outlives ethos-nas restarts. The
+    # NAS unit runs KillMode=mixed, so a tmux server spawned by the backend dies
+    # with it; ethos-terminal.service keeps one in its own cgroup on this socket.
+    # When neither the socket nor its directory exists (unit not installed) the
+    # router falls back to tmux's default socket — the pre-unit behaviour.
+    TMUX_SOCKET: str = os.getenv("ETHOS_TMUX_SOCKET", "/run/ethos-terminal/tmux.sock")
 
     # ── Retention (services/retention_service.py) ────────────────────────────
     # How often the sweep runs (seconds, minimum 300).

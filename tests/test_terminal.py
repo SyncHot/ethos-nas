@@ -45,6 +45,24 @@ def _with_tmux(monkey_value):
     return original
 
 
+def _with_tmux_socket(monkey_value):
+    """Temporarily point settings.TMUX_SOCKET somewhere; returns a restore fn.
+
+    The router prefers the dedicated ethos-terminal.service socket whenever its
+    path (or directory) exists on the host, so every tmux test pins this setting
+    — assertions must not depend on whether that unit happens to be installed.
+    """
+    from backend.config import settings
+
+    original = settings.TMUX_SOCKET
+    settings.TMUX_SOCKET = monkey_value
+
+    def _restore():
+        settings.TMUX_SOCKET = original
+
+    return _restore
+
+
 def test_build_cmd() -> None:
     check("host target", term._build_cmd("host") == ["/bin/bash", "--login"])
     check("sudo target", term._build_cmd("sudo") == ["sudo", "/bin/bash", "--login"])
@@ -67,6 +85,11 @@ def test_build_cmd() -> None:
 
 
 def test_session_cmd_tmux() -> None:
+    # Pin the EthOS terminal socket to an absent path so these assertions
+    # describe the default-socket fallback on every host (see _tmux_prefix).
+    restore_sock = _with_tmux_socket(
+        os.path.join(tempfile.mkdtemp(prefix="ethos-term-nosock-"), "absent", "tmux.sock")
+    )
     original = _with_tmux("/usr/bin/tmux")
     try:
         argv, session = term._build_session_cmd("host", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", "/tmp")
@@ -94,6 +117,7 @@ def test_session_cmd_tmux() -> None:
         check("missing sid falls back to ephemeral", session4 is None, detail=str(session4))
     finally:
         term._tmux_path = original
+        restore_sock()
 
     # No tmux installed → always ephemeral, even with a valid sid.
     original = _with_tmux(None)
@@ -102,6 +126,57 @@ def test_session_cmd_tmux() -> None:
         check("no tmux → ephemeral", session is None and argv == ["/bin/bash", "--login"])
     finally:
         term._tmux_path = original
+        restore_sock()
+
+
+def test_tmux_prefix() -> None:
+    """The router talks to the dedicated ethos-terminal.service socket when present.
+
+    That tmux server lives in its own systemd cgroup, so et-* sessions survive
+    ethos-nas restarts (the NAS unit's KillMode=mixed would otherwise SIGKILL a
+    backend-spawned server). Without the unit the default tmux socket is used —
+    exactly the pre-unit behaviour.
+    """
+    from backend.config import settings
+
+    # No tmux at all → no prefix; callers fall back to ephemeral PTYs.
+    restore = _with_tmux(None)
+    check("no tmux → empty prefix", term._tmux_prefix() == [])
+    term._tmux_path = restore
+
+    with tempfile.TemporaryDirectory(prefix="ethos-term-prefix-") as d:
+        restore_sock = _with_tmux_socket(os.path.join(d, "no-such-dir", "tmux.sock"))
+        original = _with_tmux("/usr/bin/tmux")
+        try:
+            check("unit absent → default tmux socket", term._tmux_prefix() == ["/usr/bin/tmux"])
+
+            # Socket file present (dedicated server running) → use it.
+            sock = os.path.join(d, "tmux.sock")
+            open(sock, "w").close()
+            settings.TMUX_SOCKET = sock
+            check("socket present → -S prefix", term._tmux_prefix() == ["/usr/bin/tmux", "-S", sock])
+
+            # The session argv carries the prefix too.
+            argv, session = term._build_session_cmd("host", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", None)
+            check(
+                "session argv uses the dedicated socket",
+                argv[:6] == ["/usr/bin/tmux", "-S", sock, "new-session", "-A", "-s"]
+                and session == "et-abc12345-6789-abcd-ef01-23456789abcd",
+                detail=str(argv),
+            )
+
+            # Directory present but socket missing (unit installed, server
+            # momentarily restarting) → still the EthOS path; tmux binds it and
+            # the unit's watchdog adopts the server.
+            with tempfile.TemporaryDirectory(prefix="ethos-term-dir-") as d2:
+                settings.TMUX_SOCKET = os.path.join(d2, "tmux.sock")
+                check(
+                    "unit dir present, server restarting → -S prefix",
+                    term._tmux_prefix() == ["/usr/bin/tmux", "-S", settings.TMUX_SOCKET],
+                )
+        finally:
+            term._tmux_path = original
+            restore_sock()
 
 
 def test_build_env() -> None:
@@ -262,6 +337,7 @@ def test_paste_image_route_guard() -> None:
 def main() -> int:
     test_build_cmd()
     test_session_cmd_tmux()
+    test_tmux_prefix()
     test_build_env()
     test_done_marker_injection()
     test_read_resize()

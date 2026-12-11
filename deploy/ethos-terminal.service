@@ -1,0 +1,64 @@
+# Installed by setup_scripts/setup_service.sh (same place as ethos-nas.service,
+# same User=/Group= adaptation). Purpose: keep the EthOS terminal tmux server
+# OUT of the ethos-nas.service cgroup. That unit runs KillMode=mixed, so a
+# restart SIGKILLs every child — including a tmux server the backend spawned —
+# and all persistent terminal sessions (et-*) die with it. The backend
+# (backend/routers/terminal.py) connects to the socket below via
+# ETHOS_TMUX_SOCKET (default /run/ethos-terminal/tmux.sock), so shells, scrollback
+# and running commands survive ethos-nas restarts and deploys.
+#
+# Why a watchdog loop instead of `tmux start-server`: a tmux server exits as soon
+# as its last session is gone, and `start-server` does NOT keep an empty server
+# alive (verified on tmux 3.6a). The loop therefore maintains one keepalive
+# session so the server — and every et-* session attached to it — always lives in
+# THIS unit's cgroup. If the server or the keepalive session dies (crash, OOM,
+# manual kill-session), the loop recreates it within ~10 s; Restart=always covers
+# a dead watchdog. The keepalive name deliberately does not start with `et-`, so
+# the backend's stale-session reaper never touches it.
+#
+# Stopping/restarting this unit on purpose ends all persistent terminal sessions
+# (default KillMode=control-group tears the whole cgroup down) — that is the
+# intended admin action, unlike an ethos-nas restart.
+[Unit]
+Description=EthOS terminal - persistent tmux server (survives ethos-nas restarts)
+# Crash-loop guard, same reasoning as ethos-nas.service: after 10 starts in
+# 10 minutes systemd leaves the unit failed instead of spinning forever.
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=ethos-nas
+Group=ethos-nas
+# The service account is a *system* user: `useradd --system` created no home, so
+# the $HOME derived from passwd (/home/ethos-nas) does not exist. tmux resolves
+# session/pane setup through it and the server exits immediately (clean exit 0,
+# no sessions) — observed on tmux 3.6a. Point HOME at the state directory and
+# make sure it exists regardless of unit start order (same pattern as
+# ethos-nas.service; the directory is shared, systemd only ensures it).
+StateDirectory=ethos-nas
+Environment=HOME=/var/lib/ethos-nas
+# THE critical line. tmux resolves a pane's command through $SHELL and falls
+# back to the passwd shell when it is unset — and the ethos-nas account's shell
+# is /usr/sbin/nologin (correct for a service account; never change it). Without
+# SHELL every pane execs `nologin -c <cmd>`, exits 1 at once, the session is
+# destroyed and the server exits with 0 — silently, every watchdog cycle
+# (traced: execve("/usr/sbin/nologin", ["nologin", "-c", ...]) → exit_group(1)).
+# systemd sets USER/LOGNAME/HOME from User= but NOT SHELL, so set it here. The
+# server resolves pane shells from its own environment, so every et-* session
+# the backend creates on this socket gets /bin/bash as its wrapper too.
+Environment=SHELL=/bin/bash
+# /run/ethos-terminal is created owned by ethos-nas:ethos-nas, mode 0770 — the
+# socket inside is reachable by the service account (and root) only, the same
+# trust boundary the in-process PTYs had before.
+RuntimeDirectory=ethos-terminal
+RuntimeDirectoryMode=0770
+# No shell variables on purpose: systemd expands $FOO on ExecStart lines itself,
+# so the script hardcodes the socket path instead.
+ExecStart=/bin/sh -c 'while :; do tmux -S /run/ethos-terminal/tmux.sock has-session -t ethos-keepalive 2>/dev/null || tmux -S /run/ethos-terminal/tmux.sock new-session -d -s ethos-keepalive "sleep infinity"; sleep 10; done'
+Restart=always
+RestartSec=3
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

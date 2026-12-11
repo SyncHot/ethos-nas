@@ -135,6 +135,29 @@ def _tmux_path() -> str | None:
     return _TMUX_PATH
 
 
+def _tmux_prefix() -> list[str]:
+    """argv prefix for every tmux invocation ([] when tmux is unavailable).
+
+    Prefers the dedicated EthOS terminal server (``deploy/ethos-terminal.service``,
+    socket ``settings.TMUX_SOCKET``): that tmux server lives in its own systemd
+    cgroup, so ``et-*`` sessions survive ethos-nas restarts — the NAS unit runs
+    ``KillMode=mixed`` and would otherwise SIGKILL a backend-spawned server.
+    The EthOS socket is used when the socket file exists (server running) or its
+    directory does (unit installed, server momentarily restarting — tmux then
+    binds that path and the unit's watchdog adopts it). Otherwise tmux's default
+    socket is used, exactly the old behaviour.
+    """
+    tmux = _tmux_path()
+    if not tmux:
+        return []
+    from backend.config import settings
+
+    sock = Path(settings.TMUX_SOCKET)
+    if sock.exists() or sock.parent.is_dir():
+        return [tmux, "-S", str(sock)]
+    return [tmux]
+
+
 def _check_user_target(name: str) -> tuple[bool, str]:
     """Validate a `user:<name>` target.
 
@@ -341,15 +364,16 @@ def _build_session_cmd(target: str, username: str, sid: str, cwd: str | None) ->
     client supplied a valid ``sid``, the command runs inside a persistent tmux
     session (``et-<sid>``): ``new-session -A`` creates it once and re-attaches
     on every reconnect, so the shell survives WebSocket drops, browser reloads
-    and server restarts. Without tmux or without a usable sid the session is
-    ephemeral (direct Popen), exactly as before.
+    and server restarts (the latter via the dedicated ethos-terminal.service
+    server — see ``_tmux_prefix``). Without tmux or without a usable sid the
+    session is ephemeral (direct Popen), exactly as before.
     """
     cmd = _build_cmd(target, username)
-    tmux = _tmux_path() if _VALID_SID.match(sid or "") else None
-    if not tmux:
+    prefix = _tmux_prefix() if _VALID_SID.match(sid or "") else []
+    if not prefix:
         return cmd, None
     session_name = f"{TMUX_SESSION_PREFIX}{sid}"
-    argv = [tmux, "new-session", "-A", "-s", session_name]
+    argv = [*prefix, "new-session", "-A", "-s", session_name]
     if cwd and not target.startswith("container:"):
         argv += ["-c", cwd]
     # tmux executes the remaining argument through a shell — quote it safely.
@@ -388,12 +412,12 @@ def _reap_tmux_sessions() -> None:
     Runs on every new terminal connection; failures are non-fatal (a missing
     tmux server just means there is nothing to reap).
     """
-    tmux = _tmux_path()
-    if not tmux:
+    prefix = _tmux_prefix()
+    if not prefix:
         return
     try:
         out = subprocess.run(
-            [tmux, "ls", "-F", "#{session_name}\t#{session_activity}\t#{session_attached}"],
+            [*prefix, "ls", "-F", "#{session_name}\t#{session_activity}\t#{session_attached}"],
             capture_output=True,
             text=True,
             timeout=5.0,
@@ -407,7 +431,7 @@ def _reap_tmux_sessions() -> None:
     now = time.time()
     for name, age in _reap_candidates(out.stdout.splitlines(), now):
         with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-            subprocess.run([tmux, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
+            subprocess.run([*prefix, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
         logger.info("Reaped stale terminal session %s (%.0f h idle)", name, age / 3600)
 
 
@@ -598,12 +622,12 @@ _PASTE_IMAGE_EXTS = {
 
 def _pane_current_path(sid: str) -> str | None:
     """The tmux pane's current directory for `sid`, if that session exists."""
-    tmux = _tmux_path()
-    if not tmux or not _VALID_SID.match(sid or ""):
+    prefix = _tmux_prefix() if _VALID_SID.match(sid or "") else []
+    if not prefix:
         return None
     try:
         out = subprocess.run(
-            [tmux, "display-message", "-p", "-t", f"{TMUX_SESSION_PREFIX}{sid}", "#{pane_current_path}"],
+            [*prefix, "display-message", "-p", "-t", f"{TMUX_SESSION_PREFIX}{sid}", "#{pane_current_path}"],
             capture_output=True,
             text=True,
             timeout=5.0,

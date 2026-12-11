@@ -23,7 +23,9 @@
 #      ETHOS_INSTALL_DOCKER=1 installs Docker Engine first, so one restart covers it.
 #   6. Removes the old per-feature files ethos-nas-{shares,firewall,usb}
 #   7. Installs deploy/ethos-nas.service as a systemd unit and starts it
-#      with paths adapted to this checkout
+#      with paths adapted to this checkout, plus deploy/ethos-terminal.service
+#      (the persistent tmux server terminal sessions survive restarts in;
+#      installs tmux itself when the machine lacks it)
 #
 # Supersedes setup_sudoers.sh / setup_sudoers_firewall.sh / setup_sudoers_usb.sh
 # (kept in the repo for reference; marked deprecated).
@@ -116,6 +118,12 @@ UPDATE_INDEX_URL="${ETHOS_UPDATE_INDEX_URL:-https://raw.githubusercontent.com/Sy
 SYSTEM_DEPS_IDS="samba archive-tools"
 UNIT_SRC="${REPO_DIR}/deploy/ethos-nas.service"
 UNIT_DST="/etc/systemd/system/ethos-nas.service"
+# Persistent terminal tmux server (deploy/ethos-terminal.service): runs in its
+# own cgroup so et-* terminal sessions survive ethos-nas restarts — the NAS unit
+# runs KillMode=mixed and would otherwise SIGKILL a backend-spawned tmux server.
+# Same User=/Group= adaptation as the NAS unit below.
+TERM_UNIT_SRC="${REPO_DIR}/deploy/ethos-terminal.service"
+TERM_UNIT_DST="/etc/systemd/system/ethos-terminal.service"
 
 # ── Uninstall ────────────────────────────────────────────────────────────────
 if [ "${UNINSTALL}" = 1 ]; then
@@ -123,7 +131,11 @@ if [ "${UNINSTALL}" = 1 ]; then
         echo "→ stopping and disabling ethos-nas.service"
         systemctl disable --now ethos-nas || true
     fi
-    rm -f "${UNIT_DST}"
+    if systemctl list-unit-files 2>/dev/null | grep -q '^ethos-terminal\.service'; then
+        echo "→ stopping and disabling ethos-terminal.service"
+        systemctl disable --now ethos-terminal || true
+    fi
+    rm -f "${UNIT_DST}" "${TERM_UNIT_DST}"
     systemctl daemon-reload
     rm -f "${SUDOERS_FILE}"
     rm -f "${WRAPPER_BIN}"
@@ -137,7 +149,7 @@ if [ "${UNINSTALL}" = 1 ]; then
     rm -f "${PROVISION_HELPER_BIN}" "${PROVISION_SUDOERS_FILE}"
     rm -f /usr/local/bin/ethos-os-image
     rm -rf /var/lib/ethos-provision
-    echo "✓ removed: ${UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
+    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
     echo "  user '${TARGET_USER}' kept (remove manually with: userdel ${TARGET_USER})"
     exit 0
 fi
@@ -680,6 +692,24 @@ sed -i \
     -e "s|^Group=.*|Group=${TARGET_USER}|" \
     -e "s|__ETHOS_INSTALL_DIR__|${UNIT_REPO_DIR}|g" \
     "${UNIT_DST}"
+# Persistent terminal tmux server — own cgroup, so terminal sessions survive
+# ethos-nas restarts. Same account adaptation as the NAS unit above.
+if [ ! -f "${TERM_UNIT_SRC}" ]; then
+    echo "ERROR: ${TERM_UNIT_SRC} not found" >&2
+    exit 1
+fi
+install -m 0644 -o root -g root "${TERM_UNIT_SRC}" "${TERM_UNIT_DST}"
+sed -i \
+    -e "s|^User=.*|User=${TARGET_USER}|" \
+    -e "s|^Group=.*|Group=${TARGET_USER}|" \
+    "${TERM_UNIT_DST}"
+# tmux is a hard requirement of the persistent terminal; install it when the
+# machine lacks it (idempotent no-op otherwise).
+if ! command -v tmux >/dev/null 2>&1; then
+    echo "→ installing tmux (persistent terminal sessions)"
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tmux
+fi
 systemctl daemon-reload
 
 # Apply the signed provisioning manifest last: it owns the helper files, the
@@ -699,6 +729,13 @@ if [ -x "${PROVISION_HELPER_BIN}" ] && [ -f "${REPO_DIR}/deploy/provision.json" 
     fi
 fi
 
+# Start the terminal tmux server first: by the time ethos-nas is up its socket
+# exists, so the backend never falls back to a cgroup-local server.
+systemctl enable --now ethos-terminal
+if ! systemctl is-active --quiet ethos-terminal; then
+    echo "! warning: ethos-terminal.service is not active — persistent terminal" >&2
+    echo "  sessions will not survive restarts (check: journalctl -u ethos-terminal)" >&2
+fi
 systemctl enable ethos-nas
 # Restart (not just start) so group changes (docker) are picked up on re-runs.
 systemctl restart ethos-nas
