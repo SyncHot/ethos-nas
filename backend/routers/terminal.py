@@ -435,6 +435,51 @@ def _reap_tmux_sessions() -> None:
         logger.info("Reaped stale terminal session %s (%.0f h idle)", name, age / 3600)
 
 
+def _ensure_tmux_clipboard(attempts: int = 6, delay: float = 0.25) -> bool:
+    """Make the EthOS tmux server accept OSC 52 clipboard writes from panes.
+
+    tmux's default ``set-clipboard`` is ``external``: programs inside a pane
+    (pi, vim, shells with bracketed copy) emit ``ESC ] 52;c;<base64>`` to copy
+    their selection, but tmux *silently drops* it unless the option is ``on``
+    (input.c ``input_osc_52``: ``if (state != 2) return;``). The browser side
+    taps those sequences off the PTY stream (core/osc52-clipboard.js), so with
+    the default the "Copied" hint fires while the clipboard stays empty.
+
+    ``set -s set-clipboard on`` is a server option: it applies once and lasts
+    for the server's lifetime, so this is idempotent and cheap. Called right
+    after ``new-session`` spawns the server — which needs a few ms to bind its
+    socket — hence the bounded retry loop; a non-zero rc every time (server
+    never came up) or a missing tmux is non-fatal.
+
+    Returns True once the option is applied (or tmux is absent and there is
+    nothing to do).
+    """
+    prefix = _tmux_prefix()
+    if not prefix:
+        return True
+    last_err = ""
+    for attempt in range(attempts):
+        try:
+            out = subprocess.run(
+                [*prefix, "set", "-s", "set-clipboard", "on"],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.warning("tmux set-clipboard: cannot apply option: %s", exc)
+            return False
+        if out.returncode == 0:
+            return True
+        last_err = out.stderr.strip()
+        # Server not up yet (new-session just forked it) — retry briefly.
+        if attempt + 1 < attempts:
+            time.sleep(delay)
+    logger.debug("tmux set-clipboard skipped after %d attempts: %s", attempts, last_err)
+    return False
+
+
 def _read_resize(text: str) -> tuple[tuple[int, int] | None, bool]:
     """Classify a text frame as a resize control message.
 
@@ -882,6 +927,16 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
             with contextlib.suppress(OSError):
                 os.close(slave_fd)
         proc = child
+
+        if tmux_session:
+            # tmux drops in-pane OSC 52 unless set-clipboard is on — without
+            # this the browser clipboard tap never sees copied selections.
+            # Runs AFTER new-session so the server socket exists; the helper
+            # retries briefly while it binds.
+            try:
+                await asyncio.to_thread(_ensure_tmux_clipboard)
+            except Exception as exc:  # must never block a session start
+                logger.warning("tmux clipboard option failed: %s", exc)
 
         logger.info(
             "Terminal session started: target=%s user=%s pid=%d cwd=%s tmux=%s",

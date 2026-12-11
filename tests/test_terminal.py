@@ -276,6 +276,76 @@ def test_reap_candidates() -> None:
     check("malformed lines skipped", len(candidates) == 1, detail=str(candidates))
 
 
+def test_ensure_tmux_clipboard() -> None:
+    """tmux silently drops in-pane OSC 52 unless set-clipboard is on.
+
+    The router must apply `set -s set-clipboard on` on the dedicated socket so
+    copied selections reach the browser clipboard tap — and a failure here must
+    never break a terminal session start.
+    """
+    from unittest import mock
+
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kw):
+        calls.append(list(argv))
+        return mock.Mock(returncode=0, stderr="")
+
+    with tempfile.TemporaryDirectory(prefix="ethos-term-clip-") as d:
+        restore_sock = _with_tmux_socket(os.path.join(d, "tmux.sock"))
+        original = _with_tmux("/usr/bin/tmux")
+        try:
+            open(os.path.join(d, "tmux.sock"), "w").close()
+            sock = os.path.join(d, "tmux.sock")
+            with mock.patch.object(term.subprocess, "run", fake_run):
+                ok = term._ensure_tmux_clipboard()
+            check(
+                "clipboard option applied on the dedicated socket",
+                calls == [["/usr/bin/tmux", "-S", sock, "set", "-s", "set-clipboard", "on"]]
+                and ok is True,
+                detail=str(calls),
+            )
+
+            calls.clear()
+            try:
+                with mock.patch.object(term.subprocess, "run", side_effect=OSError("boom")):
+                    term._ensure_tmux_clipboard()
+                check("OSError swallowed", True)
+            except OSError as exc:
+                check("OSError swallowed", False, detail=str(exc))
+
+            calls.clear()
+
+            def fail_run(argv, **kw):
+                calls.append(list(argv))
+                return mock.Mock(returncode=1, stderr="no server")
+
+            try:
+                with mock.patch.object(term.subprocess, "run", fail_run):
+                    ok = term._ensure_tmux_clipboard(attempts=3, delay=0)
+                # Retries while the server binds its socket, then gives up
+                # quietly — a session start must never fail over this.
+                check(
+                    "non-zero rc retried then swallowed",
+                    len(calls) == 3 and ok is False,
+                    detail=str(calls),
+                )
+            except Exception as exc:  # noqa: BLE001 — test asserts nothing escapes
+                check("non-zero rc retried then swallowed", False, detail=str(exc))
+        finally:
+            term._tmux_path = original
+            restore_sock()
+
+    calls.clear()
+    original = _with_tmux(None)
+    try:
+        with mock.patch.object(term.subprocess, "run", fake_run):
+            ok = term._ensure_tmux_clipboard()
+        check("no tmux → no invocation", calls == [] and ok is True, detail=str(calls))
+    finally:
+        term._tmux_path = original
+
+
 def test_backpressure_marks() -> None:
     check(
         "water marks ordered and sane",
@@ -342,6 +412,7 @@ def main() -> int:
     test_done_marker_injection()
     test_read_resize()
     test_reap_candidates()
+    test_ensure_tmux_clipboard()
     test_backpressure_marks()
     test_options_admin_guard()
     test_paste_image_helpers()

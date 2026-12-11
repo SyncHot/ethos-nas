@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.10] - 2026-12-11
+
+### Fixed
+- Terminal (desktop app and `/terminal` PWA): a selection made immediately
+  after the session starts no longer silently fails to copy. The tmux server
+  is created asynchronously, so the one-shot `set-clipboard on` could be sent
+  before the server existed and was lost; it is now retried until the server
+  accepts it (bounded retries, never blocks the session start).
+
 ## [2.56.9] - 2026-12-11
 
 ### Fixed
