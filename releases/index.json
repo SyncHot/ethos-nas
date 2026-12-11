@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T04:32:44+00:00",
+  "generated_at": "2026-12-11T10:16:10+00:00",
   "latest": {
-    "version": "2.56.6",
-    "git_sha": "6ed0a18",
-    "git_sha_full": "6ed0a18fcde34647af04682e5e120aec9ba94fe0",
-    "build": 483,
-    "released_at": "2026-12-11T04:32:44+00:00",
-    "notes": "Packages: taskbar and window-header icons load for ethos-packages apps — icon proxy now covers the package-detail endpoint and the shell"
+    "version": "2.56.7",
+    "git_sha": "a0231d9",
+    "git_sha_full": "a0231d9bc9733c9c2db1bf5c567b5747cb257596",
+    "build": 485,
+    "released_at": "2026-12-11T10:16:10+00:00",
+    "notes": "Terminal: sessions now survive server restarts and deploys"
   },
   "releases": [
+    {
+      "version": "2.56.7",
+      "git_sha": "a0231d9",
+      "git_sha_full": "a0231d9bc9733c9c2db1bf5c567b5747cb257596",
+      "build": 485,
+      "released_at": "2026-12-11T10:16:10+00:00",
+      "notes": "Terminal: sessions now survive server restarts and deploys"
+    },
     {
       "version": "2.56.6",
       "git_sha": "6ed0a18",
@@ -201,14 +209,6 @@
       "build": 403,
       "released_at": "2026-12-03T13:14:48+00:00",
       "notes": "Music: „Sprawdź pobrane” bierze świeży indeks NAS, więc brakujące pliki wracają z serwera, a nie z YouTube"
-    },
-    {
-      "version": "2.51.4",
-      "git_sha": "fdb8de2",
-      "git_sha_full": "fdb8de22c4f1595aef1b0b1876459fdd81433ebf",
-      "build": 401,
-      "released_at": "2026-12-03T13:02:28+00:00",
-      "notes": "Music: katalog pobierania nie może leżeć w danych aplikacji, więc odinstalowanie pakietu nie usunie biblioteki; typy w docker/procesy/logi bez błędów"
     }
   ]
 }
