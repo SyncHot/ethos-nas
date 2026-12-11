@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-10T20:53:32+00:00",
+  "generated_at": "2026-12-11T04:12:28+00:00",
   "latest": {
-    "version": "2.56.4",
-    "git_sha": "74ac8bc",
-    "git_sha_full": "74ac8bc4e4f466b595d293e37decbb7828ee430c",
-    "build": 479,
-    "released_at": "2026-12-10T20:53:32+00:00",
-    "notes": "Packages: icons load again — remote package icons are proxied same-origin, the strict CSP no longer blocks them"
+    "version": "2.56.5",
+    "git_sha": "2a3f1df",
+    "git_sha_full": "2a3f1dff1db4cb2a2ceeb7cf859def020080c51c",
+    "build": 481,
+    "released_at": "2026-12-11T04:12:28+00:00",
+    "notes": "Packages: native package UIs load again (CSP allowed blob: for dynamic module import)"
   },
   "releases": [
+    {
+      "version": "2.56.5",
+      "git_sha": "2a3f1df",
+      "git_sha_full": "2a3f1dff1db4cb2a2ceeb7cf859def020080c51c",
+      "build": 481,
+      "released_at": "2026-12-11T04:12:28+00:00",
+      "notes": "Packages: native package UIs load again (CSP allowed blob: for dynamic module import)"
+    },
     {
       "version": "2.56.4",
       "git_sha": "74ac8bc",
@@ -201,14 +209,6 @@
       "build": 397,
       "released_at": "2026-12-03T12:10:58+00:00",
       "notes": "Music: po wyczyszczeniu danych pobrane pliki odtwarzają się z NAS, a nie z YouTube — i nic nie ściąga się po cichu bez Twojej decyzji"
-    },
-    {
-      "version": "2.51.2",
-      "git_sha": "b8b1c75",
-      "git_sha_full": "b8b1c75df69686853ab5cf84d3a47257b6b03f7b",
-      "build": 386,
-      "released_at": "2026-12-03T02:23:30+00:00",
-      "notes": "Music: playlists and the queue open instantly — long lists load as you scroll (a 2 000-track playlist went from ~800 ms to ~60 ms)"
     }
   ]
 }
