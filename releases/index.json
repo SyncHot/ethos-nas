@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T04:12:28+00:00",
+  "generated_at": "2026-12-11T04:32:44+00:00",
   "latest": {
-    "version": "2.56.5",
-    "git_sha": "2a3f1df",
-    "git_sha_full": "2a3f1dff1db4cb2a2ceeb7cf859def020080c51c",
-    "build": 481,
-    "released_at": "2026-12-11T04:12:28+00:00",
-    "notes": "Packages: native package UIs load again (CSP allowed blob: for dynamic module import)"
+    "version": "2.56.6",
+    "git_sha": "6ed0a18",
+    "git_sha_full": "6ed0a18fcde34647af04682e5e120aec9ba94fe0",
+    "build": 483,
+    "released_at": "2026-12-11T04:32:44+00:00",
+    "notes": "Packages: taskbar and window-header icons load for ethos-packages apps — icon proxy now covers the package-detail endpoint and the shell"
   },
   "releases": [
+    {
+      "version": "2.56.6",
+      "git_sha": "6ed0a18",
+      "git_sha_full": "6ed0a18fcde34647af04682e5e120aec9ba94fe0",
+      "build": 483,
+      "released_at": "2026-12-11T04:32:44+00:00",
+      "notes": "Packages: taskbar and window-header icons load for ethos-packages apps — icon proxy now covers the package-detail endpoint and the shell"
+    },
     {
       "version": "2.56.5",
       "git_sha": "2a3f1df",
@@ -201,14 +209,6 @@
       "build": 401,
       "released_at": "2026-12-03T13:02:28+00:00",
       "notes": "Music: katalog pobierania nie może leżeć w danych aplikacji, więc odinstalowanie pakietu nie usunie biblioteki; typy w docker/procesy/logi bez błędów"
-    },
-    {
-      "version": "2.51.3",
-      "git_sha": "1fd376f",
-      "git_sha_full": "1fd376ff36aff938521190f80cec137985c57441",
-      "build": 397,
-      "released_at": "2026-12-03T12:10:58+00:00",
-      "notes": "Music: po wyczyszczeniu danych pobrane pliki odtwarzają się z NAS, a nie z YouTube — i nic nie ściąga się po cichu bez Twojej decyzji"
     }
   ]
 }
