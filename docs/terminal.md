@@ -119,6 +119,16 @@ attach redraw restores the live screen.
   filenames are server-generated `pasted-<timestamp>[-n].<ext>` and never
   overwrite. The file is written by the service account.
 
+## Clipboard copy (OSC 52)
+
+- PTY programs (e.g. pi's mouse-selection copy) write `ESC ] 52;c;<base64>`
+  to reach the system clipboard; xterm.js ignores OSC 52, so both frontends
+  tap the WebSocket stream with `core/osc52-clipboard.js` and decode complete
+  sequences (including chunk-split ones) into the browser clipboard —
+  `navigator.clipboard` in secure contexts, hidden-textarea +
+  `document.execCommand('copy')` fallback on plain HTTP. Only `c` writes are
+  acted on. Details: `docs/terminal-pwa.md`, section “Clipboard copy (OSC 52)”.
+
 ## Close codes
 
 | Code | Meaning |

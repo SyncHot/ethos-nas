@@ -17,6 +17,7 @@ import { notify, desktopNotify, requestNotificationPermission } from '../core/no
 import { log } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { createCompletionWatcher } from './completion.js';
+import { createOsc52Tap } from '../core/osc52-clipboard.js';
 
 const SID_KEY = '***';
 const TARGET_KEY = '***';
@@ -238,6 +239,11 @@ function termTheme() {
     };
 }
 
+// OSC 52 tap: pi and friends copy terminal selections by writing
+// `ESC ] 52;c;<base64>` — xterm.js ignores it, so we decode it here and put
+// the text into the browser clipboard (core/osc52-clipboard.js).
+const osc52Tap = createOsc52Tap();
+
 const watcher = createCompletionWatcher({
     thresholdMs: alertThresholdMs(),
     onDone: ({ exitCode, elapsedMs }) => {
@@ -374,16 +380,20 @@ async function connect(target) {
 
     // core/ws.js appends the JWT, handles jittered backoff and stop codes;
     // tmux re-attaches on reconnect (docs/terminal.md).
+    osc52Tap.reset(); // fresh tmux attach — drop any partial sequence from before
     s.ws = connectWs(`/ws/terminal/${encodeURIComponent(target)}?sid=${s.sid}`, (data) => {
         if (state.session !== s || !term) return;
         if (typeof data === 'string') {
             term.write(data);
             watcher.feed(data);
+            osc52Tap.feed(data);
         } else if (data instanceof ArrayBuffer) {
             const bytes = new Uint8Array(data);
             term.write(bytes);
             // stream:true keeps multi-byte characters intact across chunks.
-            watcher.feed(decoder.decode(bytes, { stream: true }));
+            const text = decoder.decode(bytes, { stream: true });
+            watcher.feed(text);
+            osc52Tap.feed(text);
         }
     }, {
         appId: 'terminal-pwa',

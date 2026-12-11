@@ -122,6 +122,17 @@ prompt — same behaviour as the desktop app (spec: `docs/terminal.md`, section
 “Clipboard image paste”). Large text pastes work because the backend pumps PTY
 input in chunks with backpressure.
 
+## Clipboard copy (OSC 52)
+
+Programs inside the PTY cannot touch the browser clipboard directly — they write the escape
+sequence `ESC ] 52;c;<base64> (BEL|ST)` and expect the terminal emulator to do it. xterm.js
+ignores OSC 52, so e.g. pi's mouse-selection copy flashed "Copied!" while nothing ever reached
+the clipboard. `core/osc52-clipboard.js` taps the WebSocket stream (data still goes to xterm
+untouched), decodes complete sequences — including ones split across chunks — and writes the
+text via `navigator.clipboard` in secure contexts, falling back to a hidden textarea +
+`document.execCommand('copy')` on plain-HTTP LAN. Only clipboard writes (`c`) are acted on;
+queries and other targets are ignored. Both terminals share the module (desktop app included).
+
 ## Service worker
 
 `sw.js` precaches the shell (page, manifest, css, js, icons; xterm vendor files were already

@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v12';
+const CACHE_VERSION = 'ethos-shell-v13';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -118,6 +118,7 @@ const SHELL_URLS = [
     '/static/core/icons.js',
     '/static/core/poller.js',
     '/static/core/ws.js',
+    '/static/core/osc52-clipboard.js',
     '/static/core/window-manager.js',
     '/static/core/modal.js',
     '/static/core/app-icons.js',

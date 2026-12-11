@@ -4,6 +4,7 @@ import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { registerCloseGuard } from '../core/window-manager.js';
 import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
+import { createOsc52Tap } from '../core/osc52-clipboard.js';
 import { showFormModal } from '../core/modal.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
@@ -234,6 +235,10 @@ function _createSession(target) {
         sid: _nextSid(),
         ws: null, disposed: false, intentionalClose: false, ownCloseMsg: false,
         encoder: new TextEncoder(),
+        // OSC 52 tap (pi & co. copy selections via `ESC ] 52;c;<base64>`, which
+        // xterm.js ignores) — per session so parallel tabs never mix streams.
+        osc52: createOsc52Tap(),
+        decoder: new TextDecoder(),
         statusKind: 'connecting', statusText: `connecting → ${target}`,
     };
     _sessions.push(s);
@@ -435,10 +440,18 @@ function _connectWs(s) {
     // core/ws.js handles the URL/token, jittered backoff and the codes that must
     // not be retried; this function is UI + PTY wiring only (TODO.md P3-08).
     s.ownCloseMsg = false;
+    s.osc52.reset(); // fresh tmux attach — drop any partial sequence from before
     s.ws = connectWs(`/ws/terminal/${encodeURIComponent(s.target)}?sid=${s.sid}`, (data) => {
         if (s.disposed || !s.term) return;
-        if (typeof data === 'string') s.term.write(data);
-        else if (data instanceof ArrayBuffer) s.term.write(new Uint8Array(data));
+        if (typeof data === 'string') {
+            s.term.write(data);
+            s.osc52.feed(data);
+        } else if (data instanceof ArrayBuffer) {
+            const bytes = new Uint8Array(data);
+            s.term.write(bytes);
+            // stream:true keeps multi-byte characters intact across chunks.
+            s.osc52.feed(s.decoder.decode(bytes, { stream: true }));
+        }
     }, {
         appId: 'terminal',
         isJson: false,

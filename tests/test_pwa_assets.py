@@ -439,6 +439,8 @@ def main() -> int:
           "'/terminal'," in sw and "/static/terminal/terminal.js" in sw
           and "/static/terminal/completion.js" in sw
           and "/static/css/terminal.css" in sw)
+    check("worker precaches the OSC 52 clipboard module",
+          "/static/core/osc52-clipboard.js" in sw)
     check("worker falls back to the terminal shell when offline",
           "(path === '/terminal' || path === '/terminal/')" in sw)
     check("terminal shell cache version was bumped", max(shell_versions or [0]) >= 12,
@@ -464,6 +466,19 @@ def main() -> int:
     terminal_py = (ROOT / "backend" / "routers" / "terminal.py").read_text()
     check("backend injects the PROMPT_COMMAND marker for bash sessions",
           "PROMPT_COMMAND" in terminal_py and "ethos-done" in terminal_py)
+
+    # OSC 52 clipboard tap: PTY programs (pi's selection copy) write
+    # `ESC ] 52;c;<base64>` which xterm.js ignores — both terminals must decode
+    # it into the browser clipboard, with a non-secure-context fallback.
+    osc52_js = (FRONTEND / "static" / "core" / "osc52-clipboard.js").read_text()
+    check("OSC 52 module parses clipboard writes and falls back to execCommand",
+          "\\x1b]52;" in osc52_js and "execCommand" in osc52_js
+          and "isSecureContext" in osc52_js)
+    check("terminal pwa feeds the OSC 52 tap from its WebSocket stream",
+          "osc52-clipboard.js" in term_js and "osc52Tap.feed" in term_js)
+    apps_term_js = (FRONTEND / "static" / "apps" / "terminal.js").read_text()
+    check("desktop terminal app feeds the OSC 52 tap too (parity)",
+          "osc52-clipboard.js" in apps_term_js and "osc52.feed" in apps_term_js)
 
     settings_js = (FRONTEND / "static" / "apps" / "settings.js").read_text()
     check("Settings links the /terminal phone app",
