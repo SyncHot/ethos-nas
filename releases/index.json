@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T14:18:14+00:00",
+  "generated_at": "2026-12-11T21:22:57+00:00",
   "latest": {
-    "version": "2.56.8",
-    "git_sha": "e721ac8",
-    "git_sha_full": "e721ac8fbeb2e2c6ebf21620f36c64837e5c733f",
-    "build": 489,
-    "released_at": "2026-12-11T14:18:14+00:00",
-    "notes": "Docker: prune now removes unused images and volumes; image pulls report whether they updated"
+    "version": "2.56.9",
+    "git_sha": "0443653",
+    "git_sha_full": "04436531caa8ccc8f60645616b35f0e13278d9b8",
+    "build": 492,
+    "released_at": "2026-12-11T21:22:57+00:00",
+    "notes": "Terminal: selecting text inside pi (or any PTY program using OSC 52) now actually copies to the browser clipboard — previously xterm.js ignored the escape sequence and pastes were empty."
   },
   "releases": [
+    {
+      "version": "2.56.9",
+      "git_sha": "0443653",
+      "git_sha_full": "04436531caa8ccc8f60645616b35f0e13278d9b8",
+      "build": 492,
+      "released_at": "2026-12-11T21:22:57+00:00",
+      "notes": "Terminal: selecting text inside pi (or any PTY program using OSC 52) now actually copies to the browser clipboard — previously xterm.js ignored the escape sequence and pastes were empty."
+    },
     {
       "version": "2.56.8",
       "git_sha": "e721ac8",
@@ -201,14 +209,6 @@
       "build": 407,
       "released_at": "2026-12-03T14:32:52+00:00",
       "notes": "Music: telefon nie pokazuje panelu „Zadania”, wiersze mają swipe (prawo = polubienie, lewo = akcje), a pobrania z YouTube są mniejsze (128 kbps AAC)"
-    },
-    {
-      "version": "2.51.6",
-      "git_sha": "b5e26c1",
-      "git_sha_full": "b5e26c1a794414f3c74ba096e8e24ab11042e665",
-      "build": 405,
-      "released_at": "2026-12-03T14:00:20+00:00",
-      "notes": "Music: telefon po wyczyszczeniu danych pyta raz — Odtwórz z NAS / Pobierz z YouTube / Nie pobieraj; nic nie ściąga się samo"
     }
   ]
 }
