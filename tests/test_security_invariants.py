@@ -115,6 +115,16 @@ def _source_checks() -> None:
     auth_src = (ROOT / "backend/routers/auth.py").read_text()
     check("require_admin dependency exists", "def require_admin(" in auth_src)
 
+    # Package UIs load via dynamic import() of blob: object URLs
+    # (app.js _renderNativePackage, core/package-ribbon.js) — CSP must allow
+    # blob: in script-src or every package window fails with "Failed to fetch
+    # dynamically imported module: blob:...".
+    m = re.search(r'"Content-Security-Policy":\s*\((.*?)\)\s*,?\s*\n', main_src, re.DOTALL)
+    csp = m.group(1) if m else ""
+    script_src = next((d for d in csp.split(";") if "script-src" in d), "")
+    check("CSP script-src allows blob: (package UI dynamic import)",
+          "blob:" in script_src, script_src)
+
 
 def main() -> int:
     _source_checks()

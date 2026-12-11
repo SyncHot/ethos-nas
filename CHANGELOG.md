@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.5] - 2026-12-10
+
+### Fixed
+- Packages: native package UIs load again. The Content-Security-Policy from
+  v2.56.3 did not allow `blob:` in `script-src`, so the dynamic
+  `import()` of package UI modules (loaded as object URLs) failed with
+  "Failed to fetch dynamically imported module: blob:…" and windows/ribbons
+  showed "Nie udało się załadować UI pakietu". `script-src` now includes
+  `blob:`; no other source is allowed.
+
 ## [2.56.4] - 2026-12-10
 
 ### Fixed

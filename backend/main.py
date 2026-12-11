@@ -630,7 +630,9 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "SAMEORIGIN",  # legacy fallback for frame-ancestors
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
+        # blob: allows dynamic import() of package UI modules loaded as object
+        # URLs (app.js _renderNativePackage, core/package-ribbon.js).
+        "script-src 'self' 'unsafe-inline' blob:; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; "
         "font-src 'self' data:; "
