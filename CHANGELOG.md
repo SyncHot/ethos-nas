@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.13] - 2026-12-12
+
+### Fixed
+- Files: closing a race in the cancelled-upload cleanup — the `.part`
+  orphan is now removed only after the in-flight append worker thread has
+  finished, so a cancelled upload can no longer leave the partial file
+  behind (the thread used to recreate it right after removal) (#17).
+
 ## [2.56.12] - 2026-12-12
 
 ### Fixed

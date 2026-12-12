@@ -1072,6 +1072,33 @@ async def warm_thumbnails(paths: str = Query(...)):
 
 # ── Upload ───────────────────────────────────────────────────────────────────
 
+# Strong references to deferred #17 cleanup tasks: the loop only keeps weak
+# refs for bare tasks, and a GC'd task would never reap its .part orphan.
+_upload_cleanup_tasks: set[asyncio.Task] = set()
+
+
+def _spawn_upload_cleanup(append_task, tmp_dest, size, filename, dest) -> None:
+    """Wait for a cancelled upload's in-flight append thread, then remove the
+    ``.part`` file (#17). Runs as an independent task because the cancellation
+    handler sits inside a cancelled scope where any further await would
+    re-raise CancelledError before the worker thread finishes — and the thread
+    would recreate the orphan right after removal."""
+
+    async def _cleanup() -> None:
+        try:
+            await append_task
+        except BaseException:  # noqa: BLE001 — cleanup must proceed regardless
+            pass
+        try:
+            os.remove(tmp_dest)
+        except OSError:
+            logger.warning("Upload cleanup could not remove orphan %s", tmp_dest, exc_info=True)
+        logger.warning("Upload cancelled after %d bytes: %s → %s", size, filename, dest)
+
+    task = asyncio.get_running_loop().create_task(_cleanup())
+    _upload_cleanup_tasks.add(task)
+    task.add_done_callback(_upload_cleanup_tasks.discard)
+
 
 @router.post("/upload")
 async def upload_file(
@@ -1121,8 +1148,7 @@ async def upload_file(
             if size - last_check >= 64 * 1024 * 1024:
                 last_check = size
                 await asyncio.to_thread(ensure_free_space, abs_path, 0)
-            pending_append = asyncio.ensure_future(
-                asyncio.to_thread(_append_bytes, tmp_dest, chunk))
+            pending_append = asyncio.ensure_future(asyncio.to_thread(_append_bytes, tmp_dest, chunk))
             # shield: cancelling THIS task must not cancel the append Task —
             # the worker thread cannot be stopped anyway, and the cancellation
             # handler below has to wait for it before removing the .part file,
@@ -1150,16 +1176,16 @@ async def upload_file(
         # so none of the handlers above see it — without this the partial file
         # would accumulate next to the destination (#17). Remove it and let
         # the cancellation propagate. An append may still be running in a
-        # worker thread (to_thread is not interruptible): wait for it first,
-        # otherwise the thread recreates the .part file right after removal.
+        # worker thread (to_thread is not interruptible) and would recreate
+        # the .part file right after removal, so when one is in flight the
+        # wait+delete is handed to an independent cleanup task — awaiting it
+        # inline here would re-raise CancelledError inside the cancelled scope.
         if pending_append is not None and not pending_append.done():
-            try:
-                await pending_append
-            except BaseException:  # noqa: BLE001 — a second cancel must not skip cleanup
-                pass
-        with contextlib.suppress(OSError):
-            os.remove(tmp_dest)
-        logger.warning("Upload cancelled after %d bytes: %s → %s", size, filename, dest)
+            _spawn_upload_cleanup(pending_append, tmp_dest, size, filename, dest)
+        else:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_dest)
+            logger.warning("Upload cancelled after %d bytes: %s → %s", size, filename, dest)
         raise
 
     logger.info("Uploaded %s → %s (%d bytes)", filename, dest, size)

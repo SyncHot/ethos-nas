@@ -35,11 +35,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-part-cleanup-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "part-cleanup-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "part-cleanup-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.config import settings  # noqa: E402
@@ -167,7 +169,10 @@ async def part_upload_cancel_e2e() -> None:
     async def fake_auth(request, call_next):
         # Mirrors what the JWT middleware in backend/main.py publishes.
         request.state.current_user = {
-            "id": "1", "username": "partadmin", "role": "admin", "sub": "1",
+            "id": "1",
+            "username": "partadmin",
+            "role": "admin",
+            "sub": "1",
         }
         return await call_next(request)
 
@@ -194,7 +199,7 @@ async def part_upload_cancel_e2e() -> None:
         "root_path": "",
     }
 
-    chunks = [body[i:i + 65536] for i in range(0, len(body), 65536)]
+    chunks = [body[i : i + 65536] for i in range(0, len(body), 65536)]
     body_done = {"flag": False}
 
     async def receive():
@@ -242,18 +247,26 @@ async def part_upload_cancel_e2e() -> None:
             check("cancellation propagated out of the app", False, "app hung after cancel")
             return
 
-        time.sleep(0.25)  # let any in-flight append thread finish
-        check("no .part orphan left behind", not list(dest_dir.glob("*.part")),
-              str(list(dest_dir.iterdir())))
+        # The cleanup runs as an independent task (the handler cannot await
+        # inside its cancelled scope), so yield to the loop and poll instead of
+        # blocking it with time.sleep — a sync sleep here would freeze the very
+        # task that removes the orphan.
+        for _ in range(100):
+            if not list(dest_dir.glob("*.part")):
+                break
+            await asyncio.sleep(0.05)
+        check("no .part orphan left behind", not list(dest_dir.glob("*.part")), str(list(dest_dir.iterdir())))
         check("no partial destination file", not (dest_dir / "cancelled.bin").exists())
 
         # The app is still healthy: a normal upload completes afterwards.
         body2 = _multipart_body(b"small payload", "small.bin")
-        scope2 = dict(scope, query_string=f"path={dest_dir}".encode(),
-                      headers=[(k, v) for k, v in scope["headers"]
-                               if not k.startswith(b"content-length")]
-                      + [(b"content-length", str(len(body2)).encode())])
-        chunks2 = [body2[i:i + 65536] for i in range(0, len(body2), 65536)]
+        scope2 = dict(
+            scope,
+            query_string=f"path={dest_dir}".encode(),
+            headers=[(k, v) for k, v in scope["headers"] if not k.startswith(b"content-length")]
+            + [(b"content-length", str(len(body2)).encode())],
+        )
+        chunks2 = [body2[i : i + 65536] for i in range(0, len(body2), 65536)]
         body2_done = {"flag": False}
 
         async def receive2():
