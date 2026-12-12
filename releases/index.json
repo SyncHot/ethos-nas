@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-12T03:49:50+00:00",
+  "generated_at": "2026-12-12T05:06:25+00:00",
   "latest": {
-    "version": "2.56.11",
-    "git_sha": "0ee5634",
-    "git_sha_full": "0ee5634616eba9180d4c0f8ae164569ed879a510",
-    "build": 497,
-    "released_at": "2026-12-12T03:49:50+00:00",
-    "notes": "Taskbar: clicking an item focuses or minimizes its own window instead of the last-opened one"
+    "version": "2.56.12",
+    "git_sha": "2d72c5c",
+    "git_sha_full": "2d72c5c6590566a298dcd431fef19df828378de6",
+    "build": 499,
+    "released_at": "2026-12-12T05:06:25+00:00",
+    "notes": "Files: cancelled uploads no longer leave orphan .part files; the retention sweep reaps stale ones"
   },
   "releases": [
+    {
+      "version": "2.56.12",
+      "git_sha": "2d72c5c",
+      "git_sha_full": "2d72c5c6590566a298dcd431fef19df828378de6",
+      "build": 499,
+      "released_at": "2026-12-12T05:06:25+00:00",
+      "notes": "Files: cancelled uploads no longer leave orphan .part files; the retention sweep reaps stale ones"
+    },
     {
       "version": "2.56.11",
       "git_sha": "0ee5634",
@@ -201,14 +209,6 @@
       "build": 415,
       "released_at": "2026-12-07T03:56:58+00:00",
       "notes": "Backup: czytelny powód błędu (ścieżki nieczytelne przez użytkownika ethos-nas) i izolacja nieczytelnego projektu docker — przebieg nie przepada już w całości"
-    },
-    {
-      "version": "2.52.0",
-      "git_sha": "6a04487",
-      "git_sha_full": "6a0448754e23d761c0a1b1f35c02d8b03ecebb85",
-      "build": 411,
-      "released_at": "2026-12-06T13:41:57+00:00",
-      "notes": "Pakiety: VPN WireGuard jako pakiet ethos-vpn (nowa capability net_admin, pełny i split tunel, pliki .conf dla telefonu)"
     }
   ]
 }
