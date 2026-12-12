@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-11T22:43:35+00:00",
+  "generated_at": "2026-12-12T03:49:50+00:00",
   "latest": {
-    "version": "2.56.10",
-    "git_sha": "9c9ee81",
-    "git_sha_full": "9c9ee81b491596dc38e444b930fa8fe2261c56d9",
-    "build": 495,
-    "released_at": "2026-12-11T22:43:35+00:00",
-    "notes": "Terminal: retry tmux set-clipboard so early selections actually copy"
+    "version": "2.56.11",
+    "git_sha": "0ee5634",
+    "git_sha_full": "0ee5634616eba9180d4c0f8ae164569ed879a510",
+    "build": 497,
+    "released_at": "2026-12-12T03:49:50+00:00",
+    "notes": "Taskbar: clicking an item focuses or minimizes its own window instead of the last-opened one"
   },
   "releases": [
+    {
+      "version": "2.56.11",
+      "git_sha": "0ee5634",
+      "git_sha_full": "0ee5634616eba9180d4c0f8ae164569ed879a510",
+      "build": 497,
+      "released_at": "2026-12-12T03:49:50+00:00",
+      "notes": "Taskbar: clicking an item focuses or minimizes its own window instead of the last-opened one"
+    },
     {
       "version": "2.56.10",
       "git_sha": "9c9ee81",
@@ -201,14 +209,6 @@
       "build": 411,
       "released_at": "2026-12-06T13:41:57+00:00",
       "notes": "Pakiety: VPN WireGuard jako pakiet ethos-vpn (nowa capability net_admin, pełny i split tunel, pliki .conf dla telefonu)"
-    },
-    {
-      "version": "2.51.8",
-      "git_sha": "36e5b5d",
-      "git_sha_full": "36e5b5dfe8c3529f2f8f2d893f8ec93c156e5728",
-      "build": 409,
-      "released_at": "2026-12-03T15:53:54+00:00",
-      "notes": "Music: „Zmniejsz bibliotekę NAS” — wszystkie pliki powyżej progu są przekonwertowane do AAC 96 kbps, z raportem zaoszczędzonego miejsca"
     }
   ]
 }
