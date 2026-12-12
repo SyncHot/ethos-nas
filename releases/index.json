@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-12T05:40:38+00:00",
+  "generated_at": "2026-12-12T06:06:29+00:00",
   "latest": {
-    "version": "2.56.13",
-    "git_sha": "232c429",
-    "git_sha_full": "232c429e73c66145c7657f03099925df536ce008",
-    "build": 501,
-    "released_at": "2026-12-12T05:40:38+00:00",
+    "version": "2.56.14",
+    "git_sha": "1221227",
+    "git_sha_full": "1221227125ceeb8f8cb08cc2f2284c862673e37e",
+    "build": 503,
+    "released_at": "2026-12-12T06:06:29+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.14",
+      "git_sha": "1221227",
+      "git_sha_full": "1221227125ceeb8f8cb08cc2f2284c862673e37e",
+      "build": 503,
+      "released_at": "2026-12-12T06:06:29+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.13",
       "git_sha": "232c429",
@@ -201,14 +209,6 @@
       "build": 419,
       "released_at": "2026-12-07T04:42:12+00:00",
       "notes": "Firewall: reguły ethos-docker dla podsieci Dockera — SSH z telefonu przez WireGuard działa przy włączonym UFW; reconcile w tle co 5 min"
-    },
-    {
-      "version": "2.52.2",
-      "git_sha": "af5eeb8",
-      "git_sha_full": "af5eeb878eded64beb1dd105e6cb484c5278b96f",
-      "build": 417,
-      "released_at": "2026-12-07T04:08:06+00:00",
-      "notes": "Backup pakietów: jeden nieczytelny pakiet nie przerywa już całego przebiegu (payload pominięty, usługa startuje od razu, przebieg = sukces z ostrzeżeniami); ethos-pack lint ostrzega o folderze danych bez user:/PUID"
     }
   ]
 }
