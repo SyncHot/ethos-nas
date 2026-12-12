@@ -497,6 +497,12 @@ async def auth_middleware(request: Request, call_next):
         "/terminal",
         "/terminal/",
         "/manifest-terminal.webmanifest",
+        # Code Editor PWA (docs/editor-pwa.md): the phone counterpart of the
+        # ethos-editor package. Same rules: the page and manifest load before
+        # sign-in; /api/editor/* and /api/files/* still require the JWT.
+        "/editor",
+        "/editor/",
+        "/manifest-editor.webmanifest",
     }
     if path in public_paths:
         return await call_next(request)
@@ -821,6 +827,26 @@ async def serve_books_slash() -> FileResponse:
 @app.get("/manifest-books.webmanifest", include_in_schema=False)
 async def books_manifest() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "manifest-books.webmanifest"), media_type="application/manifest+json")
+
+
+# Code Editor PWA: the phone counterpart of the ethos-editor package
+# (docs/editor-pwa.md). A separate HTML entry like /books — the desktop shell
+# is a window manager and cannot be pinned as an app. The page talks to the
+# core /api/editor/* and /api/files/* routers directly, so projects, git state
+# and files are shared with the desktop window.
+@app.get("/editor", include_in_schema=False)
+async def serve_editor() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "editor.html"), media_type="text/html")
+
+
+@app.get("/editor/", include_in_schema=False)
+async def serve_editor_slash() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "editor.html"), media_type="text/html")
+
+
+@app.get("/manifest-editor.webmanifest", include_in_schema=False)
+async def editor_manifest() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "manifest-editor.webmanifest"), media_type="application/manifest+json")
 
 
 # Terminal PWA: the installable standalone terminal (issue #4, docs/terminal-pwa.md).

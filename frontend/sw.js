@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v13';
+const CACHE_VERSION = 'ethos-shell-v14';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -160,6 +160,21 @@ const SHELL_URLS = [
     '/static/icons/terminal-512.png',
     '/static/icons/terminal-maskable-512.png',
     '/static/icons/terminal-apple-touch-icon.png',
+    // Code Editor PWA (docs/editor-pwa.md): page, manifest and the app graph.
+    // CodeMirror is vendored in core already (the desktop shell links the same
+    // copy); it is precached lazily by the fetch handler on first visit, so an
+    // installed editor opens offline after one online load. Later phases add
+    // their static/editor/*.js modules here too.
+    '/editor',
+    '/editor/',
+    '/manifest-editor.webmanifest',
+    '/static/css/editor.css',
+    '/static/editor/api.js',
+    '/static/editor/editor.js',
+    '/static/icons/editor-192.png',
+    '/static/icons/editor-512.png',
+    '/static/icons/editor-maskable-512.png',
+    '/static/icons/editor-apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -168,7 +183,7 @@ self.addEventListener('install', (event) => {
         // Individual adds so one failure (e.g. offline at install time) does not
         // abort the whole precache.
         await Promise.all(SHELL_URLS.map(async (url) => {
-            try { await cache.add(new Request(url, { cache: 'reload' })); } catch (_) { /* optional */ }
+            try { await cache.add(new Request(url, { cache: 'reload' })); } catch { /* optional */ }
         }));
         await self.skipWaiting();
     })());
@@ -230,7 +245,8 @@ self.addEventListener('fetch', (event) => {
                         : (path === '/music' || path === '/music/') ? path
                             : (path === '/books' || path === '/books/') ? path
                                 : (path === '/terminal' || path === '/terminal/') ? path
-                                    : '/';
+                                    : (path === '/editor' || path === '/editor/') ? path
+                                        : '/';
                 const shell = await caches.match(fallback, { ignoreSearch: true });
                 if (shell) return shell;
             }

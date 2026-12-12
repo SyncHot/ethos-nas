@@ -1,0 +1,48 @@
+{
+  "name": "EthOS Code Editor",
+  "short_name": "Editor",
+  "description": "Edytor kodu z NAS-a na telefonie: projekty, pliki, git i terminal — te same dane co w desktopowym EthOS Code Editor.",
+  "id": "/editor",
+  "start_url": "/editor",
+  "scope": "/editor",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#1e1e1e",
+  "theme_color": "#1e1e1e",
+  "categories": ["developer", "productivity"],
+  "icons": [
+    {
+      "src": "/static/icons/editor-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/editor-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/editor-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Projekty",
+      "short_name": "Projekty",
+      "url": "/editor?view=projects",
+      "icons": [{ "src": "/static/icons/editor-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Source Control",
+      "short_name": "Git",
+      "url": "/editor?view=scm",
+      "icons": [{ "src": "/static/icons/editor-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

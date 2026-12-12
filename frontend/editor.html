@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Editor — EthOS</title>
+    <meta name="description" content="Edytor kodu z NAS-a na telefonie: projekty, pliki, git i terminal.">
+    <meta name="theme-color" content="#1e1e1e">
+    <link rel="manifest" href="/manifest-editor.webmanifest">
+    <link rel="apple-touch-icon" href="/static/icons/editor-apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Editor">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="stylesheet" href="/static/css/tokens.css">
+    <link rel="stylesheet" href="/static/css/editor.css">
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('ethos-theme');
+                document.documentElement.className = theme === 'light' ? 'light' : 'dark';
+            } catch {
+                document.documentElement.className = 'dark';
+            }
+        })();
+    </script>
+</head>
+<body class="ed-body">
+    <div id="toastContainer" class="toast-container" aria-live="polite" role="status"></div>
+
+    <!-- Sign-in (the NAS credentials, same JWT as the desktop) -->
+    <section id="ed-login" class="ed-login" hidden data-testid="editor-login">
+        <form id="ed-login-form" class="ed-login-card" autocomplete="on">
+            <div class="ed-login-icon" aria-hidden="true">⟨/⟩</div>
+            <h1>EthOS Code Editor</h1>
+            <p>Zaloguj się kontem NAS.</p>
+            <label>
+                <span>Użytkownik</span>
+                <input id="ed-username" name="username" autocapitalize="none" autocorrect="off"
+                       autocomplete="username" required>
+            </label>
+            <label>
+                <span>Hasło</span>
+                <input id="ed-password" name="password" type="password" autocomplete="current-password" required>
+            </label>
+            <button type="submit" class="ed-btn primary" id="ed-login-submit">Zaloguj</button>
+            <p id="ed-login-error" class="ed-login-error" role="alert"></p>
+        </form>
+    </section>
+
+    <!-- Main app -->
+    <div id="ed-app" class="ed-app" hidden data-testid="editor-app">
+        <header class="ed-top">
+            <div class="ed-brand">
+                <img class="ed-brand-icon" src="/static/icons/editor-192.png" alt="" width="22" height="22" decoding="async">
+                <strong>Editor</strong>
+            </div>
+            <span id="ed-net" class="ed-pill" role="status" hidden>Offline</span>
+            <div class="ed-top-actions">
+                <button type="button" class="ed-icon-btn" id="ed-install" title="Zainstaluj aplikację" hidden>⤓</button>
+                <button type="button" class="ed-icon-btn" id="ed-menu-btn" title="Menu"
+                        aria-label="Menu" aria-expanded="false">⋯</button>
+            </div>
+            <div id="ed-menu" class="ed-menu" hidden>
+                <button type="button" data-action="projects">Projekty</button>
+                <button type="button" data-action="logout">Wyloguj</button>
+            </div>
+        </header>
+        <main id="ed-content" class="ed-content" aria-live="polite"></main>
+    </div>
+
+    <script type="module" src="/static/editor/editor.js"></script>
+</body>
+</html>
