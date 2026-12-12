@@ -1,5 +1,6 @@
 """EthOS NAS — Central configuration via environment variables."""
 
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 # The value shipped in the repo. Hitting it in production means every token is
 # forgeable — main.py checks for it at startup and raises a notification event.
 DEFAULT_JWT_SECRET = "change-this-in-production"
-APP_VERSION = "2.56.13"
+APP_VERSION = "2.56.14"
 
 # Checkout root (…/ethos-nas). APK locations resolve from here instead of a
 # hardcoded home directory, so a clone works for any user.
@@ -88,9 +89,48 @@ def _bootstrap_jwt_secret() -> None:
 _bootstrap_jwt_secret()
 
 
+_log = logging.getLogger("ethos-nas.config")
+
+
+def _env_number(name: str, cast, default, minimum=None, maximum=None):
+    """Read one numeric setting, falling back to *default* on a bad value.
+
+    A typo in the unit file or `.env` (empty string, garbage, negative or zero
+    interval, percentage outside 0-100) must neither crash the import nor
+    misbehave silently: log a WARNING and use the documented default instead
+    (#19). Bounds are inclusive.
+    """
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = cast(raw.strip())
+    except (TypeError, ValueError):
+        _log.warning("Invalid %s=%r, using default %r", name, raw, default)
+        return default
+    too_low = minimum is not None and value < minimum
+    too_high = maximum is not None and value > maximum
+    if too_low or too_high:
+        lo = "-inf" if minimum is None else minimum
+        hi = "inf" if maximum is None else maximum
+        _log.warning("%s=%r outside [%s, %s], using default %r", name, raw, lo, hi, default)
+        return default
+    return value
+
+
+def _env_int(name: str, default: int, minimum: int | None = None, maximum: int | None = None) -> int:
+    """Integer setting with optional inclusive bounds (#19)."""
+    return _env_number(name, int, default, minimum, maximum)
+
+
+def _env_float(name: str, default: float, minimum: float | None = None, maximum: float | None = None) -> float:
+    """Float setting with optional inclusive bounds (#19)."""
+    return _env_number(name, float, default, minimum, maximum)
+
+
 class Settings:
     HOST: str = os.getenv("ETHOS_HOST", "0.0.0.0")
-    PORT: int = int(os.getenv("ETHOS_PORT", "9000"))
+    PORT: int = _env_int("ETHOS_PORT", 9000, 1, 65535)
     DEBUG: bool = os.getenv("ETHOS_DEBUG", "false").lower() == "true"
     # Explicit opt-in to run with the built-in JWT secret. Without it the app
     # logs at CRITICAL and raises a Notification Center error at startup — but
@@ -158,21 +198,21 @@ class Settings:
         "yes",
         "on",
     )
-    PACKAGES_MAX_INDEX_BYTES: int = int(os.getenv("ETHOS_PACKAGES_MAX_INDEX_BYTES", str(5 * 1024 * 1024)))
-    PACKAGES_MAX_MANIFEST_BYTES: int = int(os.getenv("ETHOS_PACKAGES_MAX_MANIFEST_BYTES", str(2 * 1024 * 1024)))
-    PACKAGES_MAX_ARTIFACT_BYTES: int = int(os.getenv("ETHOS_PACKAGES_MAX_ARTIFACT_BYTES", str(256 * 1024 * 1024)))
-    PACKAGES_TTL_SECONDS: int = int(os.getenv("ETHOS_PACKAGES_TTL_SECONDS", "900"))
+    PACKAGES_MAX_INDEX_BYTES: int = _env_int("ETHOS_PACKAGES_MAX_INDEX_BYTES", 5 * 1024 * 1024)
+    PACKAGES_MAX_MANIFEST_BYTES: int = _env_int("ETHOS_PACKAGES_MAX_MANIFEST_BYTES", 2 * 1024 * 1024)
+    PACKAGES_MAX_ARTIFACT_BYTES: int = _env_int("ETHOS_PACKAGES_MAX_ARTIFACT_BYTES", 256 * 1024 * 1024)
+    PACKAGES_TTL_SECONDS: int = _env_int("ETHOS_PACKAGES_TTL_SECONDS", 900, minimum=1)
     # Refuse install/update when the data filesystem has less than this reserve.
-    PACKAGES_MIN_FREE_MB: int = int(os.getenv("ETHOS_PACKAGES_MIN_FREE_MB", "2048"))
+    PACKAGES_MIN_FREE_MB: int = _env_int("ETHOS_PACKAGES_MIN_FREE_MB", 2048)
     # Filesystem `docker info` reports as Docker Root Dir; auto-detected when empty
     # (images do not live under DATA_DIR, so both reserves are checked).
     PACKAGES_DOCKER_ROOT: str = os.getenv("ETHOS_PACKAGES_DOCKER_ROOT", "")
     # Background check for package updates (services/package_update_service.py).
     PACKAGES_UPDATE_CHECK: bool = os.getenv("ETHOS_PACKAGES_UPDATE_CHECK", "true").lower() in ("1", "true", "yes", "on")
-    PACKAGES_UPDATE_CHECK_HOURS: float = float(os.getenv("ETHOS_PACKAGES_UPDATE_CHECK_HOURS", "6"))
+    PACKAGES_UPDATE_CHECK_HOURS: float = _env_float("ETHOS_PACKAGES_UPDATE_CHECK_HOURS", 6.0, minimum=0.1)
     # Container-health monitor (services/package_health_service.py).
     PACKAGES_HEALTH_CHECK: bool = os.getenv("ETHOS_PACKAGES_HEALTH_CHECK", "true").lower() in ("1", "true", "yes", "on")
-    PACKAGES_HEALTH_INTERVAL_SECONDS: int = int(os.getenv("ETHOS_PACKAGES_HEALTH_INTERVAL_SECONDS", "90"))
+    PACKAGES_HEALTH_INTERVAL_SECONDS: int = _env_int("ETHOS_PACKAGES_HEALTH_INTERVAL_SECONDS", 90, minimum=1)
     # Seed the official signed source on a fresh install. Tests set this to 0
     # so they never depend on GitHub availability.
     PACKAGES_DEFAULT_SOURCE: bool = os.getenv("ETHOS_PACKAGES_DEFAULT_SOURCE", "true").lower() in (
@@ -202,11 +242,11 @@ class Settings:
     UPDATE_PUBKEY: str = os.getenv("ETHOS_UPDATE_PUBKEY", RELEASE_PUBKEY_B64)
     # Root helper installed by setup_scripts/setup_service.sh (argument-free sudo).
     UPDATE_HELPER: str = os.getenv("ETHOS_UPDATE_HELPER", "/usr/local/bin/ethos-update")
-    UPDATE_MAX_INDEX_BYTES: int = int(os.getenv("ETHOS_UPDATE_MAX_INDEX_BYTES", str(256 * 1024)))
+    UPDATE_MAX_INDEX_BYTES: int = _env_int("ETHOS_UPDATE_MAX_INDEX_BYTES", 256 * 1024)
     # A cached result younger than this is returned without a network round-trip.
-    UPDATE_TTL_SECONDS: int = int(os.getenv("ETHOS_UPDATE_TTL_SECONDS", "3600"))
+    UPDATE_TTL_SECONDS: int = _env_int("ETHOS_UPDATE_TTL_SECONDS", 3600, minimum=1)
     # Background check cadence (the first run happens one interval after start).
-    UPDATE_CHECK_HOURS: float = float(os.getenv("ETHOS_UPDATE_CHECK_HOURS", "24"))
+    UPDATE_CHECK_HOURS: float = _env_float("ETHOS_UPDATE_CHECK_HOURS", 24.0, minimum=0.1)
     # Browser-extension fallback for Settings → Updates: the extension repo's
     # release workflow publishes the stable `ethos-nas-downloader.zip` asset on
     # every vX.Y.Z tag, so this link survives versions. A zip deployed under
@@ -224,9 +264,9 @@ class Settings:
     OS_UPDATE_HELPER: str = os.getenv("ETHOS_OS_UPDATE_HELPER", "/usr/local/bin/ethos-os-update")
     # Tests point OS_UPDATE_HELPER at a fixture script and run it directly.
     OS_UPDATE_VIA_SUDO: bool = not os.getenv("ETHOS_OS_UPDATE_HELPER")
-    OS_UPDATE_TTL_SECONDS: int = int(os.getenv("ETHOS_OS_UPDATE_TTL_SECONDS", "3600"))
-    OS_UPDATE_CHECK_HOURS: float = float(os.getenv("ETHOS_OS_UPDATE_CHECK_HOURS", "24"))
-    OS_UPDATE_CHECK_TIMEOUT: int = int(os.getenv("ETHOS_OS_UPDATE_CHECK_TIMEOUT", "180"))
+    OS_UPDATE_TTL_SECONDS: int = _env_int("ETHOS_OS_UPDATE_TTL_SECONDS", 3600, minimum=1)
+    OS_UPDATE_CHECK_HOURS: float = _env_float("ETHOS_OS_UPDATE_CHECK_HOURS", 24.0, minimum=0.1)
+    OS_UPDATE_CHECK_TIMEOUT: int = _env_int("ETHOS_OS_UPDATE_CHECK_TIMEOUT", 180, minimum=1)
 
     # ── OS image (A/B) updates (services/os_image_service.py) ───────────────
     # Signed ethos-os-release index with a slot-agnostic rootfs artifact. The
@@ -240,60 +280,60 @@ class Settings:
     OS_IMAGE_HELPER: str = os.getenv("ETHOS_OS_IMAGE_HELPER", "/usr/local/bin/ethos-os-image")
     # Tests point OS_IMAGE_HELPER at a fixture script and run it directly.
     OS_IMAGE_VIA_SUDO: bool = not os.getenv("ETHOS_OS_IMAGE_HELPER")
-    OS_IMAGE_TTL_SECONDS: int = int(os.getenv("ETHOS_OS_IMAGE_TTL_SECONDS", "3600"))
-    OS_IMAGE_CHECK_HOURS: float = float(os.getenv("ETHOS_OS_IMAGE_CHECK_HOURS", "24"))
-    OS_IMAGE_MAX_BYTES: int = int(os.getenv("ETHOS_OS_IMAGE_MAX_BYTES", str(4 * 1024 * 1024 * 1024)))
+    OS_IMAGE_TTL_SECONDS: int = _env_int("ETHOS_OS_IMAGE_TTL_SECONDS", 3600, minimum=1)
+    OS_IMAGE_CHECK_HOURS: float = _env_float("ETHOS_OS_IMAGE_CHECK_HOURS", 24.0, minimum=0.1)
+    OS_IMAGE_MAX_BYTES: int = _env_int("ETHOS_OS_IMAGE_MAX_BYTES", 4 * 1024 * 1024 * 1024)
 
     # ── System Health Monitor (services/health_monitor_service.py) ───────────
     # How often the background checker runs (seconds).
-    HEALTH_CHECK_INTERVAL: int = int(os.getenv("ETHOS_HEALTH_CHECK_INTERVAL", "300"))
+    HEALTH_CHECK_INTERVAL: int = _env_int("ETHOS_HEALTH_CHECK_INTERVAL", 300, minimum=1)
     # Warn when any real mount's usage reaches this percent.
-    DISK_WARN_PERCENT: float = float(os.getenv("ETHOS_DISK_WARN_PERCENT", "90"))
+    DISK_WARN_PERCENT: float = _env_float("ETHOS_DISK_WARN_PERCENT", 90.0, 0, 100)
     # Clear the alert (and emit a recovery event) once usage drops below this
     # percent. Kept below DISK_WARN_PERCENT for hysteresis so a disk hovering
     # at the threshold doesn't flap between warning and recovered.
-    DISK_RECOVER_PERCENT: float = float(os.getenv("ETHOS_DISK_RECOVER_PERCENT", "85"))
+    DISK_RECOVER_PERCENT: float = _env_float("ETHOS_DISK_RECOVER_PERCENT", 85.0, 0, 100)
     # While a condition persists, re-alert at most once per this many seconds
     # (default 6 h) so a full disk doesn't spam the Notification Center.
-    HEALTH_ALERT_COOLDOWN: int = int(os.getenv("ETHOS_HEALTH_ALERT_COOLDOWN", "21600"))
+    HEALTH_ALERT_COOLDOWN: int = _env_int("ETHOS_HEALTH_ALERT_COOLDOWN", 21600, minimum=1)
     # RAM usage thresholds for the memory-pressure check (same semantics as
     # the disk pair; overridable at runtime via PUT /api/health/config).
-    MEMORY_WARN_PERCENT: float = float(os.getenv("ETHOS_MEMORY_WARN_PERCENT", "90"))
-    MEMORY_RECOVER_PERCENT: float = float(os.getenv("ETHOS_MEMORY_RECOVER_PERCENT", "85"))
+    MEMORY_WARN_PERCENT: float = _env_float("ETHOS_MEMORY_WARN_PERCENT", 90.0, 0, 100)
+    MEMORY_RECOVER_PERCENT: float = _env_float("ETHOS_MEMORY_RECOVER_PERCENT", 85.0, 0, 100)
 
     # Temperature warning threshold (°C) for any sensor; recovery is fixed at
     # warn − 5°C (health_monitor_service.TEMP_HYSTERESIS_C).
-    TEMP_WARN_CELSIUS: float = float(os.getenv("ETHOS_TEMP_WARN_CELSIUS", "85"))
+    TEMP_WARN_CELSIUS: float = _env_float("ETHOS_TEMP_WARN_CELSIUS", 85.0)
     # Swap warning threshold (percent of swap used) for the health monitor.
-    SWAP_WARN_PERCENT: float = float(os.getenv("ETHOS_SWAP_WARN_PERCENT", "50"))
-    SWAP_RECOVER_PERCENT: float = float(os.getenv("ETHOS_SWAP_RECOVER_PERCENT", "40"))
+    SWAP_WARN_PERCENT: float = _env_float("ETHOS_SWAP_WARN_PERCENT", 50.0, 0, 100)
+    SWAP_RECOVER_PERCENT: float = _env_float("ETHOS_SWAP_RECOVER_PERCENT", 40.0, 0, 100)
 
     # ── Memory-pressure guard (services/pressure_guard.py) ──────────────────
     # A 15 s sampler turns "the box is nearly out of memory" into a pause of
     # heavy background work *before* systemd-oomd/the kernel pick a victim.
-    PRESSURE_CHECK_INTERVAL: float = float(os.getenv("ETHOS_PRESSURE_CHECK_INTERVAL", "15"))
+    PRESSURE_CHECK_INTERVAL: float = _env_float("ETHOS_PRESSURE_CHECK_INTERVAL", 15.0, minimum=0.1)
     # PSI source; tests point this at a fixture file.
     PRESSURE_FILE: str = os.getenv("ETHOS_PRESSURE_FILE", "/proc/pressure/memory")
     # Soft pressure: log only. Hard: heavy work refuses to start until it clears.
-    PRESSURE_SOFT_AVAILABLE_PCT: float = float(os.getenv("ETHOS_PRESSURE_SOFT_AVAILABLE_PCT", "8"))
-    PRESSURE_HARD_AVAILABLE_PCT: float = float(os.getenv("ETHOS_PRESSURE_HARD_AVAILABLE_PCT", "4"))
-    PRESSURE_SOFT_PSI_SOME: float = float(os.getenv("ETHOS_PRESSURE_SOFT_PSI_SOME", "25"))
-    PRESSURE_HARD_PSI_FULL: float = float(os.getenv("ETHOS_PRESSURE_HARD_PSI_FULL", "10"))
+    PRESSURE_SOFT_AVAILABLE_PCT: float = _env_float("ETHOS_PRESSURE_SOFT_AVAILABLE_PCT", 8.0, 0, 100)
+    PRESSURE_HARD_AVAILABLE_PCT: float = _env_float("ETHOS_PRESSURE_HARD_AVAILABLE_PCT", 4.0, 0, 100)
+    PRESSURE_SOFT_PSI_SOME: float = _env_float("ETHOS_PRESSURE_SOFT_PSI_SOME", 25.0, 0, 100)
+    PRESSURE_HARD_PSI_FULL: float = _env_float("ETHOS_PRESSURE_HARD_PSI_FULL", 10.0, 0, 100)
     # How long a queued render may wait for pressure to clear before failing.
-    PRESSURE_WAIT_SECONDS: int = int(os.getenv("ETHOS_PRESSURE_WAIT_SECONDS", "300"))
+    PRESSURE_WAIT_SECONDS: int = _env_int("ETHOS_PRESSURE_WAIT_SECONDS", 300, minimum=1)
 
     # ── Child process limits (services/child_limits.py) ─────────────────────
     # RLIMIT_AS (MiB) applied to spawned media processes so a runaway encode
     # fails cleanly instead of being the kernel's OOM victim. 0 disables.
-    CHILD_RENDER_MEM_LIMIT_MB: int = int(os.getenv("ETHOS_RENDER_MEM_LIMIT_MB", "3072"))
-    CHILD_PROBE_MEM_LIMIT_MB: int = int(os.getenv("ETHOS_PROBE_MEM_LIMIT_MB", "1024"))
-    CHILD_THUMB_MEM_LIMIT_MB: int = int(os.getenv("ETHOS_THUMB_MEM_LIMIT_MB", "512"))
+    CHILD_RENDER_MEM_LIMIT_MB: int = _env_int("ETHOS_RENDER_MEM_LIMIT_MB", 3072)
+    CHILD_PROBE_MEM_LIMIT_MB: int = _env_int("ETHOS_PROBE_MEM_LIMIT_MB", 1024)
+    CHILD_THUMB_MEM_LIMIT_MB: int = _env_int("ETHOS_THUMB_MEM_LIMIT_MB", 512)
     # nice level for background media work (0 = do not renice).
-    CHILD_NICE: int = int(os.getenv("ETHOS_CHILD_NICE", "10"))
+    CHILD_NICE: int = _env_int("ETHOS_CHILD_NICE", 10)
 
     # ── Network throughput history (services/net_stats_service.py) ───────────
     # How often the sampler records total RX/TX counters (seconds).
-    NET_STATS_INTERVAL: int = int(os.getenv("ETHOS_NET_STATS_INTERVAL", "60"))
+    NET_STATS_INTERVAL: int = _env_int("ETHOS_NET_STATS_INTERVAL", 60, minimum=1)
 
     # ── Downloads: tb7.pl multihoster (services/tb7.py) ──────────────────────
     # Override only for tests/development (a local fixture server); production
@@ -356,47 +396,47 @@ class Settings:
 
     # ── Retention (services/retention_service.py) ────────────────────────────
     # How often the sweep runs (seconds, minimum 300).
-    RETENTION_INTERVAL: int = int(os.getenv("ETHOS_RETENTION_INTERVAL", "21600"))
+    RETENTION_INTERVAL: int = _env_int("ETHOS_RETENTION_INTERVAL", 21600, minimum=1)
     # Abandoned chunked uploads and playback transcodes older than this go away.
-    TEMP_CHUNK_TTL_HOURS: int = int(os.getenv("ETHOS_TEMP_CHUNK_TTL_HOURS", "24"))
+    TEMP_CHUNK_TTL_HOURS: int = _env_int("ETHOS_TEMP_CHUNK_TTL_HOURS", 24, minimum=1)
     # File Manager recycle bin retention.
-    TRASH_RETENTION_DAYS: int = int(os.getenv("ETHOS_TRASH_RETENTION_DAYS", "30"))
+    TRASH_RETENTION_DAYS: int = _env_int("ETHOS_TRASH_RETENTION_DAYS", 30, minimum=1)
     # Orphan *.part files left next to destinations by cancelled uploads or
     # killed copies (#17): the retention sweeper reaps regular files older
     # than this from PART_SWEEP_ROOTS. An empty root list disables the reap.
-    PART_FILE_MAX_AGE_HOURS: int = int(os.getenv("ETHOS_PART_FILE_MAX_AGE_HOURS", "24"))
+    PART_FILE_MAX_AGE_HOURS: int = _env_int("ETHOS_PART_FILE_MAX_AGE_HOURS", 24, minimum=1)
     PART_SWEEP_ROOTS: str = os.getenv("ETHOS_PART_SWEEP_ROOTS", "/home,/mnt,/media")
 
     # Upload guard (audit S7): refuse uploads that would drop the target
     # filesystem below this floor — a full disk corrupts json_store/SQLite
     # writes NAS-wide, so one account must not be able to cause it.
-    UPLOAD_MIN_FREE_MB: int = int(os.getenv("ETHOS_UPLOAD_MIN_FREE_MB", "512"))
+    UPLOAD_MIN_FREE_MB: int = _env_int("ETHOS_UPLOAD_MIN_FREE_MB", 512)
     # LRU caps for the two thumbnail caches.
-    THUMB_CACHE_MAX_FILES: int = int(os.getenv("ETHOS_THUMB_CACHE_MAX_FILES", "20000"))
-    VIDEO_THUMB_CACHE_MAX_FILES: int = int(os.getenv("ETHOS_VIDEO_THUMB_CACHE_MAX_FILES", "5000"))
+    THUMB_CACHE_MAX_FILES: int = _env_int("ETHOS_THUMB_CACHE_MAX_FILES", 20000)
+    VIDEO_THUMB_CACHE_MAX_FILES: int = _env_int("ETHOS_VIDEO_THUMB_CACHE_MAX_FILES", 5000)
     # Concurrent video thumbnail workers. Each ffmpeg run is capped to two
     # decode threads and runs niced/idle-IO, so 2 keeps large HEVC files from
     # eating the box while still draining a folder in the background.
-    VIDEO_THUMB_CONCURRENCY: int = int(os.getenv("ETHOS_VIDEO_THUMB_CONCURRENCY", "2"))
+    VIDEO_THUMB_CONCURRENCY: int = _env_int("ETHOS_VIDEO_THUMB_CONCURRENCY", 2)
 
     # ── Unified log store (services/log_service.py, docs/logs.md) ────────────
     # In-memory ring size (entries), per-file size cap and generation count.
     # 5000 × 1 MiB × 5 keeps the viewer useful while capping the disk at ~5 MiB.
-    LOG_RING_SIZE: int = int(os.getenv("ETHOS_LOG_RING_SIZE", "5000"))
-    LOG_MAX_BYTES: int = int(os.getenv("ETHOS_LOG_MAX_BYTES", str(1024 * 1024)))
-    LOG_FILES: int = int(os.getenv("ETHOS_LOG_FILES", "5"))
+    LOG_RING_SIZE: int = _env_int("ETHOS_LOG_RING_SIZE", 5000)
+    LOG_MAX_BYTES: int = _env_int("ETHOS_LOG_MAX_BYTES", 1024 * 1024)
+    LOG_FILES: int = _env_int("ETHOS_LOG_FILES", 5)
     # Identical events inside this window are folded into one row with `count`.
-    LOG_DEDUPE_WINDOW: float = float(os.getenv("ETHOS_LOG_DEDUPE_WINDOW", "30"))
+    LOG_DEDUPE_WINDOW: float = _env_float("ETHOS_LOG_DEDUPE_WINDOW", 30.0, minimum=0.1)
     # Browser/package ingest budget per user (events per minute).
-    LOG_INGEST_PER_MIN: int = int(os.getenv("ETHOS_LOG_INGEST_PER_MIN", "120"))
+    LOG_INGEST_PER_MIN: int = _env_int("ETHOS_LOG_INGEST_PER_MIN", 120, minimum=1)
     # Base level for the Python loggers (debug | info | warning | error).
     LOG_LEVEL: str = os.getenv("ETHOS_LOG_LEVEL", "info").lower()
 
     # ── State snapshots (services/config_archive.py) ─────────────────────────
     # Daily archive of every JSON store + gallery index in <DATA_DIR>/snapshots/.
     CONFIG_SNAPSHOT_ENABLED: bool = os.getenv("ETHOS_CONFIG_SNAPSHOT", "1") not in ("0", "false", "False")
-    CONFIG_SNAPSHOT_INTERVAL: int = int(os.getenv("ETHOS_CONFIG_SNAPSHOT_INTERVAL", "86400"))
-    CONFIG_SNAPSHOT_KEEP: int = int(os.getenv("ETHOS_CONFIG_SNAPSHOT_KEEP", "7"))
+    CONFIG_SNAPSHOT_INTERVAL: int = _env_int("ETHOS_CONFIG_SNAPSHOT_INTERVAL", 86400, minimum=1)
+    CONFIG_SNAPSHOT_KEEP: int = _env_int("ETHOS_CONFIG_SNAPSHOT_KEEP", 7)
 
 
 settings = Settings()

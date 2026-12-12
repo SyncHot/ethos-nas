@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.14] - 2026-12-12
+
+### Fixed
+- Config: a bad numeric environment value (empty string, garbage, negative
+  or zero interval, percentage outside 0–100) no longer crashes the service
+  at import time — every setting now falls back to its documented default
+  and logs a WARNING naming the variable, so one typo in `.env` or the unit
+  file can no longer take the whole NAS down (#19).
+
 ## [2.56.13] - 2026-12-12
 
 ### Fixed
