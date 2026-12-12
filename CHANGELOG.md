@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.11] - 2026-12-12
+
+### Fixed
+- Taskbar: clicking an item now focuses (or minimizes) that item's own window.
+  Previously, with several windows open, every taskbar icon controlled the
+  last-opened window — the others could not be reached from the taskbar (#6).
+
 ## [2.56.10] - 2026-12-11
 
 ### Fixed

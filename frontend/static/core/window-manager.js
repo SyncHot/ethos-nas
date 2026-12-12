@@ -674,18 +674,13 @@ export function renderTaskbar() {
 
     let focusedWinId = null;
     for (const [k, v] of openWindows.entries()) { if (v.element.classList.contains('focused')) { focusedWinId = k; break; } }
-    const windowsArray = Array.from(openWindows.values());
-    for (var i = 0; i < windowsArray.length; i++) {
-        var w = windowsArray[i];
+    // Build items through _createTaskbarItem() — one closure-correct binding per
+    // item (#6: a `var targetEl` in this loop made every item focus the same window).
+    for (const w of openWindows.values()) {
+        const btn = _createTaskbarItem(w);
         const isMinimized = w.element.classList.contains('minimized');
-        const isActive = focusedWinId === w.element.id && !isMinimized;
-        var btn = document.createElement('div');
-        btn.className = 'taskbar-item' + (isActive ? ' active' : '') + (isMinimized ? ' minimized-window' : '');
-        btn.setAttribute('data-win-id', w.element.id);
-        btn.innerHTML = `<span class="taskbar-item-icon">${w.icon}</span><span>${escapeHtml(w.title)}</span>`;
-        var targetEl = w.element;
-        btn.onclick = function () { if (targetEl.classList.contains('minimized')) restoreWindowWin(targetEl); else if (targetEl.classList.contains('focused')) minimizeWindowWin(targetEl.querySelector('.minimize-btn')); else focusWindow(targetEl); };
-        btn.oncontextmenu = function (e) { e.preventDefault(); e.stopPropagation(); showTaskbarContextMenu(e.clientX, e.clientY, targetEl); };
+        btn.classList.toggle('active', focusedWinId === w.element.id && !isMinimized);
+        btn.classList.toggle('minimized-window', isMinimized);
         tb.appendChild(btn);
     }
     const sys = document.createElement('div'); sys.className = 'taskbar-item taskbar-system';
