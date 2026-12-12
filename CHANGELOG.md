@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.12] - 2026-12-12
+
+### Fixed
+- Files: a cancelled or interrupted upload no longer leaves an orphan
+  `*.part` file next to the destination — the partial file is removed as the
+  transfer is aborted, and the retention sweep now also reaps stale `*.part`
+  orphans (older than 24 h) left behind by older versions (#17).
+
 ## [2.56.11] - 2026-12-12
 
 ### Fixed

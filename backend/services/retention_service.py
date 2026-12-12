@@ -7,14 +7,18 @@ Everything EthOS writes under `settings.DATA_DIR` that can grow without bound:
   trash/         — per-user recycle bins (age policy applied per trashed item)
   thumbnails/    — image thumbnail cache (LRU file cap)
   video_thumbs/  — video frame cache (LRU file cap)
+  *.part orphans — cancelled uploads / killed copies leave ``<dst>.part`` next
+                  to the destination; regular files older than
+                  PART_FILE_MAX_AGE_HOURS under PART_SWEEP_ROOTS are reaped (#17)
 
 The same loop keeps the state archives fresh: once a day it asks
 `services/config_archive` for a snapshot of every JSON store + the gallery index
 (kept in `<DATA_DIR>/snapshots/`, newest `CONFIG_SNAPSHOT_KEEP`).
 
 The sweep runs in a lifespan-managed background loop (default every 6 h) and is
-safe to call manually. It only ever touches the directories listed above, never
-follows symlinks, and logs a single INFO line per run plus WARNINGs per failure.
+safe to call manually. Besides the directories listed above it only ever removes
+stale ``*.part`` orphans from PART_SWEEP_ROOTS, never follows symlinks, and logs
+a single INFO line per run plus WARNINGs per failure.
 """
 
 import asyncio
@@ -103,6 +107,60 @@ def _remove(entry: Path) -> tuple[bool, int]:
     return True, size
 
 
+def _part_sweep_roots() -> list[str]:
+    """Roots scanned for orphan ``*.part`` files (settings.PART_SWEEP_ROOTS)."""
+    raw = getattr(settings, "PART_SWEEP_ROOTS", "") or ""
+    return [p.strip() for p in raw.split(",") if p.strip()]
+
+
+def _reap_stale_part(entry: Path, cutoff: float) -> tuple[bool, int]:
+    """Unlink one stale ``*.part`` file; same (removed, bytes) contract as
+    :func:`_remove`. Never raises — a file that vanished under the walk or
+    cannot be unlinked is logged and counted as kept."""
+    try:
+        if entry.is_symlink() or not entry.is_file():
+            return False, 0
+        if _entry_mtime(entry) >= cutoff:
+            return False, 0
+        size = _entry_size(entry)
+        entry.unlink()
+        return True, size
+    except OSError:
+        logger.warning("Retention: could not reap %s", entry, exc_info=True)
+        return False, 0
+
+
+def _sweep_part_files(now: float | None = None) -> int:
+    """Reap ``*.part`` orphans older than ``PART_FILE_MAX_AGE_HOURS`` (#17).
+
+    Cancelled uploads and killed copies can leave ``<dst>.part`` next to the
+    destination. Only regular, non-symlink files whose name ends in ``.part``
+    are removed from the configured roots; symlinks are never followed and
+    nothing else is touched. Returns how many files were reaped; never raises.
+    """
+    now = time.time() if now is None else now
+    cutoff = now - settings.PART_FILE_MAX_AGE_HOURS * 3600
+    removed = freed = 0
+    for root in _part_sweep_roots():
+        try:
+            if not os.path.isdir(root):
+                continue
+            for dirpath, _dirnames, filenames in os.walk(root):
+                for fname in filenames:
+                    if not fname.endswith(".part"):
+                        continue
+                    ok, size = _reap_stale_part(Path(dirpath) / fname, cutoff)
+                    if ok:
+                        removed += 1
+                        freed += size
+        except OSError:
+            logger.warning("Retention: .part sweep of %s failed", root, exc_info=True)
+    if removed:
+        logger.info("Retention: reaped %d stale .part file(s), freed %.1f MB",
+                    removed, freed / 1_048_576)
+    return removed
+
+
 def sweep(only: list[str] | None = None) -> dict:
     """Apply the retention policy once. Returns a summary (never raises).
 
@@ -164,6 +222,13 @@ def sweep(only: list[str] | None = None) -> dict:
             summary["by_area"][name] = {"files": removed, "bytes": freed}
             summary["removed_files"] += removed
             summary["freed_bytes"] += freed
+
+    # Orphan *.part files next to user-visible destinations (#17). Not a
+    # DATA_DIR area: reaped regardless of `only`, reported on its own line.
+    try:
+        _sweep_part_files(now)
+    except Exception:  # noqa: BLE001 — the sweep must never raise
+        logger.warning("Retention: .part sweep failed", exc_info=True)
 
     if summary["removed_files"]:
         logger.info("Retention: removed %d item(s), freed %.1f MB",

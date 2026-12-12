@@ -36,6 +36,8 @@ os.environ.update({
     "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
     # Keep the suggestion sweep fast in CI — it walks the real /tmp, /var/cache…
     "ETHOS_DISK_CLEAN_SUGGESTION_BUDGET": "3",
+    # Hermetic: the retention sweep must never reap real *.part orphans (#17).
+    "ETHOS_PART_SWEEP_ROOTS": "",
 })
 
 _results: list[tuple[str, bool, str]] = []

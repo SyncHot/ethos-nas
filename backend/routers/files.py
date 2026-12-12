@@ -1111,6 +1111,7 @@ async def upload_file(
     # become) full, and re-check every 64 MiB so a long transfer cannot quietly
     # eat the last blocks out from under json_store/SQLite/journald.
     size = 0
+    pending_append: asyncio.Future | None = None
     try:
         if os.path.exists(tmp_dest):
             os.remove(tmp_dest)
@@ -1120,7 +1121,13 @@ async def upload_file(
             if size - last_check >= 64 * 1024 * 1024:
                 last_check = size
                 await asyncio.to_thread(ensure_free_space, abs_path, 0)
-            await asyncio.to_thread(_append_bytes, tmp_dest, chunk)
+            pending_append = asyncio.ensure_future(
+                asyncio.to_thread(_append_bytes, tmp_dest, chunk))
+            # shield: cancelling THIS task must not cancel the append Task —
+            # the worker thread cannot be stopped anyway, and the cancellation
+            # handler below has to wait for it before removing the .part file,
+            # otherwise the thread recreates the orphan right after removal.
+            await asyncio.shield(pending_append)
             size += len(chunk)
         await asyncio.to_thread(os.replace, tmp_dest, dest)
     except InsufficientSpaceError as exc:
@@ -1137,6 +1144,23 @@ async def upload_file(
             os.remove(tmp_dest)
         logger.error("Upload failed %s → %s: %s", filename, dest, exc)
         raise HTTPException(status_code=500, detail=f"Upload failed: {exc}") from exc
+    except asyncio.CancelledError:
+        # The client vanished mid-upload (or the server is shutting down) and
+        # the handler task was cancelled. CancelledError is a BaseException,
+        # so none of the handlers above see it — without this the partial file
+        # would accumulate next to the destination (#17). Remove it and let
+        # the cancellation propagate. An append may still be running in a
+        # worker thread (to_thread is not interruptible): wait for it first,
+        # otherwise the thread recreates the .part file right after removal.
+        if pending_append is not None and not pending_append.done():
+            try:
+                await pending_append
+            except BaseException:  # noqa: BLE001 — a second cancel must not skip cleanup
+                pass
+        with contextlib.suppress(OSError):
+            os.remove(tmp_dest)
+        logger.warning("Upload cancelled after %d bytes: %s → %s", size, filename, dest)
+        raise
 
     logger.info("Uploaded %s → %s (%d bytes)", filename, dest, size)
     # Tell every other Files window about the new file (the chunked

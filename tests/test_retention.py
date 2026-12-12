@@ -45,9 +45,12 @@ def main() -> int:
         "TRASH_RETENTION_DAYS": settings.TRASH_RETENTION_DAYS,
         "THUMB_CACHE_MAX_FILES": settings.THUMB_CACHE_MAX_FILES,
         "VIDEO_THUMB_CACHE_MAX_FILES": settings.VIDEO_THUMB_CACHE_MAX_FILES,
+        "PART_SWEEP_ROOTS": settings.PART_SWEEP_ROOTS,
     }
     try:
         settings.DATA_DIR = tmp
+        # Hermetic: never reap real roots during the unit sweep (#17).
+        settings.PART_SWEEP_ROOTS = ""
         settings.TEMP_CHUNK_TTL_HOURS = 24
         settings.TRASH_RETENTION_DAYS = 30
         settings.THUMB_CACHE_MAX_FILES = 3
