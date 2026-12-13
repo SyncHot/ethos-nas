@@ -82,6 +82,15 @@ known sha.
   is 5 attempts / 10 min per client.
 - **Port range:** VMM forwards are constrained to `(18190, 18194)`; if the VM is recreated, keep the
   same `guest_ports` so `ETHOS_TEST_BASE` stays valid.
+- **Docker available in the guest:** Docker Engine 29.10.0 + Compose 5.8.0 run as a systemd service,
+  `qa` is in the `docker` group, and the **Docker Manager** package (`ethos-docker` 1.0.8, files-only)
+  is installed via `POST /api/packages/install` — compose-based ethos-packages apps can be installed
+  and exercised inside the VM. (The hermetic docker tests tracked in #48 still don't need a daemon.)
+- **Guest layout:** `/opt/ethos-nas` is a plain file copy, **not a git repo** (sync = rsync/scp);
+  `DATA_DIR` defaults to `/opt/ethos-nas/backend/data`; the unit loads `ETHOS_JWT_SECRET` from
+  `/etc/ethos-nas/ethos.env` (`EnvironmentFile=-`). Auth probe gotcha: send
+  `Authorization: Bearer <token>` — a masked/garbled prefix yields a silent 401 that looks like a
+  server-side bug.
 
 ## Snapshots and rollback
 
@@ -139,11 +148,10 @@ Triage of the 31 failed files:
 | Class | Files | Cause |
 |---|---|---|
 | Environment — host `/tmp` fixtures invisible to guest API | test_archive_extract, test_editor, test_editor_git_cross_user, test_file_manager_fixes, test_file_station_broadcasts, test_files_favorites, test_fixture_permissions, test_gallery_rescan, test_gallery_rescan_insert, test_share_links | Tests create fixture files in host `/tmp`; the guest FastAPI cannot see them (`Path not found: /tmp/ethos-…`) |
-| Environment — no docker inside guest | test_docker_host, test_docker_manager_api | Guest has no docker daemon (engine status 403) |
 | Environment — no hardware / different network | test_health_monitor, test_usb_partition, test_surveillance, test_network | Empty sensor temps; no USB; QEMU NAT (`api=10.0.2.2 kernel=192.168.50.1`) |
 | VM-incompatible test design | test_appearance | Spawns its own isolated server and logs in as `qa` against **host** PAM — `qa` exists only in the guest → 401, aborts. Needs `ETHOS_TEST_BASE` support or a documented exclusion |
 | Flaky (rerun) | test_app_shell_ui, test_watch_folders, test_notifications | Timing-sensitive checks (`window did not appear`, `status=downloading`) |
-| **Real stale-test drift at HEAD** → issue #48 | test_users_api, test_settings_ui | See below |
+| **Real stale-test drift at HEAD** → issue #48 | test_users_api, test_settings_ui, test_docker_host, test_docker_manager_api | See below. The docker tests are hermetic API-surface checks (never touch a daemon) — no Docker install in the guest needed or helpful |
 
 ### Real findings (tracked in issue #48)
 
@@ -152,6 +160,17 @@ Triage of the 31 failed files:
   (expected 429). The stub `auth_router.pam_authenticate` no longer intercepts the
   `/api/auth/password` flow → endpoint drift between test and code.
 - `tests/test_settings_ui.py` — `[FAIL] rail has 9 sections — 10`: the test's own `SECTIONS`
-  constant (tests/test_settings_ui.py:128) is stale vs `frontend/static/apps/settings.js:31`.
+  constant (tests/test_settings_ui.py:128) is stale vs `frontend/static/apps/settings.js:31`,
+  which now renders 10 rail sections.
+- `tests/test_docker_manager_api.py` — hermetic; no daemon involved. Stale against HEAD:
+  `[FAIL] engine status endpoint exists` (static check for `@router.get("/docker/engine")` —
+  the route is now `@router.get("/docker/engine", dependencies=[Depends(require_admin)])`,
+  backend/routers/docker.py:349) and `[FAIL] user can read engine status — 403` (endpoint is
+  admin-only now; the test still expects 200 for a plain user).
+- `tests/test_docker_host.py` — hermetic pipeline-order check. Stale against HEAD:
+  `[FAIL] install runs deps after policy` — the canonical step order in
+  backend/services/package_jobs.py:33 now inserts a `wheels` stage: `("requires", "verify",
+  "download", "policy", "wheels", "deps", "deploy", "venv", "start", "done")`; the test still
+  expects `deps` directly after `policy`.
 
 Baseline snapshot taken mid-run: `disk0.clean-v2.56.14.qcow2` (see "Snapshots and rollback").
