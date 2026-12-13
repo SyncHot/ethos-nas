@@ -18,13 +18,13 @@
     --ui-accent: var(--accent);
     --ui-accent-soft: rgba(37, 99, 235, 0.10);
     --ui-accent-border: rgba(37, 99, 235, 0.45);
-    --ui-ok: #15803d;
+    --ui-ok: #166534;  /* AA on panel/surface (#79): was #15803d, measured 4.46:1 */
     --ui-ok-soft: rgba(21, 128, 61, 0.12);
     --ui-ok-border: rgba(21, 128, 61, 0.35);
     --ui-bad: #b91c1c;
     --ui-bad-soft: rgba(185, 28, 28, 0.08);
     --ui-bad-border: rgba(185, 28, 28, 0.32);
-    --ui-warn: #b45309;
+    --ui-warn: #92400e;  /* AA on panel/surface (#79): was #b45309, measured 4.47:1 */
     --ui-warn-soft: rgba(180, 83, 9, 0.10);
     --ui-warn-border: rgba(180, 83, 9, 0.30);
     --ui-info: #1e40af;

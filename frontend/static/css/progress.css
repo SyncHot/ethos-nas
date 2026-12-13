@@ -111,13 +111,13 @@
     animation: taskIndeterminate 1.2s ease-in-out infinite;
 }
 .task-progress-item.is-done .task-progress-bar {
-    background: linear-gradient(90deg, #22c55e, rgba(34, 197, 94, 0.7)) !important;
+    background: linear-gradient(90deg, var(--ui-task-ok), var(--ui-task-ok-soft)) !important;
 }
 .task-progress-item.is-failed .task-progress-bar {
-    background: linear-gradient(90deg, #ef4444, rgba(239, 68, 68, 0.7)) !important;
+    background: linear-gradient(90deg, var(--ui-task-bad), var(--ui-task-bad-soft)) !important;
 }
 .task-progress-item.is-cancelled .task-progress-bar {
-    background: linear-gradient(90deg, #94a3b8, rgba(148, 163, 184, 0.7)) !important;
+    background: linear-gradient(90deg, var(--ui-task-idle), var(--ui-task-idle-soft)) !important;
 }
 .task-progress-label {
     font-size: 12px;
@@ -130,7 +130,7 @@
     font-family: 'JetBrains Mono', monospace, sans-serif;
 }
 .task-progress-item.is-failed .task-progress-label {
-    color: #fca5a5;
+    color: var(--ui-task-error-text);
     white-space: normal;
     padding-right: 4px;
 }
@@ -162,7 +162,7 @@
     padding: 0 4px;
     transition: color 0.15s;
 }
-.task-progress-clear:hover { color: #22c55e; }
+.task-progress-clear:hover { color: var(--ui-task-ok); }
 .task-progress-log {
     display: block;
     font-size: 11px;
@@ -172,7 +172,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.task-progress-error { font-size: 12px; color: #fca5a5; margin-top: 6px; white-space: normal; }
+.task-progress-error { font-size: 12px; color: var(--ui-task-error-text); margin-top: 6px; white-space: normal; }
 .task-progress-retry {
     margin-top: 8px;
     padding: 4px 12px;
@@ -188,8 +188,9 @@
 .task-progress-retry:hover { border-color: var(--accent); color: var(--accent); }
 .task-progress-item.is-done .task-progress-retry,
 .task-progress-item.is-cancelled .task-progress-retry { display: none; }
-
-:root.light .task-progress-header { color: #1e293b; }
+/* The old `:root.light .task-progress-header` colour override was dropped (#80):
+   the base rule already uses var(--text-1), whose light value is perceptually
+   identical — one less raw hex, no visual change. */
 
 @keyframes taskPanelIn {
     from { opacity: 0; transform: translateY(6px); }

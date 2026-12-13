@@ -25,6 +25,17 @@
     --topbar-h: 42px;
     --taskbar-h: 52px;
     --sidebar-w: 216px;
+    /* Task progress panel (static/css/progress.css) — shared by the desktop shell
+       and the standalone PWAs. Status tints are theme-invariant today (#80
+       tokenization, zero visual change); the light-theme AA fix for
+       --ui-task-error-text is tracked in #83. */
+    --ui-task-ok: #22c55e;
+    --ui-task-ok-soft: rgba(34, 197, 94, 0.7);
+    --ui-task-bad: #ef4444;
+    --ui-task-bad-soft: rgba(239, 68, 68, 0.7);
+    --ui-task-idle: #94a3b8;
+    --ui-task-idle-soft: rgba(148, 163, 184, 0.7);
+    --ui-task-error-text: #fca5a5;
 }
 
 :root.dark {
