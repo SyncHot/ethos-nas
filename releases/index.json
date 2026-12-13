@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T15:44:02+00:00",
+  "generated_at": "2026-12-13T17:13:26+00:00",
   "latest": {
-    "version": "2.56.16",
-    "git_sha": "9d3d23c",
-    "git_sha_full": "9d3d23c3baf080d4ab4acde4833f7772605219ca",
-    "build": 513,
-    "released_at": "2026-12-13T15:44:02+00:00",
-    "notes": "Packages: image pulls run as their own install step with a longer, configurable timeout and one retry (#52)"
+    "version": "2.56.17",
+    "git_sha": "e2b3c11",
+    "git_sha_full": "e2b3c1111dfc2b6dbc50f2d0f638be5273c34eb7",
+    "build": 516,
+    "released_at": "2026-12-13T17:13:26+00:00",
+    "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.17",
+      "git_sha": "e2b3c11",
+      "git_sha_full": "e2b3c1111dfc2b6dbc50f2d0f638be5273c34eb7",
+      "build": 516,
+      "released_at": "2026-12-13T17:13:26+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.16",
       "git_sha": "9d3d23c",
@@ -201,14 +209,6 @@
       "build": 427,
       "released_at": "2026-12-09T09:28:05+00:00",
       "notes": "Logging: every service logs under its module name, so App Events filtering by module is reliable again."
-    },
-    {
-      "version": "2.52.5",
-      "git_sha": "5bb2e0b",
-      "git_sha_full": "5bb2e0bd063e6cf7115e13abfea0891afca18071",
-      "build": 425,
-      "released_at": "2026-12-09T09:25:50+00:00",
-      "notes": "Music: resolved stream-URL cache is hard-capped, so long sessions cannot grow it without bound."
     }
   ]
 }
