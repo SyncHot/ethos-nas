@@ -13,6 +13,7 @@ frame well before that.
 No login and no Docker: the package record is seeded and the fake service runs
 in-process on a free loopback port.
 """
+import asyncio
 import json
 import os
 import shutil
@@ -38,6 +39,8 @@ os.environ.update(
 )
 sys.path.insert(0, str(ROOT))
 from backend.routers.auth import _create_token  # noqa: E402
+from backend.routers.packages import _stream_package  # noqa: E402
+from backend.services.package_schema import PackageError  # noqa: E402
 from backend.services import packages_store  # noqa: E402
 
 PKG_ID = "streaming-demo"
@@ -183,6 +186,20 @@ def main() -> int:
             plain_type = resp.headers.get("Content-Type", "")
         check("plain request is still JSON", "application/json" in plain_type, plain_type)
         check("plain request body is complete", body.get("kind") == "buffered", json.dumps(body))
+
+        # 3) A target that is not http(s) is refused, not handed to urllib (which
+        #    would happily open a file:// URL).
+        guard_detail = ""
+        try:
+            asyncio.run(_stream_package(PKG_ID, fake_port, "file:///etc/passwd", None, {}, "GET"))
+            guarded = False
+        except PackageError as exc:
+            guarded = "http" in str(exc)
+            guard_detail = str(exc)
+        except Exception as exc:  # noqa: BLE001 - any other error means the guard let it through
+            guarded = False
+            guard_detail = f"{type(exc).__name__}: {exc}"
+        check("non-http proxy targets are refused", guarded, guard_detail)
     finally:
         proc.terminate()
         try:

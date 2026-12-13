@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.20] - 2026-12-13
+
+### Changed
+- The package proxy only ever forwards to a package on `127.0.0.1` over `http`: a target that is not
+  an `http`/`https` URL is refused with a clear `500` instead of reaching `urllib` (which would
+  happily open `file://`). Conditional `GET` reads the `If-None-Match` header once, and orphan data
+  deletion logs a failed `rmtree` instead of swallowing it.
+
+### Added
+- The Editor package (`ethos-editor` 1.1.0) ships an AI chat dock — provider picker, model
+  discovery, streamed answers, code blocks with Copy/Insert and conversation history — served by a
+  stdlib-only loopback service on port 8107 through the package proxy.
+
 ## [2.56.19] - 2026-12-13
 
 ### Added

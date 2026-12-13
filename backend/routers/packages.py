@@ -483,7 +483,10 @@ async def delete_orphan_data(pkg_id: str) -> dict:
         raise _http_error(exc) from None
     path = packages_store.data_dir(pkg_id)
     freed = packages_store.dir_size(path)
-    shutil.rmtree(path, ignore_errors=True)
+    try:
+        shutil.rmtree(path)
+    except OSError as exc:
+        logger.warning("Could not delete every file in %s: %s", path, exc)
     if path.exists():
         raise HTTPException(500, "Could not delete every file in the package data directory")
     core = package_state.purge(pkg_id)
@@ -733,9 +736,13 @@ async def _stream_package(
     first token reaches the browser while the model is still talking.
     """
 
+    if not url.startswith(("http://", "https://")):
+        raise PackageError(f"Refusing to proxy {pkg_id} to {url!r}: only http(s) is allowed", 500)
+
     def _open():
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             return urllib.request.urlopen(req, timeout=STREAM_TIMEOUT_SEC)
         except urllib.error.HTTPError as exc:
             # An error body is small and useful (the UI prints it), stream it too.
@@ -818,8 +825,9 @@ async def package_ui_proxy(pkg_id: str, proxy_path: str, request: Request) -> Re
         headers["Content-Type"] = content_type
     # Conditional GET: the package service answers 304 when nothing changed, so
     # a phone start does not re-download a large library every time.
-    if request.headers.get("if-none-match"):
-        headers["If-None-Match"] = request.headers["if-none-match"]
+    if_none_match = request.headers.get("if-none-match")
+    if if_none_match:
+        headers["If-None-Match"] = if_none_match
     # Identity is server-derived: client-supplied X-Ethos-* headers are never copied.
     headers["X-Ethos-User"] = username[:64]
     headers["X-Ethos-Role"] = role[:16]
@@ -835,6 +843,7 @@ async def package_ui_proxy(pkg_id: str, proxy_path: str, request: Request) -> Re
     def _call() -> tuple[int, bytes, str, str]:
         req = urllib.request.Request(url, data=body, headers=headers, method=request.method)
         try:
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with urllib.request.urlopen(req, timeout=1800) as resp:
                 return (
                     resp.status,
