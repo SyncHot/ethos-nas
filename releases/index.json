@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T18:08:58+00:00",
+  "generated_at": "2026-12-13T18:15:43+00:00",
   "latest": {
-    "version": "2.56.18",
-    "git_sha": "d740b57",
-    "git_sha_full": "d740b57cd942322d1dfba52ac353892b6da0899d",
-    "build": 520,
-    "released_at": "2026-12-13T18:08:58+00:00",
+    "version": "2.56.19",
+    "git_sha": "86b1550",
+    "git_sha_full": "86b1550c074873850ecc20a1941a88716b751b83",
+    "build": 522,
+    "released_at": "2026-12-13T18:15:43+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.19",
+      "git_sha": "86b1550",
+      "git_sha_full": "86b1550c074873850ecc20a1941a88716b751b83",
+      "build": 522,
+      "released_at": "2026-12-13T18:15:43+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.18",
       "git_sha": "d740b57",
@@ -201,14 +209,6 @@
       "build": 444,
       "released_at": "2026-12-09T17:58:44+00:00",
       "notes": "Terminal: sessions now survive reconnects and server restarts (tmux persistence), all targets are admin-only, xterm.js vendored for offline use"
-    },
-    {
-      "version": "2.52.7",
-      "git_sha": "a7f36bd",
-      "git_sha_full": "a7f36bdb224e175d2acf042e8f93dda995395850",
-      "build": 442,
-      "released_at": "2026-12-09T13:55:25+00:00",
-      "notes": "Terminal: heartbeat keepalive no longer typed into shell/agent TUI"
     }
   ]
 }
