@@ -1,0 +1,157 @@
+# VM-based isolated QA environment (spec)
+
+Status: **implemented** — Forgejo issue #47. A disposable EthOS appliance runs inside a VM managed by
+the `vmm` package; the test suite targets it through forwarded ports. Production (`:9000`), host state
+and the real user accounts are never touched.
+
+## Why
+
+Host-level test runs (isolated instance on a temp port) still share the host filesystem, service user
+and network. A VM gives a true appliance boundary: its own `/opt/ethos-nas`, its own data dir, its own
+PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaway.
+
+## Components
+
+| Piece | Where |
+|---|---|
+| VMM package | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095` (loopback, no auth), console host port 32769 → 8094 |
+| Appliance image | `ethos-os-0.3.1-amd64-nas.img.xz` in `/mnt/SharedDrive/vm-images/` (built by `~/apps/compose/ethos-os-release`) |
+| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 4096 MB / UEFI / KVM, disk `/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2` (8 GB) |
+| Port forwards | host **18190** → guest 9000 (API/UI), host **18191** → guest 22 (SSH) |
+| Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
+| Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
+
+## Running the test suite against the VM
+
+`run_tests.py` targets an external instance whenever `ETHOS_TEST_BASE` is set (it verifies
+`/api/system/status` answers, 401 counts as up) and otherwise spawns its own isolated server.
+
+```bash
+source ~/.config/ethos/test-password.env        # or rely on the shell rc lines
+cd ~/apps/compose/ethos-nas
+.venv/bin/python run_tests.py                                  # full suite (191 files)
+.venv/bin/python run_tests.py --filter auth --filter setup     # subset
+```
+
+Per-file timeout is `--timeout` (default 900 s). Tests must never depend on the public package
+catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
+
+## Syncing current code into the VM
+
+The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM tests **current** code:
+
+```bash
+cd ~/apps/compose/ethos-nas
+git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD
+set -a; . ~/.config/ethos/test-password.env; set +a
+sshpass -p "$ETHOS_TEST_PASSWORD" scp -P 18191 /tmp/ethos-head.tar.gz qa@localhost:/tmp/
+# on the guest (as root): replace code, KEEP .venv, reinstall deps, restart
+sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost 'sudo -S bash -s' <<< "$ETHOS_TEST_PASSWORD" <<'EOF'
+cd /opt/ethos-nas
+find . -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
+tar -xzf /tmp/ethos-head.tar.gz -C /opt/ethos-nas
+chown -R ethos-nas:ethos-nas /opt/ethos-nas
+runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
+systemctl restart ethos-nas
+EOF
+```
+
+Verify: `curl -s localhost:18190/api/system/status` → 401 (up), then log in as `qa` and read
+`GET /api/system/version` — it must show the local `APP_VERSION`.
+
+To test **uncommitted WIP**, sync the working tree instead of `git archive` (e.g. `tar czf` the repo
+excluding `.venv`, `data/`, `node_modules/`). Prefer committing first; the VM baseline should be a
+known sha.
+
+## SSH / lifecycle
+
+- SSH: `sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost` — `qa` is in the `sudo` group
+  (password sudo via `sudo -S`). The password is throwaway; never reuse a real one.
+- Start/stop/delete via the VMM API (`POST /api/vms/{id}/action`, `DELETE /api/vms/{id}?keep_disks=1`)
+  or the VM Manager UI. Recreate from the `.img.xz` if the disk gets corrupted — creation converts
+  xz → raw → qcow2 and takes several minutes; first boot reaches a healthy API after ~100 s.
+- The VM is disposable: nothing persistent lives inside it; state that matters belongs on the host.
+
+## Known caveats
+
+- **Version drift:** the image ships an older ethos-nas (0.3.1 → v2.29.1 at time of writing). Sync
+  HEAD before running suites, or expect drift failures (e.g. stricter CSP on the old frontend breaks
+  Playwright `wait_for_function` string evaluation with `unsafe-eval`).
+- **First-boot claim:** `/api/setup/claim` accepts a username (`qa`) and only demands the setup code
+  from non-private origins; over QEMU user-mode NAT (source 10.0.2.2) no code is required. Rate limit
+  is 5 attempts / 10 min per client.
+- **Port range:** VMM forwards are constrained to `(18190, 18194)`; if the VM is recreated, keep the
+  same `guest_ports` so `ETHOS_TEST_BASE` stays valid.
+
+## Snapshots and rollback
+
+Two tiers, both on `/mnt/SharedDrive/ethos-vm/vm-5625d9/`:
+
+1. **Factory-fresh** — the `.img.xz` in `/mnt/SharedDrive/vm-images/` is never modified. Recreating
+   the VM from it (then claim + sync per above) is the ultimate rollback.
+2. **Known-good baseline** — a live disk snapshot taken right after the HEAD sync:
+   `disk0.clean-v2.56.14.qcow2` (3.4 GB, root-owned — QEMU in the container runs as root),
+   sha256 `8bf87ea243483aef985f9a62bf26792134ef90d0e881fc2d54c247b1c7fd645a`
+   (recorded in `disk0.clean-v2.56.14.qcow2.sha256` next to it).
+
+**Take a baseline before any destructive op** (code sync, dependency changes, experiments) and tag it
+with the version (`disk0.clean-vX.Y.Z.qcow2`). The VMM REST API has no snapshot endpoint; use QMP
+`drive-backup` — it is **live** (no downtime) and block-layer consistent:
+
+```bash
+# runs INSIDE the ethos-vmm container; socket: /data/run/<vm_id>.qmp
+docker exec -i ethos-vmm python3 - <<'EOF'
+import json, socket, time
+s = socket.socket(socket.AF_UNIX); s.connect("/data/run/vm-5625d9.qmp"); s.settimeout(30)
+def recv(buf=b""):
+    while b"\n" not in buf: buf += s.recv(65536)
+    line, _, rest = buf.partition(b"\n"); return json.loads(line), rest
+_, buf = recv(); s.sendall(b'{"execute":"qmp_capabilities"}\n'); _, buf = recv(buf)
+s.sendall(b'{"execute":"query-block"}\n'); resp, buf = recv(buf)
+# NOTE: match on inserted.file — the disk shows as type "unknown" (device e.g. virtio0), not "hd"
+dev = next(b["device"] for b in resp["return"]
+           if b.get("inserted", {}).get("file", "").endswith("disk0.qcow2"))
+s.sendall(json.dumps({"execute": "drive-backup", "arguments": {
+    "device": dev, "sync": "full",
+    "target": "/vmhost/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2",
+    "format": "qcow2"}}).encode() + b"\n")
+# wait for BLOCK_JOB_COMPLETED (offset == len); ~2 min for a 3.4 GB disk
+EOF
+sha256sum /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
+sudo -n cp /tmp/x.sha256 /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
+```
+
+**Restore** = stop the VM, overwrite-copy the snapshot back, start:
+
+```bash
+curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"stop"}'
+sudo -n cp /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
+           /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2
+curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"start"}'
+# then health-check :18190 and re-login as qa
+```
+
+## Results (issue #47) — full suite vs synced HEAD, 2026-12-13
+
+**160/191 files passed** (5209 `[PASS]` / 121 `[FAIL]` checks). Log: `/tmp/vm-full.log`.
+Triage of the 31 failed files:
+
+| Class | Files | Cause |
+|---|---|---|
+| Environment — host `/tmp` fixtures invisible to guest API | test_archive_extract, test_editor, test_editor_git_cross_user, test_file_manager_fixes, test_file_station_broadcasts, test_files_favorites, test_fixture_permissions, test_gallery_rescan, test_gallery_rescan_insert, test_share_links | Tests create fixture files in host `/tmp`; the guest FastAPI cannot see them (`Path not found: /tmp/ethos-…`) |
+| Environment — no docker inside guest | test_docker_host, test_docker_manager_api | Guest has no docker daemon (engine status 403) |
+| Environment — no hardware / different network | test_health_monitor, test_usb_partition, test_surveillance, test_network | Empty sensor temps; no USB; QEMU NAT (`api=10.0.2.2 kernel=192.168.50.1`) |
+| VM-incompatible test design | test_appearance | Spawns its own isolated server and logs in as `qa` against **host** PAM — `qa` exists only in the guest → 401, aborts. Needs `ETHOS_TEST_BASE` support or a documented exclusion |
+| Flaky (rerun) | test_app_shell_ui, test_watch_folders, test_notifications | Timing-sensitive checks (`window did not appear`, `status=downloading`) |
+| **Real stale-test drift at HEAD** → issue #48 | test_users_api, test_settings_ui | See below |
+
+### Real findings (tracked in issue #48)
+
+- `tests/test_users_api.py` — hermetic `TestClient(app)` with stubbed PAM. Password checks fail:
+  `[FAIL] weak new password is rejected with 422`, `[FAIL] repeated failures are rate-limited — 401`
+  (expected 429). The stub `auth_router.pam_authenticate` no longer intercepts the
+  `/api/auth/password` flow → endpoint drift between test and code.
+- `tests/test_settings_ui.py` — `[FAIL] rail has 9 sections — 10`: the test's own `SECTIONS`
+  constant (tests/test_settings_ui.py:128) is stale vs `frontend/static/apps/settings.js:31`.
+
+Baseline snapshot taken mid-run: `disk0.clean-v2.56.14.qcow2` (see "Snapshots and rollback").
