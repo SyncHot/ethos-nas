@@ -15,7 +15,12 @@ subject.
 
 Run:  .venv/bin/python tests/test_editor.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9001 to target a non-default port.
+
+Remote targets (QA VM): when the server cannot see local /tmp paths, fixtures
+are created inside the guest over SSH automatically — or explicitly via
+ETHOS_TEST_FIXTURE_SSH=user@host:port (see fixture_remote.py, issue #75).
 """
+
 import json
 import os
 import shutil
@@ -26,6 +31,7 @@ import urllib.parse
 import urllib.request
 
 from fixture_dir import service_readable_tmpdir, service_writable_tmpdir
+from fixture_remote import RemoteFixtures
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER", "marcin")
@@ -94,7 +100,93 @@ def make_repo(root):
     return f
 
 
+# ── Fixture backend dispatch (#75) ────────────────────────────────────────────
+# FX is None for a local target (fixtures on this host via fixture_dir.py) or a
+# RemoteFixtures instance when the server runs elsewhere (QA VM) and fixtures
+# must be created inside the guest over SSH. Every fixture operation below goes
+# through an fx_* wrapper so both backends stay in lockstep.
+
+FX: RemoteFixtures | None = None
+
+
+def fx_tmpdir(prefix: str, writable: bool = True) -> str:
+    if FX is not None:
+        return FX.tmpdir(prefix=prefix, writable=writable)
+    return service_writable_tmpdir(prefix=prefix) if writable else service_readable_tmpdir(prefix=prefix)
+
+
+def fx_makedirs(path: str) -> None:
+    if FX is not None:
+        FX.mkdir_p(path)
+    else:
+        os.makedirs(path)
+
+
+def fx_make_repo(root: str) -> str:
+    return FX.make_repo(root) if FX is not None else make_repo(root)
+
+
+def fx_write(path: str, content: str) -> None:
+    if FX is not None:
+        FX.write_file(path, content)
+    else:
+        with open(path, "w") as fh:
+            fh.write(content)
+
+
+def fx_append(path: str, content: str) -> None:
+    if FX is not None:
+        FX.append_file(path, content)
+    else:
+        with open(path, "a") as fh:
+            fh.write(content)
+
+
+def fx_chmod(path: str, mode: int) -> None:
+    if FX is not None:
+        FX.chmod(path, mode)
+    else:
+        os.chmod(path, mode)
+
+
+def fx_exists(path: str) -> bool:
+    return FX.exists(path) if FX is not None else os.path.exists(path)
+
+
+def fx_isdir(path: str) -> bool:
+    return FX.isdir(path) if FX is not None else os.path.isdir(path)
+
+
+def fx_rmtree(path: str) -> None:
+    if FX is not None:
+        FX.rmtree(path)
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def fx_git(repo: str, *args: str) -> None:
+    if FX is not None:
+        FX.git(repo, *args)
+    else:
+        git(repo, *args)
+
+
+def fx_init_bare(path: str) -> None:
+    if FX is not None:
+        FX.init_bare(path)
+    else:
+        subprocess.run(["git", "init", "-q", "--bare", path], check=True)
+
+
+def fx_commit_file(repo: str, relpath: str, content: str, msg: str) -> None:
+    if FX is not None:
+        FX.commit_file(repo, relpath, content, msg)
+    else:
+        commit_file(repo, relpath, content, msg)
+
+
 # ── Part A: API E2E ───────────────────────────────────────────────────────────
+
 
 def part_a(token) -> int:
     failures = 0
@@ -103,13 +195,13 @@ def part_a(token) -> int:
     # The server (service user) must write here: it creates new project dirs
     # and pushes to the bare remote, so the fixture must be service-WRITABLE
     # (a 755 readable dir 403s on mkdir — T-0014 follow-up).
-    tmpdir = service_writable_tmpdir(prefix="ethos-editor-")
+    tmpdir = fx_tmpdir(prefix="ethos-editor-", writable=True)
     repo = os.path.join(tmpdir, "proj")
-    os.makedirs(repo)
-    probe_file = make_repo(repo)
-    other_dir = os.path.join(tmpdir, "plain")   # non-repo directory
-    os.makedirs(other_dir)
-    new_proj = os.path.join(tmpdir, "fresh")    # assigned pre-try: referenced in finally
+    fx_makedirs(repo)
+    probe_file = fx_make_repo(repo)
+    other_dir = os.path.join(tmpdir, "plain")  # non-repo directory
+    fx_makedirs(other_dir)
+    new_proj = os.path.join(tmpdir, "fresh")  # assigned pre-try: referenced in finally
     git_proj = os.path.join(tmpdir, "freshgit")
 
     try:
@@ -142,17 +234,22 @@ def part_a(token) -> int:
 
         # ── New project endpoint ────────────────────────────────────────
         code, d = api("POST", "/api/editor/projects/new", token, {"path": new_proj})
-        if not check("new project → 200 + dir created",
-                     code == 200 and (d or {}).get("ok") is True and os.path.isdir(new_proj), f"HTTP {code} {d}"):
+        if not check(
+            "new project → 200 + dir created",
+            code == 200 and (d or {}).get("ok") is True and fx_isdir(new_proj),
+            f"HTTP {code} {d}",
+        ):
             failures += 1
         _, rd = api("GET", "/api/editor/projects/recent", token)
         paths = [r["path"] for r in (rd or {}).get("recents", [])]
         if not check("new project added to recents on top", paths[:1] == [new_proj], str(paths)):
             failures += 1
         code, d = api("POST", "/api/editor/projects/new", token, {"path": git_proj, "git_init": True})
-        if not check("new project with git init → is_repo true",
-                     code == 200 and (d or {}).get("is_repo") is True
-                     and os.path.isdir(os.path.join(git_proj, ".git")), f"HTTP {code} {d}"):
+        if not check(
+            "new project with git init → is_repo true",
+            code == 200 and (d or {}).get("is_repo") is True and fx_isdir(os.path.join(git_proj, ".git")),
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/projects/new", token, {"path": new_proj})
@@ -170,11 +267,9 @@ def part_a(token) -> int:
             failures += 1
 
         # ── 3. Modify + untracked → status shows both ────────────────────
-        with open(probe_file, "a") as fh:
-            fh.write("modified line\n")
+        fx_append(probe_file, "modified line\n")
         newf = os.path.join(repo, "new.txt")
-        with open(newf, "w") as fh:
-            fh.write("brand new\n")
+        fx_write(newf, "brand new\n")
 
         code, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
         by_path = {f["path"]: f["status"] for f in (st or {}).get("files", [])}
@@ -201,7 +296,11 @@ def part_a(token) -> int:
         # ── 5. Commit staged changes; empty commit rejected ──────────────
         api("POST", "/api/editor/git/stage", token, {"repo": repo, "paths": ["probe.txt"]})
         code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo, "message": "part-a commit"})
-        if not check("commit → ok + hash", code == 200 and (d or {}).get("ok") is True and (d or {}).get("hash"), f"HTTP {code} {d}"):
+        if not check(
+            "commit → ok + hash",
+            code == 200 and (d or {}).get("ok") is True and (d or {}).get("hash"),
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo, "message": "empty"})
@@ -223,19 +322,25 @@ def part_a(token) -> int:
 
         # ── 7. Non-repo directory ────────────────────────────────────────
         code, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(other_dir)}", token)
-        if not check("non-repo → is_repo false", code == 200 and (st or {}).get("is_repo") is False, f"HTTP {code} {st}"):
+        if not check(
+            "non-repo → is_repo false", code == 200 and (st or {}).get("is_repo") is False, f"HTTP {code} {st}"
+        ):
             failures += 1
 
         # ── 8. Push / pull against a local bare remote ───────────────────
         remote = os.path.join(tmpdir, "remote.git")
-        subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
-        git(repo, "remote", "add", "origin", remote)
+        fx_init_bare(remote)
+        fx_git(repo, "remote", "add", "origin", remote)
         code, d = api("POST", "/api/editor/git/push", token, {"repo": repo})
         if not check("push → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
             failures += 1
 
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
-        if not check("upstream set → ahead/behind integers", (st or {}).get("ahead") == 0 and (st or {}).get("behind") == 0, str(st)):
+        if not check(
+            "upstream set → ahead/behind integers",
+            (st or {}).get("ahead") == 0 and (st or {}).get("behind") == 0,
+            str(st),
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/pull", token, {"repo": repo})
@@ -244,18 +349,20 @@ def part_a(token) -> int:
 
         # ── 9. Project content search ────────────────────────────────────
         search_file = os.path.join(repo, "searchme.py")
-        with open(search_file, "w") as fh:
-            fh.write("alpha\nneedle_token = 1\nomega\n")
+        fx_write(search_file, "alpha\nneedle_token = 1\nomega\n")
         q = urllib.parse.quote
         code, d = api("GET", f"/api/editor/search?repo={q(repo)}&q=needle_token", token)
         hits = (d or {}).get("results", [])
-        if not check("content search finds line",
-                     code == 200 and any(h["path"] == "searchme.py" and h["line"] == 2 for h in hits),
-                     f"HTTP {code} {d}"):
+        if not check(
+            "content search finds line",
+            code == 200 and any(h["path"] == "searchme.py" and h["line"] == 2 for h in hits),
+            f"HTTP {code} {d}",
+        ):
             failures += 1
         code, d = api("GET", f"/api/editor/search?repo={q(repo)}&q=NEEDLE_TOKEN&case_sensitive=true", token)
-        if not check("case-sensitive search → no hits",
-                     code == 200 and (d or {}).get("results") == [], f"HTTP {code} {d}"):
+        if not check(
+            "case-sensitive search → no hits", code == 200 and (d or {}).get("results") == [], f"HTTP {code} {d}"
+        ):
             failures += 1
         code, d = api("GET", f"/api/editor/search?repo={q(repo)}&q=%5B&regex=true", token)
         if not check("invalid regex → 400", code == 400, f"HTTP {code} {d}"):
@@ -263,19 +370,26 @@ def part_a(token) -> int:
 
         # ── 10. Save: stale-mtime conflict detection ─────────────────────
         target = os.path.join(repo, "probe.txt")
-        os.chmod(target, 0o666)
+        fx_chmod(target, 0o666)
         code, info = api("GET", f"/api/files/stat?path={q(target)}", token)
         mtime = (info or {}).get("modified")
-        code, d = api("PUT", "/api/files/content", token,
-                      {"path": target, "content": "one\n", "encoding": "utf-8", "mtime": mtime})
+        code, d = api(
+            "PUT",
+            "/api/files/content",
+            token,
+            {"path": target, "content": "one\n", "encoding": "utf-8", "mtime": mtime},
+        )
         if not check("write with fresh mtime → 200", code == 200, f"HTTP {code} {d}"):
             failures += 1
-        code, d = api("PUT", "/api/files/content", token,
-                      {"path": target, "content": "two\n", "encoding": "utf-8", "mtime": mtime})
+        code, d = api(
+            "PUT",
+            "/api/files/content",
+            token,
+            {"path": target, "content": "two\n", "encoding": "utf-8", "mtime": mtime},
+        )
         if not check("write with stale mtime → 409", code == 409, f"HTTP {code} {d}"):
             failures += 1
-        code, d = api("PUT", "/api/files/content", token,
-                      {"path": target, "content": "three\n", "encoding": "utf-8"})
+        code, d = api("PUT", "/api/files/content", token, {"path": target, "content": "three\n", "encoding": "utf-8"})
         if not check("write without mtime → 200", code == 200, f"HTTP {code} {d}"):
             failures += 1
 
@@ -283,15 +397,32 @@ def part_a(token) -> int:
         # Clean up recents entries this test created.
         for p in (repo, other_dir, new_proj, git_proj):
             api("DELETE", f"/api/editor/projects/recent?path={urllib.parse.quote(p)}", token)
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        fx_rmtree(tmpdir)
 
     return failures
 
 
 # ── Part B: UI E2E (Playwright) ──────────────────────────────────────────────
 
+
+def editor_package_installed(token) -> bool:
+    """Part B drives the editor PACKAGE window (openApp('editor') aliases to
+    pkg-ethos-editor). Bare isolated instances have no packages installed, so
+    skip with a clear reason instead of failing (#75)."""
+    code, d = api("GET", "/api/packages", token)
+    if code != 200 or not isinstance(d, dict):
+        return False
+    return any(isinstance(p, dict) and p.get("id") == "ethos-editor" for p in d.get("packages", []))
+
+
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
+    if not editor_package_installed(token):
+        print(
+            "  [SKIP] ethos-editor package not installed on the target "
+            "(bare isolated instance) — Part B drives the package window"
+        )
+        return 0
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -312,12 +443,11 @@ def part_b(token) -> int:
         page.on("pageerror", lambda e: js_errors.append(str(e)))
 
         # Seed a dirty repo as a recent project.
-        tmpdir = service_readable_tmpdir(prefix="ethos-editor-ui-")
+        tmpdir = fx_tmpdir(prefix="ethos-editor-ui-", writable=False)
         repo = os.path.join(tmpdir, "uiproj")
-        os.makedirs(repo)
-        probe_file = make_repo(repo)
-        with open(probe_file, "a") as fh:   # leave it modified → ' M' in status
-            fh.write("dirty for ui test\n")
+        fx_makedirs(repo)
+        probe_file = fx_make_repo(repo)
+        fx_append(probe_file, "dirty for ui test\n")  # leave it modified → ' M' in status
 
         try:
             api("POST", "/api/editor/projects/recent", token, {"path": repo})
@@ -327,8 +457,13 @@ def part_b(token) -> int:
             if overlay.count() and overlay.is_visible():
                 page.fill('[data-testid="login-username"]', USER)
                 page.fill('[data-testid="login-password"]', PASS)
-                page.click('[data-testid="login-submit"]')
-                page.wait_for_timeout(2500)
+                # Login triggers an inline location.reload(); a fixed sleep
+                # races it on slow/remote targets (ReferenceError: openApp is
+                # not defined). Wait for the navigation, then for the shell to
+                # expose openApp in the NEW document (#75).
+                with page.expect_navigation(wait_until="networkidle", timeout=20_000):
+                    page.click('[data-testid="login-submit"]')
+                page.wait_for_function("typeof window.openApp === 'function'", timeout=20_000)
 
             # Open the editor app → welcome screen with the seeded recent.
             page.evaluate("openApp('editor')")
@@ -374,7 +509,7 @@ def part_b(token) -> int:
 
             file_row.click()
             try:
-                page.wait_for_selector('.ed-editor-pane .CodeMirror', state="visible", timeout=10_000)
+                page.wait_for_selector(".ed-editor-pane .CodeMirror", state="visible", timeout=10_000)
                 check("file opens in editor pane", True)
             except Exception as e:
                 if not check("file opens in editor pane", False, str(e)[:150]):
@@ -382,19 +517,26 @@ def part_b(token) -> int:
 
             # ── Window title + status-bar language picker ─────────────────
             try:
-                title = page.locator('.window-title-text').first.inner_text()
-                check("window title names the project", 'proj' in title.lower(), title)
+                # The window title is the static app name (window-manager.js
+                # renders APP_INFO); no editor package version puts the project
+                # name into .window-title-text. The opened project is identified
+                # by the explorer root element instead (#75).
+                title = page.locator(".window-title-text").first.inner_text()
+                check("window title shows the editor app", "code editor" in title.lower(), title)
+                root_attr = page.locator('[data-testid="ed-project"]').get_attribute("data-root") or ""
+                check("explorer root names the project", root_attr == repo, root_attr)
                 page.click('[data-testid="ed-lang"]')
-                page.wait_for_selector('.ed-tree-menu', timeout=5_000)
-                check("language picker lists modes",
-                      page.locator('.ed-tree-menu-item').count() > 10)
-                page.locator('.ed-tree-menu-item', has_text='Python').first.click()
+                page.wait_for_selector(".ed-tree-menu", timeout=5_000)
+                check("language picker lists modes", page.locator(".ed-tree-menu-item").count() > 10)
+                page.locator(".ed-tree-menu-item", has_text="Python").first.click()
                 page.wait_for_timeout(250)
-                check("language picker updates status bar",
-                      page.locator('[data-testid="ed-lang"]').inner_text() == 'Python')
+                check(
+                    "language picker updates status bar",
+                    page.locator('[data-testid="ed-lang"]').inner_text() == "Python",
+                )
                 page.click('[data-testid="ed-lang"]')
-                page.wait_for_selector('.ed-tree-menu', timeout=5_000)
-                page.locator('.ed-tree-menu-item', has_text='Plain Text').first.click()
+                page.wait_for_selector(".ed-tree-menu", timeout=5_000)
+                page.locator(".ed-tree-menu-item", has_text="Plain Text").first.click()
             except Exception as e:
                 if not check("language picker / window title", False, str(e)[:150]):
                     failures += 1
@@ -411,10 +553,13 @@ def part_b(token) -> int:
 
             page.click('[data-testid="ed-menubar"] .ed-menu-btn[data-menu="file"]')
             try:
-                page.wait_for_selector('.ed-menu', state="visible", timeout=5_000)
-                menu_txt = page.locator('.ed-menu').inner_text()
-                check("File menu lists Save + New Project…",
-                      "Save" in menu_txt and "New Project…" in menu_txt, menu_txt[:150])
+                page.wait_for_selector(".ed-menu", state="visible", timeout=5_000)
+                menu_txt = page.locator(".ed-menu").inner_text()
+                check(
+                    "File menu lists Save + New Project…",
+                    "Save" in menu_txt and "New Project…" in menu_txt,
+                    menu_txt[:150],
+                )
             except Exception as e:
                 if not check("File menu opens", False, str(e)[:150]):
                     failures += 1
@@ -423,10 +568,13 @@ def part_b(token) -> int:
 
             page.click('[data-testid="ed-menubar"] .ed-menu-btn[data-menu="edit"]')
             try:
-                page.wait_for_selector('.ed-menu', state="visible", timeout=5_000)
-                menu_txt = page.locator('.ed-menu').inner_text()
-                check("Edit menu lists Undo + Cut + Paste",
-                      "Undo" in menu_txt and "Cut" in menu_txt and "Paste" in menu_txt, menu_txt[:150])
+                page.wait_for_selector(".ed-menu", state="visible", timeout=5_000)
+                menu_txt = page.locator(".ed-menu").inner_text()
+                check(
+                    "Edit menu lists Undo + Cut + Paste",
+                    "Undo" in menu_txt and "Cut" in menu_txt and "Paste" in menu_txt,
+                    menu_txt[:150],
+                )
             except Exception as e:
                 if not check("Edit menu opens", False, str(e)[:150]):
                     failures += 1
@@ -477,9 +625,11 @@ def part_b(token) -> int:
 
             page.locator('[data-testid="ed-scm-branches-head"]').click()
             try:
-                page.wait_for_function(
-                    "document.querySelector('[data-testid=\"ed-scm-branches\"]')?.textContent?.includes('main') === true",
-                    timeout=10_000)
+                # CSP-safe: locator polling instead of a string eval (#75 —
+                # the hardened CSP blocks page-side JS evaluation).
+                page.locator('[data-testid="ed-scm-branches"]', has_text="main").wait_for(
+                    state="visible", timeout=10_000
+                )
                 check("expanding BRANCHES lists current branch main", True)
             except Exception as e:
                 if not check("expanding BRANCHES lists current branch main", False, str(e)[:150]):
@@ -488,8 +638,8 @@ def part_b(token) -> int:
             chip = page.locator('[data-testid="ed-sb-branch"]')
             chip.click()
             try:
-                page.wait_for_selector('.ed-tree-menu', state="visible", timeout=5_000)
-                menu_txt = page.locator('.ed-tree-menu').inner_text()
+                page.wait_for_selector(".ed-tree-menu", state="visible", timeout=5_000)
+                menu_txt = page.locator(".ed-tree-menu").inner_text()
                 check("branch chip opens picker with main", "main" in menu_txt, menu_txt[:120])
             except Exception as e:
                 if not check("branch chip opens picker", False, str(e)[:150]):
@@ -509,9 +659,11 @@ def part_b(token) -> int:
             git_row.hover()  # row actions are hover-gated (display:none → flex)
             git_row.locator('button[title="Stage"]').click()
             try:
-                page.wait_for_function(
-                    "document.querySelector('.ed-scm-file[data-path=\"probe.txt\"] button[title=\"Unstage\"]') !== null",
-                    timeout=10_000)
+                # state="attached": the row action is hover-gated (display:none
+                # until hover), so visibility would never resolve.
+                page.wait_for_selector(
+                    '.ed-scm-file[data-path="probe.txt"] button[title="Unstage"]', state="attached", timeout=10_000
+                )
                 check("stage flips to Unstage", True)
             except Exception as e:
                 if not check("stage flips to Unstage", False, str(e)[:150]):
@@ -521,9 +673,9 @@ def part_b(token) -> int:
             page.fill('[data-testid="ed-commit-msg"]', "ui test commit")
             page.click('[data-testid="ed-commit"]')
             try:
-                page.wait_for_function(
-                    "document.querySelector('[data-testid=\"ed-scm-changes\"] .ed-out-empty')?.textContent === 'No changes'",
-                    timeout=10_000)
+                page.locator('[data-testid="ed-scm-changes"] .ed-out-empty', has_text="No changes").wait_for(
+                    state="visible", timeout=10_000
+                )
                 check("commit → working tree clean", True)
             except Exception as e:
                 if not check("commit → working tree clean", False, str(e)[:150]):
@@ -532,9 +684,9 @@ def part_b(token) -> int:
             # History box updates from a separate /git/log fetch that lands
             # after the changes box — wait for it instead of reading once.
             try:
-                page.wait_for_function(
-                    "document.querySelector('[data-testid=\"ed-scm-history\"]')?.textContent?.includes('ui test commit') === true",
-                    timeout=10_000)
+                page.locator('[data-testid="ed-scm-history"]', has_text="ui test commit").wait_for(
+                    state="visible", timeout=10_000
+                )
                 check("log shows new commit subject", True)
             except Exception as e:
                 if not check("log shows new commit subject", False, str(e)[:150]):
@@ -547,10 +699,10 @@ def part_b(token) -> int:
             page.click('[data-testid="ed-ab-explorer"]')
             try:
                 page.click('[data-testid="ed-new-file"]', timeout=10_000)
-                page.wait_for_selector('.ed-tree-input', timeout=10_000)
+                page.wait_for_selector(".ed-tree-input", timeout=10_000)
                 check("inline new-file input appears", True)
-                page.fill('.ed-tree-input', 'created-by-ui.txt')
-                page.keyboard.press('Enter')
+                page.fill(".ed-tree-input", "created-by-ui.txt")
+                page.keyboard.press("Enter")
                 page.wait_for_selector('.ed-tree-row[data-name="created-by-ui.txt"]', timeout=10_000)
                 check("new file appears in tree", True)
             except Exception as e:
@@ -559,7 +711,9 @@ def part_b(token) -> int:
                 if not check("new file appears in tree", False):
                     failures += 1
             try:
-                page.wait_for_selector('.ed-editor-pane[data-path$="created-by-ui.txt"] .CodeMirror', state="visible", timeout=10_000)
+                page.wait_for_selector(
+                    '.ed-editor-pane[data-path$="created-by-ui.txt"] .CodeMirror', state="visible", timeout=10_000
+                )
                 check("new file opens in editor pane", True)
             except Exception as e:
                 if not check("new file opens in editor pane", False, str(e)[:150]):
@@ -568,24 +722,26 @@ def part_b(token) -> int:
             # ── Context menu on a tree row ────────────────────────────────
             page.locator('.ed-tree-row[data-name="created-by-ui.txt"]').click(button="right")
             try:
-                page.wait_for_selector('.ed-tree-menu', timeout=5_000)
+                page.wait_for_selector(".ed-tree-menu", timeout=5_000)
                 check("context menu opens on right-click", True)
             except Exception as e:
                 if not check("context menu opens on right-click", False, str(e)[:150]):
                     failures += 1
-            menu_txt = page.locator('.ed-tree-menu').inner_text()
-            if not check("context menu has Rename + Delete", "Rename" in menu_txt and "Delete" in menu_txt, menu_txt[:200]):
+            menu_txt = page.locator(".ed-tree-menu").inner_text()
+            if not check(
+                "context menu has Rename + Delete", "Rename" in menu_txt and "Delete" in menu_txt, menu_txt[:200]
+            ):
                 failures += 1
             page.keyboard.press("Escape")
 
             # ── Rename from the context menu (inline input) ───────────────
             try:
                 page.locator('.ed-tree-row[data-name="created-by-ui.txt"]').click(button="right")
-                page.wait_for_selector('.ed-tree-menu', timeout=5_000)
-                page.locator('.ed-tree-menu-item', has_text="Rename").click()
-                page.wait_for_selector('.ed-tree-input', timeout=5_000)
-                page.fill('.ed-tree-input', 'renamed-by-ui.txt')
-                page.keyboard.press('Enter')
+                page.wait_for_selector(".ed-tree-menu", timeout=5_000)
+                page.locator(".ed-tree-menu-item", has_text="Rename").click()
+                page.wait_for_selector(".ed-tree-input", timeout=5_000)
+                page.fill(".ed-tree-input", "renamed-by-ui.txt")
+                page.keyboard.press("Enter")
                 page.wait_for_selector('.ed-tree-row[data-name="renamed-by-ui.txt"]', timeout=10_000)
                 check("rename action renames the file", True)
             except Exception as e:
@@ -594,36 +750,36 @@ def part_b(token) -> int:
 
             # ── UX polish: badges, active row, find bar, tab menu ─────────
             try:
-                check("file-type badges render", page.locator('.ed-file-badge').count() > 0)
+                check("file-type badges render", page.locator(".ed-file-badge").count() > 0)
                 page.locator('.ed-tree-row[data-name="renamed-by-ui.txt"]').click()
                 page.wait_for_timeout(400)
-                check("active file highlighted in Explorer",
-                      page.locator('.ed-tree-row.selected').count() == 1)
+                check("active file highlighted in Explorer", page.locator(".ed-tree-row.selected").count() == 1)
                 page.click('.ed-menu-btn[data-menu="edit"]')
-                page.wait_for_selector('.ed-menu', timeout=5_000)
-                page.locator('.ed-menu-item', has_text='Find').first.click()
-                page.wait_for_selector('.ed-findbar', state='visible', timeout=5_000)
-                page.fill('.ed-findbar-query', 'probe')
+                page.wait_for_selector(".ed-menu", timeout=5_000)
+                page.locator(".ed-menu-item", has_text="Find").first.click()
+                page.wait_for_selector(".ed-findbar", state="visible", timeout=5_000)
+                page.fill(".ed-findbar-query", "probe")
                 page.wait_for_timeout(400)
-                count_txt = page.locator('.ed-findbar-count').inner_text()
-                check("find bar shows match count", 'of' in count_txt or 'No results' in count_txt, count_txt)
-                page.keyboard.press('Escape')
-                check("Escape closes the find bar",
-                      page.locator('.ed-findbar').first.is_hidden())
-                page.locator('.ed-tab.active').click(button='right')
-                page.wait_for_selector('.ed-tree-menu', timeout=5_000)
-                tab_menu = page.locator('.ed-tree-menu').inner_text()
-                check("tab context menu has Close Others/Close All",
-                      'Close Others' in tab_menu and 'Close All' in tab_menu, tab_menu[:200])
-                page.keyboard.press('Escape')
+                count_txt = page.locator(".ed-findbar-count").inner_text()
+                check("find bar shows match count", "of" in count_txt or "No results" in count_txt, count_txt)
+                page.keyboard.press("Escape")
+                check("Escape closes the find bar", page.locator(".ed-findbar").first.is_hidden())
+                page.locator(".ed-tab.active").click(button="right")
+                page.wait_for_selector(".ed-tree-menu", timeout=5_000)
+                tab_menu = page.locator(".ed-tree-menu").inner_text()
+                check(
+                    "tab context menu has Close Others/Close All",
+                    "Close Others" in tab_menu and "Close All" in tab_menu,
+                    tab_menu[:200],
+                )
+                page.keyboard.press("Escape")
             except Exception as e:
                 if not check("UX polish checks", False, str(e)[:200]):
                     failures += 1
 
             # ── Outline view + command palette ───────────────────────────
             try:
-                with open(os.path.join(repo, "symbols.py"), "w") as fh:
-                    fh.write("def alpha():\n    pass\n\nclass Beta:\n    pass\n")
+                fx_write(os.path.join(repo, "symbols.py"), "def alpha():\n    pass\n\nclass Beta:\n    pass\n")
                 # Explorer is already the active view; clicking its icon again
                 # would only collapse the sidebar.
                 if page.locator('[data-testid="ed-sidebar"].collapsed').count():
@@ -634,14 +790,15 @@ def part_b(token) -> int:
                 page.locator('.ed-tree-row[data-name="symbols.py"]').click()
                 page.wait_for_timeout(700)
                 page.click('[data-testid="ed-ab-outline"]')
-                page.wait_for_selector('.ed-outline-row', timeout=5_000)
-                check("outline lists symbols", page.locator('.ed-outline-row').count() >= 2)
+                page.wait_for_selector(".ed-outline-row", timeout=5_000)
+                check("outline lists symbols", page.locator(".ed-outline-row").count() >= 2)
                 page.evaluate(
                     "document.body.dispatchEvent(new KeyboardEvent('keydown',"
-                    " {key:'P', ctrlKey:true, shiftKey:true, bubbles:true, cancelable:true}))")
+                    " {key:'P', ctrlKey:true, shiftKey:true, bubbles:true, cancelable:true}))"
+                )
                 page.wait_for_selector('[data-testid="ed-command-input"]', timeout=5_000)
-                check("command palette opens", page.locator('.ed-quickopen-row').count() > 10)
-                page.keyboard.press('Escape')
+                check("command palette opens", page.locator(".ed-quickopen-row").count() > 10)
+                page.keyboard.press("Escape")
             except Exception as e:
                 if not check("outline / command palette", False, str(e)[:200]):
                     failures += 1
@@ -651,7 +808,7 @@ def part_b(token) -> int:
                 failures += 1
         finally:
             api("DELETE", f"/api/editor/projects/recent?path={urllib.parse.quote(repo)}", token)
-            shutil.rmtree(tmpdir, ignore_errors=True)
+            fx_rmtree(tmpdir)
             browser.close()
 
     return failures
@@ -666,16 +823,17 @@ def commit_file(repo, relpath, content, msg):
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", msg)
 
+
 def part_c(token) -> int:
     """API tests for the pro git endpoints: branches, remotes, fetch,
     upstream, stash, discard, merge, clone, remote-tracking checkout."""
     failures = 0
     print("\nPart C — API (pro git)")
 
-    tmpdir = service_writable_tmpdir(prefix="ethos-editor-pro-")
+    tmpdir = fx_tmpdir(prefix="ethos-editor-pro-", writable=True)
     repo = os.path.join(tmpdir, "pro")
-    os.makedirs(repo)
-    make_repo(repo)  # main + committed probe.txt
+    fx_makedirs(repo)
+    fx_make_repo(repo)  # main + committed probe.txt
 
     bare = os.path.join(tmpdir, "bare.git")
     clone_dest = os.path.join(tmpdir, "cloned")
@@ -683,8 +841,13 @@ def part_c(token) -> int:
     try:
         # ── Branches ──────────────────────────────────────────────
         code, d = api("GET", f"/api/editor/git/branches?repo={urllib.parse.quote(repo)}", token)
-        if not check("branches → 200, current main", code == 200 and (d or {}).get("current") == "main"
-                     and any(b["name"] == "main" for b in (d or {}).get("branches", [])), f"HTTP {code} {d}"):
+        if not check(
+            "branches → 200, current main",
+            code == 200
+            and (d or {}).get("current") == "main"
+            and any(b["name"] == "main" for b in (d or {}).get("branches", [])),
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/branch", token, {"repo": repo, "name": "feature"})
@@ -692,15 +855,25 @@ def part_c(token) -> int:
             failures += 1
         _, d = api("GET", f"/api/editor/git/branches?repo={urllib.parse.quote(repo)}", token)
         names = [b["name"] for b in (d or {}).get("branches", [])]
-        if not check("feature listed, still on main", "feature" in names and (d or {}).get("current") == "main", str(names)):
+        if not check(
+            "feature listed, still on main", "feature" in names and (d or {}).get("current") == "main", str(names)
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/branch", token, {"repo": repo, "name": "hotfix", "check_out": True})
-        if not check("create+checkout hotfix → current hotfix", code == 200 and (d or {}).get("branch") == "hotfix", f"HTTP {code} {d}"):
+        if not check(
+            "create+checkout hotfix → current hotfix",
+            code == 200 and (d or {}).get("branch") == "hotfix",
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
-        code, d = api("POST", "/api/editor/git/branch/rename", token, {"repo": repo, "name": "hotfix", "new_name": "hotfix2"})
-        if not check("rename hotfix → hotfix2", code == 200 and (d or {}).get("branch") == "hotfix2", f"HTTP {code} {d}"):
+        code, d = api(
+            "POST", "/api/editor/git/branch/rename", token, {"repo": repo, "name": "hotfix", "new_name": "hotfix2"}
+        )
+        if not check(
+            "rename hotfix → hotfix2", code == 200 and (d or {}).get("branch") == "hotfix2", f"HTTP {code} {d}"
+        ):
             failures += 1
 
         # back to main before deleting anything
@@ -721,8 +894,8 @@ def part_c(token) -> int:
             failures += 1
 
         # ── Remotes ───────────────────────────────────────────────
-        subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
-        git(repo, "remote", "add", "origin", bare)
+        fx_init_bare(bare)
+        fx_git(repo, "remote", "add", "origin", bare)
         code, d = api("GET", f"/api/editor/git/remotes?repo={urllib.parse.quote(repo)}", token)
         remotes = {r["name"]: r for r in (d or {}).get("remotes", [])}
         if not check("remotes lists origin", code == 200 and "origin" in remotes, f"HTTP {code} {d}"):
@@ -733,10 +906,17 @@ def part_c(token) -> int:
             failures += 1
         code, d = api("GET", f"/api/editor/git/remotes?repo={urllib.parse.quote(repo)}", token)
         remotes = {r["name"]: r for r in (d or {}).get("remotes", [])}
-        if not check("up listed with fetch_url", "up" in remotes and remotes["up"]["fetch_url"] == bare, str(remotes.get("up"))):
+        if not check(
+            "up listed with fetch_url", "up" in remotes and remotes["up"]["fetch_url"] == bare, str(remotes.get("up"))
+        ):
             failures += 1
 
-        code, d = api("POST", "/api/editor/git/remote/set-url", token, {"repo": repo, "name": "up", "url": os.path.join(tmpdir, "up.git")})
+        code, d = api(
+            "POST",
+            "/api/editor/git/remote/set-url",
+            token,
+            {"repo": repo, "name": "up", "url": os.path.join(tmpdir, "up.git")},
+        )
         if not check("set-url up → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
             failures += 1
 
@@ -761,17 +941,19 @@ def part_c(token) -> int:
         if not check("set upstream origin/main → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
             failures += 1
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
-        if not check("status ahead/behind populated", (st or {}).get("ahead") == 0 and (st or {}).get("behind") == 0, str(st)):
+        if not check(
+            "status ahead/behind populated", (st or {}).get("ahead") == 0 and (st or {}).get("behind") == 0, str(st)
+        ):
             failures += 1
 
         # ── Stash ─────────────────────────────────────────────────
-        with open(os.path.join(repo, "probe.txt"), "a") as fh:
-            fh.write("stash me\n")
+        fx_append(os.path.join(repo, "probe.txt"), "stash me\n")
         untracked = os.path.join(repo, "loose.txt")
-        with open(untracked, "w") as fh:
-            fh.write("loose\n")
+        fx_write(untracked, "loose\n")
 
-        code, d = api("POST", "/api/editor/git/stash", token, {"repo": repo, "message": "wip", "include_untracked": True})
+        code, d = api(
+            "POST", "/api/editor/git/stash", token, {"repo": repo, "message": "wip", "include_untracked": True}
+        )
         if not check("stash push (untracked) → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
             failures += 1
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
@@ -780,8 +962,11 @@ def part_c(token) -> int:
 
         code, d = api("GET", f"/api/editor/git/stash?repo={urllib.parse.quote(repo)}", token)
         stashes = (d or {}).get("stashes", [])
-        if not check("stash list has 1 'wip'", code == 200 and len(stashes) == 1 and "wip" in stashes[0]["message"]
-                     and stashes[0]["index"] == 0, f"HTTP {code} {d}"):
+        if not check(
+            "stash list has 1 'wip'",
+            code == 200 and len(stashes) == 1 and "wip" in stashes[0]["message"] and stashes[0]["index"] == 0,
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/stash/apply", token, {"repo": repo, "index": 0})
@@ -789,7 +974,11 @@ def part_c(token) -> int:
             failures += 1
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
         by_path = {f["path"]: f["status"] for f in (st or {}).get("files", [])}
-        if not check("apply restores changes + untracked", by_path.get("probe.txt") == " M" and by_path.get("loose.txt") == "??", str(by_path)):
+        if not check(
+            "apply restores changes + untracked",
+            by_path.get("probe.txt") == " M" and by_path.get("loose.txt") == "??",
+            str(by_path),
+        ):
             failures += 1
         _, d = api("GET", f"/api/editor/git/stash?repo={urllib.parse.quote(repo)}", token)
         if not check("apply keeps the entry (1 left)", len((d or {}).get("stashes", [])) == 1, str(d)):
@@ -803,11 +992,12 @@ def part_c(token) -> int:
             failures += 1
 
         # second scenario: pop (restores AND removes in one step)
-        with open(os.path.join(repo, "probe.txt"), "a") as fh:
-            fh.write("pop me\n")
+        fx_append(os.path.join(repo, "probe.txt"), "pop me\n")
         api("POST", "/api/editor/git/stash", token, {"repo": repo, "message": "pop-wip"})
         code, d = api("POST", "/api/editor/git/stash/pop", token, {"repo": repo, "index": 0})
-        if not check("stash pop → ok (restores + removes)", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
+        if not check(
+            "stash pop → ok (restores + removes)", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"
+        ):
             failures += 1
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
         by_path = {f["path"]: f["status"] for f in (st or {}).get("files", [])}
@@ -821,15 +1011,15 @@ def part_c(token) -> int:
         api("POST", "/api/editor/git/discard", token, {"repo": repo, "paths": ["probe.txt", "loose.txt"]})
 
         # ── Discard ───────────────────────────────────────────────
-        with open(os.path.join(repo, "probe.txt"), "a") as fh:
-            fh.write("discard me\n")
+        fx_append(os.path.join(repo, "probe.txt"), "discard me\n")
         stray = os.path.join(repo, "stray.txt")
-        with open(stray, "w") as fh:
-            fh.write("stray\n")
+        fx_write(stray, "stray\n")
         code, d = api("POST", "/api/editor/git/discard", token, {"repo": repo, "paths": ["probe.txt", "stray.txt"]})
-        if not check("discard tracked+untracked → ok(2)", code == 200 and (d or {}).get("discarded") == 2, f"HTTP {code} {d}"):
+        if not check(
+            "discard tracked+untracked → ok(2)", code == 200 and (d or {}).get("discarded") == 2, f"HTTP {code} {d}"
+        ):
             failures += 1
-        if not check("stray.txt removed from disk", not os.path.exists(stray), "still present"):
+        if not check("stray.txt removed from disk", not fx_exists(stray), "still present"):
             failures += 1
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
         if not check("tree clean after discard", (st or {}).get("files") == [], str((st or {}).get("files"))):
@@ -837,30 +1027,31 @@ def part_c(token) -> int:
 
         # staged addition discarded
         staged = os.path.join(repo, "staged-add.txt")
-        with open(staged, "w") as fh:
-            fh.write("added\n")
-        git(repo, "add", "staged-add.txt")
+        fx_write(staged, "added\n")
+        fx_git(repo, "add", "staged-add.txt")
         code, d = api("POST", "/api/editor/git/discard", token, {"repo": repo, "paths": ["staged-add.txt"]})
-        if not check("discard staged addition → ok(1)", code == 200 and (d or {}).get("discarded") == 1, f"HTTP {code} {d}"):
+        if not check(
+            "discard staged addition → ok(1)", code == 200 and (d or {}).get("discarded") == 1, f"HTTP {code} {d}"
+        ):
             failures += 1
-        if not check("staged-add.txt removed", not os.path.exists(staged), "still present"):
+        if not check("staged-add.txt removed", not fx_exists(staged), "still present"):
             failures += 1
 
         # ── Merge (clean fast-forward) ────────────────────────────
         api("POST", "/api/editor/git/checkout", token, {"repo": repo, "ref": "main"})
-        git(repo, "checkout", "-qb", "ff-branch")
-        commit_file(repo, "ff.txt", "ff content\n", "ff commit")
+        fx_git(repo, "checkout", "-qb", "ff-branch")
+        fx_commit_file(repo, "ff.txt", "ff content\n", "ff commit")
         api("POST", "/api/editor/git/checkout", token, {"repo": repo, "ref": "main"})
         code, d = api("POST", "/api/editor/git/merge", token, {"repo": repo, "branch": "ff-branch"})
         if not check("merge ff-branch → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
             failures += 1
-        if not check("ff.txt present after merge", os.path.exists(os.path.join(repo, "ff.txt")), "missing"):
+        if not check("ff.txt present after merge", fx_exists(os.path.join(repo, "ff.txt")), "missing"):
             failures += 1
 
         # ── Merge (conflict → ok:false + merging, then abort) ─────
-        commit_file(repo, "conflict.txt", "main version\n", "main edits conflict.txt")
-        git(repo, "checkout", "-qb", "conflict-branch", "HEAD~1")
-        commit_file(repo, "conflict.txt", "branch version\n", "branch edits conflict.txt")
+        fx_commit_file(repo, "conflict.txt", "main version\n", "main edits conflict.txt")
+        fx_git(repo, "checkout", "-qb", "conflict-branch", "HEAD~1")
+        fx_commit_file(repo, "conflict.txt", "branch version\n", "branch edits conflict.txt")
         api("POST", "/api/editor/git/checkout", token, {"repo": repo, "ref": "main"})
         code, d = api("POST", "/api/editor/git/merge", token, {"repo": repo, "branch": "conflict-branch"})
         if not check("conflict merge → ok:false", code == 200 and (d or {}).get("ok") is False, f"HTTP {code} {d}"):
@@ -876,43 +1067,91 @@ def part_c(token) -> int:
             failures += 1
 
         # ── Checkout of remote-tracking ref ───────────────────────
-        git(repo, "checkout", "-qb", "remote-only", "main")
-        commit_file(repo, "ro.txt", "remote only\n", "remote-only commit")
-        git(repo, "push", "-q", "origin", "remote-only")
-        git(repo, "checkout", "-q", "main")
+        fx_git(repo, "checkout", "-qb", "remote-only", "main")
+        fx_commit_file(repo, "ro.txt", "remote only\n", "remote-only commit")
+        fx_git(repo, "push", "-q", "origin", "remote-only")
+        fx_git(repo, "checkout", "-q", "main")
         code, d = api("POST", "/api/editor/git/checkout", token, {"repo": repo, "ref": "origin/remote-only"})
-        if not check("checkout origin/remote-only → local remote-only", code == 200 and (d or {}).get("branch") == "remote-only", f"HTTP {code} {d}"):
+        if not check(
+            "checkout origin/remote-only → local remote-only",
+            code == 200 and (d or {}).get("branch") == "remote-only",
+            f"HTTP {code} {d}",
+        ):
             failures += 1
 
         # ── Clone ─────────────────────────────────────────────────
         code, d = api("POST", "/api/editor/git/clone", token, {"url": bare, "path": clone_dest})
-        if not check("clone bare → ok + path", code == 200 and (d or {}).get("ok") is True and (d or {}).get("path") == clone_dest,
-                     f"HTTP {code} {d}"):
+        if not check(
+            "clone bare → ok + path",
+            code == 200 and (d or {}).get("ok") is True and (d or {}).get("path") == clone_dest,
+            f"HTTP {code} {d}",
+        ):
             failures += 1
-        if not check("clone target is a repo", os.path.isdir(os.path.join(clone_dest, ".git")), "no .git"):
+        if not check("clone target is a repo", fx_isdir(os.path.join(clone_dest, ".git")), "no .git"):
             failures += 1
         _, rd = api("GET", "/api/editor/projects/recent", token)
-        if not check("clone added to recents on top", [r["path"] for r in (rd or {}).get("recents", [])][:1] == [clone_dest], str((rd or {}).get("recents", [])[:1])):
+        if not check(
+            "clone added to recents on top",
+            [r["path"] for r in (rd or {}).get("recents", [])][:1] == [clone_dest],
+            str((rd or {}).get("recents", [])[:1]),
+        ):
             failures += 1
 
         code, d = api("POST", "/api/editor/git/clone", token, {"url": bare, "path": clone_dest})
         if not check("clone to existing path → 409", code == 409, f"HTTP {code} {d}"):
             failures += 1
 
-        code, d = api("POST", "/api/editor/git/clone", token, {"url": bare, "path": os.path.join(tmpdir, "no-such-parent", "x")})
+        code, d = api(
+            "POST", "/api/editor/git/clone", token, {"url": bare, "path": os.path.join(tmpdir, "no-such-parent", "x")}
+        )
         if not check("clone into missing parent → 400", code == 400, f"HTTP {code} {d}"):
             failures += 1
 
         api("DELETE", f"/api/editor/projects/recent?path={urllib.parse.quote(clone_dest)}", token)
 
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        fx_rmtree(tmpdir)
 
     return failures
 
+
+def setup_remote_fixtures(token) -> RemoteFixtures | None:
+    """Pick the fixture backend (#75).
+
+    Explicit `ETHOS_TEST_FIXTURE_SSH=user@host[:port]` wins. Otherwise, when
+    ETHOS_TEST_BASE is set, probe whether the target server can see local
+    fixture paths: a 200 means local (fixtures stay on this host), a 400 "Not
+    a directory" means the server lives elsewhere (QA VM) and fixtures must be
+    created inside the guest over SSH — target derived from the base URL's
+    hostname + ETHOS_TEST_SSH_PORT (default 18191) + ETHOS_TEST_USER.
+    """
+    spec = os.environ.get("ETHOS_TEST_FIXTURE_SSH", "").strip()
+    if spec:
+        print(f"  [fixtures] remote via ETHOS_TEST_FIXTURE_SSH={spec}")
+        return RemoteFixtures(spec, PASS)
+    if not os.environ.get("ETHOS_TEST_BASE", "").strip():
+        return None  # default local target
+    probe = service_readable_tmpdir(prefix="ethos-editor-probe-")
+    try:
+        code, d = api("POST", "/api/editor/projects/recent", token, {"path": probe})
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+    if code == 200:
+        api("DELETE", f"/api/editor/projects/recent?path={urllib.parse.quote(probe)}", token)
+        return None
+    if code != 400:
+        raise RuntimeError(f"remote-fixture probe failed: HTTP {code} {d}")
+    host = urllib.parse.urlparse(BASE).hostname or "localhost"
+    port = os.environ.get("ETHOS_TEST_SSH_PORT", "18191")
+    print(f"  [fixtures] server cannot see local paths — remote fixtures via {USER}@{host}:{port}")
+    return RemoteFixtures(f"{USER}@{host}:{port}", PASS)
+
+
 def main() -> int:
+    global FX
     print(f"Code Editor E2E — {BASE}")
     token = login()
+    FX = setup_remote_fixtures(token)
 
     total = part_a(token)
     total += part_c(token)

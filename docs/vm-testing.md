@@ -89,6 +89,11 @@ known sha.
   `qa` is in the `docker` group, and the **Docker Manager** package (`ethos-docker` 1.0.8, files-only)
   is installed via `POST /api/packages/install` — compose-based ethos-packages apps can be installed
   and exercised inside the VM. (The hermetic docker tests tracked in #48 still don't need a daemon.)
+- **UMask 000 provisioning (#75):** the guest `ethos-nas` service runs as `User=ethos-nas`; with the
+  default umask 022 its git operations create fixture files owned by `ethos-nas` (644), so later
+  writes by the test user (`qa`) fail with `Permission denied`. Fixed on the VM with a systemd drop-in
+  `/etc/systemd/system/ethos-nas.service.d/override.conf` containing `[Service]\nUMask=000`, then
+  `daemon-reload` + restart. **Re-apply after recreating the VM** (or run fixtures as the service user).
 - **Guest layout:** `/opt/ethos-nas` is a plain file copy, **not a git repo** (sync = rsync/scp);
   `DATA_DIR` defaults to `/opt/ethos-nas/backend/data`; the unit loads `ETHOS_JWT_SECRET` from
   `/etc/ethos-nas/ethos.env` (`EnvironmentFile=-`). Auth probe gotcha: send
