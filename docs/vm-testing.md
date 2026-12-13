@@ -45,8 +45,10 @@ cd ~/apps/compose/ethos-nas
 git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD
 set -a; . ~/.config/ethos/test-password.env; set +a
 sshpass -p "$ETHOS_TEST_PASSWORD" scp -P 18191 /tmp/ethos-head.tar.gz qa@localhost:/tmp/
-# on the guest (as root): replace code, KEEP .venv, reinstall deps, restart
-sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost 'sudo -S bash -s' <<< "$ETHOS_TEST_PASSWORD" <<'EOF'
+# on the guest (as root): replace code, KEEP .venv, reinstall deps, restart.
+# NOTE: feed the sudo password as stdin's FIRST line, then the script — do NOT combine
+# `<<< "$PW"` with a heredoc (the heredoc wins and sudo eats the script as the password).
+{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF'
 cd /opt/ethos-nas
 find . -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
 tar -xzf /tmp/ethos-head.tar.gz -C /opt/ethos-nas
@@ -54,6 +56,7 @@ chown -R ethos-nas:ethos-nas /opt/ethos-nas
 runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
 systemctl restart ethos-nas
 EOF
+} | sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost 'sudo -S -p "" bash -s'
 ```
 
 Verify: `curl -s localhost:18190/api/system/status` → 401 (up), then log in as `qa` and read

@@ -147,13 +147,16 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 | Repro / debug without touching prod | `isolated-dev-instance` |
 | Android APK release | `release-android-apk` |
 | Cut/publish a core release now (bump + signed index) | `release` |
+| QA VM — sync code, run tests, lifecycle | `qa-vm` |
 | Every push → version bump, CHANGELOG, tag `vX.Y.Z` | `release-tag-changelog` |
 | Core version release / updater change | `release-core-update` |
 | Backend security audit | `security-invariant-review` |
 
 ## Workflow
 
-- **Server restarts:** never restart the service yourself — ask the user (UI or terminal).
+- **Server restarts:** the QA VM's `ethos-nas` service (and the VM itself) may be restarted freely —
+  pre-authorized by the user. The **production** service on :9000 is never restarted by the agent —
+  ask the user (UI: Settings → Restart, or terminal).
 - **Git:** after each finished task, commit and push: `feat(<scope>): …` / `fix(<scope>): …`.
   Push to **both** remotes — `origin` (Forgejo) **and** `github` (GitHub mirror), branches
   and tags included. Every push of runtime changes then goes through `release-tag-changelog`:
@@ -173,11 +176,19 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 - **Parity:** every user-facing feature of a phone client must exist in its counterpart — the
   Android APKs (`ethos-moments`, `ethos-video`) and the core PWAs (`/notes`, `/videos`, `/music`);
   report the parity check.
-- **QA order:** UI first (Playwright against the real instance or the QA VM — see `docs/vm-testing.md`), then API. Native package apps open as `openApp('pkg-<package_id>')`.
+- **QA order:** UI first (Playwright against the QA VM — see `docs/vm-testing.md`, skill `qa-vm`),
+  then API. Native package apps open as `openApp('pkg-<package_id>')`.
+- **Development happens on the QA VM — production is update-only.** All development and verification
+  (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
+  18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
+  `docs/vm-testing.md`). Never develop, test, or restart against production (`:9000` /
+  `nas.myserver.pl`) — it is a live appliance the user runs. **The user applies production updates
+  themselves** (core update via `deploy/ethos-update` / Settings → Update, packages via Package
+  Center); the agent prepares and publishes releases but never installs them on production.
 - **QA VM gate (mandatory for runtime changes):** before pushing/releasing anything that ships to
-  production (`nas.myserver.pl`), verify it on the QA VM — sync HEAD per `docs/vm-testing.md`, run the
-  relevant tests there (Playwright UI tests included), and only push + cut the release when green.
-  Local isolated-instance runs are a pre-check, not the gate. Docs-only/CI-only changes skip the VM.
+  production, sync the candidate tree to the QA VM per `docs/vm-testing.md`, run the relevant tests
+  there (Playwright UI tests included), and only push + cut the release when green. Local
+  isolated-instance runs are a quick pre-check, not the gate. Docs-only/CI-only changes skip the VM.
 - **Done:** `verify-changes` green, server up on :9000 (401 health check), report changed files.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,
