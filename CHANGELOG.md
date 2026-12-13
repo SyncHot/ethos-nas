@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.18] - 2026-12-13
+
+### Changed
+- Internal cleanup with no behaviour change: `ruff format` applied to the backend services and tests
+  touched by the last fixes (`package_installer`, `package_jobs`, `retention_service` and their tests,
+  plus `scripts/ci_fast.sh` indentation). Verified by AST comparison — every file parses to the same
+  tree before and after.
+
+### Fixed
+- Docs: the QA VM sync recipe (`docs/vm-testing.md`) fed the sudo password and the script to the same
+  stdin stream, so the guest received the script as a password and was never updated. The password is
+  now the first line and the script follows it through a pipe.
+
 ## [2.56.17] - 2026-12-13
 
 ### Fixed
