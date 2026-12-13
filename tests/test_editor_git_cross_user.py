@@ -24,7 +24,7 @@ covering the repo, yet git still reports is_repo:false.
 
 Part D (needs fakeroot, auto-skips otherwise): app-level regression check —
 imports backend.routers.editor in a fakeroot child where a temp repo is
-faked to be owned by uid 994, and asserts _is_repo() is True and _git()
+faked to be owned by uid 994, and asserts _is_repo_root() is True and _git()
 succeeds. This fails while editor.py lacks `safe.directory` and passes with
 the app-level fix (T-0014).
 
@@ -236,7 +236,7 @@ def part_c():
 
 def part_d():
     if shutil.which("fakeroot") is None:
-        print("\nPart D — app-level cross-user (editor._is_repo/_git): SKIP (fakeroot not installed)")
+        print("\nPart D — app-level cross-user (editor._is_repo_root/_git): SKIP (fakeroot not installed)")
         return
     print("\nPart D — app-level cross-user (editor.py under fakeroot, repo owner faked to uid 994)")
     tmp = tempfile.mkdtemp(prefix="ethos-appduo-")
@@ -258,9 +258,9 @@ def part_d():
         with open(script, "w") as f:
             f.write(
                 "from pathlib import Path\n"
-                "from backend.routers.editor import _is_repo, _git\n"
+                "from backend.routers.editor import _is_repo_root, _git\n"
                 f"repo = Path({repo!r})\n"
-                "print('IS_REPO', str(_is_repo(repo)).lower())\n"
+                "print('IS_REPO', str(_is_repo_root(repo)).lower())\n"
                 "try:\n"
                 "    r = _git(repo, 'status', '--porcelain=v1')\n"
                 "    print('GIT_STATUS', r.returncode)\n"
@@ -276,7 +276,7 @@ def part_d():
         lines = [line.strip() for line in out.splitlines() if line.strip()]
         detail = " | ".join(lines) or f"rc={r.returncode} {r.stderr.strip()[:200]}"
         print(f"    child: {detail}")
-        check("editor._is_repo() is True for foreign-owned repo (app-level fix)",
+        check("editor._is_repo_root() is True for foreign-owned repo (app-level fix)",
               "IS_REPO true" in out, detail)
         check("editor._git() status succeeds for foreign-owned repo",
               "GIT_STATUS 0" in lines, detail)
