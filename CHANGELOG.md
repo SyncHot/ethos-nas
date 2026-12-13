@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.21] - 2026-12-14
+
+### Changed
+- WCAG AA contrast in light theme: status pills `--ui-ok` #15803d → #166534 and `--ui-warn`
+  #b45309 → #92400e (both measured ~4.46–4.47:1, now ≥ 4.5:1 on panel backgrounds). The
+  notification bell badge and unread header count use a new `--notif-badge-bg` token (#dc2626 in
+  both themes — 4.83:1 with white text) instead of inheriting the light error color. (#78 #79 #82)
+
+### Internal
+- Progress component colors moved to `--ui-task-*` tokens in `tokens.css` — no visual change;
+  the light-theme AA fix for `--ui-task-error-text` is deferred (#80, #83).
+
 ## [2.56.20] - 2026-12-13
 
 ### Changed
