@@ -5,7 +5,7 @@ import { notify } from '../core/notification-center.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { uiIcon } from '../core/icons.js';
 import { poll } from '../core/poller.js';
-import { skeletonRows, emptyState, errorState } from '../core/states.js';
+import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 
@@ -188,6 +188,7 @@ async function loadOverview(isCurrent) {
     } catch (err) {
         if (!isCurrent()) return;
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
         shell.setStatus('Could not read firewall status', 'error');
         logError('Security: overview unavailable', err?.detail || err?.message);
     }
@@ -282,6 +283,7 @@ async function loadUfw(isCurrent) {
     } catch (err) {
         if (!isCurrent()) return;
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
         shell.setStatus('Could not read UFW rules', 'error');
         logError('Security: UFW rules unavailable', err?.detail || err?.message);
     }
@@ -472,6 +474,7 @@ async function loadIntrusions(isCurrent) {
         if (!isCurrent()) return;
         if (!hadContent) {
             content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+            wireStateActions(content, { retry: () => _runSection(activeTab) });
         }
         shell.setStatus('Could not read the UFW log', 'error');
         logError('Security: intrusion log unavailable', err?.detail || err?.message);
@@ -486,9 +489,15 @@ function _wireIntrusionActions(content, isCurrent) {
         const action = control.dataset.action;
         if (action === 'live') {
             live = !live;
-            if (live) loadIntrusions(isCurrent);
-            else _stopIntrLive();
-            shell.setActive('intrusions');
+            if (live) {
+                // In-place reload (#85): dataset.loaded is still set, so no skeleton;
+                // loadIntrusions restarts the 5 s poller via _startIntrLive.
+                loadIntrusions(isCurrent);
+            } else {
+                _stopIntrLive();
+                const btn = content.querySelector('[data-action="live"]');
+                if (btn) btn.innerHTML = `${uiIcon('play', 12)} Live (5s)`;
+            }
         } else if (action === 'logging-on') {
             _setLogging(true);
         } else if (action === 'ban') {
@@ -510,11 +519,13 @@ function _wireIntrusionActions(content, isCurrent) {
         if (action === 'hours') {
             intrHours = Number(control.value) || 24;
             selectedIps.clear();
-            shell.setActive('intrusions');
+            _stopIntrLive();
+            loadIntrusions(isCurrent);
         } else if (action === 'external') {
             extOnly = Boolean(control.checked);
             selectedIps.clear();
-            shell.setActive('intrusions');
+            _stopIntrLive();
+            loadIntrusions(isCurrent);
         } else if (action === 'select-ip') {
             if (control.checked) selectedIps.add(control.dataset.ip);
             else selectedIps.delete(control.dataset.ip);
@@ -634,6 +645,7 @@ async function loadLogins(isCurrent) {
     } catch (err) {
         if (!isCurrent()) return;
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
         shell.setStatus('Could not read failed logins', 'error');
         logError('Security: failed logins unavailable', err?.detail || err?.message);
     }
@@ -693,6 +705,7 @@ async function loadBans(isCurrent) {
     } catch (err) {
         if (!isCurrent()) return;
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
         shell.setStatus('Could not read bans', 'error');
         logError('Security: bans unavailable', err?.detail || err?.message);
     }
@@ -792,6 +805,7 @@ async function loadAutoban(isCurrent) {
     } catch (err) {
         if (!isCurrent()) return;
         shell.view.innerHTML = errorState({ detail: _errText(err) });
+        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
         shell.setStatus('Could not read auto-ban', 'error');
         logError('Security: auto-ban unavailable', _errText(err));
     }
