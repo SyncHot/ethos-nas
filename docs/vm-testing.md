@@ -36,6 +36,16 @@ cd ~/apps/compose/ethos-nas
 Per-file timeout is `--timeout` (default 900 s). Tests must never depend on the public package
 catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
 
+**Remote fixtures (issue #75).** The editor E2E (`tests/test_editor.py`) hands fixture paths to the
+server API; against a guest that runs server-side, host `/tmp` paths are invisible there. When a
+probe shows the server cannot see local fixture paths, the test switches to `tests/fixture_remote.py`
+(`RemoteFixtures`), which mirrors the needed fs/git operations **inside the guest over SSH** so
+guest-side paths go to the API. Target resolution: `ETHOS_TEST_FIXTURE_SSH="user@host[:port]"`
+explicit, else derived from `ETHOS_TEST_BASE` hostname + `ETHOS_TEST_SSH_PORT` (default 18191) +
+`ETHOS_TEST_USER`. Auth: password via `SSHPASS` env into `sshpass -e` (never on a command line);
+requires `sshpass` on the test host. Guest scripts run under `umask 000` so the `ethos-nas` service
+user can operate on fixtures created by `qa` (see the UMask caveat below).
+
 ## Syncing current code into the VM
 
 The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM tests **current** code:
