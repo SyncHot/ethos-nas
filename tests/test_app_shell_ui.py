@@ -51,7 +51,6 @@ APPS = {
     "processes": "single",
     "services": "single",
     "smart": "single",
-    "systemd": "single",
     "cron": "single",
     "search": "single",
     "shared-links": "single",
@@ -147,6 +146,16 @@ def main() -> int:
                     check(f"{app_id} rail is 218 px", width == "218px", width)
                 else:
                     check(f"{app_id} has no rail", window.locator('[data-testid$="-rail"]').count() == 0)
+
+            # #49: 'systemd' was merged into Service Manager in v2.29.0 —
+            # openApp('systemd') must focus the services window via the
+            # APP_ID_ALIASES entry (app.js); there is no window-systemd.
+            page.evaluate("window.openApp('systemd')")
+            try:
+                page.locator('[data-testid="window-services"]').wait_for(timeout=15000)
+                check("systemd alias opens the services window", True)
+            except Exception as exc:
+                check("systemd alias opens the services window", False, str(exc)[:150])
 
             # #50 regression: every opened window must stay inside the viewport.
             rect_bad = page.evaluate("""

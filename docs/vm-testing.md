@@ -99,6 +99,11 @@ known sha.
   `qa` is in the `docker` group, and the **Docker Manager** package (`ethos-docker` 1.0.8, files-only)
   is installed via `POST /api/packages/install` — compose-based ethos-packages apps can be installed
   and exercised inside the VM. (The hermetic docker tests tracked in #48 still don't need a daemon.)
+- **No browser in the guest (#49):** the guest is Ubuntu 18.04 and current Playwright refuses
+  chromium there (`Playwright does not support chromium on ubuntu18.04-x64`), so in-guest UI runs
+  silently skip (`chromium unavailable — skipping`, exit 0 — a vacuous pass). Run browser suites from
+  the **host** against `ETHOS_TEST_BASE=http://localhost:18190`; self-spawning tests
+  (test_app_shell_ui, test_appearance) run on the host against the synced HEAD code.
 - **UMask 000 provisioning (#75):** the guest `ethos-nas` service runs as `User=ethos-nas`; with the
   default umask 022 its git operations create fixture files owned by `ethos-nas` (644), so later
   writes by the test user (`qa`) fail with `Permission denied`. Fixed on the VM with a systemd drop-in
