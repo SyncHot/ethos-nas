@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T14:40:00+00:00",
+  "generated_at": "2026-12-13T15:44:02+00:00",
   "latest": {
-    "version": "2.56.15",
-    "git_sha": "50b6317",
-    "git_sha_full": "50b63171a0494625e067eb4ca6b363a2e39a6401",
-    "build": 510,
-    "released_at": "2026-12-13T14:40:00+00:00",
-    "notes": "Windows: cascaded windows now stay fully inside the viewport at any desktop size (#50)"
+    "version": "2.56.16",
+    "git_sha": "9d3d23c",
+    "git_sha_full": "9d3d23c3baf080d4ab4acde4833f7772605219ca",
+    "build": 513,
+    "released_at": "2026-12-13T15:44:02+00:00",
+    "notes": "Packages: image pulls run as their own install step with a longer, configurable timeout and one retry (#52)"
   },
   "releases": [
+    {
+      "version": "2.56.16",
+      "git_sha": "9d3d23c",
+      "git_sha_full": "9d3d23c3baf080d4ab4acde4833f7772605219ca",
+      "build": 513,
+      "released_at": "2026-12-13T15:44:02+00:00",
+      "notes": "Packages: image pulls run as their own install step with a longer, configurable timeout and one retry (#52)"
+    },
     {
       "version": "2.56.15",
       "git_sha": "50b6317",
@@ -201,14 +209,6 @@
       "build": 425,
       "released_at": "2026-12-09T09:25:50+00:00",
       "notes": "Music: resolved stream-URL cache is hard-capped, so long sessions cannot grow it without bound."
-    },
-    {
-      "version": "2.52.4",
-      "git_sha": "b03b939",
-      "git_sha_full": "b03b93968c60747f94c2a601e465a1f1a778f182",
-      "build": 421,
-      "released_at": "2026-12-07T04:51:12+00:00",
-      "notes": "Firewall: reguły ethos-docker dla podsieci Dockera bez duplikatów (2 reguły zamiast 17) i z poszanowaniem reguł portowych — SSH z WireGuard działa przy włączonym UFW"
     }
   ]
 }
