@@ -2,7 +2,7 @@
 """Settings window E2E — rail shell, every section, both themes.
 
 Boots an isolated EthOS instance (temp ETHOS_DATA_DIR), then drives the real
-Settings window: 218 px rail, eight sections, admin gating, dark theme and the
+Settings window: 218 px rail, every section, admin gating, dark theme and the
 ≤ 780 px horizontal strip.
 
 Requires Playwright (`pip install -r requirements-dev.txt`). Skips when the
@@ -44,6 +44,7 @@ SECTIONS = [
     ("overview", '[data-testid="settings-health-panel"]'),
     ("updates", '[data-testid="core-update-card"]'),
     ("system", '[data-testid="settings-system-card"]'),
+    ("packages", '[data-testid="pkg-data-root"]'),
     ("maintenance", '[data-testid="settings-caches-card"]'),
     ("users", ".ui-table"),
     ("sharing", '[data-testid="settings-sharing-card"]'),

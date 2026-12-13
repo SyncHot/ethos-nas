@@ -63,13 +63,16 @@ def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 
 
-def _token(role: str, username: str = ADMIN, uid: str = "1") -> str:
+def _token(role: str, username: str = ADMIN, uid: str = "1", epoch: int = 0) -> str:
     def encode(data: bytes) -> str:
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
     header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     payload = encode(json.dumps({
         "sub": uid, "username": username, "role": role,
+        # Audit S8: the middleware rejects a token whose `e` claim does not
+        # match the account's current token_epoch (bumped on password change).
+        "e": epoch,
         "exp": int(time.time()) + 3600, "iat": int(time.time()),
     }).encode())
     signature = encode(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
@@ -263,7 +266,8 @@ def main() -> int:
         check("admin deletes an account", response.status_code == 200 and body.get("ok") is True,
               f"{response.status_code} {response.text[:120]}")
         check("deletion tombstones the record",
-              users_store.status_of(users_store.find_username(BOB)) == users_store.STATUS_DELETED)
+              users_store.status_of(users_store.find_username(BOB) or {})
+              == users_store.STATUS_DELETED)
         check("Samba credentials are removed", ("delete", BOB) in samba_calls)
         check("home is kept by default", body.get("home_removed") is False)
         check("per-user state is purged",
@@ -348,6 +352,15 @@ def main() -> int:
         check("self-service change reaches the helper",
               any(call.get("action") == "set_password" and call.get("username") == ADMIN
                   for call in _calls()))
+        # Audit S8: a successful change bumps the account's token epoch, so the
+        # JWT that performed it is revoked — later requests need a token minted
+        # with the new epoch.
+        stale_headers = admin
+        record = users_store.find_username(ADMIN) or {}
+        admin = {"Authorization": f"Bearer {_token('admin', epoch=users_store.token_epoch_of(record))}"}
+        response = client.get("/api/users", headers=stale_headers)
+        check("the pre-change token is revoked (S8)", response.status_code == 401,
+              str(response.status_code))
         response = client.post("/api/auth/password", headers=admin,
                                json={"current_password": "wrong", "new_password": "brand new secret 9"})
         check("wrong current password is rejected", response.status_code == 401,
