@@ -11,6 +11,7 @@ Requires Playwright. Skips when the browser runtime is missing.
 
 Run:  .venv/bin/python tests/test_app_shell_ui.py
 """
+
 import json
 import os
 import shutil
@@ -25,11 +26,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-shell-ui-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "shell-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "shell-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -89,7 +92,11 @@ def main() -> int:
     token = _create_token("admin", "admin", "admin")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         if not wait_ready(base):
@@ -169,19 +176,24 @@ def main() -> int:
             user_page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
             user_page.evaluate("window._openDrawer()")
             user_page.wait_for_selector('[data-testid="drawer-item-overview"]', timeout=10000)
-            check("non-admin drawer hides security",
-                  user_page.locator('[data-testid="drawer-item-security"]').count() == 0)
+            check(
+                "non-admin drawer hides security",
+                user_page.locator('[data-testid="drawer-item-security"]').count() == 0,
+            )
             user_page.evaluate("window.openApp('security')")
             user_page.wait_for_timeout(600)
-            check("non-admin openApp('security') opens no window",
-                  user_page.locator('[data-testid="window-security"]').count() == 0)
+            check(
+                "non-admin openApp('security') opens no window",
+                user_page.locator('[data-testid="window-security"]').count() == 0,
+            )
             user_page.evaluate("window.openApp('overview')")
             try:
                 user_page.wait_for_selector('[data-testid="window-overview"]', timeout=15000)
             except Exception:
                 pass
-            check("non-admin can still open overview",
-                  user_page.locator('[data-testid="window-overview"]').count() == 1)
+            check(
+                "non-admin can still open overview", user_page.locator('[data-testid="window-overview"]').count() == 1
+            )
             check("non-admin page has no errors", not user_errors, "; ".join(user_errors[:5]))
             user_context.close()
 

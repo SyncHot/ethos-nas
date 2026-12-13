@@ -13,6 +13,7 @@ without network, Docker or a server.
 
 Run: .venv/bin/python tests/test_package_pull_step.py
 """
+
 import asyncio
 import os
 import shutil
@@ -53,8 +54,8 @@ def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 
 
-calls = []          # recorded (args, timeout) per _compose invocation
-pull_failures = 0   # leading pull calls that fail before succeeding
+calls = []  # recorded (args, timeout) per _compose invocation
+pull_failures = 0  # leading pull calls that fail before succeeding
 
 
 async def _fetch_stub(_entry):
@@ -64,12 +65,14 @@ async def _fetch_stub(_entry):
 def _fetch_const(manifest):
     async def _stub(_entry):
         return dict(manifest)
+
     return _stub
 
 
 async def _catalog_stub(version):
     async def _stub(_pkg_id):
         return {"id": PKG, "version": version, "source": ENTRY["source"], "name": MANIFEST["name"]}
+
     return _stub
 
 

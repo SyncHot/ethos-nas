@@ -87,9 +87,7 @@ def test_build_cmd() -> None:
 def test_session_cmd_tmux() -> None:
     # Pin the EthOS terminal socket to an absent path so these assertions
     # describe the default-socket fallback on every host (see _tmux_prefix).
-    restore_sock = _with_tmux_socket(
-        os.path.join(tempfile.mkdtemp(prefix="ethos-term-nosock-"), "absent", "tmux.sock")
-    )
+    restore_sock = _with_tmux_socket(os.path.join(tempfile.mkdtemp(prefix="ethos-term-nosock-"), "absent", "tmux.sock"))
     original = _with_tmux("/usr/bin/tmux")
     try:
         argv, session = term._build_session_cmd("host", "marcin", "abc12345-6789-abcd-ef01-23456789abcd", "/tmp")
@@ -301,8 +299,7 @@ def test_ensure_tmux_clipboard() -> None:
                 ok = term._ensure_tmux_clipboard()
             check(
                 "clipboard option applied on the dedicated socket",
-                calls == [["/usr/bin/tmux", "-S", sock, "set", "-s", "set-clipboard", "on"]]
-                and ok is True,
+                calls == [["/usr/bin/tmux", "-S", sock, "set", "-s", "set-clipboard", "on"]] and ok is True,
                 detail=str(calls),
             )
 

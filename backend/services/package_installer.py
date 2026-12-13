@@ -597,9 +597,7 @@ def _run_compose(cmd: list[str], env: Optional[dict] = None, timeout: int = COMP
 
 async def _compose(pkg_id: str, path: Path, *args: str, timeout: int = COMPOSE_TIMEOUT) -> None:
     try:
-        proc = await asyncio.to_thread(
-            _run_compose, _compose_cmd(pkg_id, path, *args), _compose_env(pkg_id), timeout
-        )
+        proc = await asyncio.to_thread(_run_compose, _compose_cmd(pkg_id, path, *args), _compose_env(pkg_id), timeout)
     except FileNotFoundError:
         raise PackageError("docker is not available on this system", 503) from None
     except subprocess.TimeoutExpired as exc:

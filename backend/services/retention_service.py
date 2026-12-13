@@ -70,21 +70,15 @@ def _walk(path: Path):
 def _areas() -> list[tuple[str, Path, float | None, int | None]]:
     """(name, path, max_age_seconds, max_files) — None means "no limit"."""
     return [
-        ("temp_chunks", settings.DATA_DIR / "temp_chunks",
-         settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
-        ("transcodes", settings.DATA_DIR / "transcodes",
-         settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
-        ("trash", settings.DATA_DIR / "trash",
-         settings.TRASH_RETENTION_DAYS * 86400, None),
-        ("thumbnails", settings.DATA_DIR / "thumbnails",
-         None, settings.THUMB_CACHE_MAX_FILES),
-        ("video_thumbs", settings.DATA_DIR / "video_thumbs",
-         None, settings.VIDEO_THUMB_CACHE_MAX_FILES),
+        ("temp_chunks", settings.DATA_DIR / "temp_chunks", settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
+        ("transcodes", settings.DATA_DIR / "transcodes", settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
+        ("trash", settings.DATA_DIR / "trash", settings.TRASH_RETENTION_DAYS * 86400, None),
+        ("thumbnails", settings.DATA_DIR / "thumbnails", None, settings.THUMB_CACHE_MAX_FILES),
+        ("video_thumbs", settings.DATA_DIR / "video_thumbs", None, settings.VIDEO_THUMB_CACHE_MAX_FILES),
         # Offline downloads prepared by Video Station. `video_render.RenderManager`
         # owns both the files and the job rows (TTL / byte cap / job cap), so here
         # the area is only measured — never swept — to avoid orphaning job rows.
-        ("video_exports", settings.DATA_DIR / "video_exports" / "files",
-         None, None),
+        ("video_exports", settings.DATA_DIR / "video_exports" / "files", None, None),
     ]
 
 
@@ -156,8 +150,7 @@ def _sweep_part_files(now: float | None = None) -> int:
         except OSError:
             logger.warning("Retention: .part sweep of %s failed", root, exc_info=True)
     if removed:
-        logger.info("Retention: reaped %d stale .part file(s), freed %.1f MB",
-                    removed, freed / 1_048_576)
+        logger.info("Retention: reaped %d stale .part file(s), freed %.1f MB", removed, freed / 1_048_576)
     return removed
 
 
@@ -181,9 +174,12 @@ def sweep(only: list[str] | None = None) -> dict:
             # recycle bin just because the user was idle).
             try:
                 from backend.services import trash_service
-                result = (trash_service.sweep_retention(max_age)
-                          if max_age is not None
-                          else {"removed_files": 0, "freed_bytes": 0})
+
+                result = (
+                    trash_service.sweep_retention(max_age)
+                    if max_age is not None
+                    else {"removed_files": 0, "freed_bytes": 0}
+                )
                 removed = int(result.get("removed_files", 0))
                 freed = int(result.get("freed_bytes", 0))
             except Exception:
@@ -231,8 +227,9 @@ def sweep(only: list[str] | None = None) -> dict:
         logger.warning("Retention: .part sweep failed", exc_info=True)
 
     if summary["removed_files"]:
-        logger.info("Retention: removed %d item(s), freed %.1f MB",
-                    summary["removed_files"], summary["freed_bytes"] / 1_048_576)
+        logger.info(
+            "Retention: removed %d item(s), freed %.1f MB", summary["removed_files"], summary["freed_bytes"] / 1_048_576
+        )
     else:
         logger.debug("Retention: nothing to remove")
     return summary
@@ -246,6 +243,7 @@ def usage() -> dict:
         if name == "trash":
             try:
                 from backend.services import trash_service
+
                 area = trash_service.usage()
             except Exception:
                 logger.warning("Retention: trash usage failed", exc_info=True)

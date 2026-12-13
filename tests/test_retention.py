@@ -97,30 +97,30 @@ def main() -> int:
         check("old transcode removed", not (tmp / "transcodes" / "old.mp4").exists())
         check("old trash directory removed", not (tmp / "trash" / "_legacy" / "olddir").exists())
         check("fresh trash entry kept", (tmp / "trash" / "_legacy" / "fresh.bin").exists())
-        check("old per-user trash item removed",
-              not (tmp / "trash" / "alice" / "old-user.bin").exists())
-        check("fresh per-user trash item kept",
-              (tmp / "trash" / "alice" / "fresh-user.bin").exists())
-        check("user trash namespace survives the sweep",
-              (tmp / "trash" / "alice" / ".namespace").is_file())
+        check("old per-user trash item removed", not (tmp / "trash" / "alice" / "old-user.bin").exists())
+        check("fresh per-user trash item kept", (tmp / "trash" / "alice" / "fresh-user.bin").exists())
+        check("user trash namespace survives the sweep", (tmp / "trash" / "alice" / ".namespace").is_file())
         thumbs = sorted(p.name for p in (tmp / "thumbnails").glob("*.webp"))
         check("thumbnail cache capped at 3", len(thumbs) == 3, str(thumbs))
         check("thumbnail cache keeps the newest", thumbs == ["t0.webp", "t1.webp", "t2.webp"], str(thumbs))
         vthumbs = sorted(p.name for p in (tmp / "video_thumbs").glob("*.webp"))
         check("video thumb cache capped at 3", len(vthumbs) == 3, str(vthumbs))
-        check("video exports are left to RenderManager",
-              (tmp / "video_exports" / "files" / "old.mp4").exists())
+        check("video exports are left to RenderManager", (tmp / "video_exports" / "files" / "old.mp4").exists())
         check("summary counts removals", summary["removed_files"] >= 5, str(summary))
         check("summary reports freed bytes", summary["freed_bytes"] > 0, str(summary))
 
         usage = rs.usage()
-        check("usage lists every area", set(usage["areas"]) == {
-            "temp_chunks", "transcodes", "trash", "thumbnails", "video_thumbs",
-            "video_exports"})
-        check("usage counts video exports", usage["areas"]["video_exports"]["files"] == 1,
-              str(usage["areas"]["video_exports"]))
-        check("usage counts files", usage["areas"]["thumbnails"]["files"] == 3,
-              str(usage["areas"]["thumbnails"]))
+        check(
+            "usage lists every area",
+            set(usage["areas"])
+            == {"temp_chunks", "transcodes", "trash", "thumbnails", "video_thumbs", "video_exports"},
+        )
+        check(
+            "usage counts video exports",
+            usage["areas"]["video_exports"]["files"] == 1,
+            str(usage["areas"]["video_exports"]),
+        )
+        check("usage counts files", usage["areas"]["thumbnails"]["files"] == 3, str(usage["areas"]["thumbnails"]))
         check("usage totals are positive", usage["total_bytes"] > 0 and usage["total_files"] > 0)
 
         # Second sweep with nothing to do must be a no-op and must not raise.
