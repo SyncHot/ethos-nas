@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T17:13:26+00:00",
+  "generated_at": "2026-12-13T18:08:58+00:00",
   "latest": {
-    "version": "2.56.17",
-    "git_sha": "e2b3c11",
-    "git_sha_full": "e2b3c1111dfc2b6dbc50f2d0f638be5273c34eb7",
-    "build": 516,
-    "released_at": "2026-12-13T17:13:26+00:00",
+    "version": "2.56.18",
+    "git_sha": "d740b57",
+    "git_sha_full": "d740b57cd942322d1dfba52ac353892b6da0899d",
+    "build": 520,
+    "released_at": "2026-12-13T18:08:58+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.18",
+      "git_sha": "d740b57",
+      "git_sha_full": "d740b57cd942322d1dfba52ac353892b6da0899d",
+      "build": 520,
+      "released_at": "2026-12-13T18:08:58+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.17",
       "git_sha": "e2b3c11",
@@ -201,14 +209,6 @@
       "build": 442,
       "released_at": "2026-12-09T13:55:25+00:00",
       "notes": "Terminal: heartbeat keepalive no longer typed into shell/agent TUI"
-    },
-    {
-      "version": "2.52.6",
-      "git_sha": "376c4b4",
-      "git_sha_full": "376c4b4074b5b9265b0bd209e4db1ddb972f7046",
-      "build": 427,
-      "released_at": "2026-12-09T09:28:05+00:00",
-      "notes": "Logging: every service logs under its module name, so App Events filtering by module is reliable again."
     }
   ]
 }
