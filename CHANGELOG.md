@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.15] - 2026-12-13
+
+### Fixed
+- Windows: cascaded windows no longer open partially off-screen — the placement
+  clamp now accounts for the real window width (up to 1100 px), so every window
+  stays fully inside the viewport at any desktop size (#50).
+
 ## [2.56.14] - 2026-12-12
 
 ### Fixed

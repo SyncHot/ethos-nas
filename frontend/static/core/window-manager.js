@@ -183,14 +183,19 @@ export function openApp(appId, renderFn) {
     const TOP_OFFSET = 48;
     const staggerX = 40 + ((windowIdCounter - 1) % 5) * 25;
     const staggerY = ((windowIdCounter - 1) % 4) * 6;
-    let calcLeft = Math.max(20, Math.min(vw - 300, vw / 2 - 500 + staggerX));
+    const winW = Math.min(vw * 0.85, 1100);
+    // Clamp so the whole window stays inside the viewport: right edge
+    // (calcLeft + winW) must never pass vw - 20 (#50 — the old vw-300 clamp
+    // assumed a narrow window, but windows are up to 1100 px wide, so every
+    // 5th stagger step opened partially off-screen below ~1540 px viewports).
+    let calcLeft = Math.max(20, Math.min(vw - winW - 20, vw / 2 - 500 + staggerX));
     const winH = Math.min(vh * 0.85, 750);
     let calcTop = Math.max(TOP_OFFSET, (vh - winH) / 2 + staggerY);
 
     winEl.style.position = 'absolute';
     winEl.style.left = calcLeft + 'px';
     winEl.style.top = calcTop + 'px';
-    winEl.style.width = Math.min(vw * 0.85, 1100) + 'px';
+    winEl.style.width = winW + 'px';
     winEl.style.height = Math.min(vh - calcTop - 40, winH) + 'px';
     // New windows must start above EVERY existing one: focusWindow() bumps a
     // window's z-index on each click, so `openWindows.size + 502` frequently

@@ -141,6 +141,20 @@ def main() -> int:
                 else:
                     check(f"{app_id} has no rail", window.locator('[data-testid$="-rail"]').count() == 0)
 
+            # #50 regression: every opened window must stay inside the viewport.
+            rect_bad = page.evaluate("""
+                () => {
+                  const vw = window.innerWidth;
+                  const bad = [];
+                  for (const el of document.querySelectorAll('.app-window')) {
+                    const r = el.getBoundingClientRect();
+                    if (r.left < 0 || r.left + r.width > vw) bad.push(el.id);
+                  }
+                  return bad;
+                }
+            """)
+            check("all windows inside the viewport (#50)", not rect_bad, "; ".join(rect_bad[:4]))
+
             check("no page errors", not errors, "; ".join(errors[:5]))
 
             # Non-admin: the Firewall & Access Control app is admin-only, so it
