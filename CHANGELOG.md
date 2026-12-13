@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.16] - 2026-12-13
+
+### Fixed
+- Packages: image pulls now run as their own install step with a longer,
+  configurable timeout (`ETHOS_PACKAGE_PULL_TIMEOUT`, default 900 s) and one
+  retry — big images or a slow registry link no longer fail cold installs
+  inside the shared service-start timeout; pull failures report a clear,
+  actionable message distinct from service-start failures (#52).
+
 ## [2.56.15] - 2026-12-13
 
 ### Fixed

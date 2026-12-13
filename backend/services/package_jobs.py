@@ -30,8 +30,10 @@ STEP_PLANS: dict[str, tuple[str, ...]] = {
     # `wheels` downloads the offline wheelhouse, `venv` builds the private
     # environment and installs it (runtime 'venv' packages only; the steps are
     # skipped for compose packages, the plan is shared to keep progress stable).
-    "install": ("requires", "verify", "download", "policy", "wheels", "deps", "deploy", "venv", "start", "done"),
-    "update": ("requires", "verify", "download", "policy", "wheels", "deps", "backup", "venv", "start", "done"),
+    # `pull` fetches compose images ahead of `start` (#52): a slow registry link
+    # gets its own timeout instead of failing inside `up -d`.
+    "install": ("requires", "verify", "download", "policy", "wheels", "deps", "deploy", "pull", "venv", "start", "done"),
+    "update": ("requires", "verify", "download", "policy", "wheels", "deps", "backup", "pull", "venv", "start", "done"),
     "uninstall": ("stop", "images", "sysdeps", "cleanup", "data", "done"),
     # Host provisioning (Docker Engine). Not tied to a package id: the owner id
     # is `system:docker`, which cannot collide with a package id.

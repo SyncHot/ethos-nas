@@ -43,6 +43,8 @@ from backend.services.package_schema import (
 
 logger = logging.getLogger("ethos-nas.services.package_installer")
 
+# Shared budget for fast compose ops (up/down/ls). Image pulls get their own,
+# longer, configurable budget — settings.PACKAGE_PULL_TIMEOUT (#52).
 COMPOSE_TIMEOUT = 300
 
 # `docker info` is slow and the root does not move while the daemon runs.
@@ -589,13 +591,15 @@ def _compose_env(pkg_id: Optional[str] = None) -> dict:
     return package_env.compose_env(pkg_id)
 
 
-def _run_compose(cmd: list[str], env: Optional[dict] = None):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=COMPOSE_TIMEOUT, env=env)
+def _run_compose(cmd: list[str], env: Optional[dict] = None, timeout: int = COMPOSE_TIMEOUT):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
 
 
-async def _compose(pkg_id: str, path: Path, *args: str) -> None:
+async def _compose(pkg_id: str, path: Path, *args: str, timeout: int = COMPOSE_TIMEOUT) -> None:
     try:
-        proc = await asyncio.to_thread(_run_compose, _compose_cmd(pkg_id, path, *args), _compose_env(pkg_id))
+        proc = await asyncio.to_thread(
+            _run_compose, _compose_cmd(pkg_id, path, *args), _compose_env(pkg_id), timeout
+        )
     except FileNotFoundError:
         raise PackageError("docker is not available on this system", 503) from None
     except subprocess.TimeoutExpired as exc:
@@ -603,6 +607,34 @@ async def _compose(pkg_id: str, path: Path, *args: str) -> None:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()[-400:]
         raise PackageError(f"docker compose {args[0]} failed: {detail}", 500)
+
+
+async def _compose_pull(pkg_id: str, path: Path, job_id: str) -> None:
+    """Pull the package images as their own step (#52).
+
+    `docker compose up -d` blocks on the image pull inside the shared 300 s
+    COMPOSE_TIMEOUT, so a big image or a throttled registry link fails the whole
+    install even though the pull would finish. Pull first with a longer,
+    configurable timeout (ETHOS_PACKAGE_PULL_TIMEOUT) and one retry; `up -d`
+    then finds the images local and starts quickly.
+    """
+    package_jobs.set_step(job_id, "pull")
+    timeout = settings.PACKAGE_PULL_TIMEOUT
+    detail, status = "", 500
+    for attempt in (1, 2):
+        try:
+            await _compose(pkg_id, path, "pull", timeout=timeout)
+            return
+        except PackageError as exc:
+            detail, status = exc.detail, exc.status
+            if attempt == 1:
+                logger.warning("Package %s: image pull failed (%s); retrying once", pkg_id, detail)
+                package_jobs.log(job_id, f"image pull failed ({detail}) — retrying once")
+    raise PackageError(
+        f"Image pull failed after 2 attempts: {detail} — the registry link may be "
+        "slow or throttled; check the network and retry the install.",
+        status,
+    )
 
 
 async def _status(pkg_id: str, record: Optional[dict] = None) -> str:
@@ -1096,6 +1128,12 @@ async def install(
     package_jobs.log(job_id, "files deployed")
 
     if compose_path:
+        try:
+            await _compose_pull(pkg_id, compose_path, job_id)
+        except PackageError:
+            packages_store.remove_package(pkg_id)
+            _discard_dir(target, "failed")
+            raise
         package_jobs.set_step(job_id, "start")
         try:
             await _compose(pkg_id, compose_path, "up", "-d")
@@ -1204,6 +1242,7 @@ async def update(pkg_id: str, job_id: str) -> None:
 
     try:
         if compose_path:
+            await _compose_pull(pkg_id, compose_path, job_id)
             package_jobs.set_step(job_id, "start")
             await _compose(pkg_id, compose_path, "up", "-d")
         elif _runtime(record) == "venv":
@@ -1212,7 +1251,7 @@ async def update(pkg_id: str, job_id: str) -> None:
             package_jobs.set_step(job_id, "start")
             await package_runtime.start(pkg_id, record, job_id)
     except PackageError as exc:
-        logger.error("Update %s failed to start; rolling back: %s", pkg_id, exc.detail)
+        logger.error("Update %s failed; rolling back: %s", pkg_id, exc.detail)
         await package_runtime.stop(pkg_id)
         _discard_dir(target, "failed")
         if backup.exists():
@@ -1230,7 +1269,7 @@ async def update(pkg_id: str, job_id: str) -> None:
                     await _compose(pkg_id, rollback_path, "up", "-d")
                 except PackageError as rollback_exc:
                     logger.error("Rollback start failed for %s: %s", pkg_id, rollback_exc.detail)
-        raise PackageError(f"Update failed to start; previous version restored: {exc.detail}", exc.status) from exc
+        raise PackageError(f"Update failed; previous version restored: {exc.detail}", exc.status) from exc
 
     shutil.rmtree(backup, ignore_errors=True)
     package_jobs.set_step(job_id, "done", "done")

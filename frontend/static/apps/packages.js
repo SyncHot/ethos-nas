@@ -57,6 +57,7 @@ const STEP_LABELS = {
     wheels: 'Downloading bundled wheels',
     deps: 'Preparing system dependencies',
     deploy: 'Deploying files',
+    pull: 'Pulling images',
     venv: 'Building the package environment',
     backup: 'Backing up current version',
     start: 'Starting service',

@@ -8,7 +8,7 @@ from pathlib import Path
 # The value shipped in the repo. Hitting it in production means every token is
 # forgeable — main.py checks for it at startup and raises a notification event.
 DEFAULT_JWT_SECRET = "change-this-in-production"
-APP_VERSION = "2.56.15"
+APP_VERSION = "2.56.16"
 
 # Checkout root (…/ethos-nas). APK locations resolve from here instead of a
 # hardcoded home directory, so a clone works for any user.
@@ -207,6 +207,10 @@ class Settings:
     # Filesystem `docker info` reports as Docker Root Dir; auto-detected when empty
     # (images do not live under DATA_DIR, so both reserves are checked).
     PACKAGES_DOCKER_ROOT: str = os.getenv("ETHOS_PACKAGES_DOCKER_ROOT", "")
+    # `docker compose pull` gets its own, longer budget (#52): `up -d` blocks on
+    # the image pull inside the shared 300 s COMPOSE_TIMEOUT otherwise, so big
+    # images or a throttled registry link fail the whole install.
+    PACKAGE_PULL_TIMEOUT: int = _env_int("ETHOS_PACKAGE_PULL_TIMEOUT", 900, minimum=60)
     # Background check for package updates (services/package_update_service.py).
     PACKAGES_UPDATE_CHECK: bool = os.getenv("ETHOS_PACKAGES_UPDATE_CHECK", "true").lower() in ("1", "true", "yes", "on")
     PACKAGES_UPDATE_CHECK_HOURS: float = _env_float("ETHOS_PACKAGES_UPDATE_CHECK_HOURS", 6.0, minimum=0.1)
