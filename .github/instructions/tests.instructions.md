@@ -13,3 +13,5 @@ applyTo: "tests/**"
 - Self-clean: delete notes/tasks/files created by the test in a `finally` block; use unique names.
 - Destructive tests must refuse to run against production (`ETHOS_TEST_BASE` pointing at :9000).
 - Register in the CI fast suite only if the test boots its own instance or needs no login.
+- **UI-first QA:** verify user-facing work through the UI (Playwright against `ETHOS_TEST_BASE` or
+  the QA VM) before API-level checks; API-only verification is a fallback when the UI is unreachable.

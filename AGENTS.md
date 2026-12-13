@@ -173,6 +173,7 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 - **Parity:** every user-facing feature of a phone client must exist in its counterpart — the
   Android APKs (`ethos-moments`, `ethos-video`) and the core PWAs (`/notes`, `/videos`, `/music`);
   report the parity check.
+- **QA order:** UI first (Playwright against the real instance or the QA VM — see `docs/vm-testing.md`), then API. Native package apps open as `openApp('pkg-<package_id>')`.
 - **Done:** `verify-changes` green, server up on :9000 (401 health check), report changed files.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,
