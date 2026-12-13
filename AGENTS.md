@@ -174,6 +174,10 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
   Android APKs (`ethos-moments`, `ethos-video`) and the core PWAs (`/notes`, `/videos`, `/music`);
   report the parity check.
 - **QA order:** UI first (Playwright against the real instance or the QA VM — see `docs/vm-testing.md`), then API. Native package apps open as `openApp('pkg-<package_id>')`.
+- **QA VM gate (mandatory for runtime changes):** before pushing/releasing anything that ships to
+  production (`nas.myserver.pl`), verify it on the QA VM — sync HEAD per `docs/vm-testing.md`, run the
+  relevant tests there (Playwright UI tests included), and only push + cut the release when green.
+  Local isolated-instance runs are a pre-check, not the gate. Docs-only/CI-only changes skip the VM.
 - **Done:** `verify-changes` green, server up on :9000 (401 health check), report changed files.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,

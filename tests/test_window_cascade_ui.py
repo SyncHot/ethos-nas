@@ -13,6 +13,7 @@ Requires Playwright. Skips when the browser runtime is missing.
 
 Run:  .venv/bin/python tests/test_window_cascade_ui.py
 """
+
 import json
 import os
 import shutil
@@ -27,11 +28,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-cascade-ui-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "cascade-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "cascade-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -90,7 +93,11 @@ def main() -> int:
     token = _create_token("admin", "admin", "admin")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         if not wait_ready(base):
