@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T18:51:43+00:00",
+  "generated_at": "2026-12-13T23:40:51+00:00",
   "latest": {
-    "version": "2.56.20",
-    "git_sha": "19346dd",
-    "git_sha_full": "19346dddc20efc2ade65ddaaed9ed10f22d2f81e",
-    "build": 524,
-    "released_at": "2026-12-13T18:51:43+00:00",
-    "notes": "Package proxy only forwards to http(s) targets on loopback; the Editor package ships an AI chat dock (1.1.0)."
+    "version": "2.56.21",
+    "git_sha": "79d8bf1",
+    "git_sha_full": "79d8bf1b0c620a65f87b4375beec2c8e7dce97b3",
+    "build": 534,
+    "released_at": "2026-12-13T23:40:51+00:00",
+    "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.21",
+      "git_sha": "79d8bf1",
+      "git_sha_full": "79d8bf1b0c620a65f87b4375beec2c8e7dce97b3",
+      "build": 534,
+      "released_at": "2026-12-13T23:40:51+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.20",
       "git_sha": "19346dd",
@@ -201,14 +209,6 @@
       "build": 450,
       "released_at": "2026-12-10T09:42:04+00:00",
       "notes": "Music (phone PWA): internal module split — same behaviour, faster to change"
-    },
-    {
-      "version": "2.53.1",
-      "git_sha": "9d6d43d",
-      "git_sha_full": "9d6d43d9a9b93f137240e18078c27f1e8d8d5a04",
-      "build": 447,
-      "released_at": "2026-12-09T19:37:51+00:00",
-      "notes": "Terminal: fixed container list and agent picker, sessions survive page reload, activity-based tmux reaping, output backpressure, no silent shell respawn"
     }
   ]
 }
