@@ -16,7 +16,7 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 |---|---|
 | VMM package | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095` (loopback, no auth), console host port 32769 → 8094 |
 | Appliance image | `ethos-os-0.3.1-amd64-nas.img.xz` in `/mnt/SharedDrive/vm-images/` (built by `~/apps/compose/ethos-os-release`) |
-| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 4096 MB / UEFI / KVM, disk `/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2` (8 GB) |
+| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 6144 MB / UEFI / KVM, disk `/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2` (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
 | Port forwards | host **18190** → guest 9000 (API/UI), host **18191** → guest 22 (SSH) |
 | Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
 | Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
@@ -162,6 +162,61 @@ sudo -n cp /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
 curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"start"}'
 # then health-check :18190 and re-login as qa
 ```
+
+## Disk space & package-batch hygiene
+
+Lessons from the 2026-12-13 package audit (issue #51) — read before any batch install/uninstall run.
+
+### Installer disk prerequisite
+
+Package installs refuse when free space drops below **2048 MB**:
+
+```text
+Not enough free disk space for <pkg> on /opt/ethos-nas/backend/data: 2041 MB available, 2048 MB required. Free some space and retry
+```
+
+Grep install logs for `Not enough free disk space` to find it. The VM was resized from 8 GB to
+**40 GB** on 2026-12-13 (guest root now ~39 G, ~32 G free), so the prerequisite no longer binds on a
+fresh VM — but it did on the original 8 GB disk: **~17 sequential install/uninstall cycles took it from
+healthy to 2.0 GB free / 73 % used**, after which *every* further install failed, including re-installs
+of packages that had installed fine 30 minutes earlier.
+
+### Docker images accumulate
+
+Images pulled by compose packages **linger after uninstall** — heavy batches monotonically consume the
+disk. Prune inside the guest after each install → audit → uninstall cycle (or at least between batches):
+
+```bash
+docker image prune -af        # qa is in the docker group; no sudo needed
+# direct inspection of /var/lib/docker needs root: echo "$PW" | sudo -S du -sh /var/lib/docker/*
+```
+
+### One package at a time — never parallel
+
+The first audit attempt installed **23 packages concurrently** and hung the whole VM (SSH + API
+unreachable; a hard stop/start did *not* recover it — only the baseline restore below did). Sequential
+**install → audit → uninstall → health check** ran clean for all 21 remaining packages. A 2 vCPU VM
+cannot absorb parallel compose pulls/starts even after the RAM/disk resize.
+
+### Heavy packages can exhaust RAM
+
+`ethos-antivirus` (ClamAV) ships **without a `mem_limit`** and exhausted all 6 GB of guest RAM — the
+guest froze (NAS API + SSH unresponsive, qemu RSS at the 6.0 GB cap) and needed a hard stop via the VMM
+API. Before installing a heavy package:
+
+- check headroom in the guest first: `free -m`; ClamAV alone consumed the entire 6 GB, so treat
+  uncapped heavy containers (`ethos-antivirus`, possibly `ethos-git`/Forgejo) as exclude-from-audit or
+  expect a freeze;
+- **packages ship `restart:` policies** — a heavy container auto-starts on boot and can re-freeze the
+  guest right after a hard reset, before anyone intervenes. Disable it immediately after an install
+  test (`docker update --restart=no <container>` / `docker compose down`), or audit via console/VNC
+  (host port 32769).
+
+### Baseline restore belongs *between* batches
+
+Restoring `disk0.clean-v2.56.14.qcow2` → `disk0.qcow2` + start (see [Snapshots and rollback](#snapshots-and-rollback))
+brings a healthy disk back in ~30 s, but **wipes all installed packages** — it is the cleanup tool
+*between* audit batches, never during one.
 
 ## Results (issue #47) — full suite vs synced HEAD, 2026-12-13
 
