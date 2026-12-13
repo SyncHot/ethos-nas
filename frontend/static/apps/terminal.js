@@ -254,19 +254,22 @@ function _createSession(target) {
     });
 
     // Clipboard image paste: xterm only handles text. When the clipboard carries
-    // an image and no text, upload it via /api/terminal/paste-image and insert
-    // the saved path into the prompt (never executed — the user presses Enter).
+    // an image, upload it via /api/terminal/paste-image and insert the saved path
+    // into the prompt (never executed — the user presses Enter).
+    //
+    // The listener must run in the CAPTURE phase: xterm registers its own `paste`
+    // handler on the helper textarea and that handler calls `ev.stopPropagation()`
+    // (xterm.js `handlePasteEvent`), so a bubbling listener on the container never
+    // fires while the terminal has focus — which is exactly when the user pastes.
     container.addEventListener('paste', ev => {
         const cd = ev.clipboardData;
         if (!cd) return;
-        const hasText = Array.from(cd.items || []).some(it => it.kind === 'string' && it.type === 'text/plain');
-        if (hasText) return; // plain text paste — xterm's own handler takes it
         const image = Array.from(cd.files || []).find(f => f.type.startsWith('image/'));
-        if (!image) return;
+        if (!image) return; // no image — let xterm paste the text as usual
         ev.preventDefault();
         ev.stopPropagation();
         _pasteImageFile(s, image);
-    });
+    }, true);
 
     container.addEventListener('mousedown', () => term.focus());
 

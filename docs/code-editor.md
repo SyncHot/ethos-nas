@@ -13,6 +13,10 @@ git integration and a recent-projects list, Synology-app style.
 - [x] Phase 7 — VS Code-style file/project creation: `POST /projects/new` (optional git init),
       welcome-screen *New Project…* dialog, tree toolbar (new file/folder/refresh) + row context menu
       (new here / rename / delete). E2E extended → 41/41 pass on isolated :9003
+- [x] Clipboard image paste in the terminal panel: a pasted image is uploaded via
+      `POST /api/terminal/paste-image` and the returned path is typed into the prompt
+      (`ethos-editor` 1.0.3). The listener is registered in the **capture** phase —
+      xterm's own `paste` handler calls `ev.stopPropagation()`.
 - [x] Phase 8 — VS Code-style bottom panel: the embedded terminal moved out of the top-right
       toolbar into a persistent bottom panel (resize grip + body + tab bar, tab bar always
       visible, body collapsible; `Ctrl+\`` still toggles). The tab bar is the extension point for

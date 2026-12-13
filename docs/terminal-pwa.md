@@ -116,7 +116,9 @@ reconnects and tmux re-attaches (`docs/terminal.md`).
 ## Clipboard paste
 
 Text pastes go through xterm's own handler (Ctrl/Cmd+V is left to the browser —
-see `attachCustomKeyEventHandler`). Image pastes are intercepted, uploaded to
+see `attachCustomKeyEventHandler`). Image pastes are intercepted **in the capture
+phase** (xterm's own `paste` handler calls `ev.stopPropagation()`, so a bubbling
+listener would never fire), uploaded to
 `POST /api/terminal/paste-image` and the returned path is inserted into the
 prompt — same behaviour as the desktop app (spec: `docs/terminal.md`, section
 “Clipboard image paste”). Large text pastes work because the backend pumps PTY

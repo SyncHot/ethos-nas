@@ -288,17 +288,18 @@ function ensureTerm() {
     // Clipboard image paste (parity with the desktop app, apps/terminal.js):
     // xterm only handles text — upload images via /api/terminal/paste-image
     // and insert the saved path into the prompt (never executed).
+    // Capture phase is required: xterm's own `paste` handler on the helper
+    // textarea calls `ev.stopPropagation()`, so a bubbling listener here would
+    // never fire while the terminal has focus.
     els.termHost.addEventListener('paste', (ev) => {
         const cd = ev.clipboardData;
         if (!cd) return;
-        const hasText = Array.from(cd.items || []).some((it) => it.kind === 'string' && it.type === 'text/plain');
-        if (hasText) return; // plain text paste — xterm's own handler takes it
         const image = Array.from(cd.files || []).find((f) => f.type.startsWith('image/'));
-        if (!image) return;
+        if (!image) return; // no image — let xterm paste the text as usual
         ev.preventDefault();
         ev.stopPropagation();
         pasteImageFile(image);
-    });
+    }, true);
 
     els.termHost.addEventListener('pointerdown', () => term.focus());
 

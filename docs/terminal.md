@@ -108,10 +108,19 @@ attach redraw restores the live screen.
 ## Clipboard image paste
 
 - The frontend (desktop app **and** `/terminal` PWA) intercepts `paste`
-  events that carry an image and no text, uploads the file to
+  events that carry an image, uploads the file to
   `POST /api/terminal/paste-image` (admin-only, multipart: `target`, `sid`,
   `file`) and inserts the returned path into the prompt via `term.paste()` —
   nothing is executed; the user presses Enter.
+- **The listener must be registered in the capture phase**
+  (`addEventListener('paste', h, true)`): xterm.js binds its own `paste` handler
+  to the helper textarea and that handler calls `ev.stopPropagation()`
+  (`handlePasteEvent`), so a bubbling listener on the container never fires
+  while the terminal has focus — i.e. exactly when a user pastes. This was the
+  v2.56.16 bug: the upload path existed but was unreachable. Guard:
+  `tests/test_terminal_image_paste.py`.
+- A clipboard that carries **both** text and an image (some screenshot tools do
+  this) uploads the image; there is no `hasText` short-circuit.
 - Destination: the tmux pane's current directory when known (host/`user:`/
   `sudo:`/`agent:` targets), `/tmp` inside the container for `container:`
   targets (`docker exec -i … cat > /tmp/pasted-*`), else the system temp dir.

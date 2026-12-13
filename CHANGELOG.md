@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.17] - 2026-12-13
+
+### Fixed
+- Terminal: clipboard image paste now actually reaches the backend in the
+  desktop Terminal app and the `/terminal` PWA. The `paste` listener was
+  registered in the bubble phase, but xterm.js calls `ev.stopPropagation()` in
+  its own handler on the helper textarea, so a pasted screenshot never fired it
+  and `/api/terminal/paste-image` was never called (the upload path was dead
+  code). The listener now runs in the capture phase. A clipboard that carries
+  text *and* an image no longer skips the image.
+- Code editor: the embedded terminal (bottom panel) accepts pasted images too —
+  uploads them and types the returned path into the prompt (`ethos-editor`
+  1.0.3).
+
 ## [2.56.16] - 2026-12-13
 
 ### Fixed
