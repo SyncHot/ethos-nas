@@ -141,7 +141,7 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 | Packages package, manifest, compose, signing | `add-package` |
 | Tests (API, security, Playwright) | `add-test` |
 | Pre-commit verification | `verify-changes` |
-| TODO.md item | `todo-item` |
+| Legacy TODO.md / archive history lookup | `todo-item` |
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
 | New feature plan doc | `feature-doc` |
 | Repro / debug without touching prod | `isolated-dev-instance` |
@@ -159,7 +159,10 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
   and tags included. Every push of runtime changes then goes through `release-tag-changelog`:
   bump `APP_VERSION`, add the `CHANGELOG.md` section, publish the signed index, tag `vX.Y.Z`.
   Docs-only pushes keep the version.
-- **Backlog:** `TODO.md` is the only backlog. Read only the section you need; full text of completed
+- **Backlog:** Forgejo issues (`marcin/ethos-nas`) are the backlog and work dashboard — file a
+  ticket *before* implementing (ticket-first workflow, global AGENTS.md; skill `work-issue`).
+  Flow labels: no label = backlog → `in-progress` → `qa` → close on push; QA failure returns the
+  issue to `in-progress`. `TODO.md` is frozen closed-item history only; full text of completed
   items is in the private archive repo (`git log private-archive/master`), not in this checkout.
 - **Features:** create `docs/<feature>.md` with plan + file map + status checkboxes, update as work lands.
 - **Android:** any change in `ethos-moments` / `ethos-video` requires bumping
