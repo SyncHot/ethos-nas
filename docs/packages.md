@@ -678,6 +678,14 @@ probe, never from manifest input.
 | GET | `/api/packages/{id}/ui/{path}` | authenticated native UI asset (declared files only) |
 | GET/POST/PUT/PATCH/DELETE | `/api/packages/{id}/proxy/{path}` | authenticated proxy to the package `ui.port` (loopback); admin-only unless `user_access` |
 
+**Streaming.** A request that carries `Accept: text/event-stream` is relayed to the package service
+without buffering (`backend/routers/packages.py::_stream_package`): the proxy copies every chunk the
+package writes straight into the client response and adds `X-Accel-Buffering: no`, so a token, a log
+line or a progress frame reaches the browser while the package is still working. Every other request
+keeps the buffered contract (`read()` + one `Response`), which is what a plain GET wants. Package
+services should answer such requests with `Content-Type: text/event-stream` and flush each frame;
+`tests/test_package_proxy_stream.py` pins both halves of the contract.
+
 Job payloads carry `progress` (0–100), `step_index`/`step_total` and the `steps[]` history so clients
 can render a determinate bar. Each step owns a slice of the bar (`verify` 0–17 %, `download` 17–33 %,
 …) and the `download` slice is interpolated per verified file. Package downloads and manifest fetches

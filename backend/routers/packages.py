@@ -15,6 +15,7 @@ import urllib.request
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend.config import settings
@@ -713,6 +714,81 @@ def _proxy_identity(request: Request) -> tuple[str, str]:
     return username, role
 
 
+STREAM_READ_CHUNK = 1024
+STREAM_TIMEOUT_SEC = 1800
+
+
+async def _stream_package(
+    pkg_id: str,
+    port: int,
+    url: str,
+    body: Optional[bytes],
+    headers: dict[str, str],
+    method: str,
+) -> Response:
+    """Forward a package response byte-for-byte, without buffering it.
+
+    The package service writes SSE frames as it produces them; this relay copies
+    whatever is available (`read1`) straight into the client response, so the
+    first token reaches the browser while the model is still talking.
+    """
+
+    def _open():
+        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        try:
+            return urllib.request.urlopen(req, timeout=STREAM_TIMEOUT_SEC)
+        except urllib.error.HTTPError as exc:
+            # An error body is small and useful (the UI prints it), stream it too.
+            return exc
+        except OSError as exc:
+            logger.error(
+                "Package service for %s is unreachable on 127.0.0.1:%s (%s): %s",
+                pkg_id,
+                port,
+                method,
+                exc,
+                exc_info=True,
+            )
+            raise PackageError(
+                f"The {pkg_id} service is not responding. Start it in Package Center and try again.", 503
+            ) from None
+
+    try:
+        upstream = await asyncio.to_thread(_open)
+    except PackageError as exc:
+        raise _http_error(exc) from None
+
+    status = getattr(upstream, "status", 0) or getattr(upstream, "code", 0) or 502
+    media_type = str(upstream.headers.get("Content-Type") or "text/event-stream").split(";")[0]
+    reader = getattr(upstream, "read1", None) or upstream.read
+
+    def _frames():
+        try:
+            while True:
+                chunk = reader(STREAM_READ_CHUNK)
+                if not chunk:
+                    break
+                yield chunk
+        except OSError as exc:  # client hung up or the package died mid-answer
+            logger.info("Package stream for %s ended early: %s", pkg_id, exc)
+        finally:
+            try:
+                upstream.close()
+            except OSError:
+                logger.debug("Closing the %s proxy stream failed", pkg_id, exc_info=True)
+
+    return StreamingResponse(
+        _frames(),
+        status_code=status,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
 @router.api_route("/{pkg_id}/proxy/{proxy_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
 async def package_ui_proxy(pkg_id: str, proxy_path: str, request: Request) -> Response:
     """Forward native package UI requests to the package's loopback service.
@@ -748,6 +824,13 @@ async def package_ui_proxy(pkg_id: str, proxy_path: str, request: Request) -> Re
     headers["X-Ethos-User"] = username[:64]
     headers["X-Ethos-Role"] = role[:16]
     headers["X-Ethos-Package"] = pkg_id
+
+    # Server-Sent Events must arrive as they are produced: a package that streams
+    # tokens (the editor assistant, a log tail) would otherwise stay silent until
+    # the whole answer is ready. Only an explicit `Accept: text/event-stream`
+    # takes this path, so every other caller keeps the buffered contract below.
+    if "text/event-stream" in (request.headers.get("accept") or "").lower():
+        return await _stream_package(pkg_id, port, url, body, headers, request.method)
 
     def _call() -> tuple[int, bytes, str, str]:
         req = urllib.request.Request(url, data=body, headers=headers, method=request.method)

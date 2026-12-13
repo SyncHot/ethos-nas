@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.19] - 2026-12-13
+
+### Added
+- The package proxy relays Server-Sent Events unbuffered: a request with `Accept: text/event-stream`
+  now reaches the browser frame by frame (tokens, log lines, progress) instead of arriving in one
+  piece when the package service is done. Every other request keeps the buffered JSON contract.
+  Guarded by `tests/test_package_proxy_stream.py`.
+
 ## [2.56.18] - 2026-12-13
 
 ### Changed
