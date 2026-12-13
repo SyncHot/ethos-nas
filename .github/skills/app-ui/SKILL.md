@@ -59,6 +59,10 @@ Read `docs/app-ui.md` for the full table. Stylesheet:
 - [ ] Long work uses `core/progress.js`; confirms use `core/modal.js`.
 - [ ] Light **and** dark screenshots match AntiVirus/Backup Manager.
 - [ ] ≤ 780 px: rail is a horizontal strip, grids collapse to one column.
+- [ ] Hover/focus/active states visible and consistent; empty/loading/error states exercised, not only the happy path.
+- [ ] No truncated or overflowing text at narrow widths and mobile breakpoints.
+- [ ] Icons identical in window header and Package Center; modal/toast/drawer/ribbon z-order correct; badge counts accurate.
+- [ ] Screenshots inspected pixel-by-pixel (light-vs-dark pairs) — findings JSON / console logs alone are not enough.
 - [ ] `tests/test_app_ui.py`, `tests/test_a11y.py`, `node --check` pass.
 
 ## Do not

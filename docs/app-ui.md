@@ -133,6 +133,26 @@ node --check frontend/static/apps/<app>.js
 Walk the window in **light and dark**, resize to 780 px, and confirm the rail
 becomes a horizontal strip. The same checklist is in the `app-ui` skill.
 
+### Detail-focused visual QA
+
+UI QA focuses on **details**, not just "it renders without console errors".
+Per view × theme (light and dark):
+
+- **Tokens & alignment** — spacing matches the `.ui-*` metrics (218 px rail,
+  24/28/32 main padding, 15 px panels, 11 px tables); no hardcoded colours
+  outside the token block; fonts, shadows and borders identical to the native
+  package windows.
+- **States** — hover/focus/active visible and consistent (focus rings for a11y);
+  empty/loading/error states exercised, not only the happy path.
+- **Overflow** — no truncated or overflowing text at narrow widths and mobile
+  breakpoints; scrollbars behave.
+- **Chrome** — icons identical in the window header and Package Center;
+  z-order of modals/toasts/drawers/ribbon correct; badge counts accurate.
+- **Evidence** — screenshot every view × theme (incl. light-vs-dark pairs) and
+  inspect the pixels; findings JSON / console logs alone are not enough.
+
+Per-app exhaustive protocol pattern (execution matrix A–M): `docs/qa-music.md`.
+
 ## Exceptions
 
 | App | Why |
