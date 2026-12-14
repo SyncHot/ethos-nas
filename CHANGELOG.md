@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.24] - 2026-12-14
+
+### Fixed
+- Watch-folder dedupe caches now evict oldest-first (FIFO) instead of in hash order — a plain
+  `set` iterates in per-process randomised order, so the bounded "seen/failed" buckets could drop
+  a just-added entry while older ones survived (#104).
+
 ## [2.56.23] - 2026-12-14
 
 ### Security
