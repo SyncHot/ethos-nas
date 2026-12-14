@@ -14,6 +14,12 @@ argument-hint: "What behavior should the test cover?"
 - Tests may **never** default to `backend/data/`. Use a temp `ETHOS_DATA_DIR`, or hit a
   throwaway instance via `ETHOS_TEST_BASE`.
 - Credentials are never committed: resolve them through `_require_test_password()`.
+- `main()` must `return 1` on **every** early abort — a bare `return` after `[ABORT]` exits 0 and
+  `run_tests.py` reports the file as PASS. Check the abort path with
+  `python tests/test_x.py; echo $?`.
+- Against `ETHOS_TEST_BASE` authenticate through `POST /api/auth/login` (`ETHOS_TEST_USER` +
+  `ETHOS_TEST_PASSWORD`). A JWT minted from the local `settings.JWT_SECRET` is valid only for an
+  instance the test started itself with a known `ETHOS_JWT_SECRET`; on the VM it is a 401.
 
 ## Choose the style
 
@@ -49,6 +55,13 @@ if __name__ == "__main__":
   (copy the helper from `test_security_invariants.py`).
 - For UI tests, `BASE = os.getenv("ETHOS_TEST_BASE", "http://localhost:9000")`.
 - Guard destructive tests: skip or refuse when `ETHOS_TEST_BASE` points at production.
+- When `ETHOS_TEST_BASE` points at the VM, host `/tmp` fixtures are invisible to the server. Use
+  `from fixture_remote import RemoteFixtures` (see `tests/test_editor.py`) or create fixtures inside
+  the guest; the plain `service_readable_tmpdir()` helper only works for a local instance. Full
+  procedure and fix matrix: skill `test-vm-portability`.
+- A test that boots its own instance and logs in as a host user must **skip** in VM mode:
+  `print("[SKIP] …"); return 77` when `ETHOS_TEST_BASE` is set. 77 means SKIP in `run_tests.py`;
+  never fake it with `return 0`.
 
 ### 3. Make it self-cleaning and deterministic
 - Delete everything the test created (notes, tasks, containers metadata, files) in a `finally`.
@@ -77,9 +90,22 @@ localStorage before the page script runs and open the app through the shell:
 pg = browser.new_page()
 pg.add_init_script("localStorage.setItem('token', %r)" % jwt)
 pg.goto(BASE + "/")
-pg.wait_for_function("typeof window.openApp === 'function'")
+for _ in range(200):                        # CSP has no 'unsafe-eval': no wait_for_function(str)
+    if pg.evaluate("() => typeof window.openApp === 'function'"):
+        break
+    pg.wait_for_timeout(50)
 pg.evaluate("window.openApp('terminal')")   # or openApp('<package-id>') for a native-UI package
 ```
+
+- The app CSP (`script-src 'self' 'unsafe-inline' blob:`) has no `unsafe-eval`:
+  `wait_for_function("…")` raises `EvalError: … 'unsafe-eval' is not an allowed source`. Poll with
+  `page.evaluate("() => …")` (CDP bypasses CSP), use `tests/ui_wait.py:wait_for_js()`, or assert
+  with a locator. Never add `unsafe-eval` to the app header.
+- On the VM do **not** inject the self-minted JWT above — its secret differs. Log in through
+  `/api/auth/login` and reuse the returned `token`.
+- Login retry race: after a deliberately wrong password, wait for the error text/DOM to settle
+  (~2–3 s PAM latency) before typing again — the delayed failure branch clears the password field
+  and the next submit sends an empty password.
 
 - `ETHOS_TEST_BASE` pointing at production is never allowed for mutating tests; refuse to run.
 - Package UI tests need the package **installed** first from a pinned+signed source and the VM
@@ -98,7 +124,13 @@ pg.evaluate("window.openApp('terminal')")   # or openApp('<package-id>') for a n
 - Depending on test execution order.
 - Leaving Playwright notes/tasks/files behind.
 - Asserting only on HTTP 200 while ignoring `detail` (the useful failure text).
+- `return` instead of `return 1` after printing `[ABORT]` — `run_tests.py` reads the exit code and
+  reports a false PASS.
+- Minting a JWT from the local `settings.JWT_SECRET` when the test talks to `ETHOS_TEST_BASE`.
+- `wait_for_function` with a string under the app CSP.
+- `return 0` after printing `[SKIP]` — skips must exit 77 so the runner reports SKIP, not PASS.
 
 ## Done when
 The test fails on the bug (verify by reverting locally or reasoning about the assertion), passes
-on the fix, cleans up, and runs both standalone and through `run_tests.py --filter`.
+on the fix, cleans up, and runs both standalone and through `run_tests.py --filter`. The abort path
+exits non-zero (`echo $?` after a forced failure), and a VM-backed run authenticates by login.

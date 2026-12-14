@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT.parent / "ethos-packages" / "ethos-shares"
@@ -176,12 +177,12 @@ def main() -> int:
             page.click('[data-testid="shares-edit-Media"]')
             page.fill('[data-testid="shares-form-comment"]', "Updated comment")
             page.click('[data-testid="shares-form-submit"]')
-            page.wait_for_function("document.querySelector('[data-testid=shares-row-Media]')?.innerText.includes('Updated comment')")
+            wait_for_js(page, "document.querySelector('[data-testid=shares-row-Media]')?.innerText.includes('Updated comment')")
             check("share update keeps ACL fields wired", calls["update"] and calls["update"][0][0] == "Media")
             page.click('[data-testid="shares-edit-Media"]')
             page.check('[data-testid="shares-form-readonly"]')
             page.click('[data-testid="shares-form-submit"]')
-            page.wait_for_function("document.querySelector('[data-testid=shares-row-Media]')")
+            wait_for_js(page, "document.querySelector('[data-testid=shares-row-Media]')")
             check("read-only update clears selected writers", calls["update"][-1][1]["write_users"] == [])
 
             page.click('[data-testid="shares-delete-Media"]')
@@ -200,14 +201,14 @@ def main() -> int:
             page.click('[data-testid="samba-password-bob"]')
             page.fill('#sh-new-password', "a-long-test-password")
             page.click('[data-testid="modal-form-ok"]')
-            page.wait_for_function("document.querySelector('[data-testid=samba-user-bob]')?.innerText.includes('Enabled')")
+            wait_for_js(page, "document.querySelector('[data-testid=samba-user-bob]')?.innerText.includes('Enabled')")
             check("existing Linux user can be enabled for SMB", calls["password"] == [("bob", "a-long-test-password")])
 
             page.click('[data-testid="samba-remove-alice"]')
             page.wait_for_selector('[data-testid="unified-confirm-dialog"]', timeout=5000)
             check("account removal waits for explicit confirmation", calls["delete_account"] == [])
             page.click('[data-testid="unified-confirm-ok"]')
-            page.wait_for_function("!document.querySelector('[data-testid=samba-remove-alice]')")
+            wait_for_js(page, "!document.querySelector('[data-testid=samba-remove-alice]')")
             check("removing SMB credentials leaves the Linux account listed", calls["delete_account"] == ["alice"])
 
             page.evaluate("document.documentElement.classList.add('dark')")

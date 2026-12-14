@@ -10,7 +10,9 @@ Also verifies the SPA shell ships the new wallpaper markup (esm-v7 entry).
 
 Run:  .venv/bin/python tests/test_appearance.py
 """
+
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -18,6 +20,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import signal
 import socket
@@ -43,6 +47,13 @@ def _port_open(port: int) -> bool:
 
 
 def main() -> int:
+    if os.environ.get("ETHOS_TEST_BASE"):
+        print(
+            "[SKIP] test_appearance starts its own instance and logs in as the host "
+            "user; run it without ETHOS_TEST_BASE (see docs/vm-testing.md)"
+        )
+        return 77
+
     failures: list[str] = []
 
     def check(name: str, ok: bool, detail: str = ""):
@@ -61,9 +72,20 @@ def main() -> int:
         else:
             env = dict(os.environ, ETHOS_PORT=str(PORT), ETHOS_DATA_DIR=str(data_dir))
             proc = subprocess.Popen(
-                [str(REPO / ".venv/bin/python"), "-m", "uvicorn", "backend.main:app",
-                 "--host", "127.0.0.1", "--port", str(PORT)],
-                cwd=REPO, env=env, stdout=open(log_path, "wb"), stderr=subprocess.STDOUT,
+                [
+                    str(REPO / ".venv/bin/python"),
+                    "-m",
+                    "uvicorn",
+                    "backend.main:app",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(PORT),
+                ],
+                cwd=REPO,
+                env=env,
+                stdout=open(log_path, "wb"),
+                stderr=subprocess.STDOUT,
             )
             started_by_us = True
 
@@ -96,14 +118,19 @@ def main() -> int:
 
         # ── 3. Save a built-in wallpaper and read it back ───────────────────
         r = requests.post(f"{BASE}/api/appearance/wallpaper", headers=H, json={"wallpaper": "dusk"})
-        check("POST wallpaper=dusk → ok", r.status_code == 200 and r.json().get("wallpaper") == "dusk",
-              f"HTTP {r.status_code} {r.text[:120]}")
+        check(
+            "POST wallpaper=dusk → ok",
+            r.status_code == 200 and r.json().get("wallpaper") == "dusk",
+            f"HTTP {r.status_code} {r.text[:120]}",
+        )
 
         r = requests.get(f"{BASE}/api/appearance/wallpaper", headers=H)
         body = r.json() if r.ok else {}
-        check("GET wallpaper roundtrip → dusk, no custom",
-              r.status_code == 200 and body.get("wallpaper") == "dusk" and body.get("has_custom") is False,
-              f"{r.text[:160]}")
+        check(
+            "GET wallpaper roundtrip → dusk, no custom",
+            r.status_code == 200 and body.get("wallpaper") == "dusk" and body.get("has_custom") is False,
+            f"{r.text[:160]}",
+        )
 
         # ── 4. Unknown id rejected; 'custom' without upload rejected ───────
         r = requests.post(f"{BASE}/api/appearance/wallpaper", headers=H, json={"wallpaper": "not-a-wallpaper"})
@@ -113,28 +140,39 @@ def main() -> int:
         check("POST custom without upload → 400", r.status_code == 400, f"HTTP {r.status_code}")
 
         # ── 5. Upload a custom image (tiny PNG) and verify it is served back
-        png = (bytes.fromhex(
+        png = bytes.fromhex(
             "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
-            "890000000d4944415478da63fcffff3f030005fe02fea72d1e8a0000000049454e44ae426082"))
-        r = requests.post(f"{BASE}/api/appearance/wallpaper/upload", headers=H,
-                          files={"file": ("wall.png", png, "image/png")})
-        check("POST upload PNG → ok + wallpaper=custom",
-              r.status_code == 200 and r.json().get("wallpaper") == "custom", f"HTTP {r.status_code} {r.text[:160]}")
+            "890000000d4944415478da63fcffff3f030005fe02fea72d1e8a0000000049454e44ae426082"
+        )
+        r = requests.post(
+            f"{BASE}/api/appearance/wallpaper/upload", headers=H, files={"file": ("wall.png", png, "image/png")}
+        )
+        check(
+            "POST upload PNG → ok + wallpaper=custom",
+            r.status_code == 200 and r.json().get("wallpaper") == "custom",
+            f"HTTP {r.status_code} {r.text[:160]}",
+        )
 
         r = requests.get(f"{BASE}/api/appearance/wallpaper", headers=H)
         body = r.json() if r.ok else {}
-        check("GET after upload → custom, has_custom=true",
-              body.get("wallpaper") == "custom" and body.get("has_custom") is True, f"{r.text[:160]}")
+        check(
+            "GET after upload → custom, has_custom=true",
+            body.get("wallpaper") == "custom" and body.get("has_custom") is True,
+            f"{r.text[:160]}",
+        )
 
         # Image endpoint: query-token auth (the <img>-style path) + byte identity.
         r = requests.get(f"{BASE}/api/appearance/wallpaper/image", params={"token": token})
-        check("GET image via ?token= → 200 image/png, bytes match",
-              r.status_code == 200 and r.headers.get("content-type", "").startswith("image/png")
-              and r.content == png, f"HTTP {r.status_code} len={len(r.content)}")
+        check(
+            "GET image via ?token= → 200 image/png, bytes match",
+            r.status_code == 200 and r.headers.get("content-type", "").startswith("image/png") and r.content == png,
+            f"HTTP {r.status_code} len={len(r.content)}",
+        )
 
         # Unsupported type rejected.
-        r = requests.post(f"{BASE}/api/appearance/wallpaper/upload", headers=H,
-                          files={"file": ("evil.gif", b"GIF89a", "image/gif")})
+        r = requests.post(
+            f"{BASE}/api/appearance/wallpaper/upload", headers=H, files={"file": ("evil.gif", b"GIF89a", "image/gif")}
+        )
         check("POST upload GIF → 400", r.status_code == 400, f"HTTP {r.status_code}")
 
         # ── 6. Reset: record gone (404 again) and custom file deleted ──────
@@ -150,8 +188,11 @@ def main() -> int:
         # ── 7. SPA shell ships the new wallpaper markup ────────────────────
         r = requests.get(f"{BASE}/")
         html = r.text
-        check("index.html has wallpaper-aurora + esm-v7 entry",
-              "wallpaper-aurora" in html and "esm-v7" in html, f"HTTP {r.status_code}")
+        check(
+            "index.html has wallpaper-aurora + esm-v7 entry",
+            "wallpaper-aurora" in html and "esm-v7" in html,
+            f"HTTP {r.status_code}",
+        )
 
         # ── 8. Unauthenticated access rejected ─────────────────────────────
         r = requests.get(f"{BASE}/api/appearance/wallpaper")

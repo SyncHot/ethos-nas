@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="ethos-packages-ui-"))
@@ -182,7 +183,7 @@ def main() -> int:
             errors: list[str] = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(base)
-            page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+            wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('packages')")
 
             # A manifest can require a value only the admin can give (the Web
@@ -213,7 +214,7 @@ def main() -> int:
             check("the setup dialog lists every declared setting",
                   page.locator('[data-testid="pkg-setting-admin_user"]').count() == 1)
             page.locator('[data-testid="modal-form-ok"]').click()
-            page.wait_for_function(
+            wait_for_js(page,
                 "() => document.body.innerText.includes('Password (at least 8 characters) is required.')",
                 timeout=5000,
             )
@@ -230,14 +231,14 @@ def main() -> int:
                   settings.get("admin_password") == "hunter22"
                   and settings.get("admin_user") == "ethos", json.dumps(body))
             check("the setup install starts a job", body.get("package_id") == "setup-pkg", json.dumps(body))
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Setup Package')",
                 timeout=10000,
             )
             check("the setup job renders in the shared progress row", True)
             # Let the (intercepted) job settle so its banner does not keep the
             # other packages' buttons disabled.
-            page.wait_for_function(
+            wait_for_js(page,
                 "() => { const b = document.querySelector('[data-testid=\"pkg-install-demo-pkg\"]');"
                 " return !!b && !b.disabled; }",
                 timeout=20000,
@@ -254,7 +255,7 @@ def main() -> int:
             check("progress bar is a progressbar", bar.get_attribute("role") == "progressbar",
                   str(bar.get_attribute("role")))
             # The shared row may still show the previous job for one frame.
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Demo Package')",
                 timeout=10000,
             )
@@ -263,7 +264,7 @@ def main() -> int:
             step = page.locator('[data-testid="pkg-job-step"]').inner_text().strip()
             check("step label rendered", bool(step), step)
 
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-percent\"]')?.textContent === '100%'",
                 timeout=20000,
             )
@@ -278,17 +279,17 @@ def main() -> int:
                   update_all.inner_text())
             update_all.click()
             page.locator('[data-testid="ethos-modal-ok"]').click()
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Updating')",
                 timeout=20000,
             )
             check("update all starts an update job", True)
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-percent\"]')?.textContent === '100%'",
                 timeout=30000,
             )
             check("update all progress reaches 100%", True)
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-update-all\"]')?.hidden === true",
                 timeout=20000,
             )
@@ -319,18 +320,18 @@ def main() -> int:
                   volume_box.is_disabled()
                   and page.locator('[data-testid="pkg-uninstall-remove-images"]').is_disabled())
             page.locator('[data-testid="modal-form-ok"]').click()
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Uninstalling')",
                 timeout=10000,
             )
             check("uninstall progress title", True)
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"pkg-job-percent\"]')?.textContent === '100%'",
                 timeout=20000,
             )
             check("uninstall progress reaches 100%", True)
 
-            page.wait_for_function(
+            wait_for_js(page,
                 "!document.querySelector('[data-testid=\"pkg-row-demo-pkg\"]')",
                 timeout=20000,
             )

@@ -13,8 +13,10 @@ data dir — never touches production state on :9000.
 
 Run:  .venv/bin/python tests/test_gallery_rescan.py
 """
+
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -22,6 +24,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import socket
 import subprocess
@@ -66,9 +70,12 @@ def find_free_port(start: int = 9101, span: int = 100) -> int:
 def start_instance(port: int, data_dir: str, log_fh) -> subprocess.Popen:
     env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": data_dir}
     return subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=REPO, env=env, stdout=log_fh, stderr=subprocess.STDOUT)
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=REPO,
+        env=env,
+        stdout=log_fh,
+        stderr=subprocess.STDOUT,
+    )
 
 
 def wait_healthy(base: str, timeout: float = 25.0) -> bool:
@@ -86,10 +93,11 @@ def wait_healthy(base: str, timeout: float = 25.0) -> bool:
 
 def api(base: str, method: str, path: str, token: str, body=None):
     req = urllib.request.Request(
-        _url(base, path), method=method,
+        _url(base, path),
+        method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json",
-                 "Authorization": f"Bearer {token}"})
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+    )
     try:
         with urllib.request.urlopen(req) as f:
             return f.status, json.load(f)
@@ -113,6 +121,13 @@ def wait_scan_done(base: str, token: str, timeout: float = 30.0) -> dict:
 
 
 def main() -> int:
+    if os.environ.get("ETHOS_TEST_BASE"):
+        print(
+            "[SKIP] test_gallery_rescan starts its own instance and a temp gallery "
+            "library; run it without ETHOS_TEST_BASE (see docs/vm-testing.md)"
+        )
+        return 77
+
     port = find_free_port()
     base = f"http://127.0.0.1:{port}"
     data_dir = tempfile.mkdtemp(prefix="ethos-gallery-rescan-data-")
@@ -127,8 +142,7 @@ def main() -> int:
                 print("instance did not come up — aborting")
                 return 1
 
-            _, d = api(base, "POST", "/api/auth/login", "",
-                       {"username": USER, "password": PASS})
+            _, d = api(base, "POST", "/api/auth/login", "", {"username": USER, "password": PASS})
             if not d or "token" not in d:
                 check("login", False, f"HTTP response {d}")
                 return 1
@@ -137,25 +151,20 @@ def main() -> int:
             # ── Scenario A: zero walkable folders (fresh install) ─────────
             print("\nScenario A — rescan with no folders configured")
             _, cfg = api(base, "GET", "/api/gallery/config", token)
-            if not check("fresh config has no folders",
-                         (cfg or {}).get("folders") == [], str(cfg)):
+            if not check("fresh config has no folders", (cfg or {}).get("folders") == [], str(cfg)):
                 return 1
             code, _ = api(base, "POST", "/api/gallery/rescan", token)
             if not check("POST /rescan accepted", code == 200, f"HTTP {code}"):
                 return 1
             st = wait_scan_done(base, token)
-            if not check("scan finished (scanning=false)",
-                         st.get("scanning") is False, str(st)):
+            if not check("scan finished (scanning=false)", st.get("scanning") is False, str(st)):
                 return 1
-            if not check("index updated (scanned_at > 0)",
-                         (st.get("scanned_at") or 0) > 0, str(st)):
+            if not check("index updated (scanned_at > 0)", (st.get("scanned_at") or 0) > 0, str(st)):
                 return 1
             with open(log_path, errors="replace") as f:
                 log = f.read()
-            bad_lines = [line for line in log.splitlines()
-                         if "Gallery rescan failed" in line]
-            if not check("no 'Gallery rescan failed' in server log",
-                         not bad_lines, str(bad_lines[-1:])):
+            bad_lines = [line for line in log.splitlines() if "Gallery rescan failed" in line]
+            if not check("no 'Gallery rescan failed' in server log", not bad_lines, str(bad_lines[-1:])):
                 return 1
 
             # ── Scenario B: real folder with files still indexes normally ─
@@ -165,25 +174,20 @@ def main() -> int:
                 for name in ("a.jpg", "b.jpg"):
                     with open(os.path.join(lib, name), "wb") as f:
                         f.write(b"\xff\xd8\xff\xe0" + b"0" * 16)  # tiny JPEG-ish blob
-                _, saved = api(base, "POST", "/api/gallery/config", token,
-                               {"folders": [{"path": lib}]})
-                if not check("config saved with folder",
-                             (saved or {}).get("ok") is True, str(saved)):
+                _, saved = api(base, "POST", "/api/gallery/config", token, {"folders": [{"path": lib}]})
+                if not check("config saved with folder", (saved or {}).get("ok") is True, str(saved)):
                     return 1
                 code, _ = api(base, "POST", "/api/gallery/rescan", token)
                 if not check("POST /rescan accepted", code == 200, f"HTTP {code}"):
                     return 1
                 st = wait_scan_done(base, token)
-                if not check("scan finished (scanning=false)",
-                             st.get("scanning") is False, str(st)):
+                if not check("scan finished (scanning=false)", st.get("scanning") is False, str(st)):
                     return 1
-                if not check("both files indexed (items=2)",
-                             st.get("items") == 2, str(st)):
+                if not check("both files indexed (items=2)", st.get("items") == 2, str(st)):
                     return 1
                 with open(log_path, errors="replace") as f:
                     log = f.read()
-                if not check("no 'Gallery rescan failed' in server log",
-                             "Gallery rescan failed" not in log):
+                if not check("no 'Gallery rescan failed' in server log", "Gallery rescan failed" not in log):
                     return 1
             finally:
                 shutil.rmtree(lib, ignore_errors=True)

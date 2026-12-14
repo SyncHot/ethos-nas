@@ -6,7 +6,8 @@ argument-hint: "What changed? (backend area, frontend app, or 'everything')"
 
 # Verify changes
 
-Run top to bottom, stop at the first failure. This mirrors `.github/workflows/ci.yml`.
+Run top to bottom, stop at the first failure. Steps 1–3 mirror `.github/workflows/ci.yml`; CI does
+not run the test suite.
 
 ## 1. Static checks
 ```bash
@@ -48,6 +49,12 @@ Needs `ETHOS_TEST_PASSWORD` (never hardcoded). Prefer the targeted subset, then 
 ETHOS_TEST_PASSWORD=... .venv/bin/python run_tests.py --filter <area>
 ```
 
+Full-suite evidence: a green CI job is **not** a green suite. For a QA gate run the suite against the
+QA VM (`qa-vm` skill) and triage the **per-check** output — `[FAIL]`/`[ABORT]` lines, not the file
+summary. `run_tests.py` trusts the exit code, and a test that `return`s after an abort exits 0:
+`tests/test_gallery.py` was reported PASS while printing `[FAIL] A1 GET /config — HTTP 401` and
+`[ABORT]` (2026-12-14). Rerun each failed file alone before blaming the change.
+
 ## 5. Runtime checks
 `curl -sf http://localhost:9000/api/system/status` → 401 = up. If a backend change needs a restart, ask the user to use Settings → Restart; never restart the service yourself.
 
@@ -69,6 +76,13 @@ ETHOS_TEST_PASSWORD=... .venv/bin/python run_tests.py --filter <area>
   unrelated files; commit only paths you changed.
 - Formatting-only edits are still worth checking: `git diff -w --stat` and AST comparison
   (`ast.dump(ast.parse(...))` for Python) prove no semantic change.
+- Playwright `wait_for_function` with a string dies under the app CSP:
+  `EvalError: … 'unsafe-eval' is not an allowed source`. Poll with `page.evaluate("() => …")`
+  or assert with a locator instead.
+- Against `ETHOS_TEST_BASE` authenticate through `POST /api/auth/login`; a JWT minted from the local
+  `settings.JWT_SECRET` is rejected by the VM (different secret) and looks like a server 401.
+- Host `/tmp` fixtures are invisible to a VM-backed server; use `tests/fixture_remote.py` or create
+  fixtures inside the guest.
 
 ## Done when
 Every check above is green — or the failures are explicitly reported with the exact command and

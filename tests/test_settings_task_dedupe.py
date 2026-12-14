@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="ethos-task-dedupe-"))
@@ -105,7 +106,7 @@ def main() -> int:
             errors: list[str] = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(base)
-            page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+            wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('settings')")
             page.wait_for_selector('[data-testid="settings-nav-system"]', timeout=15000)
 
@@ -113,7 +114,7 @@ def main() -> int:
             for _ in range(3):
                 page.locator('[data-testid="settings-nav-system"]').click()
                 page.wait_for_timeout(900)
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelectorAll('[data-testid=\"os-update-item\"]').length >= 1",
                 timeout=10000,
             )
@@ -124,7 +125,7 @@ def main() -> int:
             check("running job shows apt progress", "upgrading 0/84" in step, step)
 
             write_job("ok", 100, "84 package(s) upgraded")
-            page.wait_for_function(
+            wait_for_js(page,
                 "document.querySelector('[data-testid=\"os-update-percent\"]')?.textContent === '100%'",
                 timeout=15000,
             )

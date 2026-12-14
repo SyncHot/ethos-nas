@@ -13,7 +13,7 @@ gets fixed in the same commit.
 | Kind | File | Notes |
 |---|---|---|
 | Hard rules, architecture, invariants | `AGENTS.md` | Canonical for the agent |
-| Procedures ("how to do X here") | `.github/skills/<name>/SKILL.md` | 21 skills; discovered by Pi through the `.agents/skills` symlink |
+| Procedures ("how to do X here") | `.github/skills/<name>/SKILL.md` | 22 skills; discovered by Pi through the `.agents/skills` symlink |
 | Editor-time rules (VS Code Copilot) | `.github/instructions/*.md` | `applyTo` globs — **not** loaded by Pi, keep in sync with AGENTS.md |
 | Feature specs and design | `docs/<feature>.md` | 70+ files, each one a spec + status checkboxes |
 | Automated guards | `tests/test_*.py`, `scripts/check_*.py` | Enforce the invariants listed in AGENTS.md |

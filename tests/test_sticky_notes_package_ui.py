@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT.parent / "ethos-packages" / "ethos-sticky-notes"
@@ -230,7 +231,9 @@ def main() -> int:
             except OSError:
                 time.sleep(0.3)
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:], file=sys.stderr)
+            # stderr=subprocess.PIPE guarantees a pipe, but typeshed types it Optional
+            err = proc.stderr.read() if proc.stderr else ""
+            print(err[-2000:], file=sys.stderr)
             check("isolated instance started", False)
             return 1
 
@@ -247,14 +250,14 @@ def main() -> int:
             tab.wait_for(state="visible", timeout=15000)
             check("core mounted the Sticky Notes ribbon", tab.is_visible())
             tab.click()
-            page.wait_for_function(
+            wait_for_js(page,
                 "Array.from(document.querySelectorAll('.sn-ribbon-note-text')).some(el => el.textContent.includes('Seed note'))",
                 timeout=5000)
             check("ribbon renders the notes list", True)
 
             page.fill("[data-composer]", "Ribbon quick note")
             page.press("[data-composer]", "Enter")
-            page.wait_for_function(
+            wait_for_js(page,
                 "Array.from(document.querySelectorAll('.sn-ribbon-note-text')).some(el => el.textContent.includes('Ribbon quick note'))",
                 timeout=5000)
             check("ribbon quick add reaches the service", any(post.get("text") == "Ribbon quick note" for post in posts),

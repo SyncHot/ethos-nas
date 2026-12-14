@@ -17,6 +17,7 @@ def _require_test_password() -> str:
     return pw
 import sys
 
+from ui_wait import wait_for_js
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
@@ -73,7 +74,7 @@ def main() -> int:
 
         # ── 3. Data renders from both sources ──────────────────────────────
         print("Step 3: table renders rows")
-        page.wait_for_function(
+        wait_for_js(page,
             "() => { const t = document.querySelector('#servicesTable tbody tr'); "
             "return t && !t.textContent.includes('Loading'); }",
             timeout=20_000,

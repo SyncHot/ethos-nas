@@ -58,7 +58,7 @@ def _skills_table_rows(text: str) -> list[str]:
     except StopIteration:
         return []
     rows: list[str] = []
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         if line.startswith("## "):
             break
         if line.startswith("|") and not re.match(r"^\|\s*-", line):
@@ -99,8 +99,7 @@ def main() -> int:
             continue
         text = skill_file.read_text(encoding="utf-8")
         meta = _parse_frontmatter(text)
-        check(f"{name}: frontmatter name matches directory", meta.get("name") == name,
-              f"got {meta.get('name')!r}")
+        check(f"{name}: frontmatter name matches directory", meta.get("name") == name, f"got {meta.get('name')!r}")
         check(f"{name}: description is non-empty", bool(meta.get("description")))
         check(f"{name}: listed in AGENTS.md skills table", name in repo_listed)
 
@@ -109,24 +108,27 @@ def main() -> int:
 
     if global_listed:
         for name in sorted(global_listed):
-            check(f"global skill {name}: not duplicated in .github/skills",
-                  not (SKILLS_DIR / name).exists())
+            check(f"global skill {name}: not duplicated in .github/skills", not (SKILLS_DIR / name).exists())
 
     check(".agents/skills is a symlink", AGENTS_SKILLS_LINK.is_symlink())
     if AGENTS_SKILLS_LINK.is_symlink():
         target = AGENTS_SKILLS_LINK.resolve()
-        check(".agents/skills points at .github/skills", target == SKILLS_DIR.resolve(),
-              f"-> {target}")
-        check(".agents/skills resolves to the skill directories",
-              {p.name for p in target.iterdir() if p.is_dir()} == set(names))
+        check(".agents/skills points at .github/skills", target == SKILLS_DIR.resolve(), f"-> {target}")
+        check(
+            ".agents/skills resolves to the skill directories",
+            {p.name for p in target.iterdir() if p.is_dir()} == set(names),
+        )
 
     if DEV_FLOW.is_file():
         dev_text = DEV_FLOW.read_text(encoding="utf-8")
         m = re.search(r"(\d+)\s+skills", dev_text)
         check("docs/development-flow.md states the skill count", bool(m))
         if m:
-            check("docs/development-flow.md count matches .github/skills",
-                  int(m.group(1)) == len(names), f"doc={m.group(1)} actual={len(names)}")
+            check(
+                "docs/development-flow.md count matches .github/skills",
+                int(m.group(1)) == len(names),
+                f"doc={m.group(1)} actual={len(names)}",
+            )
     else:
         check("docs/development-flow.md exists", False)
 

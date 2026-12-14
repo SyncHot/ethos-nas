@@ -43,6 +43,35 @@ Docs-only and CI-only changes skip the VM.
    packages such as ethos-editor need no runtime.
 8. Report: tests run, results, synced revision, VM caveats. Only when green: push and release.
 
+## Full-suite triage (VM mode)
+
+`run_tests.py` marks a file PASS from its exit code alone. A script that prints `[FAIL]`/`[ABORT]`
+and then `return`s instead of `return 1` still exits 0 — `tests/test_gallery.py` did exactly that on
+2026-12-14 (`[FAIL] A1 GET /config — HTTP 401`, `[ABORT]`, reported `PASS`). Therefore:
+
+1. Triage per check, not per file: `grep -c '\[PASS\]'` and `grep -n '\[FAIL\]\|\[ABORT\]'` on
+   the log.
+2. Rerun every failed/aborted file alone against the VM before classifying it (flaky vs real).
+3. A file that matches none of the known classes below is a **new** finding, not baseline.
+4. For any class that needs a test change (host fixtures, CSP, self-spawn), follow skill
+   `test-vm-portability` — including the 77=SKIP contract for self-spawn tests.
+5. A file reported `SKIP` is intentional, not a pass; record the reason in the report.
+
+Classes seen on v2.56.22 (2026-12-14), in addition to the #47 table in `docs/vm-testing.md`:
+
+- **Host `/tmp` fixture invisible to guest** — `Path not found: /tmp/ethos-…`; use
+  `tests/fixture_remote.py` (`RemoteFixtures`) or create fixtures inside the guest.
+- **Self-spawn + host PAM** (`test_appearance`, `test_surveillance`, `test_gallery_rescan`) — `qa`
+  exists only in the guest, so login is 401; these need `ETHOS_TEST_BASE` support or an explicit
+  exclusion.
+- **Self-minted JWT from local `settings.JWT_SECRET`** (`test_gallery`) — the guest signs with
+  `/etc/ethos-nas/ethos.env`, so the token is rejected; authenticate through `/api/auth/login`.
+- **Stale tests vs HEAD** (docker stage order, admin-only engine status) — tracked separately.
+- **Playwright CSP** — `wait_for_function("…")` raises `EvalError: … 'unsafe-eval' is not an allowed
+  source`; poll with `page.evaluate("() => …")` or assert with a locator instead.
+- **No hardware / QEMU NAT** (`test_health_monitor`, `test_usb_partition`, `test_network`).
+- **Flaky** — rerun `test_watch_folders`, `test_notifications`, `test_file_station_login` alone.
+
 ## Hung VM / wedged guest
 
 If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen, disk corrupt):
@@ -73,9 +102,23 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 - Port forwards are constrained to `(18190, 18194)`; a recreated VM must keep them.
 - Install packages one at a time; parallel installs exhaust guest RAM and Docker disk. Restore the
   baseline snapshot *between* batches, not mid-batch.
-- Playwright login race: a successful login triggers an inline `window.location.reload()`, and
-  `wait_for_function("typeof window.openApp === 'function'")` also passes on the OLD document — wrap
-  the submit in `pg.expect_navigation(wait_until='networkidle')`, then wait for `openApp`.
+- Playwright login race: a successful login triggers an inline `window.location.reload()`, and a
+  `typeof window.openApp` check can pass on the OLD document — wrap the submit in
+  `pg.expect_navigation(wait_until='networkidle')`, then poll
+  `pg.evaluate("() => typeof window.openApp === 'function'")`. Do **not** use
+  `wait_for_function("…")`: the CSP has no `unsafe-eval`, so string evaluation raises `EvalError`.
+- Snapshot `drive-backup` duration scales with the **live** disk (a 7.5 GB disk produced a ~42.9 GB
+  job that outlived a 300 s tool timeout). Start it detached and poll `BLOCK_JOB_COMPLETED`; a tool
+  timeout does not abort QEMU. Record the sha256 only after completion.
+- Auth probes: secret redaction in generated scripts can mangle `Bearer`/`token` literals into a
+  masked string → silent 401 that looks like a server bug. Keep the token in an env var, send it
+  with `curl`, and read the status.
+- Playwright runs from the **host** against `ETHOS_TEST_BASE`; the guest has no supported Chromium
+  (Ubuntu 18.04) and an in-guest run prints `chromium unavailable — skipping`, exit 0 — a vacuous
+  pass, not evidence.
+- Login retry race: a failed PAM login returns after ~2–3 s and its error branch clears the password
+  field. Wait for the error/request to settle before typing the next password, or the retry submits
+  an empty field (`test_file_station_login` timed out this way).
 - Package UI selectors drift between versions (`ed-project` → `.ed-recent-row[data-path]`); dump the
   live DOM before hardcoding selectors.
 - Tests must not depend on the public catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.

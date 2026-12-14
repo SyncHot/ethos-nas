@@ -34,7 +34,11 @@ via the `SSHPASS` environment variable — never on a command line. Requires
 import base64
 import os
 import shlex
+import shutil
 import subprocess
+import tempfile
+import urllib.parse
+from pathlib import Path
 
 
 class RemoteFixtures:
@@ -113,6 +117,13 @@ class RemoteFixtures:
         b64 = base64.b64encode(content.encode()).decode()
         self.run(f"echo {b64} | base64 -d > {self._q(path)}")
 
+    def write_bytes(self, path: str, content: bytes) -> None:
+        b64 = base64.b64encode(content).decode()
+        self.run(f"echo {b64} | base64 -d > {self._q(path)}")
+
+    def read_bytes(self, path: str) -> bytes:
+        return base64.b64decode(self.run(f"base64 -w0 {self._q(path)}").strip())
+
     def append_file(self, path: str, content: str) -> None:
         b64 = base64.b64encode(content.encode()).decode()
         self.run(f"echo {b64} | base64 -d >> {self._q(path)}")
@@ -167,3 +178,108 @@ git -C {q(root)} commit -qm 'initial commit'""")
 {pre}echo {b64} | base64 -d > {q(p)}
 git -C {q(repo)} add -A
 git -C {q(repo)} commit -qm {q(msg)}""")
+
+
+class FixtureBackend:
+    """Dispatch fixture operations to the host (local target) or the guest (remote).
+
+    Tests should use this instead of calling ``service_*_tmpdir`` + ``os``/``shutil``
+    directly, so the same file runs against an isolated local instance and against
+    the QA VM (``ETHOS_TEST_BASE``).
+    """
+
+    def __init__(self, remote: "RemoteFixtures | None" = None):
+        self.remote = remote
+        self.is_remote = remote is not None
+
+    @classmethod
+    def from_env(cls, base: str, user: str | None = None, password: str | None = None) -> "FixtureBackend":
+        """Pick the backend from ``ETHOS_TEST_FIXTURE_SSH`` or the base URL.
+
+        Local targets (localhost:9000/9001/9002 and any localhost port other than
+        the QA-VM forward 18190) keep using the host filesystem. The VM forward
+        (18190) or a non-local host means fixtures must live in the guest.
+        """
+        spec = os.environ.get("ETHOS_TEST_FIXTURE_SSH", "").strip()
+        parsed = urllib.parse.urlparse(base or "")
+        host = parsed.hostname or ""
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        local = host in ("localhost", "127.0.0.1", "::1")
+        if not spec and local and port != 18190:
+            return cls(None)
+        password = password or os.environ.get("ETHOS_TEST_PASSWORD", "")
+        if not password:
+            raise RuntimeError("ETHOS_TEST_PASSWORD is required for remote fixtures")
+        if not spec:
+            ssh_host = os.environ.get("ETHOS_TEST_SSH_HOST") or ("localhost" if local else host)
+            ssh_port = os.environ.get("ETHOS_TEST_SSH_PORT") or ("18191" if local else "22")
+            spec = f"{user or os.environ.get('ETHOS_TEST_USER', 'qa')}@{ssh_host}:{ssh_port}"
+        return cls(RemoteFixtures(spec, password))
+
+    # ── filesystem ─────────────────────────────────────────────────────────
+
+    def tmpdir(self, prefix: str = "ethos-", writable: bool = True) -> str:
+        if self.remote is not None:
+            return self.remote.tmpdir(prefix=prefix, writable=writable)
+        from fixture_dir import service_readable_tmpdir, service_writable_tmpdir
+
+        return service_writable_tmpdir(prefix=prefix) if writable else service_readable_tmpdir(prefix=prefix)
+
+    def mkdir_p(self, path: str) -> None:
+        if self.remote is not None:
+            self.remote.mkdir_p(path)
+        else:
+            Path(path).mkdir(parents=True, exist_ok=True)
+
+    def write(self, path: str, content: str) -> None:
+        if self.remote is not None:
+            self.remote.write_file(path, content)
+        else:
+            Path(path).write_text(content)
+
+    def write_bytes(self, path: str, content: bytes) -> None:
+        if self.remote is not None:
+            self.remote.write_bytes(path, content)
+        else:
+            Path(path).write_bytes(content)
+
+    def read_bytes(self, path: str) -> bytes:
+        if self.remote is not None:
+            return self.remote.read_bytes(path)
+        return Path(path).read_bytes()
+
+    def append(self, path: str, content: str) -> None:
+        if self.remote is not None:
+            self.remote.append_file(path, content)
+        else:
+            with open(path, "a") as fh:
+                fh.write(content)
+
+    def chmod(self, path: str, mode: int) -> None:
+        if self.remote is not None:
+            self.remote.chmod(path, mode)
+        else:
+            os.chmod(path, mode)
+
+    def exists(self, path: str) -> bool:
+        if self.remote is not None:
+            return self.remote.exists(path)
+        return os.path.exists(path)
+
+    def isdir(self, path: str) -> bool:
+        if self.remote is not None:
+            return self.remote.isdir(path)
+        return os.path.isdir(path)
+
+    def rmtree(self, path: str) -> None:
+        if self.remote is not None:
+            self.remote.rmtree(path)
+        else:
+            shutil.rmtree(path, ignore_errors=True)
+
+    # Convenience for tests that build archives in memory then drop them in place.
+    def write_temp(self, prefix: str, name: str, content: bytes) -> str:
+        d = self.tmpdir(prefix=prefix)
+        path = os.path.join(d, name)
+        self.write_bytes(path, content)
+        return path

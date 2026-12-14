@@ -12,10 +12,12 @@ Part B (UI):   PAM login via Playwright → open Surveillance app → tabs rende
 
 Run:  .venv/bin/python tests/test_surveillance.py
 """
+
 import http.server
 import io
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -23,6 +25,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import signal
 import socket
@@ -48,6 +52,7 @@ PASS = _require_test_password()
 
 # ── Local MJPEG camera source ───────────────────────────────────────────────
 
+
 def _free_port() -> int:
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -65,6 +70,7 @@ class MjpegSource:
         # two grabs ≥1 s apart land on different images regardless of phase —
         # no aliasing between the source period and the motion check interval.
         import random
+
         rng = random.Random(42)
         frames = []
         for _ in range(8):
@@ -95,8 +101,7 @@ class MjpegSource:
                     while True:
                         f = frames[idx]
                         idx = (idx + 1) % len(frames)
-                        self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
-                                          b"Content-Length: %d\r\n\r\n" % len(f))
+                        self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(f))
                         self.wfile.write(f)
                         self.wfile.flush()
                         time.sleep(0.5)
@@ -112,13 +117,27 @@ class MjpegSource:
 
 # ── Server lifecycle ────────────────────────────────────────────────────────
 
+
 def start_server(data_dir: Path, port: int) -> subprocess.Popen:
     env = dict(os.environ, ETHOS_PORT=str(port), ETHOS_DATA_DIR=str(data_dir))
     logf = open("/tmp/ethos-surv-test.log", "ab")
     proc = subprocess.Popen(
-        [str(ROOT / ".venv/bin/python"), "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+        [
+            str(ROOT / ".venv/bin/python"),
+            "-m",
+            "uvicorn",
+            "backend.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=ROOT,
+        env=env,
+        stdout=logf,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
     base = f"http://127.0.0.1:{port}"
     for _ in range(60):
         try:
@@ -131,6 +150,13 @@ def start_server(data_dir: Path, port: int) -> subprocess.Popen:
 
 
 def main() -> int:
+    if os.environ.get("ETHOS_TEST_BASE"):
+        print(
+            "[SKIP] test_surveillance starts its own instance with a local MJPEG "
+            "source; run it without ETHOS_TEST_BASE (see docs/vm-testing.md)"
+        )
+        return 77
+
     failures: list[str] = []
 
     def check(name: str, ok: bool, detail: str = ""):
@@ -156,20 +182,23 @@ def main() -> int:
         H = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
 
         # validation errors
-        r = requests.post(f"{BASE}/api/surveillance/cameras", headers=H,
-                          json={"name": "Bad", "url": "ftp://x"}, timeout=10)
+        r = requests.post(
+            f"{BASE}/api/surveillance/cameras", headers=H, json={"name": "Bad", "url": "ftp://x"}, timeout=10
+        )
         check("rejects bad scheme (400)", r.status_code == 400, str(r.status_code))
 
         # add camera
-        r = requests.post(f"{BASE}/api/surveillance/cameras", headers=H,
-                          json={"name": "E2E Cam", "url": src.url()}, timeout=10)
+        r = requests.post(
+            f"{BASE}/api/surveillance/cameras", headers=H, json={"name": "E2E Cam", "url": src.url()}, timeout=10
+        )
         check("add camera (201)", r.status_code == 201, str(r.status_code))
         cam = r.json()["camera"]
         cid = cam["id"]
 
         # duplicate URL rejected
-        r = requests.post(f"{BASE}/api/surveillance/cameras", headers=H,
-                          json={"name": "Dup", "url": src.url()}, timeout=10)
+        r = requests.post(
+            f"{BASE}/api/surveillance/cameras", headers=H, json={"name": "Dup", "url": src.url()}, timeout=10
+        )
         check("rejects duplicate URL (400)", r.status_code == 400, str(r.status_code))
 
         # list
@@ -185,39 +214,61 @@ def main() -> int:
         print(f"    (probe took {time.time() - t0:.1f}s)")
 
         # snapshot
-        r = requests.get(f"{BASE}/api/surveillance/cameras/{cid}/snapshot?w=320",
-                         headers={"Authorization": f"Bearer {tok}"}, timeout=15)
-        check("snapshot is JPEG", r.status_code == 200 and r.headers.get("content-type") == "image/jpeg"
-              and len(r.content) > 100, f"{r.status_code} {len(r.content)}B")
+        r = requests.get(
+            f"{BASE}/api/surveillance/cameras/{cid}/snapshot?w=320",
+            headers={"Authorization": f"Bearer {tok}"},
+            timeout=15,
+        )
+        check(
+            "snapshot is JPEG",
+            r.status_code == 200 and r.headers.get("content-type") == "image/jpeg" and len(r.content) > 100,
+            f"{r.status_code} {len(r.content)}B",
+        )
 
         # live stream: first multipart part must arrive quickly
         try:
-            with requests.get(f"{BASE}/api/surveillance/cameras/{cid}/live",
-                              headers={"Authorization": f"Bearer {tok}"}, stream=True, timeout=10) as r:
-                check("live is multipart MJPEG", "multipart/x-mixed-replace" in r.headers.get("content-type", ""),
-                      str(r.headers.get("content-type")))
+            with requests.get(
+                f"{BASE}/api/surveillance/cameras/{cid}/live",
+                headers={"Authorization": f"Bearer {tok}"},
+                stream=True,
+                timeout=10,
+            ) as r:
+                check(
+                    "live is multipart MJPEG",
+                    "multipart/x-mixed-replace" in r.headers.get("content-type", ""),
+                    str(r.headers.get("content-type")),
+                )
                 first = next(r.iter_content(chunk_size=65536))
                 check("live stream delivers frames", b"\xff\xd8" in first, f"{len(first)}B")
         except Exception as exc:  # noqa: BLE001
             check("live stream delivers frames", False, str(exc))
 
         # motion detection → event
-        r = requests.put(f"{BASE}/api/surveillance/cameras/{cid}", headers=H,
-                         json={"motion": {"enabled": True, "interval_s": 1, "sensitivity": 0.05}}, timeout=10)
+        r = requests.put(
+            f"{BASE}/api/surveillance/cameras/{cid}",
+            headers=H,
+            json={"motion": {"enabled": True, "interval_s": 1, "sensitivity": 0.05}},
+            timeout=10,
+        )
         check("enable motion (200)", r.status_code == 200, str(r.status_code))
 
         event = None
         for _ in range(30):  # up to ~30 s
             time.sleep(1)
-            evs = requests.get(f"{BASE}/api/surveillance/events", headers={"Authorization": f"Bearer {tok}"}, timeout=10).json()["events"]
+            evs = requests.get(
+                f"{BASE}/api/surveillance/events", headers={"Authorization": f"Bearer {tok}"}, timeout=10
+            ).json()["events"]
             if any(e["camera_id"] == cid for e in evs):
                 event = next(e for e in evs if e["camera_id"] == cid)
                 break
         check("motion event recorded", event is not None, "no event within 30 s")
 
         if event and event.get("image"):
-            r = requests.get(f"{BASE}/api/surveillance/events/{event['id']}/image",
-                             headers={"Authorization": f"Bearer {tok}"}, timeout=10)
+            r = requests.get(
+                f"{BASE}/api/surveillance/events/{event['id']}/image",
+                headers={"Authorization": f"Bearer {tok}"},
+                timeout=10,
+            )
             check("event image is JPEG", r.status_code == 200 and len(r.content) > 50, str(r.status_code))
 
         # events cleanup
@@ -229,8 +280,11 @@ def main() -> int:
 
         # ── MP4 clip recording ────────────────────────────────
         r = requests.post(f"{BASE}/api/surveillance/cameras/{cid}/record", headers=H, timeout=15)
-        check("start recording (201)", r.status_code == 201 and r.json().get("recording") is True,
-              f"{r.status_code} {r.text[:80]}")
+        check(
+            "start recording (201)",
+            r.status_code == 201 and r.json().get("recording") is True,
+            f"{r.status_code} {r.text[:80]}",
+        )
 
         r = requests.post(f"{BASE}/api/surveillance/cameras/{cid}/record", headers=H, timeout=15)
         check("double record rejected (409)", r.status_code == 409, str(r.status_code))
@@ -238,27 +292,37 @@ def main() -> int:
         time.sleep(5)  # let a few seconds of footage accumulate
 
         r = requests.delete(f"{BASE}/api/surveillance/cameras/{cid}/record", headers=H, timeout=30)
-        check("stop recording (200)", r.status_code == 200 and r.json().get("stopped") is True,
-              f"{r.status_code} {r.text[:80]}")
+        check(
+            "stop recording (200)",
+            r.status_code == 200 and r.json().get("stopped") is True,
+            f"{r.status_code} {r.text[:80]}",
+        )
         size = r.json().get("size_bytes", 0) if r.ok else 0
         check("clip file written (>1 KB)", size > 1024, f"{size}B")
 
-        clips = requests.get(f"{BASE}/api/surveillance/clips?camera_id={cid}",
-                             headers={"Authorization": f"Bearer {tok}"}, timeout=10).json()["clips"]
+        clips = requests.get(
+            f"{BASE}/api/surveillance/clips?camera_id={cid}", headers={"Authorization": f"Bearer {tok}"}, timeout=10
+        ).json()["clips"]
         check("clip listed", len(clips) >= 1 and clips[0]["size_bytes"] > 1024, json.dumps(clips)[:120])
 
         if clips:
             clip_id = clips[0]["id"]
-            r = requests.get(f"{BASE}/api/surveillance/clips/{clip_id}/download",
-                             headers={"Authorization": f"Bearer {tok}"}, timeout=30)
-            check("clip download is MP4", r.status_code == 200
-                  and "video/mp4" in r.headers.get("content-type", "")
-                  and len(r.content) > 1024, str(r.status_code))
+            r = requests.get(
+                f"{BASE}/api/surveillance/clips/{clip_id}/download",
+                headers={"Authorization": f"Bearer {tok}"},
+                timeout=30,
+            )
+            check(
+                "clip download is MP4",
+                r.status_code == 200 and "video/mp4" in r.headers.get("content-type", "") and len(r.content) > 1024,
+                str(r.status_code),
+            )
             check("clip has ftyp box (valid mp4)", b"ftyp" in r.content[4:16], repr(r.content[:16]))
             r = requests.delete(f"{BASE}/api/surveillance/clips/{clip_id}", headers=H, timeout=10)
             check("delete clip (200)", r.status_code == 200, str(r.status_code))
-        clips_after = requests.get(f"{BASE}/api/surveillance/clips?camera_id={cid}",
-                                   headers={"Authorization": f"Bearer {tok}"}, timeout=10).json()["clips"]
+        clips_after = requests.get(
+            f"{BASE}/api/surveillance/clips?camera_id={cid}", headers={"Authorization": f"Bearer {tok}"}, timeout=10
+        ).json()["clips"]
         check("clip list empty after delete", len(clips_after) == 0, json.dumps(clips_after)[:80])
 
         r = requests.delete(f"{BASE}/api/surveillance/cameras/{cid}/record", headers=H, timeout=15)
@@ -269,28 +333,44 @@ def main() -> int:
         check("disable camera (200)", r.status_code == 200, str(r.status_code))
         r = requests.delete(f"{BASE}/api/surveillance/cameras/{cid}", headers=H, timeout=10)
         check("delete camera", r.status_code == 200, str(r.status_code))
-        cams = requests.get(f"{BASE}/api/surveillance/cameras", headers={"Authorization": f"Bearer {tok}"}, timeout=10).json()["cameras"]
+        cams = requests.get(
+            f"{BASE}/api/surveillance/cameras", headers={"Authorization": f"Bearer {tok}"}, timeout=10
+        ).json()["cameras"]
         check("camera list empty after delete", len(cams) == 0, json.dumps(cams))
 
         # ── Part A2: settings / storage / playback surface ─────────────────
         print("\nPart A2 — settings, storage, playback")
         r = requests.get(f"{BASE}/api/surveillance/settings", headers=H, timeout=10)
-        check("GET /settings (200)", r.status_code == 200 and "quota_pct" in r.json().get("settings", {}),
-              str(r.status_code))
-        r = requests.put(f"{BASE}/api/surveillance/settings", headers=H,
-                         json={"quota_pct": 70, "default_retention_days": 3}, timeout=10)
-        check("PUT /settings validates and saves", r.status_code == 200
-              and r.json()["settings"]["quota_pct"] == 70, r.text[:120])
-        r = requests.put(f"{BASE}/api/surveillance/settings", headers=H,
-                         json={"quota_pct": 999}, timeout=10)
-        check("PUT /settings clamps the quota", r.status_code == 200
-              and r.json()["settings"]["quota_pct"] == 95, r.text[:120])
+        check(
+            "GET /settings (200)",
+            r.status_code == 200 and "quota_pct" in r.json().get("settings", {}),
+            str(r.status_code),
+        )
+        r = requests.put(
+            f"{BASE}/api/surveillance/settings",
+            headers=H,
+            json={"quota_pct": 70, "default_retention_days": 3},
+            timeout=10,
+        )
+        check(
+            "PUT /settings validates and saves",
+            r.status_code == 200 and r.json()["settings"]["quota_pct"] == 70,
+            r.text[:120],
+        )
+        r = requests.put(f"{BASE}/api/surveillance/settings", headers=H, json={"quota_pct": 999}, timeout=10)
+        check(
+            "PUT /settings clamps the quota",
+            r.status_code == 200 and r.json()["settings"]["quota_pct"] == 95,
+            r.text[:120],
+        )
         r = requests.get(f"{BASE}/api/surveillance/storage", headers=H, timeout=15)
-        check("GET /storage (200)", r.status_code == 200
-              and "storage_dir" in r.json().get("storage", {}), str(r.status_code))
+        check(
+            "GET /storage (200)",
+            r.status_code == 200 and "storage_dir" in r.json().get("storage", {}),
+            str(r.status_code),
+        )
         r = requests.post(f"{BASE}/api/surveillance/storage/purge", headers=H, timeout=30)
-        check("POST /storage/purge (200)", r.status_code == 200 and r.json().get("ok") is True,
-              str(r.status_code))
+        check("POST /storage/purge (200)", r.status_code == 200 and r.json().get("ok") is True, str(r.status_code))
 
         # Admin-only surface: unauthenticated requests are rejected.
         r = requests.get(f"{BASE}/api/surveillance/settings", timeout=10)
@@ -305,11 +385,14 @@ def main() -> int:
 
         sample_onvif = (
             b'<?xml version="1.0"?><env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">'
-            b'<env:Body><ProbeMatchMessage><Types>dn:Device</Types>'
-            b'<XAddrs>http://192.168.1.50/onvif/device</XAddrs></ProbeMatchMessage></env:Body></env:Envelope>')
-        check("parse_onvif_response extracts XAddr",
-              cd.parse_onvif_response(sample_onvif) == "http://192.168.1.50/onvif/device",
-              repr(cd.parse_onvif_response(sample_onvif)))
+            b"<env:Body><ProbeMatchMessage><Types>dn:Device</Types>"
+            b"<XAddrs>http://192.168.1.50/onvif/device</XAddrs></ProbeMatchMessage></env:Body></env:Envelope>"
+        )
+        check(
+            "parse_onvif_response extracts XAddr",
+            cd.parse_onvif_response(sample_onvif) == "http://192.168.1.50/onvif/device",
+            repr(cd.parse_onvif_response(sample_onvif)),
+        )
         check("parse_onvif_response ignores non-ONVIF data", cd.parse_onvif_response(b"hello") is None)
 
         # Fake RTSP responder + plain HTTP server on 127.0.0.1.
@@ -319,7 +402,7 @@ def main() -> int:
         class RtspHandler(socketserver.StreamRequestHandler):
             def handle(self):
                 try:
-                    self.rfile.readline()          # request line + headers
+                    self.rfile.readline()  # request line + headers
                     while True:
                         line = self.rfile.readline()
                         if not line or line in (b"\r\n", b""):
@@ -333,6 +416,7 @@ def main() -> int:
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b"ok")
+
             def log_message(self, *a):
                 pass
 
@@ -344,31 +428,41 @@ def main() -> int:
         try:
             scan = cd.scan_ips(["127.0.0.1"], ports=(rtsp_port, http_port), rtsp_ports=(rtsp_port,))
             entry = scan.get("127.0.0.1", {})
-            check("scan finds both open ports",
-                  set(entry.get("ports", [])) == {rtsp_port, http_port}, json.dumps(entry))
+            check(
+                "scan finds both open ports", set(entry.get("ports", [])) == {rtsp_port, http_port}, json.dumps(entry)
+            )
             check("RTSP OPTIONS confirmation works", entry.get("rtsp") is True, json.dumps(entry))
         finally:
-            rtsp_srv.shutdown(); rtsp_srv.server_close()
-            http_srv.shutdown(); http_srv.server_close()
+            rtsp_srv.shutdown()
+            rtsp_srv.server_close()
+            http_srv.shutdown()
+            http_srv.server_close()
 
         # API: ONVIF-only probe (no subnet scan) — must return the result shape.
-        r = requests.post(f"{BASE}/api/surveillance/discover", headers=H,
-                          json={"timeout_s": 1, "scan_subnets": False}, timeout=30)
+        r = requests.post(
+            f"{BASE}/api/surveillance/discover", headers=H, json={"timeout_s": 1, "scan_subnets": False}, timeout=30
+        )
         d = r.json() if r.status_code == 200 else {}
-        check("POST /discover (onvif only) → shape",
-              r.status_code == 200 and isinstance(d.get("results"), list)
-              and "scanned" in d and "duration_s" in d, json.dumps(d)[:150])
+        check(
+            "POST /discover (onvif only) → shape",
+            r.status_code == 200 and isinstance(d.get("results"), list) and "scanned" in d and "duration_s" in d,
+            json.dumps(d)[:150],
+        )
 
         # API: full discovery incl. real LAN scan — must complete and stay well-formed.
         t0 = time.time()
-        r = requests.post(f"{BASE}/api/surveillance/discover", headers=H,
-                          json={"timeout_s": 1, "scan_subnets": True}, timeout=60)
+        r = requests.post(
+            f"{BASE}/api/surveillance/discover", headers=H, json={"timeout_s": 1, "scan_subnets": True}, timeout=60
+        )
         d = r.json() if r.status_code == 200 else {}
-        check("POST /discover (full) → shape + bounded runtime",
-              r.status_code == 200 and isinstance(d.get("results"), list)
-              and d.get("scanned", {}).get("network")
-              and time.time() - t0 < 45,
-              f"{time.time() - t0:.1f}s {json.dumps(d)[:150]}")
+        check(
+            "POST /discover (full) → shape + bounded runtime",
+            r.status_code == 200
+            and isinstance(d.get("results"), list)
+            and d.get("scanned", {}).get("network")
+            and time.time() - t0 < 45,
+            f"{time.time() - t0:.1f}s {json.dumps(d)[:150]}",
+        )
         for row in d.get("results", []):
             if not (row.get("ip") and row.get("suggested_url")):
                 check("every result has ip + suggested_url", False, json.dumps(row))
@@ -379,6 +473,7 @@ def main() -> int:
         # ── Part B: UI (Playwright) ────────────────────────────────────────
         print("\nPart B — UI")
         from playwright.sync_api import sync_playwright
+
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
@@ -400,8 +495,8 @@ def main() -> int:
             page.click('[data-testid="sv-tab-cameras"]')
             page.click('[data-testid="sv-add-camera"]')
             page.wait_for_selector('[data-testid="sv-camera-editor"]', timeout=10_000)
-            page.fill('#sv-edit-name', "UI Cam")
-            page.fill('#sv-edit-main', src.url())
+            page.fill("#sv-edit-name", "UI Cam")
+            page.fill("#sv-edit-main", src.url())
             page.select_option('[data-testid="sv-edit-mode"]', "continuous")
             page.click('[data-testid="sv-edit-save"]')
             page.wait_for_selector('[data-testid^="sv-camera-cam_"]', timeout=15_000)
@@ -410,7 +505,7 @@ def main() -> int:
             check("record mode shown as continuous", "continuous" in row_text, row_text[:80])
 
             # Motion zones editor opens and saves.
-            page.locator('button[data-mask]').first.click()
+            page.locator("button[data-mask]").first.click()
             page.wait_for_selector('[data-testid="sv-mask-editor"]', timeout=10_000)
             page.click('[data-testid="sv-mask-save"]')
             page.wait_for_selector('[data-testid="sv-mask-editor"]', state="detached", timeout=10_000)
@@ -422,7 +517,8 @@ def main() -> int:
                 page.wait_for_function(
                     "() => { const el = document.querySelector('#sv-discover-result');"
                     " return el && /device\\(s\\)|failed/i.test(el.textContent || ''); }",
-                    timeout=90_000)
+                    timeout=90_000,
+                )
                 check("discovery panel shows a result summary", True)
             except Exception as e:
                 check("discovery panel shows a result summary", False, str(e)[:120])

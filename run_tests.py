@@ -134,7 +134,7 @@ def main() -> int:
             return 1
 
     env = {**os.environ, "ETHOS_TEST_BASE": base}
-    results: list[tuple[str, bool, float]] = []
+    results: list[tuple[str, str, float]] = []
     try:
         for path in files:
             name = path.relative_to(ROOT)
@@ -145,11 +145,11 @@ def main() -> int:
                     [PY, str(path)], cwd=str(ROOT), env=env,
                     timeout=args.timeout,
                 ).returncode
-                ok = rc == 0
+                status = {0: "PASS", 77: "SKIP"}.get(rc, "FAIL")
             except subprocess.TimeoutExpired:
                 print(f"TIMEOUT after {args.timeout}s")
-                ok = False
-            results.append((str(name), ok, time.time() - started))
+                status = "FAIL"
+            results.append((str(name), status, time.time() - started))
     finally:
         if proc is not None:
             proc.terminate()
@@ -160,15 +160,19 @@ def main() -> int:
         if data_dir is not None and not args.keep_data:
             shutil.rmtree(data_dir, ignore_errors=True)
 
-    passed = [r for r in results if r[1]]
-    failed = [r for r in results if not r[1]]
+    passed = [r for r in results if r[1] == "PASS"]
+    skipped = [r for r in results if r[1] == "SKIP"]
+    failed = [r for r in results if r[1] == "FAIL"]
     print("\n" + "=" * 60)
-    print(f"{len(passed)}/{len(results)} test files passed")
-    for name, ok, secs in results:
-        print(f"  {'PASS' if ok else 'FAIL'}  {name}  ({secs:.0f}s)")
+    summary = f"{len(passed)}/{len(results)} test files passed"
+    if skipped:
+        summary += f", {len(skipped)} skipped"
+    print(summary)
+    for name, status, secs in results:
+        print(f"  {status:<4}  {name}  ({secs:.0f}s)")
     if failed:
         print("\nFailed:")
-        for name, _ok, _s in failed:
+        for name, _status, _s in failed:
             print(f"  - {name}")
         return 1
     return 0

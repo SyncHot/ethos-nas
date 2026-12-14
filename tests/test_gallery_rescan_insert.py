@@ -23,8 +23,10 @@ an isolated instance per AGENTS.md; never against production):
   rescan, and asserts the new file appears in GET /api/gallery/items.
   Self-cleaning: restores the previous folder list and deletes the fixture.
 """
+
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -32,6 +34,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import sys
 import tempfile
@@ -64,8 +68,9 @@ def part_a1() -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="gal-regress-"))
     try:
-        gallery.INDEX_DB = tmp / "index.db"
-        conn = gallery._db_connect()
+        # Pass the path explicitly: _db_connect() without an argument falls back
+        # to DATA_DIR (backend/data, owned by ethos-nas) and fails for the test user.
+        conn = gallery._db_connect(tmp / "index.db")
 
         # Schema sanity: the upsert touches all 11 columns incl. duration.
         cols = {r[1] for r in conn.execute("PRAGMA table_info(media)")}
@@ -86,25 +91,26 @@ def part_a1() -> int:
             gallery._scan_root(conn, str(media), progress)
             check("_scan_root with new image+video does not raise", True)
         except Exception as exc:  # noqa: BLE001 — the defect under test
-            check("_scan_root with new image+video does not raise", False,
-                  f"{type(exc).__name__}: {exc}")
+            check("_scan_root with new image+video does not raise", False, f"{type(exc).__name__}: {exc}")
             return 1
 
-        rows = {r[0]: r for r in conn.execute(
-            "SELECT path,name,type,duration,private FROM media")}
+        rows = {r[0]: r for r in conn.execute("SELECT path,name,type,duration,private FROM media")}
         if not check("new image row upserted", str(img) in rows, str(list(rows))):
             failures += 1
         if not check("new video row upserted", str(vid) in rows):
             failures += 1
         if str(enc) in rows or str(enc.with_suffix("").with_suffix("")) in rows:
             pass  # encrypted sidecars index under their original path
-        if not check("encrypted sidecar indexed as private",
-                     rows.get(str(enc.with_name("secret.jpg")), (None,))[0] is not None
-                     or any(p == str(enc.with_name("secret.jpg")) for p in rows)):
+        if not check(
+            "encrypted sidecar indexed as private",
+            rows.get(str(enc.with_name("secret.jpg")), (None,))[0] is not None
+            or any(p == str(enc.with_name("secret.jpg")) for p in rows),
+        ):
             failures += 1
         else:
             priv = conn.execute(
-                "SELECT private FROM media WHERE path=?", (str(enc.with_name("secret.jpg")),)).fetchone()
+                "SELECT private FROM media WHERE path=?", (str(enc.with_name("secret.jpg")),)
+            ).fetchone()
             if not check("encrypted sidecar row has private=1", priv and bool(priv[0]), str(priv)):
                 failures += 1
 
@@ -116,12 +122,10 @@ def part_a1() -> int:
             gallery._scan_root(conn, str(media), progress2)
             check("_scan_root with changed file does not raise", True)
         except Exception as exc:  # noqa: BLE001
-            check("_scan_root with changed file does not raise", False,
-                  f"{type(exc).__name__}: {exc}")
+            check("_scan_root with changed file does not raise", False, f"{type(exc).__name__}: {exc}")
             failures += 1
         else:
-            if not check("changed file counted as changed", progress2["changed"] >= 1,
-                         str(progress2)):
+            if not check("changed file counted as changed", progress2["changed"] >= 1, str(progress2)):
                 failures += 1
         dup = conn.execute("SELECT COUNT(*) FROM media WHERE path=?", (str(img),)).fetchone()[0]
         if not check("no duplicate rows after re-scan", dup == 1, f"count={dup}"):
@@ -170,8 +174,12 @@ def part_a2(token) -> int:
         return 1
     orig_folders = [f.get("path") for f in cfg.get("folders", [])]
     try:
-        code, _ = api("POST", "/api/gallery/config", token,
-                      {"folders": [{"path": str(p)} for p in orig_folders] + [{"path": str(fixture)}]})
+        code, _ = api(
+            "POST",
+            "/api/gallery/config",
+            token,
+            {"folders": [{"path": str(p)} for p in orig_folders] + [{"path": str(fixture)}]},
+        )
         if not check("POST /config (add fixture folder)", code == 200, f"HTTP {code}"):
             return 1
 
@@ -188,12 +196,12 @@ def part_a2(token) -> int:
 
         code, items = api("GET", "/api/gallery/items?limit=200", token)
         paths = [it.get("path") for it in items.get("items", [])]
-        if not check("newly added file appears in /items", str(img) in paths,
-                     f"total={items.get('total')} sample={paths[:3]}"):
+        if not check(
+            "newly added file appears in /items", str(img) in paths, f"total={items.get('total')} sample={paths[:3]}"
+        ):
             failures += 1
     finally:
-        api("POST", "/api/gallery/config", token,
-            {"folders": [{"path": str(p)} for p in orig_folders]})
+        api("POST", "/api/gallery/config", token, {"folders": [{"path": str(p)} for p in orig_folders]})
         shutil.rmtree(fixture, ignore_errors=True)
     return failures
 

@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from ui_wait import wait_for_js
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -194,7 +195,7 @@ def main() -> int:
 
             page.fill("#notes-quick-input", "Buy milk")
             page.click("#notes-add")
-            page.wait_for_function(
+            wait_for_js(page,
                 "Array.from(document.querySelectorAll('textarea.notes-note-text')).some(t => t.value === 'Buy milk')",
                 timeout=5000)
             check("quick add sends a note", posts and posts[0].get("kind") == "note"
@@ -205,7 +206,7 @@ def main() -> int:
             page.click('[data-mode="checklist"]')
             page.fill("#notes-quick-input", "Call mom")
             page.press("#notes-quick-input", "Enter")
-            page.wait_for_function(
+            wait_for_js(page,
                 "Array.from(document.querySelectorAll('input')).some(i => i.value === 'Call mom')",
                 timeout=5000)
             check("quick add task creates a checklist item",
@@ -214,7 +215,7 @@ def main() -> int:
                   json.dumps(posts[1] if len(posts) > 1 else {}))
 
             page.fill("#notes-search", "milk")
-            page.wait_for_function(
+            wait_for_js(page,
                 """() => {
                     const values = Array.from(document.querySelectorAll(
                         'textarea.notes-note-text, input.notes-note-title, .notes-item input[type=text]'
@@ -237,7 +238,7 @@ def main() -> int:
             page.locator("#notes-offline").wait_for(state="visible", timeout=3000)
             page.fill("#notes-quick-input", "Offline idea")
             page.click("#notes-add")
-            page.wait_for_function(
+            wait_for_js(page,
                 "Array.from(document.querySelectorAll('input')).some(i => i.value === 'Offline idea')",
                 timeout=5000)
             pending = page.evaluate("JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length")
@@ -245,7 +246,7 @@ def main() -> int:
 
             mode["offline"] = False
             page.evaluate("window.dispatchEvent(new Event('online'))")
-            page.wait_for_function(
+            wait_for_js(page,
                 "JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length === 0",
                 timeout=5000)
             check("queued note replays when online",

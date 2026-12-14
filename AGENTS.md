@@ -149,6 +149,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Logs (source, viewer, `ctx.log`, retention) | `logging-ui` |
 | Packages package, manifest, compose, signing | `add-package` |
 | Tests (API, security, Playwright) | `add-test` |
+| Test passes locally but fails on the VM (fixtures, CSP, self-spawn) | `test-vm-portability` |
 | Pre-commit verification | `verify-changes` |
 | Legacy TODO.md / archive history lookup | `todo-item` |
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
