@@ -164,7 +164,7 @@ def main():
     # server is remote (#106) — scoped_tmpdir puts them under the guest user's
     # home, because path_scope only allows non-admin identities own home +
     # /mnt + /media (guest /tmp would be filtered out of the scan).
-    # writable=True: the server writes .enc/.meta.json into the library.
+    # writable=True: the server writes .ethos.enc/.meta.json into the library.
     tmp = FX.scoped_tmpdir(prefix="ethos-gallery-test-", writable=True)
     lib = f"{tmp}/library"
     sub = f"{lib}/sub"
@@ -376,7 +376,7 @@ def main():
         ok("E6 POST /private (make private)", code == 200, f"HTTP {code} {str(r)[:100]}")
         if code == 200:
             # Encrypted file should exist on disk (host or guest — FX)
-            ok("E7 encrypted file on disk", FX.exists(target + ".enc"), target + ".enc")
+            ok("E7 encrypted file on disk", FX.exists(target + ".ethos.enc"), target + ".ethos.enc")
             # Original should be gone
             ok("E8 original removed", not FX.exists(target))
 

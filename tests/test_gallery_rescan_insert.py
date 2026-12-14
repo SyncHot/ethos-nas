@@ -24,6 +24,7 @@ an isolated instance per AGENTS.md; never against production):
   Self-cleaning: restores the previous folder list and deletes the fixture.
 """
 
+import io
 import json
 import os
 
@@ -47,11 +48,16 @@ from pathlib import Path
 
 from PIL import Image
 
+from fixture_remote import FixtureBackend
+
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 if not BASE.startswith("http://"):
     raise SystemExit("ETHOS_TEST_BASE must be an http:// URL")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
+# Fixtures must live where the SERVER can see them: host filesystem when the
+# base is local, guest filesystem via SSH for the QA VM (#106).
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def check(name, ok, detail=""):
@@ -157,20 +163,21 @@ def api(method, path, token=None, body=None):
 def part_a2(token) -> int:
     print(f"\nPart A2 — live API E2E ({BASE})")
     failures = 0
-    # NOTE: the server must run as this test's user (isolated instance per
-    # AGENTS.md — same user). mkdtemp's default mode-700 fixture is then
-    # readable by the scanner. Pointing ETHOS_TEST_BASE at a cross-user
-    # production instance will fail the items check on fixture permissions.
-    # The fixture must live under a gallery-allowed root (ALLOWED_ROOTS =
-    # /home, /mnt, /media) — /tmp is dropped silently from the config.
-    fixture = Path(tempfile.mkdtemp(prefix="gal-a2-", dir=str(Path.home())))
-    img = fixture / "probe-rescan.jpg"
-    Image.new("RGB", (4, 4), (0, 128, 0)).save(img, "JPEG")
+    # NOTE: the fixture must be readable by the server identity and live under
+    # a gallery-allowed root — out-of-scope or nonexistent folders are dropped
+    # silently from the config (path_scope.sanitize). A host-side mkdtemp is
+    # invisible to a remote (QA VM) server, so the fixture goes through FX:
+    # guest home with 777 when remote, local tmpdir otherwise (#106).
+    fixture = FX.scoped_tmpdir(prefix="gal-a2-", writable=True)
+    img_path = f"{fixture}/probe-rescan.jpg"
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), (0, 128, 0)).save(buf, "JPEG")
+    FX.write_bytes(img_path, buf.getvalue())
 
     code, cfg = api("GET", "/api/gallery/config", token)
     if code != 200:
         check("GET /config", False, f"HTTP {code}")
-        shutil.rmtree(fixture, ignore_errors=True)
+        FX.rmtree(fixture)
         return 1
     orig_folders = [f.get("path") for f in cfg.get("folders", [])]
     try:
@@ -197,12 +204,12 @@ def part_a2(token) -> int:
         code, items = api("GET", "/api/gallery/items?limit=200", token)
         paths = [it.get("path") for it in items.get("items", [])]
         if not check(
-            "newly added file appears in /items", str(img) in paths, f"total={items.get('total')} sample={paths[:3]}"
+            "newly added file appears in /items", img_path in paths, f"total={items.get('total')} sample={paths[:3]}"
         ):
             failures += 1
     finally:
         api("POST", "/api/gallery/config", token, {"folders": [{"path": str(p)} for p in orig_folders]})
-        shutil.rmtree(fixture, ignore_errors=True)
+        FX.rmtree(fixture)
     return failures
 
 
