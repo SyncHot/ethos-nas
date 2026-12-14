@@ -46,8 +46,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SECRET = "ws-heartbeat-test-secret"
 BASE = os.environ.get("ETHOS_TEST_BASE", "").strip()
 STABILITY_SEC = int(os.environ.get("ETHOS_WS_STABILITY_SEC", "40"))
-OFFLINE_SEC = 8               # black-hole window — long enough that no FIN can arrive
-RECONNECT_TIMEOUT_SEC = 25    # first backoff step is ~0.5–1 s; generous ceiling
+OFFLINE_SEC = 8  # black-hole window — long enough that no FIN can arrive
+RECONNECT_TIMEOUT_SEC = 25  # first backoff step is ~0.5–1 s; generous ceiling
 
 RESULTS: list[tuple[str, bool, str]] = []
 
@@ -63,10 +63,17 @@ def _b64(data: bytes) -> str:
 
 def _mint_token() -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": "ws-heartbeat-test", "role": "admin",
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "ws-heartbeat-test",
+                "role": "admin",
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -93,8 +100,7 @@ def _api(base: str, method: str, path: str, token: str | None = None, body=None)
 def _login(base: str) -> str:
     user = os.environ.get("ETHOS_TEST_USER", "admin")
     password = os.environ.get("ETHOS_TEST_PASSWORD", "")
-    code, data = _api(base, "POST", "/api/auth/login",
-                      body={"username": user, "password": password})
+    code, data = _api(base, "POST", "/api/auth/login", body={"username": user, "password": password})
     if code != 200 or not data.get("token"):
         return ""
     return str(data["token"])
@@ -109,7 +115,7 @@ def _wait_up(base: str, proc: subprocess.Popen, timeout: float = 40.0) -> bool:
             urllib.request.urlopen(base + "/api/system/status", timeout=3)
             return True
         except urllib.error.HTTPError as exc:
-            if exc.code == 401:   # up — auth wall, exactly like the health check
+            if exc.code == 401:  # up — auth wall, exactly like the health check
                 return True
         except Exception:
             pass
@@ -154,12 +160,18 @@ def _badge(page) -> int:
     return page.evaluate(
         "() => { const b = document.getElementById('notificationCount');"
         " if (!b || b.style.display === 'none') return 0;"
-        " const n = parseInt(b.textContent, 10); return Number.isFinite(n) ? n : 0; }")
+        " const n = parseInt(b.textContent, 10); return Number.isFinite(n) ? n : 0; }"
+    )
 
 
 def _post_notification(base: str, token: str, title: str) -> tuple[int, str | None]:
-    code, data = _api(base, "POST", "/api/notifications", token=token,
-                      body={"kind": "info", "title": title, "message": "ws-heartbeat test"})
+    code, data = _api(
+        base,
+        "POST",
+        "/api/notifications",
+        token=token,
+        body={"kind": "info", "title": title, "message": "ws-heartbeat test"},
+    )
     event = data.get("event") or {}
     nid = str(event["id"]) if event.get("id") else None
     return code, nid
@@ -185,13 +197,21 @@ def main() -> int:
         data_dir = Path(tempfile.mkdtemp(prefix="ethos-ws-heartbeat-"))
         port = _free_port()
         base = f"http://127.0.0.1:{port}"
-        env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": str(data_dir),
-               "ETHOS_JWT_SECRET": SECRET, "ETHOS_PACKAGES_DEFAULT_SOURCE": "0"}
+        env = {
+            **os.environ,
+            "ETHOS_PORT": str(port),
+            "ETHOS_DATA_DIR": str(data_dir),
+            "ETHOS_JWT_SECRET": SECRET,
+            "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+        }
         log = open(data_dir / "server.log", "w")
         proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "backend.main:app",
-             "--host", "127.0.0.1", "--port", str(port)],
-            cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
+            [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=str(ROOT),
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
         if not _wait_up(base, proc):
             print("Instance failed to start. Log tail:")
             print((data_dir / "server.log").read_text()[-3000:])
@@ -200,6 +220,7 @@ def main() -> int:
 
     try:
         from playwright.sync_api import sync_playwright
+
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             context = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -209,21 +230,21 @@ def main() -> int:
             page.add_init_script("localStorage.setItem('token', %r);" % token)
             page.add_init_script(TRACKER_JS)
             page.goto(base + "/", wait_until="domcontentloaded")
-            for _ in range(200):   # CSP has no 'unsafe-eval': poll, don't wait_for_function(str)
+            for _ in range(200):  # CSP has no 'unsafe-eval': poll, don't wait_for_function(str)
                 if page.evaluate("() => typeof window.openApp === 'function'"):
                     break
                 page.wait_for_timeout(50)
 
             def opens(needle: str = "/ws/notifications") -> int:
-                return page.evaluate(
-                    "(n) => (window.__wsOpens || []).filter((o) => o.url.includes(n)).length",
-                    needle)
+                return page.evaluate("(n) => (window.__wsOpens || []).filter((o) => o.url.includes(n)).length", needle)
 
             # 1 — static: every global socket declares a heartbeat interval.
-            for rel in ("frontend/static/core/notification-center.js",
-                        "frontend/static/apps/overview.js",
-                        "frontend/static/apps/files.js",
-                        "frontend/static/core/log-stream.js"):
+            for rel in (
+                "frontend/static/core/notification-center.js",
+                "frontend/static/apps/overview.js",
+                "frontend/static/apps/files.js",
+                "frontend/static/core/log-stream.js",
+            ):
                 src = (ROOT / rel).read_text(encoding="utf-8")
                 check(f"{rel} passes a heartbeat interval", "heartbeatMs" in src)
 
@@ -235,15 +256,16 @@ def main() -> int:
 
             # The browser must have received the updated modules — a stale
             # serve would silently invalidate every dynamic check below.
-            for rel, needle in (("core/ws.js", "onNetworkOnline"),
-                                ("core/notification-center.js", "heartbeatMs")):
+            for rel, needle in (("core/ws.js", "onNetworkOnline"), ("core/notification-center.js", "heartbeatMs")):
                 fresh = page.evaluate(
                     """async ([p, needle]) => {
                         try {
                             const r = await fetch('/static/' + p);
                             return (await r.text()).includes(needle);
                         } catch (err) { return 'fetch-failed: ' + String(err); }
-                    }""", [rel, needle])
+                    }""",
+                    [rel, needle],
+                )
                 check(f"page serves the updated {rel}", fresh is True, str(fresh))
 
             # Delivery echoes need the right to publish: POST /api/notifications
@@ -260,11 +282,16 @@ def main() -> int:
                     delivered = _badge(page) > badge0
                     if not delivered:
                         page.wait_for_timeout(250)
-                check("live socket delivers a posted notification", delivered,
-                      f"POST={post1} badge {badge0} -> {_badge(page)}")
+                check(
+                    "live socket delivers a posted notification",
+                    delivered,
+                    f"POST={post1} badge {badge0} -> {_badge(page)}",
+                )
             else:
-                print(f"  [note] POST /api/notifications returned {post1} — "
-                      "base account cannot publish; delivery echo skipped")
+                print(
+                    f"  [note] POST /api/notifications returned {post1} — "
+                    "base account cannot publish; delivery echo skipped"
+                )
 
             # 3 — black-hole drop, then restore: the socket must reconnect.
             context.set_offline(True)
@@ -274,8 +301,7 @@ def main() -> int:
             deadline = time.time() + RECONNECT_TIMEOUT_SEC
             while time.time() < deadline and opens() < 2:
                 page.wait_for_timeout(250)
-            check("notifications socket reopens after network restore", opens() >= 2,
-                  f"opens={opens()}")
+            check("notifications socket reopens after network restore", opens() >= 2, f"opens={opens()}")
 
             # 4 — the reopened socket delivers too.
             post2, nid2 = _post_notification(base, token, f"ws-heartbeat post-{int(time.time())}")
@@ -289,26 +315,30 @@ def main() -> int:
                     delivered2 = _badge(page) > badge1
                     if not delivered2:
                         page.wait_for_timeout(250)
-                check("reopened socket delivers a posted notification", delivered2,
-                      f"badge {badge1} -> {_badge(page)}")
+                check("reopened socket delivers a posted notification", delivered2, f"badge {badge1} -> {_badge(page)}")
             else:
-                print(f"  [note] POST /api/notifications returned {post2} — "
-                      "base account cannot publish; delivery echo skipped")
+                print(
+                    f"  [note] POST /api/notifications returned {post2} — "
+                    "base account cannot publish; delivery echo skipped"
+                )
 
             # 5 — healthy connection: heartbeat pings observed, no reconnect storm.
             opens_before = opens()
             pings_before = page.evaluate("() => window.__wsPings || 0")
             page.wait_for_timeout(STABILITY_SEC * 1000)
             pings_after = page.evaluate("() => window.__wsPings || 0")
-            check("heartbeat pings observed on the healthy socket",
-                  pings_after >= pings_before + 1, f"pings {pings_before} -> {pings_after}")
-            check("no reconnect storm while healthy", opens() == opens_before,
-                  f"opens {opens_before} -> {opens()}")
+            check(
+                "heartbeat pings observed on the healthy socket",
+                pings_after >= pings_before + 1,
+                f"pings {pings_before} -> {pings_after}",
+            )
+            check("no reconnect storm while healthy", opens() == opens_before, f"opens {opens_before} -> {opens()}")
             check("no page errors", not errors, "; ".join(errors[:3]))
 
             diag = page.evaluate(
                 "() => ({ opens: (window.__wsOpens || []).map((o) => o.url.split('?')[0]),"
-                " events: window.__wsEvents || [], pings: window.__wsPings || 0 })")
+                " events: window.__wsEvents || [], pings: window.__wsPings || 0 })"
+            )
             print("  [diag] opens:", diag["opens"])
             print("  [diag] events:", json.dumps(diag["events"])[:1200])
             print("  [diag] pings:", diag["pings"])

@@ -821,8 +821,10 @@ async def library(limit: int = Query(0, ge=0, le=5000), offset: int = Query(0, g
     """Downloaded tracks (audio + sidecar metadata), newest first, paginated."""
     items = await asyncio.to_thread(_library_items)
     total = len(items)
-    window = [{**t, "thumbnail": _proxy_artwork(t.get("thumbnail"))}
-              for t in (items[offset : offset + limit] if limit else items[offset:])]
+    window = [
+        {**t, "thumbnail": _proxy_artwork(t.get("thumbnail"))}
+        for t in (items[offset : offset + limit] if limit else items[offset:])
+    ]
     return {"dir": str(_music_dir()), "count": total, "total": total, "items": window, "limit": limit, "offset": offset}
 
 
@@ -2165,9 +2167,19 @@ async def chapters(request: Request, url: str = Query(...)):
 # cover offline. Same SSRF guard as the audio proxy, images only, hard cap.
 
 THUMB_MAX_BYTES = 5 * 1024 * 1024
-_IMAGE_TYPES = ("image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp",
-                "image/gif", "image/avif", "image/bmp", "image/svg+xml",
-                "image/x-icon", "image/vnd.microsoft.icon")
+_IMAGE_TYPES = (
+    "image/jpeg",
+    "image/jpg",
+    "image/pjpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+    "image/bmp",
+    "image/svg+xml",
+    "image/x-icon",
+    "image/vnd.microsoft.icon",
+)
 # Non-standard aliases CDNs send for JPEG (iTunes/CloudFront answer image/jpg);
 # normalise to the canonical type so browsers never see image/jpg (#109).
 _IMAGE_TYPE_ALIASES = {"image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg"}
@@ -2181,7 +2193,8 @@ _THUMB_PLACEHOLDER = base64.b64decode(
     "bANH7L+JPfXx9mMamLBtP5GFdf2KzAH4gGX5iMwB+IDe3yJzgAP6S2ShtZfIHNDaU2Rhnp"
     "+icwA+oNY/kTnAAfUhslDKQ2QOKOUuspDzXWQOyPkmspDSTWQOSGkTmQNi3ETmgBhXkYVp"
     "WkXmgGlaROaA63UR2QjoInPA5dJFNgKayBxwPjeRjYBZZA7AB5xOs8hGQBWZA47HKrIRUET"
-    "mgMOhiGwEZJE5AB+w3yeROQAfsNtFkTmAHvAPuObRw4UM3gYAAAAASUVORK5CYII=")
+    "mgMOhiGwEZJE5AB+w3yeROQAfsNtFkTmAHvAPuObRw4UM3gYAAAAASUVORK5CYII="
+)
 
 
 def _sniff_image_type(body: bytes) -> Optional[str]:
@@ -2215,10 +2228,10 @@ async def thumb(url: str = Query(...)):
     rotted catalog entry never becomes a console error in a rendering window
     (#109). Failures are logged and the placeholder is never cached.
     """
+
     def _placeholder(reason: str) -> Response:
         logger.warning("music: thumb placeholder (%s): %s", reason, url[:200])
-        return Response(content=_THUMB_PLACEHOLDER, media_type="image/png",
-                        headers={"Cache-Control": "no-store"})
+        return Response(content=_THUMB_PLACEHOLDER, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     try:
         upstream = await asyncio.to_thread(_open_public_media, url, None, "Adres okładki")

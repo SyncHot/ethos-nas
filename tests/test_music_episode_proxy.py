@@ -215,18 +215,22 @@ def test_thumb_proxy() -> None:
             ctype="text/html", chunks=(b"<html>", b"")
         )
         response = asyncio.run(M.thumb("https://example.com/x.jpg"))
-        check("a non-image response degrades to the placeholder",
-              response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
-              f"status={response.status_code} body={response.body[:12]!r}")
+        check(
+            "a non-image response degrades to the placeholder",
+            response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
+            f"status={response.status_code} body={response.body[:12]!r}",
+        )
 
         M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
             ctype="image/png", chunks=(b"x" * 64, b""), length="64"
         )
         M.THUMB_MAX_BYTES = 32
         response = asyncio.run(M.thumb("https://example.com/big.png"))
-        check("an oversized cover degrades to the placeholder",
-              response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
-              f"status={response.status_code} body={response.body[:12]!r}")
+        check(
+            "an oversized cover degrades to the placeholder",
+            response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
+            f"status={response.status_code} body={response.body[:12]!r}",
+        )
     finally:
         M.THUMB_MAX_BYTES = original_cap
         M._open_public_media = original

@@ -46,10 +46,17 @@ def _b64(data: bytes) -> str:
 
 def _token(role: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": "invariants", "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "invariants",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -98,15 +105,15 @@ def _source_checks() -> None:
     # ETHOS_TEST_PASSWORD, never assign a literal.
     literal_pass = re.compile(r"^\s*PASS\s*=\s*[\"'][^\"']+[\"']", re.MULTILINE)
     offending = [
-        str(p.relative_to(ROOT)) for p in (ROOT / "tests").glob("test_*.py")
+        str(p.relative_to(ROOT))
+        for p in (ROOT / "tests").glob("test_*.py")
         if literal_pass.search(p.read_text(errors="replace"))
     ]
     check("no hardcoded test password", not offending, ", ".join(offending))
 
     main_src = (ROOT / "backend/main.py").read_text()
     check("public_paths is an exact set", "public_paths = {" in main_src)
-    check("public_paths is not prefix-matched",
-          "any(path.startswith(p) for p in public_paths)" not in main_src)
+    check("public_paths is not prefix-matched", "any(path.startswith(p) for p in public_paths)" not in main_src)
 
     qb_src = (ROOT / "backend/services/qb_compat.py").read_text()
     check("qBittorrent login does not log the body", "body=%r" not in qb_src)
@@ -122,8 +129,7 @@ def _source_checks() -> None:
     m = re.search(r'"Content-Security-Policy":\s*\((.*?)\)\s*,?\s*\n', main_src, re.DOTALL)
     csp = m.group(1) if m else ""
     script_src = next((d for d in csp.split(";") if "script-src" in d), "")
-    check("CSP script-src allows blob: (package UI dynamic import)",
-          "blob:" in script_src, script_src)
+    check("CSP script-src allows blob: (package UI dynamic import)", "blob:" in script_src, script_src)
 
 
 def main() -> int:
@@ -141,9 +147,11 @@ def main() -> int:
     }
     log = open(log_path, "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
 
     try:
@@ -181,8 +189,7 @@ def main() -> int:
             ("POST", "/api/disk-clean/scans", {"path": "/tmp"}, 403),
             ("POST", "/api/disk-clean/vacuum-journal", {"days": 7}, 403),
             ("POST", "/api/disk-clean/caches/clean", {"areas": ["thumbnails"]}, 403),
-            ("POST", "/api/disk-clean/delete",
-             {"paths": ["/tmp/x"], "mode": "permanent", "async": True}, 403),
+            ("POST", "/api/disk-clean/delete", {"paths": ["/tmp/x"], "mode": "permanent", "async": True}, 403),
             ("GET", "/api/logs/files", None, 403),
             ("POST", "/api/system/update/check", None, 403),
             ("POST", "/api/system/update", None, 403),
@@ -203,8 +210,7 @@ def main() -> int:
             ("GET", "/api/files?path=/etc", None, 403),
             ("GET", "/api/files?path=/tmp", None, 403),
             ("DELETE", "/api/files/delete", {"paths": ["/etc/hostname"]}, 403),
-            ("POST", "/api/files/copy",
-             {"sources": ["/etc/hostname"], "dest_dir": "/tmp"}, 403),
+            ("POST", "/api/files/copy", {"sources": ["/etc/hostname"], "dest_dir": "/tmp"}, 403),
             ("POST", "/api/sync/mkdir", {"path": "/etc/ethos-invariants"}, 403),
             ("GET", "/api/editor/git/status?repo=/etc", None, 403),
             ("GET", "/api/editor/search?q=root&repo=/etc", None, 403),
@@ -227,19 +233,20 @@ def main() -> int:
         # The token's own home is inside the scope even when it does not exist
         # (404 = allowed but missing; 403 would mean the scope still leaks).
         own_home_status = _call(base, "GET", "/api/files?path=/home/invariants", user)
-        check("user own home is not blocked", own_home_status != 403,
-              f"got {own_home_status}")
+        check("user own home is not blocked", own_home_status != 403, f"got {own_home_status}")
 
         _, user_roots = _call_json(base, "GET", "/api/files/search-roots", user)
         paths = [r.get("path") for r in (user_roots.get("roots") or [])]
         check("user search roots never advertise /", "/" not in paths, str(paths)[:200])
-        check("user search roots include their home",
-              any(p and p.startswith("/home/invariants") for p in paths), str(paths)[:200])
+        check(
+            "user search roots include their home",
+            any(p and p.startswith("/home/invariants") for p in paths),
+            str(paths)[:200],
+        )
 
         _, user_mounts = _call_json(base, "GET", "/api/gallery/mounts", user)
         mount_paths = [r.get("path") for r in (user_mounts if isinstance(user_mounts, list) else [])]
-        check("gallery mounts for a user never include /", "/" not in mount_paths,
-              str(mount_paths)[:200])
+        check("gallery mounts for a user never include /", "/" not in mount_paths, str(mount_paths)[:200])
 
         print("\n[admin role] same endpoints allowed")
         for method, path, expected in [
@@ -266,8 +273,7 @@ def main() -> int:
         # `bans` surfaces a broken sudo/UFW setup as 400 by design; on a CI box
         # without ufw there are no rules to read, so accept both.
         bans_status = _call(base, "GET", "/api/security/bans", admin)
-        check("GET /api/security/bans -> 200/400", bans_status in (200, 400),
-              f"got {bans_status}")
+        check("GET /api/security/bans -> 200/400", bans_status in (200, 400), f"got {bans_status}")
 
         print("\n[admin role] protected systemd units")
         for path in ("/api/systemd/ufw.service/action", "/api/systemd/ufw/action"):
@@ -280,22 +286,20 @@ def main() -> int:
         check("invalid action on a normal unit -> 400", got == 400, f"got {got}")
 
         print("\n[admin role] auto-ban API")
-        status, data = _call_json(base, "PUT", "/api/security/autoban", admin,
-                                  {"enabled": False, "dry_run": True, "allowlist": []})
+        status, data = _call_json(
+            base, "PUT", "/api/security/autoban", admin, {"enabled": False, "dry_run": True, "allowlist": []}
+        )
         check("PUT /api/security/autoban -> 200", status == 200, f"got {status}")
-        check("saved config keeps auto-ban disabled",
-              (data.get("config") or {}).get("enabled") is False, str(data)[:200])
+        check(
+            "saved config keeps auto-ban disabled", (data.get("config") or {}).get("enabled") is False, str(data)[:200]
+        )
 
-        bad_status, _ = _call_json(base, "PUT", "/api/security/autoban", admin,
-                                   {"allowlist": ["not-an-address"]})
+        bad_status, _ = _call_json(base, "PUT", "/api/security/autoban", admin, {"allowlist": ["not-an-address"]})
         check("PUT invalid allowlist -> 400", bad_status == 400, f"got {bad_status}")
 
-        run_status, run_data = _call_json(base, "POST", "/api/security/autoban/run",
-                                          admin, {"apply": False})
-        check("POST /api/security/autoban/run (preview) -> 200", run_status == 200,
-              f"got {run_status}")
-        check("preview never applies bans", run_data.get("applied") is False,
-              str(run_data)[:200])
+        run_status, run_data = _call_json(base, "POST", "/api/security/autoban/run", admin, {"apply": False})
+        check("POST /api/security/autoban/run (preview) -> 200", run_status == 200, f"got {run_status}")
+        check("preview never applies bans", run_data.get("applied") is False, str(run_data)[:200])
         check("preview reports candidates list", isinstance(run_data.get("candidates"), list))
     finally:
         proc.terminate()

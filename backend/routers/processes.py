@@ -47,6 +47,7 @@ def _display_name(name: str, cmdline: str) -> str:
             return label
     return name
 
+
 # pid → container name, refreshed lazily: a NAS operator looking at "node 620 MB"
 # needs to know WHICH container that is, not just the binary name.
 _container_cache: dict = {"at": 0.0, "map": {}}
@@ -59,6 +60,7 @@ def _container_map() -> dict[str, str]:
     mapping: dict[str, str] = {}
     try:
         import docker
+
         client = docker.from_env()
         for c in client.containers.list():
             # docker-py types both as Optional; an unnamed container cannot be attributed.
@@ -161,10 +163,17 @@ def _group_by_name(processes: list[dict], top: int = 10) -> list[dict]:
         # `node` workers of one stack are one entry, not five.
         container = p.get("container") or ""
         key = container or p.get("display_name") or p["name"]
-        g = groups.setdefault(key, {
-            "name": key, "container": container, "process_count": 0,
-            "memory_rss_mb": 0.0, "cpu_percent": 0.0, "pids": [],
-        })
+        g = groups.setdefault(
+            key,
+            {
+                "name": key,
+                "container": container,
+                "process_count": 0,
+                "memory_rss_mb": 0.0,
+                "cpu_percent": 0.0,
+                "pids": [],
+            },
+        )
         g["process_count"] += 1
         g["memory_rss_mb"] = round(g["memory_rss_mb"] + p["memory_rss_mb"], 1)
         g["cpu_percent"] = round(g["cpu_percent"] + p["cpu_percent"], 1)

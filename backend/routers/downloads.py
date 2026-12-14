@@ -113,12 +113,15 @@ class AddTaskRequest(BaseModel):
 
     url: str = Field(min_length=1, max_length=8192, description="http(s), magnet: or premium hoster link")
     name: str | None = Field(default=None, max_length=255)
-    folder: str | None = Field(default=None, max_length=4096,
-                               description="Absolute path or a subpath of the download dir")
-    category: str | None = Field(default=None, max_length=64,
-                                 description="Category name; its save_path becomes the destination")
-    mirrors: list[str] | None = Field(default=None, max_length=10,
-                                      description="Alternative URLs tried in order when the source fails")
+    folder: str | None = Field(
+        default=None, max_length=4096, description="Absolute path or a subpath of the download dir"
+    )
+    category: str | None = Field(
+        default=None, max_length=64, description="Category name; its save_path becomes the destination"
+    )
+    mirrors: list[str] | None = Field(
+        default=None, max_length=10, description="Alternative URLs tried in order when the source fails"
+    )
 
 
 class AddMirrorsRequest(BaseModel):
@@ -217,11 +220,11 @@ def _is_file_host(url: str) -> bool:
 
 
 # ── State ─────────────────────────────────────────────────────────────────────
-_tasks: List[dict] = []            # ordered by created_at ascending
-_active: dict = {}                 # task id -> asyncio.Task (running worker)
-_events: dict = {}                 # task id -> threading.Event (pause/cancel signal)
+_tasks: List[dict] = []  # ordered by created_at ascending
+_active: dict = {}  # task id -> asyncio.Task (running worker)
+_events: dict = {}  # task id -> threading.Event (pause/cancel signal)
 _pump_lock = asyncio.Lock()
-_save_lock = threading.Lock()      # guard JSON persistence (threads + loop)
+_save_lock = threading.Lock()  # guard JSON persistence (threads + loop)
 # Dedicated pool for long-lived download/debrid workers. The loop's default
 # executor is small (cpu+4) and shared with asyncio.to_thread — debrid tasks
 # hold a thread for hours while polling, which would starve short calls.
@@ -269,6 +272,7 @@ def _owned(task: dict) -> bool:
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _now() -> float:
     return time.time()
@@ -383,8 +387,8 @@ from backend.services.debrid import (
 
 # ── Debrid engine (magnet → provider cache → stream to NAS) ─────────────────
 
-DEBRID_POLL_INTERVAL = 5.0      # seconds between provider status polls
-DEBRID_MAX_WAIT = 6 * 3600      # give up after this long in waiting_files_selection
+DEBRID_POLL_INTERVAL = 5.0  # seconds between provider status polls
+DEBRID_MAX_WAIT = 6 * 3600  # give up after this long in waiting_files_selection
 
 
 def _debrid_worker(task: dict, stop_event: threading.Event) -> None:
@@ -444,8 +448,7 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
                 candidate = _providers.resolve_link(pid, pcreds, source, stop_event)
             except Exception as exc:  # noqa: BLE001 — surface it and try the next provider
                 errors.append(f"{label}: {exc}")
-                logger.warning("Download %s: %s could not unlock the link: %s",
-                               task["id"], label, exc)
+                logger.warning("Download %s: %s could not unlock the link: %s", task["id"], label, exc)
                 if stop_event.is_set():
                     return  # paused/canceled mid-unlock
                 continue
@@ -462,8 +465,8 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         if link is None:
             if not pool:
                 raise RuntimeError(
-                    "No link provider with credentials can unlock this host — "
-                    "configure one in Settings → Providers")
+                    "No link provider with credentials can unlock this host — configure one in Settings → Providers"
+                )
             raise RuntimeError("; ".join(errors) or "No link provider could unlock this URL")
         if link.get("name"):
             task["name"] = os.path.basename(str(link["name"]).replace("\\", "/")) or task["name"]
@@ -473,16 +476,18 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         # Per-task folder (set at creation) wins over the global default dir.
         base_dir = os.path.abspath(task.get("path") or cfg["download_dir"])
         dest = os.path.abspath(os.path.join(base_dir, fname))
-        task["_files"] = [{
-            "id": 0,
-            "name": fname,
-            "size": int(link.get("size") or 0),
-            "path": "",
-            "is_selected": True,
-            "dest": dest,
-            "_link_url": str(link.get("url") or ""),   # resolved premium URL — phase 3 uses it directly
-            "_link_url_headers": dict(link.get("headers") or {}),  # transient: stripped before persisting
-        }]
+        task["_files"] = [
+            {
+                "id": 0,
+                "name": fname,
+                "size": int(link.get("size") or 0),
+                "path": "",
+                "is_selected": True,
+                "dest": dest,
+                "_link_url": str(link.get("url") or ""),  # resolved premium URL — phase 3 uses it directly
+                "_link_url_headers": dict(link.get("headers") or {}),  # transient: stripped before persisting
+            }
+        ]
         task["_debrid_status"] = "completed"
     else:
         # Magnet task: add it to the provider (only if not already added).
@@ -588,8 +593,7 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     task["_debrid_status"] = "downloading_to_nas"
 
     # Live byte-level progress across all files (skipped/already-done count as done).
-    done_bytes = sum(int(f.get("size") or 0) for f in task["_files"]
-                     if f.get("is_selected") and f.get("downloaded"))
+    done_bytes = sum(int(f.get("size") or 0) for f in task["_files"] if f.get("is_selected") and f.get("downloaded"))
     task["downloaded"] = done_bytes
     # Restart the bar at the local transfer position (was 100% on the provider side).
     task["_debrid_progress"] = int(done_bytes * 100 / total_size) if total_size > 0 else 0
@@ -614,7 +618,7 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         # it so files don't end up double-nested.
         root = os.path.basename(str(task["name"]).replace("\\", "/")).strip("/")
         if root and (rel == root or rel.startswith(root + "/")):
-            rel = rel[len(root):].lstrip("/") or fname
+            rel = rel[len(root) :].lstrip("/") or fname
         # Preserve the torrent's folder layout under <dest>/<torrent>/….
         # Provider-supplied paths are untrusted: `..`, absolute paths and
         # symlink escapes are rejected instead of writing outside the task dir.
@@ -708,7 +712,12 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         limits = cfg_now.get("speed_limit") or {}
         pkg_key, pkg_limit = _package_limit(task, cfg_now)
         final_pos = _stream_to_file(
-            url, holder, resume, stop_event, _on_chunk, _on_open,
+            url,
+            holder,
+            resume,
+            stop_event,
+            _on_chunk,
+            _on_open,
             limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
             global_bps=int(limits.get("global_bps") or 0),
             limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
@@ -798,8 +807,7 @@ def _package_tasks(package_key: str) -> list[dict]:
     key = str(package_key or "").strip().lower()
     if not key:
         return []
-    return [t for t in _tasks
-            if _owned(t) and (_package_info(t) or {}).get("package_key") == key]
+    return [t for t in _tasks if _owned(t) and (_package_info(t) or {}).get("package_key") == key]
 
 
 def _package_limit(task: dict, cfg: dict) -> tuple[str, int]:
@@ -817,8 +825,7 @@ def _package_limit(task: dict, cfg: dict) -> tuple[str, int]:
 
 
 # ── Post-download archive extraction ────────────────────────────────────────
-_ARCHIVE_SUFFIXES = (".zip", ".rar", ".7z", ".tar", ".tgz", ".tbz", ".txz",
-                     ".gz", ".bz2", ".xz", ".zst", ".lz4")
+_ARCHIVE_SUFFIXES = (".zip", ".rar", ".7z", ".tar", ".tgz", ".tbz", ".txz", ".gz", ".bz2", ".xz", ".zst", ".lz4")
 _FIRST_VOLUME_RE = re.compile(r"(?i)\.part0*1\.(?:rar|zip|7z)$")
 _EXTRACT_JOBS: set = set()
 
@@ -832,8 +839,7 @@ def _local_archive_paths(task: dict) -> list[str]:
     if task.get("kind") == "http":
         candidates = [str(task.get("path") or "")]
     else:
-        candidates = [str(f.get("dest") or "") for f in (task.get("_files") or [])
-                      if f.get("downloaded")]
+        candidates = [str(f.get("dest") or "") for f in (task.get("_files") or []) if f.get("downloaded")]
     return [p for p in candidates if p and _is_archive_path(p) and os.path.isfile(p)]
 
 
@@ -923,14 +929,14 @@ async def _run_extract(tasks: list[dict], archive: str) -> None:
 async def _run_extract_scoped(tasks: list[dict], archive: str) -> None:
     from backend.services import files_service
     from backend.services.notifications_service import emit_event
+
     try:
         result = await asyncio.to_thread(files_service.extract_archive, archive)
         dest = str(result.get("dest_dir") or "")
         # Only a run that actually produced files counts as "successful"; an
         # archive whose members were all skipped (already extracted) keeps its
         # source, so a 0-file run can never destroy the only copy.
-        if (int(result.get("extracted_count") or 0) > 0
-                and _config_for_tasks(tasks).get("auto_extract_delete")):
+        if int(result.get("extracted_count") or 0) > 0 and _config_for_tasks(tasks).get("auto_extract_delete"):
             for t in tasks:
                 for path in _local_archive_paths(t):
                     try:
@@ -942,16 +948,14 @@ async def _run_extract_scoped(tasks: list[dict], archive: str) -> None:
             t["_extract_dest"] = dest
         _save_tasks()
         logger.info("Extracted %s → %s (%s files)", archive, dest, result.get("extracted_count"))
-        emit_event("success", "Archive extracted",
-                   f"{os.path.basename(archive)} → {dest}", source="downloads")
+        emit_event("success", "Archive extracted", f"{os.path.basename(archive)} → {dest}", source="downloads")
     except Exception as exc:  # noqa: BLE001 — extraction must not kill the loop
         for t in tasks:
             t["_extract_state"] = "error"
             t["_extract_error"] = str(exc)
         _save_tasks()
         logger.error("Extraction failed for %s: %s", archive, exc, exc_info=True)
-        emit_event("error", "Extraction failed",
-                   f"{os.path.basename(archive)} — {str(exc)[:200]}", source="downloads")
+        emit_event("error", "Extraction failed", f"{os.path.basename(archive)} — {str(exc)[:200]}", source="downloads")
 
 
 def _manual_extract(tasks: list[dict]) -> dict:
@@ -1123,8 +1127,7 @@ def _try_next_mirror(task: dict) -> bool:
         if partial != ".part" and os.path.isfile(partial):
             os.remove(partial)
     except OSError as exc:
-        logger.warning("Download %s: could not drop the partial file for the mirror switch: %s",
-                       task["id"], exc)
+        logger.warning("Download %s: could not drop the partial file for the mirror switch: %s", task["id"], exc)
     task["_resume_pos"] = 0
     task["_saved_resume_pos"] = 0
     task["downloaded"] = 0
@@ -1139,7 +1142,10 @@ def _try_next_mirror(task: dict) -> bool:
     _save_tasks()
     logger.info(
         "Download %s: switching to mirror %d/%d (%s)",
-        task["id"], index + 1, len(urls), urls[index][:160],
+        task["id"],
+        index + 1,
+        len(urls),
+        urls[index][:160],
     )
     return True
 
@@ -1181,6 +1187,7 @@ def _schedule_window_pump(cfg: dict) -> None:
 
 
 # ── Engine ────────────────────────────────────────────────────────────────────
+
 
 def _download_worker(task: dict, stop_event: threading.Event) -> None:
     """Blocking download in a worker thread. Updates `task` in place."""
@@ -1232,8 +1239,10 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         # Persist the resume offset at most every 2 s / 8 MiB. Without this a
         # restart reopened the file at byte 0 even when the partial data was
         # still on disk.
-        if (pos - int(task.get("_saved_resume_pos") or 0) >= 8 * 1024 * 1024
-                or now - float(task.get("_last_resume_save") or 0) >= 2.0):
+        if (
+            pos - int(task.get("_saved_resume_pos") or 0) >= 8 * 1024 * 1024
+            or now - float(task.get("_last_resume_save") or 0) >= 2.0
+        ):
             task["_saved_resume_pos"] = pos
             task["_last_resume_save"] = now
             _save_tasks()
@@ -1248,10 +1257,17 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     _ensure_download_dir(state["dest"])
     limits = cfg.get("speed_limit") or {}
     pkg_key, pkg_limit = _package_limit(task, cfg)
-    _stream_to_file(url, state, resume, stop_event, _on_chunk, _on_open,
-                    limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
-                    global_bps=int(limits.get("global_bps") or 0),
-                    limit_key=f"pkg:{pkg_key}" if pkg_limit else "")
+    _stream_to_file(
+        url,
+        state,
+        resume,
+        stop_event,
+        _on_chunk,
+        _on_open,
+        limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
+        global_bps=int(limits.get("global_bps") or 0),
+        limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
+    )
     task["speed"] = 0
     _save_tasks()
 
@@ -1319,7 +1335,10 @@ def _fail_task(task: dict, message: str, *, permanent: bool = False) -> None:
         _save_tasks()
         logger.warning(
             "Download %s failed (%s) — retry %d/%d in %ds",
-            task["id"], task["error"][:160], attempts, limit,
+            task["id"],
+            task["error"][:160],
+            attempts,
+            limit,
             int(task["_next_retry_at"] - _now()),
         )
         _schedule_retry_wakeup()
@@ -1433,8 +1452,7 @@ async def _pump_scoped() -> None:
             if t.get("kind") in ("debrid", "debrid_link"):
                 if t.get("kind") == "debrid_link":
                     provider, creds = _providers.link_provider(cfg)
-                    missing = ("Hoster link downloads need a link provider — "
-                               "set AllDebrid or tb7.pl in Settings")
+                    missing = "Hoster link downloads need a link provider — set AllDebrid or tb7.pl in Settings"
                 else:
                     provider, creds = _providers.torrent_provider(cfg)
                     missing = "Torrent provider is no longer configured (set it in Settings)"
@@ -1483,10 +1501,12 @@ _pending_pumps: set = set()  # fire-and-forget _pump task refs (GC guard)
 def _schedule_pump(loop: asyncio.AbstractEventLoop) -> None:
     """Queue `_pump` on the event loop from a worker thread, holding a task ref
     so the fire-and-forget coroutine cannot be garbage-collected mid-run."""
+
     def _go():
         t = asyncio.ensure_future(_pump())
         _pending_pumps.add(t)
         t.add_done_callback(_pending_pumps.discard)
+
     try:
         loop.call_soon_threadsafe(_go)
     except RuntimeError:
@@ -1620,6 +1640,7 @@ def stop_watch_folder() -> None:
 # supplies the per-identity config loader, the enqueue path and the bencode
 # parser, and owns the background loop.
 
+
 async def _rss_enqueue(url: str, name: str, folder, category) -> None:
     await add_task(AddTaskRequest(url=url, name=name, folder=folder, category=category))
 
@@ -1650,6 +1671,7 @@ async def _rss_loop() -> None:
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
+
 @router.get("/tasks")
 async def list_tasks(
     status: str = "",
@@ -1661,21 +1683,24 @@ async def list_tasks(
     ordered = sorted(visible, key=lambda x: x.get("created_at", 0), reverse=True)
     if status:
         ordered = [t for t in ordered if t["status"] == status]
-    page = ordered[offset:offset + limit] if limit else ordered[offset:]
+    page = ordered[offset : offset + limit] if limit else ordered[offset:]
     # Queue position reflects the real pump order (priority, then FIFO), which is
     # not the list's created_at sort.
-    queue_pos = {t["id"]: i + 1 for i, t in enumerate(_queue_order())
-                 if _owned(t)}
+    queue_pos = {t["id"]: i + 1 for i, t in enumerate(_queue_order()) if _owned(t)}
     tasks = []
     for t in page:
         item = _public(t)
         if t["id"] in queue_pos:
             item["queue_position"] = queue_pos[t["id"]]
         tasks.append(item)
-    return {"tasks": tasks, "total": len(ordered),
-            "limit": limit, "offset": offset,
-            "active": len(_active),
-            "max_concurrent": _load_config()["max_concurrent"]}
+    return {
+        "tasks": tasks,
+        "total": len(ordered),
+        "limit": limit,
+        "offset": offset,
+        "active": len(_active),
+        "max_concurrent": _load_config()["max_concurrent"],
+    }
 
 
 @router.get("/tasks/{task_id}")
@@ -1728,8 +1753,9 @@ async def add_task(payload: AddTaskRequest):
     if not raw_url:
         raise HTTPException(status_code=400, detail="URL is required")
     if not pressure_guard.heavy_work_allowed():
-        raise HTTPException(status_code=503, detail="The NAS is low on memory — try again in a moment",
-                            headers={"Retry-After": "30"})
+        raise HTTPException(
+            status_code=503, detail="The NAS is low on memory — try again in a moment", headers={"Retry-After": "30"}
+        )
 
     cfg = _load_config()
     folder = (payload.folder or "").strip()
@@ -1761,8 +1787,7 @@ async def add_task(payload: AddTaskRequest):
         if not provider or not key:
             raise HTTPException(
                 status_code=400,
-                detail="No torrent/debrid provider configured — set one in Settings "
-                       "(tb7.pl only handles hoster links)",
+                detail="No torrent/debrid provider configured — set one in Settings (tb7.pl only handles hoster links)",
             )
         info = _parse_magnet(raw_url)
         fallback = f"magnet-{info['hash'][:12]}" if info["hash"] else "magnet"
@@ -1788,14 +1813,17 @@ async def add_task(payload: AddTaskRequest):
         # A file-host landing page is never the file itself — downloading it
         # with the plain HTTP engine would just save the HTML.
         configured = await asyncio.to_thread(_providers.configured_link_providers, cfg)
-        names = ", ".join((_providers.get(pid).label if _providers.get(pid) else pid)
-                          for pid, _c in configured) or "none"
+        names = (
+            ", ".join((_providers.get(pid).label if _providers.get(pid) else pid) for pid, _c in configured) or "none"
+        )
         host = urllib.parse.urlparse(url).hostname or "this hoster"
         raise HTTPException(
             status_code=400,
-            detail=(f"{host} is a premium file hoster — this link needs a link provider. "
-                    f"Configured: {names}. Add one that supports this host in "
-                    "Settings → Providers (AllDebrid unlocks any host)."),
+            detail=(
+                f"{host} is a premium file hoster — this link needs a link provider. "
+                f"Configured: {names}. Add one that supports this host in "
+                "Settings → Providers (AllDebrid unlocks any host)."
+            ),
         )
     if candidates:
         provider, link_creds = candidates[0]
@@ -1889,8 +1917,9 @@ async def add_torrent(files: list[UploadFile] = File(...), folder: str = "", cat
     cfg = _load_config()
     provider, torrent_creds = _providers.torrent_provider(cfg)
     if not pressure_guard.heavy_work_allowed():
-        raise HTTPException(status_code=503, detail="The NAS is low on memory — try again in a moment",
-                            headers={"Retry-After": "30"})
+        raise HTTPException(
+            status_code=503, detail="The NAS is low on memory — try again in a moment", headers={"Retry-After": "30"}
+        )
     if not provider or not _providers.credentials_complete(provider, torrent_creds):
         raise HTTPException(
             status_code=400,
@@ -2015,7 +2044,8 @@ def _rebase_task_to_download_dir(t: dict, cfg: dict) -> bool:
             f["dest"] = os.path.join(new_path, os.path.basename(dest))
     logger.info(
         "Downloads: task %s destination moved to %s (old path not writable by the service user)",
-        t.get("id"), new_path,
+        t.get("id"),
+        new_path,
     )
     return True
 
@@ -2157,7 +2187,7 @@ async def reset_task(task_id: str):
             if base and os.path.isdir(base):
                 shutil.rmtree(base, ignore_errors=True)
         elif kind == "debrid_link":
-            for f in (t.get("_files") or []):
+            for f in t.get("_files") or []:
                 d = str(f.get("dest") or "")
                 if d and os.path.isfile(d):
                     try:
@@ -2180,10 +2210,10 @@ async def reset_task(task_id: str):
     await asyncio.to_thread(_purge)
 
     if kind == "debrid":
-        for f in (t.get("_files") or []):
+        for f in t.get("_files") or []:
             f["downloaded"] = False
     elif kind == "debrid_link":
-        for f in (t.get("_files") or []):
+        for f in t.get("_files") or []:
             f["downloaded"] = False
 
     t["_resume_pos"] = 0
@@ -2223,12 +2253,13 @@ async def cancel_task(task_id: str, delete_file: bool = False):
                 logger.warning("Debrid cancel: provider delete failed for %s: %s", task_id, exc)
 
     if delete_file and t.get("path"):
+
         def _delete_payload() -> None:
             try:
                 if t.get("kind") == "debrid":
                     shutil.rmtree(t["path"], ignore_errors=True)  # torrent folder
                 elif t.get("kind") == "debrid_link":
-                    for f in (t.get("_files") or []):
+                    for f in t.get("_files") or []:
                         d = str(f.get("dest") or "")
                         if d and os.path.isfile(d):
                             os.remove(d)
@@ -2240,6 +2271,7 @@ async def cancel_task(task_id: str, delete_file: bool = False):
                     os.remove(_part_path(t["path"]))
             except OSError:
                 pass  # best-effort cleanup — nothing to report
+
         # Deleting a multi-GB torrent folder on the event loop stalled the UI.
         await asyncio.to_thread(_delete_payload)
 
@@ -2271,6 +2303,7 @@ async def extract_task(task_id: str):
 # The UI renders one row per package and calls these to act on every part at
 # once. Keys are derived from the filenames (`_package_info`), so they stay
 # stable across restarts and need no migration of existing task records.
+
 
 @router.post("/packages/{package_key}/pause")
 async def pause_package(package_key: str):
@@ -2321,8 +2354,7 @@ async def cancel_package(package_key: str, delete_file: bool = False):
         raise HTTPException(status_code=404, detail="Package not found")
     for t in tasks:
         await cancel_task(t["id"], delete_file)
-    logger.info("Downloads: removed %d task(s) from package %s (delete_file=%s)",
-                len(tasks), package_key, delete_file)
+    logger.info("Downloads: removed %d task(s) from package %s (delete_file=%s)", len(tasks), package_key, delete_file)
     return {"ok": True, "package": package_key, "deleted": len(tasks)}
 
 
@@ -2560,9 +2592,7 @@ async def select_debrid_files(task_id: str, payload: SelectFilesRequest):
     tid = int(t.get("_debrid_id") or 0)
     if tid:
         try:
-            await asyncio.to_thread(
-                _debrid_select_files, t["provider"], t["_debrid_key"], tid, [int(i) for i in ids]
-            )
+            await asyncio.to_thread(_debrid_select_files, t["provider"], t["_debrid_key"], tid, [int(i) for i in ids])
         except Exception as exc:
             logger.warning("Provider selectFiles failed for task %s: %s", task_id, exc)
     _save_tasks()
@@ -2708,8 +2738,10 @@ async def save_config(request: Request, req: SaveConfigRequest):
         db = {**_default_debrid(), **(cfg.get("debrid") or {})}
         db = _providers.merge_credential_values(db, db_in)
         # Slot names are validated against provider capabilities, not a list.
-        for slot, allowed in (("provider", _providers.is_torrent_provider),
-                              ("link_provider", _providers.is_link_provider)):
+        for slot, allowed in (
+            ("provider", _providers.is_torrent_provider),
+            ("link_provider", _providers.is_link_provider),
+        ):
             if slot in db_in:
                 name = str(db_in.get(slot) or "").strip()
                 if name and not allowed(name):
@@ -2718,8 +2750,9 @@ async def save_config(request: Request, req: SaveConfigRequest):
                 db[slot] = name
         cfg["debrid"] = db
     _save_config(cfg)
-    logger.info("Download config updated by %s",
-                (getattr(request.state, "current_user", None) or {}).get("username", "?"))
+    logger.info(
+        "Download config updated by %s", (getattr(request.state, "current_user", None) or {}).get("username", "?")
+    )
     return _public_config(admin=is_admin)
 
 
@@ -2769,10 +2802,12 @@ async def verify_debrid(payload: VerifyDebridRequest):
                 detail=f"{spec.label} rejected the credentials: {exc.detail or 'not authorised'}",
             ) from exc
         if exc.status == 429:
-            raise HTTPException(status_code=429,
-                                detail=f"{spec.label} rate-limited the check — try again in a minute") from exc
-        raise HTTPException(status_code=502,
-                            detail=f"{spec.label} API error (HTTP {exc.status}): {exc.detail or 'no detail'}") from exc
+            raise HTTPException(
+                status_code=429, detail=f"{spec.label} rate-limited the check — try again in a minute"
+            ) from exc
+        raise HTTPException(
+            status_code=502, detail=f"{spec.label} API error (HTTP {exc.status}): {exc.detail or 'no detail'}"
+        ) from exc
     except Exception as exc:
         # Distinguish "provider is down" from "your key is wrong" — the old
         # blanket exception handler reported outages as an expired key.
@@ -2800,15 +2835,17 @@ async def list_providers(request: Request):
         for field in spec.credentials:
             value = str(creds.get(field.name) or "")
             masked = ("****" + value[-4:]) if len(value) > 6 else "****"
-            fields.append({
-                "name": field.name,
-                "label": field.label,
-                "kind": field.kind,
-                "secret": field.secret,
-                "placeholder": field.placeholder,
-                "set": bool(value),
-                "value": masked if (field.secret and value) else ("" if field.secret else value),
-            })
+            fields.append(
+                {
+                    "name": field.name,
+                    "label": field.label,
+                    "kind": field.kind,
+                    "secret": field.secret,
+                    "placeholder": field.placeholder,
+                    "set": bool(value),
+                    "value": masked if (field.secret and value) else ("" if field.secret else value),
+                }
+            )
         hosts = []
         if spec.hoster_match == _providers.HOSTER_MATCH_LIST:
             # First call after boot fetches jdhostingi.txt — never block the loop.
@@ -2862,8 +2899,9 @@ async def summary():
     for t in visible:
         s = "downloading" if t["status"] == "debrid_downloading" else t["status"]
         counts[s] = counts.get(s, 0) + 1
-    active_speed = sum(int(t.get("speed") or 0) for t in visible
-                       if t["status"] in ("downloading", "debrid_downloading"))
+    active_speed = sum(
+        int(t.get("speed") or 0) for t in visible if t["status"] in ("downloading", "debrid_downloading")
+    )
     return {
         "total": len(visible),
         "active": sum(1 for t in visible if t["id"] in _active),

@@ -56,8 +56,9 @@ def move_processed(folder: str, filename: str, logger) -> str | None:
         return None
 
 
-def scan_folder(folder: str, *, parse_torrent, build_task, enqueue,
-                seen: dict, failed: dict, logger, on_queued=None) -> int:
+def scan_folder(
+    folder: str, *, parse_torrent, build_task, enqueue, seen: dict, failed: dict, logger, on_queued=None
+) -> int:
     """Queue every new torrent in ``folder``; returns how many were queued.
 
     - ``parse_torrent(bytes) -> dict`` must return at least ``hash``, ``name``,
