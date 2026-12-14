@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-14T18:11:36+00:00",
+  "generated_at": "2026-12-14T19:08:24+00:00",
   "latest": {
-    "version": "2.56.25",
-    "git_sha": "1caadf9",
-    "git_sha_full": "1caadf939f799b3aae190ed5bf0b6dbe35862dc5",
-    "build": 561,
-    "released_at": "2026-12-14T18:11:36+00:00",
-    "notes": "Live connections survive network drops: notifications, stats, file events and log streams heartbeat and reconnect on network restore — no page reload needed (#105)"
+    "version": "2.56.26",
+    "git_sha": "a5ed27d",
+    "git_sha_full": "a5ed27dbc1cb86f14318c72ab214bd8765074afd",
+    "build": 564,
+    "released_at": "2026-12-14T19:08:24+00:00",
+    "notes": "Music: podcast/radio covers load through the same-origin artwork relay — no more CSP-blocked empty covers (#109)"
   },
   "releases": [
+    {
+      "version": "2.56.26",
+      "git_sha": "a5ed27d",
+      "git_sha_full": "a5ed27dbc1cb86f14318c72ab214bd8765074afd",
+      "build": 564,
+      "released_at": "2026-12-14T19:08:24+00:00",
+      "notes": "Music: podcast/radio covers load through the same-origin artwork relay — no more CSP-blocked empty covers (#109)"
+    },
     {
       "version": "2.56.25",
       "git_sha": "1caadf9",
@@ -201,14 +209,6 @@
       "build": 473,
       "released_at": "2026-12-10T17:44:42+00:00",
       "notes": "Security: revocable sessions (token epoch) + named session cookie cleared on logout"
-    },
-    {
-      "version": "2.56.1",
-      "git_sha": "159b03a",
-      "git_sha_full": "159b03aefc53fb141cdabe7a8d16feffa83d55c3",
-      "build": 469,
-      "released_at": "2026-12-10T17:16:47+00:00",
-      "notes": "Security: login brute-force throttle, admin-only health/Docker reads, per-account file events, upload disk-space guard"
     }
   ]
 }
