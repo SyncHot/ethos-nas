@@ -15,6 +15,7 @@ Run:  .venv/bin/python tests/test_share_links.py   (server must be up)
 """
 import json
 import os
+from typing import Any
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -22,17 +23,21 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
-import shutil
+import io
 import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from fixture_dir import service_readable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def check(name, ok, detail=""):
@@ -40,7 +45,7 @@ def check(name, ok, detail=""):
     return bool(ok)
 
 
-def api(method, path, token=None, body=None):
+def api(method, path, token=None, body=None) -> tuple[int, Any]:
     """Minimal JSON API client. Returns (status_code, parsed_json_or_None)."""
     url = BASE + path
     data = json.dumps(body).encode() if body is not None else None
@@ -85,15 +90,13 @@ def part_a(token) -> int:
 
     payload_a = b"ethos-share-probe-A\n" * 64
     payload_b = "hello from shared folder\n".encode()
-    tmpdir = service_readable_tmpdir(prefix="ethos-shares-")
+    tmpdir = FX.scoped_tmpdir(prefix="ethos-shares-", writable=False)
     file_a = os.path.join(tmpdir, "probeA.bin")
     sub = os.path.join(tmpdir, "subfolder")
     file_b = os.path.join(sub, "probeB.txt")
-    os.makedirs(sub)
-    with open(file_a, "wb") as f:
-        f.write(payload_a)
-    with open(file_b, "wb") as f:
-        f.write(payload_b)
+    FX.mkdir_p(sub)
+    FX.write_bytes(file_a, payload_a)
+    FX.write_bytes(file_b, payload_b)
 
     created_ids = []
     try:
@@ -208,7 +211,7 @@ def part_a(token) -> int:
     finally:
         for lid in created_ids:
             api("DELETE", f"/api/share-links/{lid}", token)
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        FX.rmtree(tmpdir)
 
     return failures
 
@@ -223,13 +226,16 @@ def part_a2_multi(token) -> int:
 
     from PIL import Image
 
-    tmpdir = service_readable_tmpdir(prefix="ethos-shares-multi-")
+    tmpdir = FX.scoped_tmpdir(prefix="ethos-shares-multi-", writable=False)
     d1 = os.path.join(tmpdir, "trip-a")
     d2 = os.path.join(tmpdir, "trip-b")
-    os.makedirs(d1); os.makedirs(d2)
+    FX.mkdir_p(d1); FX.mkdir_p(d2)
 
     def make_png(path, rgb):
-        Image.new("RGB", (80, 60), rgb).save(path)
+        # Build the PNG in memory and drop it wherever FX can reach (#107).
+        buf = io.BytesIO()
+        Image.new("RGB", (80, 60), rgb).save(buf, format="PNG")
+        FX.write_bytes(path, buf.getvalue())
         return path
 
     f1 = make_png(os.path.join(d1, "sunset.png"), (255, 120, 0))
@@ -263,9 +269,8 @@ def part_a2_multi(token) -> int:
 
         # per-file download by display name (incl. the collision-renamed one)
         status, body = http_get(murl + "/download?file=beach.png")
-        with open(f2, "rb") as fh:
-            if not check("per-file download beach.png", status == 200 and body == fh.read(), f"HTTP {status}"):
-                failures += 1
+        if not check("per-file download beach.png", status == 200 and body == FX.read_bytes(f2), f"HTTP {status}"):
+            failures += 1
         status, _ = http_get(murl + "/download?file=sunset%20(2).png")
         if not check("collision-renamed file downloadable", status == 200, f"HTTP {status}"):
             failures += 1
@@ -292,9 +297,8 @@ def part_a2_multi(token) -> int:
                 ok_names = names == {"sunset.png", "beach.png", "sunset (2).png"}
                 if not check("zip contains all 3 entries (collision renamed)", ok_names, str(names)):
                     failures += 1
-                with open(f3, "rb") as fh:
-                    if not check("zip entry bytes match source", zf.read("sunset (2).png") == fh.read()):
-                        failures += 1
+                if not check("zip entry bytes match source", zf.read("sunset (2).png") == FX.read_bytes(f3)):
+                    failures += 1
             except Exception as e:
                 if not check("zip is a valid archive", False, str(e)):
                     failures += 1
@@ -319,7 +323,7 @@ def part_a2_multi(token) -> int:
     finally:
         for lid in created_ids:
             api("DELETE", f"/api/share-links/{lid}", token)
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        FX.rmtree(tmpdir)
 
     return failures
 
@@ -345,12 +349,11 @@ def part_b(token) -> int:
         page.on("pageerror", lambda e: js_errors.append(str(e)))
 
         # Seed one link so the table is deterministic.
-        tmpdir = service_readable_tmpdir(prefix="ethos-shares-ui-")
+        tmpdir = FX.scoped_tmpdir(prefix="ethos-shares-ui-", writable=False)
         probe = os.path.join(tmpdir, "uiprobe.txt")
-        with open(probe, "w") as f:
-            f.write("ui share probe\n")
+        FX.write_bytes(probe, b"ui share probe\n")
         code, seed = api("POST", "/api/share-links", token, {"path": probe})
-        seeded_id = seed["id"] if isinstance(seed, dict) else None
+        seeded_id = str(seed.get("id")) if isinstance(seed, dict) and seed.get("id") is not None else ""
 
         try:
             page.goto(BASE, wait_until="networkidle")
@@ -359,7 +362,19 @@ def part_b(token) -> int:
                 page.fill('[data-testid="login-username"]', USER)
                 page.fill('[data-testid="login-password"]', PASS)
                 page.click('[data-testid="login-submit"]')
-                page.wait_for_timeout(2500)
+
+            # Wait for the login overlay to hide AND the shell to boot before
+            # opening the app — a fixed 2.5 s sleep was not enough on a slow VM
+            # and openApp fired while the session was still unauthenticated (#107).
+            try:
+                from ui_wait import wait_for_js
+                wait_for_js(
+                    page,
+                    "() => { const o = document.getElementById('loginOverlay');"
+                    " return !o || o.style.display === 'none'; }", timeout=20_000)
+                wait_for_js(page, "() => typeof openApp === 'function'", timeout=20_000)
+            except Exception:
+                pass
 
             # Open the Shared Links app directly.
             page.evaluate("openApp('shared-links')")
@@ -371,7 +386,9 @@ def part_b(token) -> int:
                 if not check("seeded link row renders", False, str(e)[:150]):
                     failures += 1
 
-            chip = page.locator(f'[data-testid="sl-row-{seeded_id}"] .sl-chip')
+            # The status chip is a .ui-tag inside the row (the old .sl-chip
+            # class no longer exists in share-links.js).
+            chip = page.locator(f'[data-testid="sl-row-{seeded_id}"] .ui-tag')
             if not check("status chip shows Active", chip.count() > 0 and "Active" in (chip.inner_text() or ""), chip.inner_text() if chip.count() else "no chip"):
                 failures += 1
 
@@ -394,7 +411,7 @@ def part_b(token) -> int:
             for l in (data or {}).get("links", []):
                 if l.get("path", "").startswith(tmpdir):
                     api("DELETE", f"/api/share-links/{l['id']}", token)
-            shutil.rmtree(tmpdir, ignore_errors=True)
+            FX.rmtree(tmpdir)
             browser.close()
 
     return failures

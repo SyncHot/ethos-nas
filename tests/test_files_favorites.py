@@ -10,13 +10,12 @@ Run:  ETHOS_TEST_PASSWORD=... .venv/bin/python tests/test_files_favorites.py
 """
 import json
 import os
-import shutil
 import sys
 import urllib.error
 import urllib.request
 import uuid
 
-from fixture_dir import service_writable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
@@ -34,6 +33,10 @@ def _require_test_password() -> str:
 
 
 PASS = "" if TOKEN_ENV else _require_test_password()
+
+# Fixtures must live where the SERVER can see them: guest-side when the target
+# is the QA VM (#107), host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def api(method: str, path: str, token: str | None = None, body: dict | None = None):
@@ -77,7 +80,7 @@ def main() -> int:
         if not token:
             return 1
 
-    fixture = service_writable_tmpdir("ethos-fav-")
+    fixture = FX.scoped_tmpdir(prefix="ethos-fav-", writable=True)
     keep = os.path.join(fixture, "keep")
     gone = os.path.join(fixture, "gone")
     # Nonexistent path on a volume that is not mounted: must survive pruning.
@@ -85,8 +88,8 @@ def main() -> int:
     starred = [keep, gone, offline]
 
     try:
-        os.makedirs(keep)
-        os.makedirs(gone)
+        FX.mkdir_p(keep)
+        FX.mkdir_p(gone)
 
         print("Step 1: star two live folders and one path on an unmounted volume")
         for p in (keep, gone, offline):
@@ -101,7 +104,7 @@ def main() -> int:
         check("unmounted-media favorite kept with exists=false", favs.get(offline, {}).get("exists") is False, str(favs))
 
         print("Step 2: delete a starred folder behind the API's back")
-        shutil.rmtree(gone)
+        FX.rmtree(gone)
         status, body = api("GET", "/api/files/favorites", token)
         favs = {f["path"]: f for f in (body or {}).get("favorites", [])}
         check("deleted folder pruned from response", status == 200 and gone not in favs, str(body))
@@ -123,7 +126,7 @@ def main() -> int:
     finally:
         for p in starred:  # never leave test stars behind on a shared instance
             api("PUT", "/api/files/favorites", token, {"path": p, "starred": False})
-        shutil.rmtree(fixture, ignore_errors=True)
+        FX.rmtree(fixture)
 
     print()
     if failures:

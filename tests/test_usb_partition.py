@@ -41,8 +41,10 @@ def run(cmd):
 
 def main():
     if os.geteuid() != 0:
-        print("This test must run as root (losetup/parted/mkfs). Use: sudo .venv/bin/python tests/test_usb_partition.py")
-        sys.exit(2)
+        # Exit 77 = SKIP (run_tests.py convention): losetup/parted/mkfs need
+        # root, which an unprivileged suite run cannot provide (#107).
+        print("SKIP: this test must run as root (losetup/parted/mkfs). Use: sudo .venv/bin/python tests/test_usb_partition.py")
+        sys.exit(77)
 
     tmp = tempfile.mkdtemp(prefix="ethos-usb-test-")
     img = os.path.join(tmp, "disk.img")

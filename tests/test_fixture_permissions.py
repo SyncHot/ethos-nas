@@ -7,7 +7,8 @@ that hands such a path to the server fails with "[Errno 13] Permission
 denied" / "Path not found" / "Not a directory" (see tests/fixture_dir.py).
 
 Checks:
-  A1. a fixture from service_readable_tmpdir() IS accessible to the server
+  A1. a server-accessible fixture (FixtureBackend.scoped_tmpdir — guest home on
+      the QA VM, host /tmp locally) IS accessible to the server
       (POST /api/share-links on a file inside → 200)
   A2. a bare mkdtemp (mode 700) fixture is NOT accessible to a cross-user
       server (same request → 400). Against a same-user isolated instance the
@@ -25,19 +26,22 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
-import shutil
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 
-from fixture_dir import service_readable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 if urllib.parse.urlparse(BASE).scheme not in ("http", "https"):
     raise SystemExit(f"ETHOS_TEST_BASE must be http(s), got {BASE!r}")
 USER = os.environ.get("ETHOS_TEST_USER", "marcin")
 PASS = _require_test_password()  # nosec B105
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def check(name, ok, detail=""):
@@ -79,8 +83,7 @@ def share_probe(token: str, directory: str) -> tuple[int, dict | None]:
     service user can enter the fixture dir.
     """
     probe = os.path.join(directory, "fixture-probe.txt")
-    with open(probe, "w") as f:
-        f.write("fixture accessibility probe\n")
+    FX.write_bytes(probe, b"fixture accessibility probe\n")
     code, data = api("POST", "/api/share-links", token, {"path": probe})
     return code, data if isinstance(data, dict) else None
 
@@ -91,12 +94,12 @@ def main() -> int:
     token = login()
 
     # ── A1: helper fixture must be server-accessible ───────────────────────
-    good = service_readable_tmpdir(prefix="ethos-fxperm-good-")
+    good = FX.scoped_tmpdir(prefix="ethos-fxperm-good-", writable=False)
     created: list = []
     try:
         code, link = share_probe(token, good)
         a1_ok = code == 200 and link is not None and link.get("id")
-        if not check("A1 service_readable_tmpdir fixture → share link 200",
+        if not check("A1 scoped_tmpdir fixture → share link 200",
                      a1_ok, f"HTTP {code} {link}"):
             failures += 1
         elif link is not None and link.get("id"):
@@ -104,10 +107,17 @@ def main() -> int:
     finally:
         for lid in created:
             api("DELETE", f"/api/share-links/{lid}", token)
-        shutil.rmtree(good, ignore_errors=True)
+        FX.rmtree(good)
 
     # ── A2: bare mkdtemp (700) documents the failure mode ──────────────────
-    bad = tempfile.mkdtemp(prefix="ethos-fxperm-bad-")
+    if FX.is_remote:
+        # Recreate the 700 fixture inside the guest so the cross-user check is
+        # exercisable there too (server runs as ethos-nas, fixture owned by qa).
+        bad = FX.run(
+            'set -e; d=$(mktemp -d "$HOME/ethos-fxperm-bad-XXXXXX"); chmod 700 "$d"; printf "%s" "$d"'
+        ).strip().splitlines()[-1]
+    else:
+        bad = tempfile.mkdtemp(prefix="ethos-fxperm-bad-")
     try:
         code, link = share_probe(token, bad)
         if code == 400:
@@ -128,7 +138,7 @@ def main() -> int:
                          False, f"HTTP {code} {link}"):
                 failures += 1
     finally:
-        shutil.rmtree(bad, ignore_errors=True)
+        FX.rmtree(bad)
 
     print(f"\nRESULT: {'PASS' if failures == 0 else f'{failures} FAILURE(S)'}")
     return 1 if failures else 0

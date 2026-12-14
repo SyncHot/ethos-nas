@@ -23,18 +23,22 @@ import asyncio
 import contextlib
 import json
 import os
-import shutil
 import sys
-import tempfile
 
 import httpx
 import websockets
+
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://127.0.0.1:9000")
 assert BASE.startswith(("http://", "https://")), f"BASE must be an http(s) URL, got {BASE!r}"
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = os.environ.get("ETHOS_TEST_PASSWORD", "")
 ALLOW_TRASH_EMPTY = os.environ.get("ETHOS_TEST_ALLOW_TRASH_EMPTY") == "1"
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def main() -> int:
@@ -51,9 +55,10 @@ async def _run() -> int:
 
     ws_url_base = BASE.replace("https://", "wss://").replace("http://", "ws://")
 
-    # Test-only scratch dir (self-cleaning, outside the app data dir).
-    testdir = tempfile.mkdtemp(prefix="ethos-broadcast-test-")
-    testfile2 = os.path.join(tempfile.gettempdir(), "ethos-broadcast-test2")
+    # Test-only scratch dirs (self-cleaning, outside the app data dir).
+    testdir = FX.scoped_tmpdir(prefix="ethos-broadcast-test-", writable=True)
+    t2dir = FX.scoped_tmpdir(prefix="ethos-broadcast-t2-", writable=True)
+    testfile2 = os.path.join(t2dir, "ethos-broadcast-test2")
 
     # --- login ---
     async with httpx.AsyncClient(base_url=BASE, timeout=15) as c:
@@ -131,19 +136,19 @@ async def _run() -> int:
             check("restore API ok", r.status_code == 200, r.text)
             d = r.json()
             check("restore no fallback", d.get("fallback_home") is False, json.dumps(d))
-            check("restore back in place", os.path.exists(f"{testdir}/trashme.txt"))
+            check("restore back in place", FX.exists(f"{testdir}/trashme.txt"))
             ev = await wait_event("restore", testdir)
             check("restore WS event", ev is not None, f"events={events[-3:]}")
 
             # --- restore fallback: trash again, delete parent, restore ---
             r = await c.post("/api/files/trash", json={"path": f"{testdir}/trashme.txt"})
             check("re-trash API ok", r.status_code == 200, r.text)
-            shutil.rmtree(testdir)  # original parent gone
+            FX.rmtree(testdir)  # original parent gone
             r = await c.post("/api/files/trash/restore", json={"name": "trashme.txt"})
             check("fallback restore API ok", r.status_code == 200, r.text)
             d = r.json()
             check("fallback_home flag", d.get("fallback_home") is True, json.dumps(d))
-            check("fallback dest exists", os.path.exists(d.get("restored_to", "")), json.dumps(d))
+            check("fallback dest exists", FX.exists(d.get("restored_to", "")), json.dumps(d))
             fallback_file = d.get("restored_to", "")
 
             # --- empty trash: items counted, .meta.json sidecars not ---
@@ -164,11 +169,12 @@ async def _run() -> int:
             await pump_task
 
     # clean up the fallback-restore file from the user's home
-    if fallback_file and os.path.exists(fallback_file):
+    if fallback_file and FX.exists(fallback_file):
         try:
-            shutil.rmtree(fallback_file) if os.path.isdir(fallback_file) else os.remove(fallback_file)
-        except OSError as exc:
+            FX.rmtree(fallback_file)  # rm -rf handles files and dirs alike
+        except RuntimeError as exc:
             print(f"  [WARN] could not remove fallback file {fallback_file}: {exc}")
+    FX.rmtree(t2dir)
 
     print()
     if failures:

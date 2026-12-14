@@ -2,10 +2,14 @@
 
 Part A (API, always runs): PAM login → verify list/unread/read-all/per-event-read/
 delete/clear semantics on /api/notifications → then trigger a REAL download through
-the built-in HTTP engine (local http.server on 127.0.0.1 serving a small file) and
-assert the completion produces exactly one "Download completed" event with source
-"downloads" and the task name in the message. Self-cleaning: deletes its own events,
-task, and temp file at the end.
+the built-in HTTP engine (an http.server serving a small file — in-process locally,
+inside the guest for the QA VM) and assert the completion produces exactly one
+"Download completed" event with source "downloads" and the task name in the message.
+The download POST needs an admin token: non-admins are blocked from private/loopback
+sources (downloads._reject_private_url), so ETHOS_TEST_ADMIN / ETHOS_TEST_ADMIN_PASSWORD
+(falling back to the test user) authenticates the download while every notification
+assertion stays on the test user. Self-cleaning: deletes its own events, task, and
+temp file at the end.
 
 Part B (UI via Playwright, auto-skips when chromium is unavailable): login → bell
 visible on the taskbar → badge reflects unread count → clicking opens the drawer
@@ -17,6 +21,7 @@ Run:  .venv/bin/python tests/test_notifications.py   (server must be up)
 import http.server
 import json
 import os
+from typing import Any
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -24,7 +29,7 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
-import shutil
+import shlex
 import socketserver
 import sys
 import threading
@@ -32,11 +37,53 @@ import time
 import urllib.error
 import urllib.request
 
-from fixture_dir import service_writable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
+# Downloads from loopback/private sources require an admin account
+# (downloads._reject_private_url → 403 for non-admins). Only the download
+# POST/poll/delete use this token; all notification checks stay on USER.
+ADMIN = os.environ.get("ETHOS_TEST_ADMIN") or USER
+ADMIN_PASS = os.environ.get("ETHOS_TEST_ADMIN_PASSWORD") or PASS
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
+
+
+def _serve_probe(tmpdir: str, filename: str):
+    """Serve `filename` from `tmpdir` over plain HTTP; return (url, stop).
+
+    Local target → an in-process http.server on 127.0.0.1 (the download engine
+    runs here). QA VM target → the server must reach the probe itself, so the
+    http.server runs INSIDE the guest and the URL is the guest's localhost.
+    """
+    if FX.is_remote:
+        port = int(FX.run(
+            'python3 -c \'import socket;s=socket.socket();'
+            's.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()\'').strip())
+        pid = FX.run(
+            f"nohup python3 -m http.server {port} --directory {shlex.quote(tmpdir)} "
+            ">/dev/null 2>&1 & echo $!").strip().splitlines()[-1]
+
+        def stop():
+            FX.run(f"kill {pid} 2>/dev/null || true")
+
+        return f"http://127.0.0.1:{port}/{filename}", stop
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def translate_path(self, path):  # serve from tmpdir only
+            return os.path.join(tmpdir, os.path.basename(path))
+
+        def log_message(self, *a):  # silence request logging
+            pass
+
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), Handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{port}/{filename}", httpd.shutdown
 
 
 def check(name, ok, detail=""):
@@ -44,7 +91,7 @@ def check(name, ok, detail=""):
     return bool(ok)
 
 
-def api(method, path, token=None, body=None):
+def api(method, path, token=None, body=None) -> tuple[int, Any]:
     """Minimal JSON API client. Returns (status_code, parsed_json_or_None)."""
     url = BASE + path
     data = json.dumps(body).encode() if body is not None else None
@@ -71,10 +118,21 @@ def login():
     return data["token"]
 
 
+def _admin_token() -> str:
+    """Token for the download side of the test (loopback sources need admin)."""
+    if (ADMIN, ADMIN_PASS) == (USER, PASS):
+        return login()
+    code, data = api("POST", "/api/auth/login", body={"username": ADMIN, "password": ADMIN_PASS})
+    if code != 200 or not isinstance(data, dict) or not data.get("token"):
+        raise RuntimeError(f"admin login failed: HTTP {code}")
+    return data["token"]
+
+
 # ── Part A: API E2E ───────────────────────────────────────────────────────────
 
 def part_a(token) -> int:
     failures = 0
+    admin_token = _admin_token()
     print("\nPart A — API")
 
     # 1. List shape (may contain pre-existing events from other subsystems).
@@ -94,59 +152,48 @@ def part_a(token) -> int:
 
     # 3. Trigger a real download through the built-in HTTP engine.
     payload = b"ethos-notification-center-e2e\n" * 64
-    tmpdir = service_writable_tmpdir(prefix="ethos-notif-test-")
+    tmpdir = FX.scoped_tmpdir(prefix="ethos-notif-test-", writable=True)
     served_file = os.path.join(tmpdir, "probe.bin")
-    with open(served_file, "wb") as f:
-        f.write(payload)
-
-    class Handler(http.server.SimpleHTTPRequestHandler):
-        def translate_path(self, path):  # serve from tmpdir only
-            return os.path.join(tmpdir, os.path.basename(path))
-
-        def log_message(self, *a):  # silence request logging
-            pass
-
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), Handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    FX.write_bytes(served_file, payload)
 
     task_name = "probe.bin"
-    code, data = api("POST", "/api/downloads/tasks", token,
-                     body={"url": f"http://127.0.0.1:{port}/{task_name}", "folder": tmpdir})
+    probe_url, stop_probe = _serve_probe(tmpdir, task_name)
+    code, data = api("POST", "/api/downloads/tasks", admin_token,
+                     body={"url": probe_url, "folder": tmpdir})
     if not check("POST /api/downloads/tasks → 200 with task id",
                  code == 200 and isinstance(data, dict) and data.get("id"), f"HTTP {code}"):
-        httpd.shutdown()
+        stop_probe()
         return failures + 1
     task_id = data["id"]
 
     # 4. Poll until the download completes (small file → fast).
     status = None
     for _ in range(60):
-        code, t = api("GET", f"/api/downloads/tasks/{task_id}", token)
+        code, t = api("GET", f"/api/downloads/tasks/{task_id}", admin_token)
         if code == 200 and isinstance(t, dict):
             status = t.get("status")
             if status in ("completed", "error", "canceled"):
                 break
         time.sleep(0.5)
     if not check("download task reached terminal state", status is not None, f"last={status}"):
-        httpd.shutdown()
+        stop_probe()
         return failures + 1
     if not check("download task completed (not error)", status == "completed", f"status={status}"):
         print(f"         task detail: {json.dumps(t)[:300]}")
-        httpd.shutdown()
+        stop_probe()
         return failures + 1
 
     # 5. The completion must have emitted exactly one new success event for this file.
     time.sleep(0.5)  # allow the store write to settle
     code, data = api("GET", "/api/notifications?limit=200", token)
-    events = data.get("events") if isinstance(data, dict) else []
-    new_events = [e for e in events if e not in baseline_events]
+    events = data.get("events") if isinstance(data, dict) else None
+    new_events = [e for e in (events or []) if e not in baseline_events]
     mine = [e for e in new_events
             if e.get("source") == "downloads" and task_name in (e.get("message") or "")]
     if not check("exactly one 'Download completed' event emitted", len(mine) == 1,
                  f"got {len(mine)} of {len(new_events)} new events: {[e.get('title') for e in new_events]}"):
         failures += 1
-        httpd.shutdown()
+        stop_probe()
         return failures + 1
     evt = mine[0]
     if not check("event kind=success, title='Download completed', unread",
@@ -203,9 +250,9 @@ def part_a(token) -> int:
         failures += 1
 
     # Cleanup: remove the download task + served file.
-    api("DELETE", f"/api/downloads/tasks/{task_id}", token)
-    httpd.shutdown()
-    shutil.rmtree(tmpdir, ignore_errors=True)
+    api("DELETE", f"/api/downloads/tasks/{task_id}", admin_token)
+    stop_probe()
+    FX.rmtree(tmpdir)
     return failures
 
 
@@ -213,6 +260,7 @@ def part_a(token) -> int:
 
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
+    admin_token = _admin_token()
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -234,30 +282,25 @@ def part_b(token) -> int:
 
         # Seed one unread event so the badge is deterministic.
         code, data = api("GET", "/api/notifications?limit=50", token)
-        pre_existing = [e for e in (data.get("events") or [])] if isinstance(data, dict) else []
+        pre_existing = [e for e in ((data or {}).get("events") or [])] if isinstance(data, dict) else []
         api("DELETE", "/api/notifications", token)  # start from a clean slate
 
         payload = b"ethos-ui-probe\n" * 32
-        tmpdir = service_writable_tmpdir(prefix="ethos-notif-ui-")
+        tmpdir = FX.scoped_tmpdir(prefix="ethos-notif-ui-", writable=True)
         served_file = os.path.join(tmpdir, "uiprobe.bin")
-        with open(served_file, "wb") as f:
-            f.write(payload)
+        FX.write_bytes(served_file, payload)
 
-        class Handler(http.server.SimpleHTTPRequestHandler):
-            def translate_path(self, path):
-                return os.path.join(tmpdir, os.path.basename(path))
-
-            def log_message(self, *a):
-                pass
-
-        httpd = socketserver.TCPServer(("127.0.0.1", 0), Handler)
-        port = httpd.server_address[1]
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        code, data = api("POST", "/api/downloads/tasks", token,
-                         body={"url": f"http://127.0.0.1:{port}/uiprobe.bin", "folder": tmpdir})
+        probe_url, stop_probe = _serve_probe(tmpdir, "uiprobe.bin")
+        code, data = api("POST", "/api/downloads/tasks", admin_token,
+                         body={"url": probe_url, "folder": tmpdir})
         task_id = data.get("id") if isinstance(data, dict) else None
+        if not check("UI part: download task created", bool(task_id), f"HTTP {code}"):
+            stop_probe()
+            FX.rmtree(tmpdir)
+            browser.close()
+            return failures + 1
         for _ in range(60):
-            code, t = api("GET", f"/api/downloads/tasks/{task_id}", token)
+            code, t = api("GET", f"/api/downloads/tasks/{task_id}", admin_token)
             if code == 200 and isinstance(t, dict) and t.get("status") in ("completed", "error"):
                 break
             time.sleep(0.5)
@@ -275,8 +318,14 @@ def part_b(token) -> int:
         )
 
         # Bell present on the taskbar.
-        bell = page.locator('[data-testid="notification-trigger"]')
-        if not check("taskbar bell visible", bell.is_visible()):
+        # The taskbar renders after the shell boots — wait for the bell instead
+        # of sampling it the instant the login overlay disappears (slow-VM timing).
+        try:
+            page.wait_for_selector('[data-testid="notification-trigger"]', state="visible", timeout=15_000)
+            bell_ok = True
+        except Exception:
+            bell_ok = False
+        if not check("taskbar bell visible", bell_ok):
             browser.close()
             return failures + 1
 
@@ -293,7 +342,7 @@ def part_b(token) -> int:
             failures += 1
 
         # Click bell → drawer opens with our event row.
-        bell.click()
+        page.locator('[data-testid="notification-trigger"]').click()
         page.wait_for_selector("#notificationDrawer.open", timeout=5_000)
         if not check("drawer opened", page.locator("#notificationDrawer.open").count() == 1):
             failures += 1
@@ -312,14 +361,18 @@ def part_b(token) -> int:
 
         # Mark all read → badge clears.
         page.click('[data-testid="notification-mark-all-read"]')
+        # The badge hides (display:none) at 0 but keeps its text — inner_text()
+        # still returns the stale "0", so assert on the hidden state instead.
         try:
-            page.wait_for_function(
+            from ui_wait import wait_for_js
+            wait_for_js(
+                page,
                 "() => { const b = document.getElementById('notificationCount');"
-                " return !b || b.style.display === 'none' || b.textContent.trim() === ''; }", timeout=5_000)
+                " return !b || b.style.display === 'none'; }", timeout=5_000)
+            badge_cleared = True
         except Exception:
-            pass
-        badge_text = (page.locator("#notificationCount").inner_text().strip()) if page.locator("#notificationCount").count() else ""
-        if not check("badge cleared after mark-all-read", badge_text == "", f"got '{badge_text}'"):
+            badge_cleared = False
+        if not check("badge cleared after mark-all-read", badge_cleared):
             failures += 1
 
         # Close button works.
@@ -337,9 +390,9 @@ def part_b(token) -> int:
             failures += 1
 
         # Cleanup.
-        api("DELETE", f"/api/downloads/tasks/{task_id}", token)
-        httpd.shutdown()
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        api("DELETE", f"/api/downloads/tasks/{task_id}", admin_token)
+        stop_probe()
+        FX.rmtree(tmpdir)
         browser.close()
     return failures
 

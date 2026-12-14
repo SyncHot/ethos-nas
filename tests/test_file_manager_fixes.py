@@ -25,7 +25,6 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
-import shutil
 import sys
 import urllib.error
 import urllib.parse
@@ -33,11 +32,15 @@ import urllib.request
 import uuid
 import zipfile
 
-from fixture_dir import service_writable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def api(method: str, path: str, token: str | None = None, body: dict | None = None):
@@ -117,31 +120,29 @@ def main() -> int:
     if not token:
         return 1
 
-    fixture = service_writable_tmpdir("ethos-fm-fixes-")
+    fixture = FX.scoped_tmpdir(prefix="ethos-fm-fixes-", writable=True)
     try:
         a = os.path.join(fixture, "a.txt")
         b = os.path.join(fixture, "b.txt")
         for p in (a, b):
-            with open(p, "w") as f:
-                f.write("x")
-        os.chmod(a, 0o666)
-        os.chmod(b, 0o666)
+            FX.write_bytes(p, b"x")
+            FX.chmod(p, 0o666)
 
         print("Step 1: rename must not clobber an existing file")
         status, body = api("PUT", "/api/files/rename", token, {"path": a, "new_name": "b.txt"})
         check("rename onto existing → 409", status == 409, f"HTTP {status} {body}")
-        check("target file untouched", open(b).read() == "x")
+        check("target file untouched", FX.read_bytes(b).decode() == "x")
 
         status, _ = api("PUT", "/api/files/rename", token, {"path": a, "new_name": ".."})
         check("rename to '..' → 400", status == 400, f"HTTP {status}")
         status, _ = api("PUT", "/api/files/rename", token, {"path": a, "new_name": "sub/evil.txt"})
         check("rename with slash → 400", status == 400, f"HTTP {status}")
-        check("source still exists", os.path.exists(a))
+        check("source still exists", FX.exists(a))
 
         status, _ = api("PUT", "/api/files/rename", token, {"path": a, "new_name": "c.txt"})
         renamed = os.path.join(fixture, "c.txt")
         check("valid rename → 200", status == 200, f"HTTP {status}")
-        check("renamed file exists", os.path.exists(renamed) and not os.path.exists(a))
+        check("renamed file exists", FX.exists(renamed) and not FX.exists(a))
 
         print("Step 2: listing exposes can_write and the new name")
         status, listing = api("GET", f"/api/files?path={urllib.parse.quote(fixture)}", token)
@@ -167,7 +168,7 @@ def main() -> int:
             status, res = complete_upload(token, init["upload_id"])
             empty_path = os.path.join(fixture, "empty.bin")
             check("complete without chunks → 200", status == 200, f"HTTP {status} {res}")
-            check("0-byte file created", os.path.exists(empty_path) and os.path.getsize(empty_path) == 0)
+            check("0-byte file created", FX.exists(empty_path) and len(FX.read_bytes(empty_path)) == 0)
 
         print("Step 5: out-of-order chunk is rejected")
         status, init = api("POST", "/api/files/chunked/init", token,
@@ -181,15 +182,14 @@ def main() -> int:
             status, _ = complete_upload(token, init["upload_id"])
             ooo = os.path.join(fixture, "ooo.bin")
             check("upload finalized intact",
-                  status == 200 and os.path.exists(ooo) and open(ooo, "rb").read() == b"payload",
+                  status == 200 and FX.exists(ooo) and FX.read_bytes(ooo) == b"payload",
                   f"HTTP {status}")
 
         print("Step 6: search skips node_modules/.git")
-        os.makedirs(os.path.join(fixture, "node_modules"), exist_ok=True)
-        with open(os.path.join(fixture, "node_modules", "needle.txt"), "w") as f:
-            f.write("n")
-        with open(os.path.join(fixture, "needle-root.txt"), "w") as f:
-            f.write("n")
+        nm = os.path.join(fixture, "node_modules")
+        FX.mkdir_p(nm)
+        FX.write_bytes(os.path.join(nm, "needle.txt"), b"n")
+        FX.write_bytes(os.path.join(fixture, "needle-root.txt"), b"n")
         status, found = api(
             "GET", f"/api/files/search?q=needle&path={urllib.parse.quote(fixture)}", token)
         paths = {r["path"] for r in (found or {}).get("results", [])}
@@ -200,11 +200,9 @@ def main() -> int:
 
         print("Step 7: folder download as ZIP (the folder context-menu action)")
         zipdir = os.path.join(fixture, "zipdir")
-        os.makedirs(os.path.join(zipdir, "nested"), exist_ok=True)
-        with open(os.path.join(zipdir, "top.txt"), "w") as f:
-            f.write("top")
-        with open(os.path.join(zipdir, "nested", "deep.txt"), "w") as f:
-            f.write("deep")
+        FX.mkdir_p(os.path.join(zipdir, "nested"))
+        FX.write_bytes(os.path.join(zipdir, "top.txt"), b"top")
+        FX.write_bytes(os.path.join(zipdir, "nested", "deep.txt"), b"deep")
         req = urllib.request.Request(
             f"{BASE}/api/files/zip?path={urllib.parse.quote(json.dumps([zipdir]))}",
             headers={"Authorization": f"Bearer {token}"},
@@ -220,7 +218,7 @@ def main() -> int:
         except (urllib.error.HTTPError, zipfile.BadZipFile) as exc:
             check("folder zip download", False, str(exc))
     finally:
-        shutil.rmtree(fixture, ignore_errors=True)
+        FX.rmtree(fixture)
 
     print()
     if failures:

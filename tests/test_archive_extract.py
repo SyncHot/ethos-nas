@@ -21,6 +21,8 @@ import io
 import json
 import os
 import re
+import gzip
+import shlex
 import shutil
 import sys
 import tarfile
@@ -28,7 +30,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from fixture_dir import service_writable_tmpdir
+from fixture_remote import FixtureBackend
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
@@ -37,6 +39,10 @@ PASS = os.environ.get("ETHOS_TEST_PASSWORD", "")
 API_KEY = os.environ.get("ETHOS_TEST_API_KEY", "")
 if not PASS and not API_KEY:
     raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
+
+# Fixtures live where the SERVER can see them: guest-side for the QA VM (#107),
+# host /tmp for a local isolated instance.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def _login_body() -> dict:
@@ -63,22 +69,26 @@ def api(method: str, path: str, token: str | None = None, body: dict | None = No
             return e.code, None
 
 
-def make_zip(path: str, members: dict[str, bytes], compression=zipfile.ZIP_DEFLATED) -> str:
-    with zipfile.ZipFile(path, "w", compression=compression) as zf:
+def make_zip(members: dict[str, bytes], compression=zipfile.ZIP_DEFLATED) -> bytes:
+    """Build a ZIP in memory — the caller drops it wherever FX can reach."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=compression) as zf:
         for name, payload in members.items():
             info = zipfile.ZipInfo(name)
             info.external_attr = 0o644 << 16
             zf.writestr(info, payload)
-    return path
+    return buf.getvalue()
 
 
-def make_tar_gz(path: str, members: dict[str, bytes]) -> str:
-    with tarfile.open(path, "w:gz") as tf:
+def make_tar_gz(members: dict[str, bytes]) -> bytes:
+    """Build a tar.gz in memory — the caller drops it wherever FX can reach."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         for name, payload in members.items():
             info = tarfile.TarInfo(name)
             info.size = len(payload)
             tf.addfile(info, io.BytesIO(payload))
-    return path
+    return buf.getvalue()
 
 
 def static_checks(failures: list[str]) -> None:
@@ -149,21 +159,21 @@ def main() -> int:
     if not token:
         return 1
 
-    fixture = service_writable_tmpdir("ethos-extract-")
+    fixture = FX.scoped_tmpdir(prefix="ethos-extract-", writable=True)
     try:
         work = os.path.join(fixture, "src")
-        os.makedirs(work, exist_ok=True)
-        os.chmod(work, 0o777)
+        FX.mkdir_p(work)
+        FX.chmod(work, 0o777)
 
         print("Folder mode (default)")
-        nested = make_zip(os.path.join(work, "simple.zip"),
-                          {"a/one.txt": b"1", "a/b/two.txt": b"2"})
+        nested = os.path.join(work, "simple.zip")
+        FX.write_bytes(nested, make_zip({"a/one.txt": b"1", "a/b/two.txt": b"2"}))
         status, body = api("POST", "/api/files/extract", token, {"path": nested})
         check("zip → 200", status == 200, f"HTTP {status} {body}")
         dest = (body or {}).get("dest_dir") or ""
         check("extracts into a folder named after the archive",
               dest == os.path.join(work, "simple"), dest)
-        check("nested files landed", os.path.isfile(os.path.join(dest, "a/b/two.txt")))
+        check("nested files landed", FX.exists(os.path.join(dest, "a/b/two.txt")))
         check("count reported", (body or {}).get("extracted_count") == 2, str(body))
         check("tool reported", (body or {}).get("tool") == "stdlib", str(body))
 
@@ -174,64 +184,69 @@ def main() -> int:
 
         print("Chosen destination + folder name")
         target = os.path.join(fixture, "out")
-        os.makedirs(target, exist_ok=True)
-        os.chmod(target, 0o777)
+        FX.mkdir_p(target)
+        FX.chmod(target, 0o777)
         status, body = api("POST", "/api/files/extract", token,
                            {"path": nested, "dest_dir": target, "subfolder": "custom"})
         check("custom folder created", status == 200
               and (body or {}).get("dest_dir") == os.path.join(target, "custom"), str(body))
         check("custom folder has content",
-              os.path.isfile(os.path.join(target, "custom", "a", "one.txt")))
+              FX.exists(os.path.join(target, "custom", "a", "one.txt")))
 
         print("Extract here (subfolder='')")
         here = os.path.join(target, "here")
-        os.makedirs(here, exist_ok=True)
-        os.chmod(here, 0o777)
+        FX.mkdir_p(here)
+        FX.chmod(here, 0o777)
+        # The guest may create home subdirs with setgid+sticky (#106); sticky
+        # would block the service user's unlink of test-owned collision files.
+        FX.clear_special_bits(work, target, here)
         conflict = os.path.join(here, "one.txt")
-        with open(conflict, "w") as fh:
-            fh.write("original")
-        os.chmod(conflict, 0o666)
-        flat = make_zip(os.path.join(work, "flat.zip"),
-                        {"one.txt": b"replacement", "two.txt": b"new"})
+        FX.write_bytes(conflict, b"original")
+        FX.chmod(conflict, 0o666)
+        flat = os.path.join(work, "flat.zip")
+        FX.write_bytes(flat, make_zip({"one.txt": b"replacement", "two.txt": b"new"}))
         status, body = api("POST", "/api/files/extract", token,
                            {"path": flat, "dest_dir": here, "subfolder": ""})
         check("existing file kept by default", status == 200
               and (body or {}).get("skipped_existing") == 1, str(body))
-        check("existing content untouched", open(conflict).read() == "original")
-        check("new file written", os.path.isfile(os.path.join(here, "two.txt")))
+        check("existing content untouched", FX.read_bytes(conflict).decode() == "original")
+        check("new file written", FX.exists(os.path.join(here, "two.txt")))
 
         status, body = api("POST", "/api/files/extract", token,
                            {"path": flat, "dest_dir": here, "subfolder": "", "overwrite": True})
         check("overwrite replaces the file", status == 200, str(body))
-        check("overwritten content", open(conflict).read() == "replacement")
+        check("overwritten content", FX.read_bytes(conflict).decode() == "replacement")
 
         print("tar.gz and bare .gz")
-        tgz = make_tar_gz(os.path.join(work, "bundle.tar.gz"), {"dir/x.txt": b"hello"})
+        tgz = os.path.join(work, "bundle.tar.gz")
+        FX.write_bytes(tgz, make_tar_gz({"dir/x.txt": b"hello"}))
         status, body = api("POST", "/api/files/extract", token, {"path": tgz})
         check("tar.gz → 200", status == 200, str(body))
         check("tar.gz into stem folder",
               os.path.basename((body or {}).get("dest_dir", "")) == "bundle"
-              and os.path.isfile(os.path.join((body or {}).get("dest_dir", ""), "dir", "x.txt")))
+              and FX.exists(os.path.join((body or {}).get("dest_dir", ""), "dir", "x.txt")))
         gz = os.path.join(work, "note.txt.gz")
-        with __import__("gzip").open(gz, "wb") as fh:
+        gz_buf = io.BytesIO()
+        with gzip.GzipFile(fileobj=gz_buf, mode="wb") as fh:
             fh.write(b"plain")
+        FX.write_bytes(gz, gz_buf.getvalue())
         status, body = api("POST", "/api/files/extract", token, {"path": gz})
         check("bare .gz becomes a file", status == 200
-              and os.path.isfile(os.path.join(work, "note.txt")), str(body))
+              and FX.exists(os.path.join(work, "note.txt")), str(body))
 
         print("Safety")
-        slip = make_zip(os.path.join(work, "slip.zip"), {"../pwned.txt": b"x"})
+        slip = os.path.join(work, "slip.zip")
+        FX.write_bytes(slip, make_zip({"../pwned.txt": b"x"}))
         status, body = api("POST", "/api/files/extract", token, {"path": slip})
         check("zip-slip → 400", status == 400, f"HTTP {status} {body}")
-        check("nothing escaped", not os.path.exists(os.path.join(fixture, "pwned.txt")))
+        check("nothing escaped", not FX.exists(os.path.join(fixture, "pwned.txt")))
 
         print("Validation")
         status, _ = api("POST", "/api/files/extract", token, {"path": os.path.join(work, "nope.zip")})
         check("missing file → 404", status == 404, f"HTTP {status}")
         txt = os.path.join(work, "notes.txt")
-        with open(txt, "w") as fh:
-            fh.write("x")
-        os.chmod(txt, 0o666)
+        FX.write_bytes(txt, b"x")
+        FX.chmod(txt, 0o666)
         status, _ = api("POST", "/api/files/extract", token, {"path": txt})
         check("non-archive → 400", status == 400, f"HTTP {status}")
         status, _ = api("POST", "/api/files/extract", token,
@@ -246,7 +261,17 @@ def main() -> int:
         print("Encrypted ZIP")
         enc = os.path.join(work, "secret.zip")
         made = False
-        if shutil.which("zip"):
+        if FX.is_remote:
+            # Build the encrypted fixture inside the guest (the server must see it).
+            try:
+                has_zip = FX.run("command -v zip >/dev/null 2>&1 && echo yes || echo no").strip() == "yes"
+                if has_zip:
+                    FX.run(f"cd {shlex.quote(work)} && zip -q -P hunter2 "
+                           f"{shlex.quote(enc)} flat.zip")
+                    made = True
+            except RuntimeError as exc:
+                print(f"  [note] guest zip fixture failed: {exc}")
+        elif shutil.which("zip"):
             made = os.system(f"cd {work} && zip -q -P hunter2 {enc} flat.zip 2>/dev/null") == 0
         if made:
             status, body = api("POST", "/api/files/extract", token, {"path": enc})
@@ -257,7 +282,7 @@ def main() -> int:
                                {"path": enc, "subfolder": "decoded", "password": "hunter2"})
             check("encrypted with password → 200", status == 200, str(body))
             check("decrypted content present",
-                  os.path.isfile(os.path.join(work, "decoded", "flat.zip")))
+                  FX.exists(os.path.join(work, "decoded", "flat.zip")))
             status, body = api("POST", "/api/files/extract", token,
                                {"path": enc, "subfolder": "decoded2", "password": "hunter2"})
             check("password never echoed in errors", "hunter2" not in json.dumps(body or {}),
@@ -268,9 +293,8 @@ def main() -> int:
         print("Split volumes")
         for name in ("Course.part01.rar", "Course.part02.rar"):
             path = os.path.join(work, name)
-            with open(path, "wb") as fh:
-                fh.write(b"not a real rar")
-            os.chmod(path, 0o666)
+            FX.write_bytes(path, b"not a real rar")
+            FX.chmod(path, 0o666)
         status, body = api("POST", "/api/files/extract", token,
                            {"path": os.path.join(work, "Course.part02.rar")})
         detail = str((body or {}).get("detail", ""))
@@ -280,7 +304,7 @@ def main() -> int:
         check("error names the first volume", "part01" in detail.lower() or "Course" in detail,
               detail[:120])
     finally:
-        shutil.rmtree(fixture, ignore_errors=True)
+        FX.rmtree(fixture)
 
     print()
     if failures:
