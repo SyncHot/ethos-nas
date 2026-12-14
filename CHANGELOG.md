@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.25] - 2026-12-14
+
+### Fixed
+- Live connections now survive a network drop: the notification bell, live stats, file events and
+  log streams send heartbeats and reconnect as soon as the network returns — previously a black-hole
+  drop (Wi-Fi loss) left them half-open forever until a full page reload (#105).
+
 ## [2.56.24] - 2026-12-14
 
 ### Fixed
