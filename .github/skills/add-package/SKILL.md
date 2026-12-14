@@ -134,16 +134,20 @@ Do not add privileged or writable host mounts to compensate for permissions.
 ### 5. Build, sign, verify the repository
 ```bash
 cd ~/apps/compose/ethos-nas
+node --check ~/apps/compose/ethos-packages/<package-id>/frontend/app.js   # if the package has JS
 .venv/bin/python scripts/ethos-pack build \
   --repo ~/apps/compose/ethos-packages \
   --base-url https://raw.githubusercontent.com/SyncHot/ethos-packages/main
+.venv/bin/python scripts/ethos-pack readme --repo ~/apps/compose/ethos-packages
+.venv/bin/python scripts/ethos-pack lint --repo ~/apps/compose/ethos-packages
 .venv/bin/python scripts/ethos-pack sign \
   --repo ~/apps/compose/ethos-packages --key ~/.ethos-pack/ethos-packages/repo.key
 .venv/bin/python scripts/ethos-pack verify \
   --repo ~/apps/compose/ethos-packages --pub ~/apps/compose/ethos-packages/repo.pub
 ```
-Commit `index.json`, `index.json.sig`, manifests, and files. Never commit `repo.key`; keep
-`__pycache__/` and `*.pyc` ignored.
+Commit `index.json`, `index.json.sig`, manifests, and files. The `ethos-packages` repo default
+branch is **`main`** (not `master`). Never commit `repo.key`; keep `__pycache__/` and `*.pyc`
+ignored.
 
 ### 6. Test before publishing
 1. Apply the real policy:
@@ -159,6 +163,11 @@ Commit `index.json`, `index.json.sig`, manifests, and files. Never commit `repo.
    then verify `/api/packages/{id}/status`, the UI, and uninstall. Use a commit-pinned raw URL while
    the `main` raw cache is still stale:
    `https://raw.githubusercontent.com/SyncHot/<repo>/<sha>/index.json`.
+   Install **one package at a time** on the QA VM (parallel installs exhaust guest RAM and Docker
+   disk); restore the baseline snapshot between batches, and open the package window with
+   `window.openApp('<package-id>')` before selecting `[data-testid]`/package classes.
+   The cached raw `main/index.json` can keep serving a stale version for minutes — if the version
+   bump is not listed, pin the commit sha above rather than bumping the package again.
 4. For scanners, use the harmless EICAR test string in a temp folder under `/home`, verify
    `FOUND`/`Eicar-Signature`, then delete the test files and the test-only named volume.
 5. Test the frontend entry points: Packages card, detail modal, Installed tab, refresh, and
@@ -166,7 +175,7 @@ Commit `index.json`, `index.json.sig`, manifests, and files. Never commit `repo.
 
 ### 7. Publish
 ```bash
-git add -A && git commit -m "feat: add <package> package" && git push
+cd ~/apps/compose/ethos-packages && git add -A && git commit -m "feat: add <package> package" && git push origin main
 ```
 Tell the user to add/refresh the source and use the pinned public key. GitHub raw can lag a few
 minutes; `POST /api/packages/registry/refresh` bypasses the local TTL cache, not the CDN cache.

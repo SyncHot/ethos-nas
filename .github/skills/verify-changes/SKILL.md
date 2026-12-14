@@ -54,6 +54,22 @@ ETHOS_TEST_PASSWORD=... .venv/bin/python run_tests.py --filter <area>
 ## 6. Pre-commit hygiene
 `git status --short` / `git diff --stat`: no `.test_token`, credentials, tokens, or `backend/data/` files staged; no unrelated churn.
 
+## Pitfalls (learned the hard way)
+
+- `run_tests.py` refuses to start without `ETHOS_TEST_PASSWORD`; standalone test files that call
+  `_require_test_password()` likewise exit immediately — that is a missing env, not a red test.
+- Before reusing a test/dev port, check who holds it: `ss -ltnp | grep ':8099'` and kill by the
+  **pid** shown. Never `pkill -f <pattern>` — the ssh command line that carries the pattern matches
+  it and the shell kills itself (exit 255).
+- `tests/test_app_shell_ui.py` can fail with `[FAIL] systemd opens — window did not appear`; this is
+  a pre-existing failure on clean HEAD (Playwright app-shell timing), unrelated to your change —
+  verify on HEAD (`git stash` → run → `git stash pop`) before blaming your diff.
+- A parallel pi session may share this working tree: `git status --short` may show files you never
+  touched (and my change may be reformat-only in someone else's files). Do not reformat or revert
+  unrelated files; commit only paths you changed.
+- Formatting-only edits are still worth checking: `git diff -w --stat` and AST comparison
+  (`ast.dump(ast.parse(...))` for Python) prove no semantic change.
+
 ## Done when
 Every check above is green — or the failures are explicitly reported with the exact command and
 output. Never report a change as done while suppressing a failing guard.

@@ -4,9 +4,13 @@ description: "Work a TODO.md item end to end. Use when fixing a P0/P1 or code-he
 argument-hint: "TODO item ID (e.g. P1-04) or area"
 ---
 
-# Work a TODO item
+# Work a TODO item (legacy history lookup)
 
-`TODO.md` is the single source of truth for health/quality work. Never create `docs/todo-*.md`.
+> **`TODO.md` is frozen history.** New open work lives in Forgejo issues (`marcin/ethos-nas`) — use
+> the `work-issue` skill for anything new. This skill is only for looking up a closed/archived item
+> (P0-xx/P1-xx/Q-xx) and its history: `TODO.md` holds one-line closed entries, full detail is in the
+> private archive repo (`private-archive` remote, `SyncHot/ethosnas`). Never add new open items to
+> `TODO.md`, and never create `docs/todo-*.md`.
 
 ## Procedure
 

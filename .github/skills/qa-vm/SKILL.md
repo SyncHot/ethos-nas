@@ -43,6 +43,24 @@ Docs-only and CI-only changes skip the VM.
    packages such as ethos-editor need no runtime.
 8. Report: tests run, results, synced revision, VM caveats. Only when green: push and release.
 
+## Hung VM / wedged guest
+
+If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen, disk corrupt):
+
+1. List/stop/start the VM through the VMM control plane `http://127.0.0.1:8095` (the docs in
+   `docs/vm-testing.md` give the exact endpoints — stop first, never leave a half-dead VM running).
+2. Restore the pristine disk image over the working one (the guest must be stopped):
+   ```bash
+   sudo -n cp /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2 \
+     /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2
+   ```
+   (the `sudo -n` rule for this copy is pre-authorized; check the exact image name with `ls`).
+3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3).
+
+Restore the baseline snapshot **between** package/QA batches, not mid-batch. One package install at
+
+a time — parallel installs exhaust guest RAM and Docker disk.
+
 ## Pitfalls
 
 - Never combine `<<< "$PW"` with a heredoc over ssh — the heredoc wins and sudo receives the script

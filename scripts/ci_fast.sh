@@ -79,6 +79,7 @@ for t in tests/test_stores.py \
     tests/test_a11y.py \
     tests/test_package_proxy_error.py \
     tests/test_package_core_state.py \
+    tests/test_skills_index.py \
     tests/test_app_ui.py; do
     echo ""
     echo "=== $t"

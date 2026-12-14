@@ -43,6 +43,13 @@ git status --short                  # only your files; no unrelated changes stag
 git fetch origin && git status -sb  # not behind origin/master
 ```
 
+**Parallel sessions:** another pi session may be bumping the version in the same checkout at the
+same time. Before you touch `APP_VERSION`, `git fetch` + `git pull --rebase` (or check the other
+session's worktree), re-read `APP_VERSION` after the pull, and bump **once** from the value you
+actually see. Never assume the number you saw five minutes ago is still free. If a push is rejected,
+rebase and re-check `APP_VERSION` / `CHANGELOG` before continuing; never move an existing tag — that
+case is a new version.
+
 Run the `verify-changes` skill first (compile, import smoke, ruff, boundaries,
 logging rule, JS syntax, relevant tests). A red gate ships a broken update: the
 server applies it with automatic rollback, but users still see a failed update.
@@ -88,6 +95,7 @@ way they must be **pushed before publishing**:
 git add backend/config.py CHANGELOG.md <files>
 git commit -m "chore(release): vX.Y.Z — <one line>"   # or amend the feature commit
 git push origin master
+git push github master           # AGENTS.md: both remotes (Forgejo origin + GitHub mirror)
 ```
 
 ## 5. Publish the signed index
@@ -99,7 +107,7 @@ Release notes: one user-facing line, present tense, `Area: what changed`.
 .venv/bin/python scripts/ethos-release verify
 # OK: signature valid — vX.Y.Z · <sha> · build N · M release(s)
 
-git add releases && git commit -m "release: vX.Y.Z" && git push origin master
+git add releases && git commit -m "release: vX.Y.Z" && git push origin master && git push github master
 ```
 
 The index commit contains **only** `releases/`. Do not "fix" the one-build offset.
@@ -112,6 +120,7 @@ CODE_SHA="$(.venv/bin/python -c "import json;print(json.load(open('releases/inde
 
 git tag -a "v$VERSION" -m "EthOS NAS v$VERSION" "$CODE_SHA"
 git push origin "v$VERSION"
+git push github "v$VERSION"          # tags go to both remotes too
 ```
 
 Annotated tag (`-a`) only — lightweight tags carry no message/release metadata.

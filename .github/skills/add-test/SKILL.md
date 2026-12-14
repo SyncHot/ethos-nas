@@ -66,6 +66,32 @@ Add the file to the fast-suite list in `.github/workflows/ci.yml` **only if** it
 instance or needs no authenticated live server. Tests that need the login fixture stay in
 `run_tests.py`.
 
+## Playwright: authenticated pages
+
+A minted JWT is accepted only as a Bearer token — the cookie path rejects it (401). Inject it into
+localStorage before the page script runs and open the app through the shell:
+
+```python
+# mint: HMAC-SHA256 over {"sub": "1", "username": "admin", "role": "admin", "e": 0,
+#        "exp": <future>, "iat": <now>} with ETHOS_JWT_SECRET, urlsafe-b64 without padding
+pg = browser.new_page()
+pg.add_init_script("localStorage.setItem('token', %r)" % jwt)
+pg.goto(BASE + "/")
+pg.wait_for_function("typeof window.openApp === 'function'")
+pg.evaluate("window.openApp('terminal')")   # or openApp('<package-id>') for a native-UI package
+```
+
+- `ETHOS_TEST_BASE` pointing at production is never allowed for mutating tests; refuse to run.
+- Package UI tests need the package **installed** first from a pinned+signed source and the VM
+  restarted/resynced; then `openApp('<pkg-id>')` before selecting `[data-testid=…]` or package
+  classes (selectors drift — dump the DOM once).
+- Simulate paste/clipboard: dispatch `ClipboardEvent('paste')` with a `DataTransfer` holding a
+  `File` on the focused element; check the network call and the server-side effect, not only exit
+  code. Capture-phase listeners in the app are what make it work (`addEventListener(..., true)`).
+- A Playwright test that talks to an **isolated** instance must start/stop that instance itself
+  (free port via `socket`, `tempfile.mkdtemp()` as `ETHOS_DATA_DIR`, `ETHOS_JWT_SECRET` set) and
+  kill the child in `finally`.
+
 ## Anti-patterns
 - Hardcoded password or username-specific fixtures.
 - Writing to `backend/data/` or `backend/routers/users.json`.

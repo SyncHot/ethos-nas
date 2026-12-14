@@ -152,6 +152,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Pre-commit verification | `verify-changes` |
 | Legacy TODO.md / archive history lookup | `todo-item` |
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
+| Forgejo token access outside MCP (HTTPS push, API) | `git-myserver` |
 | New feature plan doc | `feature-doc` |
 | Repro / debug without touching prod | `isolated-dev-instance` |
 | Android APK release | `release-android-apk` |
@@ -160,6 +161,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Every push → version bump, CHANGELOG, tag `vX.Y.Z` | `release-tag-changelog` |
 | Core version release / updater change | `release-core-update` |
 | Backend security audit | `security-invariant-review` |
+| Find the spec, guard test and skill for a domain | `docs-map` |
 
 ## Workflow
 
