@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-14T00:27:32+00:00",
+  "generated_at": "2026-12-14T17:13:21+00:00",
   "latest": {
-    "version": "2.56.22",
-    "git_sha": "d9216a5",
-    "git_sha_full": "d9216a5ec13d89c274816283898aff092ff7c46f",
-    "build": 538,
-    "released_at": "2026-12-14T00:27:32+00:00",
-    "notes": ""
+    "version": "2.56.23",
+    "git_sha": "dc8f109",
+    "git_sha_full": "dc8f1091d1d69acb575f6bf95c5b5390c8216d66",
+    "build": 555,
+    "released_at": "2026-12-14T17:13:21+00:00",
+    "notes": "Processes: app and API are now admin-only — the process table exposed every account's command lines"
   },
   "releases": [
+    {
+      "version": "2.56.23",
+      "git_sha": "dc8f109",
+      "git_sha_full": "dc8f1091d1d69acb575f6bf95c5b5390c8216d66",
+      "build": 555,
+      "released_at": "2026-12-14T17:13:21+00:00",
+      "notes": "Processes: app and API are now admin-only — the process table exposed every account's command lines"
+    },
     {
       "version": "2.56.22",
       "git_sha": "d9216a5",
@@ -201,14 +209,6 @@
       "build": 460,
       "released_at": "2026-12-10T12:29:02+00:00",
       "notes": "Photos albums can be shared as public links for people without an EthOS account (issue #5)."
-    },
-    {
-      "version": "2.54.0",
-      "git_sha": "fba58fa",
-      "git_sha_full": "fba58fab63d194399c50fe3b998d90b267f3d042",
-      "build": 457,
-      "released_at": "2026-12-10T11:52:22+00:00",
-      "notes": "Terminal PWA: installable /terminal app with notifications when a long command or the session finishes"
     }
   ]
 }
