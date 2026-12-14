@@ -124,27 +124,37 @@ def _paste_image_checks(token: str, backend: FixtureBackend) -> int:
 
     auth = {"Authorization": f"Bearer {token}"}
     r = requests.post(
-        url, data={"target": "container:bad name!?"}, files={"file": ("p.png", _TINY_PNG, "image/png")},
-        headers=auth, timeout=30,
+        url,
+        data={"target": "container:bad name!?"},
+        files={"file": ("p.png", _TINY_PNG, "image/png")},
+        headers=auth,
+        timeout=30,
     )
     if not check("paste-image rejects invalid target (400)", r.status_code == 400, f"got {r.status_code}"):
         failures += 1
 
     r = requests.post(
-        url, data={"target": "host"},
+        url,
+        data={"target": "host"},
         files={"file": ("p.exe", b"MZ\x90\x00", "application/x-msdownload")},
-        headers=auth, timeout=30,
+        headers=auth,
+        timeout=30,
     )
     if not check("paste-image rejects non-image content type (415)", r.status_code == 415, f"got {r.status_code}"):
         failures += 1
 
     r = requests.post(
-        url, data={"target": "host", "sid": ""}, files={"file": ("p.png", _TINY_PNG, "image/png")},
-        headers=auth, timeout=30,
+        url,
+        data={"target": "host", "sid": ""},
+        files={"file": ("p.png", _TINY_PNG, "image/png")},
+        headers=auth,
+        timeout=30,
     )
     ok = r.status_code == 200
     path = r.json().get("path", "") if ok else ""
-    if not check("paste-image saves a valid PNG (200 + path)", ok and path.endswith(".png"), f"got {r.status_code} {path}"):
+    if not check(
+        "paste-image saves a valid PNG (200 + path)", ok and path.endswith(".png"), f"got {r.status_code} {path}"
+    ):
         failures += 1
     else:
         # The returned path lives on the SERVER — read and remove it through

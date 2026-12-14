@@ -27,11 +27,13 @@ from ui_wait import wait_for_js
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT.parent / "ethos-packages" / "ethos-sticky-notes"
 DATA = Path(tempfile.mkdtemp(prefix="ethos-sticky-ui-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "sticky-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "sticky-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -64,12 +66,22 @@ def main() -> int:
         return 0
 
     lock = threading.RLock()
-    notes: list[dict] = [{
-        "id": "sn_111111111111", "kind": "note", "text": "Seed note", "items": [],
-        "color": "yellow", "pinned": True, "archived": False,
-        "due_at": None, "reminder_at": None, "reminder_fired_at": None,
-        "created_at": "2026-11-22T09:00:00+00:00", "updated_at": "2026-11-22T09:00:00+00:00",
-    }]
+    notes: list[dict] = [
+        {
+            "id": "sn_111111111111",
+            "kind": "note",
+            "text": "Seed note",
+            "items": [],
+            "color": "yellow",
+            "pinned": True,
+            "archived": False,
+            "due_at": None,
+            "reminder_at": None,
+            "reminder_fired_at": None,
+            "created_at": "2026-11-22T09:00:00+00:00",
+            "updated_at": "2026-11-22T09:00:00+00:00",
+        }
+    ]
     settings = {"ribbon_enabled": True, "ribbon_show_completed": True}
     posts: list[dict] = []
     item_updates: list[dict] = []
@@ -120,22 +132,41 @@ def main() -> int:
                     now = "2026-11-22T10:00:00+00:00"
                     if body.get("kind") == "checklist":
                         note = {
-                            "id": body.get("client_id") or "sn_222222222222", "kind": "checklist",
+                            "id": body.get("client_id") or "sn_222222222222",
+                            "kind": "checklist",
                             "text": body.get("text", ""),
-                            "items": [{"id": (body.get("items") or [{}])[0].get("client_id") or "ci_222222222222",
-                                       "text": (body.get("items") or [{}])[0].get("text", ""), "done": False}]
-                            if body.get("items") else [],
-                            "color": "pink", "pinned": False, "archived": False,
-                            "due_at": body.get("due_at"), "reminder_at": body.get("reminder_at"),
-                            "reminder_fired_at": None, "created_at": now, "updated_at": now,
+                            "items": [
+                                {
+                                    "id": (body.get("items") or [{}])[0].get("client_id") or "ci_222222222222",
+                                    "text": (body.get("items") or [{}])[0].get("text", ""),
+                                    "done": False,
+                                }
+                            ]
+                            if body.get("items")
+                            else [],
+                            "color": "pink",
+                            "pinned": False,
+                            "archived": False,
+                            "due_at": body.get("due_at"),
+                            "reminder_at": body.get("reminder_at"),
+                            "reminder_fired_at": None,
+                            "created_at": now,
+                            "updated_at": now,
                         }
                     else:
                         note = {
-                            "id": body.get("client_id") or "sn_333333333333", "kind": "note",
-                            "text": body.get("text", ""), "items": [], "color": "blue",
-                            "pinned": False, "archived": False,
-                            "due_at": body.get("due_at"), "reminder_at": body.get("reminder_at"),
-                            "reminder_fired_at": None, "created_at": now, "updated_at": now,
+                            "id": body.get("client_id") or "sn_333333333333",
+                            "kind": "note",
+                            "text": body.get("text", ""),
+                            "items": [],
+                            "color": "blue",
+                            "pinned": False,
+                            "archived": False,
+                            "due_at": body.get("due_at"),
+                            "reminder_at": body.get("reminder_at"),
+                            "reminder_fired_at": None,
+                            "created_at": now,
+                            "updated_at": now,
                         }
                     notes.append(note)
                     return self._reply(201, {"notes": notes, "note": note})
@@ -146,8 +177,11 @@ def main() -> int:
                     return self._reply(404, {"detail": "not found"})
                 if len(parts) == 4 and parts[1] == "sticky-notes" and parts[3] == "items":
                     note = find(parts[2])
-                    item = {"id": body.get("client_id") or "ci_444444444444",
-                            "text": body.get("text", ""), "done": False}
+                    item = {
+                        "id": body.get("client_id") or "ci_444444444444",
+                        "text": body.get("text", ""),
+                        "done": False,
+                    }
                     if note is not None:
                         note.setdefault("items", []).append(item)
                     return self._reply(201, {"notes": notes, "note": note, "item": item})
@@ -158,7 +192,9 @@ def main() -> int:
             body = self._body()
             with lock:
                 if path == "/api/sticky-notes/settings":
-                    settings.update({key: body[key] for key in ("ribbon_enabled", "ribbon_show_completed") if key in body})
+                    settings.update(
+                        {key: body[key] for key in ("ribbon_enabled", "ribbon_show_completed") if key in body}
+                    )
                     return self._reply(200, {"settings": settings})
                 parts = [part for part in path.strip("/").split("/") if part]
                 if len(parts) == 3 and parts[:2] == ["api", "sticky-notes"]:
@@ -197,24 +233,37 @@ def main() -> int:
     for name in ("app.js", "ribbon.js"):
         shutil.copy2(PACKAGE / "frontend" / name, installed / "frontend" / name)
     shutil.copy2(PACKAGE / "icon.svg", installed / "icon.svg")
-    packages_store.add_package({
-        "id": "ethos-sticky-notes", "name": "Sticky Notes", "version": "2.0.0",
-        "icon": "🗒️", "description": "Sticky UI test", "trust": "pinned",
-        "user_access": True,
-        "ui": {"mode": "native", "entry": "frontend/app.js", "port": proxy_port,
-               "ribbon": {"entry": "frontend/ribbon.js", "title": "Sticky Notes"}},
-        "files": [
-            {"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420},
-            {"path": "frontend/ribbon.js", "url": "local", "sha256": "0" * 64, "mode": 420},
-            {"path": "icon.svg", "url": "local", "sha256": "0" * 64, "mode": 420},
-        ],
-    })
+    packages_store.add_package(
+        {
+            "id": "ethos-sticky-notes",
+            "name": "Sticky Notes",
+            "version": "2.0.0",
+            "icon": "🗒️",
+            "description": "Sticky UI test",
+            "trust": "pinned",
+            "user_access": True,
+            "ui": {
+                "mode": "native",
+                "entry": "frontend/app.js",
+                "port": proxy_port,
+                "ribbon": {"entry": "frontend/ribbon.js", "title": "Sticky Notes"},
+            },
+            "files": [
+                {"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420},
+                {"path": "frontend/ribbon.js", "url": "local", "sha256": "0" * 64, "mode": 420},
+                {"path": "icon.svg", "url": "local", "sha256": "0" * 64, "mode": 420},
+            ],
+        }
+    )
 
     app_port = free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(app_port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(app_port)],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{app_port}"
     token = _create_token("sticky-ui", "sticky-ui", "admin")
@@ -250,26 +299,37 @@ def main() -> int:
             tab.wait_for(state="visible", timeout=15000)
             check("core mounted the Sticky Notes ribbon", tab.is_visible())
             tab.click()
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 "Array.from(document.querySelectorAll('.sn-ribbon-note-text')).some(el => el.textContent.includes('Seed note'))",
-                timeout=5000)
+                timeout=5000,
+            )
             check("ribbon renders the notes list", True)
 
             page.fill("[data-composer]", "Ribbon quick note")
             page.press("[data-composer]", "Enter")
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 "Array.from(document.querySelectorAll('.sn-ribbon-note-text')).some(el => el.textContent.includes('Ribbon quick note'))",
-                timeout=5000)
-            check("ribbon quick add reaches the service", any(post.get("text") == "Ribbon quick note" for post in posts),
-                  json.dumps([post.get("text") for post in posts]))
+                timeout=5000,
+            )
+            check(
+                "ribbon quick add reaches the service",
+                any(post.get("text") == "Ribbon quick note" for post in posts),
+                json.dumps([post.get("text") for post in posts]),
+            )
             page.click('#ethos-ribbon-host [data-action="close"]')
             page.wait_for_timeout(250)
 
             page.evaluate("window.openApp('pkg-ethos-sticky-notes')")
             page.locator('[data-testid="sn-root"]').wait_for(state="visible", timeout=15000)
             check("package window renders", page.locator('[data-testid="sn-nav-settings"]').is_visible())
-            check("package window shows the seeded note",
-                  page.evaluate("Array.from(document.querySelectorAll('textarea.sn-note-text')).some(t => t.value === 'Seed note')"))
+            check(
+                "package window shows the seeded note",
+                page.evaluate(
+                    "Array.from(document.querySelectorAll('textarea.sn-note-text')).some(t => t.value === 'Seed note')"
+                ),
+            )
 
             page.click('[data-action="add-note"]')
             page.wait_for_timeout(300)
@@ -282,14 +342,19 @@ def main() -> int:
             add_form.locator("input").fill("Checklist item")
             add_form.locator("button").click()
             page.wait_for_timeout(400)
-            check("app adds a checklist item",
-                  any(item.get("text") == "Checklist item" for note in notes for item in note.get("items", [])))
+            check(
+                "app adds a checklist item",
+                any(item.get("text") == "Checklist item" for note in notes for item in note.get("items", [])),
+            )
 
             checkbox = page.locator('.sn-note input[type="checkbox"]').last
             checkbox.check()
             page.wait_for_timeout(400)
-            check("app toggles a checklist item", any(item.get("done") is True for item in item_updates),
-                  json.dumps(item_updates))
+            check(
+                "app toggles a checklist item",
+                any(item.get("done") is True for item in item_updates),
+                json.dumps(item_updates),
+            )
 
             page.click('[data-nav="settings"]')
             page.wait_for_timeout(300)
@@ -298,7 +363,10 @@ def main() -> int:
             page.evaluate("document.querySelector(\"input[data-setting='ribbon_enabled']\").click()")
             page.wait_for_timeout(500)
             check("settings toggle reaches the service", settings.get("ribbon_enabled") is False)
-            check("ribbon hides when disabled", page.locator('#ethos-ribbon-host [data-testid="sn-ribbon-tab"]').is_hidden())
+            check(
+                "ribbon hides when disabled",
+                page.locator('#ethos-ribbon-host [data-testid="sn-ribbon-tab"]').is_hidden(),
+            )
 
             check("no page errors", not errors, "; ".join(errors[:2]))
             browser.close()

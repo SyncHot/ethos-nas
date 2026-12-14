@@ -18,6 +18,7 @@ elsewhere to sweep a checkout under review. Screenshots go to
 
 Run: `.venv/bin/python tests/test_packages_qa_ui.py`
 """
+
 import json
 import os
 import shutil
@@ -34,11 +35,13 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = Path(os.environ.get("ETHOS_QA_REPO", "~/apps/compose/ethos-packages")).expanduser()
 DATA = Path(tempfile.mkdtemp(prefix="ethos-qa-ui-"))
 SHOTS = Path(os.environ["ETHOS_QA_SHOTS"]).expanduser() if os.environ.get("ETHOS_QA_SHOTS") else None
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "qa-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "qa-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 from backend.routers.auth import _create_token  # noqa: E402
 from backend.services import packages_store  # noqa: E402
@@ -165,8 +168,14 @@ def seed(pkg_dir: Path) -> dict:
         dest = target / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, dest)
-        files.append({"path": rel, "url": "local", "sha256": "0" * 64,
-                      "mode": int((item or {}).get("mode") or 0o644) if isinstance(item, dict) else 0o644})
+        files.append(
+            {
+                "path": rel,
+                "url": "local",
+                "sha256": "0" * 64,
+                "mode": int((item or {}).get("mode") or 0o644) if isinstance(item, dict) else 0o644,
+            }
+        )
     record = {
         "id": pkg_id,
         "name": manifest.get("name") or pkg_id,
@@ -182,8 +191,11 @@ def seed(pkg_dir: Path) -> dict:
     if manifest.get("python"):
         record["python"] = manifest["python"]
     packages_store.add_package(record)
-    return {"id": pkg_id, "name": record["name"], "service": bool(
-        (manifest.get("ui") or {}).get("port") or (manifest.get("python") or {}).get("port"))}
+    return {
+        "id": pkg_id,
+        "name": record["name"],
+        "service": bool((manifest.get("ui") or {}).get("port") or (manifest.get("python") or {}).get("port")),
+    }
 
 
 def main() -> int:
@@ -199,9 +211,12 @@ def main() -> int:
 
     app_port = free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
-         "--port", str(app_port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(app_port)],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{app_port}"
     token = _create_token("qa-sweep", "qa-sweep", "admin")
@@ -224,6 +239,7 @@ def main() -> int:
             return 1
 
         from playwright.sync_api import sync_playwright
+
         with sync_playwright() as p:
             browser = p.chromium.launch()
             context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -243,8 +259,10 @@ def main() -> int:
             page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
             theme = os.environ.get("ETHOS_QA_THEME", "light")
             if theme == "dark":
-                page.evaluate("() => { document.documentElement.classList.remove('light');"
-                              "               document.documentElement.classList.add('dark'); }")
+                page.evaluate(
+                    "() => { document.documentElement.classList.remove('light');"
+                    "               document.documentElement.classList.add('dark'); }"
+                )
 
             print(f"\n{'package':24}{'painted':9}{'text':7}{'testids':7}{'hooks':10}{'views':6}{'ms':6}root")
             for pkg in seeded:
@@ -260,7 +278,9 @@ def main() -> int:
                         "id => { const w = document.querySelector('[data-testid=\"window-' + id + '\"]');"
                         "        return w && w.querySelector('.window-body')"
                         "            && w.querySelector('.window-body').firstElementChild; }",
-                        arg=app_id, timeout=15000)
+                        arg=app_id,
+                        timeout=15000,
+                    )
                     render_ms = int((time.monotonic() - started) * 1000)
                     page.wait_for_timeout(1200 if pkg["service"] else 700)
                     probe = page.evaluate(PROBE)
@@ -280,77 +300,143 @@ def main() -> int:
                 # 503 is "the service or host tool behind this view is not available here"
                 # (no package services, no Samba on a throwaway instance) — informational.
                 unavailable = [e for e in console_errors if "503" in e]
-                real_console = [e for e in console_errors
-                                if "503" not in e
-                                and not (expected_proxy and "Failed to load resource" in e)]
-                known = [(subs, ref) for subs, ref in KNOWN_CONSOLE_ISSUES.get(pkg["id"], [])
-                         if any(all(s in e for s in subs) for e in real_console)]
+                real_console = [
+                    e
+                    for e in console_errors
+                    if "503" not in e and not (expected_proxy and "Failed to load resource" in e)
+                ]
+                known = [
+                    (subs, ref)
+                    for subs, ref in KNOWN_CONSOLE_ISSUES.get(pkg["id"], [])
+                    if any(all(s in e for s in subs) for e in real_console)
+                ]
                 if known:
-                    real_console = [e for e in real_console
-                                    if not any(all(s in e for s in subs) for subs, _ in known)]
+                    real_console = [e for e in real_console if not any(all(s in e for s in subs) for subs, _ in known)]
                 painted = bool(probe.get("painted"))
                 text_len = int(probe.get("textLen") or 0)
-                print(f"{pkg['id']:24}{str(painted):9}{text_len:<7}"
-                      f"{str(probe.get('testids', '-')):>7}  "
-                      f"{str(probe.get('hooked', 0)) + '/' + str(probe.get('buttons', 0)):9}"
-                      f"{views:<6}{render_ms:<6}"
-                      f"{str(probe.get('rootClass') or probe.get('error') or '-')[:40]}")
+                print(
+                    f"{pkg['id']:24}{str(painted):9}{text_len:<7}"
+                    f"{str(probe.get('testids', '-')):>7}  "
+                    f"{str(probe.get('hooked', 0)) + '/' + str(probe.get('buttons', 0)):9}"
+                    f"{views:<6}{render_ms:<6}"
+                    f"{str(probe.get('rootClass') or probe.get('error') or '-')[:40]}"
+                )
 
                 if page_errors:
                     failures += 1
-                    findings.append({"id": pkg["id"], "level": "error", "kind": "pageerror",
-                                     "detail": page_errors[:3]})
+                    findings.append({"id": pkg["id"], "level": "error", "kind": "pageerror", "detail": page_errors[:3]})
                 if known:
-                    findings.append({"id": pkg["id"], "level": "info", "kind": "known-issue",
-                                     "detail": [f"{'/'.join(subs)} ({ref})" for subs, ref in known]})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "info",
+                            "kind": "known-issue",
+                            "detail": [f"{'/'.join(subs)} ({ref})" for subs, ref in known],
+                        }
+                    )
                 if real_console:
                     level = "warn" if expected_proxy else "error"
                     if level == "error":
                         failures += 1
-                    findings.append({"id": pkg["id"], "level": level, "kind": "console",
-                                     "detail": real_console[:3]})
+                    findings.append({"id": pkg["id"], "level": level, "kind": "console", "detail": real_console[:3]})
                 if unavailable:
-                    findings.append({"id": pkg["id"], "level": "info", "kind": "unavailable",
-                                     "detail": unavailable[:2]})
+                    findings.append(
+                        {"id": pkg["id"], "level": "info", "kind": "unavailable", "detail": unavailable[:2]}
+                    )
                 if probe.get("empty"):
                     failures += 1
-                    findings.append({"id": pkg["id"], "level": "error", "kind": "no-content",
-                                     "detail": probe.get("error") or "empty window body"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "error",
+                            "kind": "no-content",
+                            "detail": probe.get("error") or "empty window body",
+                        }
+                    )
                 elif not painted and pkg["id"] not in LEGACY:
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "unstyled",
-                                     "detail": f"root {probe.get('rootClass')} paints no background"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "warn",
+                            "kind": "unstyled",
+                            "detail": f"root {probe.get('rootClass')} paints no background",
+                        }
+                    )
                 if not text_len and not probe.get("empty"):
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "no-text",
-                                     "detail": "window rendered without any text"})
-                if (text_len and not probe.get("testids") and not probe.get("hooked")
-                        and pkg["id"] not in LEGACY):
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "no-testid",
-                                     "detail": "no data-testid or action attribute on any "
-                                               "interactive element"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "warn",
+                            "kind": "no-text",
+                            "detail": "window rendered without any text",
+                        }
+                    )
+                if text_len and not probe.get("testids") and not probe.get("hooked") and pkg["id"] not in LEGACY:
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "warn",
+                            "kind": "no-testid",
+                            "detail": "no data-testid or action attribute on any interactive element",
+                        }
+                    )
                 if probe.get("broken"):
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "broken-image",
-                                     "detail": probe["broken"]})
+                    findings.append(
+                        {"id": pkg["id"], "level": "warn", "kind": "broken-image", "detail": probe["broken"]}
+                    )
                 if probe.get("overflowX"):
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "overflow-x",
-                                     "detail": "the window root scrolls horizontally"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "warn",
+                            "kind": "overflow-x",
+                            "detail": "the window root scrolls horizontally",
+                        }
+                    )
                 if probe.get("badAlt"):
-                    findings.append({"id": pkg["id"], "level": "info", "kind": "img-alt",
-                                     "detail": f"{probe['badAlt']} image(s) without alt"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "info",
+                            "kind": "img-alt",
+                            "detail": f"{probe['badAlt']} image(s) without alt",
+                        }
+                    )
                 if probe.get("nameless"):
-                    findings.append({"id": pkg["id"], "level": "info", "kind": "a11y-name",
-                                     "detail": f"{probe['nameless']} icon button(s) with no text, "
-                                               "aria-label or title"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "info",
+                            "kind": "a11y-name",
+                            "detail": f"{probe['nameless']} icon button(s) with no text, aria-label or title",
+                        }
+                    )
                 if render_ms > 4000:
-                    findings.append({"id": pkg["id"], "level": "warn", "kind": "slow-open",
-                                     "detail": f"first view took {render_ms} ms"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "warn",
+                            "kind": "slow-open",
+                            "detail": f"first view took {render_ms} ms",
+                        }
+                    )
                 elif render_ms > 2000:
-                    findings.append({"id": pkg["id"], "level": "info", "kind": "slow-open",
-                                     "detail": f"first view took {render_ms} ms"})
+                    findings.append(
+                        {
+                            "id": pkg["id"],
+                            "level": "info",
+                            "kind": "slow-open",
+                            "detail": f"first view took {render_ms} ms",
+                        }
+                    )
                 if SHOTS:
                     SHOTS.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(SHOTS / f"{pkg['id']}.png"))
-                page.evaluate("id => { const w = document.querySelector('[data-testid=\"window-' + id + '\"]');"
-                              "        if (w) w.querySelector('.close-btn')?.click(); }", app_id)
+                page.evaluate(
+                    "id => { const w = document.querySelector('[data-testid=\"window-' + id + '\"]');"
+                    "        if (w) w.querySelector('.close-btn')?.click(); }",
+                    app_id,
+                )
                 page.wait_for_timeout(150)
             browser.close()
     finally:
