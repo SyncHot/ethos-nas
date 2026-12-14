@@ -35,8 +35,9 @@ over `:18191`, reinstalls deps as `ethos-nas`, restarts the unit, verifies `/api
 matches local `APP_VERSION`, runs `run_tests.py` with `ETHOS_TEST_BASE`, saves the log and runs
 `scripts/triage_suite.py --markdown`. The manual steps below are the fallback when the script
 cannot run. The script only updates the core code/service — it never installs or removes packages.
-Packages are installed one at a time for QA and uninstalled afterwards (plus `docker image prune
--af`); restore the known-good disk baseline between batches to return to a clean VM.
+Packages are installed one at a time for QA and uninstalled manually afterwards (plus `docker image
+prune -af`). Only when manual cleanup is impossible — or a state cannot be tested manually — restore
+the known-good disk baseline (or recreate from the image) between batches to return to a clean VM.
 
 ## Running the test suite against the VM
 

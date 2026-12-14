@@ -29,26 +29,42 @@ usage() {
 }
 
 ENV_FILE="${ETHOS_TEST_ENV_FILE:-$HOME/.config/ethos/test-password.env}"
-SYNC_MODE="head"   # head | wip | none
+SYNC_MODE="head" # head | wip | none
 FILTERS=()
 TIMEOUT=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --help|-h) usage; exit 0 ;;
-        --wip) SYNC_MODE="wip"; shift ;;
-        --no-sync) SYNC_MODE="none"; shift ;;
-        --filter)
-            [ $# -ge 2 ] || { echo "--filter needs a value" >&2; exit 2; }
-            FILTERS+=("$2"); shift 2 ;;
-        --timeout)
-            [ $# -ge 2 ] || { echo "--timeout needs a value" >&2; exit 2; }
-            TIMEOUT="$2"; shift 2 ;;
-        *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
+    --help | -h)
+        usage; exit 0
+        ;;
+    --wip)
+        SYNC_MODE="wip"; shift
+        ;;
+    --no-sync)
+        SYNC_MODE="none"; shift
+        ;;
+    --filter)
+        [ $# -ge 2 ] || {
+            echo "--filter needs a value" >&2; exit 2
+        }
+        FILTERS+=("$2"); shift 2
+        ;;
+    --timeout)
+        [ $# -ge 2 ] || {
+            echo "--timeout needs a value" >&2; exit 2
+        }
+        TIMEOUT="$2"; shift 2
+        ;;
+    *)
+        echo "Unknown option: $1 (try --help)" >&2; exit 2
+        ;;
     esac
 done
 
-[ -r "$ENV_FILE" ] || { echo "Missing credentials file: $ENV_FILE" >&2; exit 1; }
+[ -r "$ENV_FILE" ] || {
+    echo "Missing credentials file: $ENV_FILE" >&2; exit 1
+}
 set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
@@ -66,9 +82,13 @@ SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
 PY="${PYTHON:-$ROOT/.venv/bin/python}"
 
 for cmd in curl sshpass scp tar; do
-    command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required command: $cmd" >&2; exit 1; }
+    command -v "$cmd" >/dev/null 2>&1 || {
+        echo "Missing required command: $cmd" >&2; exit 1
+    }
 done
-[ -x "$PY" ] || { echo "Python interpreter not executable: $PY" >&2; exit 1; }
+[ -x "$PY" ] || {
+    echo "Python interpreter not executable: $PY" >&2; exit 1
+}
 
 health_code() {
     curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
@@ -140,7 +160,9 @@ EOF
 fi
 
 LOCAL_VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' backend/config.py | head -1)"
-[ -n "$LOCAL_VERSION" ] || { echo "Could not read APP_VERSION from backend/config.py" >&2; exit 1; }
+[ -n "$LOCAL_VERSION" ] || {
+    echo "Could not read APP_VERSION from backend/config.py" >&2; exit 1
+}
 
 remote_version() {
     "$PY" - <<'PY'
