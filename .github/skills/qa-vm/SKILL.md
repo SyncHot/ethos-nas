@@ -49,10 +49,16 @@ Docs-only and CI-only changes skip the VM.
 and then `return`s instead of `return 1` still exits 0 — `tests/test_gallery.py` did exactly that on
 2026-12-14 (`[FAIL] A1 GET /config — HTTP 401`, `[ABORT]`, reported `PASS`). Therefore:
 
-1. Triage per check, not per file: `grep -c '\[PASS\]'` and `grep -n '\[FAIL\]\|\[ABORT\]'` on
-   the log.
+1. Parse the saved log with the triage script — it flags `[FAIL]`/`[ABORT]` lines hidden by
+   exit 0, classifies the known VM-only classes below and exits 1 on an unexplained finding:
+   ```bash
+   .venv/bin/python run_tests.py 2>&1 | tee /tmp/suite.log
+   .venv/bin/python scripts/triage_suite.py /tmp/suite.log --markdown
+   ```
+   For a single file: `grep -c '\[PASS\]'` and `grep -n '\[FAIL\]\|\[ABORT\]'` on its log.
 2. Rerun every failed/aborted file alone against the VM before classifying it (flaky vs real).
-3. A file that matches none of the known classes below is a **new** finding, not baseline.
+3. A file that matches none of the known classes below is a **new** finding, not baseline. A
+   `CLASS NEW` row from the script is the same verdict; `--strict` also fails on known classes.
 4. For any class that needs a test change (host fixtures, CSP, self-spawn), follow skill
    `test-vm-portability` — including the 77=SKIP contract for self-spawn tests.
 5. A file reported `SKIP` is intentional, not a pass; record the reason in the report.

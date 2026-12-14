@@ -11,6 +11,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PYTHON="${PYTHON:-python}"
 
+# Cheap static audit: no new host-only test patterns (baseline checked in).
+echo ""
+echo "=== scripts/check_test_portability.py"
+"$PYTHON" scripts/check_test_portability.py
+
 for t in tests/test_stores.py \
     tests/test_store_migrations.py \
     tests/test_task_registry.py \
@@ -80,6 +85,7 @@ for t in tests/test_stores.py \
     tests/test_package_proxy_error.py \
     tests/test_package_core_state.py \
     tests/test_skills_index.py \
+    tests/test_tooling_scripts.py \
     tests/test_app_ui.py; do
     echo ""
     echo "=== $t"

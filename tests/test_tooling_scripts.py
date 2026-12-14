@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Tests for the test-portability guard and the suite triage script."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GUARD = ROOT / "scripts" / "check_test_portability.py"
+TRIAGE = ROOT / "scripts" / "triage_suite.py"
+
+DIRTY = """
+import jwt
+def main():
+    page.wait_for_function("() => true")
+    token = jwt.encode({}, settings.JWT_SECRET)
+    client.get("/tmp/host-only")
+    client.post("/api/auth/login", json={"username": "qa"})
+    gallery.INDEX_DB = "stale"
+    print("[SKIP] not on this host")
+    return 0
+def remote():
+    if os.environ.get("ETHOS_TEST_BASE"):
+        return 0
+    subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app"])
+"""
+
+
+def _run(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(script), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def main() -> int:
+    failures: list[str] = []
+
+    def check(name: str, condition: bool, detail: str = "") -> None:
+        if condition:
+            print(f"  [PASS] {name}")
+        else:
+            print(f"  [FAIL] {name}: {detail}")
+            failures.append(name)
+
+    with tempfile.TemporaryDirectory(prefix="ethos-tooling-") as raw:
+        tmp = Path(raw)
+        tests = tmp / "tests"
+        tests.mkdir()
+        sample = tests / "test_sample.py"
+        sample.write_text(DIRTY, encoding="utf-8")
+
+        result = _run(GUARD, "--root", str(tmp), "--no-baseline")
+        check("guard exits 1 on violations", result.returncode == 1, result.stderr)
+        for rule in ("TP001", "TP002", "TP003", "TP004", "TP005", "TP006"):
+            check(f"guard reports {rule}", rule in result.stdout, result.stdout)
+
+        clean = tests / "test_clean.py"
+        clean.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+        result = _run(GUARD, "--root", str(tmp), str(clean), "--no-baseline")
+        check("guard exits 0 on a clean file", result.returncode == 0, result.stderr)
+
+        baseline = tmp / "baseline.txt"
+        result = _run(GUARD, "--root", str(tmp), "--baseline", str(baseline), "--update-baseline")
+        check("baseline writes cleanly", result.returncode == 0, result.stderr)
+        result = _run(GUARD, "--root", str(tmp), "--baseline", str(baseline))
+        check("baseline suppresses known occurrences", result.returncode == 0, result.stderr)
+
+        sample.write_text(
+            DIRTY.replace(
+                '    page.wait_for_function("() => true")',
+                '    page.wait_for_function("() => true")\n    page.wait_for_function("() => 2")',
+            ),
+            encoding="utf-8",
+        )
+        result = _run(GUARD, "--root", str(tmp), "--baseline", str(baseline))
+        check("baseline does not hide a new occurrence", result.returncode == 1, result.stderr)
+        check("only the new occurrence is reported", "TP001" in result.stdout, result.stdout)
+        check("unchanged rules stay quiet", "TP005" not in result.stdout, result.stdout)
+
+        result = _run(GUARD, "--root", str(tmp), "--baseline", str(baseline), "--strict")
+        check("--strict ignores the baseline", result.returncode == 1, result.stderr)
+
+        log = tmp / "suite.log"
+        log.write_text(
+            "\n".join(
+                [
+                    "=== tests/test_false.py ===",
+                    "  [FAIL] A1 hidden by exit 0",
+                    "=== tests/test_host.py ===",
+                    "  [FAIL] A1 /tmp/ethos-host-only missing on VM",
+                    "=== tests/test_new.py ===",
+                    "  [FAIL] A1 boom",
+                    "=" * 60,
+                    "1/3 test files passed",
+                    "  PASS  tests/test_false.py  (1s)",
+                    "  FAIL  tests/test_host.py  (2s)",
+                    "  FAIL  tests/test_new.py  (3s)",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        result = _run(TRIAGE, str(log))
+        check("triage exits 1 on NEW", result.returncode == 1, result.stderr)
+        check("triage flags a false PASS", "FALSE PASS" in result.stdout, result.stdout)
+        check("triage classifies host /tmp", "host_tmp" in result.stdout, result.stdout)
+        check("triage marks unknown as NEW", "NEW         tests/test_new.py" in result.stdout, result.stdout)
+
+        result = _run(TRIAGE, str(log), "--json")
+        report = json.loads(result.stdout)
+        check("triage --json is valid", report["new"] == 1, result.stdout)
+        check("triage --json lists the false pass", report["false_pass"] == ["tests/test_false.py"])
+
+        known = tmp / "known.log"
+        known.write_text(
+            "\n".join(
+                [
+                    "=== tests/test_host.py ===",
+                    "  [FAIL] A1 /tmp/ethos-host-only missing on VM",
+                    "=== tests/test_cwd.py ===",
+                    "  [FAIL] A1 Invalid working directory 4004",
+                    "=" * 60,
+                    "0/2 test files passed",
+                    "  FAIL  tests/test_host.py  (1s)",
+                    "  FAIL  tests/test_cwd.py  (2s)",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        result = _run(TRIAGE, str(known))
+        check("triage tolerates known classes", result.returncode == 0, result.stderr)
+        result = _run(TRIAGE, str(known), "--strict")
+        check("triage --strict fails on known classes", result.returncode == 1, result.stderr)
+
+    if failures:
+        print(f"\n{len(failures)} check(s) failed")
+        return 1
+    print("\nall test-tooling checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

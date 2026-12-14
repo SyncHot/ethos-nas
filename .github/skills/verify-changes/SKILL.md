@@ -21,7 +21,11 @@ ruff check backend tests
 ```bash
 .venv/bin/python scripts/check_boundaries.py   # services must not import routers; no json.dump in routers
 .venv/bin/python scripts/check_logging.py      # no unexplained `except ...: pass`
+.venv/bin/python scripts/check_test_portability.py  # no new host-only test patterns
 ```
+`check_test_portability.py` uses `scripts/test_portability_baseline.txt`; only add a baseline entry
+after fixing the finding or consciously accepting it. `--strict` shows every finding, including
+known ones.
 
 ## 3. Frontend syntax
 ```bash
@@ -53,7 +57,9 @@ Full-suite evidence: a green CI job is **not** a green suite. For a QA gate run 
 QA VM (`qa-vm` skill) and triage the **per-check** output — `[FAIL]`/`[ABORT]` lines, not the file
 summary. `run_tests.py` trusts the exit code, and a test that `return`s after an abort exits 0:
 `tests/test_gallery.py` was reported PASS while printing `[FAIL] A1 GET /config — HTTP 401` and
-`[ABORT]` (2026-12-14). Rerun each failed file alone before blaming the change.
+`[ABORT]` (2026-12-14). Save the log and run `scripts/triage_suite.py /tmp/suite.log` — it flags
+false PASSes, classifies known VM-only classes and exits 1 on anything unexplained. Rerun each
+failed file alone before blaming the change.
 
 ## 5. Runtime checks
 `curl -sf http://localhost:9000/api/system/status` → 401 = up. If a backend change needs a restart, ask the user to use Settings → Restart; never restart the service yourself.

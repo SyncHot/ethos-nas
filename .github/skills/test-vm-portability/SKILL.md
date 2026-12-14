@@ -18,6 +18,20 @@ writing a new test and `qa-vm` covers running the gate.
 - A test starts its own uvicorn instance and logs in as the host user.
 - You are about to add a test that needs files, git repos, archives or a cwd.
 
+Run the static audit before editing — it encodes the rules below and fails on a new occurrence:
+
+```bash
+.venv/bin/python scripts/check_test_portability.py            # new findings only
+.venv/bin/python scripts/check_test_portability.py --strict   # everything (audit mode)
+```
+
+Rules: `TP001` string `wait_for_function`, `TP002` self-spawn + PAM login without `ETHOS_TEST_BASE`
+and `return 77`, `TP003` local-secret JWT in a remote-capable test, `TP004` `/tmp/` path sent to
+HTTP, `TP005` stale `INDEX_DB`, `TP006` `[SKIP]` + `return 0`. Existing occurrences are in
+`scripts/test_portability_baseline.txt`, keyed by `path:RULE:source-fingerprint` — a new expression
+in an already-baselined file is still reported. After fixing, run
+`scripts/check_test_portability.py --update-baseline`, and never add a line without a reason.
+
 ## 1. Classify before editing
 
 Run the file alone against the VM and read its checks, not just the exit code:
@@ -155,6 +169,7 @@ fix the abort path before trusting the summary.
 - The file passes standalone against a local isolated instance **and** against
   `ETHOS_TEST_BASE=http://localhost:18190`.
 - No host path, host cwd or self-minted JWT reaches the guest.
+- `scripts/check_test_portability.py` reports no new finding for the file.
 - No string `wait_for_function` remains in the file.
 - Self-spawn tests return 77 with a reason, and the runner reports SKIP separately.
-- The abort path exits non-zero; full-suite triage shows no new class of failure.
+- The abort path exits non-zero; `scripts/triage_suite.py` shows no new class of failure.

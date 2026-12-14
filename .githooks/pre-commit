@@ -19,9 +19,13 @@ staged="$(git diff --cached --name-only --diff-filter=ACMR)"
 py_changed=0
 be_changed=0
 js_changed=0
+tests_changed=0
 while IFS= read -r f; do
     case "$f" in
         *.py) py_changed=1 ;;
+    esac
+    case "$f" in
+        tests/*.py) tests_changed=1 ;;
     esac
     case "$f" in
         backend/*.py) be_changed=1 ;;
@@ -51,6 +55,11 @@ if [ "$py_changed" = 1 ]; then
         "$PY" scripts/check_logging.py
         if [ -f scripts/check_core_deps.py ]; then "$PY" scripts/check_core_deps.py; fi
     fi
+fi
+
+if [ "$tests_changed" = 1 ] && [ -f scripts/check_test_portability.py ]; then
+    echo "pre-commit: test portability guard"
+    "$PY" scripts/check_test_portability.py
 fi
 
 if [ "$js_changed" = 1 ] && command -v node >/dev/null 2>&1; then

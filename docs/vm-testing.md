@@ -36,6 +36,22 @@ cd ~/apps/compose/ethos-nas
 Per-file timeout is `--timeout` (default 900 s). Tests must never depend on the public package
 catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
 
+**Triage a full-suite log.** `run_tests.py` derives PASS/FAIL from the exit code alone, so a test
+that prints `[FAIL]`/`[ABORT]` and returns 0 is reported as PASS. Save the log and run
+`scripts/triage_suite.py` — it flags false PASSes, classifies the known VM-only classes and exits 1
+on an unexplained (`NEW`) failure:
+
+```bash
+.venv/bin/python run_tests.py 2>&1 | tee /tmp/suite.log
+.venv/bin/python scripts/triage_suite.py /tmp/suite.log --markdown
+```
+
+**Portability guard.** `scripts/check_test_portability.py` statically audits `tests/test_*.py` for
+host-only patterns (string `wait_for_function`, self-spawn + PAM login, local-secret JWT, `/tmp/`
+HTTP paths, stale `INDEX_DB`, `[SKIP]` returning 0). Existing occurrences live in
+`scripts/test_portability_baseline.txt`; `--strict` lists all, `--update-baseline` refreshes after a
+fix. It runs in `scripts/ci_fast.sh` and the pre-commit hook.
+
 **Remote fixtures (issue #75).** The editor E2E (`tests/test_editor.py`) hands fixture paths to the
 server API; against a guest that runs server-side, host `/tmp` paths are invisible there. When a
 probe shows the server cannot see local fixture paths, the test switches to `tests/fixture_remote.py`
