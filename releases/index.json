@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-14T17:13:21+00:00",
+  "generated_at": "2026-12-14T17:26:13+00:00",
   "latest": {
-    "version": "2.56.23",
-    "git_sha": "dc8f109",
-    "git_sha_full": "dc8f1091d1d69acb575f6bf95c5b5390c8216d66",
-    "build": 555,
-    "released_at": "2026-12-14T17:13:21+00:00",
-    "notes": "Processes: app and API are now admin-only — the process table exposed every account's command lines"
+    "version": "2.56.24",
+    "git_sha": "894dcaf",
+    "git_sha_full": "894dcafffec27e7c7a4975068037ce41a4ebbca3",
+    "build": 558,
+    "released_at": "2026-12-14T17:26:13+00:00",
+    "notes": "Watch folders: dedupe caches evict oldest-first (deterministic FIFO) instead of randomised hash order"
   },
   "releases": [
+    {
+      "version": "2.56.24",
+      "git_sha": "894dcaf",
+      "git_sha_full": "894dcafffec27e7c7a4975068037ce41a4ebbca3",
+      "build": 558,
+      "released_at": "2026-12-14T17:26:13+00:00",
+      "notes": "Watch folders: dedupe caches evict oldest-first (deterministic FIFO) instead of randomised hash order"
+    },
     {
       "version": "2.56.23",
       "git_sha": "dc8f109",
@@ -201,14 +209,6 @@
       "build": 462,
       "released_at": "2026-12-10T16:17:05+00:00",
       "notes": "Terminal: paste images from the clipboard and large text pastes arrive reliably"
-    },
-    {
-      "version": "2.55.0",
-      "git_sha": "5575d5c",
-      "git_sha_full": "5575d5c3dc9100dc7ce805bac8e4e5bd932fbff5",
-      "build": 460,
-      "released_at": "2026-12-10T12:29:02+00:00",
-      "notes": "Photos albums can be shared as public links for people without an EthOS account (issue #5)."
     }
   ]
 }
