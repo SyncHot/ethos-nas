@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.26] - 2026-12-14
+
+### Fixed
+- Music discovery covers render again: podcast/radio artwork arrives as remote CDN URLs, which the
+  strict CSP blocked in every `<img>`. The URLs are now rewritten to the same-origin
+  `/api/music/thumb` relay, and dead or mislabeled upstreams degrade to a neutral placeholder tile
+  instead of a console error (#109).
+
 ## [2.56.25] - 2026-12-14
 
 ### Fixed
