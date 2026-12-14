@@ -49,7 +49,7 @@ def main() -> int:
 
         count = watch_folders.scan_folder(
             str(tmp), parse_torrent=_parse, build_task=lambda info: {"id": info["hash"]},
-            enqueue=enqueue, seen=set(), failed=set(), logger=LOG,
+            enqueue=enqueue, seen={}, failed={}, logger=LOG,
             on_queued=lambda: calls.append("pump"))
         check("queues every torrent", count == 2, str(count))
         check("enqueue called per torrent", sorted(item[0] for item in queued) == ["h-a", "h-b"],
@@ -60,21 +60,21 @@ def main() -> int:
               not (tmp / "a.torrent").exists() and (tmp / ".processed" / "a.torrent").exists())
 
         print("dedupe")
-        seen = {"h-a", "h-b"}
+        seen = dict.fromkeys(("h-a", "h-b"))
         (tmp / "a.torrent").write_text("a")
         count = watch_folders.scan_folder(
             str(tmp), parse_torrent=_parse, build_task=lambda info: {"id": info["hash"]},
-            enqueue=enqueue, seen=seen, failed=set(), logger=LOG)
+            enqueue=enqueue, seen=seen, failed={}, logger=LOG)
         check("known infohash is skipped", count == 0, str(count))
         check("skipped file is left in place", (tmp / "a.torrent").exists())
 
         print("failures")
         (tmp / "a.torrent").unlink()
         (tmp / "broken.torrent").write_text("bad")
-        failed = set()
+        failed = {}
         count = watch_folders.scan_folder(
             str(tmp), parse_torrent=_parse, build_task=lambda info: {"id": info["hash"]},
-            enqueue=enqueue, seen=set(), failed=failed, logger=LOG)
+            enqueue=enqueue, seen={}, failed=failed, logger=LOG)
         check("unparseable torrent is not queued", count == 0)
         check("filename remembered as failed", "broken.torrent" in failed)
 
@@ -85,16 +85,20 @@ def main() -> int:
         check("collision gets a suffix", moved is not None and moved.endswith("c.1.torrent"),
               str(moved))
 
-        print("bounded dedupe set")
-        bucket = set()
+        print("bounded dedupe bucket")
+        bucket: dict = {}
         for index in range(10):
             watch_folders.remember(bucket, f"x{index}", cap=5)
-        check("set stays bounded", len(bucket) == 5, str(len(bucket)))
-        check("newest entries survive", "x9" in bucket)
+        check("bucket stays bounded", len(bucket) == 5, str(len(bucket)))
+        # Exact membership — with a hash-ordered set this was seed-dependent (#104).
+        check("oldest entries evicted first (survivors x5..x9)",
+              list(bucket) == ["x5", "x6", "x7", "x8", "x9"], str(list(bucket)))
+        watch_folders.remember(bucket, "x5", cap=5)
+        check("re-adding keeps FIFO position", list(bucket)[0] == "x5", str(list(bucket)))
 
         check("missing folder returns 0", watch_folders.scan_folder(
             str(tmp / "nope"), parse_torrent=_parse, build_task=lambda info: {},
-            enqueue=lambda *_: None, seen=set(), failed=set(), logger=LOG) == 0)
+            enqueue=lambda *_: None, seen={}, failed={}, logger=LOG) == 0)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

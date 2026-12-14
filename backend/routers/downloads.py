@@ -1475,8 +1475,8 @@ async def _pump_scoped() -> None:
 
 _watch_stop = threading.Event()
 _watch_thread: Optional[threading.Thread] = None
-_seen_torrents: set = set()  # infohashes already queued this session (race guard)
-_failed_torrents: set = set()  # filenames that failed to parse (log dedupe)
+_seen_torrents: dict = {}  # infohashes already queued this session (race guard; insertion-ordered, bounded)
+_failed_torrents: dict = {}  # filenames that failed to parse (log dedupe; insertion-ordered, bounded)
 _pending_pumps: set = set()  # fire-and-forget _pump task refs (GC guard)
 
 

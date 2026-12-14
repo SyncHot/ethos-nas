@@ -19,12 +19,17 @@ logger = logging.getLogger("ethos-nas.services.watch_folders")
 DEFAULT_SEEN_CAP = 5000
 
 
-def remember(bucket: set, value: str, cap: int = DEFAULT_SEEN_CAP) -> None:
-    """Add to a dedupe set while keeping it bounded (the scanner is long-lived)."""
-    bucket.add(value)
-    if len(bucket) > cap:
-        for extra in list(bucket)[: len(bucket) - cap]:
-            bucket.discard(extra)
+def remember(bucket: dict, value: str, cap: int = DEFAULT_SEEN_CAP) -> None:
+    """Add to a dedupe bucket while keeping it bounded (the scanner is long-lived).
+
+    ``bucket`` is an insertion-ordered dict used as a set (value -> None): when
+    the cap is exceeded the least-recently-added entries go first. A plain
+    ``set`` iterates in hash order — randomised per process — so eviction could
+    drop a just-remembered entry while older ones survived (#104).
+    """
+    bucket.setdefault(value, None)
+    while len(bucket) > cap:
+        del bucket[next(iter(bucket))]
 
 
 def move_processed(folder: str, filename: str, logger) -> str | None:
@@ -52,7 +57,7 @@ def move_processed(folder: str, filename: str, logger) -> str | None:
 
 
 def scan_folder(folder: str, *, parse_torrent, build_task, enqueue,
-                seen: set, failed: set, logger, on_queued=None) -> int:
+                seen: dict, failed: dict, logger, on_queued=None) -> int:
     """Queue every new torrent in ``folder``; returns how many were queued.
 
     - ``parse_torrent(bytes) -> dict`` must return at least ``hash``, ``name``,
