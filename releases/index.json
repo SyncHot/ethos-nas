@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-13T23:40:51+00:00",
+  "generated_at": "2026-12-14T00:27:32+00:00",
   "latest": {
-    "version": "2.56.21",
-    "git_sha": "79d8bf1",
-    "git_sha_full": "79d8bf1b0c620a65f87b4375beec2c8e7dce97b3",
-    "build": 534,
-    "released_at": "2026-12-13T23:40:51+00:00",
+    "version": "2.56.22",
+    "git_sha": "d9216a5",
+    "git_sha_full": "d9216a5ec13d89c274816283898aff092ff7c46f",
+    "build": 538,
+    "released_at": "2026-12-14T00:27:32+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.22",
+      "git_sha": "d9216a5",
+      "git_sha_full": "d9216a5ec13d89c274816283898aff092ff7c46f",
+      "build": 538,
+      "released_at": "2026-12-14T00:27:32+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.21",
       "git_sha": "79d8bf1",
@@ -201,14 +209,6 @@
       "build": 457,
       "released_at": "2026-12-10T11:52:22+00:00",
       "notes": "Terminal PWA: installable /terminal app with notifications when a long command or the session finishes"
-    },
-    {
-      "version": "2.53.2",
-      "git_sha": "d72992e",
-      "git_sha_full": "d72992ef37e6560b855cc3d0b2029e53c67ddf36",
-      "build": 450,
-      "released_at": "2026-12-10T09:42:04+00:00",
-      "notes": "Music (phone PWA): internal module split — same behaviour, faster to change"
     }
   ]
 }
