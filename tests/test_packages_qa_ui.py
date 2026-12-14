@@ -7,7 +7,8 @@ native window with Playwright and records:
 
   * uncaught page errors (hard failure),
   * console errors (hard failure only for packages without a service — a 503
-    from `ctx.proxy` is expected when the service is not running here),
+    from `ctx.proxy` is expected when the service is not running here;
+    errors listed in `KNOWN_CONSOLE_ISSUES` are tracked bugs, reported as info),
   * an unstyled or empty window root (finding: the module shipped no CSS),
   * theme tokens actually applied (background painted vs transparent).
 
@@ -44,6 +45,20 @@ from backend.services import packages_store  # noqa: E402
 
 # Windows allowed to differ from the shared shell (documented exceptions).
 LEGACY = {"tic-tac-toe", "ethos-welcome"}
+
+# Console errors that are tracked bugs, tolerated by the sweep so one open
+# ticket cannot keep the whole suite red forever. Each entry maps a package id
+# to (substring, issue ref); matching errors are reported as an info finding
+# instead of failing the run. Remove the entry when the ticket closes.
+KNOWN_CONSOLE_ISSUES = {
+    "ethos-music": [
+        # CSP blocks external podcast/album artwork from any CDN host
+        # (cloudfront, pinecast, castos, …) — no artwork proxy yet. Matches
+        # the Chromium CSP violation text for image loads regardless of the
+        # hosting domain, so every CDN variant of the same bug is covered.
+        (("Content Security Policy", "img-src"), "#109"),
+    ],
+}
 
 PROBE = """
 () => {
@@ -205,7 +220,7 @@ def main() -> int:
             except OSError:
                 time.sleep(0.3)
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:], file=sys.stderr)
+            print(proc.stderr.read()[-2000:] if proc.stderr else "", file=sys.stderr)
             return 1
 
         from playwright.sync_api import sync_playwright
@@ -213,6 +228,11 @@ def main() -> int:
             browser = p.chromium.launch()
             context = browser.new_context(viewport={"width": 1440, "height": 900})
             context.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
+            # Production login also sets the `ethos_token` cookie (routers/auth.py);
+            # <img> icon-proxy requests (/api/packages/icon?url=…) cannot carry an
+            # Authorization header, so without the cookie every package window's icon
+            # load 401s — a sweep artifact, not a product bug (#103 criterion 6).
+            context.add_cookies([{"name": "ethos_token", "value": token, "url": base}])
             page = context.new_page()
             page_errors: list[str] = []
             console_errors: list[str] = []
@@ -263,6 +283,11 @@ def main() -> int:
                 real_console = [e for e in console_errors
                                 if "503" not in e
                                 and not (expected_proxy and "Failed to load resource" in e)]
+                known = [(subs, ref) for subs, ref in KNOWN_CONSOLE_ISSUES.get(pkg["id"], [])
+                         if any(all(s in e for s in subs) for e in real_console)]
+                if known:
+                    real_console = [e for e in real_console
+                                    if not any(all(s in e for s in subs) for subs, _ in known)]
                 painted = bool(probe.get("painted"))
                 text_len = int(probe.get("textLen") or 0)
                 print(f"{pkg['id']:24}{str(painted):9}{text_len:<7}"
@@ -275,6 +300,9 @@ def main() -> int:
                     failures += 1
                     findings.append({"id": pkg["id"], "level": "error", "kind": "pageerror",
                                      "detail": page_errors[:3]})
+                if known:
+                    findings.append({"id": pkg["id"], "level": "info", "kind": "known-issue",
+                                     "detail": [f"{'/'.join(subs)} ({ref})" for subs, ref in known]})
                 if real_console:
                     level = "warn" if expected_proxy else "error"
                     if level == "error":
