@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.23] - 2026-12-14
+
+### Security
+- Process Manager is now admin-only: `GET /api/processes` had no admin check, so any authenticated
+  account could read the full process table including command lines (argv can carry secrets). The app
+  is hidden from non-admins on the desktop, and the kill affordances render only for admins (#102).
+
 ## [2.56.22] - 2026-12-14
 
 ### Fixed
