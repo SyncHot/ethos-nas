@@ -33,6 +33,11 @@ os.environ.update(
         "ETHOS_PACKAGES_ALLOW_INSECURE": "1",
         "ETHOS_PACKAGES_ALLOW_PRIVATE": "1",
         "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+        # The install preflight demands a 2 GiB free-space reserve by default
+        # (settings.PACKAGES_MIN_FREE_MB); the QA VM guest has less, which made
+        # demo-pkg installs fail with 507 there (#110). The fixture installs a
+        # ~100 B file-only package, so disable the reserve for hermetic runs.
+        "ETHOS_PACKAGES_MIN_FREE_MB": "0",
     }
 )
 sys.path.insert(0, str(ROOT))
