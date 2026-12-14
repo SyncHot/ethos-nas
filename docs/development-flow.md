@@ -25,6 +25,11 @@ gets fixed in the same commit.
   **File map**; label `feature` / `bug` / `task` (+ `blocked`).
 - Labels double as the work dashboard: no label = backlog → `in-progress` → `qa` → closed by the
   push that implements it. A QA failure reopens `in-progress` with a comment saying what failed.
+- **Resume rule:** an issue that already carries `in-progress` is where the next session starts —
+  announce `wznawiam #N`, restate where it stopped (last comment, unticked boxes), continue. No new
+  ticket and no unrelated task while it is open; several `in-progress` issues → most recently
+  updated, or one short question; `qa` issues are closed or fixed before anything new. Only an
+  explicit user override or a production hotfix may set it aside, and the deferral gets said out loud.
 - Larger work also gets `docs/<feature>.md` (plan, file map, status checkboxes) — skill `feature-doc`.
 - Skill `work-issue` drives the whole loop for an issue number.
 

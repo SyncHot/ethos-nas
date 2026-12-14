@@ -174,8 +174,12 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **Backlog:** Forgejo issues (`marcin/ethos-nas`) are the backlog and work dashboard — file a
   ticket *before* implementing (ticket-first workflow, global AGENTS.md; skill `work-issue`).
   Flow labels: no label = backlog → `in-progress` → `qa` → close on push; QA failure returns the
-  issue to `in-progress`. `TODO.md` is frozen closed-item history only; full text of completed
-  items is in the private archive repo (`git log private-archive/master`), not in this checkout.
+  issue to `in-progress`. **An issue already labeled `in-progress` is where work starts:** announce
+  it (`wznawiam #N`), state where it stopped, and continue — no new task, no new ticket, while it is
+  open. Several `in-progress` issues mean pick the most recently updated or ask; `qa` issues get
+  closed or fixed first. Only an explicit user override (`na razie zostaw #N`) or a hotfix for a
+  broken appliance may push it aside. `TODO.md` is frozen closed-item history only; full text of
+  completed items is in the private archive repo (`git log private-archive/master`).
 - **Features:** create `docs/<feature>.md` with plan + file map + status checkboxes, update as work lands.
 - **Android:** any change in `ethos-moments` / `ethos-video` requires bumping
   `versionCode`, running `./build.sh`, verifying `/api/app/version?app=<app>` and mirroring the feature
