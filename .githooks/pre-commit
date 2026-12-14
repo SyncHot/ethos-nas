@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Fast pre-commit gate for EthOS NAS.
+#
+# Mirrors the cheap half of `scripts/ci_fast.sh` and the `verify-changes` skill, so an
+# obvious breakage never reaches a push. The full gate (tests, QA VM, Playwright) stays in
+# CI and in the skill; this only runs what takes a few seconds.
+#
+# Installed via `git config core.hooksPath .githooks`. Bypass with `git commit --no-verify`
+# only when CI will run on the same commit anyway.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+PY="python3"
+if [ -x .venv/bin/python ]; then PY=".venv/bin/python"; fi
+
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+[ -z "$staged" ] && exit 0
+
+py_changed=0
+be_changed=0
+js_changed=0
+while IFS= read -r f; do
+    case "$f" in
+        *.py) py_changed=1 ;;
+    esac
+    case "$f" in
+        backend/*.py) be_changed=1 ;;
+    esac
+    case "$f" in
+        frontend/static/*.js) case "$f" in */vendor/*) ;; *) js_changed=1 ;; esac ;;
+    esac
+done <<<"$staged"
+
+if [ "$be_changed" = 1 ]; then
+    echo "pre-commit: compileall backend"
+    "$PY" -m compileall -q backend -x '^backend/data'
+fi
+
+if [ "$py_changed" = 1 ]; then
+    RUFF="ruff"
+    if [ -x .venv/bin/ruff ]; then RUFF=".venv/bin/ruff"; fi
+    if command -v "$RUFF" >/dev/null 2>&1; then
+        echo "pre-commit: ruff"
+        "$RUFF" check backend tests
+    else
+        echo "pre-commit: ruff not installed — skipped (CI runs it)"
+    fi
+    if [ "$be_changed" = 1 ]; then
+        echo "pre-commit: boundaries + logging guards"
+        "$PY" scripts/check_boundaries.py
+        "$PY" scripts/check_logging.py
+        if [ -f scripts/check_core_deps.py ]; then "$PY" scripts/check_core_deps.py; fi
+    fi
+fi
+
+if [ "$js_changed" = 1 ] && command -v node >/dev/null 2>&1; then
+    echo "pre-commit: node --check"
+    while IFS= read -r f; do
+        case "$f" in
+            frontend/static/*.js) case "$f" in */vendor/*) continue ;; esac ;;
+            *) continue ;;
+        esac
+        [ -f "$f" ] || continue
+        node --check "$f" || { echo "pre-commit: syntax error in $f"; exit 1; }
+    done <<<"$staged"
+fi
+
+echo "pre-commit: ok"

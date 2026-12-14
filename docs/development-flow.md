@@ -1,0 +1,118 @@
+# Development flow — how a change travels through this repo
+
+One page that ties together the files that already govern the work: `AGENTS.md` (rules),
+`.github/skills/*/SKILL.md` (procedures), `.github/instructions/*.md` (Copilot editor rules),
+`.github/workflows/ci.yml` + `.forgejo/workflows/ci.yml` (one gate, `scripts/ci_fast.sh`),
+`docs/*.md` (specs) and `tests/test_*.py` (guards).
+
+Status: living document. If a step here contradicts `AGENTS.md`, `AGENTS.md` wins and this file
+gets fixed in the same commit.
+
+## 0. Where each kind of truth lives
+
+| Kind | File | Notes |
+|---|---|---|
+| Hard rules, architecture, invariants | `AGENTS.md` | Canonical for the agent |
+| Procedures ("how to do X here") | `.github/skills/<name>/SKILL.md` | 20 skills; discovered by Pi through the `.agents/skills` symlink |
+| Editor-time rules (VS Code Copilot) | `.github/instructions/*.md` | `applyTo` globs — **not** loaded by Pi, keep in sync with AGENTS.md |
+| Feature specs and design | `docs/<feature>.md` | 70+ files, each one a spec + status checkboxes |
+| Automated guards | `tests/test_*.py`, `scripts/check_*.py` | Enforce the invariants listed in AGENTS.md |
+| Backlog | Forgejo issues (`marcin/ethos-nas`) | `TODO.md` is frozen closed-item history |
+
+## 1. Entry: a ticket before code
+
+- File a Forgejo issue with **Problem/Why**, **Scope in/out**, **acceptance checkboxes**,
+  **File map**; label `feature` / `bug` / `task` (+ `blocked`).
+- Labels double as the work dashboard: no label = backlog → `in-progress` → `qa` → closed by the
+  push that implements it. A QA failure reopens `in-progress` with a comment saying what failed.
+- Larger work also gets `docs/<feature>.md` (plan, file map, status checkboxes) — skill `feature-doc`.
+- Skill `work-issue` drives the whole loop for an issue number.
+
+## 2. Before coding: load the skill, read the spec
+
+1. Pick the row in `AGENTS.md` → "Skills" table for the task type; read
+   `.github/skills/<name>/SKILL.md` directly (that path always works, symlink or not).
+2. Read the spec the rule points at (`docs/app-ui.md`, `docs/packages.md`, `docs/logs.md`, …) and the
+   guard test that enforces it. Tests are the executable half of the spec.
+3. If the change touches an invariant, the guard test must be extended in the same commit — a rule
+   without a failing-guard update is not done.
+
+## 3. Coding invariants (short list, details in AGENTS.md)
+
+AuthZ (`require_admin` / `require_role`, exact `public_paths`) · `path_scope.sanitize` on every path
+· child logger per module + no silent `except …: pass` · state through `json_store` · core must not
+import packages and packages must not be imported by `backend/**` · host software only via
+`system_requires` helpers · one notification system · sharing is view-only grants · long actions use
+`core/progress.js` · app windows use `mountShell()` and the `.ui-*` design system · PWA public paths
+are exact.
+
+## 4. Verification gate
+
+Local, fast (`git commit` runs it automatically through `.githooks/pre-commit`):
+
+```bash
+python -m compileall -q backend -x '^backend/data'
+python -c "import backend.main; print('import OK')"
+ruff check backend tests
+python scripts/check_boundaries.py && python scripts/check_logging.py && python scripts/check_core_deps.py
+node --check <changed files in frontend/static>
+```
+
+Full gate — skill `verify-changes`, mirroring `.github/workflows/ci.yml`:
+the above plus the `scripts/ci_fast.sh` test list and the targeted tests for the changed area
+(`run_tests.py`, `ETHOS_TEST_PASSWORD` required).
+
+**QA VM gate (runtime changes):** sync the candidate tree to the QA VM and run the tests + Playwright
+there — `docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191. Local isolated instances
+(`ETHOS_PORT=9002 ETHOS_DATA_DIR=/tmp/...`) are a pre-check, not the gate. Docs-only and CI-only
+changes skip the VM.
+
+## 5. Commit and push
+
+- `feat(<scope>): …` / `fix(<scope>): …` / `docs: …` / `refactor(<scope>): …`, with `(#N)` when an
+  issue exists.
+- Push to **both** remotes: `origin` (Forgejo) and `github` (mirror) — branches and tags included
+  (skill `git-myserver`).
+- Close the issue in the same push and tick the acceptance checkboxes.
+
+## 6. Release (runtime changes only)
+
+1. Bump `APP_VERSION` (`backend/config.py`).
+2. Add the `CHANGELOG.md` section for the new version.
+3. `scripts/ethos-release publish` → signed `releases/index.json` + `.sig` (offline Ed25519 key).
+   Never hand-edit the index, never commit the key.
+4. Commit the index separately, push it, then tag `vX.Y.Z` and push both remotes.
+5. `.forgejo/workflows/release.yml` runs on the tag: same gate as `ci`, verifies tag == `APP_VERSION`
+   == CHANGELOG section, then creates the GitHub release.
+6. **The user applies the update to production** (Settings → Update, or the root helper
+   `deploy/ethos-update` with its own signature check, health probe and rollback). The agent never
+   restarts or installs on production.
+
+Docs-only pushes keep the version. Skills: `release-tag-changelog` (every runtime push),
+`release` (cut it now), `release-core-update` (updater changes).
+
+## 7. Side tracks
+
+- **Packages** (`~/apps/compose/ethos-packages`): skill `add-package`; `ethos-pack build|readme|lint|
+  sign|verify`, `scripts/ethos-qa static --live`, install one package at a time.
+- **Android** (`ethos-moments`, `ethos-video`): skill `release-android-apk`; bump `versionCode`,
+  `./build.sh`, verify `/api/app/version?app=…`, mirror the feature in the PWA, report parity.
+  `ethos-music` is retired — the phone client is the `/music` PWA.
+- **Security audit**: skill `security-invariant-review` before touching auth, paths, shares or sudo.
+
+## 8. Who may do what
+
+| Action | Agent | User |
+|---|---|---|
+| Commit, push both remotes, tag, publish signed index | ✅ | — |
+| Restart the QA VM service / VM | ✅ | — |
+| Restart production `:9000` | ❌ (ask) | ✅ |
+| Install updates on production | ❌ | ✅ (Settings → Update) |
+| File/close/comments on Forgejo issues | ✅ | ✅ |
+
+## 9. Known gaps
+
+- `.github/instructions/*.md` are Copilot-format and invisible to Pi; `AGENTS.md` is canonical.
+- The pre-commit hook covers compile/ruff/guards/JS syntax only — tests and Playwright are CI + QA VM,
+  so `git commit` passing does not mean "verified".
+- `TODO.md` is history; anything that looks like open work there is archival, not backlog.

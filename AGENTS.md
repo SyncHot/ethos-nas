@@ -129,6 +129,15 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
 
 ## Skills — load before working
 
+Procedures live in `.github/skills/<name>/SKILL.md` — **read that path directly**; it always works.
+Pi also discovers them by name through the `.agents/skills → ../.github/skills` symlink. A skill
+name that does not resolve means the file was renamed: fix the table, do not guess.
+
+`.github/instructions/*.md` are VS Code Copilot rules (`applyTo` globs). Pi does **not** load them;
+`AGENTS.md` is canonical and the two are kept in sync by hand — when they disagree, this file wins.
+The full flow (ticket → skill → gate → push → release → QA VM) is written down once in
+`docs/development-flow.md`.
+
 | Task | Skill |
 |---|---|
 | New/changed endpoint or `/api` domain | `add-api-endpoint` |
@@ -189,7 +198,10 @@ the index, never commit the key, never let the API pass the helper a URL/ref/com
   production, sync the candidate tree to the QA VM per `docs/vm-testing.md`, run the relevant tests
   there (Playwright UI tests included), and only push + cut the release when green. Local
   isolated-instance runs are a quick pre-check, not the gate. Docs-only/CI-only changes skip the VM.
-- **Done:** `verify-changes` green, server up on :9000 (401 health check), report changed files.
+- **Done:** `verify-changes` green, QA VM run reported for runtime changes, server up on :9000
+  (401 health check), changed files listed. `.githooks/pre-commit` (installed with
+  `git config core.hooksPath .githooks`) runs the cheap half of the gate on every commit — passing it
+  is not verification.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,
   or inherently manual (sudo, UI restart).
