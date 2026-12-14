@@ -19,29 +19,53 @@ Docs-only and CI-only changes skip the VM.
 
 ## Procedure
 
-1. `source ~/.config/ethos/test-password.env` (exports `ETHOS_TEST_BASE=http://localhost:18190`,
-   `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD`; port forward 18191 → guest SSH).
-2. Sync the candidate tree into the guest per `docs/vm-testing.md` ("Syncing current code into the
-   VM"): tar/scp to `qa@localhost:/tmp/`, then the guest script that replaces `/opt/ethos-nas`,
-   keeps `.venv`, reinstalls deps and restarts the service. `/opt/ethos-nas` is a **file copy, not a
-   git checkout**.
-3. Health check: `curl -s localhost:18190/api/system/status` → HTTP 401 means "up".
-4. Run the relevant tests against `ETHOS_TEST_BASE=http://localhost:18190` — targeted files first,
-   then `run_tests.py --filter`; Playwright UI tests against the VM.
-5. Report: which tests ran, results, and any VM caveat hit. Only when green: push and cut the release.
+1. Credentials: `set -a; . ~/.config/ethos/test-password.env; set +a` (mode 600; exports
+   `ETHOS_TEST_USER=qa`, `ETHOS_TEST_PASSWORD`, `ETHOS_TEST_BASE=http://localhost:18190`). Never
+   print, copy or store the password anywhere else — the env file is the only store.
+2. Health: `curl -s -o /dev/null -w '%{http_code}' http://localhost:18190/api/system/status` → 401
+   means up. On connection refused start the VM through the VMM control plane
+   (http://127.0.0.1:8095); first boot takes ~100 s.
+3. Sync the candidate tree (`docs/vm-testing.md`, "Syncing current code into the VM"). HEAD:
+   `git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD` → `scp -P 18191` to
+   `qa@localhost:/tmp/` → on the guest replace everything except `.venv`, untar,
+   `chown -R ethos-nas:ethos-nas /opt/ethos-nas`, `runuser -u ethos-nas -- .venv/bin/pip install -q -r
+   requirements.txt`, `systemctl restart ethos-nas`. For uncommitted WIP tar the tree excluding
+   `.venv/`, `backend/data/`, `node_modules/` — committing first keeps the VM baseline a known sha.
+4. Root commands on the guest: password as stdin's **first** line, then the script:
+   `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -p
+   "$ETHOS_TEST_PASSWORD" ssh -o StrictHostKeyChecking=no -p 18191 qa@localhost 'sudo -S -p "" bash -s'`.
+5. Verify the sync before trusting results: `GET /api/system/version` (as `qa`) reports the local
+   `APP_VERSION`. The appliance image bakes an older build — unsynced runs test stale code.
+6. Run the relevant tests against `ETHOS_TEST_BASE=http://localhost:18190`: targeted files first,
+   then `run_tests.py --filter <area>`; Playwright UI tests against the VM.
+7. Package-app UI QA: the VM starts with no packages; the community source (GitHub raw `index.json`,
+   pinned key) is preconfigured. Install the package first (Package Center API/UI) — file-only
+   packages such as ethos-editor need no runtime.
+8. Report: tests run, results, synced revision, VM caveats. Only when green: push and release.
 
 ## Pitfalls
 
-- Never combine `<<< "$PW"` with a heredoc in the guest — the heredoc wins and sudo eats the script.
-- Feed the sudo password as stdin's **first** line, then the script body.
+- Never combine `<<< "$PW"` with a heredoc over ssh — the heredoc wins and sudo receives the script
+  as the password (`Sorry, try again` / `no password was provided`).
+- The login response field is `token`, not `access_token`; scripts looking for `access_token` report
+  a false "login failed". Role sits in the JWT payload.
+- Transient `Invalid credentials` right after boot/restart (journal: `pam_unix(login:account): setuid
+  failed`) — retry once the service is healthy; SSH with the same password usually still works.
+- `/opt/ethos-nas` on the guest has **no `.git`** — compare shas from the host, you cannot diff inside.
 - Port forwards are constrained to `(18190, 18194)`; a recreated VM must keep them.
-- Install packages one at a time; parallel installs exhaust guest RAM and Docker disk.
-- Restore the baseline snapshot *between* batches, not in the middle of one.
-- The production service on `:9000` is never restarted by the agent; the VM service is
-  pre-authorized.
+- Install packages one at a time; parallel installs exhaust guest RAM and Docker disk. Restore the
+  baseline snapshot *between* batches, not mid-batch.
+- Playwright login race: a successful login triggers an inline `window.location.reload()`, and
+  `wait_for_function("typeof window.openApp === 'function'")` also passes on the OLD document — wrap
+  the submit in `pg.expect_navigation(wait_until='networkidle')`, then wait for `openApp`.
+- Package UI selectors drift between versions (`ed-project` → `.ed-recent-row[data-path]`); dump the
+  live DOM before hardcoding selectors.
+- Tests must not depend on the public catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
+- The VM is disposable; recreate from `/mnt/SharedDrive/vm-images/*.img.xz` if the disk corrupts.
+- Restarting the VM or its `ethos-nas` service is pre-authorized. Production (`:9000`) is user-only.
 
 ## Verification
 
-- Targeted tests and the fast suite pass inside the VM, Playwright green where UI changed.
-- `GET :18190/api/system/status` healthy after the sync, logs free of new `ERROR` records.
+- Targeted tests and the fast suite pass inside the VM; Playwright green where UI changed.
+- `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced `APP_VERSION`.
 - Report names the tests run, the VM revision synced, and anything skipped.
