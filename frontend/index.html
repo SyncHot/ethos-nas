@@ -115,6 +115,16 @@
                phones, where the taskbar is hidden and windows are full-screen. */
             --workspace-bottom: var(--taskbar-h);
             --sidebar-w: 216px;
+            /* Task-panel colours (progress.css) — mirror tokens.css so the desktop
+               shell resolves them without loading that stylesheet (#86). Values are
+               identical to the pre-#80 hardcoded colours: zero visual change. */
+            --ui-task-ok: #22c55e;
+            --ui-task-ok-soft: rgba(34, 197, 94, 0.7);
+            --ui-task-bad: #ef4444;
+            --ui-task-bad-soft: rgba(239, 68, 68, 0.7);
+            --ui-task-idle: #94a3b8;
+            --ui-task-idle-soft: rgba(148, 163, 184, 0.7);
+            --ui-task-error-text: #fca5a5; /* dark surfaces; light overrides below (#83) */
         }
         :root.dark {
             --bg-primary: #0a0f1e;
@@ -141,6 +151,7 @@
             --accent: #2563eb;
             --accent-glow: rgba(37, 99, 235, 0.15);
             --topbar-bg: rgba(255,255,255,0.85);
+            --ui-task-error-text: #b91c1c; /* AA 6.5:1 on white surfaces (#83/#86) */
         }
         :root.light body { color: #1e293b; }
         :root.light .topbar-clock { color: #475569; }
