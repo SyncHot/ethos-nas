@@ -31,8 +31,10 @@ the app-level fix (T-0014).
 Run:  .venv/bin/python tests/test_editor_git_cross_user.py
       ETHOS_TEST_BASE=http://127.0.0.1:9001 to target a non-default port.
 """
+
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -40,6 +42,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import subprocess
 import sys
@@ -98,12 +102,14 @@ def api(method, path, token=None, body=None):
 def run(cmd, env=None, cwd=None):
     return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=cwd, timeout=60)
 
+
 def _read(path: str) -> str:
     with open(path) as f:
         return f.read()
 
 
 # ── Part A: interim script mechanics ────────────────────────────────────────
+
 
 def part_a():
     print("\nPart A — setup_scripts/enable_editor_git.sh mechanics")
@@ -124,8 +130,7 @@ def part_a():
 
         before = _read(cfg)
         r2 = run(["bash", SCRIPT, "--all"], env=env)
-        check("re-run is idempotent", r2.returncode == 0 and _read(cfg) == before,
-              r2.stderr.strip()[:200])
+        check("re-run is idempotent", r2.returncode == 0 and _read(cfg) == before, r2.stderr.strip()[:200])
 
         r3 = run(["bash", SCRIPT, "relative/path"], env=env)
         check("relative path rejected", r3.returncode != 0)
@@ -135,8 +140,7 @@ def part_a():
         # per-repo entry: the real repo path, canonicalized into the config
         r5 = run(["bash", SCRIPT, REPO], env=env)
         cfg_text = _read(cfg)
-        check("per-repo entry added", r5.returncode == 0 and f"directory = {REPO}" in cfg_text,
-              r5.stderr.strip()[:200])
+        check("per-repo entry added", r5.returncode == 0 and f"directory = {REPO}" in cfg_text, r5.stderr.strip()[:200])
 
         # Part B consumes the --all config if fakeroot is available
         part_b(cfg)
@@ -145,6 +149,7 @@ def part_a():
 
 
 # ── Part B: cross-user mechanism (fakeroot) ─────────────────────────────────
+
 
 def part_b(cfg_all):
     if shutil.which("fakeroot") is None:
@@ -171,27 +176,34 @@ def part_b(cfg_all):
         check("baseline same-user git works", r.returncode == 0, r.stderr.strip()[:120])
 
         # cross-user, no config → blocked
-        r = run(["fakeroot", "sh", "-c",
-                 f"chown -R 994:994 {repo}; git -C {repo} status"])
-        check("cross-user without config is blocked",
-              r.returncode != 0 and "dubious ownership" in r.stderr, r.stderr.strip()[:120])
+        r = run(["fakeroot", "sh", "-c", f"chown -R 994:994 {repo}; git -C {repo} status"])
+        check(
+            "cross-user without config is blocked",
+            r.returncode != 0 and "dubious ownership" in r.stderr,
+            r.stderr.strip()[:120],
+        )
 
         # cross-user with the script-generated config → works
-        r = run(["fakeroot", "sh", "-c",
-                 f"chown -R 994:994 {repo}; env GIT_CONFIG_GLOBAL={cfg_all} git -C {repo} status"])
-        check("script-generated config unblocks cross-user git",
-              r.returncode == 0, (r.stderr or r.stdout).strip()[:120])
+        r = run(
+            ["fakeroot", "sh", "-c", f"chown -R 994:994 {repo}; env GIT_CONFIG_GLOBAL={cfg_all} git -C {repo} status"]
+        )
+        check(
+            "script-generated config unblocks cross-user git", r.returncode == 0, (r.stderr or r.stdout).strip()[:120]
+        )
 
         # cross-user with -c safe.directory=* (the planned app-level fix) → works
-        r = run(["fakeroot", "sh", "-c",
-                 f"chown -R 994:994 {repo}; git -c safe.directory=* -C {repo} status"])
-        check("-c safe.directory=* unblocks (validates planned editor.py fix)",
-              r.returncode == 0, (r.stderr or r.stdout).strip()[:120])
+        r = run(["fakeroot", "sh", "-c", f"chown -R 994:994 {repo}; git -c safe.directory=* -C {repo} status"])
+        check(
+            "-c safe.directory=* unblocks (validates planned editor.py fix)",
+            r.returncode == 0,
+            (r.stderr or r.stdout).strip()[:120],
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ── Part C: live-server state probe ─────────────────────────────────────────
+
 
 def part_c():
     print(f"\nPart C — live server state probe ({BASE})")
@@ -217,12 +229,18 @@ def part_c():
                 if val in ("*", REPO):
                     covers = True
     if is_repo:
-        check("git integration active for user-owned repo", True,
-              f"branch={data.get('branch')} files={len(data.get('files', []))}")
+        check(
+            "git integration active for user-owned repo",
+            True,
+            f"branch={data.get('branch')} files={len(data.get('files', []))}",
+        )
     elif covers:
-        check("git integration active", False,
-              f"{SERVICE_GITCONFIG} has a safe.directory entry covering {REPO} but "
-              f"is_repo is still false — real regression (git version? config parse?)")
+        check(
+            "git integration active",
+            False,
+            f"{SERVICE_GITCONFIG} has a safe.directory entry covering {REPO} but "
+            f"is_repo is still false — real regression (git version? config parse?)",
+        )
     else:
         note = "known limitation ACTIVE (T-0011): service user blocked by git dubious-ownership"
         if has_cfg:
@@ -269,19 +287,19 @@ def part_d():
             )
         # PYTHONPATH: python puts the *script* dir on sys.path, not the cwd, so
         # point it at the repo root for the `backend` import.
-        r = run(["fakeroot", "sh", "-c",
-                 f"chown -R 994:994 {repo}; exec env PYTHONPATH={REPO} {sys.executable} {script}"],
-                cwd=REPO)
+        r = run(
+            ["fakeroot", "sh", "-c", f"chown -R 994:994 {repo}; exec env PYTHONPATH={REPO} {sys.executable} {script}"],
+            cwd=REPO,
+        )
         out = r.stdout
         lines = [line.strip() for line in out.splitlines() if line.strip()]
         detail = " | ".join(lines) or f"rc={r.returncode} {r.stderr.strip()[:200]}"
         print(f"    child: {detail}")
-        check("editor._is_repo_root() is True for foreign-owned repo (app-level fix)",
-              "IS_REPO true" in out, detail)
-        check("editor._git() status succeeds for foreign-owned repo",
-              "GIT_STATUS 0" in lines, detail)
+        check("editor._is_repo_root() is True for foreign-owned repo (app-level fix)", "IS_REPO true" in out, detail)
+        check("editor._git() status succeeds for foreign-owned repo", "GIT_STATUS 0" in lines, detail)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
 
 def main() -> int:
     print(f"editor git cross-user test (T-0011) against {BASE}")

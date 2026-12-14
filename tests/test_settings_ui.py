@@ -10,6 +10,7 @@ browser runtime is missing.
 
 Run:  .venv/bin/python tests/test_settings_ui.py
 """
+
 import json
 import os
 import shutil
@@ -28,12 +29,14 @@ DATA = tempfile.mkdtemp(prefix="ethos-settings-ui-")
 # whether this checkout has a dist/ zip in the sibling extension repository.
 EXTENSION_ZIP = Path(DATA) / "ethos-nas-downloader-9.9.9.zip"
 EXTENSION_ZIP.write_bytes(b"PK\x05\x06" + b"\x00" * 18)  # empty zip archive
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "settings-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-    "ETHOS_EXTENSION_ZIP_PATH": str(EXTENSION_ZIP),
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "settings-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+        "ETHOS_EXTENSION_ZIP_PATH": str(EXTENSION_ZIP),
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -97,7 +100,11 @@ def main() -> int:
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         if not wait_ready(base):
@@ -126,54 +133,79 @@ def main() -> int:
             check("Settings window renders the shell", page.locator('[data-testid="settings-shell"]').count() == 1)
             rail_width = page.eval_on_selector('[data-testid="settings-rail"]', "el => getComputedStyle(el).width")
             check("rail is 218 px", rail_width == "218px", rail_width)
-            check(f"rail has {len(SECTIONS)} sections",
-                  page.locator('[data-testid^="settings-nav-"]').count() == len(SECTIONS),
-                  str(page.locator('[data-testid^="settings-nav-"]').count()))
+            check(
+                f"rail has {len(SECTIONS)} sections",
+                page.locator('[data-testid^="settings-nav-"]').count() == len(SECTIONS),
+                str(page.locator('[data-testid^="settings-nav-"]').count()),
+            )
 
             for section, selector in SECTIONS:
                 page.click(f'[data-testid="settings-nav-{section}"]')
                 page.wait_for_selector(selector, timeout=20000)
                 check(f"{section} section renders", page.locator(selector).count() > 0)
-                check(f"{section} sets aria-current",
-                      page.locator(f'[data-testid="settings-nav-{section}"][aria-current="page"]').count() == 1)
+                check(
+                    f"{section} sets aria-current",
+                    page.locator(f'[data-testid="settings-nav-{section}"][aria-current="page"]').count() == 1,
+                )
                 if section == "overview":
-                    check("health section has the Health label",
-                          page.locator('[data-testid="settings-nav-overview"]').inner_text().strip() == "Health")
-                    check("health monitor keeps its manual check action",
-                          page.locator('[data-action="health-run"]').count() == 1)
-                    check("health section has no resource dashboard",
-                          page.locator('[data-testid="settings-shell"] .ui-summary, '
-                                       '[data-testid="settings-shell"] .ui-grid').count() == 0)
+                    check(
+                        "health section has the Health label",
+                        page.locator('[data-testid="settings-nav-overview"]').inner_text().strip() == "Health",
+                    )
+                    check(
+                        "health monitor keeps its manual check action",
+                        page.locator('[data-action="health-run"]').count() == 1,
+                    )
+                    check(
+                        "health section has no resource dashboard",
+                        page.locator(
+                            '[data-testid="settings-shell"] .ui-summary, [data-testid="settings-shell"] .ui-grid'
+                        ).count()
+                        == 0,
+                    )
 
             # The update controls are admin-only.
             page.click('[data-testid="settings-nav-updates"]')
             page.wait_for_selector('[data-testid="core-update-card"]')
-            check("admin sees the update check button",
-                  page.locator('[data-testid="core-update-check"]').count() == 1)
+            check("admin sees the update check button", page.locator('[data-testid="core-update-check"]').count() == 1)
             page.wait_for_selector('[data-testid="core-update-download"]:not([hidden])')
             download_href = page.get_attribute('[data-testid="core-update-download"]', "href")
-            check("core card links the release archive",
-                  bool(download_href) and "/archive/refs/tags/v" in download_href
-                  and download_href.endswith(".zip"), str(download_href))
+            check(
+                "core card links the release archive",
+                bool(download_href) and "/archive/refs/tags/v" in download_href and download_href.endswith(".zip"),
+                str(download_href),
+            )
             page.wait_for_selector('[data-testid="extension-download"]:not([hidden])')
             extension_href = page.get_attribute('[data-testid="extension-download"]', "href")
-            check("extension card links the NAS-hosted zip",
-                  bool(extension_href) and "/api/app/download?app=extension" in extension_href
-                  and "token=" in extension_href, str(extension_href))
-            check("extension card shows the deployed version",
-                  page.locator('[data-testid="extension-version"]').inner_text().strip() == "v9.9.9",
-                  page.locator('[data-testid="extension-version"]').inner_text())
+            check(
+                "extension card links the NAS-hosted zip",
+                bool(extension_href)
+                and "/api/app/download?app=extension" in extension_href
+                and "token=" in extension_href,
+                str(extension_href),
+            )
+            check(
+                "extension card shows the deployed version",
+                page.locator('[data-testid="extension-version"]').inner_text().strip() == "v9.9.9",
+                page.locator('[data-testid="extension-version"]').inner_text(),
+            )
             page.click('[data-testid="settings-nav-system"]')
             page.wait_for_selector('[data-testid="settings-os-image-card"]')
-            check("admin sees the OS image check button",
-                  page.locator('[data-testid="settings-os-image-check"]').count() == 1)
+            check(
+                "admin sees the OS image check button",
+                page.locator('[data-testid="settings-os-image-check"]').count() == 1,
+            )
 
             # Both themes are part of the shell.
-            page.evaluate("document.documentElement.classList.remove('light'); document.documentElement.classList.add('dark')")
+            page.evaluate(
+                "document.documentElement.classList.remove('light'); document.documentElement.classList.add('dark')"
+            )
             page.wait_for_timeout(150)
             scheme = page.eval_on_selector('[data-testid="settings-shell"]', "el => getComputedStyle(el).colorScheme")
             check("dark theme is applied", "dark" in scheme, scheme)
-            page.evaluate("document.documentElement.classList.remove('dark'); document.documentElement.classList.add('light')")
+            page.evaluate(
+                "document.documentElement.classList.remove('dark'); document.documentElement.classList.add('light')"
+            )
             page.wait_for_timeout(150)
             scheme = page.eval_on_selector('[data-testid="settings-shell"]', "el => getComputedStyle(el).colorScheme")
             check("light theme is applied", "light" in scheme, scheme)
@@ -181,7 +213,9 @@ def main() -> int:
             # ≤ 780 px: the rail becomes a horizontal strip.
             page.set_viewport_size({"width": 720, "height": 900})
             page.wait_for_timeout(250)
-            direction = page.eval_on_selector('[data-testid="settings-rail"]', "el => getComputedStyle(el).flexDirection")
+            direction = page.eval_on_selector(
+                '[data-testid="settings-rail"]', "el => getComputedStyle(el).flexDirection"
+            )
             check("rail collapses to a horizontal strip", direction == "row", direction)
             page.set_viewport_size({"width": 1400, "height": 900})
 
@@ -195,24 +229,31 @@ def main() -> int:
             open_settings(user_page, base, user_token)
             user_page.click('[data-testid="settings-nav-updates"]')
             user_page.wait_for_selector('[data-testid="core-update-card"]')
-            check("non-admin has no update button",
-                  user_page.locator('[data-testid="core-update-check"]').count() == 0)
+            check("non-admin has no update button", user_page.locator('[data-testid="core-update-check"]').count() == 0)
             user_page.wait_for_selector('[data-testid="core-update-download"]:not([hidden])')
-            check("non-admin can download the release",
-                  user_page.locator('[data-testid="core-update-download"]:not([hidden])').count() == 1)
+            check(
+                "non-admin can download the release",
+                user_page.locator('[data-testid="core-update-download"]:not([hidden])').count() == 1,
+            )
             user_page.wait_for_selector('[data-testid="extension-download"]:not([hidden])')
-            check("non-admin can download the browser extension",
-                  user_page.locator('[data-testid="extension-download"]:not([hidden])').count() == 1)
+            check(
+                "non-admin can download the browser extension",
+                user_page.locator('[data-testid="extension-download"]:not([hidden])').count() == 1,
+            )
             user_page.click('[data-testid="settings-nav-maintenance"]')
             user_page.wait_for_selector('[data-testid="settings-caches-card"]')
             restart_disabled = user_page.eval_on_selector('[data-action="restart"]', "el => el.disabled")
             check("non-admin cannot restart", restart_disabled is True)
             user_page.click('[data-testid="settings-nav-system"]')
             user_page.wait_for_selector('[data-testid="settings-system-card"]')
-            check("non-admin has no OS update check button",
-                  user_page.locator('[data-testid="settings-os-check"]').count() == 0)
-            check("non-admin has no OS image check button",
-                  user_page.locator('[data-testid="settings-os-image-check"]').count() == 0)
+            check(
+                "non-admin has no OS update check button",
+                user_page.locator('[data-testid="settings-os-check"]').count() == 0,
+            )
+            check(
+                "non-admin has no OS image check button",
+                user_page.locator('[data-testid="settings-os-image-check"]').count() == 0,
+            )
             check("no page errors for non-admin", not user_errors, "; ".join(user_errors[:3]))
 
             browser.close()

@@ -68,13 +68,20 @@ def _token(role: str, username: str = ADMIN, uid: str = "1", epoch: int = 0) -> 
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
     header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = encode(json.dumps({
-        "sub": uid, "username": username, "role": role,
-        # Audit S8: the middleware rejects a token whose `e` claim does not
-        # match the account's current token_epoch (bumped on password change).
-        "e": epoch,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = encode(
+        json.dumps(
+            {
+                "sub": uid,
+                "username": username,
+                "role": role,
+                # Audit S8: the middleware rejects a token whose `e` claim does not
+                # match the account's current token_epoch (bumped on password change).
+                "e": epoch,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     signature = encode(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{signature}"
 
@@ -93,11 +100,20 @@ def _clear_calls() -> None:
 def main() -> int:
     # The admin record is what makes the middleware trust the role; the seed is
     # the same shape auth_pam writes on a real install.
-    users_store.save([{
-        "id": "1", "username": ADMIN, "role": "admin", "status": "active",
-        "created_at": "2026-01-01T00:00:00Z", "last_login": None,
-        "source": "test", "api_key": "",
-    }])
+    users_store.save(
+        [
+            {
+                "id": "1",
+                "username": ADMIN,
+                "role": "admin",
+                "status": "active",
+                "created_at": "2026-01-01T00:00:00Z",
+                "last_login": None,
+                "source": "test",
+                "api_key": "",
+            }
+        ]
+    )
 
     original_list = share_links_service.list_links
     original_delete_link = share_links_service.delete_link
@@ -111,14 +127,16 @@ def main() -> int:
     deleted_links = []
     user_accounts.shares_service.get_samba_accounts = lambda: {"users": [], "groups": []}
     user_accounts.shares_service.delete_samba_account = lambda name: (
-        samba_calls.append(("delete", name)) or {"username": name, "status": "deleted"})
+        samba_calls.append(("delete", name)) or {"username": name, "status": "deleted"}
+    )
     user_accounts.shares_service.set_samba_password = lambda name, password: (
-        samba_calls.append(("set", name)) or {"username": name, "status": "updated"})
+        samba_calls.append(("set", name)) or {"username": name, "status": "updated"}
+    )
     share_links_service.list_links = lambda: [
-        {"id": "link-bob", "owner": BOB}, {"id": "link-keep", "owner": "someone-else"},
+        {"id": "link-bob", "owner": BOB},
+        {"id": "link-keep", "owner": "someone-else"},
     ]
-    share_links_service.delete_link = lambda link_id: (
-        deleted_links.append(link_id) or True)
+    share_links_service.delete_link = lambda link_id: deleted_links.append(link_id) or True
 
     client = TestClient(app, raise_server_exceptions=False)
     admin = {"Authorization": f"Bearer {_token('admin')}"}
@@ -140,42 +158,39 @@ def main() -> int:
             if body is not None:
                 kwargs["json"] = body
             response = getattr(client, method)(path, **kwargs)
-            check(f"non-admin {method.upper()} {path} is rejected",
-                  response.status_code == 403, str(response.status_code))
+            check(
+                f"non-admin {method.upper()} {path} is rejected", response.status_code == 403, str(response.status_code)
+            )
 
         # ── create validation ──────────────────────────────────────────
         _clear_calls()
-        response = client.post("/api/users", headers=admin,
-                               json={"username": "Alice", "password": "correct horse 42"})
-        check("uppercase username is rejected with 422", response.status_code == 422,
-              str(response.status_code))
-        response = client.post("/api/users", headers=admin,
-                               json={"username": "root", "password": "correct horse 42"})
+        response = client.post("/api/users", headers=admin, json={"username": "Alice", "password": "correct horse 42"})
+        check("uppercase username is rejected with 422", response.status_code == 422, str(response.status_code))
+        response = client.post("/api/users", headers=admin, json={"username": "root", "password": "correct horse 42"})
         check("reserved username is rejected with 422", response.status_code == 422)
-        response = client.post("/api/users", headers=admin,
-                               json={"username": ALICE, "password": "short"})
+        response = client.post("/api/users", headers=admin, json={"username": ALICE, "password": "short"})
         check("weak password is rejected with 422", response.status_code == 422)
-        response = client.post("/api/users", headers=admin,
-                               json={"username": ALICE, "password": "correct horse 42",
-                                     "surprise": True})
+        response = client.post(
+            "/api/users", headers=admin, json={"username": ALICE, "password": "correct horse 42", "surprise": True}
+        )
         check("unknown fields are rejected", response.status_code == 422)
         check("invalid requests never reach the helper", not _calls())
 
         secret = "correct horse 42"
-        response = client.post("/api/users", headers=admin,
-                               json={"username": ALICE, "password": secret})
+        response = client.post("/api/users", headers=admin, json={"username": ALICE, "password": secret})
         payload = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
-        check("admin creates an account", response.status_code == 201,
-              f"{response.status_code} {response.text[:120]}")
-        check("created account is an active user",
-              payload.get("user", {}).get("role") == "user"
-              and payload.get("user", {}).get("status") == "active")
+        check("admin creates an account", response.status_code == 201, f"{response.status_code} {response.text[:120]}")
+        check(
+            "created account is an active user",
+            payload.get("user", {}).get("role") == "user" and payload.get("user", {}).get("status") == "active",
+        )
         check("password is never echoed", secret not in response.text)
-        check("helper receives the create request",
-              any(call.get("action") == "create" and call.get("username") == ALICE for call in _calls()))
+        check(
+            "helper receives the create request",
+            any(call.get("action") == "create" and call.get("username") == ALICE for call in _calls()),
+        )
 
-        response = client.post("/api/users", headers=admin,
-                               json={"username": ALICE, "password": secret})
+        response = client.post("/api/users", headers=admin, json={"username": ALICE, "password": secret})
         check("duplicate account is a 409", response.status_code == 409, str(response.status_code))
 
         # ── listing ────────────────────────────────────────────────────
@@ -183,36 +198,37 @@ def main() -> int:
         body = response.json()
         names = [u["username"] for u in body.get("users", [])]
         check("listing includes registry accounts", response.status_code == 200 and ALICE in names)
-        check("listing exposes status and Linux state",
-              all("status" in u and "linux" in u and "samba" in u for u in body.get("users", [])))
+        check(
+            "listing exposes status and Linux state",
+            all("status" in u and "linux" in u and "samba" in u for u in body.get("users", [])),
+        )
         check("listing never leaks API keys", "api_key" not in response.text)
 
         # ── roles ──────────────────────────────────────────────────────
         response = client.patch(f"/api/users/{ALICE}", headers=admin, json={"role": "admin"})
-        check("admin can promote a user", response.status_code == 200
-              and response.json()["user"]["role"] == "admin")
+        check("admin can promote a user", response.status_code == 200 and response.json()["user"]["role"] == "admin")
         forged = {"Authorization": f"Bearer {_token('user', ALICE, '2')}"}
         response = client.get("/api/users", headers=forged)
-        check("role comes from the store, not the JWT claim", response.status_code == 200,
-              str(response.status_code))
+        check("role comes from the store, not the JWT claim", response.status_code == 200, str(response.status_code))
         response = client.patch(f"/api/users/{ALICE}", headers=admin, json={"role": "user"})
-        check("admin can demote a user", response.status_code == 200
-              and response.json()["user"]["role"] == "user")
+        check("admin can demote a user", response.status_code == 200 and response.json()["user"]["role"] == "user")
         response = client.get("/api/users", headers=forged)
-        check("demotion applies on the next request (403)", response.status_code == 403,
-              str(response.status_code))
+        check("demotion applies on the next request (403)", response.status_code == 403, str(response.status_code))
 
         # ── status / lock ──────────────────────────────────────────────
         _clear_calls()
         response = client.patch(f"/api/users/{ALICE}", headers=admin, json={"status": "disabled"})
-        check("admin can disable an account", response.status_code == 200
-              and response.json()["user"]["status"] == "disabled")
-        check("disabling locks the Linux account",
-              any(call.get("action") == "lock" for call in _calls()))
+        check(
+            "admin can disable an account",
+            response.status_code == 200 and response.json()["user"]["status"] == "disabled",
+        )
+        check("disabling locks the Linux account", any(call.get("action") == "lock" for call in _calls()))
         response = client.get("/api/auth/me", headers=forged)
-        check("disabled account's JWT is rejected immediately",
-              response.status_code == 401 and "disabled" in response.json().get("detail", "").lower(),
-              f"{response.status_code} {response.text[:80]}")
+        check(
+            "disabled account's JWT is rejected immediately",
+            response.status_code == 401 and "disabled" in response.json().get("detail", "").lower(),
+            f"{response.status_code} {response.text[:80]}",
+        )
         response = client.patch(f"/api/users/{ALICE}", headers=admin, json={"status": "active"})
         check("admin can re-enable an account", response.status_code == 200)
         response = client.get("/api/auth/me", headers=forged)
@@ -242,8 +258,7 @@ def main() -> int:
         check("service refuses to demote the last active admin", refused)
 
         # ── delete + purge ─────────────────────────────────────────────
-        response = client.post("/api/users", headers=admin,
-                               json={"username": BOB, "password": secret})
+        response = client.post("/api/users", headers=admin, json={"username": BOB, "password": secret})
         check("second account created for deletion", response.status_code == 201)
         bob_token = {"Authorization": f"Bearer {_token('user', BOB, '3')}"}
 
@@ -255,69 +270,77 @@ def main() -> int:
         json_store.get(DATA_DIR / "favorites.json").save({BOB: ["/mnt/x"], "keep": ["/mnt/y"]})
         json_store.get(DATA_DIR / "desktop_layouts.json").save({BOB: {"order": []}, "keep": {"order": []}})
         json_store.get(DATA_DIR / "downloads_tasks.json", list).save(
-            [{"owner": BOB, "name": "mine"}, {"owner": "keep", "name": "theirs"}])
-        users_store.update(lambda users: next(
-            u for u in users if u["username"] == BOB
-        ).update({"api_key": "ethos_" + "b" * 48}))
+            [{"owner": BOB, "name": "mine"}, {"owner": "keep", "name": "theirs"}]
+        )
+        users_store.update(
+            lambda users: next(u for u in users if u["username"] == BOB).update({"api_key": "ethos_" + "b" * 48})
+        )
 
-        response = client.delete(f"/api/users/{BOB}?remove_home=false&remove_ethos_state=true",
-                                 headers=admin)
+        response = client.delete(f"/api/users/{BOB}?remove_home=false&remove_ethos_state=true", headers=admin)
         body = response.json()
-        check("admin deletes an account", response.status_code == 200 and body.get("ok") is True,
-              f"{response.status_code} {response.text[:120]}")
-        check("deletion tombstones the record",
-              users_store.status_of(users_store.find_username(BOB) or {})
-              == users_store.STATUS_DELETED)
+        check(
+            "admin deletes an account",
+            response.status_code == 200 and body.get("ok") is True,
+            f"{response.status_code} {response.text[:120]}",
+        )
+        check(
+            "deletion tombstones the record",
+            users_store.status_of(users_store.find_username(BOB) or {}) == users_store.STATUS_DELETED,
+        )
         check("Samba credentials are removed", ("delete", BOB) in samba_calls)
         check("home is kept by default", body.get("home_removed") is False)
-        check("per-user state is purged",
-              not bob_dir.exists() and not (DATA_DIR / "trash" / BOB).exists())
-        check("global stores drop the user's slices",
-              BOB not in json_store.get(DATA_DIR / "wallpapers.json").load()
-              and BOB not in json_store.get(DATA_DIR / "favorites.json").load()
-              and BOB not in json_store.get(DATA_DIR / "desktop_layouts.json").load())
-        check("download tasks owned by the user are removed",
-              all(task.get("owner") != BOB
-                  for task in json_store.get(DATA_DIR / "downloads_tasks.json", list).load()))
+        check("per-user state is purged", not bob_dir.exists() and not (DATA_DIR / "trash" / BOB).exists())
+        check(
+            "global stores drop the user's slices",
+            BOB not in json_store.get(DATA_DIR / "wallpapers.json").load()
+            and BOB not in json_store.get(DATA_DIR / "favorites.json").load()
+            and BOB not in json_store.get(DATA_DIR / "desktop_layouts.json").load(),
+        )
+        check(
+            "download tasks owned by the user are removed",
+            all(task.get("owner") != BOB for task in json_store.get(DATA_DIR / "downloads_tasks.json", list).load()),
+        )
         check("the user's public share links are revoked", deleted_links == ["link-bob"])
         response = client.get("/api/users", headers=admin)
-        check("deleted accounts are hidden by default",
-              BOB not in [u["username"] for u in response.json().get("users", [])])
+        check(
+            "deleted accounts are hidden by default",
+            BOB not in [u["username"] for u in response.json().get("users", [])],
+        )
         response = client.get("/api/users?include_deleted=true", headers=admin)
-        check("include_deleted shows the tombstone",
-              BOB in [u["username"] for u in response.json().get("users", [])])
+        check("include_deleted shows the tombstone", BOB in [u["username"] for u in response.json().get("users", [])])
         response = client.get("/api/auth/me", headers=bob_token)
-        check("deleted account's JWT is rejected immediately", response.status_code == 401,
-              str(response.status_code))
+        check("deleted account's JWT is rejected immediately", response.status_code == 401, str(response.status_code))
         response = client.post("/api/auth/login", json={"api_key": "ethos_" + "b" * 48})
-        check("deleted account's API key is rejected", response.status_code == 401,
-              str(response.status_code))
+        check("deleted account's API key is rejected", response.status_code == 401, str(response.status_code))
 
         # Deleting again is a retry (e.g. the Linux account had live processes).
-        response = client.delete(f"/api/users/{BOB}?remove_home=false&remove_ethos_state=true",
-                                 headers=admin)
+        response = client.delete(f"/api/users/{BOB}?remove_home=false&remove_ethos_state=true", headers=admin)
         check("deletion can be retried after a helper failure", response.status_code == 200)
 
         # ── Samba on create ────────────────────────────────────────────
         _clear_calls()
-        response = client.post("/api/users", headers=admin,
-                               json={"username": CAROL, "password": secret,
-                                     "samba_password": secret})
-        check("create can set a Samba password in one step",
-              response.status_code == 201 and ("set", CAROL) in samba_calls,
-              f"{response.status_code} {response.text[:120]}")
+        response = client.post(
+            "/api/users", headers=admin, json={"username": CAROL, "password": secret, "samba_password": secret}
+        )
+        check(
+            "create can set a Samba password in one step",
+            response.status_code == 201 and ("set", CAROL) in samba_calls,
+            f"{response.status_code} {response.text[:120]}",
+        )
         check("samba password is not echoed", secret not in response.text)
 
         # ── helper unavailable ─────────────────────────────────────────
         def unavailable(_request):
             raise user_accounts.UserAccountUnavailable(
-                "Account helper is unavailable; rerun setup_service.sh once on this server")
+                "Account helper is unavailable; rerun setup_service.sh once on this server"
+            )
 
         user_accounts._call = unavailable
-        response = client.post("/api/users", headers=admin,
-                               json={"username": "ethostestdave", "password": secret})
-        check("missing helper maps to an actionable 503",
-              response.status_code == 503 and "setup_service.sh" in response.json().get("detail", ""))
+        response = client.post("/api/users", headers=admin, json={"username": "ethostestdave", "password": secret})
+        check(
+            "missing helper maps to an actionable 503",
+            response.status_code == 503 and "setup_service.sh" in response.json().get("detail", ""),
+        )
         user_accounts._call = original_call
 
         # A stale install has the helper path in sudoers but not the file:
@@ -329,29 +352,38 @@ def main() -> int:
 
         original_run = user_accounts.subprocess.run
         user_accounts.subprocess.run = lambda *args, **kwargs: _MissingHelper()
-        response = client.post("/api/users", headers=admin,
-                               json={"username": "ethostesterin", "password": secret})
-        check("stale helper installation maps to 503",
-              response.status_code == 503 and "setup_service.sh" in response.json().get("detail", ""),
-              f"{response.status_code} {response.text[:120]}")
+        response = client.post("/api/users", headers=admin, json={"username": "ethostesterin", "password": secret})
+        check(
+            "stale helper installation maps to 503",
+            response.status_code == 503 and "setup_service.sh" in response.json().get("detail", ""),
+            f"{response.status_code} {response.text[:120]}",
+        )
         user_accounts.subprocess.run = original_run
 
         # ── legacy alias ───────────────────────────────────────────────
         response = client.get("/api/auth/users", headers=admin)
-        check("legacy /api/auth/users still lists accounts",
-              response.status_code == 200 and response.json().get("total", 0) >= 1)
+        check(
+            "legacy /api/auth/users still lists accounts",
+            response.status_code == 200 and response.json().get("total", 0) >= 1,
+        )
 
         # ── self-service password change ───────────────────────────────
         auth_router.pam_authenticate = lambda username, password: password == "current secret 1"
         _clear_calls()
-        response = client.post("/api/auth/password", headers=admin,
-                               json={"current_password": "current secret 1",
-                                     "new_password": "brand new secret 9"})
-        check("user can change their own password", response.status_code == 200,
-              f"{response.status_code} {response.text[:120]}")
-        check("self-service change reaches the helper",
-              any(call.get("action") == "set_password" and call.get("username") == ADMIN
-                  for call in _calls()))
+        response = client.post(
+            "/api/auth/password",
+            headers=admin,
+            json={"current_password": "current secret 1", "new_password": "brand new secret 9"},
+        )
+        check(
+            "user can change their own password",
+            response.status_code == 200,
+            f"{response.status_code} {response.text[:120]}",
+        )
+        check(
+            "self-service change reaches the helper",
+            any(call.get("action") == "set_password" and call.get("username") == ADMIN for call in _calls()),
+        )
         # Audit S8: a successful change bumps the account's token epoch, so the
         # JWT that performed it is revoked — later requests need a token minted
         # with the new epoch.
@@ -359,24 +391,30 @@ def main() -> int:
         record = users_store.find_username(ADMIN) or {}
         admin = {"Authorization": f"Bearer {_token('admin', epoch=users_store.token_epoch_of(record))}"}
         response = client.get("/api/users", headers=stale_headers)
-        check("the pre-change token is revoked (S8)", response.status_code == 401,
-              str(response.status_code))
-        response = client.post("/api/auth/password", headers=admin,
-                               json={"current_password": "wrong", "new_password": "brand new secret 9"})
-        check("wrong current password is rejected", response.status_code == 401,
-              str(response.status_code))
-        response = client.post("/api/auth/password", headers=admin,
-                               json={"current_password": "current secret 1", "new_password": "short"})
+        check("the pre-change token is revoked (S8)", response.status_code == 401, str(response.status_code))
+        response = client.post(
+            "/api/auth/password",
+            headers=admin,
+            json={"current_password": "wrong", "new_password": "brand new secret 9"},
+        )
+        check("wrong current password is rejected", response.status_code == 401, str(response.status_code))
+        response = client.post(
+            "/api/auth/password", headers=admin, json={"current_password": "current secret 1", "new_password": "short"}
+        )
         check("weak new password is rejected with 422", response.status_code == 422)
 
         for _ in range(4):
-            client.post("/api/auth/password", headers=admin,
-                        json={"current_password": "wrong", "new_password": "brand new secret 9"})
-        response = client.post("/api/auth/password", headers=admin,
-                               json={"current_password": "current secret 1",
-                                     "new_password": "brand new secret 9"})
-        check("repeated failures are rate-limited", response.status_code == 429,
-              str(response.status_code))
+            client.post(
+                "/api/auth/password",
+                headers=admin,
+                json={"current_password": "wrong", "new_password": "brand new secret 9"},
+            )
+        response = client.post(
+            "/api/auth/password",
+            headers=admin,
+            json={"current_password": "current secret 1", "new_password": "brand new secret 9"},
+        )
+        check("repeated failures are rate-limited", response.status_code == 429, str(response.status_code))
     finally:
         share_links_service.list_links = original_list
         share_links_service.delete_link = original_delete_link

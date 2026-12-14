@@ -30,6 +30,7 @@ Auth: the password comes from `ETHOS_TEST_PASSWORD` and is handed to sshpass
 via the `SSHPASS` environment variable — never on a command line. Requires
 `sshpass` on the test host and `git` in the guest.
 """
+
 import base64
 import os
 import shlex
@@ -66,11 +67,17 @@ class RemoteFixtures:
         """
         b64 = base64.b64encode(script.encode()).decode()
         cmd = [
-            "sshpass", "-e", "ssh",
-            "-p", str(self.port),
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null",  # VM recreation changes the host key
-            "-o", "ConnectTimeout=10",
+            "sshpass",
+            "-e",
+            "ssh",
+            "-p",
+            str(self.port),
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",  # VM recreation changes the host key
+            "-o",
+            "ConnectTimeout=10",
             f"{self.user}@{self.host}",
             f"umask 000; echo {b64} | base64 -d | bash",
         ]
@@ -95,8 +102,7 @@ class RemoteFixtures:
         mirroring fixture_dir.service_*_tmpdir so the service user can act."""
         mode = "777" if writable else "755"
         out = self.run(
-            f'set -e; d=$(mktemp -d {self._q("/tmp/" + prefix + "XXXXXX")}); '
-            f'chmod {mode} "$d"; printf "%s" "$d"'
+            f'set -e; d=$(mktemp -d {self._q("/tmp/" + prefix + "XXXXXX")}); chmod {mode} "$d"; printf "%s" "$d"'
         )
         return out.strip().splitlines()[-1]
 
