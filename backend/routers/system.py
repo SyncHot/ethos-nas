@@ -192,7 +192,14 @@ async def ws_stats(websocket: WebSocket) -> None:
                 # Sampler not running (tests, early startup): compute directly.
                 data = await asyncio.to_thread(collect_system_stats)
             await websocket.send_json(data)
-            await asyncio.sleep(settings.STATS_INTERVAL)
+            # Drain client keepalive frames ({"type":"ping"} heartbeats from
+            # core/ws.js) so they do not pile up unread in this send-only
+            # stream; the bounded wait doubles as the send tick (#105).
+            try:
+                await asyncio.wait_for(
+                    websocket.receive_text(), timeout=max(0.5, settings.STATS_INTERVAL))
+            except asyncio.TimeoutError:
+                pass  # no frame within the tick — expected on quiet clients
     except WebSocketDisconnect:
         logger.info("Stats WebSocket disconnected")
     except Exception as exc:

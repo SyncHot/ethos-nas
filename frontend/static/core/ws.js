@@ -22,7 +22,12 @@
 //     and call `onAuthFailure` — retrying with an expired token only burns
 //     sockets;
 //   • a lost token also stops it (logout / expiry clears localStorage);
-//   • closing the owning app's window closes the socket (`appId` + onAppClose).
+//   • closing the owning app's window closes the socket (`appId` + onAppClose);
+//   • a network black-hole drop (Wi-Fi loss, cable pull) never fires close or
+//     error — when the browser reports the network back (`online`), a half-open
+//     socket is abandoned and reconnected at once, and a pending backoff retry
+//     fires immediately instead of waiting out the delay (#105). `heartbeatMs`
+//     keeps proxy/NAT connection state alive in the meantime.
 
 import { onAppClose } from './window-manager.js';
 
@@ -97,6 +102,28 @@ export function connectWs(url, onMessage, opts = {}) {
         try { onReconnectScheduled?.(delay, ev); } catch (err) { console.warn('[ethos ws]', label, err); }
     }
 
+    // Liveness guard (#105): after a black-hole network drop the browser never
+    // fires close/error — the socket stays half-open and no retry is scheduled.
+    // When the network returns, abandon it and reconnect at once; a pending
+    // backoff retry also fires immediately instead of waiting out the delay.
+    function onNetworkOnline() {
+        if (closed || !reconnect) return;
+        const s = socket;
+        if (s && s.readyState === WebSocket.OPEN) {
+            try { s.onopen = s.onmessage = s.onerror = s.onclose = null; } catch { /* detached */ }
+            try { s.close(); } catch { /* already gone */ }
+            socket = null;
+            stopTimers();
+            attempt = 0;
+            open();
+        } else if (!s && retryTimer) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+            attempt = 0;
+            open();
+        }
+    }
+
     function open() {
         if (closed) return;
         retryTimer = null;
@@ -139,11 +166,13 @@ export function connectWs(url, onMessage, opts = {}) {
             if (onClose) { try { onClose(event); } catch (err) { console.warn('[ethos ws]', label, err); } }
             if (AUTH_CLOSE_CODES.has(event.code)) {
                 closed = true;
+                window.removeEventListener('online', onNetworkOnline);
                 onAuthFailure?.(event);
                 return;
             }
             if (Array.isArray(stopOnCodes) && stopOnCodes.includes(event.code)) {
                 closed = true;   // permanent condition — retrying cannot help
+                window.removeEventListener('online', onNetworkOnline);
                 return;
             }
             scheduleRetry(event);
@@ -153,6 +182,7 @@ export function connectWs(url, onMessage, opts = {}) {
     function close(code = 1000, reason = 'client closed') {
         closed = true;
         stopTimers();
+        window.removeEventListener('online', onNetworkOnline);
         unsubscribeApp?.();
         unsubscribeApp = null;
         const current = socket;
@@ -178,6 +208,8 @@ export function connectWs(url, onMessage, opts = {}) {
     }
 
     if (appId) unsubscribeApp = onAppClose(appId, () => close(1000, 'app closed'));
+
+    window.addEventListener('online', onNetworkOnline);
 
     open();
 

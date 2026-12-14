@@ -65,6 +65,7 @@ export function streamLogs({
     }, {
         appId,
         isJson: true,
+        heartbeatMs: 25_000,
         name: name || `logs:${source}`,
         onOpen,
         onError: () => onError?.('Could not open the log stream'),

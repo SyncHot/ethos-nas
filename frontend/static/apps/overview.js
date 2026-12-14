@@ -289,6 +289,7 @@ function _openStatsWs() {
         appId: 'overview',
         name: 'overview-stats',
         isJson: true,
+        heartbeatMs: 25_000,
         onOpen: () => _setStatus('Live · WebSocket', 'ok'),
         onClose: () => _setStatus('Polling · 10 s', 'warn'),
         onAuthFailure: () => _setStatus('Session expired · polling', 'error'),

@@ -860,6 +860,7 @@ export function connectNotificationStream() {
     if (!localStorage.getItem('token')) return null;
     state.ws = connectWs('/ws/notifications', _onStreamMessage, {
         name: 'notification-stream',
+        heartbeatMs: 25_000,
         onOpen: () => { state.wsOpen = true; },
         onClose: () => { state.wsOpen = false; },
         onAuthFailure: () => { state.ws = null; state.wsOpen = false; },

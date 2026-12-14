@@ -3630,6 +3630,7 @@ function connectFileEventsWs() {
     _wsFileEvents = connectWs('/ws/files/events', handleFileEvent, {
         appId: 'files',
         name: 'file-events',
+        heartbeatMs: 25_000,
         onError: () => console.warn('[EthOS] File events WS error — reconnecting'),
     });
 }
