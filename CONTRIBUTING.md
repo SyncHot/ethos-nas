@@ -13,14 +13,12 @@ pip install -r requirements.txt -r requirements-dev.txt
 ```
 
 `start_server.sh` binds **:9001** and points `ETHOS_DATA_DIR` at
-`/tmp/ethos-dev-data`, so it can never touch an installed instance on :9000.
+`/tmp/ethos-dev-data`, so it can never touch an installed instance on :9000. It is an
+optional local UI preview.
 
-Testing against a throwaway instance instead of the dev server:
-
-```bash
-ETHOS_PORT=9002 ETHOS_DATA_DIR=/tmp/ethos-test-data ETHOS_JWT_SECRET=dev-secret \
-  .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 9002 &
-```
+`run_tests.py` starts its own throwaway instance on a free port with a temp
+`ETHOS_DATA_DIR` and tears it down afterwards — there is no fixed second port to
+manage. Runtime changes are verified on the QA VM (`docs/vm-testing.md`).
 
 ## Tests
 

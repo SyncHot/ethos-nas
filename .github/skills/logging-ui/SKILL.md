@@ -54,7 +54,7 @@ Guard: `tests/test_logging_ui.py`. Backend store: `backend/services/log_service.
 node --check frontend/static/apps/logs.js
 ```
 
-Isolated instance (`ETHOS_DATA_DIR=/tmp/...`, port 9002): user ingest → 200; user `GET /api/logs`
+Throwaway instance (`run_tests.py --keep-data`, free port) or QA VM (`scripts/qa-vm-run.sh`): user ingest → 200; user `GET /api/logs`
 → 403; admin sees the row; WS `source=file:/var/log/syslog` → 4003 for a user; package id that is
 not installed → 403. Manual: all rail groups, level chips, search, live/pause, export, clear, and a
 `ctx.log` row tagged `pkg:<id>`.

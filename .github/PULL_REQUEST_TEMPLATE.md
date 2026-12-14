@@ -4,7 +4,7 @@
 
 ## How it was tested
 
-<!-- Commands run, instance used (:9001 dev / :9002 isolated), tests added. -->
+<!-- Commands run, instance used (QA VM via scripts/qa-vm-run.sh, or local run_tests.py free port), tests added. -->
 
 - [ ] `run_tests.py` (or the relevant test file) passes
 - [ ] Guards pass: `check_boundaries.py`, `check_logging.py`, `check_core_deps.py`

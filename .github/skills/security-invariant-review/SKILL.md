@@ -53,7 +53,7 @@ CORS through `settings.ALLOWED_ORIGINS` (wildcard only in `DEBUG`), no new defau
 ```
 
 ### 6. Live probes (isolated instance)
-Using the `isolated-dev-instance` skill:
+Against the QA VM (`scripts/qa-vm-run.sh`) or a local throwaway instance (`run_tests.py --keep-data`, free port):
 - no token → **401** on every new non-public route
 - `user`-role token on privileged routes → **403**
 - `?path=/etc/passwd` (and `/etc/../etc/passwd`) with a `user` token → **403**

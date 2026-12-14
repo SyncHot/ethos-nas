@@ -8,10 +8,10 @@ serves the API (`/api/*`), WebSockets and the SPA.
 | What | Command |
 |---|---|
 | Setup | `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt` |
-| Dev server | `./start_server.sh` — binds **:9001**, `ETHOS_DATA_DIR=/tmp/ethos-dev-data`, never production :9000 |
+| Dev preview (optional) | `./start_server.sh` — binds **:9001**, `ETHOS_DATA_DIR=/tmp/ethos-dev-data`; local UI preview only, never part of the gate |
 | Daemon | systemd `ethos-nas` — **no auto-reload**. Restart only via UI: Settings → Restart (`POST /api/system/restart`). Fallback: ask the user to run `sudo systemctl restart ethos-nas`. Logs: `journalctl -u ethos-nas -f` |
-| Isolated instance | `ETHOS_PORT=9002 ETHOS_DATA_DIR=/tmp/ethos-test-data nohup .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 9002 &` — **always** set `ETHOS_DATA_DIR` |
-| Tests | `.venv/bin/python run_tests.py` — needs `ETHOS_TEST_PASSWORD` |
+| QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area>]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log (`--wip` for uncommitted tree, `--no-sync` for current build) |
+| Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast pre-check, not the gate |
 | Packages QA | `.venv/bin/python scripts/ethos-qa static --repo ~/apps/compose/ethos-packages --live` · `tests/test_packages_qa_ui.py` — findings in `docs/packages-qa.md` |
 | Health | `curl -sf http://localhost:9000/api/system/status` (HTTP 401 = up) |
 | Swagger | http://localhost:9000/docs |
@@ -155,10 +155,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
 | Forgejo token access outside MCP (HTTPS push, API) | `git-myserver` |
 | New feature plan doc | `feature-doc` |
-| Repro / debug without touching prod | `isolated-dev-instance` |
 | Android APK release | `release-android-apk` |
 | Cut/publish a core release now (bump + signed index) | `release` |
-| QA VM — sync code, run tests, lifecycle | `qa-vm` |
+| QA VM — sync code, run tests, lifecycle (`scripts/qa-vm-run.sh`) | `qa-vm` |
 | Every push → version bump, CHANGELOG, tag `vX.Y.Z` | `release-tag-changelog` |
 | Core version release / updater change | `release-core-update` |
 | Backend security audit | `security-invariant-review` |

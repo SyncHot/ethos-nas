@@ -21,6 +21,23 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 | Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
 | Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
 
+## One command (canonical flow)
+
+```bash
+./scripts/qa-vm-run.sh                      # sync HEAD, full suite, triage
+./scripts/qa-vm-run.sh --filter auth        # sync HEAD, subset
+./scripts/qa-vm-run.sh --wip --filter logs  # sync uncommitted working tree
+./scripts/qa-vm-run.sh --no-sync            # test the current VM build
+```
+
+The script sources `~/.config/ethos/test-password.env`, health-checks `:18190`, uploads the tree
+over `:18191`, reinstalls deps as `ethos-nas`, restarts the unit, verifies `/api/system/version`
+matches local `APP_VERSION`, runs `run_tests.py` with `ETHOS_TEST_BASE`, saves the log and runs
+`scripts/triage_suite.py --markdown`. The manual steps below are the fallback when the script
+cannot run. The script only updates the core code/service — it never installs or removes packages.
+Packages are installed one at a time for QA and uninstalled afterwards (plus `docker image prune
+-af`); restore the known-good disk baseline between batches to return to a clean VM.
+
 ## Running the test suite against the VM
 
 `run_tests.py` targets an external instance whenever `ETHOS_TEST_BASE` is set (it verifies
@@ -62,8 +79,9 @@ explicit, else derived from `ETHOS_TEST_BASE` hostname + `ETHOS_TEST_SSH_PORT` (
 requires `sshpass` on the test host. Guest scripts run under `umask 000` so the `ethos-nas` service
 user can operate on fixtures created by `qa` (see the UMask caveat below).
 
-## Syncing current code into the VM
+## Syncing current code into the VM (manual fallback)
 
+`scripts/qa-vm-run.sh` performs this automatically; use these steps only when the script cannot run.
 The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM tests **current** code:
 
 ```bash

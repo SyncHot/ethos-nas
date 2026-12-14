@@ -67,10 +67,11 @@ Full gate — skill `verify-changes`, mirroring `.github/workflows/ci.yml`:
 the above plus the `scripts/ci_fast.sh` test list and the targeted tests for the changed area
 (`run_tests.py`, `ETHOS_TEST_PASSWORD` required).
 
-**QA VM gate (runtime changes):** sync the candidate tree to the QA VM and run the tests + Playwright
-there — `docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191. Local isolated instances
-(`ETHOS_PORT=9002 ETHOS_DATA_DIR=/tmp/...`) are a pre-check, not the gate. Docs-only and CI-only
-changes skip the VM.
+**QA VM gate (runtime changes):** `./scripts/qa-vm-run.sh [--filter <area>]` syncs the candidate
+tree to the QA VM, verifies `APP_VERSION`, runs the tests + Playwright there and triages the log —
+`docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191. `run_tests.py` on a free port is a local
+pre-check, not the gate; `./start_server.sh` (:9001) is an optional local UI preview. Docs-only and
+CI-only changes skip the VM.
 
 ## 5. Commit and push
 

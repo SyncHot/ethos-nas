@@ -25,19 +25,22 @@ Docs-only and CI-only changes skip the VM.
 2. Health: `curl -s -o /dev/null -w '%{http_code}' http://localhost:18190/api/system/status` → 401
    means up. On connection refused start the VM through the VMM control plane
    (http://127.0.0.1:8095); first boot takes ~100 s.
-3. Sync the candidate tree (`docs/vm-testing.md`, "Syncing current code into the VM"). HEAD:
-   `git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD` → `scp -P 18191` to
-   `qa@localhost:/tmp/` → on the guest replace everything except `.venv`, untar,
-   `chown -R ethos-nas:ethos-nas /opt/ethos-nas`, `runuser -u ethos-nas -- .venv/bin/pip install -q -r
-   requirements.txt`, `systemctl restart ethos-nas`. For uncommitted WIP tar the tree excluding
-   `.venv/`, `backend/data/`, `node_modules/` — committing first keeps the VM baseline a known sha.
-4. Root commands on the guest: password as stdin's **first** line, then the script:
+3. Sync the candidate tree and run tests in one step: `./scripts/qa-vm-run.sh` (HEAD),
+   `./scripts/qa-vm-run.sh --wip` (uncommitted working tree), optional `--filter <area>`, or
+   `--no-sync` to test the current VM build. The script sources the env file, health-checks
+   `:18190`, syncs over `:18191`, reinstalls deps as `ethos-nas`, restarts the unit, verifies
+   `/api/system/version` matches local `APP_VERSION`, runs `run_tests.py` against the VM and runs
+   `scripts/triage_suite.py` on the saved log. Manual fallback steps live in `docs/vm-testing.md`,
+   "Syncing current code into the VM (manual fallback)". Committing first keeps the VM baseline a
+   known sha.
+4. If you need guest root commands manually (fallback): password as stdin's **first** line, then the script:
    `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -p
    "$ETHOS_TEST_PASSWORD" ssh -o StrictHostKeyChecking=no -p 18191 qa@localhost 'sudo -S -p "" bash -s'`.
 5. Verify the sync before trusting results: `GET /api/system/version` (as `qa`) reports the local
    `APP_VERSION`. The appliance image bakes an older build — unsynced runs test stale code.
-6. Run the relevant tests against `ETHOS_TEST_BASE=http://localhost:18190`: targeted files first,
-   then `run_tests.py --filter <area>`; Playwright UI tests against the VM.
+6. The script runs the suite (targeted filters first, Playwright UI tests from the host against the
+   VM). For a manual run, set `ETHOS_TEST_BASE=http://localhost:18190` and invoke `run_tests.py`
+   or a single `tests/test_*.py` directly.
 7. Package-app UI QA: the VM starts with no packages; the community source (GitHub raw `index.json`,
    pinned key) is preconfigured. Install the package first (Package Center API/UI) — file-only
    packages such as ethos-editor need no runtime.

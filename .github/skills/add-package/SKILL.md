@@ -159,7 +159,7 @@ ignored.
    PY
    ```
 2. Start the Compose project directly and verify the UI, health endpoint and one real action.
-3. Install through an **isolated** EthOS instance (`isolated-dev-instance`) with a pinned source,
+3. Install on the QA VM (`scripts/qa-vm-run.sh`, `docs/vm-testing.md`) with a pinned source,
    then verify `/api/packages/{id}/status`, the UI, and uninstall. Use a commit-pinned raw URL while
    the `main` raw cache is still stale:
    `https://raw.githubusercontent.com/SyncHot/<repo>/<sha>/index.json`.
