@@ -19,11 +19,13 @@ Self-cleaning: every fixture it creates is removed at the end.
 Run:  .venv/bin/python tests/test_gallery.py   (server must be up on :9000)
       ETHOS_TEST_BASE=http://127.0.0.1:9001 to target a non-default port.
 """
+
 import base64
-import hashlib
-import hmac
 import json
 import os
+import shlex
+import tempfile
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -31,6 +33,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shutil
 import subprocess
 import sys
@@ -40,7 +44,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from fixture_dir import service_readable_tmpdir
+from fixture_remote import FixtureBackend
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
@@ -62,22 +66,30 @@ def check(name, ok, detail=""):
 
 
 def _token():
-    sys.path.insert(0, str(Path(__file__).parent.parent))
-    from backend.config import settings
+    """Authenticate via /api/auth/login and return the JWT.
 
-    def b64url(d: bytes) -> str:
-        return base64.urlsafe_b64encode(d).decode().rstrip("=")
-
-    h = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    p = b64url(json.dumps({
-        "sub": "gallery-test", "username": USER, "role": "admin",
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
-    sig = b64url(hmac.new(settings.JWT_SECRET.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
-    return f"{h}.{p}.{sig}"
+    The old self-signed token only validated against a server sharing this
+    process's ``settings.JWT_SECRET`` — the QA VM generates its own secret
+    under ``<DATA_DIR>/jwt_secret``, so every request 401'd there (#106).
+    Login works in both self-spawn and VM mode.
+    """
+    data = json.dumps({"username": USER, "password": PASS}).encode()
+    req = urllib.request.Request(
+        BASE + "/api/auth/login", data=data, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode())["token"]
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f"login failed: HTTP {exc.code} (check ETHOS_TEST_USER / ETHOS_TEST_PASSWORD)") from exc
 
 
 TOK = _token()
+
+# Fixture backend (#106): host filesystem for local/isolated targets, the QA
+# guest over SSH when ETHOS_TEST_BASE points at the VM forward (:18190) —
+# host /tmp paths are invisible to the guest.
+FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
 def api(method, path, token=None, body=None, raw=False):
@@ -109,24 +121,30 @@ def login():
     return data["token"]
 
 
-def make_test_image(path: Path, with_exif=False):
-    """Write a small JPEG to path. If with_exif, stamp minimal EXIF via exiftool (if available)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(MINI_JPEG)
+def make_test_image(fx: FixtureBackend, path: str, with_exif=False):
+    """Write a small JPEG to path (host or guest). If with_exif, stamp minimal
+    EXIF via exiftool where it is available (best-effort; neither the host nor
+    the QA guest ships exiftool today, so G4 then skips)."""
+    fx.write_bytes(path, MINI_JPEG)
     if with_exif:
-        # Try to stamp EXIF with exiftool (best-effort; not all systems have it).
+        cmd = [
+            "exiftool",
+            "-overwrite_original",
+            "-Make=TestCam",
+            "-Model=TC100",
+            "-FNumber=2.8",
+            "-ISO=100",
+            "-FocalLength=50",
+            "-EXIF:DateTimeOriginal=2024:06:15 12:30:00",
+            path,
+        ]
         try:
-            subprocess.run(
-                ["exiftool", "-overwrite_original",
-                 "-Make=TestCam", "-Model=TC100",
-                 "-FNumber=2.8", "-ISO=100",
-                 "-FocalLength=50",
-                 "-EXIF:DateTimeOriginal=2024:06:15 12:30:00",
-                 str(path)],
-                capture_output=True, timeout=10,
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            pass  # exiftool not available — meta test will just get what PIL can read
+            if fx.is_remote:
+                fx.run(" ".join(shlex.quote(c) for c in cmd))
+            else:
+                subprocess.run(cmd, capture_output=True, timeout=10)
+        except (FileNotFoundError, RuntimeError, subprocess.TimeoutExpired):
+            pass  # exiftool not available — meta test will just get what it can read
 
 
 def main():
@@ -142,32 +160,68 @@ def main():
         check(name, result, detail)
 
     # ── Setup: temp library folder with a few test files ────────────────────
-    tmp = Path(service_readable_tmpdir(prefix="ethos-gallery-test-"))
-    lib = tmp / "library"
-    sub = lib / "sub"
-    sub.mkdir(parents=True)
-    (lib / "a.jpg").write_bytes(MINI_JPEG)
-    (lib / "b.jpg").write_bytes(MINI_JPEG)
-    (sub / "c.jpg").write_bytes(MINI_JPEG)
+    # Fixtures go through FX so they land on the guest filesystem when the
+    # server is remote (#106) — scoped_tmpdir puts them under the guest user's
+    # home, because path_scope only allows non-admin identities own home +
+    # /mnt + /media (guest /tmp would be filtered out of the scan).
+    # writable=True: the server writes .enc/.meta.json into the library.
+    tmp = FX.scoped_tmpdir(prefix="ethos-gallery-test-", writable=True)
+    lib = f"{tmp}/library"
+    sub = f"{lib}/sub"
+    FX.mkdir_p(sub)
+    # Guest homes force 3777 (setgid+sticky) on new dirs; sticky blocks the
+    # service user's unlink of fixture files (EPERM on trash) — clear it (#106).
+    FX.clear_special_bits(lib, sub)
+    FX.write_bytes(f"{lib}/a.jpg", MINI_JPEG)
+    FX.write_bytes(f"{lib}/b.jpg", MINI_JPEG)
+    FX.write_bytes(f"{sub}/c.jpg", MINI_JPEG)
     # A "video" file (won't actually play, but gets indexed by extension)
-    (lib / "d.mp4").write_bytes(b"fake")
+    FX.write_bytes(f"{lib}/d.mp4", b"fake")
 
     # An image with EXIF for the meta test
-    make_test_image(lib / "exif.jpg", with_exif=True)
+    make_test_image(FX, f"{lib}/exif.jpg", with_exif=True)
 
-    # A video file with real duration (probe-able) if ffmpeg is available
+    # A video file with real duration (probe-able) if ffmpeg is available —
+    # generated on the test host, uploaded when the server is remote.
     has_ffmpeg = shutil.which("ffmpeg") is not None
-    real_video = lib / "short.mp4"
+    real_video = f"{lib}/short.mp4"
     if has_ffmpeg:
         # Generate a 1-second 320x240 h264 video
+        local_vid = None
         try:
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as fh:
+                local_vid = fh.name
             subprocess.run(
-                ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1",
-                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-t", "1", str(real_video)],
-                capture_output=True, timeout=30,
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=blue:s=320x240:d=1",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-t",
+                    "1",
+                    local_vid,
+                ],
+                capture_output=True,
+                timeout=30,
             )
-        except (subprocess.TimeoutExpired, FileNotFoundError):
-            real_video.unlink(missing_ok=True)
+            if os.path.getsize(local_vid) > 0:
+                FX.write_bytes(real_video, Path(local_vid).read_bytes())
+            else:
+                real_video = None
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            real_video = None
+        finally:
+            if local_vid:
+                try:
+                    os.remove(local_vid)
+                except OSError:
+                    pass
     else:
         real_video = None
 
@@ -188,10 +242,14 @@ def main():
 
     # Save config with our test folder added
     new_folders = list(cfg0.get("folders", [])) + [{"name": "TestLib", "path": str(lib)}]
-    code, cfg = api("POST", "/api/gallery/config", body={
-        "folders": new_folders,
-        "options": {**orig_options, "include_videos": True, "sort": "date_desc"},
-    })
+    code, cfg = api(
+        "POST",
+        "/api/gallery/config",
+        body={
+            "folders": new_folders,
+            "options": {**orig_options, "include_videos": True, "sort": "date_desc"},
+        },
+    )
     ok("A1b POST /config (add test folder)", code == 200, f"HTTP {code}")
     if code != 200:
         print("  [ABORT] cannot save config")
@@ -220,8 +278,7 @@ def main():
         return
 
     paths = {it["path"] for it in items.get("items", [])}
-    ok("B2 test files indexed", (lib / "a.jpg").absolute().as_posix() in paths
-       or str(lib / "a.jpg") in paths, f"paths sample: {list(paths)[:3]}")
+    ok("B2 test files indexed", f"{lib}/a.jpg" in paths, f"paths sample: {list(paths)[:3]}")
 
     # Search by name
     code, r = api("GET", "/api/gallery/items?q=a.jpg&limit=200")
@@ -234,8 +291,7 @@ def main():
     code, r = api("GET", f"/api/gallery/items?folder={urllib.parse.quote(str(sub))}&limit=200")
     ok("B4 folder scoping (sub)", code == 200 and r.get("total", 0) >= 1, f"total={r.get('total')}")
     sub_items = {it["path"] for it in r.get("items", [])}
-    ok("B5 sub folder only has c.jpg",
-       any(p.endswith("c.jpg") for p in sub_items), f"items={list(sub_items)[:3]}")
+    ok("B5 sub folder only has c.jpg", any(p.endswith("c.jpg") for p in sub_items), f"items={list(sub_items)[:3]}")
 
     # Day filter — pick the effective date of the first item
     if items.get("items"):
@@ -292,8 +348,7 @@ def main():
     pin_created = False
     if not pin_was_set:
         # Create a PIN
-        code, r = api("POST", "/api/gallery/private-pin",
-                      body={"action": "set", "new_pin": "test123456"})
+        code, r = api("POST", "/api/gallery/private-pin", body={"action": "set", "new_pin": "test123456"})
         ok("E2 POST /private-pin (set)", code == 200, f"HTTP {code} {str(r)[:100]}")
         if code == 200:
             ps_token = r.get("ps_token")
@@ -316,38 +371,45 @@ def main():
         ok("E5 private view with session → 200", code == 200, f"HTTP {code}")
 
         # Make a file private
-        target = str(lib / "a.jpg")
-        code, r = api("POST", "/api/gallery/private",
-                      body={"paths": [target], "private": True, "ps": ps_token})
+        target = f"{lib}/a.jpg"
+        code, r = api("POST", "/api/gallery/private", body={"paths": [target], "private": True, "ps": ps_token})
         ok("E6 POST /private (make private)", code == 200, f"HTTP {code} {str(r)[:100]}")
         if code == 200:
-            # Encrypted file should exist on disk
-            enc_path = Path(target + ".enc")
-            ok("E7 encrypted file on disk", enc_path.exists(), f"{enc_path}")
+            # Encrypted file should exist on disk (host or guest — FX)
+            ok("E7 encrypted file on disk", FX.exists(target + ".enc"), target + ".enc")
             # Original should be gone
-            ok("E8 original removed", not Path(target).exists())
+            ok("E8 original removed", not FX.exists(target))
 
             # Private media endpoint
-            code, raw = api("GET",
-                            f"/api/gallery/private-media?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
-                            raw=True)
-            ok("E9 GET /private-media", code == 200 and raw and len(raw) > 0, f"HTTP {code} len={len(raw) if raw else 0}")
+            code, raw = api(
+                "GET",
+                f"/api/gallery/private-media?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
+                raw=True,
+            )
+            ok(
+                "E9 GET /private-media",
+                code == 200 and raw and len(raw) > 0,
+                f"HTTP {code} len={len(raw) if raw else 0}",
+            )
 
             # Private thumb
-            code, raw = api("GET",
-                            f"/api/gallery/private-thumb?path={urllib.parse.quote(target)}&size=150&ps={urllib.parse.quote(ps_token)}",
-                            raw=True)
+            code, raw = api(
+                "GET",
+                f"/api/gallery/private-thumb?path={urllib.parse.quote(target)}&size=150&ps={urllib.parse.quote(ps_token)}",
+                raw=True,
+            )
             ok("E10 GET /private-thumb", code == 200 and raw and len(raw) > 0, f"HTTP {code}")
 
             # Private download
-            code, raw = api("GET",
-                            f"/api/gallery/private-download?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
-                            raw=True)
+            code, raw = api(
+                "GET",
+                f"/api/gallery/private-download?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
+                raw=True,
+            )
             ok("E11 GET /private-download", code == 200 and raw and len(raw) > 0, f"HTTP {code}")
 
             # Make it public again (so cleanup is simpler)
-            code, r = api("POST", "/api/gallery/private",
-                          body={"paths": [target], "private": False, "ps": ps_token})
+            code, r = api("POST", "/api/gallery/private", body={"paths": [target], "private": False, "ps": ps_token})
             ok("E12 POST /private (make public)", code == 200, f"HTTP {code}")
 
     # ── F. Albums ───────────────────────────────────────────────────────────
@@ -359,9 +421,8 @@ def main():
 
     if album_id:
         # Add an item
-        target = str(lib / "b.jpg")
-        code, r = api("POST", f"/api/gallery/albums/{album_id}/add",
-                      body={"paths": [target]})
+        target = f"{lib}/b.jpg"
+        code, r = api("POST", f"/api/gallery/albums/{album_id}/add", body={"paths": [target]})
         ok("F3 POST /albums/{id}/add", code == 200 and r.get("ok"), f"HTTP {code}")
 
         # List album
@@ -375,8 +436,7 @@ def main():
         ok("F6 GET /items?album=", code == 200 and r.get("total", 0) == 1, f"total={r.get('total')}")
 
         # Remove item from album
-        code, r = api("POST", f"/api/gallery/albums/{album_id}/remove",
-                      body={"paths": [target]})
+        code, r = api("POST", f"/api/gallery/albums/{album_id}/remove", body={"paths": [target]})
         ok("F7 POST /albums/{id}/remove", code == 200 and r.get("ok"), f"HTTP {code}")
 
         # Delete album
@@ -385,7 +445,7 @@ def main():
 
     # ── G. Metadata ─────────────────────────────────────────────────────────
     print("\n[G] Metadata")
-    exif_path = str(lib / "exif.jpg")
+    exif_path = f"{lib}/exif.jpg"
     code, meta = api("GET", f"/api/gallery/meta?path={urllib.parse.quote(exif_path)}")
     ok("G1 GET /meta", code == 200 and isinstance(meta, dict), f"HTTP {code}")
     if code == 200:
@@ -400,11 +460,11 @@ def main():
     # ── H. Trash ────────────────────────────────────────────────────────────
     print("\n[H] Trash")
     # Move d.mp4 to trash
-    target = str(lib / "d.mp4")
+    target = f"{lib}/d.mp4"
     code, r = api("POST", "/api/gallery/trash", body={"paths": [target]})
     ok("H1 POST /trash", code == 200, f"HTTP {code} {str(r)[:100]}")
     if code == 200:
-        ok("H2 file gone from source", not Path(target).exists())
+        ok("H2 file gone from source", not FX.exists(target))
         # Check trash dir for the .meta.json
         # Trash dir is relative to the data dir; check via API if available
         # For now, just verify the item is gone from the index
@@ -416,17 +476,18 @@ def main():
     # ── Cleanup ─────────────────────────────────────────────────────────────
     print("\n[Cleanup]")
     # Restore config
-    api("POST", "/api/gallery/config", body={
-        "folders": [{"name": f["name"], "path": f["path"]} for f in cfg0.get("folders", [])],
-        "options": orig_options,
-    })
+    api(
+        "POST",
+        "/api/gallery/config",
+        body={
+            "folders": [{"name": f["name"], "path": f["path"]} for f in cfg0.get("folders", [])],
+            "options": orig_options,
+        },
+    )
 
     # Clean up temp files
     for p in cleanup_paths:
-        try:
-            shutil.rmtree(p, ignore_errors=True)
-        except Exception:
-            pass
+        FX.rmtree(p)  # host or guest; never masks results (mirrors old ignore_errors)
     ok("cleanup temp dir", True)
 
     # ── Summary ─────────────────────────────────────────────────────────────

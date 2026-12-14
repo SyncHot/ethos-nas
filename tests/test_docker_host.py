@@ -6,6 +6,7 @@ The privileged install path is stubbed: these tests assert the *decisions*
 
 Run: .venv/bin/python tests/test_docker_host.py
 """
+
 import os
 import subprocess
 import sys
@@ -23,6 +24,8 @@ from backend.services import docker_host, package_jobs  # noqa: E402
 from backend.services.package_schema import PackageError  # noqa: E402
 
 results = []
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
@@ -45,10 +48,18 @@ class _P:
 
 def _status(**overrides):
     base = {
-        "ok": False, "cli": False, "daemon": False, "version": "", "compose": "",
+        "ok": False,
+        "cli": False,
+        "daemon": False,
+        "version": "",
+        "compose": "",
         "socket": {"path": "/var/run/docker.sock", "exists": False},
-        "group_member": False, "group_granted": False, "restart_required": False,
-        "helper": False, "install_supported": False, "conflict": "",
+        "group_member": False,
+        "group_granted": False,
+        "restart_required": False,
+        "helper": False,
+        "install_supported": False,
+        "conflict": "",
         "os": {"id": "ubuntu", "version": "24.04"},
     }
     base.update(overrides)
@@ -57,10 +68,14 @@ def _status(**overrides):
 
 print("engine_status — nothing installed")
 _orig = {
-    "which": docker_host.shutil.which, "run": docker_host._run,
-    "helper": docker_host.HELPER_PATH, "group": docker_host._docker_group,
-    "conflict": docker_host._conflict, "engine_status": docker_host.engine_status,
-    "subprocess_run": docker_host.subprocess.run, "emit_event": docker_host.emit_event,
+    "which": docker_host.shutil.which,
+    "run": docker_host._run,
+    "helper": docker_host.HELPER_PATH,
+    "group": docker_host._docker_group,
+    "conflict": docker_host._conflict,
+    "engine_status": docker_host.engine_status,
+    "subprocess_run": docker_host.subprocess.run,
+    "emit_event": docker_host.emit_event,
     "install_docker": docker_host.install_docker,
     "ensure_system_deps": docker_host.ensure_system_deps,
     "socket": docker_host.SOCKET_PATH,
@@ -79,9 +94,7 @@ try:
 
     print("engine_status — daemon and Compose present")
     docker_host.shutil.which = lambda name: "/usr/bin/docker" if name == "docker" else None
-    docker_host._run = lambda cmd, timeout=8: (
-        _P(stdout="27.3.1\n") if cmd[1] == "version" else _P(stdout="v2.29.1\n")
-    )
+    docker_host._run = lambda cmd, timeout=8: _P(stdout="27.3.1\n") if cmd[1] == "version" else _P(stdout="v2.29.1\n")
     healthy = docker_host.engine_status()
     check("version parsed", healthy["version"] == "27.3.1", healthy["version"])
     check("compose parsed", healthy["compose"] == "v2.29.1", healthy["compose"])
@@ -126,32 +139,31 @@ try:
     helper = TMP / "ethos-docker-install"
     helper.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     docker_host.HELPER_PATH = helper
-    docker_host.engine_status = lambda: _status(helper=True, install_supported=True,
-                                                conflict="podman shim present")
+    docker_host.engine_status = lambda: _status(helper=True, install_supported=True, conflict="podman shim present")
     check("refused on engine conflict (409)", _raises(lambda: docker_host.install_docker(None), 409))
 
-    docker_host.engine_status = lambda: _status(helper=True, install_supported=False,
-                                                os={"id": "centos", "version": "9"})
-    check("refused on unsupported distribution (400)",
-          _raises(lambda: docker_host.install_docker(None), 400))
+    docker_host.engine_status = lambda: _status(
+        helper=True, install_supported=False, os={"id": "centos", "version": "9"}
+    )
+    check("refused on unsupported distribution (400)", _raises(lambda: docker_host.install_docker(None), 400))
 
     calls = []
     docker_host.engine_status = lambda: _status(helper=True, install_supported=True)
-    docker_host.subprocess.run = lambda cmd, **kw: (calls.append(cmd) or _P(stdout="OK docker=27.3.1\n"))
+    docker_host.subprocess.run = lambda cmd, **kw: calls.append(cmd) or _P(stdout="OK docker=27.3.1\n")
     docker_host.emit_event = lambda *a, **kw: None
     # After installing, the engine answers.
-    docker_host.engine_status = iter([
-        _status(helper=True, install_supported=True),
-        _status(cli=True, daemon=True, version="27.3.1", compose="v2.29.1"),
-    ]).__next__
+    docker_host.engine_status = iter(
+        [
+            _status(helper=True, install_supported=True),
+            _status(cli=True, daemon=True, version="27.3.1", compose="v2.29.1"),
+        ]
+    ).__next__
     job = package_jobs.create("docker-install", "system:docker")
     result = docker_host.install_docker(job["id"])
-    check("helper invoked with sudo -n and no args",
-          calls == [["sudo", "-n", str(helper)]], str(calls))
+    check("helper invoked with sudo -n and no args", calls == [["sudo", "-n", str(helper)]], str(calls))
     check("daemon result returned", result["daemon"] is True and result["version"] == "27.3.1")
     check("job step reached verify", package_jobs.get(job["id"])["step"] == "verify")
-    check("job log mentions install", any("installing" in line.lower()
-                                          for line in package_jobs.get(job["id"])["log"]))
+    check("job log mentions install", any("installing" in line.lower() for line in package_jobs.get(job["id"])["log"]))
 finally:
     docker_host.HELPER_PATH = _orig["helper"]
     docker_host.engine_status = _orig["engine_status"]
@@ -169,16 +181,16 @@ try:
     check("engine present => no error", True)
 
     docker_host.engine_status = lambda: _status(helper=False)
-    check("missing helper raises actionable 503",
-          _raises(lambda: docker_host.ensure_system_deps(["docker"], None), 503))
+    check(
+        "missing helper raises actionable 503", _raises(lambda: docker_host.ensure_system_deps(["docker"], None), 503)
+    )
     try:
         docker_host.ensure_system_deps(["docker"], None)
     except PackageError as exc:
         check("message points at the Docker Manager", "Docker Manager" in exc.detail, exc.detail)
 
     installed = []
-    seq = iter([_status(helper=True, install_supported=True),
-                _status(cli=True, daemon=True, version="27.3.1")])
+    seq = iter([_status(helper=True, install_supported=True), _status(cli=True, daemon=True, version="27.3.1")])
     docker_host.engine_status = lambda: next(seq)
     docker_host.install_docker = lambda job_id=None: installed.append(job_id)
     docker_host.ensure_system_deps(["docker"], None)
@@ -187,22 +199,35 @@ try:
     seq = iter([_status(helper=True, install_supported=True), _status(cli=True)])
     docker_host.engine_status = lambda: next(seq)
     installed.clear()
-    check("daemon still unreachable after install => 503",
-          _raises(lambda: docker_host.ensure_system_deps(["docker"], None), 503))
+    check(
+        "daemon still unreachable after install => 503",
+        _raises(lambda: docker_host.ensure_system_deps(["docker"], None), 503),
+    )
 finally:
     docker_host.engine_status = _orig["engine_status"]
     docker_host.install_docker = _orig["install_docker"]
 
 print("Job step plans")
-check("install runs deps after policy",
-      package_jobs.STEP_PLANS["install"].index("deps") ==
-      package_jobs.STEP_PLANS["install"].index("policy") + 1,
-      str(package_jobs.STEP_PLANS["install"]))
-check("update runs deps after policy",
-      package_jobs.STEP_PLANS["update"].index("deps") ==
-      package_jobs.STEP_PLANS["update"].index("policy") + 1)
-check("docker-install plan is ordered",
-      package_jobs.STEP_PLANS["docker-install"] == ("check", "install", "verify", "done"))
+# Both plans stage wheels between policy and deps (#106 — the adjacency
+# assertion predated the wheels stage and drifted).
+check(
+    "install stages wheels then deps after policy",
+    package_jobs.STEP_PLANS["install"].index("policy")
+    < package_jobs.STEP_PLANS["install"].index("wheels")
+    < package_jobs.STEP_PLANS["install"].index("deps"),
+    str(package_jobs.STEP_PLANS["install"]),
+)
+check(
+    "update stages wheels then deps after policy",
+    package_jobs.STEP_PLANS["update"].index("policy")
+    < package_jobs.STEP_PLANS["update"].index("wheels")
+    < package_jobs.STEP_PLANS["update"].index("deps"),
+    str(package_jobs.STEP_PLANS["update"]),
+)
+check(
+    "docker-install plan is ordered",
+    package_jobs.STEP_PLANS["docker-install"] == ("check", "install", "verify", "done"),
+)
 
 failed = [name for name, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

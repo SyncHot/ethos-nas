@@ -110,6 +110,17 @@ class RemoteFixtures:
         )
         return out.strip().splitlines()[-1]
 
+    def home_tmpdir(self, prefix: str = "ethos-", writable: bool = True) -> str:
+        """mktemp -d under the SSH user's home + chmod (777/755), like tmpdir().
+
+        Use when the SERVER must access the fixture as a non-admin identity:
+        path_scope allows own home + SHARED_ROOTS (/mnt, /media) only — guest
+        /tmp paths are filtered out of scans (#106).
+        """
+        mode = "777" if writable else "755"
+        out = self.run(f'set -e; d=$(mktemp -d "$HOME/{prefix}XXXXXX"); chmod {mode} "$d"; printf "%s" "$d"')
+        return out.strip().splitlines()[-1]
+
     def mkdir_p(self, path: str) -> None:
         self.run(f"mkdir -p {self._q(path)}")
 
@@ -237,6 +248,30 @@ class FixtureBackend:
         from fixture_dir import service_readable_tmpdir, service_writable_tmpdir
 
         return service_writable_tmpdir(prefix=prefix) if writable else service_readable_tmpdir(prefix=prefix)
+
+    def scoped_tmpdir(self, prefix: str = "ethos-", writable: bool = True) -> str:
+        """Temp dir the SERVER identity may access (path_scope-aware).
+
+        Remote → under the guest user's home (non-admin identities may only
+        use own home + /mnt + /media; guest /tmp is filtered out, #106).
+        Local → host /tmp via tmpdir() (self-spawn runs as the test user).
+        """
+        if self.remote is not None:
+            return self.remote.home_tmpdir(prefix=prefix, writable=writable)
+        return self.tmpdir(prefix=prefix, writable=writable)
+
+    def clear_special_bits(self, *paths: str) -> None:
+        """Remove setgid/sticky from guest-created directories (#106).
+
+        The QA guest creates every directory under a user home with mode
+        3777 (setgid+sticky, applied at mkdir time). Sticky makes the
+        service user's unlink of test-owned fixture files fail with EPERM
+        (gallery trash), so fixture dirs need the special bits cleared.
+        Verified stable — nothing re-applies them. No-op in local mode.
+        """
+        if self.remote is None or not paths:
+            return
+        self.remote.run("chmod 0777,g-s " + " ".join(shlex.quote(p) for p in paths))
 
     def mkdir_p(self, path: str) -> None:
         if self.remote is not None:

@@ -7,7 +7,9 @@ table renders rows from both /api/containers and /api/systemd → search filters
 
 Run:  .venv/bin/python tests/test_services.py
 """
+
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -15,6 +17,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import sys
 
 from ui_wait import wait_for_js
@@ -74,12 +78,13 @@ def main() -> int:
 
         # ── 3. Data renders from both sources ──────────────────────────────
         print("Step 3: table renders rows")
-        wait_for_js(page,
-            "() => { const t = document.querySelector('#servicesTable tbody tr'); "
+        wait_for_js(
+            page,
+            "() => { const t = document.querySelector('[data-testid=services-table] tbody tr'); "
             "return t && !t.textContent.includes('Loading'); }",
             timeout=20_000,
         )
-        row_count = page.locator("#servicesTable tbody tr").count()
+        row_count = page.locator("[data-testid=services-table] tbody tr").count()
         check("table has rows", row_count > 0, f"rows={row_count}")
 
         # Cross-check counts against the raw APIs (same token the page uses)
@@ -95,8 +100,11 @@ def main() -> int:
             }"""
         )
         expected = api_counts["containers"] + api_counts["units"]
-        check("row count matches API (containers+systemd)", row_count == expected,
-              f"rows={row_count} expected={expected} ({api_counts})")
+        check(
+            "row count matches API (containers+systemd)",
+            row_count == expected,
+            f"rows={row_count} expected={expected} ({api_counts})",
+        )
 
         footer = page.locator('[data-testid="services-footer"]').inner_text()
         check("footer shows totals", str(expected) in footer, footer)
@@ -107,28 +115,45 @@ def main() -> int:
         print("Step 4: search")
         page.fill('[data-testid="services-search"]', "home-assistant")
         page.wait_for_timeout(300)
-        rows = page.locator("#servicesTable tbody tr").all_inner_texts()
-        check("search narrows results", len(rows) >= 1 and all("home-assistant" in r.lower() for r in rows), str(rows)[:200])
+        rows = page.locator("[data-testid=services-table] tbody tr").all_inner_texts()
+        check(
+            "search narrows results",
+            len(rows) >= 1 and all("home-assistant" in r.lower() for r in rows),
+            str(rows)[:200],
+        )
         page.fill('[data-testid="services-search"]', "zzz-no-such-service-zzz")
         page.wait_for_timeout(300)
-        check("search empty state", "No services match" in (page.locator("#servicesTable tbody").inner_text() or ""))
+        # App wording at HEAD: 'No matching services' for a query, 'No services found'
+        # when the library is empty (frontend/static/apps/services.js:210-211).
+        check(
+            "search empty state",
+            "No matching services" in (page.locator("[data-testid=services-table] tbody").inner_text() or ""),
+        )
         page.fill('[data-testid="services-search"]', "")
 
         # ── 5. Tabs filter by source ───────────────────────────────────────
         print("Step 5: tabs")
         page.click('[data-testid="services-tab-docker"]')
         page.wait_for_timeout(300)
-        check("Containers tab row count", page.locator("#servicesTable tbody tr").count() == api_counts["containers"])
+        check(
+            "Containers tab row count",
+            page.locator("[data-testid=services-table] tbody tr").count() == api_counts["containers"],
+        )
         page.click('[data-testid="services-tab-systemd"]')
         page.wait_for_timeout(300)
-        check("Systemd tab row count", page.locator("#servicesTable tbody tr").count() == api_counts["units"])
+        check(
+            "Systemd tab row count",
+            page.locator("[data-testid=services-table] tbody tr").count() == api_counts["units"],
+        )
         page.click('[data-testid="services-tab-all"]')
 
         # ── 6. Action buttons present + confirm dialog wiring ──────────────
         print("Step 6: actions")
-        check("start/stop/restart buttons rendered",
-              page.locator("#servicesTable [data-service-action]").count() > 0)
-        first_btn = page.locator("#servicesTable [data-service-action]").first
+        check(
+            "start/stop/restart buttons rendered",
+            page.locator("[data-testid=services-table] [data-service-action]").count() > 0,
+        )
+        first_btn = page.locator("[data-testid=services-table] [data-service-action]").first
         label = (first_btn.inner_text() or "").lower()
         if "stop" in label:
             first_btn.click()

@@ -7,6 +7,7 @@ helper would really run apt.
 
 Run: .venv/bin/python tests/test_docker_manager_api.py
 """
+
 import base64
 import hashlib
 import hmac
@@ -43,10 +44,17 @@ def _b64(data):
 
 def _token(role):
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": "docker-api", "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "docker-api",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -77,22 +85,28 @@ def _wait_ready(base, proc):
 
 def main() -> int:
     source = (ROOT / "backend/routers/docker.py").read_text(encoding="utf-8")
-    check("engine install is admin-only",
-          '@router.post("/docker/engine/install", dependencies=[Depends(require_admin)])' in source)
-    check("engine status endpoint exists", '@router.get("/docker/engine")' in source)
+    check(
+        "engine install is admin-only",
+        '@router.post("/docker/engine/install", dependencies=[Depends(require_admin)])' in source,
+    )
+    # Engine status became admin-only with the host-provisioning hardening (#106).
+    check(
+        "engine status is admin-only", '@router.get("/docker/engine", dependencies=[Depends(require_admin)])' in source
+    )
     check("engine job endpoint exists", '@router.get("/docker/engine/jobs/{job_id}")' in source)
 
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
     data_dir = Path(tempfile.mkdtemp(prefix="ethos-docker-api-"))
     log_path = data_dir / "server.log"
-    env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": str(data_dir),
-           "ETHOS_JWT_SECRET": SECRET}
+    env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": str(data_dir), "ETHOS_JWT_SECRET": SECRET}
     log = open(log_path, "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     try:
         if not _wait_ready(base, proc):
@@ -106,15 +120,8 @@ def main() -> int:
         status, _ = _call(base, "GET", "/api/docker/engine")
         check("anonymous engine status is 401", status == 401, str(status))
 
-        status, body = _call(base, "GET", "/api/docker/engine", user)
-        payload = {}
-        try:
-            payload = json.loads(body or b"{}")
-        except ValueError:
-            check("engine status returns JSON", False, body[:200].decode("utf-8", "replace"))
-        check("user can read engine status", status == 200, str(status))
-        for key in ("daemon", "cli", "version", "compose", "socket", "helper", "restart_required"):
-            check(f"engine status has {key}", key in payload, str(sorted(payload)))
+        status, _ = _call(base, "GET", "/api/docker/engine", user)
+        check("user cannot read engine status (403)", status == 403, str(status))
 
         status, _ = _call(base, "POST", "/api/docker/engine/install", user)
         check("user cannot install the engine (403)", status == 403, str(status))
@@ -122,8 +129,15 @@ def main() -> int:
         status, _ = _call(base, "GET", "/api/docker/engine/jobs/job_doesnotexist", admin)
         check("unknown engine job is 404", status == 404, str(status))
 
-        status, _ = _call(base, "GET", "/api/docker/engine", admin)
+        status, body = _call(base, "GET", "/api/docker/engine", admin)
         check("admin can read engine status", status == 200, str(status))
+        payload = {}
+        try:
+            payload = json.loads(body or b"{}")
+        except ValueError:
+            check("engine status returns JSON", False, body[:200].decode("utf-8", "replace"))
+        for key in ("daemon", "cli", "version", "compose", "socket", "helper", "restart_required"):
+            check(f"engine status has {key}", key in payload, str(sorted(payload)))
 
         status, body = _call(base, "GET", "/api/system/doctor", admin)
         names = []
@@ -133,9 +147,15 @@ def main() -> int:
             check("doctor returns JSON", False, body[:200].decode("utf-8", "replace"))
         for expected in ("docker-engine", "docker-compose", "docker-group"):
             check(f"doctor reports {expected}", expected in names, str(names))
-        check("doctor engine checks are optional",
-              all(not c.get("required") for c in json.loads(body or b"{}").get("checks", [])
-                  if c.get("name", "").startswith("docker-")), str(names))
+        check(
+            "doctor engine checks are optional",
+            all(
+                not c.get("required")
+                for c in json.loads(body or b"{}").get("checks", [])
+                if c.get("name", "").startswith("docker-")
+            ),
+            str(names),
+        )
     finally:
         proc.terminate()
         try:
