@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.22] - 2026-12-14
+
+### Fixed
+- Desktop shell never resolved the `--ui-task-*` progress tokens — they were defined only in
+  `tokens.css`, which the PWA pages load but desktop `index.html` does not, so since v2.56.21 the
+  progress bar gradients rendered transparent and task error text inherited the body colour.
+  The desktop token block now defines them (identical values to the pre-tokenisation CSS, plus the
+  light-theme AA error colour) (#86).
+- Access Control error states had no working Retry — `errorState` renders a retry button but the
+  section loaders never wired it; both Security and Intrusions error paths now re-run their loader
+  on Retry (#84).
+- Switching the intrusion time range or the “External only” filter re-mounted the whole section
+  (skeleton flash + double fetch); it now refreshes in place with exactly one fetch, and the Live
+  toggle no longer double-fetches when switching polling on (#85).
+- Task error text in the light theme: `--ui-task-error-text` #fca5a5 → #b91c1c — 6.47:1 on panel
+  background (WCAG AA); dark theme unchanged at 9.35:1 (#83).
+
 ## [2.56.21] - 2026-12-14
 
 ### Changed
