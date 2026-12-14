@@ -19,6 +19,7 @@ round-trip to YouTube per track start.
 """
 
 import asyncio
+import base64
 import copy
 import hashlib
 import ipaddress
@@ -294,7 +295,7 @@ async def _search_tracks(query: str, limit: int, offset: int) -> dict:
         cached = cached and extra_cached
         ranked = music_search.rank_tracks(variants[0], raw + extra)
 
-    window = ranked[offset : offset + limit]
+    window = [{**t, "thumbnail": _proxy_artwork(t.get("thumbnail"))} for t in ranked[offset : offset + limit]]
     return {
         "items": window,
         "total": len(ranked),
@@ -435,7 +436,7 @@ async def search_suggest(
                 "id": t.get("video_id") or t.get("name"),
                 "title": t.get("title") or t.get("name"),
                 "subtitle": t.get("artist") or "Biblioteka",
-                "image": t.get("thumbnail") or "",
+                "image": _proxy_artwork(t.get("thumbnail")),
                 "file_url": t.get("url") or "",
             }
             for t in library
@@ -820,7 +821,8 @@ async def library(limit: int = Query(0, ge=0, le=5000), offset: int = Query(0, g
     """Downloaded tracks (audio + sidecar metadata), newest first, paginated."""
     items = await asyncio.to_thread(_library_items)
     total = len(items)
-    window = items[offset : offset + limit] if limit else items[offset:]
+    window = [{**t, "thumbnail": _proxy_artwork(t.get("thumbnail"))}
+              for t in (items[offset : offset + limit] if limit else items[offset:])]
     return {"dir": str(_music_dir()), "count": total, "total": total, "items": window, "limit": limit, "offset": offset}
 
 
@@ -946,6 +948,44 @@ async def export_zip(request: Request, playlist_id: str = Query(...)):
 # scripts/build_radio_catalog.py (radio-browser.info + curated list) and read on
 # every request so regenerating it needs no restart. Kept in the repo (not in
 # backend/data/, which is gitignored runtime state).
+# ── Artwork proxy rewrite (#109) ─────────────────────────────────────────
+# The CSP ships ``img-src 'self' data: blob:`` — remote cover/logo URLs from
+# the discovery catalogs (iTunes/Apple CDNs, podcast hosts, station logos)
+# are blocked in every <img>. Rewrite them to the same-origin image relay
+# (``/api/music/thumb``, SSRF-guarded) so the PWA and package windows render
+# covers without loosening the CSP. Idempotent: already-proxied or local
+# values pass through unchanged, so the rewrite can be applied at every layer.
+
+ARTWORK_PROXY_PREFIX = "/api/music/thumb?url="
+ARTWORK_MAX_URL_LENGTH = 500
+
+
+def _proxy_artwork(value) -> str:
+    """Rewrite a remote artwork URL to the same-origin image proxy path."""
+    url = str(value or "").strip()
+    if not url:
+        return ""
+    if url.startswith(("/", "data:", "blob:")):
+        return url  # already same-origin / CSP-allowed
+    if not url.startswith(("http://", "https://")) or len(url) > ARTWORK_MAX_URL_LENGTH:
+        return ""
+    return ARTWORK_PROXY_PREFIX + urllib.parse.quote(url, safe="")
+
+
+def _normalise_state_artwork(state: dict) -> None:
+    """Rewrite remote cover URLs inside a stored library state document (in place).
+
+    Legacy state (likes/playlists saved before #109) holds external thumbnail
+    URLs; normalising on read keeps those views CSP-clean without a migration.
+    """
+    lists: list = [state.get("liked")]
+    lists += [pl.get("tracks") for pl in state.get("playlists") or [] if isinstance(pl, dict)]
+    for tracks in lists:
+        for track in tracks or []:
+            if isinstance(track, dict) and track.get("thumb"):
+                track["thumb"] = _proxy_artwork(track["thumb"])
+
+
 RADIO_FILE = Path(__file__).resolve().parent.parent / "radio_stations.json"
 PODCAST_FILE = Path(__file__).resolve().parent.parent / "podcast_catalog.json"
 
@@ -971,7 +1011,7 @@ def _load_radio_catalog() -> dict:
                     "tags": [str(t) for t in (s.get("tags") or []) if str(t).strip()],
                     "city": str(s.get("city") or ""),
                     "language": str(s.get("language") or "pl"),
-                    "logo": str(s.get("logo") or ""),
+                    "logo": _proxy_artwork(s.get("logo")),
                     "codec": str(s.get("codec") or ""),
                     "bitrate": int(s.get("bitrate") or 0),
                     "hls": bool(s.get("hls")),
@@ -1013,7 +1053,7 @@ def _load_podcast_catalog() -> dict:
                     "category": str(p.get("category") or ""),
                     "description": str(p.get("description") or ""),
                     "rss_url": rss,
-                    "cover_url": str(p.get("cover_url") or ""),
+                    "cover_url": _proxy_artwork(p.get("cover_url")),
                     "language": str(p.get("language") or "pl"),
                     "episode_count": int(p.get("episode_count") or 0),
                     "last_episode": str(p.get("last_episode") or ""),
@@ -1223,7 +1263,7 @@ def _norm_track(t: Any) -> Optional[dict]:
         "id": tid,
         "title": title,
         "artist": str(t.get("artist") or ""),
-        "thumb": str(t.get("thumb") or t.get("thumbnail") or ""),
+        "thumb": _proxy_artwork(t.get("thumb") or t.get("thumbnail")),
         "dur": int(t.get("dur") or t.get("durationSec") or 0),
         "file_url": str(t.get("file_url") or t.get("fileUrl") or ""),
         "date": int(t.get("date") or t.get("dateEpochSec") or 0),
@@ -1329,7 +1369,7 @@ def _norm_podcast(p: Any) -> Optional[dict]:
         "title": str(p.get("title") or "Podcast"),
         "desc": str(p.get("desc") or p.get("description") or ""),
         "rss_url": rss,
-        "cover": str(p.get("cover") or p.get("coverUrl") or ""),
+        "cover": _proxy_artwork(p.get("cover") or p.get("coverUrl")),
     }
 
 
@@ -1351,6 +1391,7 @@ async def state_get(request: Request):
         if _ensure_liked_playlist(cur):
             states[uid] = cur
             _save_states(states)
+    _normalise_state_artwork(cur)
     return cur
 
 
@@ -1943,6 +1984,12 @@ async def podcast_feed(url: str, limit: int = 25):
     except Exception as e:
         logger.warning("music: feed fetch failed for %s: %s", url, e)
         raise HTTPException(status_code=502, detail=f"Nie udało się pobrać feeda: {e}")
+    # Feed artwork arrives as remote CDN URLs — same-origin relay for <img> (#109).
+    if isinstance(result, dict):
+        result["cover_url"] = _proxy_artwork(result.get("cover_url"))
+        for episode in result.get("episodes") or []:
+            if isinstance(episode, dict) and episode.get("thumb"):
+                episode["thumb"] = _proxy_artwork(episode["thumb"])
     _feed_cache[url] = (now, result)
     return {**result, "cached": False}
 
@@ -2118,30 +2165,75 @@ async def chapters(request: Request, url: str = Query(...)):
 # cover offline. Same SSRF guard as the audio proxy, images only, hard cap.
 
 THUMB_MAX_BYTES = 5 * 1024 * 1024
-_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp")
+_IMAGE_TYPES = ("image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp",
+                "image/gif", "image/avif", "image/bmp", "image/svg+xml",
+                "image/x-icon", "image/vnd.microsoft.icon")
+# Non-standard aliases CDNs send for JPEG (iTunes/CloudFront answer image/jpg);
+# normalise to the canonical type so browsers never see image/jpg (#109).
+_IMAGE_TYPE_ALIASES = {"image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg"}
+
+# Neutral 64×64 tile served instead of an error status when the upstream artwork
+# is dead or unreadable: catalog covers rot over time and a 502 would surface as
+# a console error in every window rendering it (#109). Never cached, so a
+# recovered URL is retried on the next load.
+_THUMB_PLACEHOLDER = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAzklEQVR42u3Q14HCMABEQfVGxkqW"
+    "bANH7L+JPfXx9mMamLBtP5GFdf2KzAH4gGX5iMwB+IDe3yJzgAP6S2ShtZfIHNDaU2Rhnp"
+    "+icwA+oNY/kTnAAfUhslDKQ2QOKOUuspDzXWQOyPkmspDSTWQOSGkTmQNi3ETmgBhXkYVp"
+    "WkXmgGlaROaA63UR2QjoInPA5dJFNgKayBxwPjeRjYBZZA7AB5xOs8hGQBWZA47HKrIRUET"
+    "mgMOhiGwEZJE5AB+w3yeROQAfsNtFkTmAHvAPuObRw4UM3gYAAAAASUVORK5CYII=")
+
+
+def _sniff_image_type(body: bytes) -> Optional[str]:
+    """Identify an image from magic bytes when the Content-Type header is generic.
+
+    Podcast CDNs (CloudFront staging, captivate.fm) answer valid JPEG/PNG data
+    as ``application/octet-stream``; trusting the bytes over the header keeps
+    those covers rendering instead of degrading to the placeholder (#109).
+    """
+    if body.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if body.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if body[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    if body[:4] in (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00"):
+        return "image/x-icon"
+    if body[:2] == b"BM":
+        return "image/bmp"
+    return None
 
 
 @router.get("/thumb")
 async def thumb(url: str = Query(...)):
-    """Relay a cover image so the PWA can store it next to the audio Blob."""
+    """Relay a cover image so the PWA can store it next to the audio Blob.
+
+    Any upstream failure — dead URL, non-image body, SSRF rejection, oversize —
+    answers with a neutral placeholder tile instead of an error status, so a
+    rotted catalog entry never becomes a console error in a rendering window
+    (#109). Failures are logged and the placeholder is never cached.
+    """
+    def _placeholder(reason: str) -> Response:
+        logger.warning("music: thumb placeholder (%s): %s", reason, url[:200])
+        return Response(content=_THUMB_PLACEHOLDER, media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
     try:
         upstream = await asyncio.to_thread(_open_public_media, url, None, "Adres okładki")
-    except HTTPException:
-        raise
+    except HTTPException as exc:
+        return _placeholder(f"HTTP {exc.status_code}: {exc.detail}")
     except urllib.error.HTTPError as exc:
-        logger.warning("music: thumb rejected (HTTP %s): %s", exc.code, url[:200])
-        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać okładki (HTTP {exc.code})") from exc
+        return _placeholder(f"upstream HTTP {exc.code}")
     except Exception as exc:
-        logger.warning("music: thumb failed: %s", exc)
-        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać okładki: {exc}") from exc
+        return _placeholder(f"fetch failed: {exc}")
     if upstream is None:  # pragma: no cover — the helper raises instead of returning None
-        raise HTTPException(status_code=502, detail="Serwer nie zwrócił odpowiedzi")
+        return _placeholder("no upstream response")
 
     try:
         ctype = (upstream.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if not ctype.startswith(_IMAGE_TYPES):
-            logger.warning("music: thumb has non-image type %r: %s", ctype, url[:200])
-            raise HTTPException(status_code=502, detail="Adres nie zwrócił obrazka")
+        ctype = _IMAGE_TYPE_ALIASES.get(ctype, ctype)
         body = await asyncio.to_thread(upstream.read, THUMB_MAX_BYTES + 1)
     finally:
         try:
@@ -2150,6 +2242,12 @@ async def thumb(url: str = Query(...)):
             pass  # best-effort cleanup
 
     if len(body) > THUMB_MAX_BYTES:
-        logger.warning("music: thumb too large (%d B): %s", len(body), url[:200])
-        raise HTTPException(status_code=502, detail="Okładka jest za duża")
+        return _placeholder(f"oversize ({len(body)} B)")
+    if not ctype.startswith(_IMAGE_TYPES):
+        # The header can be generic or wrong while the bytes are a real image
+        # (CloudFront staging answers octet-stream); trust magic bytes (#109).
+        sniffed = _sniff_image_type(body[:32])
+        if not sniffed:
+            return _placeholder(f"non-image type {ctype!r}")
+        ctype = sniffed
     return Response(content=body, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})

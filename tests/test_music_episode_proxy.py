@@ -209,26 +209,24 @@ def test_thumb_proxy() -> None:
         )
         check("the SSRF guard is told this is a cover URL", bool(calls) and calls[-1][1] == "Adres okładki", str(calls))
 
+        # Dead/mislabeled artwork degrades to the neutral placeholder instead of
+        # an error status, so rendering windows stay console-clean (#109).
         M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
             ctype="text/html", chunks=(b"<html>", b"")
         )
-        rejected = False
-        try:
-            asyncio.run(M.thumb("https://example.com/x.jpg"))
-        except HTTPException as exc:
-            rejected = exc.status_code == 502
-        check("a non-image response is rejected", rejected)
+        response = asyncio.run(M.thumb("https://example.com/x.jpg"))
+        check("a non-image response degrades to the placeholder",
+              response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
+              f"status={response.status_code} body={response.body[:12]!r}")
 
         M._open_public_media = lambda url, rng, kind="Adres odcinka": FakeUpstream(
             ctype="image/png", chunks=(b"x" * 64, b""), length="64"
         )
         M.THUMB_MAX_BYTES = 32
-        too_big = False
-        try:
-            asyncio.run(M.thumb("https://example.com/big.png"))
-        except HTTPException as exc:
-            too_big = exc.status_code == 502
-        check("an oversized cover is rejected", too_big)
+        response = asyncio.run(M.thumb("https://example.com/big.png"))
+        check("an oversized cover degrades to the placeholder",
+              response.body == M._THUMB_PLACEHOLDER and response.headers.get("cache-control") == "no-store",
+              f"status={response.status_code} body={response.body[:12]!r}")
     finally:
         M.THUMB_MAX_BYTES = original_cap
         M._open_public_media = original
