@@ -1,6 +1,6 @@
 // EthOS NAS — Process Manager (single-pane shell)
 import { escapeAttr, escapeHtml } from '../core/utils.js';
-import { apiRequest } from '../core/api.js';
+import { apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
@@ -165,10 +165,15 @@ async function _refreshProcList(body) {
             return;
         }
 
+        // Defense in depth (issue 102): the app is admin-only in the registry and
+        // GET /api/processes answers 403 for non-admins — but never render kill
+        // affordances (or the Details panel that hosts Force kill) without the role.
+        const canAct = isAdmin();
         const columns = [
             ['pid', 'PID'], ['name', 'Process'], ['user', 'User'], ['cpu', 'CPU'], ['mem', 'RAM'],
-            ['mem_pct', '%MEM'], ['threads', 'Thr'], ['status', 'Status'], ['_actions', ''],
+            ['mem_pct', '%MEM'], ['threads', 'Thr'], ['status', 'Status'],
         ];
+        if (canAct) columns.push(['_actions', '']);
         const arrow = (key) => (sortKey === key ? (sortAsc ? ' ↑' : ' ↓') : '');
         const rows = procs.map((proc) => {
             const cpu = Number(proc.cpu_percent) || 0;
@@ -187,10 +192,10 @@ async function _refreshProcList(body) {
                 <td class="num">${(Number(proc.memory_percent) || 0).toFixed(1)}%</td>
                 <td class="num">${Number(proc.threads) || 0}</td>
                 <td>${_statusTag(proc.status)}</td>
-                <td class="actions"><div class="ui-row" style="justify-content:flex-end;">
+                ${canAct ? `<td class="actions"><div class="ui-row" style="justify-content:flex-end;">
                     <button class="ui-btn small" data-proc-detail="${proc.pid}" data-testid="proc-detail-${proc.pid}">Details</button>
                     <button class="ui-btn small danger" data-kill="${proc.pid}" data-testid="proc-kill-${proc.pid}">Kill</button>
-                </div></td>
+                </div></td>` : ''}
             </tr>`;
         }).join('');
 
@@ -283,7 +288,7 @@ function _showDetail(pid) {
             </div>
             <div class="ui-row">
                 ${proc.container ? `<button class="ui-btn small" data-proc-logs="${escapeAttr(proc.container)}" data-testid="proc-detail-logs">${uiIcon('book', 12)} Container logs</button>` : ''}
-                <button class="ui-btn small" data-proc-force="${proc.pid}" data-testid="proc-detail-force">Force kill</button>
+                ${isAdmin() ? `<button class="ui-btn small" data-proc-force="${proc.pid}" data-testid="proc-detail-force">Force kill</button>` : ''}
                 <button class="ui-btn small" data-proc-close data-testid="proc-detail-close">Close</button>
             </div>
         </div>

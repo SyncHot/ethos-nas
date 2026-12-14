@@ -1,6 +1,7 @@
 """EthOS NAS — Process Manager Router
 
-REST:
+REST (both admin-only — the process table exposes every user's cmdline and
+argv can carry secrets; issue #102):
 - GET /api/processes          — list running processes + RAM/swap snapshot
 - DELETE /api/processes/{pid} — send SIGTERM to a process
 """
@@ -215,7 +216,7 @@ def _collect(sort: str, limit: int) -> dict:
     }
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_admin)])
 async def list_processes(
     sort: str = Query("mem", pattern="^(cpu|mem|name|pid)$"),
     limit: int = Query(100, ge=1, le=500),

@@ -168,6 +168,7 @@ def main() -> int:
 
         print("\n[user role] privileged endpoints")
         for method, path, body, expected in [
+            ("GET", "/api/processes", None, 403),
             ("DELETE", "/api/processes/1", None, 403),
             ("POST", "/api/system/restart", None, 403),
             ("GET", "/api/systemd", None, 403),
@@ -242,6 +243,7 @@ def main() -> int:
 
         print("\n[admin role] same endpoints allowed")
         for method, path, expected in [
+            ("GET", "/api/processes", 200),
             ("GET", "/api/systemd", 200),
             ("GET", "/api/files?path=/etc", 200),
             ("GET", "/api/videos/stream?path=/etc/hostname", 200),

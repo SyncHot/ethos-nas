@@ -86,10 +86,12 @@ security invariants (403 for non-admins).
 
 ## Process manager
 Table of processes with CPU/memory, grouped by name, with cgroup→container attribution. A row opens a
-detail panel (full command line, PPID, container, start time); the kill action is admin-only and offers
-SIGTERM or SIGKILL (`DELETE /api/processes/{pid}?signal=`). Container rows link straight to that
-container's logs. Reads are cheap (single `psutil.process_iter` pass in a thread). Tested: no dedicated
-test (P4-05).
+detail panel (full command line, PPID, container, start time); kill offers SIGTERM or SIGKILL
+(`DELETE /api/processes/{pid}?signal=`). **Admin-only** — the table exposes every user's cmdline and
+argv can carry secrets, so `GET /api/processes` requires admin too and the app is hidden from
+non-admins (`APP_MIN_ROLE` in `core/registry.js`). Container rows link straight to that container's
+logs. Reads are cheap (single `psutil.process_iter` pass in a thread). Tested: security invariants
+(403 for non-admins, 200 for admin).
 
 ## Services
 One window with four tabs: **All** (containers + units), **Containers** (`/api/containers`),
