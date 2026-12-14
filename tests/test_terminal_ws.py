@@ -18,19 +18,20 @@ Self-cleaning: every session it opens is closed and reaped; nothing persists.
 
 Run:  .venv/bin/python tests/test_terminal_ws.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9002 to target an isolated instance.
+      Remote targets (QA VM): fixtures run guest-side over SSH — see
+      tests/fixture_remote.py (needs ETHOS_TEST_PASSWORD + sshpass).
 """
 
 import asyncio
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
 import urllib.parse
 import urllib.request
 
-from fixture_dir import service_readable_tmpdir
+from fixture_remote import FixtureBackend
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
@@ -110,7 +111,7 @@ _TINY_PNG = (
 )
 
 
-def _paste_image_checks(token: str) -> int:
+def _paste_image_checks(token: str, backend: FixtureBackend) -> int:
     """HTTP checks for POST /api/terminal/paste-image. Returns failure count."""
     import requests
 
@@ -146,19 +147,17 @@ def _paste_image_checks(token: str) -> int:
     if not check("paste-image saves a valid PNG (200 + path)", ok and path.endswith(".png"), f"got {r.status_code} {path}"):
         failures += 1
     else:
+        # The returned path lives on the SERVER — read and remove it through
+        # the fixture backend so remote targets work over SSH (#103).
         try:
-            with open(path, "rb") as fh:
-                same = fh.read() == _TINY_PNG
+            same = backend.read_bytes(path) == _TINY_PNG
             if not check("paste-image file content matches upload", same):
                 failures += 1
-        except OSError as exc:
+        except (OSError, RuntimeError) as exc:
             if not check("paste-image file readable on server", False, str(exc)):
                 failures += 1
         finally:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            backend.remove_file(path)
     return failures
 
 
@@ -182,6 +181,9 @@ def _server_pid() -> str | None:
 
 async def run(token: str) -> int:
     failures = 0
+    # Fixture backend: host filesystem locally, guest over SSH for remote
+    # targets (QA VM) — every fixture path must exist where the server runs.
+    backend = FixtureBackend.from_env(BASE)
 
     # ── Auth enforcement ────────────────────────────────────────────────────
     async with connect(f"{WS_BASE}/ws/terminal/host") as ws:
@@ -297,7 +299,9 @@ async def run(token: str) -> int:
 
     # ── Orphan check: server must have no live shell children ───────────────
     # ── cwd param ─────────────────────────────────────────────────────────
-    cwd_dir = service_readable_tmpdir(prefix="ethos-term-cwd-")
+    # A host /tmp path is invisible to a remote guest → close 4004; create
+    # the dir where the server runs instead (#103).
+    cwd_dir = backend.tmpdir(prefix="ethos-term-cwd-", writable=False)
     try:
         async with connect(f"{WS_BASE}/ws/terminal/host?token={token}&cwd={urllib.parse.quote(cwd_dir)}") as ws:
             await wait_for(ws, "$")
@@ -322,29 +326,48 @@ async def run(token: str) -> int:
         if not check("cwd= relative path (close 4004)", True):
             failures += 1
     finally:
-        shutil.rmtree(cwd_dir, ignore_errors=True)
+        backend.rmtree(cwd_dir)
 
     # ── Clipboard image paste endpoint (POST /api/terminal/paste-image) ────
-    failures += _paste_image_checks(token)
+    failures += _paste_image_checks(token, backend)
 
     await asyncio.sleep(1.0)
-    pid = _server_pid()
-    if not pid:
-        if not check("no orphaned shell processes", False, "server PID not found"):
+    if backend.is_remote:
+        # The server runs inside the guest — scan its children there; the
+        # host /proc cannot see them (#103).
+        scan = r"""
+command -v pgrep >/dev/null 2>&1 || { echo "pgrep not available in guest"; exit 1; }
+for pid in $(pgrep -f 'uvicorn backend.main:app' 2>/dev/null); do
+  for cpid in $(pgrep -P "$pid" 2>/dev/null); do
+    cmd=$(tr '\0' ' ' < "/proc/$cpid/cmdline" 2>/dev/null)
+    case "$cmd" in *bash*|*docker*) echo "$cpid $cmd";; esac
+  done
+done
+"""
+        try:
+            detail = backend.run(scan).strip()
+        except RuntimeError as exc:
+            detail = f"orphan scan failed: {exc}"
+        if not check("no orphaned shell processes (guest server children)", not detail, detail.strip()):
             failures += 1
     else:
-        children = subprocess.run(["pgrep", "-P", pid], capture_output=True, text=True).stdout.split()
-        detail = ""
-        for cpid in children:
-            try:
-                with open(f"/proc/{cpid}/cmdline") as f:
-                    cmd = f.read().replace("\0", " ").strip()
-            except OSError:
-                cmd = "?"
-            if "bash" in cmd or "docker" in cmd:
-                detail += f"{cpid} {cmd}\n"
-        if not check("no orphaned shell processes (server children)", not detail, detail.strip()):
-            failures += 1
+        pid = _server_pid()
+        if not pid:
+            if not check("no orphaned shell processes", False, "server PID not found"):
+                failures += 1
+        else:
+            children = subprocess.run(["pgrep", "-P", pid], capture_output=True, text=True).stdout.split()
+            detail = ""
+            for cpid in children:
+                try:
+                    with open(f"/proc/{cpid}/cmdline") as f:
+                        cmd = f.read().replace("\0", " ").strip()
+                except OSError:
+                    cmd = "?"
+                if "bash" in cmd or "docker" in cmd:
+                    detail += f"{cpid} {cmd}\n"
+            if not check("no orphaned shell processes (server children)", not detail, detail.strip()):
+                failures += 1
 
     return failures
 

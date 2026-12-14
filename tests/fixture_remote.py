@@ -144,6 +144,13 @@ class RemoteFixtures:
         except RuntimeError as e:
             print(f"  [warn] remote cleanup failed for {path}: {e}")
 
+    def remove_file(self, path: str) -> None:
+        """rm -f a single file; cleanup must never mask test results."""
+        try:
+            self.run(f"rm -f {self._q(path)}")
+        except RuntimeError as e:
+            print(f"  [warn] remote cleanup failed for {path}: {e}")
+
     # ── git ────────────────────────────────────────────────────────────────
 
     def git(self, repo: str, *args: str) -> None:
@@ -216,6 +223,12 @@ class FixtureBackend:
             spec = f"{user or os.environ.get('ETHOS_TEST_USER', 'qa')}@{ssh_host}:{ssh_port}"
         return cls(RemoteFixtures(spec, password))
 
+    def run(self, script: str, timeout: int = 120) -> str:
+        """Run a bash script inside the guest (remote mode only)."""
+        if self.remote is None:
+            raise RuntimeError("run() requires a remote fixture backend")
+        return self.remote.run(script, timeout=timeout)
+
     # ── filesystem ─────────────────────────────────────────────────────────
 
     def tmpdir(self, prefix: str = "ethos-", writable: bool = True) -> str:
@@ -276,6 +289,15 @@ class FixtureBackend:
             self.remote.rmtree(path)
         else:
             shutil.rmtree(path, ignore_errors=True)
+
+    def remove_file(self, path: str) -> None:
+        if self.remote is not None:
+            self.remote.remove_file(path)
+        else:
+            try:
+                os.remove(path)
+            except OSError:
+                pass  # cleanup must never mask test results (mirrors rmtree)
 
     # Convenience for tests that build archives in memory then drop them in place.
     def write_temp(self, prefix: str, name: str, content: bytes) -> str:
