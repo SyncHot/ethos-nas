@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.40] - 2026-12-15
+
+### Removed
+- Login: deleted the dead `apps/login.js` module (imported nowhere) and the `.login-*` CSS rules no live element matches — the live login overlay in `index.html` is untouched; removes the two-implementations maintenance trap (#92).
+
 ## [2.56.39] - 2026-12-15
 
 ### Fixed
