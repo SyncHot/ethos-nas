@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-14T19:08:24+00:00",
+  "generated_at": "2026-12-15T00:22:25+00:00",
   "latest": {
-    "version": "2.56.26",
-    "git_sha": "a5ed27d",
-    "git_sha_full": "a5ed27dbc1cb86f14318c72ab214bd8765074afd",
-    "build": 564,
-    "released_at": "2026-12-14T19:08:24+00:00",
-    "notes": "Music: podcast/radio covers load through the same-origin artwork relay — no more CSP-blocked empty covers (#109)"
+    "version": "2.56.27",
+    "git_sha": "f32e3ed",
+    "git_sha_full": "f32e3ed3ca6e487c07c90360314696c9565ea84e",
+    "build": 570,
+    "released_at": "2026-12-15T00:22:25+00:00",
+    "notes": "Processes: sort direction actually re-orders rows on every column"
   },
   "releases": [
+    {
+      "version": "2.56.27",
+      "git_sha": "f32e3ed",
+      "git_sha_full": "f32e3ed3ca6e487c07c90360314696c9565ea84e",
+      "build": 570,
+      "released_at": "2026-12-15T00:22:25+00:00",
+      "notes": "Processes: sort direction actually re-orders rows on every column"
+    },
     {
       "version": "2.56.26",
       "git_sha": "a5ed27d",
@@ -201,14 +209,6 @@
       "build": 477,
       "released_at": "2026-12-10T18:27:10+00:00",
       "notes": "Security: fully offline UI (vendored CDN assets + SHA-256 manifest), security headers/CSP on every response, no wildcard CORS in dev"
-    },
-    {
-      "version": "2.56.2",
-      "git_sha": "7754c5f",
-      "git_sha_full": "7754c5f6ffcc8338beeb6defa7314d60f7a63f5b",
-      "build": 473,
-      "released_at": "2026-12-10T17:44:42+00:00",
-      "notes": "Security: revocable sessions (token epoch) + named session cookie cleared on logout"
     }
   ]
 }
