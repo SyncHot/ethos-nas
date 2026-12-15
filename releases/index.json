@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T02:44:14+00:00",
+  "generated_at": "2026-12-15T02:52:44+00:00",
   "latest": {
-    "version": "2.56.32",
-    "git_sha": "12be227",
-    "git_sha_full": "12be2278cc5f54afe09a64931d50b3c19168a1dd",
-    "build": 584,
-    "released_at": "2026-12-15T02:44:14+00:00",
+    "version": "2.56.33",
+    "git_sha": "b4c1d25",
+    "git_sha_full": "b4c1d25f19c552e76676b9694ed1159e98370f9d",
+    "build": 587,
+    "released_at": "2026-12-15T02:52:44+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.33",
+      "git_sha": "b4c1d25",
+      "git_sha_full": "b4c1d25f19c552e76676b9694ed1159e98370f9d",
+      "build": 587,
+      "released_at": "2026-12-15T02:52:44+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.32",
       "git_sha": "12be227",
@@ -201,14 +209,6 @@
       "build": 492,
       "released_at": "2026-12-11T21:22:57+00:00",
       "notes": "Terminal: selecting text inside pi (or any PTY program using OSC 52) now actually copies to the browser clipboard — previously xterm.js ignored the escape sequence and pastes were empty."
-    },
-    {
-      "version": "2.56.8",
-      "git_sha": "e721ac8",
-      "git_sha_full": "e721ac8fbeb2e2c6ebf21620f36c64837e5c733f",
-      "build": 489,
-      "released_at": "2026-12-11T14:18:14+00:00",
-      "notes": "Docker: prune now removes unused images and volumes; image pulls report whether they updated"
     }
   ]
 }
