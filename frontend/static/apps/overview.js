@@ -11,8 +11,9 @@ import { connectWs } from '../core/ws.js';
 import { onAppClose } from '../core/window-manager.js';
 import { formatBytes, formatSpeed, formatUptime, escapeAttr, escapeHtml } from '../core/utils.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
+import { logError } from '../core/logger.js';
 
-const _ov = { ws: null, stops: [], lastNet: null, unsub: null };
+const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
 let shell = null;
 
 // Rates need "—" for a missing counter; core/formatSpeed assumes a number.
@@ -129,9 +130,34 @@ async function _tick() {
     if (!_rootAlive()) return _stopOverview();
     try {
         const res = await apiFetch('/api/system/status');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         _paintStats(await res.json());
-    } catch (_) { /* transient — next tick retries */ }
+        _noteSuccess();
+    } catch (err) {
+        // #100: never swallow — log and surface staleness via the status pill.
+        logError('Overview: system status fetch failed', err?.message || String(err));
+        _noteFailure();
+    }
+}
+
+// #100: a sustained fetch failure must be visible — after 3 consecutive
+// failures the pill flips to a degraded tone; one success restores it.
+const _FAIL_THRESHOLD = 3;
+
+function _noteFailure() {
+    _ov.failStreak += 1;
+    if (_ov.failStreak === _FAIL_THRESHOLD) {
+        _setStatus('Stale · backend unreachable', 'error');
+    }
+}
+
+function _noteSuccess() {
+    if (_ov.failStreak >= _FAIL_THRESHOLD) {
+        _ov.failStreak = 0;
+        _setStatus(_ov.ws ? 'Live · WebSocket' : 'Polling · 10 s', _ov.ws ? 'ok' : 'warn');
+    } else {
+        _ov.failStreak = 0;
+    }
 }
 
 function _rootAlive() {
@@ -203,13 +229,16 @@ async function _loadContainers() {
     if (!_rootAlive()) return;
     try {
         const res = await apiFetch('/api/containers');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const d = await res.json();
         const list = d.containers || [];
         const running = list.filter(c => c.status === 'running').length;
         const el = document.getElementById('ovContainers');
         if (el) el.textContent = `${running} running / ${list.length} total`;
-    } catch (_) { /* docker may be down */ }
+    } catch (err) {
+        // #100: docker may be down — log, keep the last known count.
+        logError('Overview: container list fetch failed', err?.message || String(err));
+    }
 }
 
 // ── Health alert strip ──────────────────────────────────────────────────────
@@ -272,9 +301,12 @@ async function _loadHealth() {
     if (!_rootAlive()) return;
     try {
         const res = await apiFetch('/api/health/status');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         _paintHealth(await res.json());
-    } catch (_) { /* health is optional — never break the dashboard */ }
+    } catch (err) {
+        // #100: health is optional — log, never break the dashboard.
+        logError('Overview: health fetch failed', err?.message || String(err));
+    }
 }
 
 function _setStatus(text, tone) {

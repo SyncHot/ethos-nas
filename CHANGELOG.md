@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.28] - 2026-12-15
+
+### Fixed
+- System Overview no longer paints stale values in silence: every fetch path logs through the
+  event log, and after three consecutive backend failures the status pill flips to
+  "Stale · backend unreachable" — one successful fetch restores it (#100).
+
 ## [2.56.27] - 2026-12-15
 
 ### Fixed
