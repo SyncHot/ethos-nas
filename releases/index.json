@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T07:55:17+00:00",
+  "generated_at": "2026-12-15T08:12:37+00:00",
   "latest": {
-    "version": "2.56.35",
-    "git_sha": "edf595d",
-    "git_sha_full": "edf595da69ab7c095c5855fcaa8f0b9ed713ee64",
-    "build": 594,
-    "released_at": "2026-12-15T07:55:17+00:00",
-    "notes": ""
+    "version": "2.56.36",
+    "git_sha": "78d7bc3",
+    "git_sha_full": "78d7bc3cef1a5f83336d5656357441d0f6e9bcb0",
+    "build": 596,
+    "released_at": "2026-12-15T08:12:37+00:00",
+    "notes": "Fix update checks hiding a newer release when the checkout is ahead of the running process: snapshot the running git identity at startup."
   },
   "releases": [
+    {
+      "version": "2.56.36",
+      "git_sha": "78d7bc3",
+      "git_sha_full": "78d7bc3cef1a5f83336d5656357441d0f6e9bcb0",
+      "build": 596,
+      "released_at": "2026-12-15T08:12:37+00:00",
+      "notes": "Fix update checks hiding a newer release when the checkout is ahead of the running process: snapshot the running git identity at startup."
+    },
     {
       "version": "2.56.35",
       "git_sha": "edf595d",
@@ -201,14 +209,6 @@
       "build": 499,
       "released_at": "2026-12-12T05:06:25+00:00",
       "notes": "Files: cancelled uploads no longer leave orphan .part files; the retention sweep reaps stale ones"
-    },
-    {
-      "version": "2.56.11",
-      "git_sha": "0ee5634",
-      "git_sha_full": "0ee5634616eba9180d4c0f8ae164569ed879a510",
-      "build": 497,
-      "released_at": "2026-12-12T03:49:50+00:00",
-      "notes": "Taskbar: clicking an item focuses or minimizes its own window instead of the last-opened one"
     }
   ]
 }
