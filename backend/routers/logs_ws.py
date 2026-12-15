@@ -224,6 +224,11 @@ async def _stream_journal(websocket: WebSocket, unit: str) -> None:
     cmd = ["journalctl", "-q", "-f", "-n", "50", "--no-pager", "-o", "short-iso"]
     if unit:
         cmd += ["-u", unit]
+    # The ethos-nas service user is not in systemd-journal; setup_service.sh
+    # installs a NOPASSWD sudoers rule for journalctl, so escalate exactly
+    # like services/access_control_service._run() does.
+    if os.geteuid() != 0 and cmd[0] != "sudo":
+        cmd = ["sudo", "-n"] + cmd
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
@@ -246,6 +251,14 @@ async def _stream_journal(websocket: WebSocket, unit: str) -> None:
             if sent >= _MAX_LINES:
                 await _send(websocket, {"type": "truncated", "sent": sent})
                 break
+        # sudo -n / journalctl can exit immediately without emitting anything
+        # (missing NOPASSWD rule, unreadable journal) — surface that instead of
+        # a silently dead stream.
+        if sent == 0 and proc.returncode not in (0, None):
+            await _send(
+                websocket,
+                {"type": "error", "detail": f"journalctl exited {proc.returncode}"},
+            )
     except WebSocketDisconnect:
         logger.info("Journal stream disconnected")
     except Exception as exc:  # noqa: BLE001

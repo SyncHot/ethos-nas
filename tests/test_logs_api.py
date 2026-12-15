@@ -199,8 +199,12 @@ def main() -> int:
         check("missing file → 404",
               _call(base, "GET", "/api/logs/tail?path=/var/log/ethos-does-not-exist.log", admin)[0] == 404)
         status, data = _call(base, "GET", "/api/logs/journal?lines=5", admin)
-        check("journal endpoint answers or reports a clear failure", status == 200 or status >= 500,
-              str(status))
+        # The service user reaches journalctl only via the NOPASSWD sudoers rule
+        # (setup_service.sh), so on a properly provisioned host this is 200.
+        # Any failure must still carry a real detail — never a bare status.
+        check("journal endpoint answers with rows or a documented failure",
+              status == 200 or (status >= 400 and bool((data or {}).get("detail"))),
+              f"{status} {str(data)[:120]}")
         status, data = _call(base, "GET", "/api/logs/containers", admin)
         check("container listing answers or reports Docker unavailable",
               status == 200 or status == 503, str(status))

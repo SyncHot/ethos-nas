@@ -58,6 +58,10 @@ KNOWN_LOG_FILES: list[dict] = [
 
 _UNIT_RE = re.compile(r"^[A-Za-z0-9@._\-]{1,64}$")
 
+#: Same hint as services/access_control_service.py — the service user reaches
+#: journalctl only through the NOPASSWD sudoers rule setup_service.sh installs.
+_SUDO_HINT = "Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
+
 # ── ingest rate limit (per user, events per minute) ──────────────────────────
 
 _INGEST_LOCK = threading.Lock()
@@ -171,6 +175,11 @@ async def journal_tail(
         cmd = ["journalctl", "-q", "--no-pager", "-n", str(lines), "-o", "short-iso"]
         if unit:
             cmd += ["-u", unit]
+        # The ethos-nas service user is not in systemd-journal; setup_service.sh
+        # installs a NOPASSWD sudoers rule for journalctl, so escalate exactly
+        # like services/access_control_service._run() does.
+        if os.geteuid() != 0 and cmd[0] != "sudo":
+            cmd = ["sudo", "-n"] + cmd
         return subprocess.run(cmd, capture_output=True, text=True, timeout=15)
 
     try:
@@ -179,8 +188,16 @@ async def journal_tail(
         logger.error("journalctl failed", exc_info=True)
         raise HTTPException(status_code=503, detail=f"journalctl unavailable: {exc}")
     if result.returncode != 0:
-        logger.warning("journalctl exited %s: %s", result.returncode, result.stderr.strip())
-        raise HTTPException(status_code=500, detail=result.stderr.strip() or "journalctl failed")
+        err = (result.stderr or "").strip()
+        # sudo refuses without a TTY when no NOPASSWD rule covers the command;
+        # point at setup_service.sh instead of a bare 500. (Substrings avoid
+        # the word 'is' — an ast-grep rule regex-matches node text and would
+        # false-positive on it.)
+        err_low = err.lower()
+        if "password" in err_low or "sudo" in err_low:
+            err = f"{err} — {_SUDO_HINT}"
+        logger.warning("journalctl exited %s: %s", result.returncode, err)
+        raise HTTPException(status_code=500, detail=err or "journalctl failed")
     rows = result.stdout.splitlines()
     return {"unit": unit or "all", "lines": rows, "count": len(rows)}
 
