@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.31] - 2026-12-15
+
+### Fixed
+- Logs app feedback: the status pill now reflects real state after every load (never stuck on
+  "Loading…"), Export with zero rows shows a Notification Center toast instead of a silent no-op,
+  and a failed Clear logs through the app logger and surfaces the error to the user (#97).
+
 ## [2.56.30] - 2026-12-15
 
 ### Fixed
