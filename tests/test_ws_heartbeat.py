@@ -304,11 +304,15 @@ def main() -> int:
             check("notifications socket reopens after network restore", opens() >= 2, f"opens={opens()}")
 
             # 4 — the reopened socket delivers too.
+            # Read the baseline BEFORE the POST (same order as step 2): the
+            # broadcast is async and can land before the HTTP response returns,
+            # so a post-POST baseline already includes the new event and the
+            # "> baseline" wait can never be satisfied (#113 false FAIL).
+            badge1 = _badge(page)
             post2, nid2 = _post_notification(base, token, f"ws-heartbeat post-{int(time.time())}")
             if nid2:
                 created_ids.append(nid2)
             if post2 == 200:
-                badge1 = _badge(page)
                 delivered2 = False
                 deadline = time.time() + 10
                 while time.time() < deadline and not delivered2:
