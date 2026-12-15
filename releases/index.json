@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T13:22:20+00:00",
+  "generated_at": "2026-12-15T17:53:44+00:00",
   "latest": {
-    "version": "2.56.40",
-    "git_sha": "d627fd9",
-    "git_sha_full": "d627fd95bca5b3c1f80ac2fc18613cd842c12b22",
-    "build": 611,
-    "released_at": "2026-12-15T13:22:20+00:00",
-    "notes": "Login: removed dead login.js module and dead .login-* CSS rules; live overlay untouched"
+    "version": "2.56.41",
+    "git_sha": "aa00ff4",
+    "git_sha_full": "aa00ff4faf6dfc7640c856dc434802c299cb7641",
+    "build": 619,
+    "released_at": "2026-12-15T17:53:44+00:00",
+    "notes": "Stability: downloads/gallery background tasks now drain gracefully on shutdown with logged errors (#117)"
   },
   "releases": [
+    {
+      "version": "2.56.41",
+      "git_sha": "aa00ff4",
+      "git_sha_full": "aa00ff4faf6dfc7640c856dc434802c299cb7641",
+      "build": 619,
+      "released_at": "2026-12-15T17:53:44+00:00",
+      "notes": "Stability: downloads/gallery background tasks now drain gracefully on shutdown with logged errors (#117)"
+    },
     {
       "version": "2.56.40",
       "git_sha": "d627fd9",
@@ -201,14 +209,6 @@
       "build": 516,
       "released_at": "2026-12-13T17:13:26+00:00",
       "notes": ""
-    },
-    {
-      "version": "2.56.16",
-      "git_sha": "9d3d23c",
-      "git_sha_full": "9d3d23c3baf080d4ab4acde4833f7772605219ca",
-      "build": 513,
-      "released_at": "2026-12-13T15:44:02+00:00",
-      "notes": "Packages: image pulls run as their own install step with a longer, configurable timeout and one retry (#52)"
     }
   ]
 }
