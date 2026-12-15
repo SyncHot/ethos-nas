@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.35] - 2026-12-15
+
+### Fixed
+- Login overlay: the static markup no longer hardcodes dark-only colors — title, inputs and error text
+  now come from theme tokens, so the default (light) theme is readable instead of white-on-white
+  (1.0:1 → AA); dark theme unchanged (#93).
+
 ## [2.56.34] - 2026-12-15
 
 ### Fixed
