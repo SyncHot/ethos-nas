@@ -36,6 +36,7 @@ import tempfile
 import types
 import urllib.error
 import urllib.request
+from typing import Any
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,8 +50,12 @@ def check(name, ok, detail=""):
     return bool(ok)
 
 
-def api(method, path, token=None, body=None):
-    """Minimal JSON API client. Returns (status_code, parsed_json_or_None)."""
+def api(method, path, token=None, body=None) -> tuple[int, Any]:
+    """Minimal JSON API client. Returns (status_code, parsed_json_or_None).
+
+    The payload is typed ``Any`` on purpose: success bodies are parsed JSON of
+    unknown shape and the HTTPError fallback may return a raw string.
+    """
     url = BASE + path
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
@@ -85,6 +90,47 @@ def part_a1() -> int:
     from backend.services import health_monitor_service as hms
 
     failures = 0
+
+    # Regression (#121): systemctl --failed prefixes failed units with a ● glyph
+    # (sometimes wrapped in ANSI colors). The parser must return real unit names,
+    # not "●", and descriptions without the shifted-in leading "failed".
+    _expected_two = {
+        "session-c1.scope": "Session c1 of User marcin",
+        "smartmontools.service": "Self Monitoring and Reporting Technology (SMART) Daemon",
+    }
+    _cases = [
+        (
+            "plain ●",
+            "● session-c1.scope loaded failed failed Session c1 of User marcin\n"
+            "● smartmontools.service loaded failed failed "
+            "Self Monitoring and Reporting Technology (SMART) Daemon\n",
+            _expected_two,
+        ),
+        (
+            "ANSI ●",
+            "\x1b[0;31m●\x1b[0m session-c1.scope loaded failed failed Session c1 of User marcin\n"
+            "\x1b[0;31m●\x1b[0m smartmontools.service loaded failed failed "
+            "Self Monitoring and Reporting Technology (SMART) Daemon\n",
+            _expected_two,
+        ),
+        (
+            "no glyph",
+            "session-c1.scope loaded failed failed Session c1 of User marcin\n",
+            {"session-c1.scope": "Session c1 of User marcin"},
+        ),
+    ]
+    for label, sample, expected in _cases:
+        parsed = {u["name"]: u["description"] for u in hms._parse_failed_units(sample)}
+        if not check(
+            f"failed-unit parser ({label}) → real names, clean descriptions",
+            parsed == expected,
+            json.dumps(parsed)[:200],
+        ):
+            failures += 1
+    # Empty / no-failed output stays empty.
+    if not check("failed-unit parser (empty) → []", hms._parse_failed_units("") == []):
+        failures += 1
+
     tmp_datadir = Path(tempfile.mkdtemp(prefix="ethos-health-test-"))
     tmp_state = tmp_datadir / "health_state.json"
 
@@ -707,7 +753,7 @@ def part_a2(token) -> int:
 
     # 3. Coverage of breached disks (warn=1 → every mount ≥2% must be warned).
     code, ndata = api("GET", "/api/notifications?limit=200", token)
-    events = ndata.get("events") if isinstance(ndata, dict) else []
+    events = (ndata.get("events") or []) if isinstance(ndata, dict) else []
     health_warns = [e for e in events
                     if e.get("source") == "health" and e.get("kind") == "warning"]
     warned_mounts = set()
@@ -747,10 +793,11 @@ def part_a2(token) -> int:
                  json.dumps(smart)[:200]):
         failures += 1
     else:
+        results = smart["results"] if isinstance(smart, dict) else []
         ok_shape = all(set(("device", "ok")) <= set(s)
-                       and (s["ok"] or bool(s.get("error"))) for s in smart["results"])
+                       and (s["ok"] or bool(s.get("error"))) for s in results)
         if not check("smart results well-formed ({device, ok[, error]})",
-                     ok_shape, json.dumps(smart["results"])[:200]):
+                     ok_shape, json.dumps(results)[:200]):
             failures += 1
     code, ndata = api("GET", "/api/notifications?limit=200", token)
     smart_events = [e for e in (ndata or {}).get("events", [])

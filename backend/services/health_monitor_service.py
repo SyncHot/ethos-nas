@@ -116,18 +116,44 @@ def _run_systemctl(args: list[str], timeout: int = 15) -> str | None:
         return None
 
 
-def _collect_failed_units() -> list[dict]:
-    """Parse ``systemctl --failed --no-legend`` → [{name, description}]."""
-    out = _run_systemctl(["--failed", "--no-legend"])
-    if not out:
-        return []
+# ANSI CSI escape sequences (colors, cursor moves) — systemctl may emit them
+# when a color policy forces output even without a tty.
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+# A leading token made only of punctuation/symbols is a systemd status glyph
+# (● for failed units), never a unit name — unit names are [A-Za-z0-9:_.\-\\].
+_STATUS_GLYPH_RE = re.compile(r"^[^\w./\\-]+$")
+
+
+def _parse_failed_units(out: str) -> list[dict]:
+    """Parse ``systemctl --failed --no-legend`` output → [{name, description}].
+
+    Failed units are prefixed with a status glyph (●), sometimes wrapped in ANSI
+    color codes; both must be stripped or every column shifts by one and the
+    name comes back as "●" while the description keeps a leading "failed".
+    """
     units = []
-    for line in out.strip().splitlines():
+    for line in out.splitlines():
+        line = _ANSI_RE.sub("", line).strip()
+        if not line:
+            continue
+        # systemd prefixes failed units with a status glyph (●); drop it first
+        # so the UNIT LOAD ACTIVE SUB DESCRIPTION columns don't shift by one.
+        head = line.split(None, 1)
+        if len(head) == 2 and _STATUS_GLYPH_RE.match(head[0]):
+            line = head[1]
         parts = line.split(None, 4)
         if len(parts) < 5:
             continue
         units.append({"name": parts[0], "description": parts[4]})
     return units
+
+
+def _collect_failed_units() -> list[dict]:
+    """Parse ``systemctl --failed --no-legend`` → [{name, description}]."""
+    out = _run_systemctl(["--failed", "--no-legend"])
+    if not out:
+        return []
+    return _parse_failed_units(out)
 
 
 def _whole_disk(dev: str) -> str | None:
