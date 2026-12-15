@@ -134,7 +134,7 @@ function _buildShell(body) {
             <span>${levelButtons}</span>
             <input class="logs-input" data-testid="logs-search" data-action="search" type="search"
                    placeholder="Filter (message, source…)" aria-label="Filter logs">
-            <label class="ui-check"><input type="checkbox" data-action="live" checked> Live</label>
+            <label class="ui-check"><input type="checkbox" data-action="live" data-testid="logs-live" checked> Live</label>
             <button class="logs-chip" data-action="pause" data-testid="logs-pause">Pause</button>
             <button class="logs-chip" data-action="export" data-testid="logs-export">Export</button>
             <button class="logs-chip" data-action="clear" data-testid="logs-clear">Clear</button>
@@ -167,10 +167,7 @@ function _wireShell(state) {
             body.querySelectorAll('[data-action="level"]').forEach((el) => el.classList.toggle('active', el === btn));
             _reload(state);
         } else if (action === 'pause') {
-            state.live = !state.live;
-            btn.textContent = state.live ? 'Pause' : 'Resume';
-            btn.classList.toggle('active', !state.live);
-            _reload(state);
+            _setLive(state, !state.live);
         } else if (action === 'export') {
             _export(state);
         } else if (action === 'clear') {
@@ -199,9 +196,23 @@ function _wireShell(state) {
     body.addEventListener('input', state.onBodyInput);
     const live = body.querySelector('[data-action="live"]');
     if (live) live.addEventListener('change', () => {
-        state.live = live.checked;
-        _reload(state);
+        _setLive(state, live.checked);
     });
+}
+
+// Single render path for the live/paused state: the Pause button and the Live
+// checkbox both delegate here so they can never drift apart (#94).
+function _setLive(state, live) {
+    state.live = Boolean(live);
+    const body = state.body;
+    const btn = body.querySelector('[data-action="pause"]');
+    if (btn) {
+        btn.textContent = state.live ? 'Pause' : 'Resume';
+        btn.classList.toggle('active', !state.live);
+    }
+    const box = body.querySelector('[data-action="live"]');
+    if (box) box.checked = state.live;
+    _reload(state);
 }
 
 // ── source tree ─────────────────────────────────────────────────────────────

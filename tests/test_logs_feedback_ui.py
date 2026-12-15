@@ -12,6 +12,8 @@ Guards four fixes in `frontend/static/apps/logs.js`:
    `console.warn` left in the app.
 4. Live stream appends do not hijack the scroll position when the user has
    scrolled up (#95).
+5. The Pause button and the Live checkbox share one render path (`_setLive`)
+   so they can never drift out of sync (#94).
 
 Boots an isolated instance (temp ETHOS_DATA_DIR) like tests/test_settings_ui.py,
 drives the real Logs window with Playwright. Skips when the browser runtime is
@@ -214,6 +216,23 @@ def main() -> int:
             else:
                 check("scroll-up stays stable during stream (#95)",
                       scrolled["after"] == scrolled["before"], str(scrolled))
+
+            # ── 5. Pause button and Live checkbox stay in sync (#94) ────────
+            pause_btn = page.locator('[data-testid="logs-pause"]')
+            live_box = page.locator('[data-testid="logs-live"]')
+            check("Live checkbox starts checked (#94)", live_box.is_checked())
+            pause_btn.click()
+            page.wait_for_timeout(600)
+            check("pause unchecks the Live checkbox (#94)", not live_box.is_checked())
+            check("pause button reads Resume (#94)",
+                  "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""))
+            live_box.check()
+            page.wait_for_timeout(600)
+            check("re-ticking Live restores the Pause label (#94)",
+                  "Pause" in (pause_btn.inner_text() if pause_btn.count() else "")
+                  and not "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""))
+            check("single render path _setLive exists (#94)",
+                  "function _setLive(state, live)" in src2)
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 
