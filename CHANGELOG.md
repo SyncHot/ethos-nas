@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.33] - 2026-12-15
+
+### Fixed
+- Logs app: the live stream no longer force-scrolls to the bottom on every appended line — scrolling
+  up during an active stream keeps your position; auto-scroll still works when you are at the bottom
+  (#95).
+
 ## [2.56.32] - 2026-12-15
 
 ### Fixed
