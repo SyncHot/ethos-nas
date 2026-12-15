@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T08:12:37+00:00",
+  "generated_at": "2026-12-15T11:46:46+00:00",
   "latest": {
-    "version": "2.56.36",
-    "git_sha": "78d7bc3",
-    "git_sha_full": "78d7bc3cef1a5f83336d5656357441d0f6e9bcb0",
-    "build": 596,
-    "released_at": "2026-12-15T08:12:37+00:00",
-    "notes": "Fix update checks hiding a newer release when the checkout is ahead of the running process: snapshot the running git identity at startup."
+    "version": "2.56.37",
+    "git_sha": "f306efa",
+    "git_sha_full": "f306efa8dd0ed090267e33b601651ac052b318c3",
+    "build": 598,
+    "released_at": "2026-12-15T11:46:46+00:00",
+    "notes": "Files: non-admin accounts open directly in their own home instead of a permission error (#91)"
   },
   "releases": [
+    {
+      "version": "2.56.37",
+      "git_sha": "f306efa",
+      "git_sha_full": "f306efa8dd0ed090267e33b601651ac052b318c3",
+      "build": 598,
+      "released_at": "2026-12-15T11:46:46+00:00",
+      "notes": "Files: non-admin accounts open directly in their own home instead of a permission error (#91)"
+    },
     {
       "version": "2.56.36",
       "git_sha": "78d7bc3",
@@ -201,14 +209,6 @@
       "build": 501,
       "released_at": "2026-12-12T05:40:38+00:00",
       "notes": ""
-    },
-    {
-      "version": "2.56.12",
-      "git_sha": "2d72c5c",
-      "git_sha_full": "2d72c5c6590566a298dcd431fef19df828378de6",
-      "build": 499,
-      "released_at": "2026-12-12T05:06:25+00:00",
-      "notes": "Files: cancelled uploads no longer leave orphan .part files; the retention sweep reaps stale ones"
     }
   ]
 }
