@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T01:07:20+00:00",
+  "generated_at": "2026-12-15T01:26:40+00:00",
   "latest": {
-    "version": "2.56.30",
-    "git_sha": "98e7159",
-    "git_sha_full": "98e715914c7896f94d9598a6d4838366c9d7d4d0",
-    "build": 578,
-    "released_at": "2026-12-15T01:07:20+00:00",
-    "notes": "Network throughput default window matches a selectable button (#98)"
+    "version": "2.56.31",
+    "git_sha": "cbd29ed",
+    "git_sha_full": "cbd29ed4bfec531b4eb0241031d6f6296a3accc4",
+    "build": 581,
+    "released_at": "2026-12-15T01:26:40+00:00",
+    "notes": "Logs app feedback fixes (#97): status pill reflects real state after every load (never stuck on Loading), Export with zero rows shows a toast instead of a silent no-op, failed Clear logs and surfaces the error."
   },
   "releases": [
+    {
+      "version": "2.56.31",
+      "git_sha": "cbd29ed",
+      "git_sha_full": "cbd29ed4bfec531b4eb0241031d6f6296a3accc4",
+      "build": 581,
+      "released_at": "2026-12-15T01:26:40+00:00",
+      "notes": "Logs app feedback fixes (#97): status pill reflects real state after every load (never stuck on Loading), Export with zero rows shows a toast instead of a silent no-op, failed Clear logs and surfaces the error."
+    },
     {
       "version": "2.56.30",
       "git_sha": "98e7159",
@@ -201,14 +209,6 @@
       "build": 485,
       "released_at": "2026-12-11T10:16:10+00:00",
       "notes": "Terminal: sessions now survive server restarts and deploys"
-    },
-    {
-      "version": "2.56.6",
-      "git_sha": "6ed0a18",
-      "git_sha_full": "6ed0a18fcde34647af04682e5e120aec9ba94fe0",
-      "build": 483,
-      "released_at": "2026-12-11T04:32:44+00:00",
-      "notes": "Packages: taskbar and window-header icons load for ethos-packages apps — icon proxy now covers the package-detail endpoint and the shell"
     }
   ]
 }
