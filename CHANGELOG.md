@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.39] - 2026-12-15
+
+### Fixed
+- Firewall & Access Control → Failed Logins: the time-range and "Load 50 more" toggles now refresh in place — no skeleton flash, rendered rows persist during the refresh and exactly one fetch fires per toggle (#87).
+- Cron: the installer now grants the service user `crontab` group membership, so saving, toggling and deleting jobs no longer fails with "Failed to write crontab" on fresh installs; existing installs repair with `sudo usermod -aG crontab ethos-nas && sudo systemctl restart ethos-nas` (#88).
+
 ## [2.56.38] - 2026-12-15
 
 ### Fixed
