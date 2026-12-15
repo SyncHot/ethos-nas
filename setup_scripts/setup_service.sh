@@ -433,6 +433,21 @@ else
     echo "· no adm group on this system — skipping"
 fi
 
+# ── 4c-bis. crontab group (Cron app writes) ─────────────────────────────────
+# /var/spool/cron/crontabs is root:crontab 1730 — without membership every Cron
+# app mutation fails with "Failed to write crontab" (#88). Minimal systems may
+# lack the cron package entirely; skip cleanly then.
+if getent group crontab >/dev/null; then
+    if id -nG "${TARGET_USER}" | tr ' ' '\n' | grep -qx "crontab"; then
+        echo "✓ ${TARGET_USER} already in crontab group"
+    else
+        usermod -aG crontab "${TARGET_USER}"
+        echo "✓ added ${TARGET_USER} to crontab group (effective after service restart)"
+    fi
+else
+    echo "· no crontab group on this system — skipping (install the cron package)"
+fi
+
 # ── 4d. Docker provisioning helper (argument-free sudoers rule) ─────────────
 # Docker Engine needs root to install, but the service user must not get apt.
 # This helper is the only privileged path: no arguments, fixed package list,

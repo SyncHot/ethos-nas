@@ -28,6 +28,14 @@ router = APIRouter(dependencies=[Depends(require_admin)])
 # event loop (each can block for up to 10 s).
 _CRON_LOCK = asyncio.Lock()
 
+# Shown when `crontab -` fails. The two realistic causes on an EthOS install are
+# a missing cron package or a service user without crontab group membership
+# (#88) — name both instead of a bare "Failed to write crontab".
+_CRON_WRITE_FAILED = (
+    "Failed to write crontab — check that the cron package is installed and "
+    "the service user is in the crontab group (see docs/service-user.md)"
+)
+
 # ── Models ────────────────────────────────────────────────────────────────────
 
 class CronJobCreate(BaseModel):
@@ -264,7 +272,7 @@ async def add_cron_job(body: CronJobCreate) -> dict:
         jobs.append(new_job)
         new_text = _serialize_crontab(text, jobs)
         if not await asyncio.to_thread(_write_crontab, new_text):
-            raise HTTPException(status_code=500, detail="Failed to write crontab")
+            raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
     logger.info("Added cron job %s: %s", new_job["id"], new_job["command"])
     return new_job
@@ -301,7 +309,7 @@ async def update_cron_job(job_id: str, body: CronJobUpdate) -> dict:
 
         new_text = _serialize_crontab(text, jobs)
         if not await asyncio.to_thread(_write_crontab, new_text):
-            raise HTTPException(status_code=500, detail="Failed to write crontab")
+            raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
     logger.info("Updated cron job %s", job_id)
     return found
@@ -322,7 +330,7 @@ async def delete_cron_job(job_id: str) -> dict:
 
         new_text = _serialize_crontab(text, jobs)
         if not await asyncio.to_thread(_write_crontab, new_text):
-            raise HTTPException(status_code=500, detail="Failed to write crontab")
+            raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
     logger.info("Deleted cron job %s", job_id)
     return {"ok": True, "deleted": job_id}
