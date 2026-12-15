@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.30] - 2026-12-15
+
+### Fixed
+- Network throughput window: the default (now 30 min) is one of the selectable buttons, so exactly
+  one window button is highlighted on first load and matches the data actually fetched (#98).
+
 ## [2.56.29] - 2026-12-15
 
 ### Fixed
