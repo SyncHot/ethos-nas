@@ -183,7 +183,7 @@ def _group_by_name(processes: list[dict], top: int = 10) -> list[dict]:
     return ordered[:top]
 
 
-def _collect(sort: str, limit: int) -> dict:
+def _collect(sort: str, limit: int, order: str = "desc") -> dict:
     """Snapshot process table (blocking — always called via to_thread)."""
     # cpu_percent is a delta since the previous call per Process object: prime
     # every process, wait briefly, then read. Without the gap every CPU value
@@ -212,7 +212,10 @@ def _collect(sort: str, limit: int) -> dict:
         "name": lambda p: p["name"].lower(),
         "pid": lambda p: p["pid"],
     }
-    processes.sort(key=sort_keys[sort], reverse=(sort != "name"))
+    # `order` flips the direction explicitly (#101): the old rule
+    # reverse=(sort != "name") ignored the requested direction, so clicking a
+    # server-side column header twice never re-ordered the rows.
+    processes.sort(key=sort_keys[sort], reverse=(order == "desc"))
     total = len(processes)
 
     return {
@@ -220,6 +223,7 @@ def _collect(sort: str, limit: int) -> dict:
         "total": total,
         "returned": min(total, limit),
         "sort": sort,
+        "order": order,
         "system": _system_snapshot(),
         "groups": _group_by_name(processes),
     }
@@ -229,15 +233,17 @@ def _collect(sort: str, limit: int) -> dict:
 async def list_processes(
     sort: str = Query("mem", pattern="^(cpu|mem|name|pid)$"),
     limit: int = Query(100, ge=1, le=500),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
 ) -> dict:
     """Return running processes plus a RAM/swap snapshot.
 
     Args:
         sort: Sort key — cpu | mem | name | pid (defaults to memory)
         limit: Maximum number of processes to return
+        order: Sort direction — desc (default) or asc (#101)
     """
     # psutil walks /proc for every process twice; keep that off the event loop.
-    return await asyncio.to_thread(_collect, sort, limit)
+    return await asyncio.to_thread(_collect, sort, limit, order)
 
 
 @router.delete("/{pid}", dependencies=[Depends(require_admin)])

@@ -126,7 +126,9 @@ async function _refreshProcList(body) {
 
     try {
         const serverSort = ['cpu', 'mem', 'name', 'pid'].includes(sortKey) ? sortKey : 'mem';
-        const data = await apiRequest(`/api/processes?sort=${serverSort}&limit=300`);
+        // #101: the server ignored the direction, so clicking a server-side
+        // column twice only flipped the arrow — pass `order` through.
+        const data = await apiRequest(`/api/processes?sort=${serverSort}&order=${sortAsc ? 'asc' : 'desc'}&limit=300`);
         if (!shell.root.isConnected) return;
 
         if (summary) {
@@ -147,6 +149,8 @@ async function _refreshProcList(body) {
         }
 
         const direction = sortAsc ? 1 : -1;
+        // #101: client-side columns re-sort locally; server columns (cpu/mem/
+        // name/pid) come back already ordered by the API via `order` above.
         if (sortKey === 'threads') procs = [...procs].sort((a, b) => direction * ((a.threads || 0) - (b.threads || 0)));
         else if (sortKey === 'mem_pct') procs = [...procs].sort((a, b) => direction * ((a.memory_percent || 0) - (b.memory_percent || 0)));
         else if (sortKey === 'user') procs = [...procs].sort((a, b) => direction * String(a.username || '').localeCompare(String(b.username || '')));

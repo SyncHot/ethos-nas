@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.27] - 2026-12-15
+
+### Fixed
+- Process Manager sorting works on every column again: `GET /api/processes` accepts an explicit
+  `order=asc|desc` (default desc) and the app passes the toggle direction through, so clicking a
+  server-side header (CPU / RAM / PID / Process) twice actually re-orders the rows instead of only
+  flipping the arrow (#101).
+
 ## [2.56.26] - 2026-12-14
 
 ### Fixed
