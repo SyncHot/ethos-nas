@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.34] - 2026-12-15
+
+### Fixed
+- Logs app: the Pause button and the Live checkbox now share one render path (`_setLive`), so they can
+  never drift out of sync — pausing unchecks Live, re-ticking Live restores the Pause label (#94).
+
 ## [2.56.33] - 2026-12-15
 
 ### Fixed
