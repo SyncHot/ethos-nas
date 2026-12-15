@@ -52,15 +52,22 @@ def fake_git(shallow: bool, sha: str = "2d45dff"):
 
 
 original = update_service._git
+original_identity = update_service._RUNNING_GIT
+
+def use_fake_git(fn):
+    update_service._git = fn
+    update_service._RUNNING_GIT = update_service._read_git_identity()
+
+
 try:
     print("full clone")
-    update_service._git = fake_git(shallow=False)
+    use_fake_git(fake_git(shallow=False))
     current = update_service.current_release()
     check("full clone keeps the commit count", current["build"] == 1, str(current))
     check("full clone is not flagged shallow", current["shallow"] is False, str(current))
 
     print("shallow clone (OS image)")
-    update_service._git = fake_git(shallow=True)
+    use_fake_git(fake_git(shallow=True))
     current = update_service.current_release()
     check("shallow clone reports no build number", current["build"] == 0, str(current))
     check("shallow clone is flagged", current["shallow"] is True, str(current))
@@ -75,13 +82,14 @@ try:
           f"{behind} vs {current}")
 
     print("tarball install (no git)")
-    update_service._git = lambda *args: ""
+    use_fake_git(lambda *args: "")
     current = update_service.current_release()
     check("no git means no build number", current["build"] == 0, str(current))
     check("no git still compares versions",
           update_service.is_newer({"version": "9.9.9"}, current) is True, str(current))
 finally:
     update_service._git = original
+    update_service._RUNNING_GIT = original_identity
 
 failed = [name for name, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

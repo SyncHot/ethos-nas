@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.36] - 2026-12-15
+
+### Fixed
+- Settings → Updates no longer hides an available release when the checkout has been pulled ahead of the running process: the running version, commit sha and build are captured at startup instead of read live from git (#112).
+
 ## [2.56.35] - 2026-12-15
 
 ### Fixed

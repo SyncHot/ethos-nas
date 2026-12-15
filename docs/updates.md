@@ -62,6 +62,12 @@ Response shape: `{enabled, index_url, key_fingerprint, extension_download_url,
 current{version,git_sha,build,download_url}, latest|null, update_available,
 checked_at, checked_at_iso, error, auto_check_hours}`.
 
+`current.version/git_sha/build/shallow` describe the code the API process loaded:
+the git identity is snapshotted once when the process imports `update_service`.
+A checkout pulled ahead on disk does not change the running identity until the
+service restarts, so an old process still sees the newer signed release as an
+available update instead of masking it with the newer on-disk build.
+
 `extension_download_url` is the fallback for the Browser extension card: the
 public `ethos-nas-chrome-extensions` release workflow uploads the stable
 `ethos-nas-downloader.zip` asset on every `vX.Y.Z` tag, so

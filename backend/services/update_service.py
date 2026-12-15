@@ -94,16 +94,8 @@ def _git(*args: str) -> str:
         return ""
 
 
-def current_release() -> dict:
-    """Version identity of the running checkout (git is best-effort).
-
-    `build` is the commit count, which is only meaningful in a full clone. An
-    EthOS OS image ships a `--depth 1` clone, where `rev-list --count HEAD`
-    reports 1 no matter how far along the release train the appliance is — the
-    update card then advertised an update forever, even right after updating.
-    A shallow checkout reports build 0, so `is_newer` falls back to comparing
-    the commit sha (which the signed index pins exactly).
-    """
+def _read_git_identity() -> dict:
+    """Read git identity of the checkout on disk (best-effort)."""
     shallow = _git("rev-parse", "--is-shallow-repository") == "true"
     build = 0
     if not shallow:
@@ -112,10 +104,34 @@ def current_release() -> dict:
         except ValueError:
             build = 0
     return {
-        "version": APP_VERSION,
         "git_sha": _git("rev-parse", "--short", "HEAD"),
         "build": build,
         "shallow": shallow,
+    }
+
+
+# Snapshot the checkout identity when the process imports this module. Reading
+# git on every request lets a checkout pulled ahead of the running process mask
+# an available update: the Settings card compares the newer on-disk build with
+# the signed index and reports "up to date" while the running code is old.
+_RUNNING_GIT = _read_git_identity()
+
+
+def current_release() -> dict:
+    """Version identity of the running process (captured at startup).
+
+    `build` is the commit count, which is only meaningful in a full clone. An
+    EthOS OS image ships a `--depth 1` clone, where `rev-list --count HEAD`
+    reports 1 no matter how far along the release train the appliance is — the
+    update card then advertised an update forever, even right after updating.
+    A shallow checkout reports build 0, so `is_newer` falls back to comparing
+    the commit sha (which the signed index pins exactly).
+    """
+    return {
+        "version": APP_VERSION,
+        "git_sha": _RUNNING_GIT["git_sha"],
+        "build": _RUNNING_GIT["build"],
+        "shallow": _RUNNING_GIT["shallow"],
         "download_url": release_download_url(APP_VERSION),
     }
 
