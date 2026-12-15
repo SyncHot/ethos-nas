@@ -83,6 +83,7 @@ def main() -> int:
         }
     ]
     settings = {"ribbon_enabled": True, "ribbon_show_completed": True}
+    settings_delay = 0.0  # >0: slow down GET /settings to reproduce the #42 init race
     posts: list[dict] = []
     item_updates: list[dict] = []
 
@@ -110,6 +111,8 @@ def main() -> int:
 
         def do_GET(self):  # noqa: N802
             path = self._path()
+            if path == "/api/sticky-notes/settings" and settings_delay > 0:
+                time.sleep(settings_delay)  # simulate the slow settings load (#42)
             with lock:
                 if path == "/health":
                     return self._reply(200, {"ok": True, "version": "2.0.0", "push": False})
@@ -315,9 +318,7 @@ def main() -> int:
                 if opened:
                     break
             check("ribbon panel opens on tab click", opened)
-            page.wait_for_selector(
-                '.sn-ribbon-note-text:has-text("Seed note")', state="visible", timeout=5000
-            )
+            page.wait_for_selector('.sn-ribbon-note-text:has-text("Seed note")', state="visible", timeout=5000)
             check("ribbon renders the notes list", True)
 
             page.fill("[data-composer]", "Ribbon quick note")
@@ -381,6 +382,25 @@ def main() -> int:
                 "ribbon hides when disabled",
                 page.locator('#ethos-ribbon-host [data-testid="sn-ribbon-tab"]').is_hidden(),
             )
+
+            # ── #42 regression: a tab click inside the settings-load window is
+            # queued and replayed once settings resolve — never silently dropped.
+            with lock:
+                settings["ribbon_enabled"] = True
+            settings_delay = 3.0
+            page.reload()
+            race_tab = page.locator('#ethos-ribbon-host [data-testid="sn-ribbon-tab"]')
+            race_tab.wait_for(state="visible", timeout=15000)
+            race_tab.click()  # lands inside the delayed /settings window
+            race_panel = page.locator(".sn-ribbon-panel.is-open")
+            race_opened = False
+            for _ in range(40):  # ~8 s budget: 3 s delay + replay + render
+                if race_panel.is_visible():
+                    race_opened = True
+                    break
+                page.wait_for_timeout(200)
+            check("tab click during settings load opens the panel (#42)", race_opened)
+            settings_delay = 0.0
 
             check("no page errors", not errors, "; ".join(errors[:2]))
             browser.close()
