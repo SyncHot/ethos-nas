@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T01:26:40+00:00",
+  "generated_at": "2026-12-15T02:44:14+00:00",
   "latest": {
-    "version": "2.56.31",
-    "git_sha": "cbd29ed",
-    "git_sha_full": "cbd29ed4bfec531b4eb0241031d6f6296a3accc4",
-    "build": 581,
-    "released_at": "2026-12-15T01:26:40+00:00",
-    "notes": "Logs app feedback fixes (#97): status pill reflects real state after every load (never stuck on Loading), Export with zero rows shows a toast instead of a silent no-op, failed Clear logs and surfaces the error."
+    "version": "2.56.32",
+    "git_sha": "12be227",
+    "git_sha_full": "12be2278cc5f54afe09a64931d50b3c19168a1dd",
+    "build": 584,
+    "released_at": "2026-12-15T02:44:14+00:00",
+    "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.32",
+      "git_sha": "12be227",
+      "git_sha_full": "12be2278cc5f54afe09a64931d50b3c19168a1dd",
+      "build": 584,
+      "released_at": "2026-12-15T02:44:14+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.31",
       "git_sha": "cbd29ed",
@@ -201,14 +209,6 @@
       "build": 489,
       "released_at": "2026-12-11T14:18:14+00:00",
       "notes": "Docker: prune now removes unused images and volumes; image pulls report whether they updated"
-    },
-    {
-      "version": "2.56.7",
-      "git_sha": "a0231d9",
-      "git_sha_full": "a0231d9bc9733c9c2db1bf5c567b5747cb257596",
-      "build": 485,
-      "released_at": "2026-12-11T10:16:10+00:00",
-      "notes": "Terminal: sessions now survive server restarts and deploys"
     }
   ]
 }
