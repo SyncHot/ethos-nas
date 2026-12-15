@@ -63,6 +63,7 @@ from backend.services.download_transfer import part_path as _part_path
 from backend.services.download_transfer import resume_source as _resume_source
 from backend.services.download_transfer import stream_to_file as _stream_to_file
 from backend.services.download_transfer import forget_shared_limiter as _forget_shared_limiter
+from backend.services import task_registry
 
 logger = logging.getLogger("ethos-nas.routers.downloads")
 
@@ -878,11 +879,8 @@ def _schedule_auto_extract(task: dict) -> None:
     """Queue extraction once every part of the package is complete."""
     if not _config_for_tasks([task]).get("auto_extract"):
         return
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    loop.create_task(_auto_extract_task(task))
+    # spawn() no-ops (and closes the coroutine) when no loop is running.
+    task_registry.spawn(_auto_extract_task(task), name="download-auto-extract")
 
 
 async def _auto_extract_task(task: dict) -> None:
@@ -891,15 +889,18 @@ async def _auto_extract_task(task: dict) -> None:
 
 
 async def _auto_extract_task_scoped(task: dict) -> None:
-    info = _package_info(task)
-    group = _package_tasks(info["package_key"]) if info else [task]
-    if not group or any(t.get("status") != "completed" for t in group):
-        return
-    if any(t.get("_extract_state") for t in group):
-        return
-    archive = _first_volume([p for t in group for p in _local_archive_paths(t)])
-    if archive:
-        _start_extract(group, archive)
+    try:
+        info = _package_info(task)
+        group = _package_tasks(info["package_key"]) if info else [task]
+        if not group or any(t.get("status") != "completed" for t in group):
+            return
+        if any(t.get("_extract_state") for t in group):
+            return
+        archive = _first_volume([p for t in group for p in _local_archive_paths(t)])
+        if archive:
+            _start_extract(group, archive)
+    except Exception as exc:  # noqa: BLE001 — scheduling must never die silently (#117)
+        logger.error("Auto-extract scheduling failed for %s: %s", task.get("id"), exc, exc_info=True)
 
 
 def _start_extract(tasks: list[dict], archive: str) -> None:
@@ -1180,7 +1181,7 @@ def _schedule_window_pump(cfg: dict) -> None:
     def _go() -> None:
         global _window_timer
         _window_timer = None
-        loop.create_task(_pump())
+        task_registry.spawn(_pump(), name="download-pump")
 
     _window_timer = loop.call_later(delay, _go)
     logger.info("Download schedule is closed — next attempt in %.0f min", delay / 60)
@@ -1373,7 +1374,7 @@ def _schedule_retry_wakeup() -> None:
     def _go() -> None:
         global _retry_timer
         _retry_timer = None
-        loop.create_task(_pump())
+        task_registry.spawn(_pump(), name="download-pump")
 
     _retry_timer = loop.call_later(delay, _go)
     logger.info("Next download retry in %.0f s", delay)
@@ -1408,11 +1409,8 @@ def _on_worker_done(task_id: str, worker: "asyncio.Task", own_event=None) -> Non
     if own_event is None or _events.get(task_id) is own_event:
         _events.pop(task_id, None)
     # Surface any exception already captured into the task; then schedule pump.
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_pump())
-    except RuntimeError:
-        pass  # intentional: a failure here must not break the caller
+    # spawn() never raises for a missing loop — it must not break the caller.
+    task_registry.spawn(_pump(), name="download-pump")
 
 
 async def _pump() -> None:

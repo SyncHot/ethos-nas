@@ -19,6 +19,7 @@ echo "=== scripts/check_test_portability.py"
 for t in tests/test_stores.py \
     tests/test_store_migrations.py \
     tests/test_task_registry.py \
+    tests/test_task_detach_guard.py \
     tests/test_graceful_shutdown.py \
     tests/test_pressure_guard.py \
     tests/test_child_limits.py \

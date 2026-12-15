@@ -89,6 +89,7 @@ from backend.routers.auth import _verify_token
 from backend.services import gallery_private
 from backend.services import json_store, path_scope, sharing_service, user_data
 from backend.services import trash_service
+from backend.services import task_registry
 
 logger = logging.getLogger("ethos-nas.routers.gallery")
 
@@ -739,10 +740,8 @@ def _ensure_fresh_index(force: bool = False) -> None:
             and (now - lib.last_auto_rescan_at) < AUTO_RESCAN_MIN_INTERVAL:
         return
     lib.last_auto_rescan_at = now
-    try:
-        asyncio.get_running_loop().create_task(_run_rescan())
-    except RuntimeError:
-        pass  # no event loop context — caller triggered an explicit scan
+    # spawn() no-ops when there is no running loop (sync caller off-loop).
+    task_registry.spawn(_run_rescan(), name="gallery-rescan")
 
 
 # ── Items data API helpers ───────────────────────────────────────────────────
@@ -872,7 +871,7 @@ async def gallery_save_config(payload: GalleryConfigRequest):
     # not hold this request open (_run_rescan is idempotent under its lock).
     if (payload.folders is not None
             or "include_videos" in (payload.options or {})):
-        asyncio.get_running_loop().create_task(_run_rescan())
+        task_registry.spawn(_run_rescan(), name="gallery-rescan")
     return {"ok": True, **_public_config(cfg)}
 
 
@@ -975,7 +974,7 @@ async def gallery_rescan():
     """Start (or report existing) background rescan of all configured folders."""
     async with _INDEX_LOCK:
         if not _index_state["scanning"]:
-            asyncio.get_running_loop().create_task(_run_rescan())
+            task_registry.spawn(_run_rescan(), name="gallery-rescan")
     return {"ok": True, "accepted": len(_load_config()["folders"])}
 
 

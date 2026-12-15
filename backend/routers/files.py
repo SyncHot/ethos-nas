@@ -1440,7 +1440,7 @@ async def restore_from_trash(body: TrashRestoreRequest, request: Request, owner:
         if lower.endswith(".ethos.enc") or os.path.splitext(lower)[1] in (IMAGE_EXTS | _VIDEO_EXTS):
             from backend.routers.gallery import _run_rescan
 
-            asyncio.get_running_loop().create_task(_run_rescan())
+            task_registry.spawn(_run_rescan(), name="gallery-rescan")
     except Exception as exc:
         logger.warning("Trash restore: gallery rescan trigger failed: %s", exc)
     return {"ok": True, "restored_to": final_dest, "fallback_home": final_dest != dest, "owner": target_owner}
