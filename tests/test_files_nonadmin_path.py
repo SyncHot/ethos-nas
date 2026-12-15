@@ -161,9 +161,11 @@ def main() -> int:
             # The very first listing must land directly in the user's own home —
             # neither '/' nor bare '/home' is in a non-admin's scope (both 403).
             expected_home = f"/home/{uname}"
-            check("opens directly in own home (no 403 first)",
-                  listing_paths[:1] == [expected_home],
-                  f"first listings: {listing_paths[:3]}")
+            check(
+                "opens directly in own home (no 403 first)",
+                listing_paths[:1] == [expected_home],
+                f"first listings: {listing_paths[:3]}",
+            )
 
             # give the app a moment, then assert zero client errors on /api/files*
             page.wait_for_timeout(2500)
