@@ -567,8 +567,9 @@ function _hourOptions(selected) {
 // ════════════════════════════════════════════════════════════════════════════
 
 async function loadLogins(isCurrent) {
-    shell.view.innerHTML = skeletonRows(6);
-    shell.setStatus('Loading failed logins…');
+    const hadContent = shell.view.dataset.loaded === '1';
+    if (!hadContent) shell.view.innerHTML = skeletonRows(6);
+    shell.setStatus(hadContent ? 'Refreshing…' : 'Loading failed logins…');
     try {
         const [data, bans] = await Promise.all([
             apiRequest(`/api/security/failed-logins?hours=${loginsHours}&limit=${loginsLimit}`),
@@ -578,6 +579,7 @@ async function loadLogins(isCurrent) {
             }),
         ]);
         if (!isCurrent()) return;
+        shell.view.dataset.loaded = '1';
 
         const bannedSet = new Set((bans.bans || []).map((ban) => ban.ip));
         const byIp = data.by_ip || [];
@@ -632,20 +634,24 @@ async function loadLogins(isCurrent) {
             else if (control.dataset.action === 'unban') _unbanIp(control.dataset.ip);
             else if (control.dataset.action === 'more') {
                 loginsLimit += 50;
-                shell.setActive('logins');
+                // In-place reload (#87): dataset.loaded is still set, so no skeleton.
+                loadLogins(isCurrent);
             }
         };
         shell.view.onchange = (event) => {
             const control = event.target.closest('[data-action="hours"]');
             if (!control) return;
             loginsHours = Number(control.value) || 24;
-            shell.setActive('logins');
+            // In-place reload (#87): keep rendered rows, one fetch per toggle.
+            loadLogins(isCurrent);
         };
         shell.setStatus(`${byIp.length} source(s) · ${events.length} event(s)`, 'ok');
     } catch (err) {
         if (!isCurrent()) return;
-        shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
-        wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
+        if (!hadContent) {
+            shell.view.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+            wireStateActions(shell.view, { retry: () => _runSection(activeTab) });
+        }
         shell.setStatus('Could not read failed logins', 'error');
         logError('Security: failed logins unavailable', err?.detail || err?.message);
     }
