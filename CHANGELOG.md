@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.42] - 2026-12-15
+
+### Fixed
+- System Overview: failed systemd units are listed by their real unit names (e.g. `smartmontools.service`) instead of `●` dots — the health monitor now strips systemd's status glyph and ANSI colors from `systemctl --failed` output, and unit descriptions no longer carry a shifted-in leading "failed" (#121).
+
 ## [2.56.41] - 2026-12-15
 
 ### Changed
