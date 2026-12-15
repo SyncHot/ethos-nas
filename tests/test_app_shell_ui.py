@@ -189,11 +189,21 @@ def main() -> int:
                 "non-admin drawer hides security",
                 user_page.locator('[data-testid="drawer-item-security"]').count() == 0,
             )
+            check(
+                "non-admin drawer hides cron (#89)",
+                user_page.locator('[data-testid="drawer-item-cron"]').count() == 0,
+            )
             user_page.evaluate("window.openApp('security')")
             user_page.wait_for_timeout(600)
             check(
                 "non-admin openApp('security') opens no window",
                 user_page.locator('[data-testid="window-security"]').count() == 0,
+            )
+            user_page.evaluate("window.openApp('cron')")
+            user_page.wait_for_timeout(600)
+            check(
+                "non-admin openApp('cron') opens no window (#89)",
+                user_page.locator('[data-testid="window-cron"]').count() == 0,
             )
             user_page.evaluate("window.openApp('overview')")
             try:
