@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.32] - 2026-12-15
+
+### Fixed
+- Logs journal sources (`/api/logs/journal`, `/ws/logs/journal`) no longer return a bare 500 when the
+  service user lacks direct journal access: they escalate via `sudo -n` (the same NOPASSWD rule the
+  access-control service already uses) and report a documented error detail instead (#96).
+
 ## [2.56.31] - 2026-12-15
 
 ### Fixed
