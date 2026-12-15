@@ -121,7 +121,12 @@ if [ "$SYNC_MODE" != "none" ]; then
     TGZ="ethos-sync-$$.tar.gz"
     if [ "$SYNC_MODE" = "wip" ]; then
         echo "== Packing working tree (WIP) for sync ..."
+        # backend/users.json + backend/routers/users.json are legacy runtime stores
+        # (users_store._LEGACY_PATHS). They are untracked host leftovers; shipping them
+        # makes the VM migrate a stale store on every sync (ghost admin blocks the
+        # qa-admin first-boot seed) — exclude them like ./backend/data.
         tar --exclude='./.venv' --exclude='./backend/data' --exclude='./node_modules' \
+            --exclude='./backend/users.json' --exclude='./backend/routers/users.json' \
             --exclude='./.git' --exclude='__pycache__' --exclude='./.pytest_cache' \
             --exclude='./nohup.out' -czf "$TMP_DIR/$TGZ" .
     else
