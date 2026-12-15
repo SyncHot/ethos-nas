@@ -12,7 +12,7 @@ let shell = null;
 let _thruStop = null;
 let _ifaceStop = null;
 let _lastIfaces = null;
-let _thruMinutes = 60;
+let _thruMinutes = 30;
 
 function _alive() {
     return Boolean(shell && shell.root.isConnected);
@@ -152,7 +152,7 @@ function _throughputCard() {
 function _wireThroughputWindow(content) {
     content.querySelectorAll('[data-window]').forEach((button) => {
         button.addEventListener('click', () => {
-            _thruMinutes = Number(button.dataset.window) || 60;
+            _thruMinutes = Number(button.dataset.window) || 30;
             content.querySelectorAll('[data-window]').forEach((other) => {
                 other.classList.toggle('primary', other === button);
             });

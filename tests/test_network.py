@@ -454,6 +454,23 @@ def part_b(token) -> int:
                          "history unavailable" in src and "netThruNow" in src):
                 failures += 1
 
+            # #98 regression: on first load exactly one window button is
+            # highlighted .primary and matches the window actually fetched.
+            try:
+                page.wait_for_selector('[data-testid="net-thru-win-30"]', timeout=15_000)
+            except Exception:
+                pass
+            primaries = page.locator('[data-testid="net-throughput-card"] button.primary')
+            if not check("exactly one throughput window highlighted on load (#98)",
+                         primaries.count() == 1,
+                         f"primaries={primaries.count()}"):
+                failures += 1
+            else:
+                win = primaries.first.get_attribute("data-testid")
+                if not check("highlighted window is the fetched one (30 min, #98)",
+                             win == "net-thru-win-30", f"got {win}"):
+                    failures += 1
+
             if js_errors:
                 print(f"         page errors: {js_errors[:3]}")
         finally:
