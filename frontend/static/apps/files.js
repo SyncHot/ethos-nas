@@ -41,28 +41,71 @@ export function _fmSaveSortPref(state) {
     if (state) _fmSavePref('ethos-fm-sort', JSON.stringify({ col: state.sortCol || 'name', asc: state.sortAsc !== false }));
 }
 
-/** True when the signed-in JWT carries `role: admin` (admin-only trash overview). */
-function _fmIsAdmin() {
+/** Decode the signed-in JWT payload (role + username claims); null when absent/corrupt. */
+function _fmJwtPayload() {
     try {
         const token = localStorage.getItem('token') || '';
         const part = token.split('.')[1] || '';
-        if (!part) return false;
+        if (!part) return null;
         let b64 = part.replace(/-/g, '+').replace(/_/g, '/');
         while (b64.length % 4) b64 += '=';
-        const payload = JSON.parse(atob(b64));
-        return String(payload.role || '') === 'admin';
+        return JSON.parse(atob(b64));
     } catch (_) {
-        return false;
+        return null;
     }
+}
+
+/** True when the signed-in JWT carries `role: admin` (admin-only trash overview). */
+function _fmIsAdmin() {
+    return String(_fmJwtPayload()?.role || '') === 'admin';
+}
+
+// ── Non-admin start root (#91) ───────────────────────────────────────────────
+// Non-admins are path-scoped to their own home (+ /mnt, /media): '/' — and even
+// '/home' — answer 403, so a Files window must never start at either. The API
+// resolves the caller's real home authoritatively (pwd.getpwnam, custom homes
+// included) via /api/files/search-roots — the same endpoint core/file-picker.js
+// uses. Until it answers, the JWT username gives the standard /home/<name>
+// convention path_scope.home_dir itself falls back to.
+let _fmHomePromise = null;
+let _fmHomeCache = '';
+function _fmJwtHome() {
+    const u = String(_fmJwtPayload()?.username || '');
+    return u ? '/home/' + u : '/home';
+}
+/** Synchronous best-known non-admin home: resolved cache, else JWT convention. */
+function _fmNonAdminStart() {
+    return _fmHomeCache || _fmJwtHome();
+}
+/** Resolve (and cache) the caller's browsable home root via /api/files/search-roots. */
+function _fmResolveHome() {
+    if (_fmIsAdmin()) return Promise.resolve('/');
+    if (!_fmHomePromise) {
+        _fmHomePromise = apiFetch('/api/files/search-roots')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                const first = Array.isArray(d?.roots)
+                    ? d.roots.find((r) => r && typeof r.path === 'string' && r.path.startsWith('/'))
+                    : null;
+                return first?.path || _fmJwtHome();
+            })
+            .catch(() => _fmJwtHome());
+    }
+    return _fmHomePromise.then((h) => { _fmHomeCache = h; return h; });
 }
 
 function _getFmState(winId) {
     if (!fmWindowStates.has(winId)) {
         const view = _fmPref('ethos-fm-view', 'grid');
         const sort = _fmLoadSortPref();
+        // Non-admins are scoped to their own home (+ /mnt, /media): '/' — and even
+        // '/home' — would 403 into an error wall on every open (#91). Start at the
+        // resolved home instead; admins keep '/'. The fmLoad scope-retry and the
+        // _restoredPath fallback still heal stale or out-of-scope paths.
+        const startPath = _fmIsAdmin() ? '/' : _fmNonAdminStart();
         fmWindowStates.set(winId, {
-            path: '/', viewMode: view === 'list' ? 'list' : 'grid', selected: new Set(), clipboard: null,
-            clipboardOp: null, history: ['/'], historyIndex: 0, contextMenu: null,
+            path: startPath, viewMode: view === 'list' ? 'list' : 'grid', selected: new Set(), clipboard: null,
+            clipboardOp: null, history: [startPath], historyIndex: 0, contextMenu: null,
             sortCol: sort.col, sortAsc: sort.asc, _rootEl: null,
             _showHidden: _fmPref('ethos-fm-hidden', '0') === '1',
             _trashScope: 'mine',
@@ -414,6 +457,11 @@ export function initFileManager(body) {
     _initFmMarquee(container);
     fmLoadFavorites();
     fmLoadShared();
+    if (!_fmIsAdmin()) {
+        // Warm the resolved-home cache so the sidebar "Home" entry and any scope-403
+        // retry land on the real directory even for custom home dirs (#91).
+        _fmResolveHome();
+    }
     // Load into THIS window explicitly. A bare fmLoad() resolves the "active"
     // window by z-index, and a freshly opened second window was not always the
     // topmost one yet — the listing (and its state) then landed in the other
@@ -763,9 +811,12 @@ async function fmRenderSidebar(root) {
     const sharedEl = activeRoot.querySelector('.fm-sidebar-shared');
     if (sharedEl) sharedEl.innerHTML = _fmSharedHtml(state.path);
 
-    favsEl.innerHTML = SIDEBAR_FAVORITES.map(f => {
-        const act = f.path === state.path ? 'active' : '';
-        return `<div class="fm-sidebar-item ${act}" data-path="${escapeAttr(f.path)}" onclick="fmNavigateTo('${jsAttr(f.path)}')"><span class="fm-sidebar-icon" style="background:rgba(${hexToRgb(f.iconColor)},0.12);color:${f.iconColor};">${svgIcon(f.iconPath, 16)}</span><span>${f.label}</span></div>`;
+    // Root quick-access is admin-only; Home must point at the caller's real home —
+    // '/home' itself is outside a non-admin's scope and would 403 (#91).
+    favsEl.innerHTML = SIDEBAR_FAVORITES.filter(f => f.path !== '/' || _fmIsAdmin()).map(f => {
+        const p = (!_fmIsAdmin() && f.path === '/home') ? _fmNonAdminStart() : f.path;
+        const act = p === state.path ? 'active' : '';
+        return `<div class="fm-sidebar-item ${act}" data-path="${escapeAttr(p)}" onclick="fmNavigateTo('${jsAttr(p)}')"><span class="fm-sidebar-icon" style="background:rgba(${hexToRgb(f.iconColor)},0.12);color:${f.iconColor};">${svgIcon(f.iconPath, 16)}</span><span>${f.label}</span></div>`;
     }).join('');
 
     try { const r = await apiFetch('/api/storage/usb'); if (r.ok) { const d = await r.json(); let usbHtml = ''; if (d.usb_devices && d.usb_devices.length > 0) for (const ud of d.usb_devices) { const np = ud.mountpoint || null; if (!np) continue; const a = state.path === np || state.path.startsWith(np + '/') ? 'active' : ''; usbHtml += `<div class="fm-sidebar-item ${a}" data-path="${escapeAttr(np)}" onclick="fmNavigateTo('${jsAttr(np)}')" title="${escapeAttr(ud.label || ud.model)} — ${escapeAttr(ud.size)}"><span class="fm-sidebar-icon" style="background:rgba(245,158,11,0.15);color:#f59e0b;">${svgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>', 16)}</span><span>${escapeHtml(ud.label || ud.model || `${ud.name} (${ud.size})`)}</span></div>`; } if (usbEl) usbEl.innerHTML = usbHtml || '<div class="fm-sidebar-item fm-empty">No USB devices</div>'; } } catch{}
@@ -966,7 +1017,9 @@ export async function fmLoad(path, root) {
             // Surface the server's explanation (permission, not a directory…) instead of "HTTP 404".
             let detail = `HTTP ${resp.status}`;
             try { detail = (await resp.json()).detail || detail; } catch { /* non-JSON error body */ }
-            throw new Error(detail);
+            const err = new Error(detail);
+            err.status = resp.status;  // the catch below scope-retries on 403 (#91)
+            throw err;
         }
         const data = await resp.json();
         if (state._loadSeq !== seq) return;  // superseded by a newer navigation
@@ -1029,12 +1082,31 @@ export async function fmLoad(path, root) {
     } catch(e) {
         if (state._loadSeq !== seq) return;
         // A remembered folder can be gone (deleted, unmounted) — fall back to Home once
-        // instead of dead-ending on an error screen.
-        if (state._restoredPath) { state._restoredPath = false; state.path = '/home'; state.history = ['/home']; state.historyIndex = 0; fmLoad('/home', activeRoot); return; }
+        // instead of dead-ending on an error screen. For non-admins "Home" is the
+        // resolved home — '/home' itself is outside their scope (#91).
+        if (state._restoredPath) {
+            state._restoredPath = false;
+            const home = _fmIsAdmin() ? '/home' : await _fmResolveHome();
+            state.path = home; state.history = [home]; state.historyIndex = 0;
+            fmLoad(home, activeRoot); return;
+        }
+        // #91: a non-admin landing outside their scope (stale remembered '/', a custom
+        // home that is not /home/<name>, ".." from home → '/home') retries once against
+        // the API-resolved home instead of showing the 403 wall.
+        if (!_fmIsAdmin() && e.status === 403 && !state._scopeRetry) {
+            state._scopeRetry = true;
+            const home = await _fmResolveHome();
+            if (home && home !== state.path) {
+                state.path = home; state.history = [home]; state.historyIndex = 0;
+                fmLoad(home, activeRoot); return;
+            }
+        }
+        // "Go to Home" must never offer '/home' to a non-admin — it is out of scope (#91).
+        const homeTarget = _fmIsAdmin() ? '/home' : _fmNonAdminStart();
         contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">❌</div><p>${escapeHtml(e.message)}</p>`
             + '<div style="display:flex;gap:8px;margin-top:8px;">'
             + '<button class="fm-act-btn" onclick="fmRefresh()">↻ Retry</button>'
-            + '<button class="fm-act-btn" onclick="fmNavigateTo(\'/home\')">Go to Home</button>'
+            + `<button class="fm-act-btn" onclick="fmNavigateTo('${jsAttr(homeTarget)}')">Go to Home</button>`
             + '</div></div>';
     }
 }

@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.37] - 2026-12-15
+
+### Fixed
+- Files: non-admin accounts now open directly in their own home directory instead of hitting a permission error on `/` — the Root shortcut is hidden, and the first listing resolves via `/api/files/search-roots` with a JWT-home fallback (#91).
+
 ## [2.56.36] - 2026-12-15
 
 ### Fixed
