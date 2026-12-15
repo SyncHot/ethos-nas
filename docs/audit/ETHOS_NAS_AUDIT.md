@@ -1,6 +1,7 @@
 # EthOS-NAS — Deep System Audit (v2.56.0, commit 633f90a)
 
 Date: 2026-12-10 · Auditor mode: read-only inspection + live baseline measurement.
+Stability re-audit (§7): 2026-12-15, v2.56.40 — Phase 8 / issue #12.
 No production code, schema, config or service state was modified. No secrets are printed in this report.
 
 Companion documents:
@@ -113,6 +114,9 @@ Key runtime facts observed on the live host:
 | P1 | HIGH (UX) | CDN + 200 KB index.html dominate first paint | `frontend/index.html` |
 | P2 | MEDIUM | no-cache revalidation of ~90 modules per load | `main.py:538-556` |
 | ST1 | LOW | Orphan `.part` on cancelled upload | `routers/files.py:1104-1124` |
+| STA-1 | MEDIUM | 8 detached `create_task` sites bypass the task registry | §7.1 |
+| STA-2 | LOW | Broad silent catches — annotated, guard-green; narrow opportunistically | §7.1 |
+| STA-3 | LOW-MED | Gallery index rebuilt without `_INDEX_LOCK` (hypothesis, untested) | §7.1 |
 | A1-A4 | — | Oversized routers, DATA_DIR in repo, hand-rolled JWT | see architecture doc |
 
 Full evidence, attack scenarios and regression-test proposals: `SECURITY_FINDINGS.md`.
@@ -158,3 +162,81 @@ in `OPTIMIZATION_ROADMAP.md` land (all small, all additive). The architecture �
 core/package separation, scoped filesystem access, atomic state, guarded deps —
 is appropriate for a long-lived personal NAS and should be preserved as-is;
 the roadmap deliberately avoids structural churn.
+
+## 7. Stability audit (re-audit 2026-12-15 — Phase 8, issue #12)
+
+Method: AST scan of all 160 `backend/**` files (excluding `.venv`, `data/`,
+vendored package venvs) plus targeted greps; every hit was then verified by
+reading the code path end to end. Findings are marked **verified** (code path
+read end to end) or **hypothesis** (static analysis only, untested). No
+production code was modified.
+
+### 7.1 New findings
+
+| ID | Severity | Title | Where |
+|----|----------|-------|-------|
+| STA-1 | MEDIUM | 8 detached `create_task` sites bypass `task_registry.spawn()` | §7.1 below |
+| STA-2 | LOW | Broad `except Exception: pass` sites — annotated, guard-green | `routers/docker.py:180`, `routers/gallery.py:423`, `routers/music.py:2139` (+~115 more) |
+| STA-3 | LOW-MED (hypothesis) | `gallery_trash` mutates the shared index without `_INDEX_LOCK` | `routers/gallery.py:987,1044-1047` |
+
+**STA-1 — detached background tasks (verified).**
+`services/task_registry.py` (P1-06) exists precisely to fix the
+fire-and-forget class of bugs — task GC'd mid-flight, exception never logged,
+not drained at shutdown — and 24 call sites use it. Eight sites still use a
+bare-statement `asyncio.create_task`:
+
+- `routers/downloads.py:885` (`_auto_extract_task`), `:1183` and `:1376`
+  (`_pump()` from `call_later` timers), `:1413` (annotated "intentional: a
+  failure here must not break the caller");
+- `routers/files.py:1443` (gallery-rescan trigger on trash restore — the spawn
+  itself is wrapped in try/except with a warning, but the task body is detached);
+- `routers/gallery.py:743`, `:875`, `:978` (`_run_rescan` triggers; `:743`
+  catches `RuntimeError` for the no-event-loop context, `:978` runs under
+  `_INDEX_LOCK`).
+
+Mitigations verified: `_run_rescan` self-logs (`logger.error("Gallery rescan
+failed for %s: %s")`) and resets its `scanning` flag in `finally` under the
+lock (`gallery.py:699-719`); `_pump_safe` wraps `_pump` with logging
+(`downloads.py:1589-1596`). But `_auto_extract_task_scoped` has **no** internal
+catch — its exceptions surface only as "Task exception was never retrieved"
+warnings, and none of the eight are drained by `task_registry.shutdown()`.
+**Fix:** route all 8 through `task_registry.spawn(..., name=...)`; add an AST
+guard test that fails on new bare `create_task` statements in routers/services.
+
+**STA-2 — broad silent catches (verified, not a violation).**
+The repo logging guard (`scripts/check_logging.py`) passes: every silent handler
+is annotated as intentional. Sampled sites are reasonable: port-holder
+discovery (`docker.py:180`, "must not break the caller"), EXIF coordinate parse
+fallback (`gallery.py:423`), best-effort `upstream.close()` in `finally`
+(`music.py:2139`). Noted as hygiene only — narrow the exception type where the
+failure mode is known (e.g. the `OSError` family) so a real bug cannot hide
+behind an annotation.
+
+**STA-3 — gallery index race (hypothesis, untested).**
+`gallery_trash` (`gallery.py:987`) rebuilds `_index_state["items"]` at
+`:1044-1047` without holding `_INDEX_LOCK` (the lock is held only at `:706`,
+`:718`, `:976`). A concurrent rescan can interleave; worst case is a stale
+index entry for a trashed file until the next scan — list reassignment is
+atomic in Python, so no corruption, only a lost update. **Verify with a load
+test before fixing**; if confirmed, take the lock around the rebuild.
+
+### 7.2 Stability checklist — verified sound
+
+| Area | Evidence |
+|---|---|
+| Atomicity / partial writes | `json_store.py:123-202`: mkstemp same-dir + fsync + chmod + `os.replace`; corrupt store quarantined to `<name>.corrupt-<ts>.json`. Raw `json.dump` sites in services (`users_store.py:72-98`, `health_monitor_service.py:255-270`, `share_links_service.py:77-90`) are all internal to the same ritual. |
+| Idempotency / crash recovery | Download pump replays interrupted tasks at startup (`downloads.py` `start_download_engine` docstring); `_run_rescan` idempotent under its lock (`gallery.py:872` comment + `finally` reset); daily `CONFIG_SNAPSHOT` archives; `startup_guard.check_previous_run()` detects a previously killed run (`main.py:319`). |
+| Restart / shutdown ordering | `main.py:161-384`: children stopped first (`shutdown_state.request()` `:333`), then `package_runtime.shutdown_all()` `:338`, then the `task_registry` drain `:365-367`, then `mark_clean()`; the unit runs uvicorn with `--timeout-graceful-shutdown 10`. |
+| FD / DB hygiene | Every gallery SQLite site pairs `connect(timeout=15.0)` with `try/finally conn.close()` (`gallery.py:327,374,1049-1056,1135,1168,1199,1307`). Zero bare `except:` in the backend (AST scan, 160 files). |
+| WS lifecycle | `/ws/files/events`: JWT verified before accept (close 4001), `WebSocketDisconnect` handled, `_ws_manager.disconnect` in `finally`, cross-thread broadcast bridge via `spawn_on_loop` + `call_soon_threadsafe` with a "loop closed during shutdown" annotation (`file_events_ws.py:75-120`). Frontend client: exponential backoff + full jitter (§4). |
+| Blocking-call discipline (docker-py et al.) | 145 `asyncio.to_thread` wrap sites; spot-checked the heuristic's "docker without to_thread" hits — all false positives: services shell out to the docker CLI through subprocess wrappers (`backup_docker.py:128`, `package_cleanup.py:62-85`), not sync docker-py in the loop. |
+| Optional-app isolation | Music search degrades per-section failures to empty results + WARNING (`music.py:360-368`); packages run in private venvs/containers behind loopback, guarded by `scripts/check_core_deps.py` — a failing package cannot take the core down. |
+| Resource-exhaustion recovery | Disk-full: upload free-space guard (`UPLOAD_MIN_FREE_MB`, `tests/test_upload_guard.py`). Power loss: atomic writes + snapshots (row above). Network loss: WS reconnect lineage (#105/#113). |
+
+### 7.3 Verdict for this phase
+
+The stability surface is sound: the failure classes that matter on a NAS
+(partial writes, shutdown ordering, FD leaks, blocking calls in the loop) are
+engineered out and guarded. **STA-1** is the only finding worth a code change
+now (small, mechanical); **STA-3** needs a load test before anyone touches it;
+**STA-2** is hygiene. No new HIGH/CRITICAL stability findings.
