@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T17:53:44+00:00",
+  "generated_at": "2026-12-15T22:49:31+00:00",
   "latest": {
-    "version": "2.56.41",
-    "git_sha": "aa00ff4",
-    "git_sha_full": "aa00ff4faf6dfc7640c856dc434802c299cb7641",
-    "build": 619,
-    "released_at": "2026-12-15T17:53:44+00:00",
-    "notes": "Stability: downloads/gallery background tasks now drain gracefully on shutdown with logged errors (#117)"
+    "version": "2.56.42",
+    "git_sha": "f4a1f9e",
+    "git_sha_full": "f4a1f9e8be80ac0c2912f020bb9fb5563253e947",
+    "build": 622,
+    "released_at": "2026-12-15T22:49:31+00:00",
+    "notes": "Health: System Overview lists failed systemd units by their real unit names instead of ● dots"
   },
   "releases": [
+    {
+      "version": "2.56.42",
+      "git_sha": "f4a1f9e",
+      "git_sha_full": "f4a1f9e8be80ac0c2912f020bb9fb5563253e947",
+      "build": 622,
+      "released_at": "2026-12-15T22:49:31+00:00",
+      "notes": "Health: System Overview lists failed systemd units by their real unit names instead of ● dots"
+    },
     {
       "version": "2.56.41",
       "git_sha": "aa00ff4",
@@ -200,14 +208,6 @@
       "git_sha_full": "d740b57cd942322d1dfba52ac353892b6da0899d",
       "build": 520,
       "released_at": "2026-12-13T18:08:58+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.17",
-      "git_sha": "e2b3c11",
-      "git_sha_full": "e2b3c1111dfc2b6dbc50f2d0f638be5273c34eb7",
-      "build": 516,
-      "released_at": "2026-12-13T17:13:26+00:00",
       "notes": ""
     }
   ]
