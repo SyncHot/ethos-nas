@@ -7,6 +7,7 @@ pulled the repo without restarting, or after the release-index commit). If it
 re-reads git live, a running 2.56.26 process on a checkout at build 593 compares
 593 >= the indexed build 590 and reports "up to date" forever.
 """
+
 import sys
 import tempfile
 from pathlib import Path

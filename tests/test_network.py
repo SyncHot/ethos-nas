@@ -16,8 +16,10 @@ Part B (UI via Playwright, auto-skips when chromium is unavailable): Interfaces
 tab renders the table (not "No network interfaces found") and the Connection
 card shows the gateway.
 """
+
 import json
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -25,6 +27,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import subprocess
 import sys
 import tempfile
@@ -74,6 +78,7 @@ def login():
 
 # ── Part A1: in-process parsing logic (deterministic) ───────────────────────
 
+
 def part_a1() -> int:
     print("\nPart A1 — parsing logic (in-process)")
     sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -87,17 +92,21 @@ def part_a1() -> int:
     resolv.write_text(
         "# comment line\n"
         "nameserver 127.0.0.53\n"
-        "   nameserver   8.8.8.8   \n"          # extra whitespace tolerated
+        "   nameserver   8.8.8.8   \n"  # extra whitespace tolerated
         "nameserver 2606:4700:4700::1111\n"
         "options edns0 trust-ad\n"
         "search .\n",
     )
     got = net._parse_dns_servers(str(resolv))
-    if not check("dns parse: v4+v6, comments/options skipped",
-                 got == ["127.0.0.53", "8.8.8.8", "2606:4700:4700::1111"], f"got {got}"):
+    if not check(
+        "dns parse: v4+v6, comments/options skipped",
+        got == ["127.0.0.53", "8.8.8.8", "2606:4700:4700::1111"],
+        f"got {got}",
+    ):
         failures += 1
-    if not check("dns parse: missing file → [] (no exception)",
-                 net._parse_dns_servers(str(tmpdir / "nope.conf")) == []):
+    if not check(
+        "dns parse: missing file → [] (no exception)", net._parse_dns_servers(str(tmpdir / "nope.conf")) == []
+    ):
         failures += 1
 
     # 2. Route parsing: valid JSON, no-default-route, malformed, missing `ip`.
@@ -108,62 +117,79 @@ def part_a1() -> int:
     saved_run = net.subprocess.run
     saved_resolv = net.RESOLV_CONF
     try:
-        ip_json = json.dumps([
-            {"dst": "default", "gateway": "192.168.1.1", "dev": "enp3s0",
-             "protocol": "dhcp", "prefsrc": "192.168.1.215", "metric": 100, "flags": []},
-        ])
+        ip_json = json.dumps(
+            [
+                {
+                    "dst": "default",
+                    "gateway": "192.168.1.1",
+                    "dev": "enp3s0",
+                    "protocol": "dhcp",
+                    "prefsrc": "192.168.1.215",
+                    "metric": 100,
+                    "flags": [],
+                },
+            ]
+        )
         net.subprocess.run = lambda *a, **k: _R(0, ip_json)
         routes, note = net._default_routes()
-        if not check("routes parse: gateway/dev/source_ip extracted",
-                     note is None and len(routes) == 1
-                     and routes[0]["gateway"] == "192.168.1.1"
-                     and routes[0]["dev"] == "enp3s0"
-                     and routes[0]["source_ip"] == "192.168.1.215",
-                     f"routes={routes} note={note}"):
+        if not check(
+            "routes parse: gateway/dev/source_ip extracted",
+            note is None
+            and len(routes) == 1
+            and routes[0]["gateway"] == "192.168.1.1"
+            and routes[0]["dev"] == "enp3s0"
+            and routes[0]["source_ip"] == "192.168.1.215",
+            f"routes={routes} note={note}",
+        ):
             failures += 1
 
         net.subprocess.run = lambda *a, **k: _R(0, "[]")
         routes, note = net._default_routes()
-        if not check("no default route → ([], None) — valid state",
-                     routes == [] and note is None, f"routes={routes} note={note}"):
+        if not check(
+            "no default route → ([], None) — valid state", routes == [] and note is None, f"routes={routes} note={note}"
+        ):
             failures += 1
 
         net.subprocess.run = lambda *a, **k: _R(0, "not-json{")
         routes, note = net._default_routes()
-        if not check("malformed JSON → graceful note",
-                     routes == [] and note == "could not parse route output", f"note={note}"):
+        if not check(
+            "malformed JSON → graceful note", routes == [] and note == "could not parse route output", f"note={note}"
+        ):
             failures += 1
 
         def _missing(*a, **k):
             raise FileNotFoundError("ip")
+
         net.subprocess.run = _missing
         routes, note = net._default_routes()
-        if not check("missing `ip` → graceful note",
-                     routes == [] and note is not None and "not found" in note, f"note={note}"):
+        if not check(
+            "missing `ip` → graceful note", routes == [] and note is not None and "not found" in note, f"note={note}"
+        ):
             failures += 1
 
         net.subprocess.run = lambda *a, **k: _R(2, "")
         routes, note = net._default_routes()
-        if not check("non-zero exit → graceful note",
-                     routes == [] and note is not None, f"note={note}"):
+        if not check("non-zero exit → graceful note", routes == [] and note is not None, f"note={note}"):
             failures += 1
 
         # 3. _collect_status picks the first gateway + merges DNS from file.
         net.RESOLV_CONF = str(resolv)
         net.subprocess.run = lambda *a, **k: _R(0, ip_json)
         st = net._collect_status()
-        if not check("_collect_status: gateway selected from first routed entry",
-                     st["gateway"] == {"ip": "192.168.1.1", "interface": "enp3s0",
-                                       "source_ip": "192.168.1.215"}
-                     and st["dns_servers"] == ["127.0.0.53", "8.8.8.8", "2606:4700:4700::1111"],
-                     json.dumps(st)[:200]):
+        if not check(
+            "_collect_status: gateway selected from first routed entry",
+            st["gateway"] == {"ip": "192.168.1.1", "interface": "enp3s0", "source_ip": "192.168.1.215"}
+            and st["dns_servers"] == ["127.0.0.53", "8.8.8.8", "2606:4700:4700::1111"],
+            json.dumps(st)[:200],
+        ):
             failures += 1
 
         # No gateway anywhere → gateway None, routes still listed.
         net.subprocess.run = lambda *a, **k: _R(0, json.dumps([{"dst": "default", "dev": "lo"}]))
         st = net._collect_status()
-        if not check("route without gateway → gateway=None, route kept",
-                     st["gateway"] is None and len(st["routes"]) == 1):
+        if not check(
+            "route without gateway → gateway=None, route kept", st["gateway"] is None and len(st["routes"]) == 1
+        ):
             failures += 1
     finally:
         net.subprocess.run = saved_run
@@ -171,9 +197,11 @@ def part_a1() -> int:
 
     # 4. Real-host sanity: _collect_status() must not raise on this machine.
     real = net._collect_status()
-    if not check("real _collect_status(): well-formed",
-                 isinstance(real.get("dns_servers"), list) and isinstance(real.get("routes"), list),
-                 json.dumps(real)[:200]):
+    if not check(
+        "real _collect_status(): well-formed",
+        isinstance(real.get("dns_servers"), list) and isinstance(real.get("routes"), list),
+        json.dumps(real)[:200],
+    ):
         failures += 1
 
     # ── Net stats service: sampler + history deltas ────────────────────────
@@ -199,17 +227,21 @@ def part_a1() -> int:
 
         # 5. record_sample writes a well-formed store entry.
         s = nss.record_sample()
-        if not check("record_sample → {ts,rx,tx} + persisted",
-                     s == {"ts": clock["now"], "rx": counters["rx"], "tx": counters["tx"]}
-                     and json.loads((ns_dir / "net_stats.json").read_text())["samples"] == [s]):
+        if not check(
+            "record_sample → {ts,rx,tx} + persisted",
+            s == {"ts": clock["now"], "rx": counters["rx"], "tx": counters["tx"]}
+            and json.loads((ns_dir / "net_stats.json").read_text())["samples"] == [s],
+        ):
             failures += 1
 
         # Same-second duplicate replaces the last sample instead of appending.
         counters["rx"] += 10**6
         nss.record_sample()
         store = json.loads((ns_dir / "net_stats.json").read_text())
-        if not check("same-second re-sample replaces, doesn't double",
-                     len(store["samples"]) == 1 and store["samples"][0]["rx"] == counters["rx"]):
+        if not check(
+            "same-second re-sample replaces, doesn't double",
+            len(store["samples"]) == 1 and store["samples"][0]["rx"] == counters["rx"],
+        ):
             failures += 1
 
         # 6. Trimming to cap (temporarily shrink MAX_SAMPLES).
@@ -219,8 +251,10 @@ def part_a1() -> int:
             counters["rx"] += 10**6
             nss.record_sample()
         store = json.loads((ns_dir / "net_stats.json").read_text())
-        if not check("samples trimmed to cap (oldest dropped)",
-                     len(store["samples"]) == 5 and store["samples"][0]["ts"] == clock["now"] - 4 * 60):
+        if not check(
+            "samples trimmed to cap (oldest dropped)",
+            len(store["samples"]) == 5 and store["samples"][0]["ts"] == clock["now"] - 4 * 60,
+        ):
             failures += 1
 
         # 7. get_history: deltas between consecutive samples.
@@ -228,35 +262,42 @@ def part_a1() -> int:
         base = 1_752_600_000
         clock["now"] = base
         counters.update(rx=100, tx=50)
-        nss.record_sample()                       # t=base: rx=100, tx=50
+        nss.record_sample()  # t=base: rx=100, tx=50
         clock["now"] = base + 60
-        counters.update(rx=700, tx=250)           # Δrx=600/60s=10 B/s, Δtx≈3.33
+        counters.update(rx=700, tx=250)  # Δrx=600/60s=10 B/s, Δtx≈3.33
         nss.record_sample()
         pts = nss.get_history(minutes=60)
-        if not check("history: delta computed per interval",
-                     len(pts) == 1 and pts[0]["ts"] == base + 60
-                     and pts[0]["rx_bps"] == 10.0 and abs(pts[0]["tx_bps"] - 3.3) < 0.1,
-                     json.dumps(pts)):
+        if not check(
+            "history: delta computed per interval",
+            len(pts) == 1
+            and pts[0]["ts"] == base + 60
+            and pts[0]["rx_bps"] == 10.0
+            and abs(pts[0]["tx_bps"] - 3.3) < 0.1,
+            json.dumps(pts),
+        ):
             failures += 1
 
         # Counter reset (negative delta) → zeroed, never negative.
         clock["now"] = base + 120
-        counters.update(rx=10, tx=400)            # Δrx=-690→0, Δtx=150/60=2.5
+        counters.update(rx=10, tx=400)  # Δrx=-690→0, Δtx=150/60=2.5
         nss.record_sample()
         pts = nss.get_history(minutes=60)
-        if not check("history: counter reset clamped to zero",
-                     len(pts) == 2 and pts[1]["rx_bps"] == 0.0 and pts[1]["tx_bps"] == 2.5,
-                     json.dumps(pts)):
+        if not check(
+            "history: counter reset clamped to zero",
+            len(pts) == 2 and pts[1]["rx_bps"] == 0.0 and pts[1]["tx_bps"] == 2.5,
+            json.dumps(pts),
+        ):
             failures += 1
 
         # Window filtering + baseline kept at the window edge.
-        clock["now"] = base + 3600                # 1 h later: nothing in last 5 min
+        clock["now"] = base + 3600  # 1 h later: nothing in last 5 min
         if not check("history: empty outside window", nss.get_history(minutes=5) == []):
             failures += 1
-        clock["now"] = base + 179                 # cutoff=base+119 → only t=base+120 point
+        clock["now"] = base + 179  # cutoff=base+119 → only t=base+120 point
         pts = nss.get_history(minutes=1)
-        if not check("history: window edge keeps baseline delta",
-                     len(pts) == 1 and pts[0]["ts"] == base + 120, json.dumps(pts)):
+        if not check(
+            "history: window edge keeps baseline delta", len(pts) == 1 and pts[0]["ts"] == base + 120, json.dumps(pts)
+        ):
             failures += 1
 
         # Empty store → [].
@@ -269,6 +310,7 @@ def part_a1() -> int:
         nss.MAX_SAMPLES = saved_max
 
     import shutil as _shutil
+
     _shutil.rmtree(tmpdir, ignore_errors=True)
     _shutil.rmtree(ns_dir, ignore_errors=True)
     return failures
@@ -276,22 +318,30 @@ def part_a1() -> int:
 
 # ── Part A2: live API E2E (isolated instance on :9001) ──────────────────────
 
+
 def part_a2(token) -> int:
     print("\nPart A2 — API E2E")
     failures = 0
 
     # 1. /status shape + host reality.
     code, data = api("GET", "/api/network/status", token)
-    if not check("GET /api/network/status → 200 with gateway/dns_servers/routes",
-                 code == 200 and isinstance(data, dict)
-                 and "gateway" in data and isinstance(data.get("dns_servers"), list)
-                 and isinstance(data.get("routes"), list), f"HTTP {code}"):
+    if not check(
+        "GET /api/network/status → 200 with gateway/dns_servers/routes",
+        code == 200
+        and isinstance(data, dict)
+        and "gateway" in data
+        and isinstance(data.get("dns_servers"), list)
+        and isinstance(data.get("routes"), list),
+        f"HTTP {code}",
+    ):
         return failures + 1
 
     gw = data["gateway"]
-    if not check("default gateway present on this host",
-                 isinstance(gw, dict) and gw.get("ip") and gw.get("interface"),
-                 json.dumps(gw)[:200]):
+    if not check(
+        "default gateway present on this host",
+        isinstance(gw, dict) and gw.get("ip") and gw.get("interface"),
+        json.dumps(gw)[:200],
+    ):
         failures += 1
     # Cross-check against the kernel's own view (ground truth). Only valid when
     # the server runs on THIS host: with ETHOS_TEST_BASE pointing at the QA VM
@@ -299,50 +349,60 @@ def part_a2(token) -> int:
     # the host's — comparing them is a false failure (#99 run).
     remote = os.environ.get("ETHOS_TEST_BASE", "").find(":18190") != -1
     try:
-        real = subprocess.run(["ip", "-j", "route", "show", "default"],
-                              capture_output=True, text=True, timeout=10)
+        real = subprocess.run(["ip", "-j", "route", "show", "default"], capture_output=True, text=True, timeout=10)
         real_routes = json.loads(real.stdout or "[]") if real.returncode == 0 else []
         real_gw = next((r.get("gateway") for r in real_routes if r.get("gateway")), None)
     except Exception:
         real_gw = None
     if real_gw is not None and not remote:
-        if not check("API gateway matches `ip route` ground truth",
-                     gw.get("ip") == real_gw, f"api={gw.get('ip')} kernel={real_gw}"):
+        if not check(
+            "API gateway matches `ip route` ground truth",
+            gw.get("ip") == real_gw,
+            f"api={gw.get('ip')} kernel={real_gw}",
+        ):
             failures += 1
     elif remote:
         print("  [skip] gateway ground-truth cross-check — ETHOS_TEST_BASE targets the QA VM guest")
-    if not check("dns_servers non-empty (resolv.conf present)", len(data["dns_servers"]) >= 1,
-                 json.dumps(data["dns_servers"])):
+    if not check(
+        "dns_servers non-empty (resolv.conf present)", len(data["dns_servers"]) >= 1, json.dumps(data["dns_servers"])
+    ):
         failures += 1
 
     # 2. /interfaces contract — object with `interfaces` array + real fields.
     code, data = api("GET", "/api/network/interfaces", token)
-    if not check("GET /api/network/interfaces → {interfaces:[...], total}",
-                 code == 200 and isinstance(data, dict)
-                 and isinstance(data.get("interfaces"), list) and "total" in data, f"HTTP {code}"):
+    if not check(
+        "GET /api/network/interfaces → {interfaces:[...], total}",
+        code == 200 and isinstance(data, dict) and isinstance(data.get("interfaces"), list) and "total" in data,
+        f"HTTP {code}",
+    ):
         failures += 1
     ifaces = (data or {}).get("interfaces") or []
-    if not check("interface entries carry name/status/ipv4/mac fields",
-                 len(ifaces) >= 1 and all(
-                     set(("name", "status", "ipv4", "mac")) <= set(i) for i in ifaces),
-                 f"got {len(ifaces)}"):
+    if not check(
+        "interface entries carry name/status/ipv4/mac fields",
+        len(ifaces) >= 1 and all(set(("name", "status", "ipv4", "mac")) <= set(i) for i in ifaces),
+        f"got {len(ifaces)}",
+    ):
         failures += 1
     up = [i for i in ifaces if i.get("status") == "up"]
-    if not check("at least one interface is up with an IPv4",
-                 any(i.get("ipv4") for i in up), f"up={len(up)}"):
+    if not check("at least one interface is up with an IPv4", any(i.get("ipv4") for i in up), f"up={len(up)}"):
         failures += 1
 
     # 3. /stats/history — sampler output shape; with ETHOS_NET_STATS_INTERVAL=5
     #    points appear within ~30 s of instance start (poll until they do).
     code, data = api("GET", "/api/network/stats/history?minutes=60", token)
-    if not check("GET /stats/history → 200 {samples, interval_seconds, now}",
-                 code == 200 and isinstance(data, dict)
-                 and isinstance(data.get("samples"), list)
-                 and data.get("interval_seconds") in (5, 60)
-                 and isinstance(data.get("now"), int), f"HTTP {code}"):
+    if not check(
+        "GET /stats/history → 200 {samples, interval_seconds, now}",
+        code == 200
+        and isinstance(data, dict)
+        and isinstance(data.get("samples"), list)
+        and data.get("interval_seconds") in (5, 60)
+        and isinstance(data.get("now"), int),
+        f"HTTP {code}",
+    ):
         failures += 1
 
     import time as _time
+
     samples = []
     for _ in range(20):
         code, data = api("GET", "/api/network/stats/history?minutes=60", token)
@@ -350,14 +410,15 @@ def part_a2(token) -> int:
         if samples:
             break
         _time.sleep(1.5)
-    if not check("sampler produces history points within ~30 s", len(samples) >= 1,
-                 f"got {len(samples)} after polling"):
+    if not check(
+        "sampler produces history points within ~30 s", len(samples) >= 1, f"got {len(samples)} after polling"
+    ):
         failures += 1
     else:
-        ok_shape = all(set(("ts", "rx_bps", "tx_bps")) <= set(p)
-                       and p["rx_bps"] >= 0 and p["tx_bps"] >= 0 for p in samples)
-        if not check("history points well-formed (ts, rx_bps≥0, tx_bps≥0)",
-                     ok_shape, json.dumps(samples[:3])):
+        ok_shape = all(
+            set(("ts", "rx_bps", "tx_bps")) <= set(p) and p["rx_bps"] >= 0 and p["tx_bps"] >= 0 for p in samples
+        )
+        if not check("history points well-formed (ts, rx_bps≥0, tx_bps≥0)", ok_shape, json.dumps(samples[:3])):
             failures += 1
 
     code, data = api("GET", "/api/network/stats/history?minutes=0", token)
@@ -368,6 +429,7 @@ def part_a2(token) -> int:
 
 
 # ── Part B: UI (Playwright; auto-skips without chromium) ─────────────────────
+
 
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
@@ -421,13 +483,18 @@ def part_b(token) -> int:
                 page.wait_for_selector('[data-testid="net-interfaces-table"]', timeout=15_000)
             except Exception:
                 pass
-            if not check("interfaces table rendered (contract fixed)",
-                         page.locator('[data-testid="net-interfaces-table"]').count() == 1):
+            if not check(
+                "interfaces table rendered (contract fixed)",
+                page.locator('[data-testid="net-interfaces-table"]').count() == 1,
+            ):
                 browser.close()
                 return failures + 1
             body_text = page.locator('[data-testid="network-view"]').inner_text()
-            if not check("'No network interfaces found' no longer shown",
-                         "No network interfaces found" not in body_text, body_text[:200]):
+            if not check(
+                "'No network interfaces found' no longer shown",
+                "No network interfaces found" not in body_text,
+                body_text[:200],
+            ):
                 failures += 1
 
             # Connection card shows the gateway.
@@ -439,19 +506,21 @@ def part_b(token) -> int:
                 gw_ip = ((st or {}).get("gateway") or {}).get("ip", "")
                 if gw_ip:
                     card_text = card.inner_text()
-                    if not check(f"Connection card shows gateway {gw_ip}", gw_ip in card_text,
-                                 card_text[:200]):
+                    if not check(f"Connection card shows gateway {gw_ip}", gw_ip in card_text, card_text[:200]):
                         failures += 1
 
             # #99 regression: the interfaces error card must offer a Retry that
             # re-runs the load (the card replaces the whole view, so without
             # wiring the Refresh button disappears with it).
             src = (ROOT / "frontend" / "static" / "apps" / "network.js").read_text(encoding="utf-8")
-            if not check("interfaces errorState wires a Retry (#99)",
-                         "wireStateActions(content, { retry: () => loadInterfaces() })" in src):
+            if not check(
+                "interfaces errorState wires a Retry (#99)",
+                "wireStateActions(content, { retry: () => loadInterfaces() })" in src,
+            ):
                 failures += 1
-            if not check("throughput failure leaves a visible hint (#99)",
-                         "history unavailable" in src and "netThruNow" in src):
+            if not check(
+                "throughput failure leaves a visible hint (#99)", "history unavailable" in src and "netThruNow" in src
+            ):
                 failures += 1
 
             # #98 regression: on first load exactly one window button is
@@ -461,14 +530,17 @@ def part_b(token) -> int:
             except Exception:
                 pass
             primaries = page.locator('[data-testid="net-throughput-card"] button.primary')
-            if not check("exactly one throughput window highlighted on load (#98)",
-                         primaries.count() == 1,
-                         f"primaries={primaries.count()}"):
+            if not check(
+                "exactly one throughput window highlighted on load (#98)",
+                primaries.count() == 1,
+                f"primaries={primaries.count()}",
+            ):
                 failures += 1
             else:
                 win = primaries.first.get_attribute("data-testid")
-                if not check("highlighted window is the fetched one (30 min, #98)",
-                             win == "net-thru-win-30", f"got {win}"):
+                if not check(
+                    "highlighted window is the fetched one (30 min, #98)", win == "net-thru-win-30", f"got {win}"
+                ):
                     failures += 1
 
             if js_errors:

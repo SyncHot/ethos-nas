@@ -12,6 +12,7 @@ The image clones EthOS with `--depth 1`. Two things broke because of that:
 This checks the second: a shallow checkout must not report a build number, so
 `is_newer` compares the commit sha pinned by the signed index instead.
 """
+
 import sys
 import tempfile
 from pathlib import Path
@@ -54,6 +55,7 @@ def fake_git(shallow: bool, sha: str = "2d45dff"):
 original = update_service._git
 original_identity = update_service._RUNNING_GIT
 
+
 def use_fake_git(fn):
     update_service._git = fn
     update_service._RUNNING_GIT = update_service._read_git_identity()
@@ -73,20 +75,22 @@ try:
     check("shallow clone is flagged", current["shallow"] is True, str(current))
 
     release = {"version": "2.6.2", "git_sha": "2d45dff", "build": 67}
-    check("no phantom update when the shas match",
-          update_service.is_newer(release, current) is False,
-          f"{release} vs {current}")
+    check(
+        "no phantom update when the shas match",
+        update_service.is_newer(release, current) is False,
+        f"{release} vs {current}",
+    )
 
     behind = {"version": "2.5.0", "git_sha": "918444a", "build": 61}
-    check("a real update is still offered", update_service.is_newer(behind, current) is True,
-          f"{behind} vs {current}")
+    check("a real update is still offered", update_service.is_newer(behind, current) is True, f"{behind} vs {current}")
 
     print("tarball install (no git)")
     use_fake_git(lambda *args: "")
     current = update_service.current_release()
     check("no git means no build number", current["build"] == 0, str(current))
-    check("no git still compares versions",
-          update_service.is_newer({"version": "9.9.9"}, current) is True, str(current))
+    check(
+        "no git still compares versions", update_service.is_newer({"version": "9.9.9"}, current) is True, str(current)
+    )
 finally:
     update_service._git = original
     update_service._RUNNING_GIT = original_identity

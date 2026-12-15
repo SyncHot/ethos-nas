@@ -61,14 +61,22 @@ POSITIONAL_SET=0
 
 for arg in "$@"; do
     case "${arg}" in
-        --uninstall) UNINSTALL=1 ;;
-        -h|--help) usage; exit 0 ;;
-        -*) echo "ERROR: unknown option '${arg}'" >&2; usage >&2; exit 1 ;;
-        *) if [ "${POSITIONAL_SET}" = 1 ]; then
-               echo "ERROR: unexpected argument '${arg}' (only one [user] allowed)" >&2
-               exit 1
-           fi
-           TARGET_USER="${arg}"; POSITIONAL_SET=1 ;;
+    --uninstall) UNINSTALL=1 ;;
+    -h | --help)
+        usage; exit 0
+        ;;
+    -*)
+        echo "ERROR: unknown option '${arg}'" >&2
+        usage >&2; exit 1
+        ;;
+    *)
+        if [ "${POSITIONAL_SET}" = 1 ]; then
+            echo "ERROR: unexpected argument '${arg}' (only one [user] allowed)" >&2
+            exit 1
+        fi
+        TARGET_USER="${arg}"
+        POSITIONAL_SET=1
+        ;;
     esac
 done
 
@@ -183,7 +191,7 @@ echo "✓ chowned backend/data/ → ${TARGET_USER}"
 # PAM-seeded account stores live outside DATA_DIR and are written in place.
 for f in "${REPO_DIR}/backend/users.json" "${REPO_DIR}/backend/routers/users.json"; do
     if [ ! -f "${f}" ]; then
-        echo '[]' > "${f}"   # pre-create so the service user can write on first login
+        echo '[]' >"${f}" # pre-create so the service user can write on first login
     fi
     chown "${TARGET_USER}:${TARGET_USER}" "${f}"
 done
@@ -224,7 +232,7 @@ if [ "${ETHOS_GRANT_HOME_ACL:-1}" = "1" ]; then
         echo "→ home ACLs: granting ${TARGET_USER} rwx on ${ADMIN_HOME} (non-dot entries) — may take a while"
         setfacl -m "u:${TARGET_USER}:rwx" -dm "u:${TARGET_USER}:rwx" "${ADMIN_HOME}" 2>/dev/null || true
         if find "${ADMIN_HOME}" -mindepth 1 -maxdepth 1 ! -name '.*' \
-                -exec setfacl -R -m "u:${TARGET_USER}:rwx" -dm "u:${TARGET_USER}:rwx" {} + 2>/dev/null; then
+            -exec setfacl -R -m "u:${TARGET_USER}:rwx" -dm "u:${TARGET_USER}:rwx" {} + 2>/dev/null; then
             echo "✓ home ACLs: ${TARGET_USER} rwx on ${ADMIN_HOME} (non-dot entries; dot-dirs excluded)"
         else
             echo "! home ACLs: some entries failed (root-owned or ACL-unsupported) — non-fatal"
@@ -294,12 +302,12 @@ done
 # Core self-update (deploy/ethos-update): argument-free by design — the helper
 # verifies the signed release index and only then touches git/pip/systemd.
 RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${UPDATE_HELPER_BIN}")
-    # OS package updates (services/os_update_service.py). sudoers cannot
-    # wildcard arguments, so each action is its own exact rule — the service
-    # can run `check` and `apply`, nothing else, and never passes a package
-    # name, version or URL.
-    RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} check")
-    RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} apply")
+# OS package updates (services/os_update_service.py). sudoers cannot
+# wildcard arguments, so each action is its own exact rule — the service
+# can run `check` and `apply`, nothing else, and never passes a package
+# name, version or URL.
+RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} check")
+RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} apply")
 if [ -n "${UFW_BIN}" ]; then
     RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${UFW_BIN}")
 fi
@@ -339,7 +347,7 @@ trap 'rm -f "${TMP_FILE}"' EXIT
     for line in "${RULES[@]}"; do
         echo "${line}"
     done
-} > "${TMP_FILE}"
+} >"${TMP_FILE}"
 
 # Validate syntax before installing (critical — bad sudoers = locked out!)
 if ! visudo -cf "${TMP_FILE}" >/dev/null 2>&1; then
@@ -355,7 +363,7 @@ echo "✓ ${SUDOERS_FILE} installed (visudo-validated, ${#RULES[@]} rules)"
 
 # ── 4. Privileged USB helper (argument-free sudoers rule; validation inside) ─
 WRAPPER_TMP="$(mktemp)"
-cat > "${WRAPPER_TMP}" <<'EOF'
+cat >"${WRAPPER_TMP}" <<'EOF'
 #!/bin/bash
 # ethos-usb-partition — privileged helper for EthOS NAS USB partition ops.
 # Installed by setup_scripts/setup_service.sh. Invoked via sudo:
@@ -453,11 +461,13 @@ fi
 # This helper is the only privileged path: no arguments, fixed package list,
 # fixed repository, and it refuses to run on unsupported systems.
 case "${TARGET_USER}" in
-    ""|*[!A-Za-z0-9_-]*) echo "ERROR: unsupported user name: ${TARGET_USER}" >&2; exit 1 ;;
+"" | *[!A-Za-z0-9_-]*)
+    echo "ERROR: unsupported user name: ${TARGET_USER}" >&2; exit 1
+    ;;
 esac
 
 DOCKER_TMP="$(mktemp)"
-cat > "${DOCKER_TMP}" <<'EOF'
+cat >"${DOCKER_TMP}" <<'EOF'
 #!/bin/bash
 # ethos-docker-install — privileged helper for EthOS NAS Docker provisioning.
 # Installed by setup_scripts/setup_service.sh. Invoked via sudo with NO arguments:
@@ -606,9 +616,12 @@ if [ -f "${UPDATE_SRC}" ]; then
 
     install -d -m 0755 /etc/ethos-nas
     PUBKEY_TMP="$(mktemp)"
-    printf '%s\n' "${UPDATE_PUBKEY_DER_B64}" | base64 -d > "${PUBKEY_TMP}"
-    openssl pkey -pubin -inform DER -in "${PUBKEY_TMP}" -out "${UPDATE_PUBKEY_PEM}" >/dev/null 2>&1 \
-        || { echo "ERROR: could not write ${UPDATE_PUBKEY_PEM}" >&2; rm -f "${PUBKEY_TMP}"; exit 1; }
+    printf '%s\n' "${UPDATE_PUBKEY_DER_B64}" | base64 -d >"${PUBKEY_TMP}"
+    openssl pkey -pubin -inform DER -in "${PUBKEY_TMP}" -out "${UPDATE_PUBKEY_PEM}" >/dev/null 2>&1 ||
+        {
+            echo "ERROR: could not write ${UPDATE_PUBKEY_PEM}" >&2
+            rm -f "${PUBKEY_TMP}"; exit 1
+        }
     rm -f "${PUBKEY_TMP}"
     chmod 0644 "${UPDATE_PUBKEY_PEM}"
 
@@ -624,7 +637,7 @@ if [ -f "${UPDATE_SRC}" ]; then
         echo "DATA_DIR='${UPDATE_DATA_DIR}'"
         echo "INDEX_URL='${UPDATE_INDEX_URL}'"
         echo "PUBKEY_PEM='${UPDATE_PUBKEY_PEM}'"
-    } > "${CONF_TMP}"
+    } >"${CONF_TMP}"
     install -m 0644 -o root -g root "${CONF_TMP}" "${UPDATE_CONF}"
     rm -f "${CONF_TMP}"
     echo "✓ ${UPDATE_HELPER_BIN} installed (core update helper; repo owner: ${UPDATE_REPO_OWNER})"
@@ -642,7 +655,7 @@ if [ -f "${OS_UPDATE_SRC}" ]; then
         echo "# Generated by setup_scripts/setup_service.sh — do not edit by hand."
         echo "DATA_DIR='${UPDATE_DATA_DIR}'"
         echo "SERVICE_USER='${TARGET_USER}'"
-    } > "${OS_CONF_TMP}"
+    } >"${OS_CONF_TMP}"
     install -m 0644 -o root -g root "${OS_CONF_TMP}" "${OS_UPDATE_CONF}"
     rm -f "${OS_CONF_TMP}"
     echo "✓ ${OS_UPDATE_HELPER_BIN} installed (OS package update helper)"

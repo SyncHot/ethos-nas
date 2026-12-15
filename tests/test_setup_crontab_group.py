@@ -33,9 +33,7 @@ def main() -> int:
 
     # The grant must be guarded (minimal systems may lack the cron package) and
     # idempotent, exactly like the shadow/adm grants.
-    section = re.search(
-        r"# ── 4c-bis\..*?(?=\n# ── )", text, re.DOTALL
-    )
+    section = re.search(r"# ── 4c-bis\..*?(?=\n# ── )", text, re.DOTALL)
     check("dedicated crontab section present", section is not None)
     if section:
         body = section.group(0)

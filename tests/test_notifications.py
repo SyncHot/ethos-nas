@@ -18,10 +18,12 @@ showing the event row → "Mark all read" clears the badge.
 Run:  .venv/bin/python tests/test_notifications.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9001 to target a non-default port.
 """
+
 import http.server
 import json
 import os
 from typing import Any
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -29,6 +31,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import shlex
 import socketserver
 import sys
@@ -61,12 +65,17 @@ def _serve_probe(tmpdir: str, filename: str):
     http.server runs INSIDE the guest and the URL is the guest's localhost.
     """
     if FX.is_remote:
-        port = int(FX.run(
-            'python3 -c \'import socket;s=socket.socket();'
-            's.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()\'').strip())
-        pid = FX.run(
-            f"nohup python3 -m http.server {port} --directory {shlex.quote(tmpdir)} "
-            ">/dev/null 2>&1 & echo $!").strip().splitlines()[-1]
+        port = int(
+            FX.run(
+                "python3 -c 'import socket;s=socket.socket();"
+                's.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()\''
+            ).strip()
+        )
+        pid = (
+            FX.run(f"nohup python3 -m http.server {port} --directory {shlex.quote(tmpdir)} >/dev/null 2>&1 & echo $!")
+            .strip()
+            .splitlines()[-1]
+        )
 
         def stop():
             FX.run(f"kill {pid} 2>/dev/null || true")
@@ -130,6 +139,7 @@ def _admin_token() -> str:
 
 # ── Part A: API E2E ───────────────────────────────────────────────────────────
 
+
 def part_a(token) -> int:
     failures = 0
     admin_token = _admin_token()
@@ -137,17 +147,22 @@ def part_a(token) -> int:
 
     # 1. List shape (may contain pre-existing events from other subsystems).
     code, data = api("GET", "/api/notifications?limit=50", token)
-    if not check("GET /api/notifications → 200 with {events, unread}",
-                 code == 200 and isinstance(data, dict) and "events" in data and "unread" in data,
-                 f"HTTP {code}"):
+    if not check(
+        "GET /api/notifications → 200 with {events, unread}",
+        code == 200 and isinstance(data, dict) and "events" in data and "unread" in data,
+        f"HTTP {code}",
+    ):
         return 1
     baseline_events = list(data["events"])
     baseline_unread = int(data["unread"] or 0)
 
     # 2. Unread-count endpoint shape.
     code, data = api("GET", "/api/notifications/unread-count", token)
-    if not check("GET /api/notifications/unread-count → {unread}",
-                 code == 200 and isinstance(data, dict) and "unread" in data, f"HTTP {code}"):
+    if not check(
+        "GET /api/notifications/unread-count → {unread}",
+        code == 200 and isinstance(data, dict) and "unread" in data,
+        f"HTTP {code}",
+    ):
         failures += 1
 
     # 3. Trigger a real download through the built-in HTTP engine.
@@ -158,10 +173,12 @@ def part_a(token) -> int:
 
     task_name = "probe.bin"
     probe_url, stop_probe = _serve_probe(tmpdir, task_name)
-    code, data = api("POST", "/api/downloads/tasks", admin_token,
-                     body={"url": probe_url, "folder": tmpdir})
-    if not check("POST /api/downloads/tasks → 200 with task id",
-                 code == 200 and isinstance(data, dict) and data.get("id"), f"HTTP {code}"):
+    code, data = api("POST", "/api/downloads/tasks", admin_token, body={"url": probe_url, "folder": tmpdir})
+    if not check(
+        "POST /api/downloads/tasks → 200 with task id",
+        code == 200 and isinstance(data, dict) and data.get("id"),
+        f"HTTP {code}",
+    ):
         stop_probe()
         return failures + 1
     task_id = data["id"]
@@ -188,24 +205,30 @@ def part_a(token) -> int:
     code, data = api("GET", "/api/notifications?limit=200", token)
     events = data.get("events") if isinstance(data, dict) else None
     new_events = [e for e in (events or []) if e not in baseline_events]
-    mine = [e for e in new_events
-            if e.get("source") == "downloads" and task_name in (e.get("message") or "")]
-    if not check("exactly one 'Download completed' event emitted", len(mine) == 1,
-                 f"got {len(mine)} of {len(new_events)} new events: {[e.get('title') for e in new_events]}"):
+    mine = [e for e in new_events if e.get("source") == "downloads" and task_name in (e.get("message") or "")]
+    if not check(
+        "exactly one 'Download completed' event emitted",
+        len(mine) == 1,
+        f"got {len(mine)} of {len(new_events)} new events: {[e.get('title') for e in new_events]}",
+    ):
         failures += 1
         stop_probe()
         return failures + 1
     evt = mine[0]
-    if not check("event kind=success, title='Download completed', unread",
-                 evt.get("kind") == "success" and evt.get("title") == "Download completed"
-                 and evt.get("read") is False, json.dumps(evt)[:200]):
+    if not check(
+        "event kind=success, title='Download completed', unread",
+        evt.get("kind") == "success" and evt.get("title") == "Download completed" and evt.get("read") is False,
+        json.dumps(evt)[:200],
+    ):
         failures += 1
 
     # 6. Unread count grew by exactly one (our event).
     code, data = api("GET", "/api/notifications/unread-count", token)
-    if not check("unread count increased by 1",
-                 isinstance(data, dict) and int(data.get("unread", -1)) == baseline_unread + 1,
-                 f"baseline={baseline_unread} now={data}"):
+    if not check(
+        "unread count increased by 1",
+        isinstance(data, dict) and int(data.get("unread", -1)) == baseline_unread + 1,
+        f"baseline={baseline_unread} now={data}",
+    ):
         failures += 1
 
     # 7. Per-event read → unread drops back to baseline; event still listed but read=True.
@@ -213,8 +236,11 @@ def part_a(token) -> int:
     if not check("POST /{id}/read → ok", code == 200 and isinstance(data, dict) and data.get("ok"), f"HTTP {code}"):
         failures += 1
     code, data = api("GET", "/api/notifications/unread-count", token)
-    if not check("unread back to baseline after per-event read",
-                 isinstance(data, dict) and int(data.get("unread", -1)) == baseline_unread, f"now={data}"):
+    if not check(
+        "unread back to baseline after per-event read",
+        isinstance(data, dict) and int(data.get("unread", -1)) == baseline_unread,
+        f"now={data}",
+    ):
         failures += 1
 
     # 8. Unknown id → 404 on both read and delete.
@@ -241,12 +267,18 @@ def part_a(token) -> int:
     if not check("unread=0 after read-all", isinstance(data, dict) and int(data.get("unread", -1)) == 0, f"now={data}"):
         failures += 1
     code, data = api("DELETE", "/api/notifications", token)
-    if not check("DELETE / (clear all) → ok with cleared count",
-                 code == 200 and isinstance(data, dict) and data.get("ok") and "cleared" in data, f"HTTP {code}"):
+    if not check(
+        "DELETE / (clear all) → ok with cleared count",
+        code == 200 and isinstance(data, dict) and data.get("ok") and "cleared" in data,
+        f"HTTP {code}",
+    ):
         failures += 1
     code, data = api("GET", "/api/notifications?limit=50", token)
-    if not check("store empty after clear-all",
-                 isinstance(data, dict) and data.get("events") == [] and int(data.get("unread", -1)) == 0, f"now={data}"):
+    if not check(
+        "store empty after clear-all",
+        isinstance(data, dict) and data.get("events") == [] and int(data.get("unread", -1)) == 0,
+        f"now={data}",
+    ):
         failures += 1
 
     # Cleanup: remove the download task + served file.
@@ -257,6 +289,7 @@ def part_a(token) -> int:
 
 
 # ── Part B: UI (Playwright; auto-skips without chromium) ─────────────────────
+
 
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
@@ -291,8 +324,7 @@ def part_b(token) -> int:
         FX.write_bytes(served_file, payload)
 
         probe_url, stop_probe = _serve_probe(tmpdir, "uiprobe.bin")
-        code, data = api("POST", "/api/downloads/tasks", admin_token,
-                         body={"url": probe_url, "folder": tmpdir})
+        code, data = api("POST", "/api/downloads/tasks", admin_token, body={"url": probe_url, "folder": tmpdir})
         task_id = data.get("id") if isinstance(data, dict) else None
         if not check("UI part: download task created", bool(task_id), f"HTTP {code}"):
             stop_probe()
@@ -349,7 +381,9 @@ def part_b(token) -> int:
         try:
             page.wait_for_function(
                 "() => { const l = document.getElementById('notificationDrawerList');"
-                " return l && !/Loading/.test(l.textContent); }", timeout=8_000)
+                " return l && !/Loading/.test(l.textContent); }",
+                timeout=8_000,
+            )
         except Exception:
             pass
         row = page.locator('[data-testid^="notification-event-"]')
@@ -365,10 +399,13 @@ def part_b(token) -> int:
         # still returns the stale "0", so assert on the hidden state instead.
         try:
             from ui_wait import wait_for_js
+
             wait_for_js(
                 page,
                 "() => { const b = document.getElementById('notificationCount');"
-                " return !b || b.style.display === 'none'; }", timeout=5_000)
+                " return !b || b.style.display === 'none'; }",
+                timeout=5_000,
+            )
             badge_cleared = True
         except Exception:
             badge_cleared = False
@@ -379,7 +416,8 @@ def part_b(token) -> int:
         page.click('[data-testid="notification-drawer-close"]')
         try:
             page.wait_for_function(
-                "() => !document.getElementById('notificationDrawer').classList.contains('open')", timeout=5_000)
+                "() => !document.getElementById('notificationDrawer').classList.contains('open')", timeout=5_000
+            )
             check("drawer closes via × button", True)
         except Exception:
             if not check("drawer closes via × button", False):
