@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T13:03:58+00:00",
+  "generated_at": "2026-12-15T13:22:20+00:00",
   "latest": {
-    "version": "2.56.39",
-    "git_sha": "3e18f8e",
-    "git_sha_full": "3e18f8e36188f387fce4215b7c651fd4ef075d13",
-    "build": 608,
-    "released_at": "2026-12-15T13:03:58+00:00",
-    "notes": "Logins tab filter toggles refresh in place (no skeleton flash); installer grants the service user crontab group membership so Cron writes work on fresh installs"
+    "version": "2.56.40",
+    "git_sha": "d627fd9",
+    "git_sha_full": "d627fd95bca5b3c1f80ac2fc18613cd842c12b22",
+    "build": 611,
+    "released_at": "2026-12-15T13:22:20+00:00",
+    "notes": "Login: removed dead login.js module and dead .login-* CSS rules; live overlay untouched"
   },
   "releases": [
+    {
+      "version": "2.56.40",
+      "git_sha": "d627fd9",
+      "git_sha_full": "d627fd95bca5b3c1f80ac2fc18613cd842c12b22",
+      "build": 611,
+      "released_at": "2026-12-15T13:22:20+00:00",
+      "notes": "Login: removed dead login.js module and dead .login-* CSS rules; live overlay untouched"
+    },
     {
       "version": "2.56.39",
       "git_sha": "3e18f8e",
@@ -201,14 +209,6 @@
       "build": 513,
       "released_at": "2026-12-13T15:44:02+00:00",
       "notes": "Packages: image pulls run as their own install step with a longer, configurable timeout and one retry (#52)"
-    },
-    {
-      "version": "2.56.15",
-      "git_sha": "50b6317",
-      "git_sha_full": "50b63171a0494625e067eb4ca6b363a2e39a6401",
-      "build": 510,
-      "released_at": "2026-12-13T14:40:00+00:00",
-      "notes": "Windows: cascaded windows now stay fully inside the viewport at any desktop size (#50)"
     }
   ]
 }
