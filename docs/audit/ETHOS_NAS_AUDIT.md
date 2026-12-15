@@ -1,7 +1,7 @@
 # EthOS-NAS — Deep System Audit (v2.56.0, commit 633f90a)
 
 Date: 2026-12-10 · Auditor mode: read-only inspection + live baseline measurement.
-Stability re-audit (§7): 2026-12-15, v2.56.40 — Phase 8 / issue #12.
+Stability re-audit (§7) and test-gap analysis (§8): 2026-12-15, v2.56.40 — Phase 8 / issue #12, Phase 7 / issue #16.
 No production code, schema, config or service state was modified. No secrets are printed in this report.
 
 Companion documents:
@@ -117,6 +117,7 @@ Key runtime facts observed on the live host:
 | STA-1 | MEDIUM | 8 detached `create_task` sites bypass the task registry | §7.1 |
 | STA-2 | LOW | Broad silent catches — annotated, guard-green; narrow opportunistically | §7.1 |
 | STA-3 | LOW-MED | Gallery index rebuilt without `_INDEX_LOCK` (hypothesis, untested) | §7.1 |
+| TG1–TG4 | — | Test-coverage gaps: zero-coverage routers/WS endpoints, missing guards for STA-1/STA-3, scale tests absent | §8 |
 | A1-A4 | — | Oversized routers, DATA_DIR in repo, hand-rolled JWT | see architecture doc |
 
 Full evidence, attack scenarios and regression-test proposals: `SECURITY_FINDINGS.md`.
@@ -240,3 +241,188 @@ The stability surface is sound: the failure classes that matter on a NAS
 engineered out and guarded. **STA-1** is the only finding worth a code change
 now (small, mechanical); **STA-3** needs a load test before anyone touches it;
 **STA-2** is hygiene. No new HIGH/CRITICAL stability findings.
+
+## 8. Testing & quality gaps (re-audit 2026-12-15 — Phase 7, issue #16)
+
+Method: full local suite run recorded below; coverage mapped by grepping every
+router mount prefix (`main.py:663-713`) and every `/ws/*` path across all 209
+test files; each hit verified by reading the test's checks. Read-only phase —
+no test code was added or modified here.
+
+### 8.1 Suite baseline (measured, this run)
+
+- Runner: `.venv/bin/python run_tests.py` (custom harness; needs
+  `ETHOS_TEST_PASSWORD`; per-test timeout flag available). 209 test files.
+- Result of the 2026-12-15 local run (full tree, ~19 min): **207/209 files green,
+  5 885 PASS checks, 3 FAIL checks + 1 file-level failure.**
+- `tests/test_health_monitor.py` — 3 failed checks sharing one root cause: the
+  analysis host exposes **no readable temperature sensors** (empty `temps`
+  list → "non-empty temps" fails; 0 sensors ≥40 °C → no warning frames) plus
+  one Settings-card render check. Environment-class, not code drift — the same
+  class triaged in the #21 QA pass.
+- `tests/test_sticky_notes_package_ui.py` — **deterministic** file-level failure
+  (re-run confirmed): Playwright `Page.fill: Timeout 30000ms exceeded` on
+  `[data-composer]`; the locator resolves to the Quick-add input
+  (`<input type="text" data-composer aria-label="Quick add">`) but Playwright
+  reports "element is not visible" for the whole window. Candidate root causes:
+  the ribbon host hidden at the test's viewport width (contract: ribbon hidden
+  below 900 px, `core/package-ribbon.js`) or a collapsed composer state. The
+  ribbon guard (`tests/test_package_ribbon.py`) passes, so this is an
+  interaction/viewport issue in the package-ribbon area — triage candidate, not
+  a core regression.
+- Note: the run executed against a working tree that included unrelated
+  in-flight edits from a parallel session; those files produced no failures.
+
+### 8.2 Router / WebSocket coverage map (verified)
+
+Every mounted prefix was grepped across `tests/test_*.py`. Covered (≥1
+dedicated test file references the prefix): auth, users, setup, files/file_ops,
+gallery, moments-except-below see TG1, downloads (+qb compat), music, videos,
+backup, shares, sharing, share-links, packages, cron, network, notifications,
+health, logs, smart, surveillance (REST), sync (authz-invariant only — see
+TG3), system (+os-update/os-image), systemd, terminal, editor, appearance,
+disk-clean, processes, access_control (`/api/security`), ethos-nas-service
+(authz-invariant only — see TG3), docker (all 15 routes now carry
+`require_admin` — S4 fix verified in source; `tests/test_docker_manager_api.py`
+asserts engine install/status admin-only).
+
+**Zero-coverage endpoints (TG1):**
+
+| Endpoint | Routes | Existing proximity |
+|---|---|---|
+| `/api/moments` (`routers/moments.py:94-235`) | library, timeline, highlights, stats, month, item/{path} | none — no test file references the prefix |
+| `/api/storage` (`routers/storage.py:129-364`) | disks, partitions, usb mount/unmount/format/relabel/partition/delete-partition/init (mutations admin-gated) | `tests/test_usb_partition.py` is end-to-end at the **service/helper** level; the HTTP router + its `require_admin` gating are untested |
+| `/ws/surveillance` (`routers/surveillance_ws.py:39-60`) | JWT-before-accept, close 4001 | `tests/test_surveillance.py` covers REST only |
+| `/ws/logs/{container_name}` | container log stream (served by `logs_ws.py`; `docker_logs.py` is a shim kept one release) | error-frame path tested via `/ws/logs?source=container:-bad` (`tests/test_logs_ws.py:147-148`); the path-parameter happy path is not |
+
+### 8.3 Area-by-area gaps with proposed test cases (TG2)
+
+Format: **gap → proposed case → type**. Cross-references to
+`SECURITY_FINDINGS.md §Recommended new tests` items 1–7 are marked ✔ where a
+recommended test already exists.
+
+1. **Authentication.** Covered: throttle ✔(S1, `test_login_throttle.py`), token
+   epoch ✔(S8, `test_token_epoch.py`), setup claim, autoban, users API.
+   Gaps: `routers/auth_pam.py` has no dedicated test; token-transport parity is
+   not asserted as a trio.
+   - `tests/test_auth_pam_modes.py` — mocked PAM driver: locked account → 401 +
+     autoban counter increments; expired password → documented behavior;
+     PAM unavailable → 5xx-with-detail, never a bare 500. *unit + API*
+   - `tests/test_token_transport_parity.py` — same protected request via
+     `Authorization` header / cookie / `?token=` → identical status+body;
+     expired token → 401 on all three; `?token=` value never appears in
+     `<DATA_DIR>/logs/events.jsonl`. *API + security regression*
+2. **Authorization.** Covered: S3 health config ✔, S5 WS isolation ✔
+   (`test_authz_gaps.py`), non-admin path scope (`test_files_nonadmin_path.py`),
+   user isolation, package user access, shares ACL.
+   Gap: S4's fix is verified by source inspection, not a live per-endpoint 403
+   matrix.
+   - Extend `test_authz_gaps.py`: loop `["/containers", "/images", "/volumes",
+     "/compose/projects"]` × non-admin token → expect 403 (and admin → 200).
+   *API security regression* ✔(S3/S4 item 2, docker half missing)
+3. **API validation.** Covered: config validators (`test_config_validation.py`,
+   #19), cron schedule parsing, assorted 4xx checks.
+   Gap: no systematic per-router validation matrix.
+   - `tests/test_api_validation_matrix.py` — for the 10 highest-risk write
+     endpoints (files move/copy/delete, shares grant, users create, backup
+     create, packages install, downloads add, sync upload, editor save,
+     health config): missing field → 4xx; wrong type → 4xx (never 500);
+     1 MiB JSON body → rejected gracefully; unknown field → documented
+     ignore-or-422. *API*
+4. **Filesystem security / path traversal.** Covered: `test_path_scope.py`,
+   `test_path_scope_sharing.py`, `test_security_invariants.py`,
+   `test_delete_edge_cases.py`.
+   Gaps: TOCTOU (sanitize → operate race) and filename-encoding edges.
+   - `tests/test_path_toctou.py` — sanitize passes, then the target is swapped
+     for a symlink to an out-of-scope path before the write op; the op must
+     fail closed or stay in scope. *security regression + failure injection*
+   - Extend `test_path_scope.py` fixtures: emoji/RTL/zero-width names,
+     >4 096-char paths, trailing dots/spaces. *unit*
+5. **DB concurrency.** No dedicated tests anywhere.
+   - `tests/test_concurrent_writes.py` — 50 parallel API mutations against one
+     json_store: final state consistent, no corrupt file, quarantine empty.
+   - `tests/test_gallery_concurrency.py` — the STA-3 load test: rescan + trash
+     in parallel loops; index must converge to the filesystem (this also
+     settles STA-3 hypothesis → confirmed/refuted). *integration + failure injection*
+6. **SQLite transactions.** Gallery tests use SQLite but never exercise
+   transaction failure.
+   - `tests/test_sqlite_robustness.py` — inject an error mid-transaction
+     (monkeypatched conn) → rollback, no partial rows; N readers + 1 writer
+     loop → no unhandled "database is locked" past the 15 s timeout. *integration*
+7. **WebSocket behavior.** Covered: contract, heartbeat/reconnect (#105/#113
+   lineage), logs, notifications, stats, terminal, file-events broadcasts.
+   Gaps: TG1 endpoints; close-code matrix not systematic.
+   - `tests/test_ws_close_codes.py` — per endpoint (`/ws/files/events`,
+     `/ws/logs`, `/ws/logs/system`, `/ws/logs/{container}`, `/ws/notifications`,
+     `/ws/stats`, `/ws/surveillance`, `/ws/terminal/{target}`): no token → 4001;
+     bad token → 4001; revoked epoch → documented code; reconnect after close
+     succeeds. *integration*
+8. **Background tasks.** Covered: `test_task_registry.py`, download retry /
+   schedule / rebase suite, `test_graceful_shutdown.py`.
+   Gaps: no guard against the STA-1 anti-pattern; drain-under-load untested.
+   - `tests/test_no_detached_tasks.py` — AST scan of `backend/routers/**` +
+     `backend/services/**`: every `asyncio.create_task(...)` must be assigned,
+     awaited, gathered, or wrapped in `task_registry.spawn`; a bare expression
+     statement fails the test. *unit (static guard)* — regression guard for STA-1
+   - Extend `test_task_registry.py`: spawn 5 slow tasks, trigger shutdown →
+     all finish or cancel cleanly; no "Task was destroyed but it is pending"
+     in captured logs. *integration + failure injection*
+9. **Startup/shutdown.** Covered: graceful shutdown, startup guard (crash
+   detection), config-snapshot robustness.
+   Gap: crash-mid-write consistency (power-loss simulation).
+   - `tests/test_crash_consistency.py` — kill the instance mid-save loop →
+     restart → store loads old-or-new, never corrupt; quarantine path exercised
+     on a deliberately truncated file. *failure injection*
+10. **Application isolation.** Strong: 17 package test files +
+    `test_core_deps_guard.py` + proxy error/stream tests.
+    Gap: corrupted package venv recovery.
+    - Extend `test_package_lifecycle.py`: delete/corrupt an installed venv
+      mid-life → health check flags it, reinstall path restores. *failure injection*
+11. **Error recovery.** Covered: store corruption/quarantine ✔
+    (`test_stores.py`: corrupt→default, quarantine kept, damaged bytes intact),
+    upload low-space ✔(S7, `test_upload_guard.py`), download fallback/retry
+    suite, overview-degraded.
+    Gap: disk-full injection beyond the upload path.
+    - Extend `test_upload_guard.py` pattern to backup-create and gallery-index
+      writes with a fake full-disk fixture → clean error + notification, no
+      partial state. *failure injection*
+12. **Photo indexing.** Covered: gallery CRUD, rescan (incl. insert variant),
+    private section, sharing.
+    Gaps: scale + hostile-input robustness; STA-3 (see item 5).
+    - `tests/test_gallery_scale.py` — synthesize ~2 000 small images:
+      full rescan, delete 10 %, rename 10 %, rescan → index equals filesystem
+      exactly; corrupt/EXIF-less files never crash the scan. *integration + performance*
+13. **Large datasets.** Nothing real exists.
+    - `tests/test_scale_guards.py` — per-store growth caps enforced (bounded
+      stores drop/reject past cap, documented); log ring: emit 6 000 events →
+      ≤5 files × ≤1 MiB each; downloads queue with 1 000 tasks → API latency
+      measured and reported (no hard assert). *performance + integration*
+
+### 8.4 SECURITY_FINDINGS §Recommended new tests — status cross-reference
+
+| # | Recommended test | Status |
+|---|---|---|
+| 1 | Login throttle 429 (S1) | ✔ `test_login_throttle.py` |
+| 2 | Non-admin 403 health config + Docker reads (S3/S4) | ◐ S3 ✔ (`test_authz_gaps.py`); S4 fix in source, live 403 matrix missing → §8.3 item 2 |
+| 3 | File-event WS isolation (S5) | ✔ `test_authz_gaps.py` |
+| 4 | Security headers + no-CDN CI guard (S6) | ✔ `test_vendor_and_headers.py` (vendoring, CSP, nosniff, referrer, frame-options, 401 headers, sandbox) |
+| 5 | Upload low-space refusal (S7) | ✔ `test_upload_guard.py` |
+| 6 | Token epoch invalidation (S8) | ✔ `test_token_epoch.py` |
+| 7 | Cookie-name auth (S9) | ◐ cookie transport exercised (`test_qb_compat.py`, `test_token_epoch.py`); no dedicated SameSite/Secure flag assertion found |
+
+### 8.5 Priority recommendation
+
+1. **TG1 zero-coverage endpoints** — `/api/moments`, `/api/storage` router+gating,
+   `/ws/surveillance`, `/ws/logs/{container}` happy path: live API surface with
+   no test at all; cheapest risk reduction per file.
+2. **STA-1 static guard** (`test_no_detached_tasks.py`) — turns the §7.1 finding
+   into a permanent regression gate; tiny AST test.
+3. **Concurrency pair** (`test_concurrent_writes.py` + `test_gallery_concurrency.py`)
+   — settles the STA-3 hypothesis and covers the only whole area (DB concurrency)
+   with zero tests.
+4. **WS close-code matrix** — one parametrized test file covers all 8 endpoints'\n   auth-failure semantics.
+5. **Scale guards** (`test_scale_guards.py`) — the "large datasets" area is
+   entirely unmeasured today.
+
+Each proposed test becomes a testing requirement of its implementation issue
+(#17–#21 pattern); none of them blocks this phase's deliverable.
