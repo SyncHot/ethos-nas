@@ -60,7 +60,17 @@ PENDING: set[str] = set()
 # Documented layout exceptions — tokens only, never the rail.
 LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "login.js", "app-drawer.js", "fm-controls.js"}
 
-SETTINGS_SECTIONS = ("overview", "updates", "system", "maintenance", "users", "sharing", "security", "appearance", "about")
+SETTINGS_SECTIONS = (
+    "overview",
+    "updates",
+    "system",
+    "maintenance",
+    "users",
+    "sharing",
+    "security",
+    "appearance",
+    "about",
+)
 SETTINGS_TESTIDS = (
     "settings-caches-card",
     "core-update-card",
@@ -120,17 +130,29 @@ def main() -> int:
     index_html = _read(INDEX_HTML)
 
     check("index.html links the app shell stylesheet", "/static/css/ethos-ui.css" in index_html)
-    for selector in (".ui-shell", ".ui-rail", ".ui-main", ".ui-panel", ".ui-nav-item",
-                     ".ui-pill", ".ui-table", ".ui-summary", ".ui-tag", ".ui-bar",
-                     ".ui-fields", ".ui-empty"):
+    for selector in (
+        ".ui-shell",
+        ".ui-rail",
+        ".ui-main",
+        ".ui-panel",
+        ".ui-nav-item",
+        ".ui-pill",
+        ".ui-table",
+        ".ui-summary",
+        ".ui-tag",
+        ".ui-bar",
+        ".ui-fields",
+        ".ui-empty",
+    ):
         check(f"stylesheets define {selector}", selector in css)
-    for metric in ("width: 218px", "padding: 24px 28px 32px", "border-radius: 15px",
-                   "max-width: 780px"):
+    for metric in ("width: 218px", "padding: 24px 28px 32px", "border-radius: 15px", "max-width: 780px"):
         check(f"stylesheet keeps the package metric '{metric}'", metric in css)
 
     check("ui-shell exports mountShell", re.search(r"export function mountShell\b", shell) is not None)
-    check("shell exposes section/status/pill handles",
-          all(token in shell for token in ("setActive", "setStatus", "setPill", "onSection")))
+    check(
+        "shell exposes section/status/pill handles",
+        all(token in shell for token in ("setActive", "setStatus", "setPill", "onSection")),
+    )
     check("shell keeps aria-current on the active section", "aria-current" in shell)
     check("shell adds data-testid hooks", "data-testid" in shell)
     check("shell does not create window globals", "window." not in shell)
@@ -139,9 +161,14 @@ def main() -> int:
     for rel, label in ((INSTRUCTIONS, "instruction"), (DOC, "spec"), (SKILL, "skill")):
         check(f"app-ui {label} exists", (ROOT / rel).is_file(), rel)
     check("AGENTS.md has the App windows hard rule", "**App windows.**" in _read(AGENTS))
-    check("AGENTS.md skill table links app-ui", "| App window layout / styling / design system | `app-ui` |" in _read(AGENTS))
-    check("frontend rules point at the shell", "Window layout (mandatory)" in _read(
-        ".github/instructions/frontend.instructions.md"))
+    check(
+        "AGENTS.md skill table links app-ui",
+        "| App window layout / styling / design system | `app-ui` |" in _read(AGENTS),
+    )
+    check(
+        "frontend rules point at the shell",
+        "Window layout (mandatory)" in _read(".github/instructions/frontend.instructions.md"),
+    )
 
     # ── 3. Allowlist is live ───────────────────────────────────────────────
     app_files = {path.name for path in APPS.glob("*.js")}
@@ -151,20 +178,27 @@ def main() -> int:
     check("SHELL_APPS only lists existing apps", not unknown, ", ".join(unknown))
 
     # ── 4. Migrated apps follow the contract ──────────────────────────────
-    style_offenders = [name for name in sorted(app_files)
-                       if INLINE_STYLE.search((APPS / name).read_text(encoding="utf-8"))]
+    style_offenders = [
+        name for name in sorted(app_files) if INLINE_STYLE.search((APPS / name).read_text(encoding="utf-8"))
+    ]
     check("no app injects <style> at runtime", not style_offenders, ", ".join(style_offenders))
 
     migrated = sorted(name for name in SIMPLE_APPS if name not in PENDING)
     for name in migrated:
         text = (APPS / name).read_text(encoding="utf-8")
+        # Strip comments before the colour scan — a comment may legitimately
+        # cite an issue number like "#100:" or a hex value (#93 lesson).
+        code_only = "\n".join(line for line in text.splitlines() if not line.strip().startswith(("//", "*", "/*")))
         check(f"{name} imports mountShell", "from '../core/ui-shell.js'" in text)
         check(f"{name} has no injected <style>", not INLINE_STYLE.search(text))
         check(f"{name} has no glass-card", "glass-card" not in text)
         check(f"{name} has no app-tab strip", "app-tab" not in text)
-        check(f"{name} has no hardcoded hex colour", not HEX_COLOUR.search(text),
-              ", ".join(HEX_COLOUR.findall(text)[:3]))
-        check(f"{name} has no raw white/black text colour", not RAW_COLOUR.search(text))
+        check(
+            f"{name} has no hardcoded hex colour",
+            not HEX_COLOUR.search(code_only),
+            ", ".join(HEX_COLOUR.findall(code_only)[:3]),
+        )
+        check(f"{name} has no raw white/black text colour", not RAW_COLOUR.search(code_only))
 
     # Exceptions never grow: every non-exception app must either use the shell
     # or be on the allowlist.
@@ -183,8 +217,11 @@ def main() -> int:
     check("Settings has no window._ethos* globals", "window._ethos" not in settings)
     check("Settings has no inline onclick handlers", "onclick=" not in settings)
     check("Settings has no inline style attributes", 'style="' not in settings)
-    check("Settings has no hardcoded hex colour", not HEX_COLOUR.search(settings),
-          ", ".join(HEX_COLOUR.findall(settings)[:3]))
+    check(
+        "Settings has no hardcoded hex colour",
+        not HEX_COLOUR.search(settings),
+        ", ".join(HEX_COLOUR.findall(settings)[:3]),
+    )
     check("Settings has no raw white/black text colour", not RAW_COLOUR.search(settings))
 
     # ── 6. Every registered app has an icon ───────────────────────────────
@@ -193,15 +230,16 @@ def main() -> int:
     # `shared-links` did exactly that (no glyph, no gradient).
     registry_src = _read(REGISTRY_JS)
     icons_src = _read(APP_ICONS_JS)
-    registry_ids = [a or b for a, b in re.findall(
-        r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s*\{\s*id:", registry_src, re.MULTILINE)]
+    registry_ids = [
+        a or b for a, b in re.findall(r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s*\{\s*id:", registry_src, re.MULTILINE)
+    ]
     check("registry ids are discoverable", len(registry_ids) >= 15, str(registry_ids))
     glyph_block = icons_src.split("export const APP_ICON_GRADIENTS", 1)[0]
     gradient_block = icons_src.split("export const APP_ICON_GRADIENTS", 1)[1]
-    glyph_keys = [a or b for a, b in re.findall(
-        r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s*'", glyph_block, re.MULTILINE)]
-    gradient_keys = [a or b for a, b in re.findall(
-        r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s+'", gradient_block, re.MULTILINE)]
+    glyph_keys = [a or b for a, b in re.findall(r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s*'", glyph_block, re.MULTILINE)]
+    gradient_keys = [
+        a or b for a, b in re.findall(r"^\s{4}(?:'([a-z-]+)'|([a-z]+)):\s+'", gradient_block, re.MULTILINE)
+    ]
     for app_id in registry_ids:
         check(f"app icon glyph exists for {app_id}", app_id in glyph_keys, app_id)
         check(f"app icon gradient exists for {app_id}", app_id in gradient_keys, app_id)
@@ -232,15 +270,41 @@ def main() -> int:
 
     check("app-links module exists", (STATIC / "core" / "app-links.js").is_file())
     links_src = _read("frontend/static/core/app-links.js")
-    check("app-links exports the context API",
-          all(token in links_src for token in ("setContext", "consumeContext", "openPathInFiles")))
+    check(
+        "app-links exports the context API",
+        all(token in links_src for token in ("setContext", "consumeContext", "openPathInFiles")),
+    )
     check("command palette module exists", (STATIC / "core" / "command-palette.js").is_file())
     palette_src = _read("frontend/static/core/command-palette.js")
     for section in SETTINGS_SECTIONS:
         check(f"palette knows the {section} settings section", f"['{section}'" in palette_src)
     check("palette is wired in app.js", "initCommandPalette" in _read("frontend/static/app.js"))
-    check("no app parks a share context on window",
-          not [name for name in sorted(app_files) if "window.__fmShareCtx" in app_src(name)])
+    check(
+        "no app parks a share context on window",
+        not [name for name in sorted(app_files) if "window.__fmShareCtx" in app_src(name)],
+    )
+
+    # ── 8. Login overlay uses theme tokens (#93) ───────────────────────────
+    # The static overlay in index.html must not hardcode colours: the light
+    # theme (the default) needs readable title/inputs/error text.
+    overlay_block = index_html.split('<div id="loginOverlay"', 1)[1].split("</div>\n    </div>", 1)[0]
+    # Strip comments first — a comment may legitimately mention #ef4444 etc.
+    overlay_code = "\n".join(
+        line for line in overlay_block.splitlines() if not line.strip().startswith(("//", "*", "/*"))
+    )
+    check(
+        "login overlay has no hardcoded white text",
+        not re.search(r"color\s*:\s*(?:#|white\b)", overlay_code, re.IGNORECASE),
+    )
+    check("login overlay has no hardcoded dark input fill", "rgba(0,0,0,0.25" not in overlay_block)
+    check("login overlay has no hardcoded error red", "#ef4444" not in overlay_block)
+    tokens_css = _read("frontend/static/css/tokens.css")
+    for token in ("--login-title", "--login-input-bg", "--login-input-text", "--login-error-text"):
+        check(
+            f"tokens.css defines {token} twice (dark base + light override)",
+            tokens_css.count(token) >= 2,
+            str(tokens_css.count(token)),
+        )
 
     print()
     if failures:
@@ -251,7 +315,8 @@ def main() -> int:
 
 
 SIMPLE_APPS = tuple(
-    name for name in sorted(SHELL_APPS)
+    name
+    for name in sorted(SHELL_APPS)
     if name not in {"files.js", "terminal.js", "login.js", "app-drawer.js", "fm-controls.js"}
 )
 

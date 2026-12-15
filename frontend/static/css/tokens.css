@@ -36,6 +36,13 @@
     --ui-task-idle: #94a3b8;
     --ui-task-idle-soft: rgba(148, 163, 184, 0.7);
     --ui-task-error-text: #fca5a5;
+    /* Login overlay (index.html #loginOverlay) — dark values keep the original
+       look; light overrides live in :root.light (#93). */
+    --login-title: #ffffff;         /* ≥17:1 on the dark card (#93) */
+    --login-input-bg: rgba(255, 255, 255, 0.06);
+    --login-input-text: #e2e8f0;
+    --login-error-text: #fca5a5;
+    --login-submit-text: #ffffff;   /* white on the brand-blue gradient */
 }
 
 :root.dark {
@@ -67,4 +74,11 @@
     /* Error text on white panels: #fca5a5 was ~1.9:1; #b91c1c is 6.5:1 (AA).
        Dark keeps the base #fca5a5 (~8.6:1 on --surface-0). (#83) */
     --ui-task-error-text: #b91c1c;
+    /* Login overlay light theme (#93): title 13.9:1, inputs 12.6:1,
+       error 6.5:1 on the white card — all AA. */
+    --login-title: #1f2430;
+    --login-input-bg: #f1f5f9;
+    --login-input-text: #1f2430;
+    --login-error-text: #b91c1c;
+    --login-submit-text: #ffffff;   /* gradient is theme-invariant brand blue */
 }

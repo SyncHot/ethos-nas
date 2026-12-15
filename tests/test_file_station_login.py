@@ -6,7 +6,9 @@ visible → authenticated API check → open Files window.
 
 Run:  .venv/bin/python tests/test_file_station_login.py
 """
+
 import os
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -14,11 +16,15 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import sys
 
 from playwright.sync_api import sync_playwright
 
-BASE = "http://localhost:9000"
+# Portability (#93 triage): honour ETHOS_TEST_BASE like every other suite —
+# hardcoding :9000 made this test log in against production on the QA VM.
+BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
 
@@ -70,7 +76,7 @@ def main() -> int:
         check("overlay hidden after login", not overlay.is_visible())
         # Note: desktop starts EMPTY by design (Ubuntu-style pinning) — apps are
         # launched from the App Drawer, so no desktop icons on a fresh profile.
-        check("top bar visible", page.locator('#topbar-app-drawer-btn').is_visible())
+        check("top bar visible", page.locator("#topbar-app-drawer-btn").is_visible())
 
         # ── 4. Authenticated API with the issued token ────────────────────
         print("Step 4: authenticated API call")
@@ -92,7 +98,7 @@ def main() -> int:
         page.click('[data-testid="drawer-item-files"]')
         win = page.locator('[data-testid="window-files"]')
         win.wait_for(state="visible", timeout=10_000)
-        title_text = (win.locator(".window-title").inner_text() or "")
+        title_text = win.locator(".window-title").inner_text() or ""
         check("Files window opened", bool(title_text), f"title={title_text!r}")
 
         # Let the files app render its content (directory listing via /api/files)
