@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.29] - 2026-12-15
+
+### Fixed
+- Network app surfaces failures instead of hiding them: the interfaces error state wires a working
+  Retry button (re-runs the load in place), and a throughput history failure leaves a visible
+  "history unavailable" hint on the chart card instead of a silently stale canvas (#99).
+
 ## [2.56.28] - 2026-12-15
 
 ### Fixed
