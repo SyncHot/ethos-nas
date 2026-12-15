@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.41] - 2026-12-15
+
+### Changed
+- Stability: eight fire-and-forget background tasks (download auto-extract scheduling, download schedule pumps and retries, gallery rescans) now run through the tracked task registry — they are drained gracefully on shutdown instead of being killed mid-flight, and their exceptions are logged instead of vanishing (#117).
+
 ## [2.56.40] - 2026-12-15
 
 ### Removed
