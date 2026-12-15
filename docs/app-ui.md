@@ -159,7 +159,7 @@ Per-app exhaustive protocol pattern (execution matrix A–M): `docs/qa-music.md`
 |---|---|
 | `files.js` | Explorer: sidebar places + list/grid panes, not a section rail |
 | `terminal.js` | xterm surface owns the viewport |
-| `login.js` | full-screen overlay before the desktop exists |
+| login overlay (`index.html` `#loginOverlay`) | full-screen overlay before the desktop exists — the dead `apps/login.js` module was removed (#92) |
 | `app-drawer.js`, `fm-controls.js` | chrome/helpers, not standalone windows |
 
 Package exception: `ethos-video` uses the documented cinema/media layout (full-bleed nav, hero,

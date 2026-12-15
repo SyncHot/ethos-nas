@@ -753,55 +753,12 @@
         var(--bg-primary);
 }
 
-.login-card {
-    width: min(400px, 90vw);
-    padding: 40px 36px;
-    border: 1px solid var(--ui-border);
-    border-radius: 20px;
-    background: var(--ui-panel);
-    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.35);
-}
-
-.login-brand { margin-bottom: 32px; text-align: center; }
-.login-brand-icon { display: block; margin-bottom: 12px; font-size: 48px; }
-.login-brand-title { color: var(--text-1); font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
-.login-brand-subtitle { margin-top: 4px; color: var(--text-3); font-size: 13px; }
-.login-field { margin-bottom: 16px; }
-.login-label {
-    display: block;
-    margin-bottom: 6px;
-    color: var(--text-3);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-}
-.login-input {
-    width: 100%;
-    padding: 10px 14px;
-    border: 1px solid var(--ui-border);
-    border-radius: 10px;
-    background: var(--ui-input-bg);
-    color: var(--text-1);
-    font-size: 14px;
-    outline: none;
-}
-.login-input::placeholder { color: var(--text-3); }
-.login-input:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
-.login-submit {
-    width: 100%;
-    margin-top: 8px;
-    padding: 12px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--accent);
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-}
-.login-submit:hover:not(:disabled) { opacity: 0.9; }
-.login-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+/* The .login-card / .login-brand* / .login-field / .login-label / .login-input*
+   / .login-submit* rules that used to live here were removed (#92, 2026-12-15):
+   verified dead — no element in frontend/ carries these classes (the live overlay
+   is index.html #loginOverlay with .login-screen/.login-box styled inline there and
+   per-element style attributes; music/videos PWAs use mu-/vd- prefixed classes).
+   Kept: #loginOverlay (live, ID-specific) and #loginError (live element). */
 #loginError { min-height: 20px; margin-top: 12px; color: var(--ui-bad); font-size: 13px; text-align: center; }
 
 /* ── Wallpaper picker (Settings → Appearance) ───────────────────────────── */

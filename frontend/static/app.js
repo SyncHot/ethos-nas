@@ -69,7 +69,7 @@ window.addNotification = addNotification;
 window.dismissNotification = dismissNotification;
 window.toggleNotificationDrawer = toggleNotificationDrawer;
 window.showToast = showToast;
-window.startNotificationPolling = startNotificationPolling;  // called by login.js after overlay login
+window.startNotificationPolling = startNotificationPolling;  // exposed for tests / manual refresh (the app boots it directly)
 window.pollUnreadCount = pollUnreadCount;                    // exposed for tests / manual refresh
 
 // Expose state containers globally for fm-controls.js (avoids cross-module Map duplication)

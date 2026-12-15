@@ -54,11 +54,12 @@ SHELL_APPS = {
 }
 
 # Migration allowlist (TODO.md P3-15). Empty as of 2026-11-15: every core app
-# uses the shell; Files/Terminal/Login are documented layout exceptions.
+# uses the shell; Files/Terminal are documented layout exceptions (the Login
+# overlay lives in index.html, not an app module — dead login.js removed in #92).
 PENDING: set[str] = set()
 
 # Documented layout exceptions — tokens only, never the rail.
-LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "login.js", "app-drawer.js", "fm-controls.js"}
+LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
 
 SETTINGS_SECTIONS = (
     "overview",
@@ -317,7 +318,7 @@ def main() -> int:
 SIMPLE_APPS = tuple(
     name
     for name in sorted(SHELL_APPS)
-    if name not in {"files.js", "terminal.js", "login.js", "app-drawer.js", "fm-controls.js"}
+    if name not in {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
 )
 
 
