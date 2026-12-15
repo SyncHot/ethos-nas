@@ -3,7 +3,7 @@
 import { escapeAttr, escapeHtml, formatBytes, formatSpeed } from '../core/utils.js';
 import { apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
-import { skeletonRows, emptyState, errorState } from '../core/states.js';
+import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
@@ -99,7 +99,11 @@ async function loadInterfaces() {
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
     } catch (err) {
         if (!isCurrent()) return;
+        // #99: the error card replaces the whole view (the toolbar Refresh goes
+        // with it), so wire a Retry that re-runs the load — same pattern as
+        // Access Control (#84).
         content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(content, { retry: () => loadInterfaces() });
         shell.setStatus('Could not read interfaces', 'error');
         logError('Network: interfaces unavailable', err?.detail || err?.message);
     }
@@ -299,6 +303,13 @@ async function loadThroughput() {
                     : 'collecting…';
             }
         } catch (err) {
+            // #99: never silently stale — mark the current-rate readout as
+            // failed so the user sees the history fetch is broken.
+            const now = document.getElementById('netThruNow');
+            if (now) {
+                now.textContent = 'history unavailable';
+                now.classList.add('error');  // .ui-muted.error — red, no new CSS
+            }
             logError('Network: throughput history unavailable', err?.detail || err?.message);
         }
     };

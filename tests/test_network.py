@@ -32,7 +32,9 @@ import types
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
+ROOT = Path(__file__).resolve().parent.parent
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 PASS = _require_test_password()
@@ -43,7 +45,7 @@ def check(name, ok, detail=""):
     return bool(ok)
 
 
-def api(method, path, token=None, body=None):
+def api(method, path, token=None, body=None) -> tuple[int, Any]:
     """Minimal JSON API client. Returns (status_code, parsed_json_or_None)."""
     url = BASE + path
     data = json.dumps(body).encode() if body is not None else None
@@ -191,7 +193,7 @@ def part_a1() -> int:
     saved_psutil = nss.psutil
     saved_max = nss.MAX_SAMPLES
     try:
-        settings.DATA_DIR = str(ns_dir)
+        settings.DATA_DIR = Path(ns_dir)
         nss.psutil = types.SimpleNamespace(net_io_counters=lambda: _FakeIO())
         nss._now_ts = lambda: clock["now"]
 
@@ -291,7 +293,11 @@ def part_a2(token) -> int:
                  isinstance(gw, dict) and gw.get("ip") and gw.get("interface"),
                  json.dumps(gw)[:200]):
         failures += 1
-    # Cross-check against the kernel's own view (ground truth).
+    # Cross-check against the kernel's own view (ground truth). Only valid when
+    # the server runs on THIS host: with ETHOS_TEST_BASE pointing at the QA VM
+    # (:18190) the API answers from the guest, whose default route differs from
+    # the host's — comparing them is a false failure (#99 run).
+    remote = os.environ.get("ETHOS_TEST_BASE", "").find(":18190") != -1
     try:
         real = subprocess.run(["ip", "-j", "route", "show", "default"],
                               capture_output=True, text=True, timeout=10)
@@ -299,10 +305,12 @@ def part_a2(token) -> int:
         real_gw = next((r.get("gateway") for r in real_routes if r.get("gateway")), None)
     except Exception:
         real_gw = None
-    if real_gw is not None:
+    if real_gw is not None and not remote:
         if not check("API gateway matches `ip route` ground truth",
                      gw.get("ip") == real_gw, f"api={gw.get('ip')} kernel={real_gw}"):
             failures += 1
+    elif remote:
+        print("  [skip] gateway ground-truth cross-check — ETHOS_TEST_BASE targets the QA VM guest")
     if not check("dns_servers non-empty (resolv.conf present)", len(data["dns_servers"]) >= 1,
                  json.dumps(data["dns_servers"])):
         failures += 1
@@ -434,6 +442,17 @@ def part_b(token) -> int:
                     if not check(f"Connection card shows gateway {gw_ip}", gw_ip in card_text,
                                  card_text[:200]):
                         failures += 1
+
+            # #99 regression: the interfaces error card must offer a Retry that
+            # re-runs the load (the card replaces the whole view, so without
+            # wiring the Refresh button disappears with it).
+            src = (ROOT / "frontend" / "static" / "apps" / "network.js").read_text(encoding="utf-8")
+            if not check("interfaces errorState wires a Retry (#99)",
+                         "wireStateActions(content, { retry: () => loadInterfaces() })" in src):
+                failures += 1
+            if not check("throughput failure leaves a visible hint (#99)",
+                         "history unavailable" in src and "netThruNow" in src):
+                failures += 1
 
             if js_errors:
                 print(f"         page errors: {js_errors[:3]}")
