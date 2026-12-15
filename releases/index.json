@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T02:57:00+00:00",
+  "generated_at": "2026-12-15T07:55:17+00:00",
   "latest": {
-    "version": "2.56.34",
-    "git_sha": "fa757ba",
-    "git_sha_full": "fa757bae59e5fa6abb2675076c71b61e1413d77d",
-    "build": 590,
-    "released_at": "2026-12-15T02:57:00+00:00",
+    "version": "2.56.35",
+    "git_sha": "edf595d",
+    "git_sha_full": "edf595da69ab7c095c5855fcaa8f0b9ed713ee64",
+    "build": 594,
+    "released_at": "2026-12-15T07:55:17+00:00",
     "notes": ""
   },
   "releases": [
+    {
+      "version": "2.56.35",
+      "git_sha": "edf595d",
+      "git_sha_full": "edf595da69ab7c095c5855fcaa8f0b9ed713ee64",
+      "build": 594,
+      "released_at": "2026-12-15T07:55:17+00:00",
+      "notes": ""
+    },
     {
       "version": "2.56.34",
       "git_sha": "fa757ba",
@@ -201,14 +209,6 @@
       "build": 497,
       "released_at": "2026-12-12T03:49:50+00:00",
       "notes": "Taskbar: clicking an item focuses or minimizes its own window instead of the last-opened one"
-    },
-    {
-      "version": "2.56.10",
-      "git_sha": "9c9ee81",
-      "git_sha_full": "9c9ee81b491596dc38e444b930fa8fe2261c56d9",
-      "build": 495,
-      "released_at": "2026-12-11T22:43:35+00:00",
-      "notes": "Terminal: retry tmux set-clipboard so early selections actually copy"
     }
   ]
 }
