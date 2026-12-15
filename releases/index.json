@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T11:46:46+00:00",
+  "generated_at": "2026-12-15T12:39:56+00:00",
   "latest": {
-    "version": "2.56.37",
-    "git_sha": "f306efa",
-    "git_sha_full": "f306efa8dd0ed090267e33b601651ac052b318c3",
-    "build": 598,
-    "released_at": "2026-12-15T11:46:46+00:00",
-    "notes": "Files: non-admin accounts open directly in their own home instead of a permission error (#91)"
+    "version": "2.56.38",
+    "git_sha": "0d97a6f",
+    "git_sha_full": "0d97a6f84b2365c822f93d4d7b043405a31699f5",
+    "build": 604,
+    "released_at": "2026-12-15T12:39:56+00:00",
+    "notes": "Cron: hidden from non-admin accounts; jobs-table loader spans all six columns"
   },
   "releases": [
+    {
+      "version": "2.56.38",
+      "git_sha": "0d97a6f",
+      "git_sha_full": "0d97a6f84b2365c822f93d4d7b043405a31699f5",
+      "build": 604,
+      "released_at": "2026-12-15T12:39:56+00:00",
+      "notes": "Cron: hidden from non-admin accounts; jobs-table loader spans all six columns"
+    },
     {
       "version": "2.56.37",
       "git_sha": "f306efa",
@@ -200,14 +208,6 @@
       "git_sha_full": "1221227125ceeb8f8cb08cc2f2284c862673e37e",
       "build": 503,
       "released_at": "2026-12-12T06:06:29+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.13",
-      "git_sha": "232c429",
-      "git_sha_full": "232c429e73c66145c7657f03099925df536ce008",
-      "build": 501,
-      "released_at": "2026-12-12T05:40:38+00:00",
       "notes": ""
     }
   ]
