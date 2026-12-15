@@ -61,7 +61,7 @@ async function loadJobs() {
     if (!shell) return;
     const content = shell.view.querySelector('#cronContent');
     if (!content) return;
-    content.innerHTML = `<tr><td colspan="5">${skeletonRows(5)}</td></tr>`;
+    content.innerHTML = `<tr><td colspan="6">${skeletonRows(5)}</td></tr>`;
 
     try {
         jobs = await apiRequest('/api/cron');
