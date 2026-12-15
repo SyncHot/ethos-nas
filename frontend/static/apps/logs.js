@@ -12,6 +12,7 @@ import { showConfirm } from '../core/modal.js';
 import { emptyState, errorState } from '../core/states.js';
 import { openWindows, focusWindow } from '../core/window-manager.js';
 import { logError } from '../core/logger.js';
+import { notify } from '../core/notification-center.js';
 import { mountShell } from '../core/ui-shell.js';
 import {
     fetchLogs, fetchLogApps, fetchLogStats, fetchLogFiles, fetchLogContainers,
@@ -295,6 +296,14 @@ async function _reload(state) {
     if (!list) return;
     list.innerHTML = `<div class="logs-empty">Loading…</div>`;
     await _loadHistory(state, list);
+    // #97: the pill must reflect real state after every load — never stay
+    // stuck on "Loading…" from _buildShell.
+    const shown = state.selection.kind === 'app' ? state.entries.length : state.lines.length;
+    const label = state.selection.kind === 'app'
+        ? `${shown} event${shown === 1 ? '' : 's'}`
+        : `${shown} line${shown === 1 ? '' : 's'}`;
+    const suffix = [state.level && state.level.toUpperCase(), !state.live && 'paused'].filter(Boolean).join(' · ');
+    state.shell.setPill('ok', suffix ? `${label} · ${suffix}` : label);
     if (state.live) _subscribe(state);
     await _refreshMeta(state);
 }
@@ -392,7 +401,7 @@ function _subscribe(state) {
             });
         }
     } catch (err) {
-        console.warn('Logs stream failed', err);
+        logError('Logs: live stream failed', err?.detail || err?.message);
     }
 }
 
@@ -533,7 +542,11 @@ function _export(state) {
     } else {
         text = state.lines.map((item) => item.line).join('\n');
     }
-    if (!text) return;
+    if (!text) {
+        // #97: exporting an empty selection must not be a silent no-op.
+        notify({ kind: 'warning', message: 'Nothing to export — the current view has no rows.' });
+        return;
+    }
     const blob = new Blob([text], { type: 'application/x-ndjson' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -556,7 +569,10 @@ async function _clear(state) {
         await clearLogs();
         await _reload(state);
     } catch (err) {
-        console.warn('Clearing logs failed', err);
+        // #97: surface the failure to the user AND log it through the app
+        // logger (bare console.warn violated the logging convention).
+        logError('Logs: clearing failed', err?.detail || err?.message);
+        notify({ kind: 'error', message: `Could not clear logs: ${err?.detail || err?.message || 'unknown error'}` });
     }
 }
 
