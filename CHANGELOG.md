@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.38] - 2026-12-15
+
+### Fixed
+- Cron: the app no longer appears for non-admin accounts — opening it from the drawer used to land on a dead permission-error window (#89).
+- Cron: the jobs-table loading skeleton now spans all six columns, so the loader covers the full table width while jobs load (#90).
+
 ## [2.56.37] - 2026-12-15
 
 ### Fixed
