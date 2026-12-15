@@ -79,6 +79,72 @@ def _load_existing() -> list[dict]:
     return [r for r in releases if isinstance(r, dict)] if isinstance(releases, list) else []
 
 
+def _preflight() -> None:
+    """Refuse to publish from a checkout that cannot see the full released history.
+
+    Incident 2026-12-15: an external process reset local master one commit back,
+    dropping the previous index commit; the next publish then rebuilt the index
+    from the stale working tree and silently lost a released entry. Two checks:
+
+      1. HEAD must contain ``origin/master`` (no behind/diverged checkout);
+      2. every release in ``origin/master``'s index must be present in the
+         working-tree index (catches entries dropped by a later commit/merge).
+
+    Both are skipped with a warning when ``origin/master`` does not exist or the
+    fetch fails (offline first publish); a missing/unreadable remote index is
+    not an error.
+    """
+    try:
+        fetch = subprocess.run(
+            ["git", "-C", str(ROOT), "fetch", "origin", "+master:refs/remotes/origin/master"],
+            capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        fetch = None
+    if fetch is None or fetch.returncode != 0:
+        print("warning: git fetch origin master failed — checking against the last known remote state",
+              file=sys.stderr)
+    remote = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", "origin/master"],
+        capture_output=True, text=True, timeout=10).stdout.strip()
+    if not remote:
+        print("warning: origin/master not found — skipping staleness preflight", file=sys.stderr)
+        return
+    head = _git("rev-parse", "HEAD")
+    behind = subprocess.run(
+        ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", remote, head],
+        capture_output=True, timeout=10)
+    if behind.returncode != 0:
+        raise SystemExit(
+            "ERROR: refusing to publish — local HEAD does not contain origin/master.\n"
+            f"  origin/master = {remote[:7]}…  HEAD = {head[:7]}…\n"
+            "  The checkout is behind or diverged from the remote (e.g. an external reset).\n"
+            "  Publishing now could silently drop released entries from the public history.\n"
+            "  Fix: git rebase origin/master (or git pull --rebase), then publish again."
+        )
+    show = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{remote}:releases/index.json"],
+        capture_output=True, text=True, timeout=10)
+    if show.returncode != 0:
+        return  # origin/master has no index yet — nothing to compare against
+    try:
+        remote_releases = json.loads(show.stdout).get("releases") or []
+    except json.JSONDecodeError:
+        print("warning: origin/master's releases/index.json is unreadable — skipping index comparison",
+              file=sys.stderr)
+        return
+    tree_shas = {r.get("git_sha") for r in _load_existing()}
+    missing = [r for r in remote_releases
+               if isinstance(r, dict) and r.get("git_sha") not in tree_shas]
+    if missing:
+        listed = ", ".join(f"v{r.get('version')} ({str(r.get('git_sha'))[:7]})" for r in missing)
+        raise SystemExit(
+            "ERROR: refusing to publish — the working-tree releases/index.json is STALE.\n"
+            f"  origin/master's index has {len(missing)} release(s) your tree does not: {listed}.\n"
+            "  Publishing now would silently drop them from the public history.\n"
+            "  Fix: git rebase origin/master (or restore releases/ from origin/master), then publish again."
+        )
+
+
 def _sign(payload: bytes, key_path: Path) -> bytes:
     if not key_path.is_file():
         raise SystemExit(f"ERROR: signing key not found: {key_path}")
@@ -87,6 +153,7 @@ def _sign(payload: bytes, key_path: Path) -> bytes:
 
 
 def cmd_publish(args: argparse.Namespace) -> int:
+    _preflight()
     version = (args.version or _config_literal("APP_VERSION")).strip()
     sha = _git("rev-parse", "--short", "HEAD")
     full_sha = _git("rev-parse", "HEAD")
