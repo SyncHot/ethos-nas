@@ -20,6 +20,9 @@ import {
 } from '../core/log-stream.js';
 
 const MAX_ROWS = 2000;
+// Distance from the bottom (px) that still counts as "at the bottom" for
+// stick-to-bottom auto-scroll during a live stream (#95).
+const STICK_BOTTOM_PX = 48;
 const DEFAULT_TAIL = 200;
 const LEVEL_SEVERITY = { debug: 10, info: 20, warning: 30, error: 40 };
 const LEVEL_FILTERS = ['', 'info', 'warning', 'error'];
@@ -479,6 +482,9 @@ function _appendEntry(state, entry, list, prepend) {
 function _appendLine(state, line, source, list) {
     const empty = list.querySelector('.logs-empty');
     if (empty) empty.remove();
+    // Stick to the bottom only when the user is already there — scrolling up
+    // during a live stream must not be hijacked back down (#95).
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= STICK_BOTTOM_PX;
     const pre = document.createElement('div');
     pre.className = 'logs-line';
     pre.textContent = line;
@@ -486,7 +492,7 @@ function _appendLine(state, line, source, list) {
     list.appendChild(pre);
     state.lines.push({ line, source });
     _trimRows(list);
-    list.scrollTop = list.scrollHeight;
+    if (nearBottom) list.scrollTop = list.scrollHeight;
 }
 
 function _trimRows(list) {

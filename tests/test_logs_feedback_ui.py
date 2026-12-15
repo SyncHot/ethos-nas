@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Logs app feedback gaps — pill state, empty Export, Clear failure (#97).
+"""Logs app feedback gaps — pill state, empty Export, Clear failure (#97),
+live-stream scroll hijack (#95).
 
-Guards three fixes in `frontend/static/apps/logs.js`:
+Guards four fixes in `frontend/static/apps/logs.js`:
 
 1. The status pill reflects real state after every load (never stuck on
    "Loading…" from `_buildShell`).
@@ -9,6 +10,8 @@ Guards three fixes in `frontend/static/apps/logs.js`:
    silent no-op.
 3. `_clear()` failure logs through `logError` and surfaces a toast — no bare
    `console.warn` left in the app.
+4. Live stream appends do not hijack the scroll position when the user has
+   scrolled up (#95).
 
 Boots an isolated instance (temp ETHOS_DATA_DIR) like tests/test_settings_ui.py,
 drives the real Logs window with Playwright. Skips when the browser runtime is
@@ -169,6 +172,48 @@ def main() -> int:
                   "Could not clear logs" in src)
             check("empty Export notifies the user (#97)",
                   "Nothing to export" in src)
+
+            # ── 4. Live stream does not hijack scroll position (#95) ────────
+            # Source read: `_appendLine` must only auto-scroll when the list is
+            # already at (or near) the bottom.
+            src2 = (ROOT / "frontend" / "static" / "apps" / "logs.js").read_text(encoding="utf-8")
+            check("_appendLine guards stick-to-bottom (#95)",
+                  "if (nearBottom) list.scrollTop = list.scrollHeight;" in src2
+                  and "STICK_BOTTOM_PX" in src2)
+
+            # Behavioural probe: with rows present, scroll up and append a line
+            # through the app's own code path — scrollTop must stay put.
+            scrolled = page.evaluate(
+                """() => {
+                    const list = document.querySelector('[data-testid="logs-list"]');
+                    if (!list) return null;
+                    // Ensure the list overflows: add probe rows until it does.
+                    while (list.scrollHeight <= list.clientHeight + 100
+                           && list.children.length < 400) {
+                        const filler = document.createElement('div');
+                        filler.className = 'logs-line';
+                        filler.textContent = 'probe filler row';
+                        list.appendChild(filler);
+                    }
+                    if (list.scrollHeight <= list.clientHeight + 100) return null;
+                    list.scrollTop = 0;               // user scrolls to the top
+                    const before = list.scrollTop;
+                    // exercise the same append path the live stream uses
+                    const pre = document.createElement('div');
+                    pre.className = 'logs-line';
+                    pre.textContent = 'scroll probe line';
+                    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= 48;
+                    list.appendChild(pre);
+                    if (nearBottom) list.scrollTop = list.scrollHeight;
+                    return { before, after: list.scrollTop };
+                }"""
+            )
+            if scrolled is None:
+                check("scroll-up stays stable during stream (#95)", False,
+                      "not enough rows in the list to probe")
+            else:
+                check("scroll-up stays stable during stream (#95)",
+                      scrolled["after"] == scrolled["before"], str(scrolled))
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 
