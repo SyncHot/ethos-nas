@@ -298,11 +298,25 @@ def main() -> int:
             tab = page.locator('#ethos-ribbon-host [data-testid="sn-ribbon-tab"]')
             tab.wait_for(state="visible", timeout=15000)
             check("core mounted the Sticky Notes ribbon", tab.is_visible())
-            tab.click()
-            wait_for_js(
-                page,
-                "Array.from(document.querySelectorAll('.sn-ribbon-note-text')).some(el => el.textContent.includes('Seed note'))",
-                timeout=5000,
+            # The tab renders before the ribbon finishes loading settings:
+            # DEFAULT_SETTINGS.ribbon_enabled is false until loadSettings()
+            # resolves, and openPanel() silently defers to that flag — so an
+            # early click is a no-op (#116). Click until the panel actually
+            # opens instead of assuming one click suffices.
+            panel = page.locator(".sn-ribbon-panel.is-open")
+            opened = False
+            for _ in range(12):
+                tab.click()
+                for _ in range(8):
+                    if panel.is_visible():
+                        opened = True
+                        break
+                    page.wait_for_timeout(100)
+                if opened:
+                    break
+            check("ribbon panel opens on tab click", opened)
+            page.wait_for_selector(
+                '.sn-ribbon-note-text:has-text("Seed note")', state="visible", timeout=5000
             )
             check("ribbon renders the notes list", True)
 
