@@ -239,6 +239,14 @@ export function setPkgIconData(icons) {
     renderDesktopIcons();
 }
 
+// #35 — synchronous "is this Packages package installed?" check for callers
+// that must not re-fetch the catalogue (Files falls back to its built-in
+// preview when the Photos package is absent). The desktop-icons cache is the
+// source of truth: it lists installed packages that ship a UI.
+export function isPackageInstalled(pkgId) {
+    return _pkgIconData.some(p => p && p.id === pkgId);
+}
+
 function _buildPkgIconHtml(pkg) {
     const icon = typeof pkg.icon === 'string' && pkg.icon.length <= 2 ? pkg.icon : '📦';
     const inner = pkg.icon_url

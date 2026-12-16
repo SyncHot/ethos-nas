@@ -11,6 +11,7 @@ import { showAlert, showConfirm as showModalConfirm, showFormModal, showPrompt }
 import { openShareDialog } from '../core/share-dialog.js';
 import { fetchIncoming } from '../core/sharing-ui.js';
 import { consumeContext, setContext } from '../core/app-links.js';
+import { isPackageInstalled } from '../core/registry.js';
 
 export const fmWindowStates = new Map();
 
@@ -22,6 +23,22 @@ const openEditorForPath = (path) => {
     if (path) window.__fmEditorCtx = { path };
     window.openApp?.('editor');
 };
+
+// ── Phone / narrow-viewport support (#35) ─────────────────────────────────────
+// Below 768 px the shell is a phone layout: windows are full-screen (CSS), the
+// sidebar is an off-canvas drawer, a single tap opens items and a long-press
+// raises the context menu — touch has no right-click and double-tap is awkward.
+const FM_LONG_PRESS_MS = 450;
+function _fmIsNarrow() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+}
+
+// The Photos app is a Packages package now — without it `openApp('gallery')`
+// renders a "not found" card, so fall back to the built-in preview panel.
+function _fmOpenGalleryOrPreview(path) {
+    if (isPackageInstalled('ethos-photos')) { openApp('gallery'); return; }
+    fmShowPreview(path, false);
+}
 
 // ── Persisted UI preferences (view mode / sort order / hidden files) ──────────
 // Users expect a file manager to remember how they like it; previously every
@@ -428,6 +445,8 @@ export function initFileManager(body) {
         // Right-click on empty space → New Folder / New File / Paste / Refresh menu
         contentEl.addEventListener('contextmenu', (e) => fmShowItemContextMenuOrBackground(e, container));
     }
+    // Touch support (#35): long-press context menu + single-tap-to-open on phones.
+    _fmWireTouch(container);
     // Apply persisted density preference (default: compact)
     const _density = _fmDensity();
     if (_density === 'small') contentEl.classList.add('fm-size-small');
@@ -796,7 +815,115 @@ function _initFmMarquee(container) {
     });
 }
 
-export function toggleSidebar() { const root = _getActiveFmRoot(); if (!root) return; const sb = root.querySelector('.fm-sidebar'); if (sb) sb.classList.toggle('collapsed'); }
+export function toggleSidebar() {
+    const root = _getActiveFmRoot(); if (!root) return;
+    const sb = root.querySelector('.fm-sidebar'); if (!sb) return;
+    if (_fmIsNarrow()) {
+        // Phone layout (#35): the sidebar is an off-canvas drawer, not a column.
+        const open = sb.classList.toggle('drawer-open');
+        _fmSetDrawerBackdrop(root, open);
+        return;
+    }
+    _fmCloseDrawer(root);
+    sb.classList.toggle('collapsed');
+}
+
+function _fmSetDrawerBackdrop(root, open) {
+    if (!root) return;
+    let bd = root.querySelector('.fm-drawer-backdrop');
+    if (open && !bd) {
+        bd = document.createElement('div');
+        bd.className = 'fm-drawer-backdrop';
+        bd.setAttribute('data-testid', 'fm-drawer-backdrop');
+        bd.addEventListener('click', () => _fmCloseDrawer(root));
+        root.appendChild(bd);
+    } else if (!open && bd) {
+        bd.remove();
+    }
+}
+
+function _fmCloseDrawer(root) {
+    if (!root) return;
+    const sb = root.querySelector('.fm-sidebar');
+    if (sb) sb.classList.remove('drawer-open');
+    _fmSetDrawerBackdrop(root, false);
+}
+
+// ── Touch support (#35): long-press → context menu, single tap → open ────────
+// Phones have no right-click: a ~450 ms hold raises the same menu as a
+// right-click, and below 768 px a quick tap opens the item (desktop keeps
+// click-to-select / double-click-to-open). Delegation on .fm-content survives
+// grid/list re-renders.
+function _fmWireTouch(root) {
+    const content = root.querySelector('.fm-content');
+    if (!content || content.dataset.fmTouchWired === '1') return;
+    content.dataset.fmTouchWired = '1';
+
+    let timer = null, startX = 0, startY = 0, startTarget = null;
+    let moved = false, longPressed = false;
+    const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    const itemFrom = (el) => (el && el.closest ? el.closest('.fm-file-item, .fm-list-row') : null);
+    const isDirOf = (el) => {
+        const d = el.getAttribute('data-isdir') ?? el.getAttribute('data-isDir');
+        return d === 'true' || d === true;
+    };
+
+    content.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) { clearTimer(); return; }
+        const t = e.touches[0];
+        startX = t.clientX; startY = t.clientY; startTarget = e.target;
+        moved = false; longPressed = false;
+        clearTimer();
+        timer = setTimeout(() => {
+            timer = null;
+            longPressed = true;
+            const itemEl = itemFrom(startTarget);
+            if (itemEl) {
+                const name = itemEl.dataset.name || '';
+                if (!name || name === '..') return;
+                fmShowItemContextMenu(
+                    { clientX: startX, clientY: startY, preventDefault() {}, stopPropagation() {} },
+                    itemEl.dataset.path || '', name, isDirOf(itemEl));
+            } else {
+                fmShowBackgroundContextMenu(
+                    { clientX: startX, clientY: startY, target: startTarget, preventDefault() {}, stopPropagation() {} },
+                    root);
+            }
+        }, FM_LONG_PRESS_MS);
+    }, { passive: true });
+
+    content.addEventListener('touchmove', (e) => {
+        const t = e.touches[0];
+        if (!t) return;
+        if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) { moved = true; clearTimer(); }
+    }, { passive: true });
+
+    content.addEventListener('touchend', (e) => {
+        clearTimer();
+        if (longPressed || moved) return;
+        if (!_fmIsNarrow()) return;   // desktop keeps dblclick-to-open
+        const itemEl = itemFrom(startTarget);
+        if (!itemEl) return;
+        const name = itemEl.dataset.name || '';
+        if (!name || name === '..') return;
+        // Cancel the synthetic click/selection that would follow the tap —
+        // otherwise fmSelectItem runs against the *new* listing after a
+        // folder navigation, and double-tap zoom can fire a second open.
+        e.preventDefault();
+        fmOpenItem(name, isDirOf(itemEl));
+    });
+
+    content.addEventListener('touchcancel', clearTimer);
+
+    // Drawer (#35): navigating from the sidebar closes it again.
+    const sb = root.querySelector('.fm-sidebar');
+    if (sb && !sb.dataset.fmDrawerWired) {
+        sb.dataset.fmDrawerWired = '1';
+        sb.addEventListener('click', (e) => {
+            if (_fmIsNarrow() && e.target.closest('.fm-sidebar-item[data-path], .fm-trash-drop')) _fmCloseDrawer(root);
+        });
+    }
+}
 
 async function fmRenderSidebar(root) {
     const activeRoot = root || _getActiveFmRoot(); if (!activeRoot) return;
@@ -1837,7 +1964,7 @@ export function fmOpenItem(name, isDir) {
             if (_IMAGE_EXTS.has(ex)) imgFiles.push({ name: n, path: p, is_dir: false });
         });
         window.__fmGalleryCtx = { dir: state.path, files: imgFiles, index: _getImageIndex(fullPath) };
-        openApp('gallery');
+        _fmOpenGalleryOrPreview(fullPath);
     } else if (_VIDEO_EXTS.has(ext)) {
         fmOpenVideoPlayer(fullPath);
     } else if (_AUDIO_EXTS.has(ext) || ext === '.pdf') {
@@ -2375,7 +2502,7 @@ export function fmShowItemContextMenu(e, path, name, isDir) {
     // Open / Navigate (directories only)
     if (isDir && name !== '..') {
         items.push({ testid: 'fm-ctx-open', label: 'Open', icon: '<path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/>', action: () => fmNavigateTo(path) });
-        items.push({ testid: 'fm-ctx-open-gallery', label: 'Open in Gallery', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>', action: () => { window.__fmGalleryCtx = { folder: path }; openApp('gallery'); } });
+        items.push({ testid: 'fm-ctx-open-gallery', label: 'Open in Gallery', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>', action: () => { window.__fmGalleryCtx = { folder: path }; _fmOpenGalleryOrPreview(path); } });
         items.push({ testid: 'fm-ctx-new-window', label: 'Open in New Window', icon: '<rect x="3" y="3" width="18" height="14" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/>', action: () => fmOpenInNewWindow(path) });
         sep();
     }
@@ -2410,7 +2537,7 @@ export function fmShowItemContextMenu(e, path, name, isDir) {
         items.push({ testid: 'fm-ctx-edit', label: 'Edit\u2026', icon: '<path d="M17 3a2.85 2.83 0 114 4L7.5 20.5 2 22l1.5-5.5z"/>', action: () => openEditorForPath(path) });
         items.push({ testid: 'fm-ctx-preview', label: 'Preview', icon: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>', action: () => fmShowPreview(path, false) });
         if (_IMAGE_EXTS.has(_ext)) {
-            items.push({ testid: 'fm-ctx-view-photos', label: 'View in Photos', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>', action: () => { window.__fmGalleryCtx = { dir: state.path, files: [{ name, path, is_dir: false }], index: 0 }; window.openApp('gallery'); } });
+            items.push({ testid: 'fm-ctx-view-photos', label: 'View in Photos', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/>', action: () => { window.__fmGalleryCtx = { dir: state.path, files: [{ name, path, is_dir: false }], index: 0 }; _fmOpenGalleryOrPreview(path); } });
         }
         if (_VIDEO_EXTS.has(_ext)) {
             items.push({ testid: 'fm-ctx-play-video', label: 'Play Video', icon: '<polygon points="5,3 19,12 5,21 5,3"/>', action: () => fmOpenVideoPlayer(path) });

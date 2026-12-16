@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.43] - 2026-12-16
+
+### Added
+
+- Phone layout: app windows open full-screen (no drag/resize chrome), the Files sidebar becomes an
+  off-canvas drawer (hamburger + backdrop), items open with a single tap and a long-press raises the
+  context menu — the shell is usable on a phone without a mouse (#35).
+
 ## [2.56.42] - 2026-12-15
 
 ### Fixed
