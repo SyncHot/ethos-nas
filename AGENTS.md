@@ -188,8 +188,11 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   Routine ticket reads use the compact `tickets` CLI; writes use Forgejo MCP (`load_tool_area` at
   session start and again after compaction / missing-tool error); never `delete_issue`; check open
   dependencies before closing. Autonomous batches run one fresh `pi -p` worker per ticket through
-  `ticket-loop` (do not implement tickets inside the orchestrator loop; stop on partial/blocked,
-  timeout, dirty tree or missing decision). `TODO.md` is frozen closed-item history only; full text
+  `ticket-loop` (do not implement tickets inside the orchestrator loop; stop only on a true hard
+  blocker: partial/blocked from worker, timeout, dirty tree, production restart, missing secret, or a
+  destructive change). Autonomous workers resolve safe decisions from docs/tests/conventions and
+  must NOT end with owner-side `Remaining:` for work they can do themselves. `TODO.md` is frozen
+  closed-item history only; full text
   of completed items is in the private archive repo (`git log private-archive/master`).
 - **Features:** create `docs/<feature>.md` with plan + file map + status checkboxes, update as work lands.
 - **Android:** any change in `ethos-moments` / `ethos-video` requires bumping
@@ -226,4 +229,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   is not verification.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,
-  or inherently manual (sudo, UI restart).
+  or inherently manual (sudo, UI restart). **Autonomous mode (Mode F/G, `/work-autonomously`,
+  `ticket-loop`) is fully autonomous — user invocation is full authorization:** never ask for
+  approval/spot-check and never leave `Remaining:` for owner-side work (tests, QA VM/Playwright,
+  commit, push, release/tag, ticket updates/close) — do it yourself. `BLOCKER(owner)`/`blocked` only
+  for true hard blockers: production :9000 restart/update, missing secret, destructive/irreversible
+  change, or directly contradictory requirements.
