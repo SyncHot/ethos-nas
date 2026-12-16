@@ -284,9 +284,13 @@ cmd_restore() {
     local snap="$DEFAULT_SNAPSHOT" no_setup=0
     while [ $# -gt 0 ]; do
         case "$1" in
-        --no-setup) no_setup=1; shift ;;
+        --no-setup)
+            no_setup=1; shift
+            ;;
         -*) die "unknown restore option: $1" ;;
-        *) snap="$1"; shift ;;
+        *)
+            snap="$1"; shift
+            ;;
         esac
     done
     if [ ! -f "$snap" ]; then
@@ -369,7 +373,10 @@ status) cmd_status "$@" ;;
 health) cmd_health "$@" ;;
 start) cmd_start "$@" ;;
 stop) cmd_stop "$@" ;;
-restart) cmd_stop "$@"; cmd_start ;;
+restart)
+    cmd_stop "$@"
+    cmd_start
+    ;;
 restore) cmd_restore "$@" ;;
 setup) cmd_setup "$@" ;;
 install-key) cmd_install_key "$@" ;;

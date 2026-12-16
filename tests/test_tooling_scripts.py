@@ -19,6 +19,7 @@ QA_CTL = ROOT / "scripts" / "qa-vm-ctl.sh"
 def _run_cmd(cmd: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 
+
 DIRTY = """
 import jwt
 def main():
@@ -154,14 +155,18 @@ def main() -> int:
         check("qa-vm-run keeps explicit --filter", "auth" in result.stdout.split(), result.stdout)
 
         result = _run_cmd([str(QA_RUN), "--help"])
-        check("qa-vm-run help lists new flags", all(
-            flag in result.stdout for flag in ("--changed", "--no-restart", "--print-filters")
-        ), result.stdout)
+        check(
+            "qa-vm-run help lists new flags",
+            all(flag in result.stdout for flag in ("--changed", "--no-restart", "--print-filters")),
+            result.stdout,
+        )
 
         result = _run_cmd([str(QA_CTL), "--help"])
-        check("qa-vm-ctl help lists lifecycle commands", all(
-            word in result.stdout for word in ("status", "restore", "ssh", "install-key")
-        ), result.stdout)
+        check(
+            "qa-vm-ctl help lists lifecycle commands",
+            all(word in result.stdout for word in ("status", "restore", "ssh", "install-key")),
+            result.stdout,
+        )
 
     if failures:
         print(f"\n{len(failures)} check(s) failed")

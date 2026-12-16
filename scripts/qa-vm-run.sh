@@ -122,17 +122,20 @@ derive_filters_from_changes() {
         [ -n "$f" ] || continue
         case "$f" in
         tests/test_*.py)
-            base="${f#tests/test_}"; stem="${base%.py}"
+            base="${f#tests/test_}"
+            stem="${base%.py}"
             add_filter_candidate "$stem"
             ;;
         backend/routers/*.py | backend/services/*.py | backend/*.py)
-            base="${f##*/}"; stem="${base%.py}"
+            base="${f##*/}"
+            stem="${base%.py}"
             add_filter_if_test "$stem"
             add_filter_if_test router_smoke
             add_filter_if_test security_invariants
             ;;
         frontend/static/apps/*.js | frontend/static/*/*.js | frontend/static/*.js)
-            base="${f##*/}"; stem="${base%.js}"
+            base="${f##*/}"
+            stem="${base%.js}"
             add_filter_if_test "$stem"
             add_filter_if_test frontend_escaping
             add_filter_if_test app_ui
@@ -185,12 +188,12 @@ SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
 PY="${PYTHON:-$ROOT/.venv/bin/python}"
 
 for cmd in curl ssh scp tar; do
-command -v "$cmd" >/dev/null 2>&1 || {
-echo "Missing required command: $cmd" >&2; exit 1
-}
+    command -v "$cmd" >/dev/null 2>&1 || {
+        echo "Missing required command: $cmd" >&2; exit 1
+    }
 done
 [ -x "$PY" ] || {
-echo "Python interpreter not executable: $PY" >&2; exit 1
+    echo "Python interpreter not executable: $PY" >&2; exit 1
 }
 
 SSH_KEY="${ETHOS_TEST_SSH_KEY:-$HOME/.ssh/ethos-qa}"
@@ -198,48 +201,48 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLeve
 USE_SSH_KEY=0
 SSH_PREFLIGHT=()
 if [ -f "$SSH_KEY" ]; then
-if ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 \
--p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" true >/dev/null 2>&1; then
-USE_SSH_KEY=1
-fi
+    if ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 \
+        -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" true >/dev/null 2>&1; then
+        USE_SSH_KEY=1
+    fi
 fi
 if [ "$USE_SSH_KEY" = "0" ]; then
-command -v sshpass >/dev/null 2>&1 || {
-echo "No usable SSH key ($SSH_KEY) and sshpass is missing." >&2; exit 1
-}
-export SSHPASS="$ETHOS_TEST_PASSWORD"
+    command -v sshpass >/dev/null 2>&1 || {
+        echo "No usable SSH key ($SSH_KEY) and sshpass is missing." >&2; exit 1
+    }
+    export SSHPASS="$ETHOS_TEST_PASSWORD"
 fi
 
 health_code() {
-curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
+    curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
 }
 
 is_healthy() {
-local code
-code="$(health_code)"
-[ "$code" = "401" ] || [ "$code" = "200" ]
+    local code
+    code="$(health_code)"
+    [ "$code" = "401" ] || [ "$code" = "200" ]
 }
 
 if ! is_healthy; then
-echo "QA VM is not answering at $BASE (HTTP $(health_code). Start it via VMM http://127.0.0.1:8095)." >&2
-exit 1
+    echo "QA VM is not answering at $BASE (HTTP $(health_code). Start it via VMM http://127.0.0.1:8095)." >&2
+    exit 1
 fi
 
 ssh_qa() {
-if [ "$USE_SSH_KEY" = "1" ]; then
-ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
--p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
-else
-sshpass -e ssh "${SSH_OPTS[@]}" -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
-fi
+    if [ "$USE_SSH_KEY" = "1" ]; then
+        ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
+    else
+        sshpass -e ssh "${SSH_OPTS[@]}" -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
+    fi
 }
 scp_qa() {
-if [ "$USE_SSH_KEY" = "1" ]; then
-scp "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
--P "$SSH_PORT" "$@"
-else
-sshpass -e scp "${SSH_OPTS[@]}" -P "$SSH_PORT" "$@"
-fi
+    if [ "$USE_SSH_KEY" = "1" ]; then
+        scp "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -P "$SSH_PORT" "$@"
+    else
+        sshpass -e scp "${SSH_OPTS[@]}" -P "$SSH_PORT" "$@"
+    fi
 }
 
 TMP_DIR="$(mktemp -d)"
