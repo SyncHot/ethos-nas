@@ -26,18 +26,43 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 ```bash
 ./scripts/qa-vm-run.sh                      # sync HEAD, full suite, triage
 ./scripts/qa-vm-run.sh --filter auth        # sync HEAD, subset
+./scripts/qa-vm-run.sh --wip --changed      # derive filters from changed files
+./scripts/qa-vm-run.sh --changed --print-filters  # review selection, no VM/env needed
 ./scripts/qa-vm-run.sh --wip --filter logs  # sync uncommitted working tree
 ./scripts/qa-vm-run.sh --no-sync            # test the current VM build
+./scripts/qa-vm-run.sh --no-restart --filter ui   # host-only tests, keep service stop
 ```
 
 The script sources `~/.config/ethos/test-password.env`, health-checks `:18190`, uploads the tree
-over `:18191`, reinstalls deps as `ethos-nas`, restarts the unit, verifies `/api/system/version`
-matches local `APP_VERSION`, runs `run_tests.py` with `ETHOS_TEST_BASE`, saves the log and runs
-`scripts/triage_suite.py --markdown`. The manual steps below are the fallback when the script
-cannot run. The script only updates the core code/service — it never installs or removes packages.
-Packages are installed one at a time for QA and uninstalled manually afterwards (plus `docker image
-prune -af`). Only when manual cleanup is impossible — or a state cannot be tested manually — restore
-the known-good disk baseline (or recreate from the image) between batches to return to a clean VM.
+over `:18191`, reinstalls deps as `ethos-nas` only when `requirements.txt` changed (`--force-pip`
+to override), restarts the unit (unless `--no-restart` for host-only tests), verifies
+`/api/system/version` matches local `APP_VERSION`, runs `run_tests.py` with `ETHOS_TEST_BASE`,
+saves the log and runs `scripts/triage_suite.py --markdown`. The manual steps below are the fallback
+when the script cannot run. The script only updates the core code/service — it never installs or
+removes packages. Packages are installed one at a time for QA and uninstalled manually afterwards
+(plus `docker image prune -af`). Only when manual cleanup is impossible — or a state cannot be
+tested manually — restore the known-good disk baseline (or recreate from the image) between
+batches to return to a clean VM.
+
+## Operational rules
+
+- **Health first:** `./scripts/qa-vm-ctl.sh status` and `health --wait 120`. `:18190` returning
+  401/200 is up; an open `:18191` alone is not evidence. VMM `running` + no HTTP = wedged VM →
+  `stop`/`start` or `restore` (see below). Record evidence in the ticket.
+- **Filter-first, full-once:** derive targeted tests with `--changed --print-filters`, review the
+  list, then `--filter`/`--wip --changed`; run the full suite only once as the final QA gate.
+  Shipped runtime changes must have the VM `APP_VERSION` equal to local; `--no-restart` is only for
+  host-only tests and keeps the old code loaded. Keep one QA evidence record per ticket (command,
+  log path, `APP_VERSION`, triage markdown).
+- **Bounded and honest runs:** per-file timeout defaults to 300 s; no `sleep 570` polling, no
+  `| tail`/`| head` masking exit codes. Playwright runs from the host against `ETHOS_TEST_BASE`.
+- **No secrets in argv/logs:** never `sshpass -p`, never echo the password/token. Use
+  `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it) or
+  `sshpass -e` with `SSHPASS`.
+- **Recovery:** `./scripts/qa-vm-ctl.sh restore [snapshot]` stops, verifies the snapshot checksum
+  when `.sha256` exists, copies the baseline back, starts, waits for health and re-applies key +
+  `UMask=000` best-effort (`--no-setup` to skip). Defunct qemu children are a VMM leak — restart
+  `ethos-vmm` only while the VM is stopped and note it in the ticket.
 
 ## Running the test suite against the VM
 
@@ -51,7 +76,7 @@ cd ~/apps/compose/ethos-nas
 .venv/bin/python run_tests.py --filter auth --filter setup     # subset
 ```
 
-Per-file timeout is `--timeout` (default 900 s). Tests must never depend on the public package
+Per-file timeout is `--timeout` (default 300 s). Tests must never depend on the public package
 catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
 
 **Triage a full-suite log.** `run_tests.py` derives PASS/FAIL from the exit code alone, so a test
@@ -89,7 +114,9 @@ The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM t
 cd ~/apps/compose/ethos-nas
 git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD
 set -a; . ~/.config/ethos/test-password.env; set +a
-sshpass -p "$ETHOS_TEST_PASSWORD" scp -P 18191 /tmp/ethos-head.tar.gz qa@localhost:/tmp/
+export SSHPASS="$ETHOS_TEST_PASSWORD"
+# Key ~/.ssh/ethos-qa is preferred when installed (qa-vm-ctl.sh install-key); else sshpass -e.
+sshpass -e scp -P 18191 /tmp/ethos-head.tar.gz qa@localhost:/tmp/
 # on the guest (as root): replace code, KEEP .venv, reinstall deps, restart.
 # NOTE: feed the sudo password as stdin's FIRST line, then the script — do NOT combine
 # `<<< "$PW"` with a heredoc (the heredoc wins and sudo eats the script as the password).
@@ -101,7 +128,7 @@ chown -R ethos-nas:ethos-nas /opt/ethos-nas
 runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
 systemctl restart ethos-nas
 EOF
-} | sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost 'sudo -S -p "" bash -s'
+} | sshpass -e ssh -p 18191 qa@localhost 'sudo -S -p "" bash -s'
 ```
 
 Verify: `curl -s localhost:18190/api/system/status` → 401 (up), then log in as `qa` and read
@@ -113,11 +140,15 @@ known sha.
 
 ## SSH / lifecycle
 
-- SSH: `sshpass -p "$ETHOS_TEST_PASSWORD" ssh -p 18191 qa@localhost` — `qa` is in the `sudo` group
-  (password sudo via `sudo -S`). The password is throwaway; never reuse a real one.
-- Start/stop/delete via the VMM API (`POST /api/vms/{id}/action`, `DELETE /api/vms/{id}?keep_disks=1`)
-  or the VM Manager UI. Recreate from the `.img.xz` if the disk gets corrupted — creation converts
-  xz → raw → qcow2 and takes several minutes; first boot reaches a healthy API after ~100 s.
+- Prefer `./scripts/qa-vm-ctl.sh ssh` (uses `~/.ssh/ethos-qa`; `setup`/`install-key` creates and
+  installs it; falls back to `sshpass -e`). Manual SSH: `ssh -i ~/.ssh/ethos-qa -p 18191
+  qa@localhost` or, with `SSHPASS` exported, `sshpass -e ssh -p 18191 qa@localhost`. `qa` is in the
+  `sudo` group (password sudo via `sudo -S`); the password is throwaway, never reuse a real one.
+- Lifecycle: `./scripts/qa-vm-ctl.sh status|health|start|stop|restart|restore|setup`. The helper
+  wraps the VMM API (`http://127.0.0.1:8095`, `POST /api/vms/{id}/action`) and bounded health
+  checks. Delete via the VMM API (`DELETE /api/vms/{id}?keep_disks=1`) or the VM Manager UI.
+  Recreate from the `.img.xz` if the disk gets corrupted — creation converts xz → raw → qcow2 and
+  takes several minutes; first boot reaches a healthy API after ~100 s.
 - The VM is disposable: nothing persistent lives inside it; state that matters belongs on the host.
 
 ## Known caveats
@@ -143,7 +174,8 @@ known sha.
   default umask 022 its git operations create fixture files owned by `ethos-nas` (644), so later
   writes by the test user (`qa`) fail with `Permission denied`. Fixed on the VM with a systemd drop-in
   `/etc/systemd/system/ethos-nas.service.d/override.conf` containing `[Service]\nUMask=000`, then
-  `daemon-reload` + restart. **Re-apply after recreating the VM** (or run fixtures as the service user).
+  `daemon-reload` + restart. **Re-apply after recreating/restoring the VM** — `./scripts/qa-vm-ctl.sh
+  setup` (also called by `restore`) does key + drop-in + restart automatically.
 - **Guest layout:** `/opt/ethos-nas` is a plain file copy, **not a git repo** (sync = rsync/scp);
   `DATA_DIR` defaults to `/opt/ethos-nas/backend/data`; the unit loads `ETHOS_JWT_SECRET` from
   `/etc/ethos-nas/ethos.env` (`EnvironmentFile=-`). Auth probe gotcha: send
@@ -188,7 +220,14 @@ sha256sum /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.
 sudo -n cp /tmp/x.sha256 /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
 ```
 
-**Restore** = stop the VM, overwrite-copy the snapshot back, start:
+**Restore** with the helper (stop, checksum check when `.sha256` exists, copy, start, health wait,
+best-effort re-apply key + `UMask=000`):
+
+```bash
+./scripts/qa-vm-ctl.sh restore disk0.clean-v2.56.14.qcow2
+```
+
+Manual equivalent = stop the VM, overwrite-copy the snapshot back, start:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"stop"}'

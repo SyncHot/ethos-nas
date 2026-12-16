@@ -6,32 +6,45 @@
 #   scripts/qa-vm-run.sh                      # sync HEAD, full suite
 #   scripts/qa-vm-run.sh --filter auth        # sync HEAD, filtered subset
 #   scripts/qa-vm-run.sh --wip --filter logs  # sync the working tree (WIP)
+#   scripts/qa-vm-run.sh --wip --changed      # derive filters from changed files
+#   scripts/qa-vm-run.sh --changed --print-filters  # show derived filters, exit
 #   scripts/qa-vm-run.sh --no-sync            # test the current VM build
+#   scripts/qa-vm-run.sh --no-restart --filter ui   # host-only tests, keep service
 #
 # Options:
 #   --filter SUBSTR   pass through to run_tests.py (repeatable)
-#   --timeout SEC     per-test timeout for run_tests.py (default: 900)
+#   --changed         derive filters from changed files (working tree; latest commit if clean)
+#   --print-filters   print selected filters and exit (no VM/env needed)
+#   --timeout SEC     per-test timeout for run_tests.py (default: 300)
 #   --wip             sync the uncommitted working tree instead of HEAD
 #   --no-sync         skip sync; test whatever is currently installed on the VM
+#   --no-restart      sync files/deps but do not restart ethos-nas (host-only tests)
+#   --force-pip       reinstall requirements even if requirements.txt is unchanged
 #   -h, --help        show this help
 #
 # Credentials come from ~/.config/ethos/test-password.env (override with
 # ETHOS_TEST_ENV_FILE): ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD.
 # SSH defaults to the ETHOS_TEST_BASE host on port 18191 (override with
-# ETHOS_TEST_SSH_HOST / ETHOS_TEST_SSH_PORT). Secrets are never echoed.
+# ETHOS_TEST_SSH_HOST / ETHOS_TEST_SSH_PORT). Uses ~/.ssh/ethos-qa (or
+# ETHOS_TEST_SSH_KEY) when it authenticates; otherwise sshpass -e. Secrets
+# are never echoed or put in argv.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 usage() {
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR==1{next} /^set -euo pipefail$/{exit} {sub(/^# ?/, ""); print}' "$0"
 }
 
 ENV_FILE="${ETHOS_TEST_ENV_FILE:-$HOME/.config/ethos/test-password.env}"
 SYNC_MODE="head" # head | wip | none
 FILTERS=()
-TIMEOUT=""
+CHANGED=0
+PRINT_FILTERS=0
+NO_RESTART=0
+FORCE_PIP=0
+TIMEOUT="300"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -43,6 +56,18 @@ while [ $# -gt 0 ]; do
         ;;
     --no-sync)
         SYNC_MODE="none"; shift
+        ;;
+    --changed)
+        CHANGED=1; shift
+        ;;
+    --print-filters)
+        PRINT_FILTERS=1; shift
+        ;;
+    --no-restart)
+        NO_RESTART=1; shift
+        ;;
+    --force-pip)
+        FORCE_PIP=1; shift
         ;;
     --filter)
         [ $# -ge 2 ] || {
@@ -61,6 +86,84 @@ while [ $# -gt 0 ]; do
         ;;
     esac
 done
+
+changed_files() {
+    local files
+    files="$(git diff --name-only HEAD 2>/dev/null || true)"
+    files="$files"$'\n'"$(git ls-files --others --exclude-standard 2>/dev/null || true)"
+    files="$(printf '%s\n' "$files" | sed '/^$/d' | sort -u)"
+    if [ -z "$files" ]; then
+        files="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+    fi
+    printf '%s\n' "$files" | sed '/^$/d' | sort -u
+}
+
+add_filter_candidate() {
+    local c="$1"
+    [ -n "$c" ] || return 0
+    local existing
+    for existing in "${FILTERS[@]}"; do
+        [ "$existing" = "$c" ] && return 0
+    done
+    FILTERS+=("$c")
+}
+
+add_filter_if_test() {
+    local c="$1"
+    [ -n "$c" ] || return 0
+    if [ -f "tests/test_${c}.py" ] || compgen -G "tests/test_*${c}*.py" >/dev/null 2>&1; then
+        add_filter_candidate "$c"
+    fi
+}
+
+derive_filters_from_changes() {
+    local f base stem
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        case "$f" in
+        tests/test_*.py)
+            base="${f#tests/test_}"; stem="${base%.py}"
+            add_filter_candidate "$stem"
+            ;;
+        backend/routers/*.py | backend/services/*.py | backend/*.py)
+            base="${f##*/}"; stem="${base%.py}"
+            add_filter_if_test "$stem"
+            add_filter_if_test router_smoke
+            add_filter_if_test security_invariants
+            ;;
+        frontend/static/apps/*.js | frontend/static/*/*.js | frontend/static/*.js)
+            base="${f##*/}"; stem="${base%.js}"
+            add_filter_if_test "$stem"
+            add_filter_if_test frontend_escaping
+            add_filter_if_test app_ui
+            ;;
+        scripts/* | .githooks/*)
+            add_filter_if_test tooling_scripts
+            ;;
+        AGENTS.md | .github/skills/* | docs/development-flow.md)
+            add_filter_if_test skills_index
+            ;;
+        esac
+    done < <(changed_files)
+}
+
+if [ "$CHANGED" = "1" ]; then
+    derive_filters_from_changes
+fi
+
+if [ "$PRINT_FILTERS" = "1" ]; then
+    if [ ${#FILTERS[@]} -eq 0 ]; then
+        echo "(no test filters selected)"
+    else
+        printf '%s\n' "${FILTERS[@]}"
+    fi
+    exit 0
+fi
+
+if [ "$CHANGED" = "1" ] && [ ${#FILTERS[@]} -eq 0 ]; then
+    echo "No test filters derived from changed files; pass --filter explicitly." >&2
+    exit 2
+fi
 
 [ -r "$ENV_FILE" ] || {
     echo "Missing credentials file: $ENV_FILE" >&2; exit 1
@@ -81,37 +184,62 @@ SSH_HOST="${ETHOS_TEST_SSH_HOST:-$BASE_HOST}"
 SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
 PY="${PYTHON:-$ROOT/.venv/bin/python}"
 
-for cmd in curl sshpass scp tar; do
-    command -v "$cmd" >/dev/null 2>&1 || {
-        echo "Missing required command: $cmd" >&2; exit 1
-    }
+for cmd in curl ssh scp tar; do
+command -v "$cmd" >/dev/null 2>&1 || {
+echo "Missing required command: $cmd" >&2; exit 1
+}
 done
 [ -x "$PY" ] || {
-    echo "Python interpreter not executable: $PY" >&2; exit 1
+echo "Python interpreter not executable: $PY" >&2; exit 1
 }
 
+SSH_KEY="${ETHOS_TEST_SSH_KEY:-$HOME/.ssh/ethos-qa}"
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+USE_SSH_KEY=0
+SSH_PREFLIGHT=()
+if [ -f "$SSH_KEY" ]; then
+if ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 \
+-p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" true >/dev/null 2>&1; then
+USE_SSH_KEY=1
+fi
+fi
+if [ "$USE_SSH_KEY" = "0" ]; then
+command -v sshpass >/dev/null 2>&1 || {
+echo "No usable SSH key ($SSH_KEY) and sshpass is missing." >&2; exit 1
+}
+export SSHPASS="$ETHOS_TEST_PASSWORD"
+fi
+
 health_code() {
-    curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
+curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
 }
 
 is_healthy() {
-    local code
-    code="$(health_code)"
-    [ "$code" = "401" ] || [ "$code" = "200" ]
+local code
+code="$(health_code)"
+[ "$code" = "401" ] || [ "$code" = "200" ]
 }
 
 if ! is_healthy; then
-    echo "QA VM is not answering at $BASE (HTTP $(health_code). Start it via VMM http://127.0.0.1:8095)." >&2
-    exit 1
+echo "QA VM is not answering at $BASE (HTTP $(health_code). Start it via VMM http://127.0.0.1:8095)." >&2
+exit 1
 fi
 
-export SSHPASS="$ETHOS_TEST_PASSWORD"
-SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
 ssh_qa() {
-    sshpass -e ssh "${SSH_OPTS[@]}" -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
+if [ "$USE_SSH_KEY" = "1" ]; then
+ssh "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+-p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
+else
+sshpass -e ssh "${SSH_OPTS[@]}" -p "$SSH_PORT" "$ETHOS_TEST_USER@$SSH_HOST" "$@"
+fi
 }
 scp_qa() {
-    sshpass -e scp "${SSH_OPTS[@]}" -P "$SSH_PORT" "$@"
+if [ "$USE_SSH_KEY" = "1" ]; then
+scp "${SSH_OPTS[@]}" -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+-P "$SSH_PORT" "$@"
+else
+sshpass -e scp "${SSH_OPTS[@]}" -P "$SSH_PORT" "$@"
+fi
 }
 
 TMP_DIR="$(mktemp -d)"
@@ -137,7 +265,8 @@ if [ "$SYNC_MODE" != "none" ]; then
     echo "== Uploading to $ETHOS_TEST_USER@$SSH_HOST:$SSH_PORT ..."
     scp_qa "$TMP_DIR/$TGZ" "$ETHOS_TEST_USER@$SSH_HOST:/tmp/$TGZ"
 
-    echo "== Installing on VM and restarting ethos-nas ..."
+    REQ_HASH="$(sha256sum requirements.txt | awk '{print $1}')"
+    echo "== Installing on VM (pip skipped if requirements unchanged; restart=$([ "$NO_RESTART" = 1 ] && echo no || echo yes)) ..."
     # Password must be stdin's first line; the rest is the root script for bash -s.
     {
         printf '%s\n' "$ETHOS_TEST_PASSWORD"
@@ -148,19 +277,34 @@ find . -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
 tar -xzf /tmp/$TGZ -C /opt/ethos-nas
 rm -f /tmp/$TGZ
 chown -R ethos-nas:ethos-nas /opt/ethos-nas
-runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
-systemctl restart ethos-nas
+REQ_STAMP=/opt/ethos-nas/.venv/.ethos-requirements.sha256
+if [ "$FORCE_PIP" = "1" ] || [ "\$(cat "\$REQ_STAMP" 2>/dev/null || true)" != "$REQ_HASH" ]; then
+  runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
+  printf '%s\n' "$REQ_HASH" > "\$REQ_STAMP"
+  chown ethos-nas:ethos-nas "\$REQ_STAMP"
+else
+  echo "== requirements.txt unchanged; skipping pip install"
+fi
+if [ "$NO_RESTART" = "1" ]; then
+  echo "== --no-restart: skipping systemctl restart ethos-nas"
+else
+  systemctl restart ethos-nas
+fi
 EOF
     } | ssh_qa 'sudo -S -p "" bash -s'
 
-    echo "== Waiting for the VM API ..."
-    for _ in $(seq 1 60); do
-        is_healthy && break
-        sleep 1
-    done
-    if ! is_healthy; then
-        echo "VM API did not come back at $BASE after restart." >&2
-        exit 1
+    if [ "$NO_RESTART" = "1" ]; then
+        echo "== --no-restart: skipping API wait (service left running old code)"
+    else
+        echo "== Waiting for the VM API ..."
+        for _ in $(seq 1 60); do
+            is_healthy && break
+            sleep 1
+        done
+        if ! is_healthy; then
+            echo "VM API did not come back at $BASE after restart." >&2
+            exit 1
+        fi
     fi
 fi
 
@@ -206,6 +350,10 @@ echo "== APP_VERSION: local=$LOCAL_VERSION vm=${REMOTE_VERSION:-unknown}"
 if [ "$SYNC_MODE" = "none" ]; then
     if [ "$REMOTE_VERSION" != "$LOCAL_VERSION" ]; then
         echo "WARNING: VM build differs from local APP_VERSION (--no-sync)." >&2
+    fi
+elif [ "$NO_RESTART" = "1" ]; then
+    if [ "$REMOTE_VERSION" != "$LOCAL_VERSION" ]; then
+        echo "WARNING: VM version differs from local (--no-restart; use for host-only tests)." >&2
     fi
 elif [ "$REMOTE_VERSION" != "$LOCAL_VERSION" ]; then
     echo "ERROR: VM reports '${REMOTE_VERSION:-unknown}' after sync, expected '$LOCAL_VERSION'." >&2

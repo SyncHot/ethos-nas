@@ -12,6 +12,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "scripts" / "check_test_portability.py"
 TRIAGE = ROOT / "scripts" / "triage_suite.py"
+QA_RUN = ROOT / "scripts" / "qa-vm-run.sh"
+QA_CTL = ROOT / "scripts" / "qa-vm-ctl.sh"
+
+
+def _run_cmd(cmd: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 
 DIRTY = """
 import jwt
@@ -138,6 +144,24 @@ def main() -> int:
         check("triage tolerates known classes", result.returncode == 0, result.stderr)
         result = _run(TRIAGE, str(known), "--strict")
         check("triage --strict fails on known classes", result.returncode == 1, result.stderr)
+
+        for script in (QA_RUN, QA_CTL):
+            result = _run_cmd(["bash", "-n", str(script)])
+            check(f"bash -n {script.name}", result.returncode == 0, result.stderr)
+
+        result = _run_cmd([str(QA_RUN), "--filter", "auth", "--print-filters"])
+        check("qa-vm-run --print-filters works without VM/env", result.returncode == 0, result.stderr)
+        check("qa-vm-run keeps explicit --filter", "auth" in result.stdout.split(), result.stdout)
+
+        result = _run_cmd([str(QA_RUN), "--help"])
+        check("qa-vm-run help lists new flags", all(
+            flag in result.stdout for flag in ("--changed", "--no-restart", "--print-filters")
+        ), result.stdout)
+
+        result = _run_cmd([str(QA_CTL), "--help"])
+        check("qa-vm-ctl help lists lifecycle commands", all(
+            word in result.stdout for word in ("status", "restore", "ssh", "install-key")
+        ), result.stdout)
 
     if failures:
         print(f"\n{len(failures)} check(s) failed")

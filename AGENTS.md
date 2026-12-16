@@ -10,7 +10,8 @@ serves the API (`/api/*`), WebSockets and the SPA.
 | Setup | `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt` |
 | Dev preview (optional) | `./start_server.sh` — binds **:9001**, `ETHOS_DATA_DIR=/tmp/ethos-dev-data`; local UI preview only, never part of the gate |
 | Daemon | systemd `ethos-nas` — **no auto-reload**. Restart only via UI: Settings → Restart (`POST /api/system/restart`). Fallback: ask the user to run `sudo systemctl restart ethos-nas`. Logs: `journalctl -u ethos-nas -f` |
-| QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area>]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log (`--wip` for uncommitted tree, `--no-sync` for current build) |
+| QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area> | --changed] [--print-filters]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log; `--wip` for uncommitted tree, `--no-sync` for current build, `--no-restart` for host-only tests |
+| QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restore\|ssh\|install-key` — VMM state, bounded health check, snapshot restore, key-preferred SSH |
 | Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast pre-check, not the gate |
 | Packages QA | `.venv/bin/python scripts/ethos-qa static --repo ~/apps/compose/ethos-packages --live` · `tests/test_packages_qa_ui.py` — findings in `docs/packages-qa.md` |
 | Health | `curl -sf http://localhost:9000/api/system/status` (HTTP 401 = up) |
@@ -153,6 +154,8 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Pre-commit verification | `verify-changes` |
 | Legacy TODO.md / archive history lookup | `todo-item` |
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
+| Autonomous ticket loop — fresh worker per ticket | `ticket-loop` (global skill) |
+| Safe EthOS diagnostics — tickets/API/logs/QA VM | `ethos-dev-diagnostics` (global skill) |
 | Forgejo token access outside MCP (HTTPS push, API) | `git-myserver` |
 | New feature plan doc | `feature-doc` |
 | Android APK release | `release-android-apk` |
@@ -176,12 +179,18 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **Backlog:** Forgejo issues (`marcin/ethos-nas`) are the backlog and work dashboard — file a
   ticket *before* implementing (ticket-first workflow, global AGENTS.md; skill `work-issue`).
   Flow labels: no label = backlog → `in-progress` → `qa` → close on push; QA failure returns the
-  issue to `in-progress`. **An issue already labeled `in-progress` is where work starts:** announce
-  it (`wznawiam #N`), state where it stopped, and continue — no new task, no new ticket, while it is
-  open. Several `in-progress` issues mean pick the most recently updated or ask; `qa` issues get
-  closed or fixed first. Only an explicit user override (`na razie zostaw #N`) or a hotfix for a
-  broken appliance may push it aside. `TODO.md` is frozen closed-item history only; full text of
-  completed items is in the private archive repo (`git log private-archive/master`).
+  issue to `in-progress`. **Claim `in-progress` immediately** — before validation, exploration or
+  coding; it is the durable resume marker if a session is lost. **An issue already labeled
+  `in-progress` is where work starts:** announce it (`wznawiam #N`), state where it stopped, and
+  continue — no new task, no new ticket, while it is open. Several `in-progress` issues mean pick
+  the most recently updated or ask; `qa` issues get closed or fixed first. Only an explicit user
+  override (`na razie zostaw #N`) or a hotfix for a broken appliance may push it aside.
+  Routine ticket reads use the compact `tickets` CLI; writes use Forgejo MCP (`load_tool_area` at
+  session start and again after compaction / missing-tool error); never `delete_issue`; check open
+  dependencies before closing. Autonomous batches run one fresh `pi -p` worker per ticket through
+  `ticket-loop` (do not implement tickets inside the orchestrator loop; stop on partial/blocked,
+  timeout, dirty tree or missing decision). `TODO.md` is frozen closed-item history only; full text
+  of completed items is in the private archive repo (`git log private-archive/master`).
 - **Features:** create `docs/<feature>.md` with plan + file map + status checkboxes, update as work lands.
 - **Android:** any change in `ethos-moments` / `ethos-video` requires bumping
   `versionCode`, running `./build.sh`, verifying `/api/app/version?app=<app>` and mirroring the feature
@@ -196,14 +205,21 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **Development happens on the QA VM — production is update-only.** All development and verification
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
-  `docs/vm-testing.md`). Never develop, test, or restart against production (`:9000` /
+  `docs/vm-testing.md`). Never pass the test password in argv (`sshpass -p`); use `sshpass -e`, the
+  dedicated SSH key (`~/.ssh/ethos-qa`), or `scripts/qa-vm-ctl.sh`. Never develop, test, or restart against production (`:9000` /
   `nas.myserver.pl`) — it is a live appliance the user runs. **The user applies production updates
   themselves** (core update via `deploy/ethos-update` / Settings → Update, packages via Package
   Center); the agent prepares and publishes releases but never installs them on production.
 - **QA VM gate (mandatory for runtime changes):** before pushing/releasing anything that ships to
-  production, sync the candidate tree to the QA VM per `docs/vm-testing.md`, run the relevant tests
-  there (Playwright UI tests included), and only push + cut the release when green. Local
-  isolated-instance runs are a quick pre-check, not the gate. Docs-only/CI-only changes skip the VM.
+  production, verify VM health (`./scripts/qa-vm-ctl.sh status` / `health`), sync the candidate tree
+  to the QA VM per `docs/vm-testing.md`, run targeted tests by changed paths first
+  (`--wip --changed --print-filters` to review selection) and the relevant tests there (Playwright
+  UI tests included); run the full suite only once as the final gate. `APP_VERSION` must match,
+  keep one evidence record (command/log/triage) per ticket, bounded timeout, no `sleep` polling and
+  no `| tail` masking exit code. Use `sshpass -e` or the SSH key helper — never `sshpass -p`.
+  Local isolated-instance runs are only a quick pre-check, not the gate. Docs-only/CI-only changes
+  skip the VM. If the VM is wedged, recover with `scripts/qa-vm-ctl.sh stop/start/restore` and
+  re-apply `qa` UMask/packages.
 - **Done:** `verify-changes` green, QA VM run reported for runtime changes, server up on :9000
   (401 health check), changed files listed. `.githooks/pre-commit` (installed with
   `git config core.hooksPath .githooks`) runs the cheap half of the gate on every commit — passing it

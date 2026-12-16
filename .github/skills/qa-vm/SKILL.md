@@ -22,25 +22,34 @@ Docs-only and CI-only changes skip the VM.
 1. Credentials: `set -a; . ~/.config/ethos/test-password.env; set +a` (mode 600; exports
    `ETHOS_TEST_USER=qa`, `ETHOS_TEST_PASSWORD`, `ETHOS_TEST_BASE=http://localhost:18190`). Never
    print, copy or store the password anywhere else — the env file is the only store.
-2. Health: `curl -s -o /dev/null -w '%{http_code}' http://localhost:18190/api/system/status` → 401
-   means up. On connection refused start the VM through the VMM control plane
-   (http://127.0.0.1:8095); first boot takes ~100 s.
-3. Sync the candidate tree and run tests in one step: `./scripts/qa-vm-run.sh` (HEAD),
-   `./scripts/qa-vm-run.sh --wip` (uncommitted working tree), optional `--filter <area>`, or
-   `--no-sync` to test the current VM build. The script sources the env file, health-checks
-   `:18190`, syncs over `:18191`, reinstalls deps as `ethos-nas`, restarts the unit, verifies
-   `/api/system/version` matches local `APP_VERSION`, runs `run_tests.py` against the VM and runs
-   `scripts/triage_suite.py` on the saved log. Manual fallback steps live in `docs/vm-testing.md`,
-   "Syncing current code into the VM (manual fallback)". Committing first keeps the VM baseline a
-   known sha.
-4. If you need guest root commands manually (fallback): password as stdin's **first** line, then the script:
-   `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -p
-   "$ETHOS_TEST_PASSWORD" ssh -o StrictHostKeyChecking=no -p 18191 qa@localhost 'sudo -S -p "" bash -s'`.
+2. Health first: `./scripts/qa-vm-ctl.sh status` and `./scripts/qa-vm-ctl.sh health --wait 120`
+   (`curl -s -o /dev/null -w '%{http_code}' http://localhost:18190/api/system/status` → 401/200
+   means up; an open `:18191` alone is not evidence). On connection refused/unhealthy start or
+   recover with `scripts/qa-vm-ctl.sh start` / `restore`; first boot takes ~100 s. A wedged VM
+   (VMM running, no HTTP) needs stop/start or restore.
+3. **Filter first, full once.** Review the targeted selection with
+   `./scripts/qa-vm-run.sh --changed --print-filters`; run `--wip --changed` or explicit `--filter
+   <area>`. Run the full suite only once as the final QA gate. `--no-sync` tests the current VM
+   build; `--no-restart` keeps the service running for host-only tests (version may differ, warning
+   not error); `--force-pip` overrides the requirements-hash pip skip. The script sources the env
+   file, health-checks `:18190`, syncs over `:18191`, reinstalls deps only when `requirements.txt`
+   changed, restarts the unit, verifies `/api/system/version` matches local `APP_VERSION`, runs
+   `run_tests.py` against the VM (per-file timeout 300 s default) and runs `scripts/triage_suite.py`
+   on the saved log. Manual fallback steps live in `docs/vm-testing.md`. Committing first keeps the
+   VM baseline a known sha.
+4. Do not use `sshpass -p` (password in argv leaks into ps/logs) or echo the password. Use
+   `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it), or
+   `sshpass -e` with `SSHPASS` exported. For guest root scripts (fallback): feed the password as
+   stdin's **first** line, then the script, e.g.
+   `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -e ssh -p
+   18191 qa@localhost 'sudo -S -p "" bash -s'`.
 5. Verify the sync before trusting results: `GET /api/system/version` (as `qa`) reports the local
-   `APP_VERSION`. The appliance image bakes an older build — unsynced runs test stale code.
+   `APP_VERSION`; shipped runtime changes require an exact match. The appliance image bakes an
+   older build — unsynced runs test stale code.
 6. The script runs the suite (targeted filters first, Playwright UI tests from the host against the
    VM). For a manual run, set `ETHOS_TEST_BASE=http://localhost:18190` and invoke `run_tests.py`
-   or a single `tests/test_*.py` directly.
+   or a single `tests/test_*.py` directly. No `sleep 570` polling and no `| tail`/`| head` masking
+   exit codes; use bounded timeouts and inspect the saved log/triage output.
 7. Package-app UI QA: the VM starts with no packages; the community source (GitHub raw `index.json`,
    pinned key) is preconfigured. Install the package first (Package Center API/UI) — file-only
    packages such as ethos-editor need no runtime.
@@ -85,15 +94,17 @@ Classes seen on v2.56.22 (2026-12-14), in addition to the #47 table in `docs/vm-
 
 If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen, disk corrupt):
 
-1. List/stop/start the VM through the VMM control plane `http://127.0.0.1:8095` (the docs in
-   `docs/vm-testing.md` give the exact endpoints — stop first, never leave a half-dead VM running).
-2. Restore the pristine disk image over the working one (the guest must be stopped):
-   ```bash
-   sudo -n cp /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2 \
-     /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2
-   ```
-   (the `sudo -n` rule for this copy is pre-authorized; check the exact image name with `ls`).
-3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3).
+1. Check `./scripts/qa-vm-ctl.sh status` (state + HTTP + zombies). Stop/start via
+   `./scripts/qa-vm-ctl.sh stop` / `start`; never leave a half-dead VM running.
+2. Restore the pristine disk image with `./scripts/qa-vm-ctl.sh restore
+   disk0.clean-v2.56.14.qcow2` (stops, checksum-checks when `.sha256` exists, copies, starts,
+   waits for health, then best-effort re-applies SSH key + `UMask=000`; use `--no-setup` to skip).
+   Manual copy (VM must be stopped): `sudo -n cp
+   /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2
+   /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2`.
+3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3) and keep
+   one QA evidence record. Zombie/defunct qemu children indicate a VMM leak — note them in the
+   ticket and restart `ethos-vmm` only while the VM is stopped.
 
 Restore the baseline snapshot **between** package/QA batches, not mid-batch. One package install at
 
@@ -133,9 +144,14 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 - Tests must not depend on the public catalog — `run_tests.py` pins `ETHOS_PACKAGES_DEFAULT_SOURCE=0`.
 - The VM is disposable; recreate from `/mnt/SharedDrive/vm-images/*.img.xz` if the disk corrupts.
 - Restarting the VM or its `ethos-nas` service is pre-authorized. Production (`:9000`) is user-only.
+- Never use `sshpass -p` or put the test password/token in argv/logs/commits; use `qa-vm-ctl.sh`,
+  the SSH key, or `sshpass -e`. Rotate a leaked password and remove the leak.
 
 ## Verification
 
-- Targeted tests and the fast suite pass inside the VM; Playwright green where UI changed.
-- `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced `APP_VERSION`.
-- Report names the tests run, the VM revision synced, and anything skipped.
+- Targeted tests pass first; the full suite runs once as the final gate; Playwright green where
+  UI changed (host-side against the VM).
+- `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced
+  `APP_VERSION` (exact match for shipped runtime changes).
+- Report names the tests run, the log path, VM revision/`APP_VERSION`, triage result and anything
+  skipped — one evidence record per ticket.
