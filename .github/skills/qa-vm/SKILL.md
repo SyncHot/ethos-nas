@@ -10,12 +10,27 @@ before running anything you have not run in this session.
 
 ## When to use
 
-- Any change that will ship to production from `backend/**`, `frontend/**`, `deploy/`,
+- **Any runtime change that will ship to production** from `backend/**`, `frontend/**`, `deploy/`,
   `setup_scripts/` or a package manifest — the VM run is the gate, not optional.
 - UI work: Playwright runs against the VM, never against production.
 - Reproducing a bug that only appears with a real service user, real package installs or real Docker.
 
-Docs-only and CI-only changes skip the VM.
+**Local = iteration, VM = gate.** A local `run_tests.py` instance (free port + temp data dir) or
+`./start_server.sh` (:9001) is allowed for fast feedback on pure app logic, but is never gate
+evidence: it runs as `marcin` on the host, so permission/PAM/auth behaviour can pass vacuously.
+Take the same tests through the VM gate before push/release.
+
+**System-level changes are VM-only — never exercise them against host paths:** PAM/auth/login and
+multi-user (`authz_gaps`, `users_api`, `user_isolation`, `files_nonadmin_path`, `shares_*`),
+service user / permissions / ACLs (`fixture_permissions`, `path_scope*`, `shares_acl`),
+systemd/restart/shutdown (`graceful_shutdown`, `health_monitor`, `startup_guard`,
+`update_running_identity`), root helpers / sudoers (`*_helper` for update, system_deps, provision,
+set_password, samba_accounts, user_accounts, os_image, os_update; `setup_crontab_group`), host
+deps / packages / Docker / firewall / network (`system_deps*`, `packages_*`, `docker_*`,
+`firewall_access_control`, `network`).
+
+Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
+`docs/development-flow.md` §4.
 
 ## Procedure
 

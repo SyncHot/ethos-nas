@@ -12,7 +12,7 @@ serves the API (`/api/*`), WebSockets and the SPA.
 | Daemon | systemd `ethos-nas` — **no auto-reload**. Restart only via UI: Settings → Restart (`POST /api/system/restart`). Fallback: ask the user to run `sudo systemctl restart ethos-nas`. Logs: `journalctl -u ethos-nas -f` |
 | QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area> | --changed] [--print-filters]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log; `--wip` for uncommitted tree, `--no-sync` for current build, `--no-restart` for host-only tests |
 | QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restore\|ssh\|install-key` — VMM state, bounded health check, snapshot restore, key-preferred SSH |
-| Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast pre-check, not the gate |
+| Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast iteration feedback only, never gate evidence |
 | Packages QA | `.venv/bin/python scripts/ethos-qa static --repo ~/apps/compose/ethos-packages --live` · `tests/test_packages_qa_ui.py` — findings in `docs/packages-qa.md` |
 | Health | `curl -sf http://localhost:9000/api/system/status` (HTTP 401 = up) |
 | Swagger | http://localhost:9000/docs |
@@ -205,10 +205,11 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   report the parity check.
 - **QA order:** UI first (Playwright against the QA VM — see `docs/vm-testing.md`, skill `qa-vm`),
   then API. Native package apps open as `openApp('pkg-<package_id>')`.
-- **Development happens on the QA VM — production is update-only.** All development and verification
+- **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
-  `docs/vm-testing.md`). SSH user is **`qa`** on port **18191** (`qa@localhost:18191`); the key file
+  `docs/vm-testing.md`). A local throwaway instance (`run_tests.py`, `./start_server.sh` :9001) is
+  allowed for fast iteration only and is never gate evidence (tiers: `docs/development-flow.md` §4). SSH user is **`qa`** on port **18191** (`qa@localhost:18191`); the key file
   `~/.ssh/ethos-qa` is not a username — never use `ethos-qa@...`. Prefer `scripts/qa-vm-ctl.sh ssh`
   or `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes qa@localhost -p 18191`. Never pass the test password
   in argv (`sshpass -p`); use `sshpass -e`, the dedicated SSH key (`~/.ssh/ethos-qa`), or
@@ -226,9 +227,14 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   UI tests included); run the full suite only once as the final gate. `APP_VERSION` must match,
   keep one evidence record (command/log/triage) per ticket, bounded timeout, no `sleep` polling and
   no `| tail` masking exit code. Use `sshpass -e` or the SSH key helper — never `sshpass -p`.
-  Local isolated-instance runs are only a quick pre-check, not the gate. Docs-only/CI-only changes
-  skip the VM. If the VM is wedged, recover with `scripts/qa-vm-ctl.sh stop/start/restore` and
-  re-apply `qa` UMask/packages.
+  Local isolated-instance runs are only a quick pre-check, not the gate. **Every runtime change
+  needs the VM gate**, not only system-level ones — the VM is the only environment matching
+  production (real `ethos-nas` service user, PAM stack, systemd unit, ACLs). System-level changes
+  (PAM/auth, service user/ACL, systemd/restart, root helpers/sudoers, host deps/packages/docker,
+  firewall/network) are **VM-only**: never exercise them against host paths. Pure app logic (routers,
+  stores, JS/escaping, service logic) may be iterated locally but still gets the VM gate before push.
+  Docs-only/CI-only changes skip the VM. If the VM is wedged, recover with
+  `scripts/qa-vm-ctl.sh stop/start/restore` and re-apply `qa` UMask/packages.
 - **Done:** `verify-changes` green, QA VM run reported for runtime changes, server up on :9000
   (401 health check), changed files listed. `.githooks/pre-commit` (installed with
   `git config core.hooksPath .githooks`) runs the cheap half of the gate on every commit — passing it

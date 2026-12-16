@@ -40,6 +40,12 @@ exit $fail
 Needs `ETHOS_TEST_PASSWORD` (never hardcoded, never in argv — use `sshpass -e`, env file, or the QA
 VM helper). Prefer the targeted subset derived from the diff, then one final QA VM gate per ticket.
 
+**Local = iteration, VM = gate.** A local `run_tests.py` instance is a fast pre-check and is never
+gate evidence; every runtime change needs the QA VM gate before push/release. System-level changes
+(PAM/auth, service user/ACL, systemd, root helpers/sudoers, host deps/packages/docker,
+firewall/network) are VM-only — never exercise them against host paths. Docs-only/CI-only changes
+skip the VM. Tiers and the category list: `docs/development-flow.md` §4.
+
 ```bash
 ./scripts/qa-vm-run.sh --changed --print-filters   # review derived filters first
 ./scripts/qa-vm-run.sh --wip --changed             # targeted on QA VM (Python/UI changes)
@@ -61,6 +67,8 @@ codes, no `sshpass -p`; keep one QA evidence record (command/log/triage) in the 
 | A feature | `tests/test_<feature>.py` (Playwright, host-side against QA VM) |
 | Scripts / tooling / skills | `tests/test_tooling_scripts.py`, `tests/test_skills_index.py` |
 | Everything | `./scripts/qa-vm-run.sh` (full suite once, final gate) |
+
+Local pre-check (iteration only, not gate evidence; run as `marcin`, not the `ethos-nas` service user):
 
 ```bash
 ETHOS_TEST_PASSWORD=... .venv/bin/python run_tests.py --filter <area>

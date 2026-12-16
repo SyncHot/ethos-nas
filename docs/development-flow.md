@@ -67,11 +67,41 @@ Full gate — skill `verify-changes`, mirroring `.github/workflows/ci.yml`:
 the above plus the `scripts/ci_fast.sh` test list and the targeted tests for the changed area
 (`run_tests.py`, `ETHOS_TEST_PASSWORD` required).
 
-**QA VM gate (runtime changes):** `./scripts/qa-vm-run.sh [--filter <area>]` syncs the candidate
-tree to the QA VM, verifies `APP_VERSION`, runs the tests + Playwright there and triages the log —
-`docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191. `run_tests.py` on a free port is a local
-pre-check, not the gate; `./start_server.sh` (:9001) is an optional local UI preview. Docs-only and
-CI-only changes skip the VM.
+### Three tiers: iteration local, gate on the QA VM
+
+| Tier | Where | What | When | Gate evidence? |
+|---|---|---|---|---|
+| **0. Static pre-commit** | Host | compileall, import smoke, ruff, boundary/logging/core-dep/test-portability guards, JS syntax (runs in `.githooks/pre-commit`) | Every edit/commit | No |
+| **1. Local pre-check** | Host throwaway instance — `run_tests.py` spawns `uvicorn` on a free port with a temp `ETHOS_DATA_DIR`; `./start_server.sh` (:9001) / Playwright against that instance for UI iteration | Targeted `tests/test_*.py` by changed area | While iterating | No — never ticket evidence |
+| **2. QA VM gate** | `ethos-qa` VM — `./scripts/qa-vm-run.sh [--wip] [--filter <area> \| --changed]` syncs the tree, restarts the unit, checks `APP_VERSION`, runs tests + host-side Playwright against `:18190`, triages the log | Targeted first, Playwright UI, then the full suite once per ticket | Before push/release of **any runtime change** | Yes — one evidence record (command/log/triage) per ticket |
+
+**QA VM gate (runtime changes):** `docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191.
+`run_tests.py` on a free port is a local pre-check, not the gate; `./start_server.sh` (:9001) is an
+optional local UI preview. Docs-only and CI-only changes skip the VM.
+
+**Local vs VM rule.** The VM is mandatory for every runtime change, not only system-level ones: it
+is the only environment matching production (real `ethos-nas` service user, PAM stack, systemd unit,
+ACL'd dirs, `/opt/ethos-nas`, packages/docker). A local run as `marcin` shares the host, so
+permission/PAM/auth behaviour can pass vacuously and prove nothing. Local iteration is fine for pure
+app logic (routers, JSON stores, JS/escaping, layout, service logic with mocked boundaries) — use
+it for fast feedback, then take the same tests through the gate.
+
+**System-level changes are VM-only — never exercise them against host paths:**
+- PAM/auth/login/multi-user: `tests/test_authz_gaps.py`, `tests/test_users_api.py`,
+  `tests/test_user_isolation.py`, `tests/test_files_nonadmin_path.py`, `tests/test_shares_*.py`
+- service user / permissions / ACLs: `tests/test_fixture_permissions.py`, `tests/test_path_scope*.py`,
+  `tests/test_shares_acl.py`
+- systemd / restart / shutdown: `tests/test_graceful_shutdown.py`, `tests/test_health_monitor.py`,
+  `tests/test_startup_guard.py`, `tests/test_update_running_identity.py`
+- root helpers / sudoers: `tests/test_*_helper.py` (`update`, `system_deps`, `provision`,
+  `set_password`, `samba_accounts`, `user_accounts`, `os_image`, `os_update`),
+  `tests/test_setup_crontab_group.py`
+- host deps / packages / Docker / firewall / network: `tests/test_system_deps*.py`,
+  `tests/test_packages_*.py`, `tests/test_docker_*.py`, `tests/test_firewall_access_control.py`,
+  `tests/test_network.py`
+
+Practical caveat: host `/tmp` fixtures are invisible to the guest, so fixture-path E2E tests use
+`tests/fixture_remote.py`; `scripts/check_test_portability.py` guards the remaining patterns.
 
 ## 5. Commit and push
 
