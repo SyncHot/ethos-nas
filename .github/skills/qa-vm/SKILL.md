@@ -33,14 +33,23 @@ Docs-only and CI-only changes skip the VM.
    build; `--no-restart` keeps the service running for host-only tests (version may differ, warning
    not error); `--force-pip` overrides the requirements-hash pip skip. The script sources the env
    file, health-checks `:18190`, syncs over `:18191`, reinstalls deps only when `requirements.txt`
-   changed, restarts the unit, verifies `/api/system/version` matches local `APP_VERSION`, runs
-   `run_tests.py` against the VM (per-file timeout 300 s default) and runs `scripts/triage_suite.py`
-   on the saved log. Manual fallback steps live in `docs/vm-testing.md`. Committing first keeps the
-   VM baseline a known sha.
-4. Do not use `sshpass -p` (password in argv leaks into ps/logs) or echo the password. Use
-   `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it), or
-   `sshpass -e` with `SSHPASS` exported. For guest root scripts (fallback): feed the password as
-   stdin's **first** line, then the script, e.g.
+   changed, restarts the unit (waits up to 180 s for the API under host load), verifies
+   `/api/system/version` matches local `APP_VERSION`, runs `run_tests.py` against the VM (per-file
+   timeout 900 s default, matching `run_tests.py`) and runs `scripts/triage_suite.py` on the saved
+   log. Runs take a host flock (`/tmp/ethos-qa-vm.lock`) so two sessions cannot sync/restart/test the
+   same VM concurrently (mutating `qa-vm-ctl.sh` actions share the lock); readiness polls every 5 s
+   (`QA_VM_POLL_INTERVAL`, `QA_VM_API_WAIT=180`) and `tests/wait_utils.py` polls every 5 s
+   (`ETHOS_TEST_POLL_SECONDS`, deadline `ETHOS_TEST_READY_TIMEOUT=300`) instead of failing on the
+   first timeout. The script warns when host load is above the core count. Manual fallback steps
+   live in `docs/vm-testing.md`. Committing first keeps the VM baseline a known sha. Never edit
+   `scripts/qa-vm-*.sh` while another session is executing them.
+4. Do not use `sshpass -p` (password in argv leaks into ps/logs) or echo the password. The VM SSH
+   user is **`qa@localhost:18191`**; `~/.ssh/ethos-qa` is only the key filename, never a username
+   (using `ethos-qa@...` fails with `Invalid user ethos-qa` / `PAM user mismatch`). Use
+   `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it),
+   `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes -p 18191 qa@localhost`, or `sshpass -e` with `SSHPASS`
+   exported. For guest root scripts (fallback): feed the password as stdin's **first** line, then the
+   script, e.g.
    `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -e ssh -p
    18191 qa@localhost 'sudo -S -p "" bash -s'`.
 5. Verify the sync before trusting results: `GET /api/system/version` (as `qa`) reports the local
@@ -100,8 +109,8 @@ If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen
    disk0.clean-v2.56.14.qcow2` (stops, checksum-checks when `.sha256` exists, copies, starts,
    waits for health, then best-effort re-applies SSH key + `UMask=000`; use `--no-setup` to skip).
    Manual copy (VM must be stopped): `sudo -n cp
-   /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2
-   /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2`.
+   /home/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2
+   /home/ethos-vm/vm-5625d9/disk0.qcow2`.
 3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3) and keep
    one QA evidence record. Zombie/defunct qemu children indicate a VMM leak — note them in the
    ticket and restart `ethos-vmm` only while the VM is stopped.
@@ -114,6 +123,10 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 
 - Never combine `<<< "$PW"` with a heredoc over ssh — the heredoc wins and sudo receives the script
   as the password (`Sorry, try again` / `no password was provided`).
+- Never run two QA VM suites/Playwright sessions in parallel or while the host is heavily loaded
+  (other `pi`/LSP/compile jobs): login PAM can take 3–20+ s and Playwright/HTTP timeouts become
+  flaky. `qa-vm-run.sh` serializes runs with flock; if a restart reports "VM API did not come back",
+  check `qa-vm-ctl.sh status` before assuming the guest is wedged (it may still be recovering).
 - The login response field is `token`, not `access_token`; scripts looking for `access_token` report
   a false "login failed". Role sits in the JWT payload.
 - Transient `Invalid credentials` right after boot/restart (journal: `pam_unix(login:account): setuid

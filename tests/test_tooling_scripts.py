@@ -160,6 +160,49 @@ def main() -> int:
             all(flag in result.stdout for flag in ("--changed", "--no-restart", "--print-filters")),
             result.stdout,
         )
+        run_source = QA_RUN.read_text(encoding="utf-8")
+        check(
+            "qa-vm-run default timeout matches run_tests (900s)",
+            'TIMEOUT="${ETHOS_QA_TIMEOUT:-900}"' in run_source,
+            "default per-test timeout drifted from 900",
+        )
+        check(
+            "qa-vm-run serializes QA VM runs with flock",
+            "flock" in run_source and "/tmp/ethos-qa-vm.lock" in run_source,
+            "missing QA VM run lock",
+        )
+        check(
+            "qa-vm-run configurable API restart wait",
+            "QA_VM_API_WAIT:-180" in run_source,
+            "missing longer API wait",
+        )
+
+        check(
+            "qa-vm-run polls with bounded 5s default",
+            "QA_VM_POLL_INTERVAL:-5" in run_source and "wait_healthy" in run_source and "VERSION_WAIT" in run_source,
+            "missing bounded 5s API polling",
+        )
+        ctl_source = QA_CTL.read_text(encoding="utf-8")
+        check(
+            "qa-vm-ctl serializes lifecycle actions and polls every 5s",
+            all(
+                token in ctl_source
+                for token in ("flock", "/tmp/ethos-qa-vm.lock", "QA_VM_POLL_INTERVAL:-5", "acquire_vm_lock")
+            ),
+            "missing QA VM ctl lock or polling",
+        )
+        run_tests_source = (ROOT / "run_tests.py").read_text(encoding="utf-8")
+        check(
+            "run_tests polls an external instance before failing",
+            "ETHOS_TEST_READY_TIMEOUT" in run_tests_source and "_wait_upstream" in run_tests_source,
+            "run_tests still fails on the first /api/system/status miss",
+        )
+        wait_source = (ROOT / "tests" / "wait_utils.py").read_text(encoding="utf-8")
+        check(
+            "test wait helpers default to 5s polling",
+            'ETHOS_TEST_POLL_SECONDS", "5"' in wait_source and "def retry_call" in wait_source,
+            "missing bounded test polling helper",
+        )
 
         result = _run_cmd([str(QA_CTL), "--help"])
         check(

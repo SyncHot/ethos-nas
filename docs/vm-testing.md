@@ -16,7 +16,7 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 |---|---|
 | VMM package | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095` (loopback, no auth), console host port 32769 → 8094 |
 | Appliance image | `ethos-os-0.3.1-amd64-nas.img.xz` in `/mnt/SharedDrive/vm-images/` (built by `~/apps/compose/ethos-os-release`) |
-| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 6144 MB / UEFI / KVM, disk `/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2` (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
+| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 6144 MB / UEFI / KVM, disk `/home/ethos-vm/vm-5625d9/disk0.qcow2` on NVMe (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
 | Port forwards | host **18190** → guest 9000 (API/UI), host **18191** → guest 22 (SSH) |
 | Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
 | Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
@@ -54,11 +54,21 @@ batches to return to a clean VM.
   Shipped runtime changes must have the VM `APP_VERSION` equal to local; `--no-restart` is only for
   host-only tests and keeps the old code loaded. Keep one QA evidence record per ticket (command,
   log path, `APP_VERSION`, triage markdown).
-- **Bounded and honest runs:** per-file timeout defaults to 300 s; no `sleep 570` polling, no
-  `| tail`/`| head` masking exit codes. Playwright runs from the host against `ETHOS_TEST_BASE`.
+- **Bounded and honest runs:** per-file timeout defaults to 900 s (matching `run_tests.py`); no
+  `sleep 570` polling, no `| tail`/`| head` masking exit codes. Playwright runs from the host against
+  `ETHOS_TEST_BASE`. Runs are serialized by a host flock (`/tmp/ethos-qa-vm.lock`), and mutating
+  `qa-vm-ctl.sh` actions take the same lock. The runner and tests poll instead of failing on the
+  first timeout: API readiness checks every 5 s (`QA_VM_POLL_INTERVAL`, bounded by
+  `QA_VM_API_WAIT=180`), `run_tests.py` polls an external instance before failing, and test
+  helpers (`tests/wait_utils.py`) default to `ETHOS_TEST_POLL_SECONDS=5` with a
+  `ETHOS_TEST_READY_TIMEOUT=300` deadline. The runner warns when host load exceeds the CPU
+  count. Never run two suites/Playwright sessions against the single VM or alongside heavy parallel
+  `pi`/LSP jobs: PAM login and Playwright timeouts become flaky under host CPU pressure. Never edit
+  `scripts/qa-vm-*.sh` while another session is executing them (bash reads scripts incrementally).
 - **No secrets in argv/logs:** never `sshpass -p`, never echo the password/token. Use
   `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it) or
-  `sshpass -e` with `SSHPASS`.
+  `sshpass -e` with `SSHPASS`. The VM SSH user is **`qa@localhost:18191`**; `~/.ssh/ethos-qa` is
+  only the key filename, never use `ethos-qa@...`.
 - **Recovery:** `./scripts/qa-vm-ctl.sh restore [snapshot]` stops, verifies the snapshot checksum
   when `.sha256` exists, copies the baseline back, starts, waits for health and re-applies key +
   `UMask=000` best-effort (`--no-setup` to skip). Defunct qemu children are a VMM leak — restart
@@ -141,9 +151,13 @@ known sha.
 ## SSH / lifecycle
 
 - Prefer `./scripts/qa-vm-ctl.sh ssh` (uses `~/.ssh/ethos-qa`; `setup`/`install-key` creates and
-  installs it; falls back to `sshpass -e`). Manual SSH: `ssh -i ~/.ssh/ethos-qa -p 18191
-  qa@localhost` or, with `SSHPASS` exported, `sshpass -e ssh -p 18191 qa@localhost`. `qa` is in the
-  `sudo` group (password sudo via `sudo -S`); the password is throwaway, never reuse a real one.
+  installs it; falls back to `sshpass -e`). Manual SSH: `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes -p
+  18191 qa@localhost` or, with `SSHPASS` exported, `sshpass -e ssh -p 18191 qa@localhost`. `qa` is in
+  the `sudo` group (password sudo via `sudo -S`); the password is throwaway, never reuse a real one.
+  The key filename `~/.ssh/ethos-qa` is **not** the username — `ethos-qa@localhost` fails with
+  `Invalid user ethos-qa` / `fatal: PAM user mismatch` and without `BatchMode=yes` can hang waiting
+  for a password. If a restart reports the API did not come back, check `qa-vm-ctl.sh status`
+  before restoring; under host load recovery can exceed the old 60 s window.
 - Lifecycle: `./scripts/qa-vm-ctl.sh status|health|start|stop|restart|restore|setup`. The helper
   wraps the VMM API (`http://127.0.0.1:8095`, `POST /api/vms/{id}/action`) and bounded health
   checks. Delete via the VMM API (`DELETE /api/vms/{id}?keep_disks=1`) or the VM Manager UI.
@@ -184,7 +198,7 @@ known sha.
 
 ## Snapshots and rollback
 
-Two tiers, both on `/mnt/SharedDrive/ethos-vm/vm-5625d9/`:
+Two tiers, both on `/home/ethos-vm/vm-5625d9/` (NVMe; moved off the SharedDrive HDD on 2026-12-16):
 
 1. **Factory-fresh** — the `.img.xz` in `/mnt/SharedDrive/vm-images/` is never modified. Recreating
    the VM from it (then claim + sync per above) is the ultimate rollback.
@@ -212,12 +226,12 @@ dev = next(b["device"] for b in resp["return"]
            if b.get("inserted", {}).get("file", "").endswith("disk0.qcow2"))
 s.sendall(json.dumps({"execute": "drive-backup", "arguments": {
     "device": dev, "sync": "full",
-    "target": "/vmhost/mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2",
+    "target": "/vmhost/home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2",
     "format": "qcow2"}}).encode() + b"\n")
 # wait for BLOCK_JOB_COMPLETED (offset == len); ~2 min for a 3.4 GB disk
 EOF
-sha256sum /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
-sudo -n cp /tmp/x.sha256 /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
+sha256sum /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
+sudo -n cp /tmp/x.sha256 /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
 ```
 
 **Restore** with the helper (stop, checksum check when `.sha256` exists, copy, start, health wait,
@@ -231,8 +245,8 @@ Manual equivalent = stop the VM, overwrite-copy the snapshot back, start:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"stop"}'
-sudo -n cp /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
-           /mnt/SharedDrive/ethos-vm/vm-5625d9/disk0.qcow2
+sudo -n cp /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
+           /home/ethos-vm/vm-5625d9/disk0.qcow2
 curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"start"}'
 # then health-check :18190 and re-login as qa
 ```

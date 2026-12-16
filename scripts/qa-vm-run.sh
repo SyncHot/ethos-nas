@@ -15,7 +15,7 @@
 #   --filter SUBSTR   pass through to run_tests.py (repeatable)
 #   --changed         derive filters from changed files (working tree; latest commit if clean)
 #   --print-filters   print selected filters and exit (no VM/env needed)
-#   --timeout SEC     per-test timeout for run_tests.py (default: 300)
+#   --timeout SEC     per-test timeout for run_tests.py (default: 900)
 #   --wip             sync the uncommitted working tree instead of HEAD
 #   --no-sync         skip sync; test whatever is currently installed on the VM
 #   --no-restart      sync files/deps but do not restart ethos-nas (host-only tests)
@@ -44,7 +44,7 @@ CHANGED=0
 PRINT_FILTERS=0
 NO_RESTART=0
 FORCE_PIP=0
-TIMEOUT="300"
+TIMEOUT="${ETHOS_QA_TIMEOUT:-900}"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -198,6 +198,28 @@ done
 
 SSH_KEY="${ETHOS_TEST_SSH_KEY:-$HOME/.ssh/ethos-qa}"
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+
+# Serialize sync/restart/test runs on this host: the QA VM has 2 vCPUs and
+# concurrent sessions corrupt each other's build/fixtures and slow PAM logins.
+LOCK_FILE="${QA_VM_LOCK_FILE:-/tmp/ethos-qa-vm.lock}"
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK_FILE" || {
+        echo "Cannot open QA VM lock: $LOCK_FILE" >&2; exit 1
+    }
+    if ! flock -n 9; then
+        echo "== Another QA VM run holds $LOCK_FILE; waiting ..."
+        flock 9 || {
+            echo "Could not acquire QA VM lock: $LOCK_FILE" >&2; exit 1
+        }
+    fi
+else
+    echo "WARNING: flock not found; QA VM runs are not serialized." >&2
+fi
+HOST_LOAD="$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo 0)"
+HOST_CPUS="$(nproc 2>/dev/null || echo 1)"
+if awk -v l="$HOST_LOAD" -v c="$HOST_CPUS" 'BEGIN { exit !(l > c) }'; then
+    echo "WARNING: host load ${HOST_LOAD} exceeds ${HOST_CPUS} CPUs; QA VM/PAM/Playwright timings may be slow." >&2
+fi
 USE_SSH_KEY=0
 SSH_PREFLIGHT=()
 if [ -f "$SSH_KEY" ]; then
@@ -213,8 +235,11 @@ if [ "$USE_SSH_KEY" = "0" ]; then
     export SSHPASS="$ETHOS_TEST_PASSWORD"
 fi
 
+POLL_SECONDS="${QA_VM_POLL_INTERVAL:-5}"
+API_WAIT="${QA_VM_API_WAIT:-180}"
+
 health_code() {
-    curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
+    curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE/api/system/status" || true
 }
 
 is_healthy() {
@@ -223,8 +248,23 @@ is_healthy() {
     [ "$code" = "401" ] || [ "$code" = "200" ]
 }
 
-if ! is_healthy; then
-    echo "QA VM is not answering at $BASE (HTTP $(health_code). Start it via VMM http://127.0.0.1:8095)." >&2
+wait_healthy() {
+    local elapsed=0 remaining
+    while ! is_healthy; do
+        remaining=$((API_WAIT - elapsed))
+        if [ "$remaining" -le 0 ]; then
+            return 1
+        fi
+        [ "$remaining" -gt "$POLL_SECONDS" ] && remaining="$POLL_SECONDS"
+        echo "   ... API not ready at $BASE (HTTP $(health_code)); checking again in ${remaining}s ..."
+        sleep "$remaining"
+        elapsed=$((elapsed + remaining))
+    done
+    return 0
+}
+
+if ! wait_healthy; then
+    echo "QA VM is not answering at $BASE after ${API_WAIT}s (HTTP $(health_code)). Start it via VMM http://127.0.0.1:8095." >&2
     exit 1
 fi
 
@@ -291,6 +331,11 @@ fi
 if [ "$NO_RESTART" = "1" ]; then
   echo "== --no-restart: skipping systemctl restart ethos-nas"
 else
+  # QA fixtures are cross-user (qa creates them, ethos-nas edits them); UMask=000
+  # keeps service-created git/file fixtures writable/removable by the test user.
+  mkdir -p /etc/systemd/system/ethos-nas.service.d
+  printf '[Service]\\nUMask=000\\n' > /etc/systemd/system/ethos-nas.service.d/override.conf
+  systemctl daemon-reload
   systemctl restart ethos-nas
 fi
 EOF
@@ -299,13 +344,9 @@ EOF
     if [ "$NO_RESTART" = "1" ]; then
         echo "== --no-restart: skipping API wait (service left running old code)"
     else
-        echo "== Waiting for the VM API ..."
-        for _ in $(seq 1 60); do
-            is_healthy && break
-            sleep 1
-        done
-        if ! is_healthy; then
-            echo "VM API did not come back at $BASE after restart." >&2
+        echo "== Waiting up to ${API_WAIT}s for the VM API (poll every ${POLL_SECONDS}s) ..."
+        if ! wait_healthy; then
+            echo "VM API did not come back at $BASE after ${API_WAIT}s (check ./scripts/qa-vm-ctl.sh status; host load ${HOST_LOAD}/${HOST_CPUS})." >&2
             exit 1
         fi
     fi
@@ -331,7 +372,7 @@ def request(path, data=None, token=None):
         base + path, data=body, headers=headers,
         method="POST" if data is not None else "GET",
     )
-    with urllib.request.urlopen(req, timeout=10) as resp:
+    with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
 
 token = request("/api/auth/login", {
@@ -343,10 +384,20 @@ PY
 }
 
 REMOTE_VERSION=""
-for _ in $(seq 1 10); do
+VERSION_WAIT="$API_WAIT"
+if [ "$SYNC_MODE" = "none" ] || [ "$NO_RESTART" = "1" ]; then
+    VERSION_WAIT=15
+fi
+elapsed=0
+while :; do
     REMOTE_VERSION="$(remote_version 2>/dev/null || true)"
     [ "$REMOTE_VERSION" = "$LOCAL_VERSION" ] && break
-    sleep 1
+    remaining=$((VERSION_WAIT - elapsed))
+    [ "$remaining" -le 0 ] && break
+    delay=$([ "$remaining" -gt "$POLL_SECONDS" ] && echo "$POLL_SECONDS" || echo "$remaining")
+    echo "   ... VM version not ready yet (got ${REMOTE_VERSION:-unknown}, expected $LOCAL_VERSION); checking again in ${delay}s ..."
+    sleep "$delay"
+    elapsed=$((elapsed + delay))
 done
 
 echo "== APP_VERSION: local=$LOCAL_VERSION vm=${REMOTE_VERSION:-unknown}"

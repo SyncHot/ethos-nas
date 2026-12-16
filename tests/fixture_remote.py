@@ -149,9 +149,12 @@ class RemoteFixtures:
         return self.run(f"[ -d {self._q(path)} ] && echo yes || echo no").strip() == "yes"
 
     def rmtree(self, path: str) -> None:
-        """rm -rf; cleanup must never mask test results (mirrors ignore_errors)."""
+        """rm -rf after relaxing modes; cleanup must never mask test results."""
         try:
-            self.run(f"rm -rf {self._q(path)}")
+            # Files created by the service user (with UMask=000 on QA VM) can
+            # still carry restrictive modes; make the fixture tree writable
+            # before removing so a later read-only cleanup cannot fail with EACCES.
+            self.run(f"chmod -R a+rwX {self._q(path)} 2>/dev/null || true; rm -rf {self._q(path)}")
         except RuntimeError as e:
             print(f"  [warn] remote cleanup failed for {path}: {e}")
 

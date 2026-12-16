@@ -22,6 +22,7 @@ def _require_test_password() -> str:
 import sys
 
 from ui_wait import wait_for_js
+from wait_utils import wait_api
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
@@ -37,29 +38,41 @@ def main() -> int:
         if not ok:
             failures.append(name)
 
+    wait_api(BASE)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
+        page.set_default_timeout(60_000)
+        page.set_default_navigation_timeout(60_000)
         js_errors: list[str] = []
         page.on("pageerror", lambda e: js_errors.append(str(e)))
 
         # ── 1. Login ───────────────────────────────────────────────────────
         print("Step 1: login")
-        page.goto(BASE, wait_until="networkidle")
+        page.goto(BASE, wait_until="domcontentloaded", timeout=60_000)
         overlay = page.locator("#loginOverlay")
         if overlay.is_visible():
             page.fill('[data-testid="login-username"]', USER)
             page.fill('[data-testid="login-password"]', PASS)
             page.click('[data-testid="login-submit"]')
-            overlay.wait_for(state="hidden", timeout=20_000)
-            page.wait_for_load_state("networkidle")
+            overlay.wait_for(state="hidden", timeout=120_000)
+            page.wait_for_selector('[data-testid="topbar-app-drawer-btn"]', timeout=120_000)
         check("logged in (JWT stored)", bool(page.evaluate("localStorage.getItem('token') || ''")))
 
         # ── 2. Open Services from the App Drawer ───────────────────────────
         print("Step 2: open Services window")
-        page.click('[data-testid="topbar-app-drawer-btn"]')
-        page.locator('[data-testid="app-drawer-panel"]').wait_for(state="visible", timeout=10_000)
+        drawer_btn = page.locator('[data-testid="topbar-app-drawer-btn"]')
+        drawer = page.locator('[data-testid="app-drawer-panel"]')
+        drawer_btn.wait_for(state="visible", timeout=60_000)
+        # On a loaded VM the topbar can paint before app.js binds the drawer
+        # click handler; click again if the first click was swallowed.
+        for _ in range(60):
+            if drawer.is_visible():
+                break
+            drawer_btn.click()
+            page.wait_for_timeout(250)
+        drawer.wait_for(state="visible", timeout=60_000)
         check("drawer lists Services", page.locator('[data-testid="drawer-item-services"]').count() == 1)
         page.click('[data-testid="drawer-item-services"]')
 
@@ -133,18 +146,31 @@ def main() -> int:
 
         # ── 5. Tabs filter by source ───────────────────────────────────────
         print("Step 5: tabs")
-        page.click('[data-testid="services-tab-docker"]')
-        page.wait_for_timeout(300)
-        check(
-            "Containers tab row count",
-            page.locator("[data-testid=services-table] tbody tr").count() == api_counts["containers"],
-        )
-        page.click('[data-testid="services-tab-systemd"]')
-        page.wait_for_timeout(300)
-        check(
-            "Systemd tab row count",
-            page.locator("[data-testid=services-table] tbody tr").count() == api_counts["units"],
-        )
+
+        def check_tab(tab: str, expected: int) -> None:
+            page.click(f'[data-testid="services-tab-{tab}"]')
+            if expected == 0:
+                # Empty tabs render a single "No services found" placeholder row on the VM.
+                wait_for_js(
+                    page,
+                    "() => { const b = document.querySelector('[data-testid=services-table] tbody'); "
+                    "return b && /No services found/i.test(b.innerText); }",
+                    timeout=15_000,
+                )
+                check(f"{tab} tab shows empty state when API has none", True)
+                return
+            wait_for_js(
+                page,
+                f"() => document.querySelectorAll('[data-testid=services-table] tbody tr').length === {int(expected)}",
+                timeout=15_000,
+            )
+            check(
+                f"{tab} tab row count",
+                page.locator("[data-testid=services-table] tbody tr").count() == expected,
+            )
+
+        check_tab("docker", api_counts["containers"])
+        check_tab("systemd", api_counts["units"])
         page.click('[data-testid="services-tab-all"]')
 
         # ── 6. Action buttons present + confirm dialog wiring ──────────────

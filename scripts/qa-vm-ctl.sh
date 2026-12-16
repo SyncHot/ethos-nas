@@ -12,7 +12,7 @@
 #
 # Env: ETHOS_TEST_ENV_FILE, ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD,
 #      QA_VM_ID (vm-5625d9), VMM_URL (http://127.0.0.1:8095),
-#      QA_VM_SNAPSHOT_DIR (/mnt/SharedDrive/ethos-vm/$QA_VM_ID),
+#      QA_VM_SNAPSHOT_DIR (/home/ethos-vm/$QA_VM_ID),
 #      QA_VM_DISK ($QA_VM_SNAPSHOT_DIR/disk0.qcow2),
 #      QA_VM_SNAPSHOT (disk0.clean-v2.56.14.qcow2),
 #      ETHOS_TEST_SSH_KEY (~/.ssh/ethos-qa), ETHOS_TEST_SSH_HOST, ETHOS_TEST_SSH_PORT.
@@ -34,10 +34,12 @@ SSH_HOST="${ETHOS_TEST_SSH_HOST:-localhost}"
 SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
 SSH_USER="${ETHOS_TEST_USER:-qa}"
 SSH_KEY="${ETHOS_TEST_SSH_KEY:-$HOME/.ssh/ethos-qa}"
-SNAP_DIR="${QA_VM_SNAPSHOT_DIR:-/mnt/SharedDrive/ethos-vm/$VM_ID}"
+SNAP_DIR="${QA_VM_SNAPSHOT_DIR:-/home/ethos-vm/$VM_ID}"
 DISK="${QA_VM_DISK:-$SNAP_DIR/disk0.qcow2}"
 DEFAULT_SNAPSHOT="${QA_VM_SNAPSHOT:-disk0.clean-v2.56.14.qcow2}"
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+POLL_SECONDS="${QA_VM_POLL_INTERVAL:-5}"
+LOCK_FILE="${QA_VM_LOCK_FILE:-/tmp/ethos-qa-vm.lock}"
 
 if [ -r "$ENV_FILE" ]; then
     set -a
@@ -56,6 +58,18 @@ die() {
 
 need() {
     command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"
+}
+
+acquire_vm_lock() {
+    command -v flock >/dev/null 2>&1 || {
+        echo "qa-vm-ctl: WARNING: flock not found; lifecycle action is not serialized" >&2
+        return 0
+    }
+    exec 9>"$LOCK_FILE" || die "cannot open QA VM lock: $LOCK_FILE"
+    if ! flock -n 9; then
+        echo "qa-vm-ctl: another QA VM run holds $LOCK_FILE; waiting ..." >&2
+        flock 9 || die "could not acquire QA VM lock: $LOCK_FILE"
+    fi
 }
 
 vmm_get() {
@@ -77,7 +91,7 @@ vmm_action() {
 }
 
 health_code() {
-    curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/api/system/status" || true
+    curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE/api/system/status" || true
 }
 
 is_healthy() {
@@ -126,15 +140,17 @@ wait_state() {
 }
 
 wait_ready() {
-    local timeout="${1:-150}" i state code
-    for ((i = 0; i < timeout; i += 2)); do
+    local timeout="${1:-150}" i state code remaining
+    for ((i = 0; i < timeout; i += POLL_SECONDS)); do
         state="$(vmm_state 2>/dev/null || echo unknown)"
         code="$(health_code)"
         if [ "$state" = "running" ] && { [ "$code" = "401" ] || [ "$code" = "200" ]; }; then
             echo "qa-vm-ctl: VM ready (state=$state, HTTP $code, ${i}s)"
             return 0
         fi
-        sleep 2
+        remaining=$((timeout - i))
+        [ "$remaining" -gt "$POLL_SECONDS" ] && remaining="$POLL_SECONDS"
+        [ "$remaining" -gt 0 ] && sleep "$remaining"
     done
     echo "qa-vm-ctl: VM not ready after ${timeout}s (state=${state:-unknown}, HTTP ${code:-000})" >&2
     return 1
@@ -191,7 +207,9 @@ cmd_health() {
         if [ $((SECONDS - start)) -ge "$wait" ]; then
             break
         fi
-        sleep 1
+        local remain=$((wait - (SECONDS - start)))
+        [ "$remain" -gt "$POLL_SECONDS" ] && remain="$POLL_SECONDS"
+        [ "$remain" -gt 0 ] && sleep "$remain"
     done
     echo "health: DOWN (HTTP ${code:-000}, waited $((SECONDS - start))s)" >&2
     return 1
@@ -368,6 +386,9 @@ need curl
 action_cmd="${1:-status}"
 [ $# -gt 0 ] && shift
 case "$action_cmd" in
+start | stop | restart | restore | setup | install-key) acquire_vm_lock ;;
+esac
+case "$action_cmd" in
 -h | --help | help) usage ;;
 status) cmd_status "$@" ;;
 health) cmd_health "$@" ;;
@@ -381,5 +402,5 @@ restore) cmd_restore "$@" ;;
 setup) cmd_setup "$@" ;;
 install-key) cmd_install_key "$@" ;;
 ssh) cmd_ssh "$@" ;;
-*) die "unknown command: $cmd (try --help)" ;;
+*) die "unknown command: $action_cmd (try --help)" ;;
 esac

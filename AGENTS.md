@@ -208,14 +208,20 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **Development happens on the QA VM — production is update-only.** All development and verification
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
-  `docs/vm-testing.md`). Never pass the test password in argv (`sshpass -p`); use `sshpass -e`, the
-  dedicated SSH key (`~/.ssh/ethos-qa`), or `scripts/qa-vm-ctl.sh`. Never develop, test, or restart against production (`:9000` /
+  `docs/vm-testing.md`). SSH user is **`qa`** on port **18191** (`qa@localhost:18191`); the key file
+  `~/.ssh/ethos-qa` is not a username — never use `ethos-qa@...`. Prefer `scripts/qa-vm-ctl.sh ssh`
+  or `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes qa@localhost -p 18191`. Never pass the test password
+  in argv (`sshpass -p`); use `sshpass -e`, the dedicated SSH key (`~/.ssh/ethos-qa`), or
+  `scripts/qa-vm-ctl.sh`. Never develop, test, or restart against production (`:9000` /
   `nas.myserver.pl`) — it is a live appliance the user runs. **The user applies production updates
   themselves** (core update via `deploy/ethos-update` / Settings → Update, packages via Package
   Center); the agent prepares and publishes releases but never installs them on production.
 - **QA VM gate (mandatory for runtime changes):** before pushing/releasing anything that ships to
   production, verify VM health (`./scripts/qa-vm-ctl.sh status` / `health`), sync the candidate tree
-  to the QA VM per `docs/vm-testing.md`, run targeted tests by changed paths first
+  to the QA VM per `docs/vm-testing.md`. Runs are serialized with a host lock (`qa-vm-run.sh`); never
+  run two suites/Playwright sessions against the single QA VM at once, and avoid parallel heavy
+  `pi`/LSP work while a suite runs (2-vCPU guest + PAM login slows badly under host load). Run
+  targeted tests by changed paths first
   (`--wip --changed --print-filters` to review selection) and the relevant tests there (Playwright
   UI tests included); run the full suite only once as the final gate. `APP_VERSION` must match,
   keep one evidence record (command/log/triage) per ticket, bounded timeout, no `sleep` polling and

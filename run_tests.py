@@ -54,12 +54,26 @@ def _discover(filters: list[str]) -> list[Path]:
 
 def _upstream(base: str) -> bool:
     try:
-        with urllib.request.urlopen(base + "/api/system/status", timeout=2):
+        with urllib.request.urlopen(base + "/api/system/status", timeout=5):
             return True
     except urllib.error.HTTPError as exc:
         return exc.code == 401  # server is up, auth required
     except OSError:
         return False
+
+
+def _wait_upstream(base: str, timeout: float, interval: float) -> bool:
+    """Poll an existing instance until it answers or the deadline expires."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if _upstream(base):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        delay = min(interval, remaining)
+        print(f"  ... {base} is not answering /api/system/status; retrying in {delay:g}s", flush=True)
+        time.sleep(delay)
 
 
 def _wait_up(base: str, proc: subprocess.Popen, deadline: float) -> bool:
@@ -75,8 +89,13 @@ def _wait_up(base: str, proc: subprocess.Popen, deadline: float) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run the EthOS NAS test suite.")
     ap.add_argument("--list", action="store_true", help="list tests and exit")
-    ap.add_argument("--filter", action="append", default=[], metavar="SUBSTR",
-                    help="only run files whose name contains SUBSTR (repeatable)")
+    ap.add_argument(
+        "--filter",
+        action="append",
+        default=[],
+        metavar="SUBSTR",
+        help="only run files whose name contains SUBSTR (repeatable)",
+    )
     ap.add_argument("--keep-data", action="store_true", help="keep the temp DATA_DIR")
     ap.add_argument("--timeout", type=int, default=900, help="per-test timeout in seconds")
     args = ap.parse_args()
@@ -102,8 +121,10 @@ def main() -> int:
     base = external
 
     if external:
-        if not _upstream(external):
-            print(f"ETHOS_TEST_BASE={external} is not answering /api/system/status")
+        timeout = float(os.environ.get("ETHOS_TEST_READY_TIMEOUT", "300"))
+        interval = float(os.environ.get("ETHOS_TEST_POLL_SECONDS", "5"))
+        if not _wait_upstream(external, timeout, interval):
+            print(f"ETHOS_TEST_BASE={external} is not answering /api/system/status after {timeout:g}s")
             return 1
         print(f"Using existing instance at {external}")
     else:
@@ -122,9 +143,11 @@ def main() -> int:
         }
         log = open(log_path, "w")
         proc = subprocess.Popen(
-            [PY, "-m", "uvicorn", "backend.main:app",
-             "--host", "127.0.0.1", "--port", str(port)],
-            cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+            [PY, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=str(ROOT),
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
         print(f"Started isolated instance at {base} (data: {data_dir})")
         if not _wait_up(base, proc, time.time() + 40):
@@ -142,7 +165,9 @@ def main() -> int:
             started = time.time()
             try:
                 rc = subprocess.run(
-                    [PY, str(path)], cwd=str(ROOT), env=env,
+                    [PY, str(path)],
+                    cwd=str(ROOT),
+                    env=env,
                     timeout=args.timeout,
                 ).returncode
                 status = {0: "PASS", 77: "SKIP"}.get(rc, "FAIL")

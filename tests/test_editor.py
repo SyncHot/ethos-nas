@@ -32,6 +32,7 @@ import urllib.request
 
 from fixture_dir import service_readable_tmpdir, service_writable_tmpdir
 from fixture_remote import RemoteFixtures
+from wait_utils import retry_call, wait_api
 
 BASE = os.environ.get("ETHOS_TEST_BASE", "http://localhost:9000")
 USER = os.environ.get("ETHOS_TEST_USER", "marcin")
@@ -60,10 +61,14 @@ def api(method, path, token=None, body=None) -> tuple[int, dict | None]:
     req.add_header("Content-Type", "application/json")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 — scheme-guarded above
+
+    def _do_request():
+        with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 — scheme-guarded above
             raw = resp.read().decode()
             return resp.status, (json.loads(raw) if raw else None)
+
+    try:
+        return retry_call(_do_request)
     except urllib.error.HTTPError as e:
         raw = e.read().decode()
         try:
@@ -1150,6 +1155,7 @@ def setup_remote_fixtures(token) -> RemoteFixtures | None:
 def main() -> int:
     global FX
     print(f"Code Editor E2E — {BASE}")
+    wait_api(BASE)
     token = login()
     FX = setup_remote_fixtures(token)
 
