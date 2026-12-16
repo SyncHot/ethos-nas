@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-15T22:49:31+00:00",
+  "generated_at": "2026-12-16T16:12:35+00:00",
   "latest": {
-    "version": "2.56.42",
-    "git_sha": "f4a1f9e",
-    "git_sha_full": "f4a1f9e8be80ac0c2912f020bb9fb5563253e947",
-    "build": 622,
-    "released_at": "2026-12-15T22:49:31+00:00",
-    "notes": "Health: System Overview lists failed systemd units by their real unit names instead of ● dots"
+    "version": "2.56.43",
+    "git_sha": "bdf598c",
+    "git_sha_full": "bdf598ccf9dd27706b5ac83c523b30dd565b24f0",
+    "build": 630,
+    "released_at": "2026-12-16T16:12:35+00:00",
+    "notes": "Shell: phone layout — full-screen windows, drawer sidebar, tap-to-open and long-press menus (#35)"
   },
   "releases": [
+    {
+      "version": "2.56.43",
+      "git_sha": "bdf598c",
+      "git_sha_full": "bdf598ccf9dd27706b5ac83c523b30dd565b24f0",
+      "build": 630,
+      "released_at": "2026-12-16T16:12:35+00:00",
+      "notes": "Shell: phone layout — full-screen windows, drawer sidebar, tap-to-open and long-press menus (#35)"
+    },
     {
       "version": "2.56.42",
       "git_sha": "f4a1f9e",
@@ -200,14 +208,6 @@
       "git_sha_full": "86b1550c074873850ecc20a1941a88716b751b83",
       "build": 522,
       "released_at": "2026-12-13T18:15:43+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.18",
-      "git_sha": "d740b57",
-      "git_sha_full": "d740b57cd942322d1dfba52ac353892b6da0899d",
-      "build": 520,
-      "released_at": "2026-12-13T18:08:58+00:00",
       "notes": ""
     }
   ]
