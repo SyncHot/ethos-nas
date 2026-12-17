@@ -13,10 +13,10 @@ import { apiPost, store, ui } from './state.js';
 import { renderSettings } from './view-settings.js';
 
 export const DL_FILTERS = [
-    { id: 'all', label: 'Wszystko' },
-    { id: 'queue', label: 'Kolejka' },
-    { id: 'failed', label: 'Błędy' },
-    { id: 'pinned', label: 'Przypięte' },
+    { id: 'all', label: 'All' },
+    { id: 'queue', label: 'Queue' },
+    { id: 'failed', label: 'Errors' },
+    { id: 'pinned', label: 'Pinned' },
 ];
 
 export const DL_ACTIVE = new Set(['queued', 'downloading', 'waiting', 'paused']);
@@ -37,12 +37,12 @@ export function fmtEta(seconds) {
 export function badgeFor(row) {
     const percent = rowPercent(row);
     if (row.status === 'done') return { text: fmtBytes(row.bytes), cls: '' };
-    if (row.status === 'downloading') return { text: percent == null ? 'pobieranie' : `${percent}%`, cls: 'waiting' };
-    if (row.status === 'paused') return { text: percent == null ? 'wstrzymane' : `${percent}%`, cls: 'waiting' };
-    if (row.status === 'queued') return { text: 'w kolejce', cls: 'waiting' };
-    if (row.status === 'waiting') return { text: row.retry ? 'ponawiam' : 'brak miejsca', cls: row.retry ? 'waiting' : 'failed' };
-    if (row.status === 'cancelled') return { text: 'anulowano', cls: 'failed' };
-    if (row.status === 'failed') return { text: 'błąd', cls: 'failed' };
+    if (row.status === 'downloading') return { text: percent == null ? 'downloading' : `${percent}%`, cls: 'waiting' };
+    if (row.status === 'paused') return { text: percent == null ? 'paused' : `${percent}%`, cls: 'waiting' };
+    if (row.status === 'queued') return { text: 'queued', cls: 'waiting' };
+    if (row.status === 'waiting') return { text: row.retry ? 'retrying' : 'no space', cls: row.retry ? 'waiting' : 'failed' };
+    if (row.status === 'cancelled') return { text: 'cancelled', cls: 'failed' };
+    if (row.status === 'failed') return { text: 'error', cls: 'failed' };
     return null;
 }
 
@@ -50,7 +50,7 @@ export function downloadSub(row) {
     const parts = [];
     if (row.source === 'nas') parts.push('z NAS');
     if (row.track?.artist) parts.push(row.track.artist);
-    if (row.pinned) parts.push('przypięte');
+    if (row.pinned) parts.push('pinned');
     if (row.status === 'downloading' || row.status === 'paused') {
         const total = Number(row.bytes_total) || 0;
         const done = Number(row.bytes) || 0;
@@ -90,18 +90,18 @@ export function downloadTotals(rows) {
 export function downloadBarHtml(rows = offline.downloadsSnapshot()) {
     const sum = downloadTotals(rows);
     const paused = offline.isPaused();
-    const parts = [`${sum.done}/${sum.total} na urządzeniu`];
-    if (sum.bytesTotal > sum.bytes) parts.push(`${fmtBytes(sum.bytes)} z ${fmtBytes(sum.bytesTotal)}`);
+    const parts = [`${sum.done}/${sum.total} on the device`];
+    if (sum.bytesTotal > sum.bytes) parts.push(`${fmtBytes(sum.bytes)} of ${fmtBytes(sum.bytesTotal)}`);
     else if (sum.bytes) parts.push(fmtBytes(sum.bytes));
     if (sum.rate > 0) parts.push(`${fmtBytes(sum.rate)}/s`);
     if (sum.eta) parts.push(fmtEta(sum.eta));
-    if (!sum.active && !sum.failed) parts.push('wszystko gotowe');
-    const label = paused ? 'Wznów' : 'Wstrzymaj';
+    if (!sum.active && !sum.failed) parts.push('all done');
+    const label = paused ? 'Resume' : 'Pause';
     return `
         <div class="mu-dlbar" data-dl-bar>
             <div class="mu-dlbar-main"><span data-dl-bar-text>${esc(parts.join(' · '))}</span></div>
             <div class="mu-dlbar-actions">
-                ${sum.failed ? '<button type="button" class="mu-btn small" data-act="retry-failed">Ponów</button>' : ''}
+                ${sum.failed ? '<button type="button" class="mu-btn small" data-act="retry-failed">Retry</button>' : ''}
                 ${sum.active || paused ? `<button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}">${label}</button>` : ''}
             </div>
         </div>`;
@@ -115,17 +115,17 @@ export function storagePercent() {
 export function storageText() {
     const storage = offline.storageInfo();
     const music = `muzyka: ${fmtBytes(offline.totalBytes())}`;
-    const where = storage ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)} wykorzystane` : 'Brak danych o pamięci';
+    const where = storage ? `${fmtBytes(storage.usage)} of ${fmtBytes(storage.quota)} wykorzystane` : 'No storage data';
     const cap = offline.maxBytes();
     return `${where} · ${music}${cap ? ` · limit ${fmtBytes(cap)}` : ''}`;
 }
 
 export function pauseReasonText() {
     const reason = offline.pauseReason();
-    if (reason === 'quota') return 'pamięć urządzenia prawie pełna';
-    if (reason === 'cap') return 'osiągnięto limit z Ustawień';
-    if (reason === 'wifi') return 'czekam na Wi-Fi (tryb „tylko Wi-Fi”)';
-    return 'ręcznie';
+    if (reason === 'quota') return 'device storage almost full';
+    if (reason === 'cap') return 'Settings limit reached';
+    if (reason === 'wifi') return 'waiting for Wi-Fi (“Wi-Fi only” mode)';
+    return 'manually';
 }
 
 export function renderDownloadRow(row) {
@@ -139,10 +139,10 @@ export function renderDownloadRow(row) {
             <div class="mu-row-main">
                 <div class="mu-row-title">${esc(row.track?.title || row.key)}</div>
                 <div class="mu-row-sub" data-dl-sub>${esc(downloadSub(row))}</div>
-                <div class="mu-dl-line" data-dl-line ${showBar ? '' : 'hidden'} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent == null ? 0 : percent}" aria-label="Postęp pobierania"><i data-dl-fill style="width:${percent == null ? 0 : percent}%"></i></div>
+                <div class="mu-dl-line" data-dl-line ${showBar ? '' : 'hidden'} role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent == null ? 0 : percent}" aria-label="Download progress"><i data-dl-fill style="width:${percent == null ? 0 : percent}%"></i></div>
             </div>
             ${badge ? `<span class="mu-row-badge ${esc(badge.cls)}" data-dl-badge>${esc(badge.text)}</span>` : ''}
-            <button type="button" class="mu-row-more" data-act="download-menu" data-key="${esc(row.key)}" aria-label="Opcje pobrania">⋮</button>
+            <button type="button" class="mu-row-more" data-act="download-menu" data-key="${esc(row.key)}" aria-label="Download options">⋮</button>
         </div>`;
 }
 
@@ -168,10 +168,10 @@ export function downloadListHtml(rows, all) {
     if (!rows.length) {
         if (!all.length) {
             return emptyHtml(navigator.onLine === false
-                ? 'Brak pobranych utworów, a jesteś offline. Wróć do sieci albo dodaj utwory do playlisty — pobiorą się automatycznie.'
-                : 'Nic nie jest jeszcze pobrane. Utwory z playlist pobierają się automatycznie.');
+                ? 'No downloaded tracks and you are offline. Go back online or add tracks to a playlist — they will download automatically.'
+                : 'Nothing is downloaded yet. Playlist tracks download automatically.');
         }
-        return emptyHtml('Brak pobrań w tym filtrze.');
+        return emptyHtml('No downloads in this filter.');
     }
     return `<div class="mu-dl-list">${rows.map(renderDownloadRow).join('')}</div>`;
 }
@@ -231,7 +231,7 @@ export function renderDownloads() {
     const stats = offline.stats();
     const offlineOnly = !!engine.offlineOnly;
     const filterChips = DL_FILTERS.map((filter) => `<button type="button" class="mu-chip${ui.dlFilter === filter.id ? ' active' : ''}" data-act="dl-filter" data-filter="${filter.id}" role="tab" aria-selected="${ui.dlFilter === filter.id}">${filter.label}</button>`).join('');
-    const sortOptions = [['recent', 'Najnowsze'], ['az', 'A–Z'], ['size', 'Rozmiar']]
+    const sortOptions = [['recent', 'Newest'], ['az', 'A–Z'], ['size', 'Size']]
         .map(([value, label]) => `<option value="${value}"${ui.dlSort === value ? ' selected' : ''}>${label}</option>`).join('');
     // A device that never agreed to mirroring (fresh install, or data cleared
     // including localStorage) is asked once instead of downloading everything.
@@ -241,47 +241,47 @@ export function renderDownloads() {
     const persistNotice = !statsRow.persisted && (Number(statsRow.bytes) || 0) > 50 * 1024 * 1024
         && localStorage.getItem('ethos.music.persistNotice') !== '1';
     els.content.innerHTML = `
-        <h1 class="mu-h1">Pobrane</h1>
+        <h1 class="mu-h1">Downloads</h1>
         ${lost ? `<div class="mu-settings-card" data-testid="dl-lost">
-            <h3>${hadBefore ? 'Pobrane pliki zniknęły' : 'Pobrać playlisty na to urządzenie?'}</h3>
+            <h3>${hadBefore ? 'Downloaded files went missing' : 'Download the playlists to this device?'}</h3>
             <p>${hadBefore
-                ? `Na tym koncie było ostatnio ${hadBefore} utworów na telefonie (czyszczenie danych
-                   przeglądarki albo reinstalacja). Nic nie zostało pobrane ponownie — wybierz, co zrobić.`
-                : 'Nic nie jest jeszcze pobrane, a automatyczne pobieranie playlist jest włączone.'}</p>
+                ? `This account recently had ${hadBefore} tracks on the phone (clearing browser
+                   data or reinstalling). Nothing was re-downloaded — choose what to do.`
+                : 'Nothing is downloaded yet and automatic playlist downloading is on.'}</p>
             <div class="mu-dl-filters">
-                <button type="button" class="mu-btn small" data-act="nas-restore">${hadBefore ? 'Odtwórz z NAS' : 'Pobierz z NAS'}</button>
-                <button type="button" class="mu-btn small" data-act="lost-again">Pobierz z YouTube</button>
-                <button type="button" class="mu-chip" data-act="mirror-off">Nie pobieraj na to urządzenie</button>
+                <button type="button" class="mu-btn small" data-act="nas-restore">${hadBefore ? 'Play from NAS' : 'Download from NAS'}</button>
+                <button type="button" class="mu-btn small" data-act="lost-again">Download from YouTube</button>
+                <button type="button" class="mu-chip" data-act="mirror-off">Do not download to this device</button>
             </div>
         </div>` : ''}
         ${persistNotice ? `<p class="mu-dl-pause" data-testid="dl-persist-notice">
-            System może usunąć pobrane pliki przy braku miejsca — włącz trwałe przechowywanie.
-            <button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe</button>
-            <button type="button" class="mu-chip" data-act="dismiss-persist-notice">Ukryj</button>
+            The system may delete downloaded files when space is low — turn on persistent storage.
+            <button type="button" class="mu-btn small" data-act="persist-request">Set persistent</button>
+            <button type="button" class="mu-chip" data-act="dismiss-persist-notice">Hide</button>
         </p>` : ''}
         ${downloadBarHtml(all)}
-        ${paused ? `<p class="mu-dl-pause">Pobieranie wstrzymane: ${esc(pauseReasonText())}.</p>` : ''}
+        ${paused ? `<p class="mu-dl-pause">Downloads paused: ${esc(pauseReasonText())}.</p>` : ''}
         <div class="mu-inline-search">
             <input id="mu-dl-search" type="search" value="${esc(ui.dlQuery)}"
-                   placeholder="Szukaj w pobranych…" aria-label="Szukaj w pobranych">
-            <select id="mu-dl-sort" aria-label="Sortowanie pobranych">${sortOptions}</select>
+                   placeholder="Search in downloads…" aria-label="Search in downloads">
+            <select id="mu-dl-sort" aria-label="Sort downloads">${sortOptions}</select>
         </div>
-        <div class="mu-dl-filters" role="tablist" aria-label="Filtr pobrań">
+        <div class="mu-dl-filters" role="tablist" aria-label="Download filter">
             ${filterChips}
             <button type="button" class="mu-chip${offlineOnly ? ' active' : ''}" data-act="toggle-offline-only"
-                    aria-pressed="${offlineOnly}">Tylko z urządzenia</button>
-            ${done.length ? '<button type="button" class="mu-chip play" data-act="play-downloads">▶ Odtwórz pobrane</button>' : ''}
+                    aria-pressed="${offlineOnly}">Device only</button>
+            ${done.length ? '<button type="button" class="mu-chip play" data-act="play-downloads">▶ Play downloads</button>' : ''}
         </div>
         <div data-dl-list-body>${downloadListHtml(rows, all)}</div>
         <div class="mu-settings-card">
-            <h3>Miejsce na urządzeniu</h3>
+            <h3>Device storage</h3>
             <div class="mu-meter" data-storage-meter><i></i></div>
             <p data-storage-text>${esc(storageText())}</p>
-            <p>${stats.count} utworów na telefonie · pobieranie jest najszybsze przy otwartej aplikacji.</p>
-            <p data-testid="dl-persist-state">Trwałe przechowywanie: <strong>${statsRow.persisted ? 'tak' : 'nie'}</strong>
-                ${statsRow.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe</button>'}</p>
-            <p>Czyszczenie danych witryny usuwa pobrane pliki — po nim użyj „Sprawdź pobrane” albo
-               „Odtwórz z NAS” (pliki z NAS kopiują się bez pobierania z YouTube).</p>
+            <p>${stats.count} tracks on the phone · downloads are fastest with the app open.</p>
+            <p data-testid="dl-persist-state">Persistent storage: <strong>${statsRow.persisted ? 'yes' : 'no'}</strong>
+                ${statsRow.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Set persistent</button>'}</p>
+            <p>Clearing site data removes downloaded files — after that use “Check downloads” or
+               “Play from NAS” (NAS files copy over without downloading from YouTube).</p>
         </div>
     `;
     patchStorageUi();
@@ -333,11 +333,11 @@ export function patchStorageUi() {
 
 export function verifyText() {
     const verify = ui.verify;
-    if (!verify) return 'Pobrane nie było jeszcze sprawdzane na tym urządzeniu.';
+    if (!verify) return 'Downloads have not been checked on this device yet.';
     const when = new Date(verify.at).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     return verify.missing
-        ? `Ostatnie sprawdzenie ${when}: ${verify.checked} plików, ${verify.missing} do ponownego pobrania.`
-        : `Ostatnie sprawdzenie ${when}: ${verify.checked} plików, wszystko na miejscu.`;
+        ? `Last check ${when}: ${verify.checked} files, ${verify.missing} to re-download.`
+        : `Last check ${when}: ${verify.checked} files, all present.`;
 }
 
 export async function hydrateVerifyLine() {
@@ -353,17 +353,17 @@ export function renderMaintenance() {
     const stats = offline.stats();
     const bytes = rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);
     els.content.innerHTML = `
-        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
-        <h1 class="mu-h1">Konserwacja</h1>
-        <p class="mu-muted">Utwory, które wypadły ze wszystkich playlist, <strong>zostają na telefonie</strong>.
-        Miejsce zwalnia się dopiero tutaj — nic nie znika samo.</p>
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Back">←</button>
+        <h1 class="mu-h1">Maintenance</h1>
+        <p class="mu-muted">Tracks that dropped out of all playlists <strong>stay on the phone</strong>.
+        Space is only freed here — nothing disappears on its own.</p>
         <div class="mu-settings-card">
-            <p><strong>${rows.length}</strong> poza playlistami · ${esc(fmtBytes(bytes))}</p>
-            <p>Trwałe: ${esc(stats.persisted ? 'tak' : 'nie')} · magazyn: ${esc(stats.store === 'opfs' ? 'OPFS' : 'IndexedDB')} · pliki: ${stats.count}</p>
+            <p><strong>${rows.length}</strong> outside playlists · ${esc(fmtBytes(bytes))}</p>
+            <p>Persistent: ${esc(stats.persisted ? 'yes' : 'no')} · store: ${esc(stats.store === 'opfs' ? 'OPFS' : 'IndexedDB')} · files: ${stats.count}</p>
             <p data-verify-line>${esc(verifyText())}</p>
             <div class="mu-row-actions">
-                <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
-                ${rows.length ? '<button type="button" class="mu-btn small danger" data-act="orphans-clear">Usuń wszystkie sieroty</button>' : ''}
+                <button type="button" class="mu-btn small" data-act="verify-downloads">Check downloads</button>
+                ${rows.length ? '<button type="button" class="mu-btn small danger" data-act="orphans-clear">Remove all orphans</button>' : ''}
             </div>
         </div>
         ${rows.length ? `<div class="mu-dl-list">${rows.map((row) => `
@@ -371,12 +371,12 @@ export function renderMaintenance() {
                 ${artUrl(row.track) ? `<img class="mu-row-art" src="${esc(artUrl(row.track))}" data-cover-key="${esc(row.key)}" alt="" loading="lazy">` : '<span class="mu-row-art" aria-hidden="true"></span>'}
                 <div class="mu-row-main">
                     <div class="mu-row-title">${esc(row.track?.title || row.key)}</div>
-                    <div class="mu-row-sub">${esc(row.track?.artist || '')}${row.pinned ? ' · przypięte' : ''} · ${esc(fmtBytes(row.bytes))}</div>
+                    <div class="mu-row-sub">${esc(row.track?.artist || '')}${row.pinned ? ' · pinned' : ''} · ${esc(fmtBytes(row.bytes))}</div>
                 </div>
-                <button type="button" class="mu-row-more" data-act="orphan-keep" data-key="${esc(row.key)}" aria-label="Zostaw na stałe">🔒</button>
-                <button type="button" class="mu-row-more" data-act="orphan-delete" data-key="${esc(row.key)}" aria-label="Usuń z urządzenia">🗑</button>
+                <button type="button" class="mu-row-more" data-act="orphan-keep" data-key="${esc(row.key)}" aria-label="Keep permanently">🔒</button>
+                <button type="button" class="mu-row-more" data-act="orphan-delete" data-key="${esc(row.key)}" aria-label="Remove from device">🗑</button>
             </div>`).join('')}</div>`
-            : emptyHtml('Nic nie czeka na decyzję — wszystkie pobrania są w playlistach.')}
+            : emptyHtml('Nothing is waiting for a decision — all downloads are in playlists.')}
     `;
     hydrateCovers(els.content);
     hydrateVerifyLine().catch(() => {});
@@ -393,11 +393,11 @@ export const handlers = {
         ui.verify = { at: Date.now(), ...verify };
         const fromNas = nasCount > 0 && verify.missing > 0;
         toast(verify.missing
-            ? `Sprawdzono ${verify.checked} plików — ${verify.missing} odtwarzam${fromNas ? ' (najpierw z NAS)' : ''}`
-            : `Sprawdzone: ${verify.checked} plików, wszystko na miejscu`, verify.missing ? 'warning' : 'info');
+            ? `Checked ${verify.checked} files — playing ${verify.missing}${fromNas ? ' (from NAS first)' : ''}`
+            : `Checked: ${verify.checked} files, all present`, verify.missing ? 'warning' : 'info');
         if (ui.view === 'settings' || ui.view === 'maintenance') renderView();
         return;
-    
+
     },
     "nas-restore": async (_target, _act, _key) => {
         // Restore the device from the NAS copies: no YouTube traffic at all.
@@ -406,74 +406,74 @@ export const handlers = {
         offline.acknowledgeLost();
         offline.setAutoDownload(true);
         await offline.syncPlaylists(store.playlists);
-        toast('Odtwarzam pobrane z NAS — pliki kopiują się z serwera');
+        toast('Playing downloads from the NAS — files are copying from the server');
         reportDeviceCount().catch(() => {});
         renderView();
         return;
-    
+
     },
     "lost-again": async (_target, _act, _key) => {
         offline.acknowledgeMirror();
         offline.acknowledgeLost();
         offline.setAutoDownload(true);
         await offline.syncPlaylists(store.playlists);
-        toast('Pobieram playlisty od nowa');
+        toast('Downloading the playlists again');
         reportDeviceCount().catch(() => {});
         renderView();
         return;
-    
+
     },
     "mirror-off": async (_target, _act, _key) => {
         offline.setAutoDownload(false);
         offline.acknowledgeLost();
-        toast('Automatyczne pobieranie wyłączone — włącz je w Ustawieniach');
+        toast('Automatic downloading is off — turn it on in Settings');
         renderView();
         return;
-    
+
     },
     "persist-request": async (_target, _act, _key) => {
         const ok = await offline.requestPersist();
         localStorage.setItem('ethos.music.persistNotice', '1');
         toast(ok
-            ? 'Trwałe przechowywanie włączone — system nie usunie pobranych plików'
-            : 'Przeglądarka nie zgodziła się jeszcze — spróbuj po dodaniu aplikacji do ekranu głównego',
+            ? 'Persistent storage on — the system will not delete downloaded files'
+            : 'The browser has not agreed yet — try after adding the app to your home screen',
         ok ? 'success' : 'warning');
         renderView();
         return;
-    
+
     },
     "dismiss-persist-notice": async (_target, _act, _key) => {
         try { localStorage.setItem('ethos.music.persistNotice', '1'); } catch { /* private mode */ }
         renderView();
         return;
-    
+
     },
     "orphan-keep": async (_target, _act, key) => {
         await offline.pinRow(key);
-        toast('Zostanie na telefonie na stałe');
+        toast('Will stay on the phone permanently');
         renderMaintenance();
         return;
-    
+
     },
     "orphan-delete": async (_target, _act, key) => {
         await offline.deleteRows([key]);
-        toast('Usunięto z urządzenia');
+        toast('Removed from the device');
         renderMaintenance();
         return;
-    
+
     },
     "orphans-clear": async (_target, _act, _key) => {
         const count = offline.orphans().length;
-        openSheet(`Usunąć ${count} utworów?`, [
-            sheetButton('Tak, usuń i zwolnij miejsce', async () => {
+        openSheet(`Remove ${count} tracks?`, [
+            sheetButton('Yes, remove and free space', async () => {
                 const removed = await offline.deleteRows(offline.orphans().map((row) => row.key));
-                toast(`Usunięto ${removed} utworów`);
+                toast(`Removed ${removed} tracks`);
                 renderMaintenance();
             }),
-            sheetButton('Anuluj', () => {}),
+            sheetButton('Cancel', () => {}),
         ]);
         return;
-    
+
     },
     "play-download": async (_target, act, key) => {
         const row = offline.rowFor(key);
@@ -481,10 +481,10 @@ export const handlers = {
         if (row?.status === 'done') { engine.playQueue([row.track]); openPlayer(); return; }
         const percent = row ? rowPercent(row) : null;
         toast(row && row.status !== 'queued'
-            ? `Pobieranie: ${percent == null ? 'w toku' : `${percent}%`} — otwórz ⋮, aby wstrzymać`
-            : 'Utwór nie jest jeszcze pobrany', 'warning');
+            ? `Downloading: ${percent == null ? 'in progress' : `${percent}%`} — open ⋮ to pause`
+            : 'The track is not downloaded yet', 'warning');
         return;
-    
+
     },
     "download-menu": async (_target, act, key) => {
         const row = offline.rowFor(key);
@@ -492,44 +492,44 @@ export const handlers = {
         if (row?.status === 'done') { engine.playQueue([row.track]); openPlayer(); return; }
         const percent = row ? rowPercent(row) : null;
         toast(row && row.status !== 'queued'
-            ? `Pobieranie: ${percent == null ? 'w toku' : `${percent}%`} — otwórz ⋮, aby wstrzymać`
-            : 'Utwór nie jest jeszcze pobrany', 'warning');
+            ? `Downloading: ${percent == null ? 'in progress' : `${percent}%`} — open ⋮ to pause`
+            : 'The track is not downloaded yet', 'warning');
         return;
-    
+
     },
-    "dl-filter": async (target, _act, _key) => { ui.dlFilter = target.dataset.filter || 'all'; renderDownloads(); return; 
+    "dl-filter": async (target, _act, _key) => { ui.dlFilter = target.dataset.filter || 'all'; renderDownloads(); return;
     },
     "play-downloads": async (_target, _act, _key) => {
         const tracks = offline.downloadsSnapshot().filter((row) => row.status === 'done' && row.track).map((row) => row.track);
-        if (!tracks.length) { toast('Brak pobranych utworów', 'warning'); return; }
+        if (!tracks.length) { toast('No downloaded tracks', 'warning'); return; }
         setQueueContext(tracks);
         engine.playQueue(tracks);
         openPlayer();
         return;
-    
+
     },
-    "pause-downloads": async (_target, _act, _key) => { await offline.pauseDownloads('manual'); renderDownloads(); toast('Pobieranie wstrzymane'); return; 
+    "pause-downloads": async (_target, _act, _key) => { await offline.pauseDownloads('manual'); renderDownloads(); toast('Downloads paused'); return;
     },
     "retry-failed": async (_target, _act, _key) => {
         const count = offline.retryAllFailed();
-        toast(count ? `Ponawiam ${count} pobrań` : 'Nic do ponowienia');
+        toast(count ? `Retrying ${count} downloads` : 'Nothing to retry');
         return;
-    
+
     },
-    "resume-downloads": async (_target, _act, _key) => { await offline.resumeDownloads(); renderDownloads(); toast('Wznowiono pobieranie'); return; 
+    "resume-downloads": async (_target, _act, _key) => { await offline.resumeDownloads(); renderDownloads(); toast('Downloads resumed'); return;
     },
-    "open-downloads": async (_target, _act, _key) => { go('downloads'); return; 
+    "open-downloads": async (_target, _act, _key) => { go('downloads'); return;
     },
     "clear-downloads": async (_target, _act, _key) => {
-        openSheet('Wyczyścić pobrane?', [
-            sheetButton('Tak, usuń wszystko', async () => {
+        openSheet('Clear downloads?', [
+            sheetButton('Yes, remove everything', async () => {
                 await offline.clearAll();
-                toast('Pobrane usunięte');
+                toast('Downloads removed');
                 renderSettings();
             }),
-            sheetButton('Anuluj', () => {}),
+            sheetButton('Cancel', () => {}),
         ]);
         return;
-    
+
     },
 };

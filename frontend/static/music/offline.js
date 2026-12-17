@@ -615,7 +615,7 @@ export function wasRemoved(trackOrKey) {
 }
 
 /**
- * "Sprawdź pobrane": verify every finished row against the storage. Missing or
+ * "Check downloads": verify every finished row against the storage. Missing or
  * truncated files are re-queued (never silently dropped).
  */
 export async function verifyAll() {
@@ -991,7 +991,7 @@ function scheduleRetry(key) {
     _retryTries.set(key, attempt);
     const delay = [5000, 15000, 30000, 60000, 120000][Math.min(attempt - 1, 4)];
     clearRetry(key);
-    upsert({ ...row, status: 'waiting', retry: true, error: 'Serwer niedostępny — ponawiam…' });
+    upsert({ ...row, status: 'waiting', retry: true, error: 'Server unavailable — retrying…' });
     dbPut(ROWS, _index.get(key)).catch(() => {});
     _retryTimers.set(key, setTimeout(() => {
         _retryTimers.delete(key);
@@ -1038,7 +1038,7 @@ export async function pauseDownloads(reason = 'manual') {
         }
     }
     persistPause();
-    if (_task) _task.update({ detail: 'Wstrzymane — wznów, aby dokończyć' });
+    if (_task) _task.update({ detail: 'Paused — resume to finish' });
     notifyChange('structure');
 }
 
@@ -1173,7 +1173,7 @@ async function runDownload({ key, track }) {
     const nas = nasSource(track);
     const src = nas || downloadSrc(track);
     if (!src) {
-        markFailed(key, 'Brak adresu utworu');
+        markFailed(key, 'Missing track address');
         return;
     }
     const source = nas ? 'nas' : 'stream';
@@ -1190,8 +1190,8 @@ async function runDownload({ key, track }) {
     if (limit) {
         if (_cancelled.has(key)) return;
         const message = limit === 'cap'
-            ? `Osiągnięto limit ${formatBytes(maxBytes())} na muzykę`
-            : 'Brak miejsca na urządzeniu';
+            ? `Reached the ${formatBytes(maxBytes())} music limit`
+            : 'Not enough space on the device';
         upsert({ ...row, status: 'paused', error: message }, 'structure');
         dbPut(ROWS, _index.get(key)).catch(() => {});
         _paused = true;
@@ -1203,8 +1203,8 @@ async function runDownload({ key, track }) {
                 kind: 'warning',
                 title: 'Muzyka offline',
                 message: limit === 'cap'
-                    ? `${message}. Zmień limit w Ustawieniach, aby pobierać dalej.`
-                    : 'Pamięć urządzenia prawie pełna — pobieranie wstrzymane. Usuń coś w „Pobrane”.',
+                    ? `${message}. Change the limit in Settings to keep downloading.`
+                    : 'Device storage almost full — downloads paused. Delete something in “Downloads”.',
             });
         }
         notifyChange('structure');
@@ -1234,7 +1234,7 @@ async function runDownload({ key, track }) {
                 store: BLOBS,
                 key,
                 type,
-                title: `EthOS Music — ${track.title || 'Utwór'}`,
+                title: `EthOS Music — ${track.title || 'Track'}`,
             });
         }
         if (bgTag) {
@@ -1326,16 +1326,16 @@ async function runDownload({ key, track }) {
         const quota = error?.name === 'QuotaExceededError';
         if (quota) {
             await pauseDownloads('quota');
-            upsert({ ..._index.get(key), status: 'paused', error: 'Brak miejsca na urządzeniu' });
+            upsert({ ..._index.get(key), status: 'paused', error: 'Not enough space on the device' });
             notify({
                 kind: 'warning',
                 title: 'Muzyka offline',
-                message: 'Pamięć urządzenia prawie pełna — pobieranie wstrzymane.',
+                message: 'Device storage almost full — downloads paused.',
             });
         } else if (isTransient(error)) {
             scheduleRetry(key);
         } else {
-            markFailed(key, error?.detail || error?.message || 'Pobieranie nie powiodło się');
+            markFailed(key, error?.detail || error?.message || 'Download failed');
         }
         await dbPut(ROWS, _index.get(key)).catch(() => {});
         logError('Music download failed', `${key}: ${error?.detail || error?.message || error}`);
@@ -1504,7 +1504,7 @@ async function downloadAudio(key, src, signal, onProgress) {
 
             parts = await keepPartial(key, parts, result.blob, result.blob.size,
                 result.total, result.type);
-            lastError = new Error('Przerwane pobieranie — wznawiam');
+            lastError = new Error('Download interrupted — resuming');
             best = parts.reduce((sum, part) => sum + part.bytes, 0);
             continue;
         }
@@ -1512,7 +1512,7 @@ async function downloadAudio(key, src, signal, onProgress) {
         await discardParts(key, parts);
         return { blob, type: result.type, total: result.total };
     }
-    throw lastError || new Error('Pobieranie nie powiodło się');
+    throw lastError || new Error('Download failed');
 }
 
 /**
@@ -1603,8 +1603,8 @@ function ensureTask() {
     // the desktop floating panel (progress.js is told not to mount it here).
     _task = startTask({
         appId: 'music',
-        title: 'Muzyka na urządzeniu',
-        detail: 'Pobieranie',
+        title: 'Music on the device',
+        detail: 'Downloading',
         testIdPrefix: 'music-download',
         retry: () => { retryAllFailed(); },
         host: ensureTaskHost(),
@@ -1645,7 +1645,7 @@ function batchTaskTick() {
         bytesDone,
         bytesTotal,
         percent,
-        detail: _paused ? `Wstrzymane · ${parts.join(' · ')}` : parts.join(' · '),
+        detail: _paused ? `Paused · ${parts.join(' · ')}` : parts.join(' · '),
     });
 }
 
@@ -1661,10 +1661,10 @@ function finishBatch() {
     }
     if (failed.length) {
         _task.finish('failed', {
-            detail: `${failed.length} ${failed.length === 1 ? 'utwór' : 'utworów'} nie pobrano — spróbuj ponownie`,
+            detail: `${failed.length} ${failed.length === 1 ? 'track' : 'tracks'} not downloaded — try again`,
         });
     } else {
-        _task.finish('done', { percent: 100, detail: 'Gotowe — gra bez sieci' });
+        _task.finish('done', { percent: 100, detail: 'Done — plays without network' });
     }
     _task = null;
     _batchKeys.clear();

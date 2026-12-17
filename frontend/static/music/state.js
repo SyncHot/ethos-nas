@@ -30,7 +30,9 @@ export const PODCAST_AUTO_LIMIT = 5;
 
 export const LIKED_PLAYLIST_ID = 'liked';
 
-export const LIKED_PLAYLIST_NAME = 'Polubione';
+// Display name only — the server keeps its own fixed name for this playlist;
+// identity is by LIKED_PLAYLIST_ID, and applyState() forces this label on every load.
+export const LIKED_PLAYLIST_NAME = 'Liked tracks';
 
 export const store = {
     liked: [],
@@ -69,7 +71,7 @@ export const ui = {
     libTab: 'playlists',    // playlists | server
     server: { items: [], query: '', loading: false, loadingMore: false, total: 0, offset: 0 },
     historySent: new Map(),
-    verify: null,           // last "Sprawdź pobrane" result
+    verify: null,           // last "Check downloads" result
     errors: [],             // ring of network failures for the diagnostics view
     warmed: new Set(),      // video ids whose stream URL is already being resolved
     diagReport: '',
@@ -220,7 +222,7 @@ export async function login(event) {
             body: JSON.stringify({ username, password }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.token) throw new Error(data.detail || 'Nie udało się zalogować');
+        if (!res.ok || !data.token) throw new Error(data.detail || 'Login failed');
         setToken(data.token);
         try { localStorage.setItem('token', data.token); } catch { /* ignore */ }
         $('mu-password').value = '';
@@ -366,7 +368,7 @@ export async function startApp({ offlineOnly = false } = {}) {
         // keep every server-backed view out of reach.
         ui.localOnly = true;
         setNetState('offline');
-        if (els.net) { els.net.textContent = 'Offline — pobrane utwory'; }
+        if (els.net) { els.net.textContent = 'Offline — downloaded tracks'; }
         ui.view = 'downloads';
         renderView();
         updateMini();

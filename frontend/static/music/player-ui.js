@@ -16,10 +16,10 @@ import { renderDownloads } from './view-downloads.js';
 export const RATE_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
 export const EQ_PRESETS = {
-    flat: { label: 'Płasko', bands: [0, 0, 0, 0, 0] },
-    bass: { label: 'Bas', bands: [6, 4, 0, -1, -2] },
-    vocal: { label: 'Wokal', bands: [-2, 0, 3, 4, 2] },
-    treble: { label: 'Góra', bands: [-2, -1, 0, 3, 6] },
+    flat: { label: 'Flat', bands: [0, 0, 0, 0, 0] },
+    bass: { label: 'Bass', bands: [6, 4, 0, -1, -2] },
+    vocal: { label: 'Vocal', bands: [-2, 0, 3, 4, 2] },
+    treble: { label: 'Treble', bands: [-2, -1, 0, 3, 6] },
 };
 
 export const SKIP_BACK_S = 15;
@@ -48,7 +48,7 @@ export function cycleRate() {
     engine.setRate(next);
     saveRate(trackKind(engine.current), next);
     paintRateChip();
-    toast(next === 1 ? 'Prędkość normalna' : `Prędkość ${String(next).replace('.', ',')}×`);
+    toast(next === 1 ? 'Normal speed' : `${next}×`);
 }
 
 export function updateMini() {
@@ -65,7 +65,7 @@ export function updateMini() {
         }).catch(() => {});
     }
     els.miniTitle.textContent = track.title || '';
-    els.miniSub.textContent = track.artist || (isEpisode(track) ? 'Odcinek' : '');
+    els.miniSub.textContent = track.artist || (isEpisode(track) ? 'Episode' : '');
     els.miniPlay.textContent = engine.isPlaying ? '❚❚' : '▶';
     if (els.miniPrev) els.miniPrev.disabled = engine.queue.length < 2;
     if (els.miniNext) els.miniNext.disabled = engine.queue.length < 2;
@@ -96,8 +96,8 @@ export function updatePlayer() {
         }).catch(() => {});
     }
     els.playerTitle.textContent = track.title || '';
-    els.playerSub.textContent = track.artist || (isEpisode(track) ? 'Odcinek podcastu' : '');
-    els.playerLabel.textContent = track.is_live ? 'Radio na żywo' : isEpisode(track) ? 'Odcinek' : 'Odtwarzanie';
+    els.playerSub.textContent = track.artist || (isEpisode(track) ? 'Podcast episode' : '');
+    els.playerLabel.textContent = track.is_live ? 'Live radio' : isEpisode(track) ? 'Episode' : 'Playing';
     els.live.hidden = !track.is_live;
     els.seek.disabled = !!track.is_live;
     els.like.classList.toggle('on', store.liked.some((item) => tkey(item) === tkey(track)));
@@ -106,8 +106,8 @@ export function updatePlayer() {
     els.shuffle.setAttribute('aria-pressed', String(engine.shuffle));
     els.repeat.classList.toggle('on', engine.repeat !== 'off');
     els.repeat.setAttribute('aria-pressed', String(engine.repeat !== 'off'));
-    els.repeat.title = engine.repeat === 'off' ? 'Powtarzanie wyłączone'
-        : engine.repeat === 'all' ? 'Powtarzaj wszystko' : 'Powtarzaj jeden utwór';
+    els.repeat.title = engine.repeat === 'off' ? 'Repeat off'
+        : engine.repeat === 'all' ? 'Repeat all' : 'Repeat one track';
     const episode = isEpisode(track) && !track.is_live;
     els.skipBack.hidden = !episode;
     els.skipFwd.hidden = !episode;
@@ -137,11 +137,11 @@ export function updateProgress({ pos = 0, dur = 0 }) {
         els.seek.value = String(Math.round(ratio * 1000));
         els.pos.textContent = fmtDur(pos);
         els.dur.textContent = fmtDur(dur);
-        els.seek.setAttribute('aria-valuetext', `${fmtDur(pos)} z ${fmtDur(dur)}`);
+        els.seek.setAttribute('aria-valuetext', `${fmtDur(pos)} of ${fmtDur(dur)}`);
     } else {
         els.seek.value = '0';
         els.pos.textContent = '0:00';
-        els.dur.textContent = live ? 'na żywo' : '0:00';
+        els.dur.textContent = live ? 'live' : '0:00';
     }
     // The mini player seeks with the same 0..1000 scale as the full player.
     if (els.miniSeek) {
@@ -149,8 +149,8 @@ export function updateProgress({ pos = 0, dur = 0 }) {
         if (document.activeElement !== els.miniSeek) {
             els.miniSeek.value = String(Math.round(ratio * 1000));
         }
-        els.miniSeek.setAttribute('aria-valuetext', live ? 'na żywo'
-            : `${fmtDur(pos)} z ${fmtDur(dur || 0)}`);
+        els.miniSeek.setAttribute('aria-valuetext', live ? 'live'
+            : `${fmtDur(pos)} of ${fmtDur(dur || 0)}`);
     }
     els.play.textContent = engine.isPlaying ? '❚❚' : '▶';
     els.miniPlay.textContent = engine.isPlaying ? '❚❚' : '▶';
@@ -160,13 +160,13 @@ export function updateSleepHint() {
     const mode = engine.sleepMode;
     if (mode === 'tracks') {
         els.sleepHint.hidden = false;
-        els.sleepHint.textContent = `Wyłącznik czasowy: po ${engine.sleepTracks} utworach`;
+        els.sleepHint.textContent = `Sleep timer: after ${engine.sleepTracks} tracks`;
         els.sleep.classList.add('on');
         return;
     }
     if (mode === 'end-of-track') {
         els.sleepHint.hidden = false;
-        els.sleepHint.textContent = 'Wyłącznik czasowy: koniec utworu';
+        els.sleepHint.textContent = 'Sleep timer: end of track';
         els.sleep.classList.add('on');
         return;
     }
@@ -177,7 +177,7 @@ export function updateSleepHint() {
     }
     const left = Math.ceil(engine.sleepLeftMs / 60000);
     els.sleepHint.hidden = false;
-    els.sleepHint.textContent = `Wyłącznik czasowy: ${left} min`;
+    els.sleepHint.textContent = `Sleep timer: ${left} min`;
     els.sleep.classList.add('on');
 }
 
@@ -189,12 +189,12 @@ export function renderQueue() {
                 <div class="mu-row-title">${esc(track.title || '')}</div>
                 <div class="mu-row-sub">${esc(track.artist || '')}${offline.hasLocal(track) ? ' · offline' : ''}</div>
             </div>
-            ${index > 0 ? `<button type="button" class="mu-row-more" data-act="queue-up" data-index="${index}" aria-label="Przesuń w górę">↑</button>` : ''}
-            ${index < engine.queue.length - 1 ? `<button type="button" class="mu-row-more" data-act="queue-down" data-index="${index}" aria-label="Przesuń w dół">↓</button>` : ''}
-            <button type="button" class="mu-row-more" data-act="queue-remove" data-index="${index}" aria-label="Usuń z kolejki">✕</button>
+            ${index > 0 ? `<button type="button" class="mu-row-more" data-act="queue-up" data-index="${index}" aria-label="Move up">↑</button>` : ''}
+            ${index < engine.queue.length - 1 ? `<button type="button" class="mu-row-more" data-act="queue-down" data-index="${index}" aria-label="Move down">↓</button>` : ''}
+            <button type="button" class="mu-row-more" data-act="queue-remove" data-index="${index}" aria-label="Remove from queue">✕</button>
         </div>`;
     // The queue can be a whole 2 000-track playlist — append it in chunks too.
-    htmlList(els.queueList, engine.queue, rows, 'Kolejka jest pusta.');
+    htmlList(els.queueList, engine.queue, rows, 'The queue is empty.');
     updateQueueCount();
 }
 
@@ -217,36 +217,36 @@ export function openSleepSheet() {
     const nodes = options.map((minutes) => sheetButton(`${minutes} min`, () => {
         engine.setSleepTimer(minutes);
         updateSleepHint();
-        toast(`Wyłącznik: ${minutes} min`);
+        toast(`Timer: ${minutes} min`);
     }));
-    nodes.push(sheetButton('Koniec utworu', () => {
+    nodes.push(sheetButton('Koniec the track', () => {
         engine.setSleepTimer('end-of-track');
         updateSleepHint();
-        toast('Wyłącznik: po tym utworze');
+        toast('Timer: after this track');
     }));
-    nodes.push(sheetButton('Własna wartość', async () => {
-        const value = await promptText('Wyłącznik czasowy', 'Minuty (5–120)');
+    nodes.push(sheetButton('Custom value', async () => {
+        const value = await promptText('Sleep timer', 'Minuty (5–120)');
         const minutes = Math.max(5, Math.min(120, Number(value) || 0));
         if (!minutes) return;
         engine.setSleepTimer(minutes);
         updateSleepHint();
-        toast(`Wyłącznik: ${minutes} min`);
+        toast(`Timer: ${minutes} min`);
     }));
-    nodes.push(sheetButton(engine.sleepMode === 'off' ? 'Wyłącznik wyłączony' : 'Wyłącz', () => {
+    nodes.push(sheetButton(engine.sleepMode === 'off' ? 'Timer off' : 'Off', () => {
         engine.setSleepTimer(0);
         updateSleepHint();
-        toast('Wyłącznik wyłączony');
+        toast('Timer off');
     }));
-    nodes.push(sheetButton('Po N utworach', async () => {
-        const value = await promptText('Wyłącznik: po ilu utworach?', 'Liczba utworów (1–10)');
+    nodes.push(sheetButton('Po N tracks', async () => {
+        const value = await promptText('Timer: after how many tracks?', 'Number of tracks (1–10)');
         const count = Math.max(1, Math.min(10, Number(value) || 0));
         if (!count) return;
         engine.setSleepTimer(0);
         engine.setSleepTracks(count);
         updateSleepHint();
-        toast(`Wyłącznik: po ${count} utworach`);
+        toast(`Timer: after ${count} tracks`);
     }));
-    openSheet('Wyłącznik czasowy', nodes);
+    openSheet('Sleep timer', nodes);
 }
 
 export function warmUpcomingTracks() {
@@ -293,16 +293,16 @@ export function wireEngine() {
     engine.on('skip-missing', ({ count = 0 } = {}) => {
         notify({
             kind: 'warning',
-            title: 'Gra tylko z urządzenia',
-            message: `Pominięto ${count} ${count === 1 ? 'utwór' : 'utworów'}, których nie ma na telefonie.`,
+            title: 'Play only from the device',
+            message: `Skipped ${count} ${count === 1 ? 'track' : 'tracks'} that are not on the phone.`,
         });
     });
     engine.on('error', ({ track } = {}) => {
         noteNetworkError();
         notify({
             kind: 'error',
-            title: 'Odtwarzanie',
-            message: `Nie udało się odtworzyć „${track?.title || 'utworu'}”. Sprawdź połączenie i spróbuj ponownie.`,
+            title: 'Playing',
+            message: `Could not play “${track?.title || 'the track'}”. Check your connection and try again.`,
         });
     });
 }
@@ -346,7 +346,7 @@ export function mostPlayed(limit = 8) {
 export const handlers = {
     "toggle-offline-only": async (_target, _act, _key) => {
         engine.setOfflineOnly(!engine.offlineOnly);
-        toast(engine.offlineOnly ? 'Kolejka gra tylko z urządzenia' : 'Kolejka może używać sieci');
+        toast(engine.offlineOnly ? 'The queue plays only from the device' : 'The queue may use the network');
         renderDownloads();
         return;
     

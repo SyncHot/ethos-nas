@@ -67,14 +67,14 @@ export function toast(message, kind = 'info') {
 }
 
 export function errorText(error) {
-    return error?.detail || error?.message || 'Nie udało się wykonać operacji';
+    return error?.detail || error?.message || 'Operation failed';
 }
 
 export function nowGreeting() {
     const hour = new Date().getHours();
-    if (hour < 12) return 'Dzień dobry';
-    if (hour < 18) return 'Dobry dzień';
-    return 'Dobry wieczór';
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
 }
 
 export function trackDuration(track) {
@@ -128,7 +128,7 @@ export async function hydrateCovers(root = document) {
     }));
 }
 
-export function loadingHtml(text = 'Ładowanie…', rows = 4) {
+export function loadingHtml(text = 'Loading…', rows = 4) {
     const skeleton = Array.from({ length: rows }, () => `
         <div class="mu-skeleton-row" aria-hidden="true">
             <span class="mu-skeleton art"></span>
@@ -149,7 +149,7 @@ export function emptyHtml(text, actions = null) {
 export function errorHtml(message, act = 'retry-view') {
     return `<div class="mu-error" role="alert">
         <div>${esc(message)}</div>
-        <button type="button" class="mu-btn small" data-act="${esc(act)}">Spróbuj ponownie</button>
+        <button type="button" class="mu-btn small" data-act="${esc(act)}">Try again</button>
     </div>`;
 }
 
@@ -172,7 +172,7 @@ export function rowHtml(track, { sub = '', badge = '', ctx = 'search', duration 
         ${local ? '<span class="mu-row-badge">offline</span>' : ''}
         ${badge ? `<span class="mu-row-badge${badgeCls}">${esc(badge.text)}</span>` : ''}
         ${duration && dur ? `<span class="mu-row-dur">${fmtDur(dur)}</span>` : ''}
-        <button type="button" class="mu-row-more" data-act="track-menu" data-key="${esc(key)}" data-ctx="${esc(ctx)}" aria-label="Opcje utworu">⋮</button>
+        <button type="button" class="mu-row-more" data-act="track-menu" data-key="${esc(key)}" data-ctx="${esc(ctx)}" aria-label="Track options">⋮</button>
     </div>
     </div>`;
 }
@@ -181,15 +181,15 @@ export function swipeActionsHtml(track, ctx = 'search') {
     const key = tkey(track);
     const liked = store.liked.some((item) => tkey(item) === key);
     const buttons = [
-        `<button type="button" class="mu-swipe-act${liked ? ' on' : ''}" data-act="swipe-like" data-key="${esc(key)}" aria-label="Polub" aria-pressed="${liked}">${liked ? '♥' : '♡'}</button>`,
-        `<button type="button" class="mu-swipe-act" data-act="swipe-queue" data-key="${esc(key)}" aria-label="Do kolejki">＋</button>`,
+        `<button type="button" class="mu-swipe-act${liked ? ' on' : ''}" data-act="swipe-like" data-key="${esc(key)}" aria-label="Like" aria-pressed="${liked}">${liked ? '♥' : '♡'}</button>`,
+        `<button type="button" class="mu-swipe-act" data-act="swipe-queue" data-key="${esc(key)}" aria-label="Add to queue">＋</button>`,
     ];
     if (ctx === 'playlist') {
-        buttons.push(`<button type="button" class="mu-swipe-act danger" data-act="swipe-remove" data-key="${esc(key)}" aria-label="Usuń z playlisty">✕</button>`);
+        buttons.push(`<button type="button" class="mu-swipe-act danger" data-act="swipe-remove" data-key="${esc(key)}" aria-label="Remove from playlist">✕</button>`);
     } else if (ctx === 'server') {
-        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-device" data-key="${esc(key)}" aria-label="Pobierz na telefon">↓</button>`);
+        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-device" data-key="${esc(key)}" aria-label="Download to phone">↓</button>`);
     } else if (isEpisode(track)) {
-        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-played" data-key="${esc(key)}" aria-label="Oznacz jako przesłuchane">✓</button>`);
+        buttons.push(`<button type="button" class="mu-swipe-act" data-act="swipe-played" data-key="${esc(key)}" aria-label="Mark as played">✓</button>`);
     }
     return `<div class="mu-swipe-actions">${buttons.join('')}</div>`;
 }
@@ -225,11 +225,11 @@ export function promptText(title, placeholder = '') {
         const ok = document.createElement('button');
         ok.type = 'button';
         ok.className = 'mu-btn primary';
-        ok.textContent = 'Zapisz';
+        ok.textContent = 'Save';
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.className = 'mu-btn';
-        cancel.textContent = 'Anuluj';
+        cancel.textContent = 'Cancel';
         const finish = (value) => { closeSheet(); resolve(value); };
         ok.addEventListener('click', () => finish(input.value.trim()));
         cancel.addEventListener('click', () => finish(''));

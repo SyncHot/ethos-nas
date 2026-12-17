@@ -27,7 +27,7 @@ export function stationRowHtml(station, { favourite = store.radioFavorites.inclu
             <div class="mu-row-sub">${esc([station.city, station.category].filter(Boolean).join(' · '))}</div>
         </div>
         <button type="button" class="mu-row-more" data-act="station-fav" data-station="${esc(station.id)}"
-                aria-label="Ulubione">${favourite ? '★' : '☆'}</button>
+                aria-label="Favorites">${favourite ? '★' : '☆'}</button>
     </div>`;
 }
 
@@ -35,7 +35,7 @@ export async function renderRadio() {
     if (ui.net !== 'online') { renderRadioOffline(); return; }
     els.content.innerHTML = `
         <h1 class="mu-h1">Radio</h1>
-        <input class="mu-searchfield" id="mu-radio-filter" type="search" placeholder="Szukaj stacji…" aria-label="Szukaj stacji">
+        <input class="mu-searchfield" id="mu-radio-filter" type="search" placeholder="Search stations…" aria-label="Search stations">
         <div class="mu-chips" id="mu-radio-chips"></div>
         <div id="mu-radio-recent"></div>
         <div id="mu-radio-fav"></div>
@@ -49,7 +49,7 @@ export async function renderRadio() {
         let filter = '';
         let category = '';
         if (chips) {
-            chips.innerHTML = '<button type="button" class="mu-chip active" data-radio-cat="">Wszystkie</button>'
+            chips.innerHTML = '<button type="button" class="mu-chip active" data-radio-cat="">All</button>'
                 + ui.stationCategories.map((name) => `<button type="button" class="mu-chip" data-radio-cat="${esc(name)}">${esc(name)}</button>`).join('');
             chips.addEventListener('click', (event) => {
                 const button = event.target.closest('[data-radio-cat]');
@@ -67,7 +67,7 @@ export async function renderRadio() {
             });
             box.innerHTML = visible.length ? visible.map((station) => stationRowHtml(station, {
                 favourite: store.radioFavorites.includes(station.id),
-            })).join('') : emptyHtml('Brak stacji w tym filtrze.');
+            })).join('') : emptyHtml('No stations in this filter.');
         };
         paint();
         const input = $('mu-radio-filter');
@@ -77,7 +77,7 @@ export async function renderRadio() {
     } catch (error) {
         const box = $('mu-radio-list');
         noteNetworkError();
-        if (box) box.innerHTML = errorHtml(`Katalog stacji niedostępny: ${errorText(error)}`);
+        if (box) box.innerHTML = errorHtml(`Station catalogue unavailable: ${errorText(error)}`);
         logError('Radio catalog failed', errorText(error));
     }
 }
@@ -87,10 +87,10 @@ export function renderRadioOffline() {
     els.content.innerHTML = `
         <h1 class="mu-h1">Radio</h1>
         <div class="mu-error" role="status">
-            <div>Radio gra na żywo, więc potrzebuje połączenia z NAS. Wróć do sieci, żeby słuchać stacji.</div>
-            <button type="button" class="mu-btn small" data-act="probe-net">Spróbuj ponownie</button>
+            <div>Radio plays live, so it needs a connection to the NAS. Go back online to listen to stations.</div>
+            <button type="button" class="mu-btn small" data-act="probe-net">Try again</button>
         </div>
-        ${favourites.length ? `<h2 class="mu-section-title">Ulubione</h2>${favourites.map((station) => `
+        ${favourites.length ? `<h2 class="mu-section-title">Favorites</h2>${favourites.map((station) => `
             <div class="mu-row">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main">
@@ -106,7 +106,7 @@ export function paintFavourites() {
     if (!box || !ui.stations) return;
     const favourites = ui.stations.filter((station) => store.radioFavorites.includes(station.id));
     if (!favourites.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h2 class="mu-section-title">Ulubione</h2>${favourites.map((station) => stationRowHtml(station, { favourite: true })).join('')}`;
+    box.innerHTML = `<h2 class="mu-section-title">Favorites</h2>${favourites.map((station) => stationRowHtml(station, { favourite: true })).join('')}`;
 }
 
 export function paintRadioRecents() {
@@ -117,7 +117,7 @@ export function paintRadioRecents() {
         .filter(Boolean)
         .slice(0, 5);
     box.innerHTML = recent.length
-        ? `<h2 class="mu-section-title">Ostatnio słuchane</h2>${recent.map((station) => stationRowHtml(station)).join('')}`
+        ? `<h2 class="mu-section-title">Recently played</h2>${recent.map((station) => stationRowHtml(station)).join('')}`
         : '';
 }
 

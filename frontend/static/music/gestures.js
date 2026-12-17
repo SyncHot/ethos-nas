@@ -116,7 +116,7 @@ export async function swipeAction(act, key) {
     }
     if (act === 'swipe-queue') {
         engine.addToQueue(track);
-        toast('Dodano do kolejki');
+        toast('Added to queue');
         return;
     }
     if (act === 'swipe-remove') {
@@ -129,17 +129,17 @@ export async function swipeAction(act, key) {
                 body: JSON.stringify({ key }),
             });
         } catch (error) {
-            toast(`Nie udało się usunąć z playlisty: ${errorText(error)}`, 'error');
+            toast(`Could not remove from the playlist: ${errorText(error)}`, 'error');
             return;
         }
         playlist.tracks = (playlist.tracks || []).filter((item) => tkey(item) !== key);
-        toast('Usunięto z playlisty');
+        toast('Removed from the playlist');
         renderView();
         return;
     }
     if (act === 'swipe-device') {
         offline.downloadTrack(track);
-        toast('Pobieranie na to urządzenie…');
+        toast('Downloading to this device…');
         return;
     }
     if (act === 'swipe-played') {

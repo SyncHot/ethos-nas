@@ -31,28 +31,28 @@ export function paintSearchIntro() {
     const history = searchHistory();
     const local = offline.stats();
     const localLine = local.count
-        ? `<p class="mu-muted">Na tym urządzeniu: ${local.count} utworów · ${fmtBytes(local.bytes)} — wpisz frazę, żeby szukać także bez sieci.</p>`
+        ? `<p class="mu-muted">On this device: ${local.count} tracks · ${fmtBytes(local.bytes)} — type a phrase to also search offline.</p>`
         : '';
     results.innerHTML = `${localLine}${history.length
-        ? `<h2 class="mu-section-title">Ostatnie wyszukiwania</h2>${history.map((q) => `
+        ? `<h2 class="mu-section-title">Recent searches</h2>${history.map((q) => `
             <div class="mu-row" data-act="history" data-query="${esc(q)}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main"><div class="mu-row-title">${esc(q)}</div></div>
             </div>`).join('')}`
-        : emptyHtml('Wpisz tytuł, wykonawcę, podcast albo stację radiową.')}`;
+        : emptyHtml('Type a title, artist, podcast or radio station.')}`;
 }
 
 export const SEARCH_FILTERS = [
-    { id: 'all', label: 'Wszystko' },
-    { id: 'tracks', label: 'Utwory' },
-    { id: 'podcasts', label: 'Podcasty' },
+    { id: 'all', label: 'All' },
+    { id: 'tracks', label: 'Tracks' },
+    { id: 'podcasts', label: 'Podcasts' },
     { id: 'radio', label: 'Radio' },
-    { id: 'library', label: 'Biblioteka NAS' },
-    { id: 'playlists', label: 'Playlisty' },
+    { id: 'library', label: 'NAS library' },
+    { id: 'playlists', label: 'Playlists' },
 ];
 
 export function searchFilterChips() {
-    return `<div class="mu-chips" role="tablist" aria-label="Filtr wyników">${SEARCH_FILTERS.map((filter) => `
+    return `<div class="mu-chips" role="tablist" aria-label="Result filter">${SEARCH_FILTERS.map((filter) => `
         <button type="button" class="mu-chip${ui.searchFilter === filter.id ? ' active' : ''}"
                 data-act="search-filter" data-filter="${filter.id}"
                 role="tab" aria-selected="${ui.searchFilter === filter.id}">${filter.label}</button>`).join('')}</div>`;
@@ -75,34 +75,34 @@ export function paintSearchResults() {
         && !state.library.length && !state.playlists.length;
     const stats = offline.stats();
     const offlineHint = ui.net === 'online' || !stats.count ? ''
-        : `<p class="mu-muted">Szukasz też w ${stats.count} utworach na telefonie.</p>`;
+        : `<p class="mu-muted">Also searching ${stats.count} tracks on the phone.</p>`;
     results.innerHTML = `
         ${searchFilterChips()}
         ${offlineHint}
         ${local.length && show('tracks')
-            ? `<h2 class="mu-section-title">Na tym urządzeniu</h2>${local.map((track) => rowHtml(track, { ctx: 'local' })).join('')}` : ''}
-        ${state.tracks.length && show('tracks') ? `<h2 class="mu-section-title">Utwory</h2>${state.tracks.map((track) => rowHtml(track, { ctx: 'search' })).join('')}` : ''}
-        ${state.hasMore && show('tracks') ? `<button type="button" class="mu-more" data-act="more-tracks" data-offset="${state.nextOffset}">Więcej wyników</button>` : ''}
-        ${state.podcasts.length && show('podcasts') ? `<h2 class="mu-section-title">Podcasty</h2><div class="mu-grid">${state.podcasts.slice(0, 6).map((podcast) => cardHtml({
+            ? `<h2 class="mu-section-title">On this device</h2>${local.map((track) => rowHtml(track, { ctx: 'local' })).join('')}` : ''}
+        ${state.tracks.length && show('tracks') ? `<h2 class="mu-section-title">Tracks</h2>${state.tracks.map((track) => rowHtml(track, { ctx: 'search' })).join('')}` : ''}
+        ${state.hasMore && show('tracks') ? `<button type="button" class="mu-more" data-act="more-tracks" data-offset="${state.nextOffset}">More results</button>` : ''}
+        ${state.podcasts.length && show('podcasts') ? `<h2 class="mu-section-title">Podcasts</h2><div class="mu-grid">${state.podcasts.slice(0, 6).map((podcast) => cardHtml({
         image: podcast.cover_url || podcast.image,
         label: podcast.name,
         sub: podcast.author || '',
         act: 'open-podcast',
         id: podcast.id,
     })).join('')}</div>` : ''}
-        ${state.radio.length && show('radio') ? `<h2 class="mu-section-title">Stacje radiowe</h2>${state.radio.slice(0, 8).map((station) => stationRowHtml(station)).join('')}` : ''}
-        ${state.library.length && show('library') ? `<h2 class="mu-section-title">Biblioteka NAS</h2>${state.library.map((track) => rowHtml(track, { ctx: 'library' })).join('')}` : ''}
-        ${state.playlists.length && show('playlists') ? `<h2 class="mu-section-title">Playlisty</h2>${state.playlists.map((playlist) => `
+        ${state.radio.length && show('radio') ? `<h2 class="mu-section-title">Radio stations</h2>${state.radio.slice(0, 8).map((station) => stationRowHtml(station)).join('')}` : ''}
+        ${state.library.length && show('library') ? `<h2 class="mu-section-title">NAS library</h2>${state.library.map((track) => rowHtml(track, { ctx: 'library' })).join('')}` : ''}
+        ${state.playlists.length && show('playlists') ? `<h2 class="mu-section-title">Playlists</h2>${state.playlists.map((playlist) => `
             <div class="mu-row" data-act="open-playlist" data-id="${esc(playlist.id || '')}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main">
                     <div class="mu-row-title">${esc(playlist.name || '')}</div>
-                    <div class="mu-row-sub">${esc(String(playlist.tracks_count || 0))} utworów</div>
+                    <div class="mu-row-sub">${esc(String(playlist.tracks_count || 0))} tracks</div>
                 </div>
             </div>`).join('')}` : ''}
         ${empty ? emptyHtml(ui.net === 'online'
-            ? 'Brak wyników.'
-            : `Brak wyników. Bez sieci szukam tylko w ${stats.count} pobranych utworach.`) : ''}
+            ? 'No results.'
+            : `No results. Offline I only search ${stats.count} downloaded tracks.`) : ''}
     `;
     setQueueContext(local.length && ui.net !== 'online' ? local : state.tracks);
     hydrateCovers(results);
@@ -111,8 +111,8 @@ export function paintSearchResults() {
 export function renderSearch() {
     const state = ui.searchState;
     els.content.innerHTML = `
-        <input class="mu-searchfield" id="mu-search-input" type="search" placeholder="Czego chcesz posłuchać?"
-               autocomplete="off" aria-label="Szukaj muzyki" value="${esc(state?.query || '')}">
+        <input class="mu-searchfield" id="mu-search-input" type="search" placeholder="What do you want to listen to?"
+               autocomplete="off" aria-label="Search music" value="${esc(state?.query || '')}">
         <div class="mu-chips" id="mu-search-chips">
             ${CATEGORIES.map((category, index) => `<button type="button" class="mu-chip" data-act="category" data-index="${index}">${esc(category.name)}</button>`).join('')}
         </div>
@@ -215,7 +215,7 @@ export async function runSearch(query, { append = false, record = true } = {}) {
     } catch (error) {
         if (seq !== ui.searchSeq) return;
         if (append) {
-            toast(`Nie udało się wczytać kolejnych wyników: ${errorText(error)}`, 'warning');
+            toast(`Could not load more results: ${errorText(error)}`, 'warning');
             return;
         }
         noteNetworkError();
@@ -223,11 +223,11 @@ export async function runSearch(query, { append = false, record = true } = {}) {
         const stats = offline.stats();
         if (box) {
             box.innerHTML = stats.count
-                ? `${errorHtml(`Wyszukiwanie w NAS nie powiodło się: ${errorText(error)}`)}
-                   <h2 class="mu-section-title">Na tym urządzeniu</h2>
+                ? `${errorHtml(`Search on the NAS failed: ${errorText(error)}`)}
+                   <h2 class="mu-section-title">On this device</h2>
                    ${offline.searchLocal(q, { limit: 20 }).map((track) => rowHtml(track, { ctx: 'local' })).join('')
-                     || emptyHtml('Brak pobranych utworów pasujących do tej frazy.')}`
-                : errorHtml(`Wyszukiwanie nie powiodło się: ${errorText(error)}`);
+                     || emptyHtml('No downloaded tracks match this phrase.')}`
+                : errorHtml(`Search failed: ${errorText(error)}`);
             hydrateCovers(box);
         }
         logError('Music search failed', `${q}: ${errorText(error)}`);

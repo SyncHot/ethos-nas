@@ -416,8 +416,8 @@ def main() -> int:
                 page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
                 page.wait_for_selector("#mu-content .mu-h1", timeout=20000)
                 check(
-                    "deep link ?view=downloads opens Pobrane",
-                    "Pobrane" in page.inner_text("#mu-content"),
+                    "deep link ?view=downloads opens Downloads",
+                    "Downloads" in page.inner_text("#mu-content"),
                     page.inner_text("#mu-content")[:120],
                 )
                 t = time.monotonic()
@@ -721,7 +721,7 @@ def main() -> int:
                 page.wait_for_selector('[data-testid="music-player"]', state="visible", timeout=8000)
                 check(
                     "tapping a station opens the live player",
-                    page.is_visible("#mu-player-live") or "NA ŻYWO" in page.inner_text("#mu-player"),
+                    page.is_visible("#mu-player-live") or "LIVE" in page.inner_text("#mu-player"),
                 )
                 page.click("#mu-player-close")
                 ctx.close()
@@ -770,7 +770,7 @@ def main() -> int:
                 page.goto(f"{base}/music?view=downloads", wait_until="domcontentloaded")
                 page.wait_for_selector("#mu-content .mu-h1", timeout=20000)
                 mode["state_500"] = False
-                check("a 500 on /state still paints the app from cache", "Pobrane" in page.inner_text("#mu-content"))
+                check("a 500 on /state still paints the app from cache", "Downloads" in page.inner_text("#mu-content"))
                 check(
                     "the banner explains an unreachable NAS",
                     "NAS" in page.inner_text("#mu-banner")
@@ -847,12 +847,12 @@ def main() -> int:
                 items = page.locator(".mu-sheet-item").all_inner_texts()
                 check(
                     "a shared YouTube link opens the share sheet",
-                    any("Odtwórz teraz" in text for text in items),
+                    any("Play now" in text for text in items),
                     str(items)[:200],
                 )
                 check(
                     "the share sheet offers download and playlist actions",
-                    any("Pobierz na" in text for text in items) and any("playlisty" in text for text in items),
+                    any("Download to NAS" in text for text in items) and any("Add to playlist" in text for text in items),
                     str(items)[:200],
                 )
                 page.click('.mu-sheet [data-close="sheet"]')
@@ -864,7 +864,7 @@ def main() -> int:
                 diag = page.inner_text("#mu-content")
                 check(
                     "diagnostics lists persistence and storage",
-                    "Trwałe miejsce" in diag and "Magazyn" in diag,
+                    "Persistent storage" in diag and "Store" in diag,
                     diag[:160],
                 )
                 check(

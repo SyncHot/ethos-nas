@@ -24,7 +24,7 @@ if (authed() && getToken()) {
     showApp();
     startApp().catch((error) => {
         logError('Music PWA boot failed', String(error));
-        showLogin('Nie udało się wczytać aplikacji');
+        showLogin('Could not load the app');
     });
 } else {
     // Expired session + no network is a normal flight mode, not a sign-out:
@@ -34,7 +34,7 @@ if (authed() && getToken()) {
             if (navigator.onLine || !offline.hasAnyDownloads()) { showLogin(); return; }
             startApp({ offlineOnly: true }).catch((error) => {
                 logError('Music offline boot failed', String(error));
-                showLogin('Nie udało się wczytać pobranej muzyki');
+                showLogin('Could not load downloaded music');
             });
         })
         .catch(() => showLogin());

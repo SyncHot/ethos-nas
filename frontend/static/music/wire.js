@@ -55,7 +55,7 @@ const LOCAL_HANDLERS = {
     },
     'install-app': (_target, _act, _key) => {
         if (ui.installPrompt) els.install.click();
-        else toast('Użyj menu przeglądarki → „Dodaj do ekranu głównego”', 'info');
+        else toast('Use the browser menu → “Add to home screen”', 'info');
     },
     'back': (_target, _act, _key) => {
         if (ui.view === 'maintenance' || ui.view === 'diagnostics') go('settings');
@@ -127,7 +127,7 @@ export function wirePublicUi() {
         const button = event.target.closest('[data-view]');
         if (!button) return;
         if (ui.localOnly && !['downloads', 'settings'].includes(button.dataset.view)) {
-            toast('Offline — dostępne są pobrane utwory.', 'info');
+            toast('Offline — downloaded tracks are available.', 'info');
             return;
         }
         go(button.dataset.view);
@@ -210,22 +210,22 @@ export function wirePublicUi() {
     });
     els.abA?.addEventListener('click', () => {
         ui.markerA = engine.audio.currentTime || 0;
-        toast(`Punkt A: ${fmtDur(ui.markerA)}`);
+        toast(`Point A: ${fmtDur(ui.markerA)}`);
         paintLoopChips();
     });
     els.abB?.addEventListener('click', () => {
         if (engine.abLoop) {
             engine.clearLoop();
             ui.markerA = null;
-            toast('Zapętlenie A–B wyłączone');
+            toast('A–B loop off');
             paintLoopChips();
             return;
         }
         const end = engine.audio.currentTime || 0;
-        if (ui.markerA == null) { toast('Najpierw ustaw punkt A', 'warning'); return; }
-        if (end <= ui.markerA + 1) { toast('Punkt B musi być później niż A', 'warning'); return; }
+        if (ui.markerA == null) { toast('Set point A first', 'warning'); return; }
+        if (end <= ui.markerA + 1) { toast('Point B must be after A', 'warning'); return; }
         engine.setLoop(ui.markerA, end);
-        toast(`Zapętlam ${fmtDur(ui.markerA)}–${fmtDur(end)}`);
+        toast(`Looping ${fmtDur(ui.markerA)}–${fmtDur(end)}`);
         paintLoopChips();
     });
     els.seek.addEventListener('input', () => {

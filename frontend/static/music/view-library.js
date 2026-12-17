@@ -44,10 +44,10 @@ export function playlistBadgeHtml(stats) {
 }
 
 export function playlistBadgeTitle(stats) {
-    if (stats.state === 'full') return `Cała playlista (${stats.total}) jest na tym urządzeniu`;
-    if (stats.state === 'partial') return `${stats.done} z ${stats.total} na urządzeniu`
-        + (stats.pending ? `, ${stats.pending} w kolejce` : '');
-    return `Nic z ${stats.total} utworów nie jest jeszcze pobrane`;
+    if (stats.state === 'full') return `The whole playlist (${stats.total}) is on this device`;
+    if (stats.state === 'partial') return `${stats.done} of ${stats.total} on the device`
+        + (stats.pending ? `, ${stats.pending} in the queue` : '');
+    return `None of the ${stats.total} tracks are downloaded yet`;
 }
 
 export function updatePlaylistBadges() {
@@ -63,7 +63,7 @@ export function updatePlaylistBadges() {
     if (detail && ui.activePlaylist) {
         const stats = playlistOfflineStats(ui.activePlaylist, statusIndex);
         detail.textContent = stats.total
-            ? `${stats.done} z ${stats.total} na urządzeniu${stats.pending ? ` · ${stats.pending} w kolejce` : ''}${stats.bytes ? ` · ${fmtBytes(stats.bytes)}` : ''}`
+            ? `${stats.done} of ${stats.total} on the device${stats.pending ? ` · ${stats.pending} in the queue` : ''}${stats.bytes ? ` · ${fmtBytes(stats.bytes)}` : ''}`
             : '';
         const meter = document.querySelector('[data-playlist-meter] i');
         if (meter) meter.style.width = `${stats.percent}%`;
@@ -73,7 +73,7 @@ export function updatePlaylistBadges() {
 export function libraryTabsHtml() {
     const tab = (id, label) => `<button type="button" class="mu-tab${ui.libTab === id ? ' active' : ''}"
         data-act="lib-tab" data-tab="${id}" role="tab" aria-selected="${ui.libTab === id}">${label}</button>`;
-    return `<div class="mu-tabs" role="tablist" aria-label="Biblioteka">${tab('playlists', 'Playlisty')}${tab('server', 'Na serwerze')}</div>`;
+    return `<div class="mu-tabs" role="tablist" aria-label="Library">${tab('playlists', 'Playlists')}${tab('server', 'On the server')}</div>`;
 }
 
 export function playlistsHtml() {
@@ -81,41 +81,41 @@ export function playlistsHtml() {
         ? `<div class="mu-grid">${store.playlists.map((playlist) => cardHtml({
             image: artUrl(playlist.tracks?.[0] || {}),
             label: playlist.name,
-            sub: `${playlist.tracks?.length || 0} utworów`,
+            sub: `${playlist.tracks?.length || 0} tracks`,
             act: 'open-playlist',
             id: playlist.id,
             playlistId: playlist.id,
             coverKey: playlist.tracks?.[0] ? tkey(playlist.tracks[0]) : '',
         })).join('')}</div>`
-        : emptyHtml('Nie masz jeszcze playlist.', [{ label: '+ Nowa playlista', act: 'new-playlist' }]);
+        : emptyHtml('You have no playlists yet.', [{ label: '+ New playlist', act: 'new-playlist' }]);
     const shared = store.sharedPlaylists.length
         ? (ui.net === 'online'
-            ? `<h2 class="mu-section-title">Udostępnione Tobie</h2>${store.sharedPlaylists.map((grant) => `
+            ? `<h2 class="mu-section-title">Shared with you</h2>${store.sharedPlaylists.map((grant) => `
             <div class="mu-row" data-act="open-shared" data-id="${esc(grant.id || '')}" role="button" tabindex="0">
                 <span class="mu-row-art" aria-hidden="true"></span>
                 <div class="mu-row-main">
-                    <div class="mu-row-title">${esc(grant.label || grant.resource || 'Playlista')}</div>
-                    <div class="mu-row-sub">${esc(grant.owner || '')} · tylko odtwarzanie</div>
+                    <div class="mu-row-title">${esc(grant.label || grant.resource || 'Playlist')}</div>
+                    <div class="mu-row-sub">${esc(grant.owner || '')} · playback only</div>
                 </div>
             </div>`).join('')}`
-            : `<p class="mu-muted">Udostępnione playlisty wymagają połączenia z NAS.</p>`)
+            : `<p class="mu-muted">Shared playlists need a connection to the NAS.</p>`)
         : '';
     const sync = ui.lastSync
         ? `<p class="mu-sync-line">Ostatnia synchronizacja: ${esc(new Date(ui.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }))}
-           · <button type="button" class="mu-chip" data-act="refresh-library">Odśwież</button></p>`
+           · <button type="button" class="mu-chip" data-act="refresh-library">Refresh</button></p>`
         : '';
     const top = mostPlayed(8);
     const topSection = top.length
-        ? `<h2 class="mu-section-title">Najczęściej grane</h2>${top
+        ? `<h2 class="mu-section-title">Most played</h2>${top
             .map((entry) => rowHtml(entry.track, { ctx: 'library-top', sub: `${entry.count}×` }))
             .join('')}`
         : '';
-    return `${sync}<button type="button" class="mu-more" data-act="new-playlist">+ Nowa playlista</button>${topSection}${cards}${shared}`;
+    return `${sync}<button type="button" class="mu-more" data-act="new-playlist">+ New playlist</button>${topSection}${cards}${shared}`;
 }
 
 export function renderLibrary() {
     els.content.innerHTML = `
-        <h1 class="mu-h1">Biblioteka</h1>
+        <h1 class="mu-h1">Library</h1>
         ${libraryTabsHtml()}
         <div data-lib-body></div>`;
     paintLibrary();
@@ -150,26 +150,26 @@ export function paintServerList() {
     setQueueContext(tracks);
     indexTracks(tracks);
     const more = !needle && ui.server.items.length < ui.server.total
-        ? `<button type="button" class="mu-more" data-act="server-more">Więcej plików (${ui.server.items.length}/${ui.server.total})</button>`
+        ? `<button type="button" class="mu-more" data-act="server-more">More files (${ui.server.items.length}/${ui.server.total})</button>`
         : '';
     // Group headers are emitted by the row renderer as the artist changes, so the
     // list can still be appended in chunks (a NAS library can hold thousands).
     let previousArtist = null;
     const renderRow = (track) => {
-        const artist = track.artist || 'Bez wykonawcy';
+        const artist = track.artist || 'Unknown artist';
         let head = '';
         if (artist !== previousArtist) {
             previousArtist = artist;
-            const count = tracks.filter((item) => (item.artist || 'Bez wykonawcy') === artist).length;
+            const count = tracks.filter((item) => (item.artist || 'Unknown artist') === artist).length;
             head = `<div class="mu-section-head"><h2 class="mu-section-title">${esc(artist)}</h2>`
-                + `<button type="button" class="mu-chip" data-act="server-play-artist" data-artist="${esc(artist)}">▶ Wszystko (${count})</button></div>`;
+                + `<button type="button" class="mu-chip" data-act="server-play-artist" data-artist="${esc(artist)}">▶ All (${count})</button></div>`;
         }
         return head + rowHtml(track, { ctx: 'server' });
     };
     htmlList(box, tracks, renderRow, ui.server.loading
-        ? 'Wczytywanie biblioteki…'
-        : needle ? 'Brak plików pasujących do filtra.'
-            : 'Biblioteka na NAS jest pusta. Użyj „Pobierz na NAS” w menu utworu.');
+        ? 'Loading library…'
+        : needle ? 'No files match the filter.'
+            : 'The NAS library is empty. Use “Download to NAS” in the track menu.');
     if (more) box.insertAdjacentHTML('beforeend', more);
 }
 
@@ -177,12 +177,12 @@ export function renderServerTab() {
     const body = document.querySelector('[data-lib-body]');
     if (!body) return;
     body.innerHTML = `
-        ${ui.net === 'online' ? '' : '<p class="mu-muted">Biblioteka NAS wymaga połączenia — poniżej ostatnio wczytana lista.</p>'}
+        ${ui.net === 'online' ? '' : '<p class="mu-muted">The NAS library needs a connection — below is the last loaded list.</p>'}
         <div class="mu-inline-search">
             <input id="mu-server-search" type="search" value="${esc(ui.server.query)}"
-                   placeholder="Filtruj pliki na NAS…" aria-label="Filtruj bibliotekę NAS">
-            <button type="button" class="mu-btn small" data-act="server-reload">Odśwież</button>
-            <button type="button" class="mu-btn small" data-act="server-shrink" data-testid="server-shrink">Zmniejsz pliki</button>
+                   placeholder="Filter NAS files…" aria-label="Filter the NAS library">
+            <button type="button" class="mu-btn small" data-act="server-reload">Refresh</button>
+            <button type="button" class="mu-btn small" data-act="server-shrink" data-testid="server-shrink">Shrink files</button>
         </div>
         <div data-server-list></div>`;
     paintServerList();
@@ -191,7 +191,7 @@ export function renderServerTab() {
 
 export async function loadServerLibrary({ reset = false } = {}) {
     if (ui.net !== 'online') {
-        if (reset) toast('Biblioteka NAS wymaga połączenia', 'warning');
+        if (reset) toast('The NAS library needs a connection', 'warning');
         return;
     }
     if (ui.server.loading) return;
@@ -207,7 +207,7 @@ export async function loadServerLibrary({ reset = false } = {}) {
     } catch (error) {
         noteNetworkError();
         const box = document.querySelector('[data-server-list]');
-        if (box) box.innerHTML = errorHtml(`Nie udało się wczytać biblioteki NAS: ${errorText(error)}`, 'server-reload');
+        if (box) box.innerHTML = errorHtml(`Could not load the NAS library: ${errorText(error)}`, 'server-reload');
         logError('Music NAS library failed', errorText(error));
     } finally {
         ui.server.loading = false;
@@ -224,29 +224,29 @@ export async function renderPlaylistDetail() {
     const offlineStats = playlistOfflineStats(playlist);
     const readOnly = !!playlist.read_only;
     els.content.innerHTML = `
-        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Back">←</button>
         <div class="mu-detail-head">
             ${artUrl(tracks[0] || {}) ? `<img class="mu-detail-cover" src="${esc(artUrl(tracks[0]))}" data-cover-key="${esc(tkey(tracks[0]))}" alt="" loading="lazy">` : ''}
             <div>
-                <div class="mu-detail-label">${readOnly ? 'Udostępniona playlista' : 'Playlista'}</div>
-                <div class="mu-detail-title">${esc(playlist.name || 'Playlista')}</div>
-                <div class="mu-detail-meta">${tracks.length} utworów${offlineStats.bytes ? ` · ${fmtBytes(offlineStats.bytes)}` : ''} · <span data-playlist-download>${downloaded} z ${tracks.length} na urządzeniu</span></div>
+                <div class="mu-detail-label">${readOnly ? 'Shared playlist' : 'Playlist'}</div>
+                <div class="mu-detail-title">${esc(playlist.name || 'Playlist')}</div>
+                <div class="mu-detail-meta">${tracks.length} tracks${offlineStats.bytes ? ` · ${fmtBytes(offlineStats.bytes)}` : ''} · <span data-playlist-download>${downloaded} of ${tracks.length} on the device</span></div>
                 ${tracks.length ? `<div class="mu-meter mu-detail-meter" data-playlist-meter><i style="width:${Math.round((downloaded / tracks.length) * 100)}%"></i></div>` : ''}
             </div>
         </div>
         <div class="mu-detail-actions">
-            <button type="button" class="mu-playcircle" data-act="play-playlist" aria-label="Odtwórz">▶</button>
-            <button type="button" class="mu-smcircle" data-act="shuffle-playlist">Losowo</button>
-            <button type="button" class="mu-smcircle" data-act="download-playlist">Pobierz na telefon</button>
-            ${readOnly ? '' : '<button type="button" class="mu-smcircle" data-act="batch-to-nas">Pobierz na NAS</button>'}
-            ${readOnly || !tracks.length ? '' : '<button type="button" class="mu-smcircle" data-act="export-playlist">Eksportuj ZIP</button>'}
-            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="rename-playlist">Zmień nazwę</button>`}
+            <button type="button" class="mu-playcircle" data-act="play-playlist" aria-label="Play">▶</button>
+            <button type="button" class="mu-smcircle" data-act="shuffle-playlist">Shuffle</button>
+            <button type="button" class="mu-smcircle" data-act="download-playlist">Download to phone</button>
+            ${readOnly ? '' : '<button type="button" class="mu-smcircle" data-act="batch-to-nas">Download to NAS</button>'}
+            ${readOnly || !tracks.length ? '' : '<button type="button" class="mu-smcircle" data-act="export-playlist">Export ZIP</button>'}
+            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="rename-playlist">Rename</button>`}
             ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="import-m3u">Import M3U</button>`}
-            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="delete-playlist">${playlist.id === LIKED_PLAYLIST_ID ? 'Wyczyść polubienia' : 'Usuń playlistę'}</button>`}
+            ${readOnly ? '' : `<button type="button" class="mu-smcircle" data-act="delete-playlist">${playlist.id === LIKED_PLAYLIST_ID ? 'Clear likes' : 'Delete playlist'}</button>`}
         </div>
         ${tracks.length
-            ? `<div class="mu-inline-search"><input id="mu-pl-search" type="search" value="${esc(ui.plQuery)}" placeholder="Szukaj w playliście…" aria-label="Szukaj w playliście"></div><div data-pl-tracks></div>`
-            : emptyHtml('Playlista jest pusta.')}
+            ? `<div class="mu-inline-search"><input id="mu-pl-search" type="search" value="${esc(ui.plQuery)}" placeholder="Search in playlist…" aria-label="Search in playlist"></div><div data-pl-tracks></div>`
+            : emptyHtml('The playlist is empty.')}
     `;
     paintPlaylistTracks();
 }
@@ -260,7 +260,7 @@ export function paintPlaylistTracks() {
     const tracks = (playlist.tracks || []).filter((track) => !needle
         || `${track.title || ''} ${track.artist || ''}`.toLowerCase().includes(needle));
     htmlList(box, tracks, (track) => rowHtml(track, { ctx: readOnly ? 'shared' : 'playlist' }),
-        'Brak utworów pasujących do filtra.');
+        'No tracks match the filter.');
 }
 
 // ── click handlers for this area (composed in wire.js) ──
@@ -270,7 +270,7 @@ export const handlers = {
     },
     "refresh-library": async (_target, _act, _key) => {
         await refreshLibrary({ force: true });
-        toast(ui.net === 'online' ? 'Biblioteka odświeżona' : 'Bez połączenia — zostaje ostatnia kopia');
+        toast(ui.net === 'online' ? 'Library refreshed' : 'Offline — keeping the last copy');
         return;
     
     },
@@ -280,11 +280,11 @@ export const handlers = {
         // Convert heavy NAS files to 96 kbps AAC (server side, one at a time).
         try {
             await apiPost('/api/music/library/optimize', { threshold_mb: 8, bitrate: 96 });
-            toast('Optymalizacja biblioteki NAS rozpoczęta');
+            toast('NAS library optimisation started');
         } catch (error) {
             toast(error?.status === 409
-                ? 'Optymalizacja już trwa'
-                : `Nie udało się zlecić optymalizacji: ${errorText(error)}`, 'warning');
+                ? 'Optimisation already running'
+                : `Could not start the optimisation: ${errorText(error)}`, 'warning');
             return;
         }
         const poll = async () => {
@@ -293,10 +293,10 @@ export const handlers = {
             if (!state) return;
             if (state.running) { setTimeout(poll, 2000); return; }
             if (state.total) {
-                toast(`Biblioteka mniejsza o ${fmtBytes(state.saved || 0)} (${state.done} plików)`, 'success');
+                toast(`Library smaller by ${fmtBytes(state.saved || 0)} (${state.done} files)`, 'success');
                 loadServerLibrary({ reset: true }).catch(() => {});
             } else {
-                toast('Brak plików powyżej progu — biblioteka jest już lekka');
+                toast('No files above the threshold — the library is already lean');
             }
         };
         setTimeout(poll, 2000);
@@ -307,7 +307,7 @@ export const handlers = {
     },
     "server-play-artist": async (target, _act, _key) => {
         const artist = target.dataset.artist || '';
-        const tracks = serverTracks().filter((track) => (track.artist || 'Bez wykonawcy') === artist);
+        const tracks = serverTracks().filter((track) => (track.artist || 'Unknown artist') === artist);
         if (!tracks.length) return;
         setQueueContext(tracks);
         engine.playQueue(tracks, 0);
@@ -318,7 +318,7 @@ export const handlers = {
     "rename-playlist": async (_target, _act, _key) => {
         const playlist = ui.activePlaylist;
         if (!playlist) return;
-        const name = await promptText('Zmień nazwę playlisty', playlist.name || 'Nazwa');
+        const name = await promptText('Rename playlist', playlist.name || 'Name');
         if (!name || name === playlist.name) return;
         try {
             await json(`/api/music/playlists/${encodeURIComponent(playlist.id)}`, {
@@ -329,10 +329,10 @@ export const handlers = {
             playlist.name = name;
             const local = store.playlists.find((item) => item.id === playlist.id);
             if (local) local.name = name;
-            toast('Nazwa zmieniona');
+            toast('Playlist renamed');
             renderPlaylistDetail();
         } catch (error) {
-            toast(`Nie udało się zmienić nazwy: ${errorText(error)}`, 'error');
+            toast(`Could not rename: ${errorText(error)}`, 'error');
         }
         return;
     
@@ -350,7 +350,7 @@ export const handlers = {
         submit.textContent = 'Importuj';
         submit.addEventListener('click', async () => {
             const content = area.value.trim();
-            if (!content) { toast('Wklej listę M3U', 'warning'); return; }
+            if (!content) { toast('Paste an M3U list', 'warning'); return; }
             try {
                 const result = await json(`/api/music/playlists/${encodeURIComponent(playlist.id)}/import-m3u`, {
                     method: 'POST',
@@ -360,10 +360,10 @@ export const handlers = {
                 closeSheet();
                 await refreshLibrary({ force: true });
                 const missing = (result.unmatched || []).length;
-                toast(`Dodano ${result.added}${missing ? `, nie znaleziono ${missing}` : ''}`, missing ? 'warning' : 'info');
+                toast(`Added ${result.added}${missing ? `, ${missing} not found` : ''}`, missing ? 'warning' : 'info');
                 if (ui.view === 'playlist') renderPlaylistDetail();
             } catch (error) {
-                toast(`Import nie powiódł się: ${errorText(error)}`, 'error');
+                toast(`Import failed: ${errorText(error)}`, 'error');
             }
         });
         openSheet('Import listy M3U', [area, submit]);
@@ -387,25 +387,25 @@ export const handlers = {
     "download-playlist": async (_target, _act, _key) => {
         const tracks = ui.activePlaylist?.tracks || [];
         const queued = offline.downloadPlaylist(tracks);
-        toast(queued ? `${queued} utworów w kolejce pobierania` : 'Wszystko z tej playlisty jest już na urządzeniu');
+        toast(queued ? `${queued} tracks in the download queue` : 'Everything from this playlist is already on the device');
         return;
     
     },
     "delete-playlist": async (_target, _act, _key) => {
         const playlist = ui.activePlaylist;
         if (!playlist) return;
-        openSheet('Usunąć playlistę?', [
-            sheetButton(playlist.id === LIKED_PLAYLIST_ID ? 'Tak, wyczyść' : 'Tak, usuń', async () => {
+        openSheet('Delete the playlist?', [
+            sheetButton(playlist.id === LIKED_PLAYLIST_ID ? 'Yes, clear' : 'Yes, delete', async () => {
                 try {
                     await json(`/api/music/playlists/${playlist.id}`, { method: 'DELETE' });
                     store.playlists = store.playlists.filter((item) => item.id !== playlist.id);
                     if (playlist.id === LIKED_PLAYLIST_ID) store.liked = [];
                     await persistPlaylists();
-                    toast(playlist.id === LIKED_PLAYLIST_ID ? 'Polubienia wyczyszczone' : 'Playlista usunięta');
+                    toast(playlist.id === LIKED_PLAYLIST_ID ? 'Likes cleared' : 'Playlist deleted');
                     go('library');
                 } catch (error) { toast(errorText(error), 'error'); }
             }),
-            sheetButton('Anuluj', () => {}),
+            sheetButton('Cancel', () => {}),
         ]);
         return;
     

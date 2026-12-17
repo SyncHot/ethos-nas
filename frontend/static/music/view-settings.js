@@ -19,85 +19,85 @@ export function renderSettings() {
     const eqPreset = ui.eqPreset || 'flat';
     const capMb = Math.round(offline.maxBytes() / (1024 * 1024));
     els.content.innerHTML = `
-        <h1 class="mu-h1">Ustawienia</h1>
+        <h1 class="mu-h1">Settings</h1>
         <div class="mu-settings-card">
             <h3>Muzyka offline</h3>
-            <p>Każdy utwór z playlisty jest pobierany na to urządzenie i znika, gdy usuniesz go ze wszystkich playlist.</p>
+            <p>Every track from the playlist is downloaded to this device and disappears when you remove it from all playlists.</p>
             <div class="mu-toggle-row">
-                <span>Pobieraj playlisty automatycznie</span>
-                <input type="checkbox" id="mu-auto-offline" ${offline.isAutoDownload() ? 'checked' : ''} aria-label="Pobieraj playlisty automatycznie">
+                <span>Download playlists automatically</span>
+                <input type="checkbox" id="mu-auto-offline" ${offline.isAutoDownload() ? 'checked' : ''} aria-label="Download playlists automatically">
             </div>
             <div class="mu-toggle-row">
-                <span>Równoległe pobierania</span>
-                <select id="mu-parallel" class="mu-select" aria-label="Ile utworów pobierać równolegle">
+                <span>Parallel downloads</span>
+                <select id="mu-parallel" class="mu-select" aria-label="How many tracks to download in parallel">
                     ${[1, 2, 4, 6].map((n) => `<option value="${n}" ${offline.downloadParallelism() === n ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
             <div class="mu-toggle-row">
-                <span>Tylko Wi-Fi (pauza na LTE)</span>
-                <input type="checkbox" id="mu-wifi-only" ${offline.isWifiOnly() ? 'checked' : ''} aria-label="Pobieraj tylko przez Wi-Fi">
+                <span>Wi-Fi only (pause on LTE)</span>
+                <input type="checkbox" id="mu-wifi-only" ${offline.isWifiOnly() ? 'checked' : ''} aria-label="Download only over Wi-Fi">
             </div>
             <div class="mu-toggle-row">
-                <span>Ile utworów z playlisty pobierać</span>
-                <select id="mu-prefetch" class="mu-select" aria-label="Ile utworów z playlisty pobierać">
-                    ${[0, 10, 25, 50, 100].map((n) => `<option value="${n}" ${offline.prefetchPerPlaylist() === n ? 'selected' : ''}>${n === 0 ? 'wszystkie' : `pierwsze ${n}`}</option>`).join('')}
+                <span>How many tracks from a playlist to download</span>
+                <select id="mu-prefetch" class="mu-select" aria-label="How many tracks from a playlist to download">
+                    ${[0, 10, 25, 50, 100].map((n) => `<option value="${n}" ${offline.prefetchPerPlaylist() === n ? 'selected' : ''}>${n === 0 ? 'all' : `pierwsze ${n}`}</option>`).join('')}
                 </select>
             </div>
             <div class="mu-toggle-row">
-                <span>Limit miejsca na muzykę (MB, 0 = brak)</span>
-                <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Limit miejsca na muzykę w megabajtach">
+                <span>Music storage limit (MB, 0 = none)</span>
+                <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Music storage limit in megabytes">
             </div>
             <div class="mu-meter" data-storage-meter><i></i></div>
             <p data-storage-text>${esc(storageText())}</p>
             <div class="mu-durability" data-durability>
-                <p><strong>Trwałe na urządzeniu:</strong> ${esc(stats.persisted ? 'tak' : 'jeszcze nie — zainstaluj aplikację i korzystaj z niej regularnie')}</p>
-                <p><strong>Magazyn:</strong> ${esc(stats.store === 'opfs' ? 'pliki OPFS' : 'IndexedDB (fallback)')} · ${stats.count} plików${stats.orphaned ? ` · ${stats.orphaned} poza playlistami` : ''}</p>
+                <p><strong>Persistent on device:</strong> ${esc(stats.persisted ? 'yes' : 'not yet — install the app and use it regularly')}</p>
+                <p><strong>Store:</strong> ${esc(stats.store === 'opfs' ? 'OPFS files' : 'IndexedDB (fallback)')} · ${stats.count} files${stats.orphaned ? ` · ${stats.orphaned} outside playlists` : ''}</p>
                 <p data-verify-line>${esc(verifyText())}</p>
                 <div class="mu-row-actions">
-                    <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
-                    <button type="button" class="mu-btn small" data-act="open-maintenance">Konserwacja${stats.orphaned ? ` (${stats.orphaned})` : ''}</button>
+                    <button type="button" class="mu-btn small" data-act="verify-downloads">Check downloads</button>
+                    <button type="button" class="mu-btn small" data-act="open-maintenance">Maintenance${stats.orphaned ? ` (${stats.orphaned})` : ''}</button>
                 </div>
             </div>
             <div class="mu-row-actions">
-                <button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}" ${runnable || paused ? '' : 'disabled'}>${paused ? 'Wznów pobieranie' : 'Wstrzymaj pobieranie'}</button>
-                <button type="button" class="mu-btn small" data-act="open-downloads">Pobrane</button>
-                <button type="button" class="mu-btn small danger" data-act="clear-downloads">Wyczyść pobrane</button>
+                <button type="button" class="mu-btn small" data-act="${paused ? 'resume-downloads' : 'pause-downloads'}" ${runnable || paused ? '' : 'disabled'}>${paused ? 'Resume download' : 'Pause downloads'}</button>
+                <button type="button" class="mu-btn small" data-act="open-downloads">Downloads</button>
+                <button type="button" class="mu-btn small danger" data-act="clear-downloads">Clear downloads</button>
             </div>
         </div>
         <div class="mu-settings-card">
-            <h3>Korektor</h3>
-            <p>Pięć pasm + normalizacja głośności (WebAudio). ${eq.supported ? '' : 'Ta przeglądarka nie ma WebAudio — korektor jest niedostępny.'}</p>
+            <h3>Equaliser</h3>
+            <p>Five bands + volume normalisation (WebAudio). ${eq.supported ? '' : 'This browser has no WebAudio — the equaliser is unavailable.'}</p>
             <div class="mu-toggle-row">
-                <span>Włączony</span>
-                <input type="checkbox" id="mu-eq-on" ${eq.on ? 'checked' : ''} aria-label="Korektor włączony">
+                <span>On</span>
+                <input type="checkbox" id="mu-eq-on" ${eq.on ? 'checked' : ''} aria-label="Equaliser on">
             </div>
             <div class="mu-toggle-row">
                 <span>Preset</span>
-                <select id="mu-eq-preset" class="mu-select" aria-label="Preset korektora">
+                <select id="mu-eq-preset" class="mu-select" aria-label="Equaliser preset">
                     ${Object.entries(EQ_PRESETS).map(([id, preset]) => `<option value="${id}" ${eqPreset === id ? 'selected' : ''}>${esc(preset.label)}</option>`).join('')}
                 </select>
             </div>
             <div class="mu-toggle-row">
-                <span>Normalizacja</span>
-                <input type="checkbox" id="mu-eq-norm" ${eq.normalize ? 'checked' : ''} aria-label="Normalizacja głośności">
+                <span>Normalisation</span>
+                <input type="checkbox" id="mu-eq-norm" ${eq.normalize ? 'checked' : ''} aria-label="Volume normalisation">
             </div>
         </div>
         <div class="mu-settings-card">
-            <h3>Wygląd</h3>
-            <p>Motyw jasny, ciemny albo automatyczny (z systemu) — wspólny z resztą EthOS na tym urządzeniu.</p>
-            <button type="button" class="mu-btn small" data-act="toggle-theme">Zmień motyw</button>
+            <h3>Appearance</h3>
+            <p>Light, dark or automatic (from the system) theme — shared with the rest of EthOS on this device.</p>
+            <button type="button" class="mu-btn small" data-act="toggle-theme">Change theme</button>
         </div>
         <div class="mu-settings-card">
-            <h3>Konto</h3>
-            <p>Zalogowany jako <strong>${esc(getCurrentClaims()?.username || '')}</strong>. Wylogowanie usuwa token z tego urządzenia; pobrane pliki zostają.</p>
+            <h3>Account</h3>
+            <p>Logged in as <strong>${esc(getCurrentClaims()?.username || '')}</strong>. Logging out removes the token from this device; downloaded files stay.</p>
             <div class="mu-row-actions">
-                <button type="button" class="mu-btn small" data-act="install-app" ${ui.installPrompt ? '' : 'hidden'}>Zainstaluj aplikację</button>
-                <button type="button" class="mu-btn small danger" data-act="logout">Wyloguj</button>
+                <button type="button" class="mu-btn small" data-act="install-app" ${ui.installPrompt ? '' : 'hidden'}>Install the app</button>
+                <button type="button" class="mu-btn small danger" data-act="logout">Log out</button>
             </div>
         </div>
         <div class="mu-settings-card">
-            <h3>O aplikacji</h3>
-            <p>EthOS Music PWA — telefon korzysta z tego samego konta i biblioteki co aplikacja na komputerze. Odtwarzanie w tle działa przez Media Session; przy braku sieci grają pobrane playlisty i odcinki.</p>
+            <h3>About</h3>
+            <p>EthOS Music PWA — the phone uses the same account and library as the desktop app. Background playback works through Media Session; offline, downloaded playlists and episodes play.</p>
         </div>
     `;
     const toggle = $('mu-auto-offline');
@@ -106,7 +106,7 @@ export function renderSettings() {
             offline.setAutoDownload(toggle.checked);
             if (toggle.checked) {
                 offline.syncPlaylists(store.playlists);
-                toast('Playlisty będą pobierane na to urządzenie');
+                toast('Playlists will be downloaded to this device');
             }
         });
     }
@@ -114,14 +114,14 @@ export function renderSettings() {
     if (parallel) {
         parallel.addEventListener('change', () => {
             const value = offline.setDownloadParallelism(Number(parallel.value));
-            toast(value === 1 ? 'Pobieranie po kolei' : `Pobieranie po ${value} równolegle`);
+            toast(value === 1 ? 'Downloading one by one' : `Downloading ${value} in parallel`);
         });
     }
     const wifi = $('mu-wifi-only');
     if (wifi) {
         wifi.addEventListener('change', () => {
             offline.setWifiOnly(wifi.checked);
-            toast(wifi.checked ? 'Pobieranie tylko przez Wi-Fi' : 'Pobieranie może używać danych mobilnych');
+            toast(wifi.checked ? 'Downloading only over Wi-Fi' : 'Downloads may use mobile data');
             renderSettings();
         });
     }
@@ -129,7 +129,7 @@ export function renderSettings() {
     if (prefetch) {
         prefetch.addEventListener('change', () => {
             const value = offline.setPrefetchPerPlaylist(Number(prefetch.value));
-            toast(value ? `Z playlisty pobieram pierwsze ${value} utworów` : 'Z playlisty pobieram wszystkie utwory');
+            toast(value ? `Downloading the first ${value} tracks from the playlist` : 'Downloading all tracks from the playlist');
             offline.syncPlaylists(store.playlists).catch(() => {});
         });
     }
@@ -137,14 +137,14 @@ export function renderSettings() {
     if (cap) {
         cap.addEventListener('change', () => {
             const value = offline.setMaxBytes(Math.max(0, Number(cap.value) || 0) * 1024 * 1024);
-            toast(value ? `Limit pobierania: ${fmtBytes(value)}` : 'Limit pobierania wyłączony');
+            toast(value ? `Limit pobierania: ${fmtBytes(value)}` : 'Download limit off');
         });
     }
     const eqOn = $('mu-eq-on');
     if (eqOn) {
         eqOn.addEventListener('change', () => {
             engine.setEq({ on: eqOn.checked });
-            toast(eqOn.checked ? 'Korektor włączony' : 'Korektor wyłączony');
+            toast(eqOn.checked ? 'Equaliser on' : 'Equaliser off');
         });
     }
     const eqPresetSelect = $('mu-eq-preset');
@@ -153,7 +153,7 @@ export function renderSettings() {
             const preset = EQ_PRESETS[eqPresetSelect.value] || EQ_PRESETS.flat;
             ui.eqPreset = eqPresetSelect.value;
             engine.setEq({ on: true, bands: preset.bands });
-            toast(`Korektor: ${preset.label}`);
+            toast(`Equaliser: ${preset.label}`);
             renderSettings();
         });
     }
@@ -161,7 +161,7 @@ export function renderSettings() {
     if (eqNorm) {
         eqNorm.addEventListener('change', () => {
             engine.setEq({ normalize: eqNorm.checked });
-            toast(eqNorm.checked ? 'Normalizacja włączona' : 'Normalizacja wyłączona');
+            toast(eqNorm.checked ? 'Normalisation on' : 'Normalisation off');
         });
     }
     hydrateVerifyLine().catch(() => {});
@@ -182,42 +182,42 @@ export function renderDiagnostics() {
     const stats = offline.stats();
     const storage = offline.storageInfo();
     const timing = bootTiming();
-    const sw = 'serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'kontroluje stronę' : 'zarejestrowany, bez kontroli') : 'brak';
+    const sw = 'serviceWorker' in navigator ? (navigator.serviceWorker.controller ? 'controlling the page' : 'registered, not controlling') : 'none';
     const ring = ui.errors.slice(-5).reverse();
     const rows = [
-        ['Aplikacja', `${location.host} · ${navigator.userAgent.includes('Android') ? 'Android' : 'desktop'} · ${screen.width}×${screen.height}`],
-        ['Sieć', `${ui.net}${navigator.onLine ? '' : ' (offline)'}`],
-        ['Trwałe miejsce', stats.persisted ? 'tak' : 'nie'],
-        ['Magazyn', `${stats.store === 'opfs' ? 'OPFS' : 'IndexedDB'} · ${stats.count} plików · ${fmtBytes(stats.bytes)}${stats.orphaned ? ` · ${stats.orphaned} sierot` : ''}`],
-        ['Quota', storage?.quota ? `${fmtBytes(storage.usage)} z ${fmtBytes(storage.quota)}` : 'brak danych'],
-        ['Ostatnia weryfikacja', verifyText()],
-        ['Boot', timing ? `DCL ${timing.domContentLoaded} ms · load ${timing.load} ms` : 'brak danych'],
+        ['App', `${location.host} · ${navigator.userAgent.includes('Android') ? 'Android' : 'desktop'} · ${screen.width}×${screen.height}`],
+        ['Network', `${ui.net}${navigator.onLine ? '' : ' (offline)'}`],
+        ['Persistent storage', stats.persisted ? 'yes' : 'no'],
+        ['Store', `${stats.store === 'opfs' ? 'OPFS' : 'IndexedDB'} · ${stats.count} files · ${fmtBytes(stats.bytes)}${stats.orphaned ? ` · ${stats.orphaned} orphans` : ''}`],
+        ['Quota', storage?.quota ? `${fmtBytes(storage.usage)} of ${fmtBytes(storage.quota)}` : 'no data'],
+        ['Last verification', verifyText()],
+        ['Boot', timing ? `DCL ${timing.domContentLoaded} ms · load ${timing.load} ms` : 'no data'],
         ['Service worker', sw],
-        ['Błędy połączenia', ring.length ? ring.map((e) => `${new Date(e.at).toLocaleTimeString('pl-PL')} ${e.net}`).join(' · ') : 'brak'],
-        ['Wersja', ui.appVersion || '—'],
+        ['Connection errors', ring.length ? ring.map((e) => `${new Date(e.at).toLocaleTimeString('pl-PL')} ${e.net}`).join(' · ') : 'none'],
+        ['Version', ui.appVersion || '—'],
     ];
     const report = rows.map(([label, value]) => `${label}: ${value}`).join('\n');
     els.content.innerHTML = `
-        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
-        <h1 class="mu-h1">Diagnostyka</h1>
-        <p class="mu-muted">Stan urządzenia i aplikacji. „Kopiuj raport” wkleja go do zgłoszenia błędu.</p>
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Back">←</button>
+        <h1 class="mu-h1">Diagnostics</h1>
+        <p class="mu-muted">Device and app state. “Copy report” pastes it into a bug report.</p>
         <div class="mu-settings-card">
             ${rows.map(([label, value]) => `<div class="mu-diag-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
         </div>
         <div class="mu-settings-card">
-            <h3>Magazyn pobranych plików</h3>
-            <p data-testid="diag-persist">Trwałe przechowywanie: <strong>${stats.persisted ? 'tak' : 'nie'}</strong>
+            <h3>Downloaded files store</h3>
+            <p data-testid="diag-persist">Persistent storage: <strong>${stats.persisted ? 'yes' : 'no'}</strong>
                 ${stats.persisted
-                    ? '— system nie usunie pobranych plików przy braku miejsca.'
-                    : '— przeglądarka może usunąć pobrane pliki pod presją miejsca.'}</p>
-            ${stats.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Ustaw trwałe przechowywanie</button>'}
-            <p class="mu-muted">Czyszczenie danych witryny usuwa pliki mimo tego ustawienia. Po nim
-                „Sprawdź pobrane” odtworzy je z NAS, zanim cokolwiek poleci z YouTube.</p>
+                    ? ' — the system will not delete downloaded files when space is low.'
+                    : ' — the browser may delete downloaded files under storage pressure.'}</p>
+            ${stats.persisted ? '' : '<button type="button" class="mu-btn small" data-act="persist-request">Set persistent storage</button>'}
+            <p class="mu-muted">Clearing site data removes the files despite this setting. After that
+                “Check downloads” restores them from the NAS before anything is fetched from YouTube.</p>
         </div>
         <div class="mu-row-actions">
-            <button type="button" class="mu-btn small" data-act="copy-diagnostics">Kopiuj raport</button>
-            <button type="button" class="mu-btn small" data-act="verify-downloads">Sprawdź pobrane</button>
-            <button type="button" class="mu-btn small" data-act="probe-net">Sprawdź NAS</button>
+            <button type="button" class="mu-btn small" data-act="copy-diagnostics">Copy report</button>
+            <button type="button" class="mu-btn small" data-act="verify-downloads">Check downloads</button>
+            <button type="button" class="mu-btn small" data-act="probe-net">Check NAS</button>
         </div>
     `;
     ui.diagReport = report;
@@ -238,27 +238,27 @@ export function openAbout() {
     };
     const nodes = [
         node(`EthOS Music PWA — ${location.host}`),
-        node(`Na tym urządzeniu: ${stats.count} utworów · ${fmtBytes(stats.bytes)}`),
-        node('Telefon korzysta z tego samego konta i biblioteki co aplikacja na komputerze. '
-            + 'Odtwarzanie w tle działa przez Media Session, a bez sieci grają pobrane playlisty i odcinki.'),
+        node(`On this device: ${stats.count} tracks · ${fmtBytes(stats.bytes)}`),
+        node('The phone uses the same account and library as the desktop app. '
+            + 'Background playback works through Media Session; offline, downloaded playlists and episodes play.'),
     ];
     if (ui.installPrompt) {
-        nodes.push(sheetButton('Zainstaluj aplikację', () => els.install.click()));
+        nodes.push(sheetButton('Install the app', () => els.install.click()));
     }
-    openSheet('O aplikacji', nodes);
+    openSheet('About', nodes);
 }
 
 // ── click handlers for this area (composed in wire.js) ──
 
 export const handlers = {
-    "open-maintenance": async (_target, _act, _key) => { go('maintenance'); return; 
+    "open-maintenance": async (_target, _act, _key) => { go('maintenance'); return;
     },
     "copy-diagnostics": async (_target, _act, _key) => {
         try {
             await navigator.clipboard.writeText(ui.diagReport || '');
-            toast('Raport skopiowany do schowka');
-        } catch { toast('Nie mogę skopiować — zaznacz tekst ręcznie', 'warning'); }
+            toast('Report copied to clipboard');
+        } catch { toast('Cannot copy — select the text manually', 'warning'); }
         return;
-    
+
     },
 };

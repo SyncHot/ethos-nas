@@ -524,7 +524,7 @@ def main() -> int:
         page.wait_for_selector(".em-menu .em-menuitem")
         page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /Usuń z NAS/.test(b.textContent)).click()"
+            ".find(b => /Delete from NAS/.test(b.textContent)).click()"
         )
         page.wait_for_timeout(400)
         after_rows = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
@@ -617,7 +617,7 @@ def main() -> int:
         page.wait_for_selector(".em-menu .em-menuitem")
         page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /Pobierz na NAS/.test(b.textContent)).click()"
+            ".find(b => /Download to NAS/.test(b.textContent)).click()"
         )
         page.wait_for_timeout(400)
         page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -655,12 +655,12 @@ def main() -> int:
         page.wait_for_selector(".em-menu .em-menuitem")
         chapter_item = page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".some(b => /Rozdziały/.test(b.textContent))"
+            ".some(b => /Chapters/.test(b.textContent))"
         )
         check("an episode with a chapters URL offers the chapter list", chapter_item)
         page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /Rozdziały/.test(b.textContent)).click()"
+            ".find(b => /Chapters/.test(b.textContent)).click()"
         )
         page.wait_for_selector("[data-testid=em-chapters]", timeout=5000)
         chapters = page.evaluate("__qs('[data-testid=em-chapters] button')")
@@ -709,7 +709,7 @@ def main() -> int:
         )
         page.wait_for_timeout(600)
         toasts = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
-        check("M3U import reports how many tracks matched", "Dodano 2 utworów" in toasts, toasts[:120])
+        check("M3U import reports how many tracks matched", "Added 2 tracks" in toasts, toasts[:120])
 
         import_calls = [b for path, b in BODIES if path.endswith("/import-m3u")]
         check("M3U import posts the file content", bool(import_calls) and "#EXTM3U" in import_calls[-1].get("content", ""),
@@ -779,7 +779,7 @@ def main() -> int:
         check("the sleep dialog offers minutes, end of track and after-N", options >= 8, f"{options} options")
         page.click("[data-testid=em-sleep-end-track]")
         page.wait_for_timeout(150)
-        sleep_label = page.evaluate("document.body.textContent.includes('Wyłącznik: po tym utworze')")
+        sleep_label = page.evaluate("document.body.textContent.includes('Sleep timer: after this track')")
         check("end-of-track mode shows in the player", bool(sleep_label))
         page.click("[data-testid=em-fp-sleep]")
         page.wait_for_selector("[data-testid=em-sleep-off]", timeout=5000)
@@ -978,17 +978,17 @@ def main() -> int:
         page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # back to episode 1
         page.wait_for_timeout(400)
         resumed = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
-        check("replaying the episode announces the resume point", "Wznawiam" in resumed, resumed[-120:])
+        check("replaying the episode announces the resume point", "Resumed" in resumed, resumed[-120:])
 
         page.evaluate("document.querySelectorAll('.em-row')[0].querySelector('.hidden-idx').click()")
         page.wait_for_selector(".em-menu .em-menuitem")
         restart = page.evaluate(
-            "Array.from(document.querySelectorAll('.em-menu .em-menuitem')).some(b => /Zacznij od początku/.test(b.textContent))"
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem')).some(b => /Start over/.test(b.textContent))"
         )
         check("the menu offers “start from the beginning”", restart)
         page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /Zacznij od początku/.test(b.textContent)).click()"
+            ".find(b => /Start over/.test(b.textContent)).click()"
         )
         page.wait_for_timeout(250)
         cleared = page.evaluate("localStorage.getItem('ethos.music.positions') || '{}'")
@@ -1004,7 +1004,7 @@ def main() -> int:
         same_list = page.evaluate("window.__radioList === document.querySelector('[data-radio-list]')")
         fav_added = page.evaluate("__qs('[data-radio-favs] [data-fav-id]')")
         check("a radio heart updates in place (the station list is the same node)", same_list)
-        check("the clicked station appears in Ulubione", fav_added == 1, f"{fav_added} favourites")
+        check("the clicked station appears in Favorites", fav_added == 1, f"{fav_added} favourites")
 
         # ── NAS ordering and artist grouping ─────────────────────────────────
         page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -1098,7 +1098,7 @@ def main() -> int:
         boot5.wait_for_timeout(700)
         toast_text = boot5.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
         check("a failed refresh keeps the cached copy and says so",
-              "ostatnią kopię biblioteki" in toast_text and boot5.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
+              "last library copy" in toast_text and boot5.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
               toast_text[:120])
         MODE["state_fail"] = False
         boot5.close()
@@ -1132,12 +1132,12 @@ def main() -> int:
         fin.wait_for_timeout(250)
         fin.evaluate("__click('.em-card')")
         fin.wait_for_selector("[data-testid=em-played-badge]", timeout=5000)
-        check("the podcast row shows the “przesłuchane” badge", True)
+        check("the podcast row shows the “played” badge", True)
         fin.evaluate("document.querySelectorAll('.em-row')[0].querySelector('.hidden-idx').click()")
         fin.wait_for_selector(".em-menu .em-menuitem")
         fin.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /Zacznij od początku/.test(b.textContent))?.click()"
+            ".find(b => /Start over/.test(b.textContent))?.click()"
         )
         fin.wait_for_timeout(300)
         fin.evaluate("document.querySelector('.em-icon-btn[data-act=\"back\"]')?.click()")
@@ -1202,7 +1202,7 @@ def main() -> int:
         resumed.evaluate(JS_HELPERS)
         resumed.wait_for_selector("[data-testid=em-resume-shelf]", timeout=5000)
         card_text = resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').textContent")
-        check("home lists the half-listened episode", "Odcinek 1" in card_text and "pozostało" in card_text,
+        check("home lists the half-listened episode", "Odcinek 1" in card_text and "left" in card_text,
               card_text[:80])
 
         resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').click()")
@@ -1381,13 +1381,13 @@ def main() -> int:
 
         swipe.evaluate("""(() => {
             const stats = Array.from(document.querySelectorAll('[data-swipe=liked] [data-testid=em-swipe-action]'));
-            const queueAction = stats.find(b => /kolejki/i.test(b.getAttribute('aria-label') || ''));
+            const queueAction = stats.find(b => /queue/i.test(b.getAttribute('aria-label') || ''));
             if (queueAction) queueAction.click();
         })()""")
         swipe.wait_for_timeout(300)
         toasts = swipe.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
         closed = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)") == 0
-        check("a swipe action runs and closes the strip", "Dodano do kolejki" in toasts and closed,
+        check("a swipe action runs and closes the strip", "Added to queue" in toasts and closed,
               f"{toasts[-40:]} closed={closed}")
 
         drag("[data-swipe=liked] .em-row", 0, 120, steps=6)
@@ -1749,7 +1749,7 @@ def main() -> int:
             "document.querySelectorAll('[data-testid=em-card-heart]')[0].getAttribute('aria-pressed')"
         )
         check("a card heart toggles the like", pressed == "true", f"aria-pressed={pressed}")
-        check("the home Polubione tile follows a like", tile_after != tile_before,
+        check("the home Liked tracks tile follows a like", tile_after != tile_before,
               f"{tile_before} -> {tile_after}")
 
         # Liking from the mini bar must repaint a row heart of the same track.

@@ -28,7 +28,7 @@ export function syncPodcastDownloads(podcastId, episodes, { limit = PODCAST_AUTO
         queued += 1;
         if (queued >= limit) break;
     }
-    if (queued) toast(`${queued} nowych odcinków w kolejce pobierania`);
+    if (queued) toast(`${queued} new episodes in the download queue`);
     return queued;
 }
 
@@ -55,7 +55,7 @@ export async function toggleFavourite(stationId) {
             body: JSON.stringify({ favorites: store.radioFavorites, recents: store.radioRecents }),
         });
     } catch (error) {
-        toast(`Ulubione niezsynchronizowane: ${errorText(error)}`, 'warning');
+        toast(`Favorites not synced: ${errorText(error)}`, 'warning');
     }
     if (ui.view === 'radio') renderRadio();
 }
@@ -70,28 +70,28 @@ export function sharedTrack({ url, text, title }) {
     const haystack = raw || String(text || '');
     const yt = sharedYoutubeId(haystack);
     if (yt) {
-        return { id: yt, title: String(title || '').trim() || 'Udostępniony utwór', artist: '', thumbnail: '', file_url: '' };
+        return { id: yt, title: String(title || '').trim() || 'Shared track', artist: '', thumbnail: '', file_url: '' };
     }
     if (/^https?:\/\//i.test(raw)) {
-        return { id: '', title: String(title || '').trim() || 'Udostępniony plik', artist: '', thumbnail: '', file_url: raw };
+        return { id: '', title: String(title || '').trim() || 'Shared file', artist: '', thumbnail: '', file_url: raw };
     }
     return null;
 }
 
 export function handleSharedLink(payload) {
     const track = sharedTrack(payload);
-    if (!track) { toast('Nie rozpoznałem tego linku', 'warning'); return; }
+    if (!track) { toast('Could not recognise this link', 'warning'); return; }
     indexTracks([track]);
     const nodes = [
-        sheetButton('Odtwórz teraz', () => { engine.playQueue([track]); openPlayer(); }),
-        sheetButton('Pobierz na to urządzenie', () => {
+        sheetButton('Play now', () => { engine.playQueue([track]); openPlayer(); }),
+        sheetButton('Download to this device', () => {
             if (isEpisode(track)) offline.downloadEpisode(track);
             else offline.downloadTrack(track);
-            toast('Pobieranie dodane do kolejki');
+            toast('Download added to the queue');
         }),
-        sheetButton('Dodaj do playlisty', () => pickPlaylist(track)),
+        sheetButton('Add to playlist', () => pickPlaylist(track)),
     ];
-    if (track.id) nodes.push(sheetButton('Pobierz na NAS (m4a)', () => downloadToNas(track)));
+    if (track.id) nodes.push(sheetButton('Download to NAS (m4a)', () => downloadToNas(track)));
     openSheet(track.title, nodes);
 }
 
@@ -124,7 +124,7 @@ export async function reorderPlaylist(from, to) {
         if (local) local.tracks = tracks;
     } catch (error) {
         noteNetworkError();
-        toast(`Nie udało się zapisać kolejności: ${errorText(error)}`, 'error');
+        toast(`Could not save the order: ${errorText(error)}`, 'error');
         await refreshLibrary({ force: true }).catch(() => {});
     }
 }
@@ -142,24 +142,24 @@ export async function removeFromPlaylist(track) {
         await persistPlaylists();
         renderPlaylistDetail();
     } catch (error) {
-        toast(`Nie udało się usunąć utworu: ${errorText(error)}`, 'error');
+        toast(`Could not remove the track: ${errorText(error)}`, 'error');
     }
 }
 
 export async function exportTrack(track) {
     const src = downloadSrc(track);
-    if (!src) { toast('Nie ma skąd wyeksportować tego utworu', 'warning'); return; }
-    toast('Przygotowuję plik…');
+    if (!src) { toast('There is nothing to export this track from', 'warning'); return; }
+    toast('Preparing the file…');
     try {
         const res = await apiFetch(src);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
         const name = exportName(track, res.headers.get('content-type') || blob.type);
         triggerDownload(URL.createObjectURL(blob), name);
-        toast(`Zapisano „${name}” w plikach telefonu`);
+        toast(`Saved “${name}” w plikach telefonu`);
     } catch (error) {
         noteNetworkError();
-        toast(`Eksport nie powiódł się: ${errorText(error)}`, 'error');
+        toast(`Export failed: ${errorText(error)}`, 'error');
     }
 }
 
@@ -167,7 +167,7 @@ export function exportPlaylistZip(playlist) {
     if (!playlist?.id) return;
     const url = withToken(`/api/music/export/zip?playlist_id=${encodeURIComponent(playlist.id)}`);
     triggerDownload(url, '');
-    toast('Archiwum playlisty leci do plików telefonu');
+    toast('The playlist archive is downloading to your phone');
 }
 
 export function exportExtension(type) {
@@ -179,9 +179,9 @@ export function exportExtension(type) {
 }
 
 export function exportName(track, type) {
-    const base = `${track?.artist ? `${track.artist} - ` : ''}${track?.title || 'utwor'}`;
+    const base = `${track?.artist ? `${track.artist} - ` : ''}${track?.title || 'track'}`;
     const clean = base.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 120);
-    return `${clean || 'utwor'}.${exportExtension(type)}`;
+    return `${clean || 'track'}.${exportExtension(type)}`;
 }
 
 export function triggerDownload(url, name) {
@@ -208,29 +208,29 @@ export async function prunePlayedEpisodes(track) {
     const doomed = rows.slice(keep).map((row) => row.key);
     if (!doomed.length) return 0;
     const removed = await offline.deleteRows(doomed);
-    if (removed) toast(`Usunięto ${removed} starszych odcinków (zostawiam ${keep})`);
+    if (removed) toast(`Removed ${removed} older episodes (keeping ${keep})`);
     return removed;
 }
 
 export async function downloadToNas(track) {
     try {
         await apiPost('/api/music/download', { video_id: track.id, url: track.file_url || '' });
-        toast('Pobieranie na NAS rozpoczęte');
+        toast('NAS download started');
     } catch (error) {
-        toast(`Pobieranie na NAS nie powiodło się: ${errorText(error)}`, 'error');
+        toast(`NAS download failed: ${errorText(error)}`, 'error');
     }
 }
 
 export async function downloadPlaylistToNas() {
     const playlist = ui.activePlaylist;
     if (!playlist) return;
-    if (ui.net !== 'online') { toast('Pobieranie na NAS wymaga połączenia', 'warning'); return; }
+    if (ui.net !== 'online') { toast('Downloading to the NAS needs a connection', 'warning'); return; }
     const ids = (playlist.tracks || [])
         .map((track) => String(track?.id || ''))
         .filter((id) => /^[A-Za-z0-9_-]{6,}$/.test(id))
         .slice(0, 100);
     if (!ids.length) {
-        toast('Ta playlista nie ma utworów z YouTube, które można pobrać na NAS', 'warning');
+        toast('This playlist has no YouTube tracks that can be downloaded to the NAS', 'warning');
         return;
     }
     // Inline strip on <body>: the desktop floating panel is disabled on the phone.
@@ -243,7 +243,7 @@ export async function downloadPlaylistToNas() {
     }
     const task = startTask({
         appId: 'music',
-        title: `NAS: ${playlist.name || 'playlista'}`,
+        title: `NAS: ${playlist.name || 'playlist'}`,
         detail: 'Zlecanie pobierania…',
         total: ids.length,
         testIdPrefix: 'music-nas',
@@ -256,8 +256,8 @@ export async function downloadPlaylistToNas() {
         setTimeout(() => host.remove(), 4000);
         notify({
             kind: 'error',
-            title: 'Pobieranie na NAS',
-            message: `${errorText(error)}. Silnik muzyczny instaluje się w Packages → Music Engine.`,
+            title: 'Downloading to the NAS',
+            message: `${errorText(error)}. Install the music engine from Packages → Music Engine.`,
         });
         return;
     }
@@ -278,16 +278,16 @@ export function pollNasBatch(task) {
                 index: settled,
                 total,
                 percent: total ? Math.min(99, (settled / total) * 100) : null,
-                detail: `${settled}/${total} · ${failed ? `${failed} błędów` : 'bez błędów'}`,
+                detail: `${settled}/${total} · ${failed ? `${failed} errors` : 'no errors'}`,
             });
             if (!progress.running && total > 0) {
                 stopped = true;
-                if (failed) task.finish('failed', { detail: `${done} gotowych, ${failed} nie udało się` });
-                else task.finish('done', { wait: true, detail: `${done} plików w bibliotece NAS` });
+                if (failed) task.finish('failed', { detail: `${done} done, ${failed} failed` });
+                else task.finish('done', { wait: true, detail: `${done} files in the NAS library` });
                 setTimeout(() => document.getElementById('mu-nas-task')?.remove(), 4000);
                 toast(failed
-                    ? `NAS: ${done} pobranych, ${failed} błędów`
-                    : `NAS: ${done} utworów w bibliotece`, failed ? 'warning' : 'info');
+                    ? `NAS: ${done} downloaded, ${failed} errors`
+                    : `NAS: ${done} tracks in the library`, failed ? 'warning' : 'info');
                 refreshLibrary({ force: true }).catch(() => {});
                 return;
             }
@@ -303,13 +303,13 @@ export function pollNasBatch(task) {
 
 export async function saveQueueAsPlaylist() {
     const tracks = (engine.queue || []).filter(Boolean);
-    if (!tracks.length) { toast('Kolejka jest pusta', 'warning'); return; }
-    const name = await promptText('Zapisz kolejkę jako playlistę', 'Nazwa playlisty');
+    if (!tracks.length) { toast('The queue is empty', 'warning'); return; }
+    const name = await promptText('Save queue as playlist', 'Playlist name');
     if (!name) return;
     try {
         const created = await apiPost('/api/music/playlists', { name });
         const id = created?.id;
-        if (!id) throw new Error('Serwer nie zwrócił identyfikatora playlisty');
+        if (!id) throw new Error('The server did not return a playlist id');
         for (const track of tracks.slice(0, 100)) {
             await json(`/api/music/playlists/${encodeURIComponent(id)}/tracks`, {
                 method: 'PUT',
@@ -318,10 +318,10 @@ export async function saveQueueAsPlaylist() {
             });
         }
         await refreshLibrary({ force: true });
-        toast(`Zapisano „${name}” — ${tracks.length} utworów`);
+        toast(`Saved “${name}” — ${tracks.length} tracks`);
     } catch (error) {
         noteNetworkError();
-        toast(`Nie udało się zapisać kolejki: ${errorText(error)}`, 'error');
+        toast(`Could not save the queue: ${errorText(error)}`, 'error');
     }
 }
 
@@ -331,15 +331,15 @@ export async function openChapters(track) {
     try {
         const data = await json(`/api/music/chapters?url=${encodeURIComponent(url)}`);
         const list = (data.chapters || []).slice(0, 100);
-        if (!list.length) { toast('Ten odcinek nie ma rozdziałów', 'warning'); return; }
+        if (!list.length) { toast('This episode has no chapters', 'warning'); return; }
         const nodes = list.map((chapter) => sheetButton(`${fmtDur(chapter.start)} · ${chapter.title}`, () => {
             engine.playQueue([track]);
             openPlayer();
             setTimeout(() => engine.seek(chapter.start), 500);
         }));
-        openSheet('Rozdziały', nodes);
+        openSheet('Chapters', nodes);
     } catch (error) {
-        toast(`Nie udało się pobrać rozdziałów: ${errorText(error)}`, 'error');
+        toast(`Could not load chapters: ${errorText(error)}`, 'error');
     }
 }
 
@@ -347,9 +347,9 @@ export async function markEpisodePlayed(key) {
     const track = trackByKey(key) || offline.rowFor(key)?.track;
     if (!track) return;
     const duration = trackDuration(track);
-    if (!duration) { toast('Nie znam długości odcinka', 'warning'); return; }
+    if (!duration) { toast('Episode length unknown', 'warning'); return; }
     await offline.savePosition(track, duration);
-    toast('Oznaczono jako przesłuchane');
+    toast('Marked as played');
     if (ui.view === 'podcast') renderPodcastDetail();
 }
 
@@ -365,7 +365,7 @@ export async function decorateEpisodeRows(root) {
         const badge = document.createElement('span');
         badge.className = 'mu-row-badge';
         badge.dataset.playedBadge = '1';
-        badge.textContent = 'przesłuchane';
+        badge.textContent = 'played';
         row.append(badge);
     }));
 }
@@ -395,7 +395,7 @@ export async function toggleLike(track) {
         updatePlayer();
         if (ui.view === 'library' || ui.view === 'home') renderView();
     } catch (error) {
-        toast(`Polubienia niezsynchronizowane: ${errorText(error)}`, 'warning');
+        toast(`Likes not synced: ${errorText(error)}`, 'warning');
     }
 }
 

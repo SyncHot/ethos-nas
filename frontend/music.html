@@ -34,17 +34,17 @@
         <form id="mu-login-form" class="mu-login-card" autocomplete="on">
             <div class="mu-login-icon" aria-hidden="true">🎵</div>
             <h1>EthOS Music</h1>
-            <p>Zaloguj się kontem NAS.</p>
+            <p>Log in with your NAS account.</p>
             <label>
-                <span>Użytkownik</span>
+                <span>Username</span>
                 <input id="mu-username" name="username" autocapitalize="none" autocorrect="off"
                        autocomplete="username" required>
             </label>
             <label>
-                <span>Hasło</span>
+                <span>Password</span>
                 <input id="mu-password" name="password" type="password" autocomplete="current-password" required>
             </label>
-            <button type="submit" class="mu-btn primary" id="mu-login-submit">Zaloguj</button>
+            <button type="submit" class="mu-btn primary" id="mu-login-submit">Sign in</button>
             <p id="mu-login-error" class="mu-login-error" role="alert"></p>
         </form>
     </section>
@@ -58,17 +58,17 @@
             </div>
             <span id="mu-net" class="mu-pill" role="status" hidden>Offline</span>
             <div class="mu-top-actions">
-                <button type="button" class="mu-icon-btn" id="mu-install" title="Zainstaluj aplikację" hidden>⤓</button>
+                <button type="button" class="mu-icon-btn" id="mu-install" title="Install the app" hidden>⤓</button>
                 <button type="button" class="mu-icon-btn" id="mu-menu-btn" title="Menu"
                         aria-label="Menu" aria-expanded="false">⋯</button>
             </div>
             <div id="mu-menu" class="mu-menu" hidden>
-                <button type="button" data-action="downloads">Pobrane</button>
-                <button type="button" data-action="maintenance">Konserwacja</button>
-                <button type="button" data-action="diagnostics">Diagnostyka</button>
-                <button type="button" data-action="theme">Motyw: ciemny</button>
-                <button type="button" data-action="about">O aplikacji</button>
-                <button type="button" data-action="logout">Wyloguj</button>
+                <button type="button" data-action="downloads">Downloads</button>
+                <button type="button" data-action="maintenance">Maintenance</button>
+                <button type="button" data-action="diagnostics">Diagnostics</button>
+                <button type="button" data-action="theme">Theme: dark</button>
+                <button type="button" data-action="about">About</button>
+                <button type="button" data-action="logout">Sign out</button>
             </div>
         </header>
 
@@ -83,26 +83,26 @@
                     <div id="mu-mini-title" class="mu-mini-title"></div>
                     <div id="mu-mini-sub" class="mu-mini-sub"></div>
                 </div>
-                <button type="button" class="mu-mini-btn" id="mu-mini-prev" aria-label="Poprzedni utwór">⏮</button>
-                <button type="button" class="mu-mini-toggle" id="mu-mini-play" aria-label="Odtwórz / pauza">▶</button>
-                <button type="button" class="mu-mini-btn" id="mu-mini-next" aria-label="Następny utwór">⏭</button>
+                <button type="button" class="mu-mini-btn" id="mu-mini-prev" aria-label="Previous track">⏮</button>
+                <button type="button" class="mu-mini-toggle" id="mu-mini-play" aria-label="Play / pause">▶</button>
+                <button type="button" class="mu-mini-btn" id="mu-mini-next" aria-label="Next track">⏭</button>
             </div>
             <input id="mu-mini-seek" class="mu-mini-seek" type="range" min="0" max="1000" step="1" value="0"
-                   aria-label="Przewiń utwór" aria-valuetext="0:00">
+                   aria-label="Seek track" aria-valuetext="0:00">
         </div>
 
-        <nav class="mu-nav" id="mu-nav" aria-label="Nawigacja">
+        <nav class="mu-nav" id="mu-nav" aria-label="Navigation">
             <button type="button" class="mu-navitem active" data-view="home" data-testid="music-nav-home">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>
                 <span>Start</span>
             </button>
             <button type="button" class="mu-navitem" data-view="search" data-testid="music-nav-search">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21" stroke-linecap="round"/></svg>
-                <span>Szukaj</span>
+                <span>Search</span>
             </button>
             <button type="button" class="mu-navitem" data-view="podcasts" data-testid="music-nav-podcasts">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="2.4"/><path d="M12 4a8 8 0 0 0-8 8h2a6 6 0 0 1 12 0h2a8 8 0 0 0-8-8zm0 4a4 4 0 0 0-4 4h2a2 2 0 0 1 4 0h2a4 4 0 0 0-4-4z"/><path d="M10.6 16h2.8l.9 5h-4.6z"/></svg>
-                <span>Podcasty</span>
+                <span>Podcasts</span>
             </button>
             <button type="button" class="mu-navitem" data-view="radio" data-testid="music-nav-radio">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9h2a7 7 0 0 1 14 0h2a9 9 0 0 0-9-9zm0 4a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0h2a5 5 0 0 0-5-5z"/><circle cx="12" cy="16" r="1.4"/></svg>
@@ -110,15 +110,15 @@
             </button>
             <button type="button" class="mu-navitem" data-view="library" data-testid="music-nav-library">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="3" height="16" rx="1"/><rect x="9.5" y="7" width="3" height="13" rx="1"/><rect x="15" y="10" width="3" height="10" rx="1"/></svg>
-                <span>Biblioteka</span>
+                <span>Library</span>
             </button>
             <button type="button" class="mu-navitem mu-navitem-tablet" data-view="downloads" data-testid="music-nav-downloads">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>Pobrane</span>
+                <span>Downloads</span>
             </button>
             <button type="button" class="mu-navitem" data-view="settings" data-testid="music-nav-settings">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke-linecap="round"/></svg>
-                <span>Ustawienia</span>
+                <span>Settings</span>
             </button>
         </nav>
     </div>
@@ -128,11 +128,11 @@
         <div class="mu-player-bg" id="mu-player-bg" aria-hidden="true"></div>
         <div class="mu-player-inner">
             <div class="mu-player-head">
-                <button type="button" class="mu-icon-btn" id="mu-player-close" aria-label="Zamknij odtwarzacz">⌄</button>
-                <span class="mu-player-label" id="mu-player-label">Odtwarzanie</span>
+                <button type="button" class="mu-icon-btn" id="mu-player-close" aria-label="Close player">⌄</button>
+                <span class="mu-player-label" id="mu-player-label">Playing</span>
                 <div class="mu-player-head-actions">
-                    <button type="button" class="mu-icon-btn" id="mu-sleep" aria-label="Wyłącznik czasowy">⏱</button>
-                    <button type="button" class="mu-icon-btn mu-queue-btn" id="mu-queue-btn" aria-label="Kolejka">☰<i id="mu-queue-count" class="mu-queue-count" hidden>0</i></button>
+                    <button type="button" class="mu-icon-btn" id="mu-sleep" aria-label="Sleep timer">⏱</button>
+                    <button type="button" class="mu-icon-btn mu-queue-btn" id="mu-queue-btn" aria-label="Queue">☰<i id="mu-queue-count" class="mu-queue-count" hidden>0</i></button>
                 </div>
             </div>
             <div class="mu-player-art-wrap">
@@ -143,45 +143,45 @@
                     <div id="mu-player-title" class="mu-player-title"></div>
                     <div id="mu-player-sub" class="mu-player-sub"></div>
                 </div>
-                <button type="button" class="mu-icon-btn mu-like" id="mu-player-like" aria-label="Polub">♥</button>
+                <button type="button" class="mu-icon-btn mu-like" id="mu-player-like" aria-label="Like">♥</button>
             </div>
             <div class="mu-player-slider">
                 <span id="mu-pos" class="mu-time">0:00</span>
-                <input id="mu-seek" class="mu-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Przewiń">
+                <input id="mu-seek" class="mu-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek">
                 <span id="mu-dur" class="mu-time right">0:00</span>
             </div>
-            <div id="mu-player-live" class="mu-player-live" hidden>● NA ŻYWO</div>
+            <div id="mu-player-live" class="mu-player-live" hidden>● LIVE</div>
             <div class="mu-player-chips">
-                <button type="button" class="mu-chip" id="mu-rate" aria-label="Prędkość odtwarzania">1×</button>
-                <button type="button" class="mu-chip" id="mu-skip-back" hidden aria-label="Cofnij 15 sekund">−15 s</button>
-                <button type="button" class="mu-chip" id="mu-skip-fwd" hidden aria-label="Przewiń 30 sekund">+30 s</button>
-                <button type="button" class="mu-chip" id="mu-ab-a" hidden aria-label="Ustaw początek pętli (A)">A</button>
-                <button type="button" class="mu-chip" id="mu-ab-b" hidden aria-label="Ustaw koniec pętli (B)">B</button>
+                <button type="button" class="mu-chip" id="mu-rate" aria-label="Playback speed">1×</button>
+                <button type="button" class="mu-chip" id="mu-skip-back" hidden aria-label="Skip back 15 seconds">−15 s</button>
+                <button type="button" class="mu-chip" id="mu-skip-fwd" hidden aria-label="Skip forward 30 seconds">+30 s</button>
+                <button type="button" class="mu-chip" id="mu-ab-a" hidden aria-label="Set loop start (A)">A</button>
+                <button type="button" class="mu-chip" id="mu-ab-b" hidden aria-label="Set loop end (B)">B</button>
             </div>
             <div class="mu-player-controls">
-                <button type="button" class="mu-ctl" id="mu-shuffle" aria-label="Losowo" aria-pressed="false">
+                <button type="button" class="mu-ctl" id="mu-shuffle" aria-label="Shuffle" aria-pressed="false">
                     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17L5.42 4 4 5.42l5.17 5.17 1.42-1.42zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
                 </button>
-                <button type="button" class="mu-ctl" id="mu-prev" aria-label="Poprzedni">
+                <button type="button" class="mu-ctl" id="mu-prev" aria-label="Previous">
                     <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
                 </button>
-                <button type="button" class="mu-playbig" id="mu-play" aria-label="Odtwórz / pauza">▶</button>
-                <button type="button" class="mu-ctl" id="mu-next" aria-label="Następny">
+                <button type="button" class="mu-playbig" id="mu-play" aria-label="Play / pause">▶</button>
+                <button type="button" class="mu-ctl" id="mu-next" aria-label="Next">
                     <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
                 </button>
-                <button type="button" class="mu-ctl" id="mu-repeat" aria-label="Powtarzanie" aria-pressed="false">
+                <button type="button" class="mu-ctl" id="mu-repeat" aria-label="Repeat" aria-pressed="false">
                     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
                 </button>
             </div>
             <div id="mu-sleep-hint" class="mu-sleep-hint" hidden></div>
         </div>
-        <aside id="mu-queue" class="mu-queue" hidden aria-label="Kolejka">
+        <aside id="mu-queue" class="mu-queue" hidden aria-label="Queue">
             <div class="mu-queue-head">
-                <b>Kolejka</b>
+                <b>Queue</b>
                 <div class="mu-queue-head-actions">
-                    <button type="button" class="mu-smcircle" id="mu-queue-save">Zapisz jako playlistę</button>
-                    <button type="button" class="mu-smcircle" id="mu-queue-clear">Wyczyść</button>
-                    <button type="button" class="mu-icon-btn" id="mu-queue-close" aria-label="Zamknij kolejkę">✕</button>
+                    <button type="button" class="mu-smcircle" id="mu-queue-save">Save as playlist</button>
+                    <button type="button" class="mu-smcircle" id="mu-queue-clear">Clear</button>
+                    <button type="button" class="mu-icon-btn" id="mu-queue-close" aria-label="Close queue">✕</button>
                 </div>
             </div>
             <div id="mu-queue-list" class="mu-queue-list"></div>
@@ -191,7 +191,7 @@
     <div id="mu-sheet" class="mu-sheet" hidden>
         <div class="mu-sheet-backdrop" data-close="sheet"></div>
         <article class="mu-sheet-card" role="dialog" aria-modal="true" aria-labelledby="mu-sheet-title">
-            <button type="button" class="mu-sheet-close" data-close="sheet" aria-label="Zamknij">✕</button>
+            <button type="button" class="mu-sheet-close" data-close="sheet" aria-label="Close">✕</button>
             <h2 class="mu-sheet-title" id="mu-sheet-title"></h2>
             <div id="mu-sheet-body" class="mu-sheet-body"></div>
         </article>

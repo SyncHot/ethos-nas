@@ -24,15 +24,15 @@ export async function renderPodcasts() {
     if (ui.net !== 'online') { renderPodcastsOffline(); return; }
     const subscribed = store.podcasts.subscribed || [];
     els.content.innerHTML = `
-        ${subscribed.length ? `<h2 class="mu-section-title">Twoje podcasty</h2>
+        ${subscribed.length ? `<h2 class="mu-section-title">Your podcasts</h2>
             <div class="mu-grid">${subscribed.map((pod) => cardHtml({
-        image: pod.cover, label: pod.title, sub: 'Subskrybowane', act: 'open-podcast', id: pod.id,
+        image: pod.cover, label: pod.title, sub: 'Subscribed', act: 'open-podcast', id: pod.id,
     })).join('')}</div>` : ''}
-        <h2 class="mu-section-title">Katalog</h2>
-        <input class="mu-searchfield" id="mu-podcast-filter" type="search" placeholder="Filtruj podcasty…" aria-label="Filtruj podcasty">
+        <h2 class="mu-section-title">Catalog</h2>
+        <input class="mu-searchfield" id="mu-podcast-filter" type="search" placeholder="Filter podcasts…" aria-label="Filter podcasts">
         <div class="mu-chips" id="mu-podcast-chips"></div>
         <div id="mu-podcast-catalog">${loadingHtml()}</div>
-        <button type="button" class="mu-more" data-act="add-feed">Dodaj własny kanał RSS</button>
+        <button type="button" class="mu-more" data-act="add-feed">Add your own RSS feed</button>
     `;
     try {
         const catalog = await ensurePodcastCatalog();
@@ -42,7 +42,7 @@ export async function renderPodcasts() {
         const categories = catalog.categories || [];
         const chips = $('mu-podcast-chips');
         if (chips) {
-            chips.innerHTML = `<button type="button" class="mu-chip active" data-podcast-cat="">Wszystkie</button>`
+            chips.innerHTML = `<button type="button" class="mu-chip active" data-podcast-cat="">All</button>`
                 + categories.map((category) => `<button type="button" class="mu-chip" data-podcast-cat="${esc(category)}">${esc(category)}</button>`).join('');
         }
         let filter = '';
@@ -57,7 +57,7 @@ export async function renderPodcasts() {
             box.innerHTML = visible.length ? `<div class="mu-grid">${visible.map((pod) => cardHtml({
                 image: pod.cover_url, label: pod.name, sub: `${pod.author || ''}${pod.episode_count ? ` · ${pod.episode_count} odc.` : ''}`,
                 act: 'open-podcast', id: pod.id,
-            })).join('')}</div>` : emptyHtml('Brak podcastów w tym filtrze.');
+            })).join('')}</div>` : emptyHtml('No podcasts in this filter.');
         };
         paint();
         const input = $('mu-podcast-filter');
@@ -74,7 +74,7 @@ export async function renderPodcasts() {
     } catch (error) {
         const box = $('mu-podcast-catalog');
         noteNetworkError();
-        if (box) box.innerHTML = errorHtml(`Katalog niedostępny: ${errorText(error)}`);
+        if (box) box.innerHTML = errorHtml(`Catalogue unavailable: ${errorText(error)}`);
         logError('Podcast catalog failed', errorText(error));
     }
 }
@@ -86,11 +86,11 @@ export function renderPodcastsOffline() {
     indexTracks(tracks);
     setQueueContext(tracks);
     els.content.innerHTML = `
-        <h1 class="mu-h1">Podcasty</h1>
-        <p class="mu-muted">Bez sieci dostępne są tylko pobrane odcinki. Katalog i odświeżanie feedów wymagają połączenia z NAS.</p>
+        <h1 class="mu-h1">Podcasts</h1>
+        <p class="mu-muted">Offline only downloaded episodes are available. The catalogue and feed refresh need a connection to the NAS.</p>
         ${tracks.length
             ? tracks.map((track) => rowHtml(track, { ctx: 'episode-local', sub: track.artist || '' })).join('')
-            : emptyHtml('Brak pobranych odcinków.', [{ label: 'Spróbuj ponownie', act: 'probe-net' }])}
+            : emptyHtml('No downloaded episodes.', [{ label: 'Try again', act: 'probe-net' }])}
     `;
     hydrateCovers(els.content);
 }
@@ -110,7 +110,7 @@ export async function openPodcast(id, { push = true } = {}) {
         rss_url: item.rss_url,
         cover: item.cover_url || '',
     } : null);
-    if (!catalog) { toast('Nie znaleziono podcastu', 'error'); return; }
+    if (!catalog) { toast('Podcast not found', 'error'); return; }
     ui.activePodcast = catalog;
     ui.view = 'podcast';
     setNavActive('podcast');
@@ -127,7 +127,7 @@ export async function renderPodcastDetail() {
     indexTracks(episodes);
     setQueueContext(episodes);
     els.content.innerHTML = `
-        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Wstecz">←</button>
+        <button type="button" class="mu-icon-btn mu-back" data-act="back" aria-label="Back">←</button>
         <div class="mu-detail-head">
             ${pod.cover ? `<img class="mu-detail-cover" src="${esc(pod.cover)}" alt="" loading="lazy">` : ''}
             <div>
@@ -137,18 +137,18 @@ export async function renderPodcastDetail() {
             </div>
         </div>
         <div class="mu-detail-actions">
-            <button type="button" class="mu-smcircle" data-act="podcast-refresh" data-id="${esc(pod.id)}">Odśwież odcinki</button>
-            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-auto" data-id="${esc(subscribed.id)}" aria-pressed="${isPodcastAuto(subscribed.id)}">${isPodcastAuto(subscribed.id) ? '✓ Pobieraj nowe odcinki' : 'Pobieraj nowe odcinki'}</button>` : ''}
-            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-rate" data-id="${esc(subscribed.id)}">Prędkość ${String(podcastRate(subscribed.id) || ratePrefs().episode).replace('.', ',')}×</button>` : ''}
-            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-intro" data-id="${esc(subscribed.id)}">Pomiń intro${introSkip(subscribed.id) ? ` (${introSkip(subscribed.id)} s)` : ''}</button>` : ''}
-            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-keep" data-id="${esc(subscribed.id)}">Odcinki: ${keepPlayed(subscribed.id) ? `ostatnie ${keepPlayed(subscribed.id)}` : 'wszystkie'}</button>` : ''}
-            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-unsubscribe" data-id="${esc(subscribed.id)}">Odsubskrybuj</button>` : ''}
+            <button type="button" class="mu-smcircle" data-act="podcast-refresh" data-id="${esc(pod.id)}">Refresh episodes</button>
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-auto" data-id="${esc(subscribed.id)}" aria-pressed="${isPodcastAuto(subscribed.id)}">${isPodcastAuto(subscribed.id) ? '✓ Download new episodes' : 'Download new episodes'}</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-rate" data-id="${esc(subscribed.id)}">Speed ${String(podcastRate(subscribed.id) || ratePrefs().episode).replace('.', ',')}×</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-intro" data-id="${esc(subscribed.id)}">Skip intro${introSkip(subscribed.id) ? ` (${introSkip(subscribed.id)} s)` : ''}</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-keep" data-id="${esc(subscribed.id)}">Episodes: ${keepPlayed(subscribed.id) ? `last ${keepPlayed(subscribed.id)}` : 'all'}</button>` : ''}
+            ${subscribed ? `<button type="button" class="mu-smcircle" data-act="podcast-unsubscribe" data-id="${esc(subscribed.id)}">Unsubscribe</button>` : ''}
         </div>
         ${episodes.length ? episodes.map((episode) => rowHtml(episode, {
         ctx: 'episode', sub: episode.artist || '', duration: true,
     })).join('') : ui.podcastFailedId === pod.id
-        ? emptyHtml('Nie udało się pobrać odcinków. Użyj „Odśwież odcinki”.')
-        : `<div class="mu-spin" role="status" aria-label="Ładowanie odcinków"></div>`}
+        ? emptyHtml('Could not load episodes. Use “Refresh episodes”.')
+        : `<div class="mu-spin" role="status" aria-label="Loading episodes"></div>`}
     `;
     if (!episodes.length && ui.podcastFailedId !== pod.id) await refreshPodcast(pod, subscribed);
     decorateEpisodeRows(els.content).catch(() => {});
@@ -163,7 +163,7 @@ export async function refreshPodcast(pod, subscribed) {
             offline.saveLibraryState(state);
         }
         const sub = (store.podcasts.subscribed || []).find((item) => item.rss_url === pod.rss_url);
-        if (!sub) throw new Error('Subskrypcja nie została zapisana');
+        if (!sub) throw new Error('Subscription was not saved');
         const feed = await json(`/api/music/podcast-feed?url=${encodeURIComponent(sub.rss_url)}&limit=25`);
         const episodes = (feed.episodes || []).map((episode) => ({
             id: episode.id,
@@ -189,7 +189,7 @@ export async function refreshPodcast(pod, subscribed) {
         syncPodcastDownloads(sub.id, episodes);
         renderPodcastDetail();
     } catch (error) {
-        toast(`Nie udało się pobrać odcinków: ${errorText(error)}`, 'error');
+        toast(`Could not load episodes: ${errorText(error)}`, 'error');
         logError('Podcast feed failed', errorText(error));
         ui.podcastFailedId = pod.id;
         renderPodcastDetail();
@@ -197,7 +197,7 @@ export async function refreshPodcast(pod, subscribed) {
 }
 
 export async function addCustomFeed() {
-    const url = await promptText('Kanał RSS', 'https://…/feed.xml');
+    const url = await promptText('RSS feed', 'https://…/feed.xml');
     if (!url) return;
     try {
         const feed = await json(`/api/music/podcast-feed?url=${encodeURIComponent(url)}&limit=25`);
@@ -218,7 +218,7 @@ export async function addCustomFeed() {
         ui.view = 'podcast';
         await refreshPodcast(sub, sub);
     } catch (error) {
-        toast(`Nie udało się dodać kanału: ${errorText(error)}`, 'error');
+        toast(`Could not add the feed: ${errorText(error)}`, 'error');
         logError('Custom feed failed', errorText(error));
     }
 }
@@ -235,7 +235,7 @@ export const handlers = {
     "podcast-refresh": async (_target, _act, _key) => {
         const pod = ui.activePodcast;
         if (!pod) return;
-        if (ui.net !== 'online') { toast('Odświeżenie odcinków wymaga połączenia', 'warning'); return; }
+        if (ui.net !== 'online') { toast('Refreshing episodes needs a connection', 'warning'); return; }
         ui.podcastFailedId = null;
         refreshPodcast(pod, (store.podcasts.subscribed || []).find((item) => item.id === pod.id));
         return;
@@ -248,9 +248,9 @@ export const handlers = {
         setPodcastAuto(id, on);
         if (on) {
             const queued = syncPodcastDownloads(id, store.podcasts.episodes?.[id] || []);
-            if (!queued) toast('Najnowsze odcinki są już na urządzeniu');
+            if (!queued) toast('The latest episodes are already on the device');
         } else {
-            toast('Automatyczne pobieranie nowych odcinków wyłączone');
+            toast('Automatic downloading of new episodes is off');
         }
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
@@ -267,7 +267,7 @@ export const handlers = {
             engine.setRate(next);
             paintRateChip();
         }
-        toast(`Ten podcast: ${String(next).replace('.', ',')}×`);
+        toast(`This podcast: ${next}×`);
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
     
@@ -275,9 +275,9 @@ export const handlers = {
     "podcast-intro": async (target, _act, _key) => {
         const id = target.dataset.id || '';
         if (!id) return;
-        const value = await promptText('Pomiń intro', 'Sekundy (0 = nie pomijaj, maks. 300)');
+        const value = await promptText('Skip intro', 'Seconds (0 = do not skip, max. 300)');
         const seconds = setIntroSkip(id, value);
-        toast(seconds ? `Intro pomijane: ${seconds} s` : 'Pomijanie intra wyłączone');
+        toast(seconds ? `Skipping intro: ${seconds} s` : 'Intro skipping off');
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
     
@@ -286,15 +286,15 @@ export const handlers = {
         const id = target.dataset.id || '';
         if (!id) return;
         const value = await promptText(
-            'Ile przesłuchanych odcinków zostawiać?',
-            '0 = wszystkie, maks. 50',
+            'How many played episodes to keep?',
+            '0 = all, max. 50',
         );
         const keep = setKeepPlayed(id, value);
         if (!keep) {
-            toast('Wszystkie pobrane odcinki zostają');
+            toast('All downloaded episodes stay');
         } else {
             await prunePlayedEpisodes({ podcast_id: id });
-            toast(`Po odsłuchaniu zostaną ${keep} najnowsze odcinki`);
+            toast(`After listening, the ${keep} newest episodes will remain`);
         }
         if (ui.view === 'podcast') renderPodcastDetail();
         return;
@@ -304,7 +304,7 @@ export const handlers = {
         try {
             await json(`/api/music/podcasts/${target.dataset.id}`, { method: 'DELETE' });
             store.podcasts.subscribed = (store.podcasts.subscribed || []).filter((item) => item.id !== target.dataset.id);
-            toast('Subskrypcja usunięta');
+            toast('Subscription removed');
             go('podcasts');
         } catch (error) { toast(errorText(error), 'error'); }
         return;

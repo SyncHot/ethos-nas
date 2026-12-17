@@ -73,7 +73,7 @@ export function openPlaylistById(id, { push = true } = {}) {
 
 export async function openSharedPlaylist(grantId) {
     const grant = store.sharedPlaylists.find((item) => String(item.id) === String(grantId));
-    if (!grant) { toast('Nie znaleziono udostępnionej playlisty', 'warning'); return; }
+    if (!grant) { toast('Shared playlist not found', 'warning'); return; }
     try {
         const shared = await json(`/api/music/playlists/shared?owner=${encodeURIComponent(grant.owner)}&id=${encodeURIComponent(grant.resource)}`);
         ui.activePlaylist = { ...shared, read_only: true, name: shared.name || grant.label };

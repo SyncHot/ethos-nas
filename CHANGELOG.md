@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.46] - 2026-12-17
+
+### Changed
+
+- Music PWA: the whole interface is now in English, like the rest of EthOS — menus, buttons,
+  settings, dialogs and toasts no longer mix Polish copy with English; the liked playlist shows
+  as “Liked tracks”, matching the Music package (#131).
+
 ## [2.56.45] - 2026-12-17
 
 ### Fixed

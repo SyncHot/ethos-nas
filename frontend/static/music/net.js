@@ -17,7 +17,7 @@ export let _probeTimer = null;
 
 export function netLabel() {
     if (ui.net === 'offline') return 'Offline';
-    if (ui.net === 'nas-down') return 'NAS nieosiągalny';
+    if (ui.net === 'nas-down') return 'NAS unreachable';
     return 'Online';
 }
 
@@ -26,13 +26,13 @@ export function renderBanner() {
     if (!el) return;
     if (ui.net === 'online') { el.hidden = true; el.innerHTML = ''; return; }
     const text = ui.net === 'offline'
-        ? 'Brak sieci — grasz to, co jest na telefonie.'
-        : 'NAS nie odpowiada — nowe utwory i playlisty są chwilowo niedostępne.';
+        ? 'No network — you are playing what is on the phone.'
+        : 'The NAS is not responding — new tracks and playlists are temporarily unavailable.';
     el.dataset.kind = ui.net;
     el.innerHTML = `
         <span class="mu-banner-text">${esc(text)}</span>
-        <button type="button" data-act="probe-net">Spróbuj ponownie</button>
-        <button type="button" data-act="open-downloads">Pobrane</button>`;
+        <button type="button" data-act="probe-net">Try again</button>
+        <button type="button" data-act="open-downloads">Downloads</button>`;
     el.hidden = false;
 }
 
@@ -105,8 +105,8 @@ export function applyTheme(pref = themePref()) {
     try { localStorage.setItem('ethos-theme', resolved); } catch { /* private mode */ }
     const label = document.querySelector('#mu-menu [data-action="theme"]');
     if (label) {
-        label.textContent = pref === 'auto' ? 'Motyw: automatyczny'
-            : pref === 'light' ? 'Motyw: jasny' : 'Motyw: ciemny';
+        label.textContent = pref === 'auto' ? 'Theme: automatic'
+            : pref === 'light' ? 'Theme: light' : 'Theme: dark';
     }
 }
 
@@ -115,7 +115,7 @@ export function cycleTheme() {
     const next = order[(order.indexOf(themePref()) + 1) % order.length];
     try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode */ }
     applyTheme(next);
-    toast(next === 'auto' ? 'Motyw: automatyczny (system)' : next === 'light' ? 'Motyw jasny' : 'Motyw ciemny');
+    toast(next === 'auto' ? 'Theme: automatic (system)' : next === 'light' ? 'Theme: light' : 'Theme: dark');
 }
 
 export function setNet(offlineMode) {
@@ -132,7 +132,7 @@ export const handlers = {
     "probe-net": async (_target, _act, _key) => {
         const state = await probeNet();
         if (ui.view !== 'login') renderView();
-        toast(state === 'online' ? 'NAS odpowiada' : 'NAS nadal nie odpowiada', state === 'online' ? 'info' : 'warning');
+        toast(state === 'online' ? 'NAS responding' : 'NAS still not responding', state === 'online' ? 'info' : 'warning');
         return;
     
     },

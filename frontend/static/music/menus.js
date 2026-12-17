@@ -16,38 +16,38 @@ export function updateDownloadsMenu() {
     if (!button) return;
     const pending = offline.downloadsSnapshot()
         .filter((row) => ['queued', 'downloading', 'waiting'].includes(row.status)).length;
-    button.textContent = pending ? `Pobrane · ${pending} w toku` : 'Pobrane';
+    button.textContent = pending ? `Downloads · ${pending} in progress` : 'Downloads';
 }
 
 export function openRowMenu(track, ctx) {
     if (!track) return;
     const nodes = [
-        sheetButton('Odtwórz teraz', () => engine.playQueue([track])),
-        sheetButton('Odtwórz następne', () => engine.playNext(track)),
-        sheetButton('Dodaj do kolejki', () => engine.addToQueue(track)),
-        sheetButton('Dodaj do playlisty', () => pickPlaylist(track)),
+        sheetButton('Play now', () => engine.playQueue([track])),
+        sheetButton('Play next', () => engine.playNext(track)),
+        sheetButton('Add to queue', () => engine.addToQueue(track)),
+        sheetButton('Add to playlist', () => pickPlaylist(track)),
     ];
     if (!isEpisode(track) && !track.is_live && track.id && ctx !== 'server') {
-        nodes.push(sheetButton('Pobierz na NAS (m4a)', () => downloadToNas(track)));
+        nodes.push(sheetButton('Download to NAS (m4a)', () => downloadToNas(track)));
     }
     if (!track.is_live && downloadSrc(track)) {
-        nodes.push(sheetButton('Eksportuj do telefonu', () => exportTrack(track)));
+        nodes.push(sheetButton('Export to phone', () => exportTrack(track)));
     }
     if (isEpisode(track) && ctx !== 'live') {
-        nodes.push(sheetButton('Oznacz jako przesłuchane', () => markEpisodePlayed(tkey(track))));
-        if (track.chapters_url) nodes.push(sheetButton('Rozdziały', () => openChapters(track)));
+        nodes.push(sheetButton('Mark as played', () => markEpisodePlayed(tkey(track))));
+        if (track.chapters_url) nodes.push(sheetButton('Chapters', () => openChapters(track)));
     }
     if (!track.is_live) {
-        nodes.push(sheetButton(offline.hasLocal(track) ? 'Usuń z tego urządzenia' : 'Pobierz na to urządzenie', async () => {
+        nodes.push(sheetButton(offline.hasLocal(track) ? 'Remove from this device' : 'Download to this device', async () => {
             if (offline.hasLocal(track)) {
                 await offline.deleteDownload(track);
-                toast('Usunięto z urządzenia');
+                toast('Removed from the device');
             } else if (isEpisode(track)) {
                 offline.downloadEpisode(track);
-                toast('Pobieranie odcinka…');
+                toast('Downloading episode…');
             } else {
                 offline.downloadTrack(track);
-                toast('Pobieranie utworu…');
+                toast('Downloading the track…');
             }
             if (ui.view === 'downloads') renderDownloads();
         }));
@@ -56,17 +56,17 @@ export function openRowMenu(track, ctx) {
         const playlistTracks = ui.activePlaylist.tracks || [];
         const index = playlistTracks.findIndex((item) => tkey(item) === tkey(track));
         if (index > 0) {
-            nodes.push(sheetButton('Przesuń w górę', () => reorderPlaylist(index, index - 1)));
+            nodes.push(sheetButton('Move up', () => reorderPlaylist(index, index - 1)));
         }
         if (index >= 0 && index < playlistTracks.length - 1) {
-            nodes.push(sheetButton('Przesuń w dół', () => reorderPlaylist(index, index + 1)));
+            nodes.push(sheetButton('Move down', () => reorderPlaylist(index, index + 1)));
         }
-        nodes.push(sheetButton('Usuń z playlisty', () => removeFromPlaylist(track)));
+        nodes.push(sheetButton('Remove from playlist', () => removeFromPlaylist(track)));
     }
     if (ctx === 'liked') {
-        nodes.push(sheetButton('Usuń z polubionych', () => toggleLike(track)));
+        nodes.push(sheetButton('Remove from liked', () => toggleLike(track)));
     }
-    openSheet(track.title || 'Utwór', nodes);
+    openSheet(track.title || 'Track', nodes);
 }
 
 export function openDownloadMenu(key) {
@@ -74,31 +74,31 @@ export function openDownloadMenu(key) {
     if (!row) return;
     const nodes = [];
     if (row.status === 'done') {
-        nodes.push(sheetButton('Odtwórz', () => engine.playQueue([row.track])));
+        nodes.push(sheetButton('Play', () => engine.playQueue([row.track])));
     }
     if (row.status === 'downloading') {
-        nodes.push(sheetButton('Anuluj pobieranie', async () => {
+        nodes.push(sheetButton('Cancel download', async () => {
             await offline.cancelDownload(key);
-            toast('Pobieranie anulowane — utwór został na liście');
+            toast('Download cancelled — the track stays on the list');
         }));
     }
     if (row.status === 'queued' || row.status === 'downloading') {
-        nodes.push(sheetButton('Wstrzymaj wszystkie pobrania', async () => {
+        nodes.push(sheetButton('Pause all downloads', async () => {
             await offline.pauseDownloads('manual');
-            toast('Pobieranie wstrzymane');
+            toast('Downloads paused');
         }));
     }
     if (['paused', 'cancelled', 'failed', 'waiting'].includes(row.status)) {
-        nodes.push(sheetButton('Wznów pobieranie', () => { offline.retryDownload(key); toast('Wznowiono pobieranie'); }));
+        nodes.push(sheetButton('Resume download', () => { offline.retryDownload(key); toast('Download resumed'); }));
     }
     if (row.track && !row.track.is_live && downloadSrc(row.track)) {
-        nodes.push(sheetButton('Eksportuj do telefonu', () => exportTrack(row.track)));
+        nodes.push(sheetButton('Export to phone', () => exportTrack(row.track)));
     }
-    nodes.push(sheetButton(row.status === 'done' ? 'Usuń z urządzenia' : 'Usuń z urządzenia (bez możliwości wznowienia)', async () => {
+    nodes.push(sheetButton(row.status === 'done' ? 'Remove from device' : 'Remove from device (cannot be resumed)', async () => {
         await offline.deleteDownload(key);
-        toast('Usunięto z urządzenia');
+        toast('Removed from the device');
     }));
-    openSheet(row.track?.title || 'Pobrane', nodes);
+    openSheet(row.track?.title || 'Downloads', nodes);
 }
 
 export async function pickPlaylist(track) {
@@ -116,16 +116,16 @@ export async function pickPlaylist(track) {
                 store.liked.push(track);
             }
             await persistPlaylists();
-            toast(`Dodano do „${playlist.name}”`);
+            toast(`Added to "${playlist.name}"`);
         } catch (error) {
-            toast(`Nie udało się dodać: ${errorText(error)}`, 'error');
+            toast(`Could not add: ${errorText(error)}`, 'error');
         }
     }));
-    nodes.push(sheetButton('+ Nowa playlista', async () => {
-        const name = await promptText('Nowa playlista', 'Nazwa playlisty');
+    nodes.push(sheetButton('+ New playlist', async () => {
+        const name = await promptText('New playlist', 'Playlist name');
         if (name) await createPlaylist(name, track);
     }));
-    openSheet('Dodaj do playlisty', nodes);
+    openSheet('Add to playlist', nodes);
 }
 
 export async function createPlaylist(name, firstTrack = null) {
@@ -142,18 +142,18 @@ export async function createPlaylist(name, firstTrack = null) {
         }
         store.playlists.push(playlist);
         await persistPlaylists();
-        toast(`Utworzono „${name}”`);
+        toast(`Created "${name}"`);
         if (ui.view === 'library') renderLibrary();
     } catch (error) {
-        toast(`Nie udało się utworzyć playlisty: ${errorText(error)}`, 'error');
+        toast(`Could not create the playlist: ${errorText(error)}`, 'error');
     }
 }
 
 // ── click handlers for this area (composed in wire.js) ──
 
 export const handlers = {
-    "track-menu": async (target, _act, key) => { openRowMenu(trackByKey(key), target.dataset.ctx || 'search'); return; 
+    "track-menu": async (target, _act, key) => { openRowMenu(trackByKey(key), target.dataset.ctx || 'search'); return;
     },
-    "new-playlist": async (_target, _act, _key) => { const name = await promptText('Nowa playlista', 'Nazwa playlisty'); if (name) await createPlaylist(name); return; 
+    "new-playlist": async (_target, _act, _key) => { const name = await promptText('New playlist', 'Playlist name'); if (name) await createPlaylist(name); return;
     },
 };

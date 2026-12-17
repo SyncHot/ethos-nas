@@ -496,7 +496,7 @@ def main() -> int:
 
             # 4. add to playlist → the playlist mirrors to the device
             page.click(".mu-row-more")
-            page.get_by_role("button", name="Dodaj do playlisty").click()
+            page.get_by_role("button", name="Add to playlist").click()
             page.get_by_role("button", name="Test", exact=True).click()
             page.wait_for_timeout(300)
             check(
@@ -504,19 +504,19 @@ def main() -> int:
                 any(path == "/api/music/playlists/pl1/tracks" for _method, path in calls),
             )
 
-            # 4b. the heart is the normal "Polubione" playlist → also downloaded
+            # 4b. the heart is the normal "Liked tracks" playlist → also downloaded
             page.locator(".mu-row").nth(1).locator("[data-act='track-menu']").click()
             page.wait_for_selector(".mu-sheet-item", timeout=8000)
-            page.locator(".mu-sheet-item", has_text="Dodaj do playlisty").first.click()
-            page.get_by_role("button", name="Polubione", exact=True).click()
+            page.locator(".mu-sheet-item", has_text="Add to playlist").first.click()
+            page.get_by_role("button", name="Liked tracks", exact=True).click()
             page.wait_for_timeout(300)
             check(
-                "liking writes to the Polubione playlist",
+                "liking writes to the liked playlist",
                 any(path == "/api/music/playlists/liked/tracks" for _method, path in calls),
                 str(calls[-4:]),
             )
             page.click('[data-testid="music-nav-library"]')
-            check("the library shows Polubione as a playlist", "Polubione" in page.inner_text("#mu-content"))
+            check("the library shows the liked playlist", "Liked tracks" in page.inner_text("#mu-content"))
             page.click('[data-testid="music-nav-search"]')
 
             rows = []
@@ -553,12 +553,12 @@ def main() -> int:
             page.wait_for_selector("[data-playlist-download]", timeout=8000)
             check(
                 "the playlist header shows the offline count",
-                "1 z 1" in page.inner_text("[data-playlist-download]"),
+                "1 of 1" in page.inner_text("[data-playlist-download]"),
                 page.inner_text("[data-playlist-download]"),
             )
             page.click('[data-act="back"]')
             page.wait_for_selector(".mu-h1", timeout=5000)
-            check("back returns to the library", "Biblioteka" in page.inner_text("#mu-content"))
+            check("back returns to the library", "Library" in page.inner_text("#mu-content"))
 
             # 4d. progress is inline on the phone — never the desktop task panel
             styled = page.evaluate("""async () => {
@@ -584,7 +584,7 @@ def main() -> int:
             # 4e. radio recents are rendered
             page.click('[data-testid="music-nav-radio"]')
             page.wait_for_selector("#mu-radio-recent .mu-row", timeout=8000)
-            check("recently played stations are listed", "Ostatnio słuchane" in page.inner_text("#mu-radio-recent"))
+            check("recently played stations are listed", "Recently played" in page.inner_text("#mu-radio-recent"))
 
             # 4f. a manual (non-playlist) download is pinned across a re-sync
             pinned = page.evaluate("""async () => {
@@ -915,7 +915,7 @@ def main() -> int:
                 shell["navDir"] == "column" and shell["railWidth"] < 140,
                 str(shell),
             )
-            check("the rail exposes Pobrane as a seventh entry", shell["tabletVisible"], str(shell))
+            check("the rail exposes Downloads as a seventh entry", shell["tabletVisible"], str(shell))
             check("nav targets are at least 44 px tall", shell["minItemHeight"] >= 44, str(shell["minItemHeight"]))
             check("the tablet layout does not scroll horizontally", not shell["overflow"], str(shell))
             page.set_viewport_size({"width": 390, "height": 844})
@@ -1050,7 +1050,7 @@ def main() -> int:
             )
             page.click("#mu-player-close")
 
-            # 4d7. "Pobierz na NAS": playlist ids + a finished task card
+            # 4d7. "Download to NAS": playlist ids + a finished task card
             page.click('[data-act="lib-tab"][data-tab="playlists"]')
             page.wait_for_selector('[data-act="open-playlist"][data-id="pl1"]', timeout=8000)
             page.click('[data-act="open-playlist"][data-id="pl1"]')
@@ -1058,7 +1058,7 @@ def main() -> int:
             page.click('[data-act="batch-to-nas"]')
             nas_task = page.wait_for_selector('[data-testid="music-nas-item"].is-done', state="attached", timeout=15000)
             check(
-                "'Pobierz na NAS' sends the playlist ids",
+                "'Download to NAS' sends the playlist ids",
                 bool(batch["requests"]) and bool(batch["requests"][-1].get("video_ids")),
                 str(batch["requests"])[:200],
             )
@@ -1127,7 +1127,7 @@ def main() -> int:
             check("the playlist shows both tracks", playlist_rows.count() >= 2, str(playlist_rows.count()))
             playlist_rows.nth(1).locator('[data-act="track-menu"]').click()
             page.wait_for_selector(".mu-sheet-item", timeout=5000)
-            page.locator(".mu-sheet-item", has_text="Przesuń w górę").first.click()
+            page.locator(".mu-sheet-item", has_text="Move up").first.click()
             page.wait_for_timeout(600)
             check(
                 "moving a track up sends the new order",
@@ -1262,7 +1262,7 @@ def main() -> int:
             }"""
             )
             check(
-                "'Sprawdź pobrane' detects a missing file and re-queues it",
+                "'Check downloads' detects a missing file and re-queues it",
                 repair.get("skipped")
                 or (
                     repair["result"]["missing"] >= 1
@@ -1277,12 +1277,12 @@ def main() -> int:
             durability_text = page.inner_text("[data-durability]")
             check(
                 "Settings shows the durability state",
-                "Trwałe na urządzeniu" in durability_text
+                "Persistent on device" in durability_text
                 and ("OPFS" in durability_text or "IndexedDB" in durability_text),
                 durability_text[:200],
             )
             check(
-                "Settings offers 'Sprawdź pobrane'",
+                "Settings offers 'Check downloads'",
                 page.locator('[data-act="verify-downloads"]').count() >= 1,
             )
 
@@ -1411,12 +1411,12 @@ def main() -> int:
                 )
                 library_after = sum(1 for _m, path in calls if path == "/api/music/library-file")
                 check(
-                    "“Odtwórz z NAS” rebuilds the device from the server copies",
+                    "“Play from NAS” rebuilds the device from the server copies",
                     restored_rows >= 1 and library_after > library_before,
                     f"rows={restored_rows} library={library_after}",
                 )
             else:
-                check("“Odtwórz z NAS” rebuilds the device from the server copies", False, "no card")
+                check("“Play from NAS” rebuilds the device from the server copies", False, "no card")
 
             # 4d17. history + site data cleared: ask once, never re-download silently
             # A dedicated context without the mirror acknowledgement — exactly what a
@@ -1581,7 +1581,7 @@ def main() -> int:
             page.locator('.mu-dl-list .mu-row [data-act="download-menu"]').first.click()
             page.wait_for_selector(".mu-sheet-item", timeout=5000)
             with page.expect_download(timeout=25000) as single:
-                page.locator(".mu-sheet-item", has_text="Eksportuj do telefonu").first.click()
+                page.locator(".mu-sheet-item", has_text="Export to phone").first.click()
             check(
                 "a track exports as a real file download",
                 single.value.suggested_filename.endswith((".m4a", ".mp3", ".wav", ".webm", ".ogg")),
@@ -1800,7 +1800,7 @@ def main() -> int:
             offline_results = page.inner_text("#mu-results")
             check(
                 "offline search finds downloaded tracks",
-                "Na tym urządzeniu" in offline_results,
+                "On this device" in offline_results,
                 offline_results[:220],
             )
             check(
@@ -1828,7 +1828,7 @@ def main() -> int:
             )
             check(
                 "the skipped tracks are reported once",
-                "Pomini" in page.inner_text("#toastContainer"),
+                "Skipped" in page.inner_text("#toastContainer"),
                 page.inner_text("#toastContainer")[:200],
             )
 
