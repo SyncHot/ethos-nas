@@ -340,6 +340,20 @@
         .topbar-online-label { font-size: 12px; color: var(--text-3); white-space: nowrap; }
         .topbar-sep { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; margin: 0 2px; }
 
+        /* Topbar resource chip — live CPU / RAM / host uptime + Process Manager entry */
+        .topbar-resource-chip {
+            display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px;
+            border: 1px solid var(--border); border-radius: 7px; background: none;
+            color: var(--text-3); font-size: 11px; font-weight: 600; line-height: 1;
+            font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+            transition: background .15s, border-color .15s, color .15s;
+        }
+        .topbar-resource-chip:hover { background: var(--surface-2); border-color: var(--accent); color: var(--text-1); }
+        .topbar-resource-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+        .topbar-resource-chip strong { color: var(--text-1); font-weight: 700; }
+        .topbar-resource-chip[hidden] { display: none; }
+        @media (max-width: 768px) { .topbar-resource-chip { display: none; } }
+
         /* Topbar icon buttons (theme toggle etc.) */
         .topbar-icon-btn { background:none;border:none;color: var(--text-2);cursor:pointer;padding:0 6px;height:26px;display:flex;align-items:center;line-height:1;border-radius:7px;transition:background .15s,color .15s; }
         .topbar-icon-btn:hover { background: var(--surface-2); color: var(--text-1); }
@@ -2033,6 +2047,13 @@
                 <span class="topbar-dot"></span>
                 <span class="topbar-online-label">Online</span>
             </div>
+            <button id="topbar-proc-btn" data-testid="topbar-process-manager" type="button"
+                    class="topbar-resource-chip" title="Open Process Manager" aria-label="Open Process Manager">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <span class="topbar-res-metric"><span class="topbar-res-label">CPU</span> <strong id="topbar-cpu">—</strong></span>
+                <span class="topbar-res-metric"><span class="topbar-res-label">RAM</span> <strong id="topbar-ram">—</strong></span>
+                <span class="topbar-res-metric"><span class="topbar-res-label">up</span> <strong id="topbar-uptime">—</strong></span>
+            </button>
             <button data-testid="notification-trigger" id="notificationDrawerTrigger"
                     class="topbar-icon-btn notif-bell" title="Notifications" type="button"
                     aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"

@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.48] - 2026-12-17
+
+### Added
+
+- Desktop topbar: live host CPU %, RAM % and uptime chip that opens the Process Manager
+  (admin-only) (#137).
+
 ## [2.56.47] - 2026-12-17
 
 ### Added

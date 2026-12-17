@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-shell-ui-")
@@ -124,6 +125,32 @@ def main() -> int:
             page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
             page.wait_for_timeout(1200)
 
+            # Topbar resource chip (#137): live CPU/RAM/uptime + Process Manager entry.
+            page.locator("#topbar-proc-btn").wait_for(state="visible", timeout=10000)
+            check("topbar shows the resource chip", page.locator("#topbar-proc-btn").is_visible())
+            wait_for_js(
+                page,
+                "() => /^\\d+%$/.test(document.getElementById('topbar-cpu')?.textContent || '')"
+                " && /^\\d+%$/.test(document.getElementById('topbar-ram')?.textContent || '')"
+                " && !!document.getElementById('topbar-uptime')?.textContent"
+                " && document.getElementById('topbar-uptime').textContent !== '—'",
+                timeout=15000,
+            )
+            cpu_txt = page.locator("#topbar-cpu").text_content() or ""
+            ram_txt = page.locator("#topbar-ram").text_content() or ""
+            up_txt = page.locator("#topbar-uptime").text_content() or ""
+            check(
+                "topbar chip shows CPU/RAM/uptime",
+                cpu_txt.endswith("%") and ram_txt.endswith("%") and bool(up_txt) and up_txt != "—",
+                f"cpu={cpu_txt} ram={ram_txt} up={up_txt}",
+            )
+            page.locator("#topbar-proc-btn").click()
+            try:
+                page.locator('[data-testid="window-processes"]').wait_for(timeout=15000)
+                check("topbar chip opens Process Manager", True)
+            except Exception as exc:
+                check("topbar chip opens Process Manager", False, str(exc)[:150])
+
             for app_id, shape in APPS.items():
                 page.evaluate(f"window.openApp({json.dumps(app_id)})")
                 window = page.locator(f'[data-testid="window-{app_id}"]')
@@ -192,6 +219,15 @@ def main() -> int:
             check(
                 "non-admin drawer hides cron (#89)",
                 user_page.locator('[data-testid="drawer-item-cron"]').count() == 0,
+            )
+            wait_for_js(
+                user_page,
+                "() => document.getElementById('topbar-proc-btn')?.hidden === true",
+                timeout=10000,
+            )
+            check(
+                "non-admin topbar hides the resource chip",
+                not user_page.locator("#topbar-proc-btn").is_visible(),
             )
             user_page.evaluate("window.openApp('security')")
             user_page.wait_for_timeout(600)

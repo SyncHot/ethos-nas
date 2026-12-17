@@ -10,7 +10,7 @@ window._showDesktopCtx = _showDc;  // needed for inline oncontextmenu handlers
 import { initAppDrawer, refreshDrawerPackages } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
 import { openApp as _openApp, openWindows, closeCurrentModal, closeWindowWin as _closeWindowWin, initTopbarMenu, initWindowChrome, renderTaskbar, setPackageIdentity, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, showRestartOverlay, packageIconSrc } from './core/window-manager.js';
-import { apiFetch, apiJsonFetch, apiRequest } from './core/api.js';
+import { apiFetch, apiJsonFetch, apiRequest, getToken } from './core/api.js';
 import { pickFile, pickFolder } from './core/file-picker.js';
 import { connectWs as _connectWs } from './core/ws.js';
 import { resolveDefaultTerminalTarget as _resolveTerminalTarget } from './core/terminal-target.js';
@@ -21,7 +21,7 @@ import { showConfirm } from './core/unified-confirm.js';
 import { showAlert, showConfirm as showModalConfirm, showPrompt, showFormModal } from './core/modal.js';
 import { openShareDialog } from './core/share-dialog.js';
 import { startTask } from './core/progress.js';
-import { escapeHtml, escapeAttr, jsAttr } from './core/utils.js';
+import { escapeHtml, escapeAttr, jsAttr, formatUptime } from './core/utils.js';
 import { setContext } from './core/app-links.js';
 import { log as _logDiagnostic } from './core/logger.js';
 import { addNotification, dismissNotification, toggleNotificationDrawer, showToast, startNotificationPolling, pollUnreadCount, openNotifications } from './core/notification-center.js';
@@ -517,6 +517,47 @@ function _updateClock() {
     el.textContent = `${_DAYS[d.getDay()]} ${d.getDate()} ${_MONTHS[d.getMonth()]}  ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }
 setInterval(_updateClock, 1000); _updateClock();
+
+// ── Topbar resource chip (CPU / RAM / host uptime + Process Manager entry) ──
+// Lives in .topbar-right; live data comes from the shared /ws/stats stream
+// (the same sampler Overview uses). Admin-only like the Process Manager app.
+function _paintTopbarChip(els, s) {
+    if (!s) return;
+    const cpu = Math.round(Number(s.cpu_percent) || 0);
+    const ram = Math.round(Number(s.memory?.percent) || 0);
+    const up = formatUptime(s.uptime_seconds);
+    if (els.cpu) els.cpu.textContent = `${cpu}%`;
+    if (els.ram) els.ram.textContent = `${ram}%`;
+    if (els.up) els.up.textContent = up;
+    els.chip.title = `Process Manager — CPU ${cpu}%, RAM ${ram}%, host up ${up}`;
+}
+
+function initTopbarMetrics() {
+    const chip = document.getElementById('topbar-proc-btn');
+    if (!chip) return;
+    if (!isAppVisible('processes')) { chip.hidden = true; return; }
+    const els = {
+        chip,
+        cpu: document.getElementById('topbar-cpu'),
+        ram: document.getElementById('topbar-ram'),
+        up: document.getElementById('topbar-uptime'),
+    };
+    chip.addEventListener('click', () => { window.openApp('processes'); });
+    if (!getToken()) return;
+    let ws = null;
+    const open = () => {
+        if (ws || !getToken() || document.hidden) return;
+        ws = _connectWs('/ws/stats', (msg) => {
+            if (!document.hidden) _paintTopbarChip(els, msg);
+        }, { name: 'topbar-stats', isJson: true, heartbeatMs: 25_000 });
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && ws) { ws.close(); ws = null; }
+        else if (!document.hidden) open();
+    });
+    open();
+}
+initTopbarMetrics();
 initTopbarMenu();
 initWindowChrome();  // immersive-mode edge strips that reveal the bars
 
