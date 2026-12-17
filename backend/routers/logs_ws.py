@@ -35,7 +35,7 @@ CLOSE_FORBIDDEN = 4003
 CLOSE_NOT_FOUND = 4004
 CLOSE_ERROR = 1011
 
-_MAX_LINES = 5000          # per connection, then `truncated` and a clean stop
+_MAX_LINES = 5000  # per connection, then `truncated` and a clean stop
 _MAX_TAIL = 5000
 _ALLOWED_LOG_DIRS = ("/var/log", "/tmp")
 _CONTAINER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._\-]{0,62}$")
@@ -45,6 +45,7 @@ _BROADCASTERS: list = []
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
+
 
 async def _send(websocket: WebSocket, payload: dict) -> None:
     try:
@@ -77,6 +78,7 @@ def _tail_param(websocket: WebSocket) -> int:
 
 
 # ── hubs ────────────────────────────────────────────────────────────────────
+
 
 class _LogHub:
     """Fan-out for live app events (`source=app`)."""
@@ -119,9 +121,7 @@ def setup_broadcaster() -> None:
     loop = asyncio.get_running_loop()
 
     def _on_entry(payload: dict) -> None:
-        task_registry.spawn_on_loop(
-            loop, lambda: _hub.broadcast(payload), name="log-broadcast"
-        )
+        task_registry.spawn_on_loop(loop, lambda: _hub.broadcast(payload), name="log-broadcast")
 
     log_service.get_service().register_listener(_on_entry)
     _BROADCASTERS.append(_on_entry)
@@ -136,6 +136,7 @@ def teardown_broadcaster() -> None:
 
 
 # ── app events (live) ───────────────────────────────────────────────────────
+
 
 async def _stream_app(websocket: WebSocket) -> None:
     await _hub.connect(websocket)
@@ -157,6 +158,7 @@ async def _stream_app(websocket: WebSocket) -> None:
 
 # ── file (tail -f) ──────────────────────────────────────────────────────────
 
+
 async def _stream_file(websocket: WebSocket, path: str) -> None:
     await websocket.accept()
     real = os.path.realpath(path or "")
@@ -171,7 +173,11 @@ async def _stream_file(websocket: WebSocket, path: str) -> None:
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            "tail", "-f", "-n", "50", real,
+            "tail",
+            "-f",
+            "-n",
+            "50",
+            real,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )
@@ -209,6 +215,7 @@ async def _stream_file(websocket: WebSocket, path: str) -> None:
 
 
 # ── journal (journalctl -f) ─────────────────────────────────────────────────
+
 
 async def _stream_journal(websocket: WebSocket, unit: str) -> None:
     await websocket.accept()
@@ -274,6 +281,7 @@ async def _stream_journal(websocket: WebSocket, unit: str) -> None:
 
 # ── container (docker logs) ─────────────────────────────────────────────────
 
+
 def _docker_error(err: bytes) -> str:
     text = err.decode("utf-8", "replace").strip()
     return text[:500] if text else "Docker error"
@@ -293,7 +301,12 @@ async def _stream_container(websocket: WebSocket, name: str) -> None:
     # (notably /api/auth/login). Use async docker CLI subprocesses instead.
     try:
         inspect = await asyncio.create_subprocess_exec(
-            "docker", "inspect", "--type=container", "--format", "{{.Id}}", name,
+            "docker",
+            "inspect",
+            "--type=container",
+            "--format",
+            "{{.Id}}",
+            name,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             stdin=asyncio.subprocess.DEVNULL,
@@ -331,7 +344,12 @@ async def _stream_container(websocket: WebSocket, name: str) -> None:
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            "docker", "logs", "--follow", "--tail", str(tail), name,
+            "docker",
+            "logs",
+            "--follow",
+            "--tail",
+            str(tail),
+            name,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             stdin=asyncio.subprocess.DEVNULL,
@@ -408,6 +426,7 @@ async def _stream_container(websocket: WebSocket, name: str) -> None:
 
 # ── routes ──────────────────────────────────────────────────────────────────
 
+
 @router.websocket("/ws/logs")
 async def ws_logs(websocket: WebSocket, source: str = "app") -> None:
     """Stream app events or a host/container source as JSON frames."""
@@ -432,6 +451,7 @@ async def ws_logs(websocket: WebSocket, source: str = "app") -> None:
 
 
 # Legacy routes — same auth and JSON frames, kept for cached clients.
+
 
 @router.websocket("/ws/logs/system")
 async def ws_log_stream(websocket: WebSocket, path: str = "/var/log/syslog") -> None:

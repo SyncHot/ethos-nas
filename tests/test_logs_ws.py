@@ -49,10 +49,17 @@ def _b64(data: bytes) -> str:
 
 def _token(role: str, username: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": username, "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -110,52 +117,66 @@ def _ws_checks(base: str, admin: str, user: str) -> None:
 
     async def scenario() -> None:
         check("no token → handshake rejected", await connect_rejected(f"{ws_base}/ws/logs?source=app"))
-        check("non-admin → handshake rejected",
-              await connect_rejected(f"{ws_base}/ws/logs?source=app&token={user}"))
-        check("non-admin file source rejected",
-              await connect_rejected(f"{ws_base}/ws/logs?source=file:/var/log/syslog&token={user}"))
+        check("non-admin → handshake rejected", await connect_rejected(f"{ws_base}/ws/logs?source=app&token={user}"))
+        check(
+            "non-admin file source rejected",
+            await connect_rejected(f"{ws_base}/ws/logs?source=file:/var/log/syslog&token={user}"),
+        )
 
         # Live app stream: ingest must produce a JSON `entry` frame.
         async with websockets.connect(
-            f"{ws_base}/ws/logs?source=app&token={admin}", open_timeout=5,
+            f"{ws_base}/ws/logs?source=app&token={admin}",
+            open_timeout=5,
         ) as socket:
             loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, lambda: _call(
-                base, "POST", "/api/logs/ingest", user,
-                {"level": "warning", "message": "ws live probe", "source": "browser:logs"}))
+            await loop.run_in_executor(
+                None,
+                lambda: _call(
+                    base,
+                    "POST",
+                    "/api/logs/ingest",
+                    user,
+                    {"level": "warning", "message": "ws live probe", "source": "browser:logs"},
+                ),
+            )
             matched = None
             # The socket also carries uvicorn access/error INFO rows — read until
             # our probe shows up (or the timeout proves the push is broken).
             for _ in range(12):
                 frame = json.loads(await asyncio.wait_for(socket.recv(), 5))
-                if (frame.get("type") == "entry"
-                        and (frame.get("entry") or {}).get("message") == "ws live probe"):
+                if frame.get("type") == "entry" and (frame.get("entry") or {}).get("message") == "ws live probe":
                     matched = frame
                     break
             check("app stream pushes an entry frame", matched is not None, str(matched)[:160])
-            check("entry carries the browser app",
-                  (matched or {}).get("entry", {}).get("app") == "browser", str(matched)[:160])
+            check(
+                "entry carries the browser app",
+                (matched or {}).get("entry", {}).get("app") == "browser",
+                str(matched)[:160],
+            )
 
-        frames = await first_frames(
-            f"{ws_base}/ws/logs?source=file:/var/log/ethos-does-not-exist.log&token={admin}", 1)
+        frames = await first_frames(f"{ws_base}/ws/logs?source=file:/var/log/ethos-does-not-exist.log&token={admin}", 1)
         check("missing file reports an error frame", frames[0].get("type") == "error", str(frames)[:160])
 
         frames = await first_frames(f"{ws_base}/ws/logs?source=file:/etc/passwd&token={admin}", 1)
-        check("file outside the allowlist reports an error frame",
-              frames[0].get("type") == "error" and "outside" in str(frames[0].get("detail", "")).lower(),
-              str(frames)[:160])
+        check(
+            "file outside the allowlist reports an error frame",
+            frames[0].get("type") == "error" and "outside" in str(frames[0].get("detail", "")).lower(),
+            str(frames)[:160],
+        )
 
         frames = await first_frames(f"{ws_base}/ws/logs?source=container:-bad&token={admin}", 1)
-        check("invalid container name reports an error frame",
-              frames[0].get("type") == "error", str(frames)[:160])
+        check("invalid container name reports an error frame", frames[0].get("type") == "error", str(frames)[:160])
 
         container_url = f"{ws_base}/ws/logs?source=container:test-fake&tail=5&token={admin}"
         async with websockets.connect(container_url, open_timeout=5) as socket:
             frame = json.loads(await asyncio.wait_for(socket.recv(), 5))
-        check("container log stream emits docker logs lines",
-              frame.get("type") == "line"
-              and frame.get("source") == "container:test-fake"
-              and "hello test-fake" in str(frame.get("line", "")), str(frame)[:160])
+        check(
+            "container log stream emits docker logs lines",
+            frame.get("type") == "line"
+            and frame.get("source") == "container:test-fake"
+            and "hello test-fake" in str(frame.get("line", "")),
+            str(frame)[:160],
+        )
         pidfile = Path(os.environ["FAKE_DOCKER_PIDFILE"])
         child_pid = 0
         for _ in range(60):
@@ -178,17 +199,17 @@ def _ws_checks(base: str, admin: str, user: str) -> None:
         started = time.time()
         status, _events = _call(base, "GET", "/api/logs/files", admin)
         elapsed = time.time() - started
-        check("default executor stays responsive after container streams",
-              status == 200 and elapsed < 5, f"status={status} elapsed={elapsed:.2f}s")
+        check(
+            "default executor stays responsive after container streams",
+            status == 200 and elapsed < 5,
+            f"status={status} elapsed={elapsed:.2f}s",
+        )
 
         frames = await first_frames(f"{ws_base}/ws/logs?source=nope&token={admin}", 1)
-        check("unknown source reports an error frame",
-              frames[0].get("type") == "error", str(frames)[:160])
+        check("unknown source reports an error frame", frames[0].get("type") == "error", str(frames)[:160])
 
-        frames = await first_frames(
-            f"{ws_base}/ws/logs/system?path=/var/log/ethos-does-not-exist.log&token={admin}", 1)
-        check("legacy /ws/logs/system uses the same JSON contract",
-              frames[0].get("type") == "error", str(frames)[:160])
+        frames = await first_frames(f"{ws_base}/ws/logs/system?path=/var/log/ethos-does-not-exist.log&token={admin}", 1)
+        check("legacy /ws/logs/system uses the same JSON contract", frames[0].get("type") == "error", str(frames)[:160])
 
     asyncio.run(scenario())
 
@@ -204,11 +225,11 @@ def main() -> int:
     fake_docker = fake_bin / "docker"
     fake_docker.write_text(
         "#!/bin/sh\n"
-        "if [ \"$1\" = \"inspect\" ]; then echo fake-docker-id; exit 0; fi\n"
-        "if [ \"$1\" = \"logs\" ]; then\n"
+        'if [ "$1" = "inspect" ]; then echo fake-docker-id; exit 0; fi\n'
+        'if [ "$1" = "logs" ]; then\n'
         "  for last; do :; done\n"
-        "  echo \"hello $last\"\n"
-        "  echo $$ > \"$FAKE_DOCKER_PIDFILE\"\n"
+        '  echo "hello $last"\n'
+        '  echo $$ > "$FAKE_DOCKER_PIDFILE"\n'
         "  exec sleep 60\n"
         "fi\n"
         "exit 1\n"
@@ -227,9 +248,11 @@ def main() -> int:
     }
     log = open(log_path, "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     try:
         print(f"\n[live] isolated instance on {base}")
