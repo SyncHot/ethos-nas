@@ -122,7 +122,7 @@ def main() -> int:
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(base)
-            page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+            wait_for_js(page, "() => typeof window.openApp === 'function'", timeout=20000)
             page.wait_for_timeout(1200)
 
             # Topbar resource chip (#137): live CPU/RAM/uptime + Process Manager entry.
@@ -174,6 +174,33 @@ def main() -> int:
                 else:
                     check(f"{app_id} has no rail", window.locator('[data-testid$="-rail"]').count() == 0)
 
+            # #139: Details must open above the table inside the window viewport,
+            # not far below a 100+ row table where it looks like nothing happened.
+            page.evaluate("window.openApp('processes')")
+            page.wait_for_timeout(300)
+            proc_win = page.locator('[data-testid="window-processes"]')
+            detail_btn = proc_win.locator('[data-proc-detail]').first
+            try:
+                detail_btn.wait_for(timeout=15000)
+                detail_btn.evaluate("el => el.click()")
+                proc_win.locator('[data-testid="proc-detail"]').wait_for(timeout=5000)
+                geom = page.evaluate("""() => {
+                  const win = document.querySelector('[data-testid="window-processes"]');
+                  const panel = win.querySelector('[data-testid="proc-detail"]');
+                  const table = win.querySelector('#procTableWrap');
+                  const pr = panel.getBoundingClientRect();
+                  const tr = table.getBoundingClientRect();
+                  return { top: pr.top, bottom: pr.bottom, tableTop: tr.top,
+                           vh: window.innerHeight, h: pr.height };
+                }""")
+                check(
+                    "Details panel is visible above the table (#139)",
+                    geom["h"] > 0 and geom["top"] < geom["tableTop"] and 0 <= geom["top"] < geom["vh"],
+                    str(geom),
+                )
+            except Exception as exc:
+                check("Details panel is visible above the table (#139)", False, str(exc)[:150])
+
             # #49: 'systemd' was merged into Service Manager in v2.29.0 —
             # openApp('systemd') must focus the services window via the
             # APP_ID_ALIASES entry (app.js); there is no window-systemd.
@@ -209,7 +236,7 @@ def main() -> int:
             user_errors = []
             user_page.on("pageerror", lambda exc: user_errors.append(str(exc)))
             user_page.goto(base)
-            user_page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+            wait_for_js(user_page, "() => typeof window.openApp === 'function'", timeout=20000)
             user_page.evaluate("window._openDrawer()")
             user_page.wait_for_selector('[data-testid="drawer-item-overview"]', timeout=10000)
             check(

@@ -67,10 +67,10 @@ export async function renderProcessesPage(body) {
             <span class="ui-tag" id="procCount">—</span>
         </div>
         <section class="ui-panel" id="procSummary">${skeletonRows(2)}</section>
+        <div id="procDetail" data-testid="proc-detail-host" style="display:none;"></div>
         <section class="ui-panel" style="min-height:180px;">
             <div id="procTableWrap">${skeletonRows(10)}</div>
-        </section>
-        <div id="procDetail" data-testid="proc-detail-host" style="display:none;"></div>`;
+        </section>`;
 
     const search = shell.view.querySelector('#procSearch');
     search.value = filter;
@@ -308,6 +308,7 @@ function _showDetail(pid) {
             <pre class="ui-code" data-testid="proc-detail-cmdline" style="white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin:0;">${escapeHtml(proc.cmdline_full || proc.cmdline || '—')}</pre>
         </div>
     </section>`;
+    host.scrollIntoView({ block: 'nearest' });
 }
 
 async function _killProcess(pid, body, signal = 'TERM') {
