@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-16T16:12:35+00:00",
+  "generated_at": "2026-12-17T07:49:06+00:00",
   "latest": {
-    "version": "2.56.43",
-    "git_sha": "bdf598c",
-    "git_sha_full": "bdf598ccf9dd27706b5ac83c523b30dd565b24f0",
-    "build": 630,
-    "released_at": "2026-12-16T16:12:35+00:00",
-    "notes": "Shell: phone layout — full-screen windows, drawer sidebar, tap-to-open and long-press menus (#35)"
+    "version": "2.56.44",
+    "git_sha": "873e855",
+    "git_sha_full": "873e855abb72f4fde4d8a5b198fc913471d508eb",
+    "build": 633,
+    "released_at": "2026-12-17T07:49:06+00:00",
+    "notes": "Terminal: drag & drop image uploads, multi-image pastes become several quoted paths, phone PWA gains a Paste image button; pasted files are cleaned up after 24 h (#74)"
   },
   "releases": [
+    {
+      "version": "2.56.44",
+      "git_sha": "873e855",
+      "git_sha_full": "873e855abb72f4fde4d8a5b198fc913471d508eb",
+      "build": 633,
+      "released_at": "2026-12-17T07:49:06+00:00",
+      "notes": "Terminal: drag & drop image uploads, multi-image pastes become several quoted paths, phone PWA gains a Paste image button; pasted files are cleaned up after 24 h (#74)"
+    },
     {
       "version": "2.56.43",
       "git_sha": "bdf598c",
@@ -201,14 +209,6 @@
       "build": 524,
       "released_at": "2026-12-13T18:51:43+00:00",
       "notes": "Package proxy only forwards to http(s) targets on loopback; the Editor package ships an AI chat dock (1.1.0)."
-    },
-    {
-      "version": "2.56.19",
-      "git_sha": "86b1550",
-      "git_sha_full": "86b1550c074873850ecc20a1941a88716b751b83",
-      "build": 522,
-      "released_at": "2026-12-13T18:15:43+00:00",
-      "notes": ""
     }
   ]
 }
