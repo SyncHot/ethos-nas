@@ -10,8 +10,8 @@ serves the API (`/api/*`), WebSockets and the SPA.
 | Setup | `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt` |
 | Dev preview (optional) | `./start_server.sh` — binds **:9001**, `ETHOS_DATA_DIR=/tmp/ethos-dev-data`; local UI preview only, never part of the gate |
 | Daemon | systemd `ethos-nas` — **no auto-reload**. Restart only via UI: Settings → Restart (`POST /api/system/restart`). Fallback: ask the user to run `sudo systemctl restart ethos-nas`. Logs: `journalctl -u ethos-nas -f` |
-| QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area> | --changed] [--print-filters]` — syncs HEAD to the `ethos-qa` VM on the qwen4 box (`192.168.50.119`), verifies `APP_VERSION`, runs tests on `:18190`, triages the log; `--wip` for uncommitted tree, `--no-sync` for current build, `--no-restart` for host-only tests |
-| QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restore\|ssh\|install-key` — box state (`ethos-qa-vm.service`, helper `/usr/local/sbin/ethos-qa-vm`) via `QA_VM_BOX`, bounded health check, snapshot restore, key-preferred SSH |
+| QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area> | --changed] [--print-filters]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log; `--wip` for uncommitted tree, `--no-sync` for current build, `--no-restart` for host-only tests |
+| QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restore\|ssh\|install-key` — VMM state, bounded health check, snapshot restore, key-preferred SSH |
 | Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast iteration feedback only, never gate evidence |
 | Packages QA | `.venv/bin/python scripts/ethos-qa static --repo ~/apps/compose/ethos-packages --live` · `tests/test_packages_qa_ui.py` — findings in `docs/packages-qa.md` |
 | Health | `curl -sf http://localhost:9000/api/system/status` (HTTP 401 = up) |
@@ -206,15 +206,12 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **QA order:** UI first (Playwright against the QA VM — see `docs/vm-testing.md`, skill `qa-vm`),
   then API. Native package apps open as `openApp('pkg-<package_id>')`.
 - **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
-  (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, hosted on the
-  qwen4 box **`192.168.50.119`**: ports 18190/18191, systemd unit `ethos-qa-vm.service`, root helper
-  `/usr/local/sbin/ethos-qa-vm`, `deploy/qa-vm/`; credentials in `~/.config/ethos/test-password.env`
-  with `ETHOS_TEST_BASE=http://192.168.50.119:18190`, `ETHOS_TEST_SSH_HOST=192.168.50.119`,
-  `QA_VM_BOX=192.168.50.119`; procedure: skill `qa-vm`, spec
+  (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
+  18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
   `docs/vm-testing.md`). A local throwaway instance (`run_tests.py`, `./start_server.sh` :9001) is
-  allowed for fast iteration only and is never gate evidence (tiers: `docs/development-flow.md` §4). SSH user is **`qa`** on port **18191** (`qa@192.168.50.119:18191`); the key file
+  allowed for fast iteration only and is never gate evidence (tiers: `docs/development-flow.md` §4). SSH user is **`qa`** on port **18191** (`qa@localhost:18191`); the key file
   `~/.ssh/ethos-qa` is not a username — never use `ethos-qa@...`. Prefer `scripts/qa-vm-ctl.sh ssh`
-  or `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes qa@$ETHOS_TEST_SSH_HOST -p 18191`. Never pass the test password
+  or `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes qa@localhost -p 18191`. Never pass the test password
   in argv (`sshpass -p`); use `sshpass -e`, the dedicated SSH key (`~/.ssh/ethos-qa`), or
   `scripts/qa-vm-ctl.sh`. Never develop, test, or restart against production (`:9000` /
   `nas.myserver.pl`) — it is a live appliance the user runs. **The user applies production updates
@@ -224,8 +221,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   production, verify VM health (`./scripts/qa-vm-ctl.sh status` / `health`), sync the candidate tree
   to the QA VM per `docs/vm-testing.md`. Runs are serialized with a host lock (`qa-vm-run.sh`); never
   run two suites/Playwright sessions against the single QA VM at once, and avoid parallel heavy
-  `pi`/`LSP` work while a suite runs (4-vCPU guest + PAM login slows down under load, and the box
-  also serves `qwen4-llama` — avoid a full-suite run during a long generation). Run
+  `pi`/LSP work while a suite runs (2-vCPU guest + PAM login slows badly under host load). Run
   targeted tests by changed paths first
   (`--wip --changed --print-filters` to review selection) and the relevant tests there (Playwright
   UI tests included); run the full suite only once as the final gate. `APP_VERSION` must match,

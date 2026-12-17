@@ -35,17 +35,13 @@ Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
 ## Procedure
 
 1. Credentials: `set -a; . ~/.config/ethos/test-password.env; set +a` (mode 600; exports
-   `ETHOS_TEST_USER=qa`, `ETHOS_TEST_PASSWORD`, `ETHOS_TEST_BASE=http://192.168.50.119:18190`,
-   `ETHOS_TEST_SSH_HOST=192.168.50.119`, `QA_VM_BOX=192.168.50.119`). Never
+   `ETHOS_TEST_USER=qa`, `ETHOS_TEST_PASSWORD`, `ETHOS_TEST_BASE=http://localhost:18190`). Never
    print, copy or store the password anywhere else — the env file is the only store.
-   The VM is hosted on the qwen4 box `192.168.50.119` (systemd unit `ethos-qa-vm.service`, root
-   helper `/usr/local/sbin/ethos-qa-vm`, 4 vCPU / 6 GB, disk `/var/lib/ethos-qa/`); the NAS-local
-   `ethos-vmm` VM is retired as the gate — `qa-vm-ctl.sh` drives the box when `QA_VM_BOX` is set.
 2. Health first: `./scripts/qa-vm-ctl.sh status` and `./scripts/qa-vm-ctl.sh health --wait 120`
-   (`curl -s -o /dev/null -w '%{http_code}' http://192.168.50.119:18190/api/system/status` → 401/200
+   (`curl -s -o /dev/null -w '%{http_code}' http://localhost:18190/api/system/status` → 401/200
    means up; an open `:18191` alone is not evidence). On connection refused/unhealthy start or
-   recover with `scripts/qa-vm-ctl.sh start` / `restore`; first boot takes ~100 s (on the box KVM
-   usually reaches the API in <10 s). A wedged VM (running, no HTTP) needs stop/start or restore.
+   recover with `scripts/qa-vm-ctl.sh start` / `restore`; first boot takes ~100 s. A wedged VM
+   (VMM running, no HTTP) needs stop/start or restore.
 3. **Filter first, full once.** Review the targeted selection with
    `./scripts/qa-vm-run.sh --changed --print-filters`; run `--wip --changed` or explicit `--filter
    <area>`. Run the full suite only once as the final QA gate. `--no-sync` tests the current VM
@@ -63,20 +59,19 @@ Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
    live in `docs/vm-testing.md`. Committing first keeps the VM baseline a known sha. Never edit
    `scripts/qa-vm-*.sh` while another session is executing them.
 4. Do not use `sshpass -p` (password in argv leaks into ps/logs) or echo the password. The VM SSH
-   user is **`qa@192.168.50.119:18191`** (`$ETHOS_TEST_SSH_HOST`); `~/.ssh/ethos-qa` is only the key
-   filename, never a username
+   user is **`qa@localhost:18191`**; `~/.ssh/ethos-qa` is only the key filename, never a username
    (using `ethos-qa@...` fails with `Invalid user ethos-qa` / `PAM user mismatch`). Use
    `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it),
-   `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes -p 18191 qa@192.168.50.119`, or `sshpass -e` with `SSHPASS`
+   `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes -p 18191 qa@localhost`, or `sshpass -e` with `SSHPASS`
    exported. For guest root scripts (fallback): feed the password as stdin's **first** line, then the
    script, e.g.
    `{ printf '%s\n' "$ETHOS_TEST_PASSWORD"; cat <<'EOF' …script… EOF; } | sshpass -e ssh -p
-   18191 qa@$ETHOS_TEST_SSH_HOST 'sudo -S -p "" bash -s'`.
+   18191 qa@localhost 'sudo -S -p "" bash -s'`.
 5. Verify the sync before trusting results: `GET /api/system/version` (as `qa`) reports the local
    `APP_VERSION`; shipped runtime changes require an exact match. The appliance image bakes an
    older build — unsynced runs test stale code.
 6. The script runs the suite (targeted filters first, Playwright UI tests from the host against the
-   VM). For a manual run, set `ETHOS_TEST_BASE=http://192.168.50.119:18190` and invoke `run_tests.py`
+   VM). For a manual run, set `ETHOS_TEST_BASE=http://localhost:18190` and invoke `run_tests.py`
    or a single `tests/test_*.py` directly. No `sleep 570` polling and no `| tail`/`| head` masking
    exit codes; use bounded timeouts and inspect the saved log/triage output.
 7. Package-app UI QA: the VM starts with no packages; the community source (GitHub raw `index.json`,
@@ -123,20 +118,17 @@ Classes seen on v2.56.22 (2026-12-14), in addition to the #47 table in `docs/vm-
 
 If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen, disk corrupt):
 
-1. Check `./scripts/qa-vm-ctl.sh status` (state + HTTP; on the box: `ssh marcin@192.168.50.119
-   sudo -n /usr/local/sbin/ethos-qa-vm info`). Stop/start via
+1. Check `./scripts/qa-vm-ctl.sh status` (state + HTTP + zombies). Stop/start via
    `./scripts/qa-vm-ctl.sh stop` / `start`; never leave a half-dead VM running.
-2. Restore the pristine disk image there with `./scripts/qa-vm-ctl.sh restore
-   disk0.clean-v2.56.14.qcow2` (delegates to the box helper: stop, checksum-check when `.sha256`
-   exists, copy the baseline over `/var/lib/ethos-qa/disk0.qcow2`, start, waits for health, then
-   best-effort re-applies SSH key + `UMask=000`; use `--no-setup` to skip).
-   Legacy local VMM only: `sudo -n cp
+2. Restore the pristine disk image with `./scripts/qa-vm-ctl.sh restore
+   disk0.clean-v2.56.14.qcow2` (stops, checksum-checks when `.sha256` exists, copies, starts,
+   waits for health, then best-effort re-applies SSH key + `UMask=000`; use `--no-setup` to skip).
+   Manual copy (VM must be stopped): `sudo -n cp
    /home/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2
    /home/ethos-vm/vm-5625d9/disk0.qcow2`.
-3. Start the VM and wait for the API; then re-sync the candidate tree (step 3) and keep
-   one QA evidence record. Zombie/defunct `ethos-vmm` qemu children are a local-VMM leak — restart
-   `ethos-vmm` only while the VM is stopped and note them in the ticket; the box-hosted VM runs as a
-   systemd unit so `systemctl restart ethos-qa-vm` on the box is the equivalent reset.
+3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3) and keep
+   one QA evidence record. Zombie/defunct qemu children indicate a VMM leak — note them in the
+   ticket and restart `ethos-vmm` only while the VM is stopped.
 
 Restore the baseline snapshot **between** package/QA batches, not mid-batch. One package install at
 
@@ -155,8 +147,7 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 - Transient `Invalid credentials` right after boot/restart (journal: `pam_unix(login:account): setuid
   failed`) — retry once the service is healthy; SSH with the same password usually still works.
 - `/opt/ethos-nas` on the guest has **no `.git`** — compare shas from the host, you cannot diff inside.
-- Port forwards on the box live in `ethos-qa-vm.service` (`0.0.0.0:18190-:9000`, `0.0.0.0:18191-:22`);
-  keep them when editing the unit (the retired local VMM was constrained to `(18190, 18194)`).
+- Port forwards are constrained to `(18190, 18194)`; a recreated VM must keep them.
 - Install packages one at a time; parallel installs exhaust guest RAM and Docker disk. Restore the
   baseline snapshot *between* batches, not mid-batch.
 - Playwright login race: a successful login triggers an inline `window.location.reload()`, and a
@@ -188,8 +179,7 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 
 - Targeted tests pass first; the full suite runs once as the final gate; Playwright green where
   UI changed (host-side against the VM).
-- `GET :18190/api/system/status` → 401 (at `$ETHOS_TEST_BASE` = `192.168.50.119:18190`) and
-  `GET /api/system/version` shows the synced
+- `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced
   `APP_VERSION` (exact match for shipped runtime changes).
 - Report names the tests run, the log path, VM revision/`APP_VERSION`, triage result and anything
   skipped — one evidence record per ticket.
