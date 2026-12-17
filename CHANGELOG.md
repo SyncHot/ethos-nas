@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.49] - 2026-12-17
+
+### Added
+
+- Process Manager: admins can terminate processes owned by other accounts (operator sessions,
+  root daemons) through a narrow root helper (`ethos-process-kill`, provisioned with an
+  argument-free sudoers rule); the existing same-user kill path is unchanged (#138).
+
+### Fixed
+
+- Process Manager: the Details panel now opens above the process table instead of below the
+  whole 100+ row list where it looked like clicking Details did nothing (#139).
+
 ## [2.56.48] - 2026-12-17
 
 ### Added

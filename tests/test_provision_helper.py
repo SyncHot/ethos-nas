@@ -14,6 +14,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / "deploy" / "ethos-provision"
@@ -31,6 +32,7 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-set-password",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-user-accounts",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-samba-accounts",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-process-kill",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install archive-tools",
@@ -40,7 +42,7 @@ EXPECTED_RULES = [
 EXPECTED_HELPERS = {
     "ethos-provision", "ethos-update", "ethos-os-update", "ethos-os-image",
     "ethos-set-password", "ethos-user-accounts", "ethos-samba-accounts",
-    "ethos-system-deps",
+    "ethos-process-kill", "ethos-system-deps",
 }
 
 
@@ -59,7 +61,7 @@ def _namespace() -> dict:
     """Exec the embedded planner with the real checkout as INSTALL_DIR."""
     code = _embedded_python(HELPER.read_text(encoding="utf-8"))
     prelude = code.split("\nif __name__")[0]
-    ns = {"__name__": "provision_test"}
+    ns: dict[str, Any] = {"__name__": "provision_test"}
     sys.argv = ["ethos-provision", str(ROOT), "ethos-nas", tempfile.mkdtemp(prefix="prov-state-"), "1"]
     exec(compile(prelude, "ethos-provision", "exec"), ns)
     # The checkout on the test machine may be group-writable by a real

@@ -11,8 +11,10 @@ argv can carry secrets; issue #102):
 # pyright: reportAttributeAccessIssue=false
 
 import asyncio
+import json
 import logging
 import re
+import subprocess
 import time
 from typing import Optional
 
@@ -26,6 +28,8 @@ router = APIRouter()
 
 _MB = 1024 * 1024
 _CGROUP_ID_RE = re.compile(r"([0-9a-f]{64})")
+_PROCESS_KILL_HELPER = "/usr/local/bin/ethos-process-kill"
+_HELPER_TIMEOUT_S = 10
 
 # Some processes report a useless `comm` (VS Code's server processes all show up
 # as "MainThread"). Map well-known command-line markers to a readable label.
@@ -270,4 +274,43 @@ async def kill_process(pid: int, signal: str = Query("TERM", pattern="^(TERM|KIL
     except psutil.NoSuchProcess:
         raise HTTPException(status_code=404, detail=f"Process {pid} not found")
     except psutil.AccessDenied:
+        # The service user may only signal its own processes; other accounts'
+        # processes (operator sessions, root daemons) go through the narrow root
+        # helper (deploy/ethos-process-kill, JSON request on stdin).
+        return await asyncio.to_thread(_run_kill_helper, pid, sig)
+
+
+def _run_kill_helper(pid: int, sig: str) -> dict:
+    """Signal a process through the root helper (blocking — call via to_thread)."""
+    try:
+        result = subprocess.run(
+            ["sudo", "-n", _PROCESS_KILL_HELPER],
+            input=json.dumps({"pid": pid, "signal": sig}),
+            capture_output=True,
+            text=True,
+            timeout=_HELPER_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        logger.error("processes: kill helper timed out (pid=%s, signal=%s)", pid, sig, exc_info=True)
+        raise HTTPException(status_code=504, detail="Process kill helper timed out") from None
+    except FileNotFoundError:
+        logger.error("processes: kill helper unavailable (pid=%s); rerun setup_service.sh", pid, exc_info=True)
+        raise HTTPException(status_code=403, detail=f"Permission denied for PID {pid}") from None
+    if result.returncode == 0:
+        message = f"{'SIGKILL' if sig == 'KILL' else 'SIGTERM'} sent to PID {pid}"
+        logger.info("processes: %s (privileged helper)", message)
+        return {"ok": True, "pid": pid, "signal": sig, "message": message}
+    if result.returncode == 3:
+        raise HTTPException(status_code=404, detail=f"Process {pid} not found")
+    if result.returncode == 4:
         raise HTTPException(status_code=403, detail=f"Permission denied for PID {pid}")
+    detail = (result.stderr or "").strip()[:200]
+    logger.error(
+        "processes: kill helper failed (pid=%s, signal=%s, exit=%s): %s",
+        pid, sig, result.returncode, detail or "no detail",
+    )
+    if result.returncode == 5:
+        raise HTTPException(status_code=400, detail=detail or "Cannot terminate this process")
+    # Missing sudoers rule / sudo failure — preserve the old 403 behaviour.
+    raise HTTPException(status_code=403, detail=f"Permission denied for PID {pid}")

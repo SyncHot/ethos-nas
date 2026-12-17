@@ -8,6 +8,7 @@
     {"name": "ethos-set-password", "source": "deploy/ethos-set-password"},
     {"name": "ethos-user-accounts", "source": "deploy/ethos-user-accounts"},
     {"name": "ethos-samba-accounts", "source": "deploy/ethos-samba-accounts"},
+    {"name": "ethos-process-kill", "source": "deploy/ethos-process-kill"},
     {"name": "ethos-system-deps", "source": "deploy/ethos-system-deps"}
   ],
   "unit": {
@@ -21,6 +22,7 @@
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-set-password",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-user-accounts",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-samba-accounts",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-process-kill",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install archive-tools",

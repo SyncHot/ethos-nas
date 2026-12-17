@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+"""Narrow root helper: send SIGTERM/SIGKILL to a host process.
+
+Installed to /usr/local/bin/ethos-process-kill by setup_scripts/setup_service.sh
+and deploy/provision.json. The sudoers rule is argument-free; the helper reads a
+strict JSON request on stdin: {"pid": <int>, "signal": "TERM"|"KILL"}.
+
+Admin-only Process Manager uses it when the unprivileged service user cannot
+signal a process owned by another account. Nothing else is reachable here:
+PID 1, invalid PIDs, the helper itself and signals other than TERM/KILL are
+refused.
+"""
+
+import json
+import os
+import signal
+import sys
+
+_MAX_REQUEST_BYTES = 256
+_MAX_PID = 4194304
+_SIGNALS = {"TERM": signal.SIGTERM, "KILL": signal.SIGKILL}
+
+
+class HelperError(ValueError):
+    def __init__(self, message, code=5):
+        super().__init__(message)
+        self.code = code
+
+
+def _parse_pid(value):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise HelperError("Invalid PID")
+    if value <= 1:
+        raise HelperError("Cannot terminate system process")
+    if value > _MAX_PID:
+        raise HelperError("PID out of range")
+    if value == os.getpid():
+        raise HelperError("Cannot terminate the helper itself")
+    return value
+
+
+def handle_request(request):
+    if not isinstance(request, dict) or set(request) != {"pid", "signal"}:
+        raise HelperError("Invalid request")
+    pid = _parse_pid(request.get("pid"))
+    sig_name = request.get("signal")
+    if not isinstance(sig_name, str) or sig_name not in _SIGNALS:
+        raise HelperError("Signal must be TERM or KILL")
+    try:
+        os.kill(pid, _SIGNALS[sig_name])
+    except ProcessLookupError:
+        raise HelperError(f"Process {pid} not found", code=3) from None
+    except PermissionError:
+        raise HelperError(f"Permission denied for PID {pid}", code=4) from None
+    except OSError as exc:
+        raise HelperError(f"Could not signal PID {pid}: {exc.strerror or exc}") from None
+    return {"ok": True, "pid": pid, "signal": sig_name}
+
+
+def main():
+    if os.geteuid() != 0:
+        print("Process kill helper must run as root", file=sys.stderr)
+        return 1
+    if len(sys.argv) != 1:
+        print("This helper accepts requests only through stdin", file=sys.stderr)
+        return 1
+    raw = sys.stdin.buffer.read(_MAX_REQUEST_BYTES + 1)
+    if len(raw) > _MAX_REQUEST_BYTES:
+        print("Request too large", file=sys.stderr)
+        return 1
+    try:
+        request = json.loads(raw)
+        response = handle_request(request)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        print("Invalid request", file=sys.stderr)
+        return 5
+    except HelperError as exc:
+        print(str(exc), file=sys.stderr)
+        return exc.code
+    sys.stdout.write(json.dumps(response, separators=(",", ":")) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

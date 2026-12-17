@@ -16,8 +16,9 @@
 #   4. Privileged helpers /usr/local/bin/ethos-usb-partition (USB only),
 #      /usr/local/bin/ethos-docker-install (Docker Engine provisioning),
 #      /usr/local/bin/ethos-set-password (first-run setup claim),
-#      /usr/local/bin/ethos-samba-accounts (fixed Samba passdb operations) and
-#      /usr/local/bin/ethos-user-accounts (create/lock/delete Linux accounts),
+#      /usr/local/bin/ethos-samba-accounts (fixed Samba passdb operations),
+#      /usr/local/bin/ethos-user-accounts (create/lock/delete Linux accounts) and
+#      /usr/local/bin/ethos-process-kill (signal processes of other accounts),
 #      plus shadow-group membership (pam_unix needs /etc/shadow to verify PAM logins)
 #   5. Docker group membership when /var/run/docker.sock exists (no sudo for docker).
 #      ETHOS_INSTALL_DOCKER=1 installs Docker Engine first, so one restart covers it.
@@ -93,6 +94,9 @@ WRAPPER_BIN="/usr/local/bin/ethos-usb-partition"
 DOCKER_HELPER_BIN="/usr/local/bin/ethos-docker-install"
 SYSTEM_DEPS_HELPER_BIN="/usr/local/bin/ethos-system-deps"
 SAMBA_ACCOUNTS_HELPER_BIN="/usr/local/bin/ethos-samba-accounts"
+# Process signalling helper (deploy/ethos-process-kill): sends TERM/KILL to a
+# process owned by another user; argument-free rule, strict JSON stdin.
+PROCESS_KILL_HELPER_BIN="/usr/local/bin/ethos-process-kill"
 # Account lifecycle (deploy/ethos-user-accounts): creates, locks and deletes
 # Linux accounts for the Settings → Users screen. Argument-free sudo rule; the
 # helper validates usernames/passwords and refuses system accounts.
@@ -150,6 +154,7 @@ if [ "${UNINSTALL}" = 1 ]; then
     rm -f "${DOCKER_HELPER_BIN}"
     rm -f "${SYSTEM_DEPS_HELPER_BIN}"
     rm -f "${SAMBA_ACCOUNTS_HELPER_BIN}"
+    rm -f "${PROCESS_KILL_HELPER_BIN}"
     rm -f "${USER_ACCOUNTS_HELPER_BIN}"
     rm -f "${SET_PASSWORD_HELPER_BIN}"
     rm -f "${UPDATE_HELPER_BIN}" "${UPDATE_CONF}" "${UPDATE_PUBKEY_PEM}"
@@ -157,7 +162,7 @@ if [ "${UNINSTALL}" = 1 ]; then
     rm -f "${PROVISION_HELPER_BIN}" "${PROVISION_SUDOERS_FILE}"
     rm -f /usr/local/bin/ethos-os-image
     rm -rf /var/lib/ethos-provision
-    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
+    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${PROCESS_KILL_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
     echo "  user '${TARGET_USER}' kept (remove manually with: userdel ${TARGET_USER})"
     exit 0
 fi
@@ -269,6 +274,10 @@ RULES=(
     # Samba passdb operations accept a strict JSON request on stdin; the root
     # helper validates the action and existing Unix account before invoking tools.
     "${TARGET_USER} ALL=(root) NOPASSWD: ${SAMBA_ACCOUNTS_HELPER_BIN}"
+    # Process signalling (routers/processes.py + deploy/ethos-process-kill).
+    # Argument-free: one JSON request on stdin (pid + TERM/KILL), PID 1 and
+    # malformed PIDs/signals refused inside the helper.
+    "${TARGET_USER} ALL=(root) NOPASSWD: ${PROCESS_KILL_HELPER_BIN}"
     # Linux account lifecycle (routers/users.py + deploy/ethos-user-accounts).
     # Argument-free: one JSON request on stdin, exact key set per action,
     # uid >= 1000 only, reserved names refused, passwords only on stdin.
@@ -586,6 +595,13 @@ SAMBA_ACCOUNTS_SRC="${REPO_DIR}/deploy/ethos-samba-accounts"
 if [ -f "${SAMBA_ACCOUNTS_SRC}" ]; then
     install -m 0755 -o root -g root "${SAMBA_ACCOUNTS_SRC}" "${SAMBA_ACCOUNTS_HELPER_BIN}"
     echo "✓ ${SAMBA_ACCOUNTS_HELPER_BIN} installed (Samba passdb helper)"
+fi
+
+# ── 4d-ter. Process signal helper (TERM/KILL across account boundaries) ────
+PROCESS_KILL_SRC="${REPO_DIR}/deploy/ethos-process-kill"
+if [ -f "${PROCESS_KILL_SRC}" ]; then
+    install -m 0755 -o root -g root "${PROCESS_KILL_SRC}" "${PROCESS_KILL_HELPER_BIN}"
+    echo "✓ ${PROCESS_KILL_HELPER_BIN} installed (process signal helper)"
 fi
 
 # ── 4d-ter-bis. Account lifecycle helper (create/lock/delete Linux users) ──
