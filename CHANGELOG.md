@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.54] - 2026-12-17
+
+### Added
+
+- Configurable recycle-bin retention (#155): admins set how long trashed items are kept (days) in
+  Settings → Maintenance, next to the "Clean now" button. The policy persists across restarts and the
+  retention sweeper honors it; without an override the server-environment default still applies.
+  Invalid values are rejected with a clear error (`GET/PUT /api/system/retention/policy`, admin).
+
 ## [2.56.53] - 2026-12-17
 
 ### Added
