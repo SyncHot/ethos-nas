@@ -11,6 +11,23 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.44] - 2026-12-17
+
+### Added
+
+- Terminal image paste: dropping image files onto a terminal now uploads them (drag & drop in the web
+  Terminal, the Terminal PWA and the Code Editor's terminal panel), several images pasted at once become
+  several paths in the prompt, and the phone Terminal PWA gains a “Paste image” menu button that reads
+  the clipboard directly (#74).
+
+### Changed
+
+- Terminal: pasted image paths containing spaces or shell metacharacters are quoted automatically, so
+  they land as one command word instead of half-executing; the Code Editor terminal panel ships the same
+  contract (package `ethos-editor` 1.3.0) (#74).
+- Terminal: pasted image files no longer accumulate forever — every upload is recorded in a registry and
+  files older than 24 h are removed at startup and periodically afterwards (#74).
+
 ## [2.56.43] - 2026-12-16
 
 ### Added
