@@ -36,13 +36,12 @@ from backend.services.package_schema import (
 
 logger = logging.getLogger("ethos-nas.services.package_repo")
 
-_GITHUB_REPO_RE = re.compile(
-    r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
-)
+_GITHUB_REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 _SIGNATURE_SUFFIX = ".sig"
 
 
 # ── Safe HTTP ───────────────────────────────────────────────────────────────
+
 
 def _is_private_host(host: str) -> bool:
     try:
@@ -103,6 +102,7 @@ def get_bytes(url: str, max_bytes: int, *, allow_private: Optional[bool] = None)
 
 # ── Signatures ──────────────────────────────────────────────────────────────
 
+
 def verify_signature(payload: bytes, signature_b64: str, public_key_b64: str) -> None:
     try:
         signature = base64.b64decode(signature_b64, validate=True)
@@ -122,6 +122,7 @@ def key_fingerprint(public_key_b64: str) -> str:
 
 # ── Source shape ────────────────────────────────────────────────────────────
 
+
 def resolve_index_url(source_url: str) -> str:
     source_url = str(source_url or "").strip()
     match = _GITHUB_REPO_RE.match(source_url)
@@ -131,8 +132,8 @@ def resolve_index_url(source_url: str) -> str:
         validate_url(source_url)
         return source_url
     raise PackageError(
-        "Source must be a GitHub repository URL (https://github.com/<owner>/<repo>) "
-        "or an index .json URL", 400,
+        "Source must be a GitHub repository URL (https://github.com/<owner>/<repo>) or an index .json URL",
+        400,
     )
 
 
@@ -162,6 +163,7 @@ def _normalize_source(raw: dict) -> dict:
 
 # ── Public source API ───────────────────────────────────────────────────────
 
+
 def list_sources() -> list[dict]:
     return packages_store.load_sources()
 
@@ -182,16 +184,21 @@ def _evict_cache(url: str) -> None:
 
 
 def _trust_changed(previous: dict, current: dict) -> bool:
-    return (previous.get("public_key") != current.get("public_key")
-            or previous.get("trust") != current.get("trust"))
+    return previous.get("public_key") != current.get("public_key") or previous.get("trust") != current.get("trust")
 
 
-def add_source(url: str, name: str = "", public_key: str = "",
-               trust: str = "unverified", enabled: bool = True) -> list[dict]:
-    source = _normalize_source({
-        "url": url, "name": name, "public_key": public_key,
-        "trust": trust, "enabled": enabled,
-    })
+def add_source(
+    url: str, name: str = "", public_key: str = "", trust: str = "unverified", enabled: bool = True
+) -> list[dict]:
+    source = _normalize_source(
+        {
+            "url": url,
+            "name": name,
+            "public_key": public_key,
+            "trust": trust,
+            "enabled": enabled,
+        }
+    )
     existing = packages_store.load_sources()
     previous = next((s for s in existing if s.get("url") == source["url"]), None)
     sources = [s for s in existing if s.get("url") != source["url"]]
@@ -230,6 +237,7 @@ def remove_source(index: int) -> dict:
 
 
 # ── Fetch / verify index ────────────────────────────────────────────────────
+
 
 def _fetch_index(source: dict) -> dict:
     index_url = resolve_index_url(source["url"])
@@ -272,6 +280,7 @@ async def _get_index(source: dict, force: bool = False) -> dict:
 
 # ── Browse / detail / manifest ──────────────────────────────────────────────
 
+
 async def browse(force: bool = False) -> dict:
     sources = [s for s in packages_store.load_sources() if s.get("enabled", True)]
     errors = []
@@ -297,6 +306,7 @@ async def browse(force: bool = False) -> dict:
 
     installed = {p.get("id"): p for p in packages_store.load_installed()}
     from backend.services.package_schema import version_gt
+
     packages = []
     for package in merged.values():
         record = installed.get(package["id"])
@@ -351,11 +361,13 @@ async def fetch_manifest(package: dict) -> dict:
         raise PackageError(
             f"Native package UI requires a pinned, signed source — edit "
             f"'{source.get('name') or source.get('url')}', set Trust to Signed, "
-            f"and paste its public key", 403,
+            f"and paste its public key",
+            403,
         )
     if manifest.get("user_access") and source.get("trust") != "pinned":
         raise PackageError(
-            "Packages that signed-in users can reach require a pinned, signed source", 403,
+            "Packages that signed-in users can reach require a pinned, signed source",
+            403,
         )
     return manifest
 
@@ -368,8 +380,7 @@ def download_verified(url: str, destination, expected_sha256: str, *, max_bytes:
     destination.write_bytes(data)
 
 
-def download_to_file(url: str, destination, *, max_bytes: int,
-                     expected_sha256: str = "", progress=None) -> dict:
+def download_to_file(url: str, destination, *, max_bytes: int, expected_sha256: str = "", progress=None) -> dict:
     """Stream a large artifact to disk (OS images are far too big for get_bytes).
 
     Same HTTPS/private-host/redirect guards as get_bytes, plus a hard size cap,

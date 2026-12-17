@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ethos-pack CLI: build, sign, verify and tamper detection."""
+
 import json
 import os
 import shutil
@@ -29,11 +30,21 @@ def main() -> int:
         pkg = repo / "demo-pkg"
         pkg.mkdir(parents=True)
         (pkg / "docker-compose.yml").write_text("services:\n  app:\n    image: nginx:1.27\n", encoding="utf-8")
-        (pkg / "manifest.json").write_text(json.dumps({
-            "id": "demo-pkg", "name": "Demo", "version": "1.0.0",
-            "description": "Demo package", "icon": "📦", "category": "tools",
-            "author": "Test", "compose": "docker-compose.yml",
-        }), encoding="utf-8")
+        (pkg / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "id": "demo-pkg",
+                    "name": "Demo",
+                    "version": "1.0.0",
+                    "description": "Demo package",
+                    "icon": "📦",
+                    "category": "tools",
+                    "author": "Test",
+                    "compose": "docker-compose.yml",
+                }
+            ),
+            encoding="utf-8",
+        )
 
         keygen = run("keygen", "--out-dir", str(TMP / "keys"))
         check("keygen", keygen.returncode == 0 and (TMP / "keys/repo.key").exists(), keygen.stderr)
@@ -54,68 +65,101 @@ def main() -> int:
 
         # ── rotate: new key re-signs; the old public half no longer verifies ──
         rotate = run("rotate", "--repo", str(repo), "--key-dir", str(TMP / "keys2"))
-        check("rotate writes a new key and re-signs",
-              rotate.returncode == 0 and (TMP / "keys2/repo.key").exists(), rotate.stderr)
-        check("rotate prints the public half and key_id",
-              "key_id" in rotate.stdout and "base64" in rotate.stdout, rotate.stdout)
+        check(
+            "rotate writes a new key and re-signs",
+            rotate.returncode == 0 and (TMP / "keys2/repo.key").exists(),
+            rotate.stderr,
+        )
+        check(
+            "rotate prints the public half and key_id",
+            "key_id" in rotate.stdout and "base64" in rotate.stdout,
+            rotate.stdout,
+        )
         verify_rotated = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys2/repo.pub"))
         check("rotated index verifies with the new key", verify_rotated.returncode == 0, verify_rotated.stderr)
         verify_old = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys/repo.pub"))
         check("old key no longer verifies after rotation", verify_old.returncode != 0)
-        check("rotate refreshes the repo's public half",
-              (repo / "repo.pub").read_bytes() == (TMP / "keys2/repo.pub").read_bytes())
+        check(
+            "rotate refreshes the repo's public half",
+            (repo / "repo.pub").read_bytes() == (TMP / "keys2/repo.pub").read_bytes(),
+        )
         rotate_again = run("rotate", "--repo", str(repo), "--key-dir", str(TMP / "keys2"))
         check("rotate refuses to overwrite an existing key", rotate_again.returncode != 0, rotate_again.stderr)
 
         # ── lint / readme ───────────────────────────────────────────────────
-        (repo / "README.md").write_text(
-            "# Demo\n\n<!-- catalog:start -->\n<!-- catalog:end -->\n", encoding="utf-8")
+        (repo / "README.md").write_text("# Demo\n\n<!-- catalog:start -->\n<!-- catalog:end -->\n", encoding="utf-8")
         readme = run("readme", "--repo", str(repo))
         table = (repo / "README.md").read_text(encoding="utf-8")
-        check("readme writes the catalog table",
-              readme.returncode == 0 and "`demo-pkg`" in table and "1.0.0" in table, readme.stderr)
+        check(
+            "readme writes the catalog table",
+            readme.returncode == 0 and "`demo-pkg`" in table and "1.0.0" in table,
+            readme.stderr,
+        )
 
         dirty = run("lint", "--repo", str(repo))
-        check("lint rejects a missing min_ethos_version and restart policy",
-              dirty.returncode != 0 and "min_ethos_version" in dirty.stderr, dirty.stderr)
+        check(
+            "lint rejects a missing min_ethos_version and restart policy",
+            dirty.returncode != 0 and "min_ethos_version" in dirty.stderr,
+            dirty.stderr,
+        )
 
-        (pkg / "manifest.json").write_text(json.dumps({
-            "id": "demo-pkg", "name": "Demo", "version": "1.0.0",
-            "description": "Demo package", "icon": "📦", "category": "tools",
-            "author": "Test", "min_ethos_version": "2.0.0",
-            "compose": "docker-compose.yml",
-        }), encoding="utf-8")
+        (pkg / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "id": "demo-pkg",
+                    "name": "Demo",
+                    "version": "1.0.0",
+                    "description": "Demo package",
+                    "icon": "📦",
+                    "category": "tools",
+                    "author": "Test",
+                    "min_ethos_version": "2.0.0",
+                    "compose": "docker-compose.yml",
+                }
+            ),
+            encoding="utf-8",
+        )
         (pkg / "docker-compose.yml").write_text(
             "services:\n  app:\n    image: nginx:1.27\n    restart: unless-stopped\n"
-            "    healthcheck:\n      test: [\"CMD\", \"true\"]\n", encoding="utf-8")
+            '    healthcheck:\n      test: ["CMD", "true"]\n',
+            encoding="utf-8",
+        )
         run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
         clean = run("lint", "--repo", str(repo))
         check("lint passes a pinned, restarted service", clean.returncode == 0, clean.stderr)
-        check("lint warns about a missing memory limit",
-              "no memory limit" in clean.stdout, clean.stdout)
+        check("lint warns about a missing memory limit", "no memory limit" in clean.stdout, clean.stdout)
 
         (pkg / "docker-compose.yml").write_text(
             "services:\n  app:\n    image: nginx:1.27\n    restart: unless-stopped\n"
             "    mem_limit: 256m\n    cpus: 0.5\n    pids_limit: 128\n"
-            "    logging:\n      driver: json-file\n      options:\n        max-size: \"10m\"\n        max-file: \"3\"\n"
-            "    healthcheck:\n      test: [\"CMD\", \"true\"]\n", encoding="utf-8")
+            '    logging:\n      driver: json-file\n      options:\n        max-size: "10m"\n        max-file: "3"\n'
+            '    healthcheck:\n      test: ["CMD", "true"]\n',
+            encoding="utf-8",
+        )
         run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
         bounded = run("lint", "--repo", str(repo))
-        check("lint accepts a bounded service",
-              bounded.returncode == 0 and "no memory limit" not in bounded.stdout,
-              bounded.stdout)
+        check(
+            "lint accepts a bounded service",
+            bounded.returncode == 0 and "no memory limit" not in bounded.stdout,
+            bounded.stdout,
+        )
 
         (pkg / "docker-compose.yml").write_text(
-            "services:\n  app:\n    image: nginx:latest\n    restart: unless-stopped\n", encoding="utf-8")
+            "services:\n  app:\n    image: nginx:latest\n    restart: unless-stopped\n", encoding="utf-8"
+        )
         run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
         floating = run("lint", "--repo", str(repo))
-        check("lint rejects a floating image tag",
-              floating.returncode != 0 and "not pinned" in floating.stderr, floating.stderr)
+        check(
+            "lint rejects a floating image tag",
+            floating.returncode != 0 and "not pinned" in floating.stderr,
+            floating.stderr,
+        )
 
         # Restore the tamper fixture: build recomputes compose hashes, so write
         # an untouched compose file and re-sign before the tamper check below.
         (pkg / "docker-compose.yml").write_text(
-            "services:\n  app:\n    image: nginx:1.27\n    restart: unless-stopped\n", encoding="utf-8")
+            "services:\n  app:\n    image: nginx:1.27\n    restart: unless-stopped\n", encoding="utf-8"
+        )
         run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
         run("sign", "--repo", str(repo), "--key", str(TMP / "keys/repo.key"))
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Signed repository tests: index signature, manifest hash, tamper rejection."""
+
 import asyncio
 import base64
 import functools
@@ -28,6 +29,8 @@ from backend.services import package_repo, packages_store  # noqa: E402
 from backend.services.package_schema import PackageError  # noqa: E402
 
 results = []
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
@@ -55,23 +58,39 @@ def main() -> int:
     pkg.mkdir(parents=True)
     (pkg / "app.txt").write_text("signed payload\n", encoding="utf-8")
     manifest = {
-        "schema": 2, "id": "demo", "name": "Demo", "version": "2.0.0",
-        "description": "Signed test", "icon": "📦", "category": "tools",
-        "files": [{
-            "url": f"http://127.0.0.1:{port}/demo/app.txt",
-            "sha256": sha(pkg / "app.txt"), "path": "app.txt",
-        }],
+        "schema": 2,
+        "id": "demo",
+        "name": "Demo",
+        "version": "2.0.0",
+        "description": "Signed test",
+        "icon": "📦",
+        "category": "tools",
+        "files": [
+            {
+                "url": f"http://127.0.0.1:{port}/demo/app.txt",
+                "sha256": sha(pkg / "app.txt"),
+                "path": "app.txt",
+            }
+        ],
     }
     manifest_path = pkg / "manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     index = {
-        "schema": 2, "name": "Signed repo",
-        "packages": [{
-            "id": "demo", "name": "Demo", "version": "2.0.0",
-            "description": "Signed test", "icon": "📦", "category": "tools",
-            "manifest_url": f"http://127.0.0.1:{port}/demo/manifest.json",
-            "manifest_sha256": sha(manifest_path), "channel": "stable",
-        }],
+        "schema": 2,
+        "name": "Signed repo",
+        "packages": [
+            {
+                "id": "demo",
+                "name": "Demo",
+                "version": "2.0.0",
+                "description": "Signed test",
+                "icon": "📦",
+                "category": "tools",
+                "manifest_url": f"http://127.0.0.1:{port}/demo/manifest.json",
+                "manifest_sha256": sha(manifest_path),
+                "channel": "stable",
+            }
+        ],
     }
     index_path = repo / "index.json"
     index_path.write_text(json.dumps(index), encoding="utf-8")
@@ -86,8 +105,10 @@ def main() -> int:
 
     try:
         package_repo.add_source(
-            f"http://127.0.0.1:{port}/index.json", name="Signed",
-            public_key=pub_b64, trust="pinned",
+            f"http://127.0.0.1:{port}/index.json",
+            name="Signed",
+            public_key=pub_b64,
+            trust="pinned",
         )
         catalog = asyncio.run(package_repo.browse())
         check("signed catalog loads", [p["id"] for p in catalog["packages"]] == ["demo"], str(catalog["errors"]))
@@ -98,17 +119,24 @@ def main() -> int:
 
         # An installed record wins over the catalog manifest for the fields the
         # window needs: a busy port is re-mapped at install time.
-        packages_store.add_package({
-            "id": "demo", "name": "Demo", "version": "2.0.0", "runtime": "compose",
-            "ui": {"mode": "window", "scheme": "http", "port": 3124, "path": "/"},
-            "healthcheck": {"scheme": "http", "port": 3124, "path": "/"},
-            "port_remap": {"from": 3000, "to": 3124, "reserved": [3124]},
-        })
+        packages_store.add_package(
+            {
+                "id": "demo",
+                "name": "Demo",
+                "version": "2.0.0",
+                "runtime": "compose",
+                "ui": {"mode": "window", "scheme": "http", "port": 3124, "path": "/"},
+                "healthcheck": {"scheme": "http", "port": 3124, "path": "/"},
+                "port_remap": {"from": 3000, "to": 3124, "reserved": [3124]},
+            }
+        )
         packages_store.save_cache({})
-        row = asyncio.run(package_repo.browse())[ "packages"][0]
-        check("browse row reports the effective (re-mapped) port",
-              (row.get("ui") or {}).get("port") == 3124
-              and (row.get("port_remap") or {}).get("to") == 3124, str(row.get("ui")))
+        row = asyncio.run(package_repo.browse())["packages"][0]
+        check(
+            "browse row reports the effective (re-mapped) port",
+            (row.get("ui") or {}).get("port") == 3124 and (row.get("port_remap") or {}).get("to") == 3124,
+            str(row.get("ui")),
+        )
         check("browse row reports the runtime", row.get("runtime") == "compose", str(row.get("runtime")))
         packages_store.remove_package("demo")
         packages_store.save_cache({})
@@ -125,17 +153,22 @@ def main() -> int:
         package_repo.update_source(0, public_key=rotated_pub)
         check("key rotation evicts the cached index", index_url not in packages_store.load_cache())
         new_key_id = package_repo.list_sources()[0]["key_id"]
-        check("rotation refreshes key_id",
-              new_key_id and new_key_id != old_key_id and len(new_key_id) == 16, new_key_id)
+        check(
+            "rotation refreshes key_id", new_key_id and new_key_id != old_key_id and len(new_key_id) == 16, new_key_id
+        )
         catalog = asyncio.run(package_repo.browse())
-        check("rotated key verifies the index",
-              [p["id"] for p in catalog["packages"]] == ["demo"], str(catalog["errors"]))
+        check(
+            "rotated key verifies the index", [p["id"] for p in catalog["packages"]] == ["demo"], str(catalog["errors"])
+        )
         # The repository still serves a signature from the old (revoked) key: reject.
         (repo / "index.json.sig").write_bytes(original_sig)
         packages_store.save_cache({})
         catalog = asyncio.run(package_repo.browse(force=True))
-        check("revoked key's signature rejected",
-              not catalog["packages"] and bool(catalog["errors"]), str(catalog["errors"]))
+        check(
+            "revoked key's signature rejected",
+            not catalog["packages"] and bool(catalog["errors"]),
+            str(catalog["errors"]),
+        )
         # Leave the fixture consistent: the pinned key verifies the served index.
         (repo / "index.json.sig").write_bytes(base64.b64encode(rotated.sign(index_path.read_bytes())))
         packages_store.save_cache({})
