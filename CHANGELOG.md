@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.45] - 2026-12-17
+
+### Fixed
+
+- Logs: streaming container logs no longer occupies the default worker pool — each container view used
+  to hold a `ThreadPoolExecutor` thread even after closing the viewer, which could block PAM login and
+  the UI restart after a few containers. Container logs now run as async `docker logs` subprocesses and
+  stop on WebSocket disconnect; the restart cleanup wait is bounded so `os.execv` still runs if the
+  pool is busy (#128).
+
 ## [2.56.44] - 2026-12-17
 
 ### Added

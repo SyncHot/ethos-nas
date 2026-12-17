@@ -287,7 +287,8 @@ async def _stop_children_before_restart() -> None:
     try:
         from backend.services.camera_service import stop_all_recordings
 
-        stopped = await asyncio.to_thread(stop_all_recordings)
+        # Bound the wait: os.execv must still run if the default executor is busy.
+        stopped = await asyncio.wait_for(asyncio.to_thread(stop_all_recordings), timeout=5)
         if stopped:
             logger.info("Pre-restart: stopped %d camera recording(s)", stopped)
     except Exception:

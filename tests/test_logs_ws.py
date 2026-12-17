@@ -6,6 +6,7 @@ Covers docs/logs.md:
   • `source=app` pushes an `entry` frame after an ingest
   • file sources validate the `/var/log` allowlist and report errors as frames
   • unknown sources and invalid container names fail with a JSON `error` frame
+  • container streams run off the default executor and stop on disconnect
   • the legacy `/ws/logs/system` path uses the same handler
 
     .venv/bin/python tests/test_logs_ws.py
@@ -148,6 +149,38 @@ def _ws_checks(base: str, admin: str, user: str) -> None:
         check("invalid container name reports an error frame",
               frames[0].get("type") == "error", str(frames)[:160])
 
+        container_url = f"{ws_base}/ws/logs?source=container:test-fake&tail=5&token={admin}"
+        async with websockets.connect(container_url, open_timeout=5) as socket:
+            frame = json.loads(await asyncio.wait_for(socket.recv(), 5))
+        check("container log stream emits docker logs lines",
+              frame.get("type") == "line"
+              and frame.get("source") == "container:test-fake"
+              and "hello test-fake" in str(frame.get("line", "")), str(frame)[:160])
+        pidfile = Path(os.environ["FAKE_DOCKER_PIDFILE"])
+        child_pid = 0
+        for _ in range(60):
+            try:
+                child_pid = int(pidfile.read_text().strip())
+                break
+            except (OSError, ValueError):
+                await asyncio.sleep(0.05)
+        alive = bool(child_pid) and Path(f"/proc/{child_pid}").exists()
+        for _ in range(60):
+            if not child_pid or not Path(f"/proc/{child_pid}").exists():
+                alive = False
+                break
+            await asyncio.sleep(0.05)
+        check("closing container WS stops docker logs", bool(child_pid) and not alive, f"pid={child_pid}")
+
+        for _ in range(10):
+            async with websockets.connect(container_url, open_timeout=5) as socket:
+                await asyncio.wait_for(socket.recv(), 5)
+        started = time.time()
+        status, _events = _call(base, "GET", "/api/logs/files", admin)
+        elapsed = time.time() - started
+        check("default executor stays responsive after container streams",
+              status == 200 and elapsed < 5, f"status={status} elapsed={elapsed:.2f}s")
+
         frames = await first_frames(f"{ws_base}/ws/logs?source=nope&token={admin}", 1)
         check("unknown source reports an error frame",
               frames[0].get("type") == "error", str(frames)[:160])
@@ -165,6 +198,23 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="ethos-logs-ws-"))
     base = f"http://127.0.0.1:{port}"
     log_path = tmp / "server.log"
+    fake_bin = tmp / "bin"
+    fake_bin.mkdir()
+    pidfile = tmp / "fake-docker.pid"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"inspect\" ]; then echo fake-docker-id; exit 0; fi\n"
+        "if [ \"$1\" = \"logs\" ]; then\n"
+        "  for last; do :; done\n"
+        "  echo \"hello $last\"\n"
+        "  echo $$ > \"$FAKE_DOCKER_PIDFILE\"\n"
+        "  exec sleep 60\n"
+        "fi\n"
+        "exit 1\n"
+    )
+    fake_docker.chmod(0o755)
+    os.environ["FAKE_DOCKER_PIDFILE"] = str(pidfile)
     env = {
         **os.environ,
         "ETHOS_DATA_DIR": str(tmp),
@@ -172,6 +222,8 @@ def main() -> int:
         "ETHOS_PORT": str(port),
         "ETHOS_DEBUG": "0",
         "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+        "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
+        "FAKE_DOCKER_PIDFILE": str(pidfile),
     }
     log = open(log_path, "w")
     proc = subprocess.Popen(

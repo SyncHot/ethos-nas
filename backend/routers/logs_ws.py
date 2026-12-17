@@ -16,10 +16,6 @@ diagnostic data (auth.log, env values) and stay admin-only, matching the HTTP
 router. ``core/ws.js`` stops reconnecting on both codes.
 """
 
-# docker-py ships no inline types; `docker.from_env()` is a function-level import
-# in this module and types-docker does not resolve for pyright here.
-# pyright: reportAttributeAccessIssue=false
-
 import asyncio
 import json
 import logging
@@ -278,6 +274,11 @@ async def _stream_journal(websocket: WebSocket, unit: str) -> None:
 
 # ── container (docker logs) ─────────────────────────────────────────────────
 
+def _docker_error(err: bytes) -> str:
+    text = err.decode("utf-8", "replace").strip()
+    return text[:500] if text else "Docker error"
+
+
 async def _stream_container(websocket: WebSocket, name: str) -> None:
     await websocket.accept()
     if not _CONTAINER_RE.match(name or ""):
@@ -286,57 +287,119 @@ async def _stream_container(websocket: WebSocket, name: str) -> None:
         return
 
     tail = _tail_param(websocket)
+    # docker-py's log iterator blocks recv() on the Docker socket. Running it in
+    # the default ThreadPoolExecutor held one of its 8 workers per stream even
+    # after the client disconnected, starving every asyncio.to_thread() caller
+    # (notably /api/auth/login). Use async docker CLI subprocesses instead.
     try:
-        import docker
+        inspect = await asyncio.create_subprocess_exec(
+            "docker", "inspect", "--type=container", "--format", "{{.Id}}", name,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            stdin=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            _, err = await asyncio.wait_for(inspect.communicate(), timeout=10)
+        except asyncio.TimeoutError:
+            inspect.kill()
+            await inspect.wait()
+            raise
+    except FileNotFoundError:
+        logger.error("docker CLI is not available for container log streams")
+        await _send(websocket, {"type": "error", "detail": "Docker CLI is not available"})
+        await websocket.close(code=CLOSE_ERROR)
+        return
+    except asyncio.TimeoutError:
+        logger.error("docker inspect timed out for container %s", name)
+        await _send(websocket, {"type": "error", "detail": "Docker inspect timed out"})
+        await websocket.close(code=CLOSE_ERROR)
+        return
+    except Exception as exc:  # noqa: BLE001 — CLI / daemon failure
+        logger.error("Cannot inspect container %s", name, exc_info=True)
+        await _send(websocket, {"type": "error", "detail": str(exc)})
+        await websocket.close(code=CLOSE_ERROR)
+        return
 
-        def _get_container():
-            client = docker.from_env()
-            return client.containers.get(name)
-
-        container = await asyncio.to_thread(_get_container)
-    except Exception as exc:  # noqa: BLE001 — NotFound or Docker unavailable
-        message = f"Container '{name}' not found" if "NotFound" in type(exc).__name__ else str(exc)
+    if inspect.returncode != 0:
+        detail = _docker_error(err)
+        missing = "no such" in detail.lower() or "not found" in detail.lower()
+        message = f"Container '{name}' not found" if missing else detail
         logger.warning("Container log stream rejected for %s: %s", name, message)
         await _send(websocket, {"type": "error", "detail": message})
-        await websocket.close(code=CLOSE_NOT_FOUND)
+        await websocket.close(code=CLOSE_NOT_FOUND if missing else CLOSE_ERROR)
         return
 
     try:
-        stream = await asyncio.to_thread(
-            lambda: container.logs(stream=True, follow=True, tail=tail)
+        proc = await asyncio.create_subprocess_exec(
+            "docker", "logs", "--follow", "--tail", str(tail), name,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            stdin=asyncio.subprocess.DEVNULL,
         )
+    except FileNotFoundError:
+        logger.error("docker CLI is not available for container log streams")
+        await _send(websocket, {"type": "error", "detail": "Docker CLI is not available"})
+        await websocket.close(code=CLOSE_ERROR)
+        return
     except Exception as exc:  # noqa: BLE001
         logger.error("Cannot read logs for container %s", name, exc_info=True)
         await _send(websocket, {"type": "error", "detail": str(exc)})
         await websocket.close(code=CLOSE_ERROR)
         return
 
+    disconnected = False
+
+    async def _watch_disconnect() -> None:
+        nonlocal disconnected
+        try:
+            while True:
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    break
+        except Exception:  # noqa: BLE001 — socket already gone
+            pass
+        disconnected = True
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                # Process already exited — nothing to kill.
+                pass
+
+    watcher = asyncio.create_task(_watch_disconnect())
     sent = 0
     try:
-        while True:
-            # One chunk per thread hop: iterating inline would block the loop.
-            chunk: Optional[bytes] = await asyncio.to_thread(next, stream, None)
-            if chunk is None:
-                await _send(websocket, {"type": "end", "detail": "container is no longer running"})
-                break
-            for line in chunk.decode("utf-8", "replace").rstrip("\n").splitlines():
-                await _send(websocket, {"type": "line", "source": f"container:{name}", "line": line})
-                sent += 1
-                if sent >= _MAX_LINES:
-                    await _send(websocket, {"type": "truncated", "sent": sent})
-                    return
-    except WebSocketDisconnect:
-        logger.info("Container log stream disconnected: %s", name)
+        assert proc.stdout is not None
+        async for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            await _send(websocket, {"type": "line", "source": f"container:{name}", "line": line})
+            sent += 1
+            if sent >= _MAX_LINES:
+                await _send(websocket, {"type": "truncated", "sent": sent})
+                return
+        if not disconnected and await proc.wait() != 0:
+            logger.warning("docker logs exited for %s with %s", name, proc.returncode)
+            await _send(websocket, {"type": "error", "detail": f"Cannot read logs for container '{name}'"})
+        elif not disconnected:
+            await _send(websocket, {"type": "end", "detail": "container is no longer running"})
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
         logger.error("Container log stream failed for %s", name, exc_info=True)
         await _send(websocket, {"type": "error", "detail": str(exc)})
     finally:
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                # Process already exited — nothing to kill.
+                pass
         try:
-            await asyncio.to_thread(stream.close)
-        except Exception:  # noqa: BLE001 — best-effort cleanup
-            logger.debug("docker log stream close failed", exc_info=True)
+            await proc.wait()
+        except Exception:  # noqa: BLE001
+            logger.debug("docker logs process reap failed", exc_info=True)
         try:
             await websocket.close()
         except Exception:  # noqa: BLE001 — already closed
