@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T17:13:34+00:00",
+  "generated_at": "2026-12-17T17:38:09+00:00",
   "latest": {
-    "version": "2.56.49",
-    "git_sha": "66f34d5",
-    "git_sha_full": "66f34d5c8ab7141dc6e73ad0845014137314aa01",
-    "build": 648,
-    "released_at": "2026-12-17T17:13:34+00:00",
-    "notes": "Process Manager: kill processes of other accounts via root helper; Details panel above table"
+    "version": "2.56.50",
+    "git_sha": "9f1da1e",
+    "git_sha_full": "9f1da1e28dee2f24c09fadf3b3b4317e7363aa33",
+    "build": 652,
+    "released_at": "2026-12-17T17:38:09+00:00",
+    "notes": "Books: /books PWA UI copy is now English (login, library, player, reader, downloads, settings)"
   },
   "releases": [
+    {
+      "version": "2.56.50",
+      "git_sha": "9f1da1e",
+      "git_sha_full": "9f1da1e28dee2f24c09fadf3b3b4317e7363aa33",
+      "build": 652,
+      "released_at": "2026-12-17T17:38:09+00:00",
+      "notes": "Books: /books PWA UI copy is now English (login, library, player, reader, downloads, settings)"
+    },
     {
       "version": "2.56.49",
       "git_sha": "66f34d5",
@@ -201,14 +209,6 @@
       "build": 564,
       "released_at": "2026-12-14T19:08:24+00:00",
       "notes": "Music: podcast/radio covers load through the same-origin artwork relay — no more CSP-blocked empty covers (#109)"
-    },
-    {
-      "version": "2.56.25",
-      "git_sha": "1caadf9",
-      "git_sha_full": "1caadf939f799b3aae190ed5bf0b6dbe35862dc5",
-      "build": 561,
-      "released_at": "2026-12-14T18:11:36+00:00",
-      "notes": "Live connections survive network drops: notifications, stats, file events and log streams heartbeat and reconnect on network restore — no page reload needed (#105)"
     }
   ]
 }
