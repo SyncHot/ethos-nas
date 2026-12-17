@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T07:49:06+00:00",
+  "generated_at": "2026-12-17T10:08:59+00:00",
   "latest": {
-    "version": "2.56.44",
-    "git_sha": "873e855",
-    "git_sha_full": "873e855abb72f4fde4d8a5b198fc913471d508eb",
-    "build": 633,
-    "released_at": "2026-12-17T07:49:06+00:00",
-    "notes": "Terminal: drag & drop image uploads, multi-image pastes become several quoted paths, phone PWA gains a Paste image button; pasted files are cleaned up after 24 h (#74)"
+    "version": "2.56.45",
+    "git_sha": "a6cd9af",
+    "git_sha_full": "a6cd9af7dcf306ab8358c802c8400462895c5d76",
+    "build": 635,
+    "released_at": "2026-12-17T10:08:59+00:00",
+    "notes": "Logs: container log stream no longer exhausts the worker pool; restart cleanup bounded (#128)"
   },
   "releases": [
+    {
+      "version": "2.56.45",
+      "git_sha": "a6cd9af",
+      "git_sha_full": "a6cd9af7dcf306ab8358c802c8400462895c5d76",
+      "build": 635,
+      "released_at": "2026-12-17T10:08:59+00:00",
+      "notes": "Logs: container log stream no longer exhausts the worker pool; restart cleanup bounded (#128)"
+    },
     {
       "version": "2.56.44",
       "git_sha": "873e855",
@@ -201,14 +209,6 @@
       "build": 534,
       "released_at": "2026-12-13T23:40:51+00:00",
       "notes": ""
-    },
-    {
-      "version": "2.56.20",
-      "git_sha": "19346dd",
-      "git_sha_full": "19346dddc20efc2ade65ddaaed9ed10f22d2f81e",
-      "build": 524,
-      "released_at": "2026-12-13T18:51:43+00:00",
-      "notes": "Package proxy only forwards to http(s) targets on loopback; the Editor package ships an AI chat dock (1.1.0)."
     }
   ]
 }
