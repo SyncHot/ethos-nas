@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.50] - 2026-12-17
+
+### Changed
+
+- Books app (`/books`): all user-visible UI copy is now English — login, library, player, reader,
+  downloads and settings labels match the rest of EthOS; downloaded book content is unchanged (#130).
+
 ## [2.56.49] - 2026-12-17
 
 ### Added
