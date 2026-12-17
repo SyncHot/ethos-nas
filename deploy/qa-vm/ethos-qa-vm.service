@@ -1,0 +1,33 @@
+[Unit]
+Description=EthOS QA VM (ethos-qa, disposable appliance)
+Documentation=https://github.com/SyncHot/ethos-nas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+RuntimeDirectory=ethos-qa
+RuntimeDirectoryMode=0755
+# Same VM definition as the local ethos-vmm instance (q35/UEFI/virtio disk,
+# 52:54:00:29:dd:81) with the forwards on the LAN IP: 18190->9000 (API/UI),
+# 18191->22 (SSH). More headroom than the NAS host: 4 vCPU / 6 GB.
+ExecStart=/usr/bin/qemu-system-x86_64 \
+    -name ethos-qa \
+    -machine q35,accel=kvm \
+    -cpu host \
+    -smp 4 \
+    -m 6144 \
+    -boot order=c \
+    -display none \
+    -vnc 127.0.0.1:1 \
+    -qmp unix:/run/ethos-qa/qmp.sock,server=on,wait=off \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive file=/var/lib/ethos-qa/disk0.qcow2,if=virtio,format=qcow2,cache=writeback,discard=unmap \
+    -netdev user,id=net0,hostfwd=tcp:0.0.0.0:18190-:9000,hostfwd=tcp:0.0.0.0:18191-:22 \
+    -device virtio-net-pci,netdev=net0,mac=52:54:00:29:dd:81
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

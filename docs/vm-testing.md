@@ -1,8 +1,31 @@
 # VM-based isolated QA environment (spec)
 
-Status: **implemented** — Forgejo issue #47. A disposable EthOS appliance runs inside a VM managed by
-the `vmm` package; the test suite targets it through forwarded ports. Production (`:9000`), host state
-and the real user accounts are never touched.
+Status: **implemented** — Forgejo #47; **hosted on the qwen4 box since #129**. A disposable EthOS
+appliance runs inside a VM; the test suite targets it through forwarded ports on
+`192.168.50.119` (the NAS-local `ethos-vmm` instance is retired as the gate). Production (`:9000`),
+host state and the real user accounts are never touched.
+
+> **Where the VM runs (issue #129).** The QA VM lives on the qwen4 box `192.168.50.119`
+> (12C/24T Ryzen 7900X, 32 GB RAM, `/dev/kvm`) as systemd unit `ethos-qa-vm.service` — plain
+> `qemu-system-x86_64` + OVMF under KVM, **4 vCPU / 6144 MB**, disk `/var/lib/ethos-qa/disk0.qcow2`,
+> baseline `/var/lib/ethos-qa/disk0.clean-v2.56.14.qcow2`, forwards `0.0.0.0:18190 -> 9000` and
+> `0.0.0.0:18191 -> 22`. Lifecycle is driven by the root helper `/usr/local/sbin/ethos-qa-vm`
+> (`deploy/qa-vm/ethos-qa-vm`, NOPASSWD sudoers rule for `marcin`), which `scripts/qa-vm-ctl.sh`
+> calls over SSH when `QA_VM_BOX=192.168.50.119` (set in `~/.config/ethos/test-password.env`, along
+> with `ETHOS_TEST_BASE=http://192.168.50.119:18190` and `ETHOS_TEST_SSH_HOST=192.168.50.119`).
+>
+> **Install / rebuild on the box** (once, or after a disk loss):
+> ```bash
+> scp deploy/qa-vm/ethos-qa-vm deploy/qa-vm/ethos-qa-vm.service marcin@192.168.50.119:/tmp/
+> # on the box (sudo): install helper + unit, write /etc/sudoers.d/ethos-qa-vm
+> #   marcin ALL=(root) NOPASSWD: /usr/local/sbin/ethos-qa-vm
+> #   visudo -c, systemctl daemon-reload, systemctl enable ethos-qa-vm
+> #   mkdir -p /var/lib/ethos-qa; copy the baseline qcow2 as
+> #   /var/lib/ethos-qa/disk0.clean-v2.56.14.qcow2 + matching .sha256, and a copy as disk0.qcow2
+> ```
+> Then `./scripts/qa-vm-ctl.sh start` (or `restore`) and `./scripts/qa-vm-ctl.sh setup` (SSH key +
+> `UMask=000`). The NAS-side `ethos-vmm` package/VM may stay for experiments but is not part of the
+> gate and its disk is a fallback copy.
 
 ## Why
 
@@ -14,12 +37,13 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 
 | Piece | Where |
 |---|---|
-| VMM package | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095` (loopback, no auth), console host port 32769 → 8094 |
+| Hosting | qwen4 box `192.168.50.119` — systemd unit `ethos-qa-vm.service` (qemu 8.2 + OVMF `OVMF_CODE_4M.fd`, KVM), root helper `/usr/local/sbin/ethos-qa-vm`, files in `deploy/qa-vm/` |
+| Local VMM (retired as gate) | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095`; kept for experiments only |
 | Appliance image | `ethos-os-0.3.1-amd64-nas.img.xz` in `/mnt/SharedDrive/vm-images/` (built by `~/apps/compose/ethos-os-release`) |
-| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 6144 MB / UEFI / KVM, disk `/home/ethos-vm/vm-5625d9/disk0.qcow2` on NVMe (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
-| Port forwards | host **18190** → guest 9000 (API/UI), host **18191** → guest 22 (SSH) |
+| VM | name `ethos-qa`, **4 vCPU / 6144 MB** / UEFI / KVM, disk `/var/lib/ethos-qa/disk0.qcow2` on the box (40 GB guest disk), VNC on box `127.0.0.1:5901` |
+| Port forwards | `192.168.50.119` **18190** → guest 9000 (API/UI), **18191** → guest 22 (SSH) |
 | Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
-| Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
+| Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://192.168.50.119:18190`, `ETHOS_TEST_SSH_HOST=192.168.50.119`, `QA_VM_BOX=192.168.50.119`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
 
 ## One command (canonical flow)
 
@@ -46,8 +70,8 @@ batches to return to a clean VM.
 
 ## Operational rules
 
-- **Health first:** `./scripts/qa-vm-ctl.sh status` and `health --wait 120`. `:18190` returning
-  401/200 is up; an open `:18191` alone is not evidence. VMM `running` + no HTTP = wedged VM →
+- **Health first:** `./scripts/qa-vm-ctl.sh status` and `health --wait 120`. `192.168.50.119:18190`
+  returning 401/200 is up; an open `:18191` alone is not evidence. `running` + no HTTP = wedged VM →
   `stop`/`start` or `restore` (see below). Record evidence in the ticket.
 - **Filter-first, full-once:** derive targeted tests with `--changed --print-filters`, review the
   list, then `--filter`/`--wip --changed`; run the full suite only once as the final QA gate.
@@ -67,12 +91,15 @@ batches to return to a clean VM.
   `scripts/qa-vm-*.sh` while another session is executing them (bash reads scripts incrementally).
 - **No secrets in argv/logs:** never `sshpass -p`, never echo the password/token. Use
   `./scripts/qa-vm-ctl.sh ssh` (prefers `~/.ssh/ethos-qa`; `install-key`/`setup` installs it) or
-  `sshpass -e` with `SSHPASS`. The VM SSH user is **`qa@localhost:18191`**; `~/.ssh/ethos-qa` is
-  only the key filename, never use `ethos-qa@...`.
+  `sshpass -e` with `SSHPASS`. The VM SSH user is **`qa@192.168.50.119:18191`** (or
+  `$ETHOS_TEST_SSH_HOST`); `~/.ssh/ethos-qa` is only the key filename, never use `ethos-qa@...`.
 - **Recovery:** `./scripts/qa-vm-ctl.sh restore [snapshot]` stops, verifies the snapshot checksum
   when `.sha256` exists, copies the baseline back, starts, waits for health and re-applies key +
-  `UMask=000` best-effort (`--no-setup` to skip). Defunct qemu children are a VMM leak — restart
-  `ethos-vmm` only while the VM is stopped and note it in the ticket.
+  `UMask=000` best-effort (`--no-setup` to skip). On the box, `restore` delegates to
+  `sudo -n /usr/local/sbin/ethos-qa-vm restore <snapshot>`.
+- **Host load on the box:** the qwen4 box also serves `qwen4-llama` (GPU + CPU MoE layers) — the VM
+  is capped at 4 vCPU / 6 GB out of 24 threads / 32 GB. Avoid full-suite runs while a long model
+  generation is in flight and never touch the GPU/broker units from QA runs.
 
 ## Running the test suite against the VM
 
@@ -126,7 +153,7 @@ git archive --format=tar.gz -o /tmp/ethos-head.tar.gz HEAD
 set -a; . ~/.config/ethos/test-password.env; set +a
 export SSHPASS="$ETHOS_TEST_PASSWORD"
 # Key ~/.ssh/ethos-qa is preferred when installed (qa-vm-ctl.sh install-key); else sshpass -e.
-sshpass -e scp -P 18191 /tmp/ethos-head.tar.gz qa@localhost:/tmp/
+sshpass -e scp -P 18191 /tmp/ethos-head.tar.gz "qa@$ETHOS_TEST_SSH_HOST:/tmp/"
 # on the guest (as root): replace code, KEEP .venv, reinstall deps, restart.
 # NOTE: feed the sudo password as stdin's FIRST line, then the script — do NOT combine
 # `<<< "$PW"` with a heredoc (the heredoc wins and sudo eats the script as the password).
@@ -138,10 +165,10 @@ chown -R ethos-nas:ethos-nas /opt/ethos-nas
 runuser -u ethos-nas -- /opt/ethos-nas/.venv/bin/pip install -q -r requirements.txt
 systemctl restart ethos-nas
 EOF
-} | sshpass -e ssh -p 18191 qa@localhost 'sudo -S -p "" bash -s'
+} | sshpass -e ssh -p 18191 "qa@$ETHOS_TEST_SSH_HOST" 'sudo -S -p "" bash -s'
 ```
 
-Verify: `curl -s localhost:18190/api/system/status` → 401 (up), then log in as `qa` and read
+Verify: `curl -s $ETHOS_TEST_BASE/api/system/status` → 401 (up), then log in as `qa` and read
 `GET /api/system/version` — it must show the local `APP_VERSION`.
 
 To test **uncommitted WIP**, sync the working tree instead of `git archive` (e.g. `tar czf` the repo
@@ -152,17 +179,20 @@ known sha.
 
 - Prefer `./scripts/qa-vm-ctl.sh ssh` (uses `~/.ssh/ethos-qa`; `setup`/`install-key` creates and
   installs it; falls back to `sshpass -e`). Manual SSH: `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes -p
-  18191 qa@localhost` or, with `SSHPASS` exported, `sshpass -e ssh -p 18191 qa@localhost`. `qa` is in
-  the `sudo` group (password sudo via `sudo -S`); the password is throwaway, never reuse a real one.
-  The key filename `~/.ssh/ethos-qa` is **not** the username — `ethos-qa@localhost` fails with
+  18191 qa@$ETHOS_TEST_SSH_HOST` or, with `SSHPASS` exported, `sshpass -e ssh -p 18191
+  qa@$ETHOS_TEST_SSH_HOST`. `qa` is in the `sudo` group (password sudo via `sudo -S`); the password
+  is throwaway, never reuse a real one.
+  The key filename `~/.ssh/ethos-qa` is **not** the username — `ethos-qa@...` fails with
   `Invalid user ethos-qa` / `fatal: PAM user mismatch` and without `BatchMode=yes` can hang waiting
   for a password. If a restart reports the API did not come back, check `qa-vm-ctl.sh status`
   before restoring; under host load recovery can exceed the old 60 s window.
-- Lifecycle: `./scripts/qa-vm-ctl.sh status|health|start|stop|restart|restore|setup`. The helper
-  wraps the VMM API (`http://127.0.0.1:8095`, `POST /api/vms/{id}/action`) and bounded health
-  checks. Delete via the VMM API (`DELETE /api/vms/{id}?keep_disks=1`) or the VM Manager UI.
-  Recreate from the `.img.xz` if the disk gets corrupted — creation converts xz → raw → qcow2 and
-  takes several minutes; first boot reaches a healthy API after ~100 s.
+- Lifecycle: `./scripts/qa-vm-ctl.sh status|health|start|stop|restart|restore|setup`. With
+  `QA_VM_BOX` set (the box-hosted VM) the helper calls
+  `ssh marcin@$QA_VM_BOX sudo -n /usr/local/sbin/ethos-qa-vm <action>` and probes health/SSH on
+  `$ETHOS_TEST_BASE`/`$ETHOS_TEST_SSH_HOST`. Without it, it wraps the legacy local VMM API
+  (`http://127.0.0.1:8095`, `POST /api/vms/{id}/action`). On the box, `systemctl status
+  ethos-qa-vm` / the helper's `info` replace the VMM UI; the disk can always be re-created from the
+  `.img.xz` (convert xz → raw → qcow2).
 - The VM is disposable: nothing persistent lives inside it; state that matters belongs on the host.
 
 ## Known caveats
@@ -173,8 +203,9 @@ known sha.
 - **First-boot claim:** `/api/setup/claim` accepts a username (`qa`) and only demands the setup code
   from non-private origins; over QEMU user-mode NAT (source 10.0.2.2) no code is required. Rate limit
   is 5 attempts / 10 min per client.
-- **Port range:** VMM forwards are constrained to `(18190, 18194)`; if the VM is recreated, keep the
-  same `guest_ports` so `ETHOS_TEST_BASE` stays valid.
+- **Port forwards:** on the box they are the qemu `hostfwd` options in `ethos-qa-vm.service`
+  (`0.0.0.0:18190-:9000`, `0.0.0.0:18191-:22`); keep them when editing the unit so
+  `ETHOS_TEST_BASE` stays valid. (The legacy VMM forwarded range was `(18190, 18194)`.)
 - **Docker available in the guest:** Docker Engine 29.10.0 + Compose 5.8.0 run as a systemd service,
   `qa` is in the `docker` group, and the **Docker Manager** package (`ethos-docker` 1.0.8, files-only)
   is installed via `POST /api/packages/install` — compose-based ethos-packages apps can be installed
@@ -182,7 +213,7 @@ known sha.
 - **No browser in the guest (#49):** the guest is Ubuntu 18.04 and current Playwright refuses
   chromium there (`Playwright does not support chromium on ubuntu18.04-x64`), so in-guest UI runs
   silently skip (`chromium unavailable — skipping`, exit 0 — a vacuous pass). Run browser suites from
-  the **host** against `ETHOS_TEST_BASE=http://localhost:18190`; self-spawning tests
+  the NAS **host** against `ETHOS_TEST_BASE=http://192.168.50.119:18190`; self-spawning tests
   (test_app_shell_ui, test_appearance) run on the host against the synced HEAD code.
 - **UMask 000 provisioning (#75):** the guest `ethos-nas` service runs as `User=ethos-nas`; with the
   default umask 022 its git operations create fixture files owned by `ethos-nas` (644), so later
@@ -198,40 +229,25 @@ known sha.
 
 ## Snapshots and rollback
 
-Two tiers, both on `/home/ethos-vm/vm-5625d9/` (NVMe; moved off the SharedDrive HDD on 2026-12-16):
+Two tiers, both on the box in `/var/lib/ethos-qa/` (root-owned, 115 GB free on the LVM volume):
 
 1. **Factory-fresh** — the `.img.xz` in `/mnt/SharedDrive/vm-images/` is never modified. Recreating
    the VM from it (then claim + sync per above) is the ultimate rollback.
-2. **Known-good baseline** — a live disk snapshot taken right after the HEAD sync:
-   `disk0.clean-v2.56.14.qcow2` (3.4 GB, root-owned — QEMU in the container runs as root),
-   sha256 `8bf87ea243483aef985f9a62bf26792134ef90d0e881fc2d54c247b1c7fd645a`
-   (recorded in `disk0.clean-v2.56.14.qcow2.sha256` next to it).
+2. **Known-good baseline** — `disk0.clean-v2.56.14.qcow2` (3.4 GB), sha256
+   `8bf87ea243483aef985f9a62bf26792134ef90d0e881fc2d54c247b1c7fd645a` in the matching `.sha256`
+   next to it.
 
-**Take a baseline before any destructive op** (code sync, dependency changes, experiments) and tag it
-with the version (`disk0.clean-vX.Y.Z.qcow2`). The VMM REST API has no snapshot endpoint; use QMP
-`drive-backup` — it is **live** (no downtime) and block-layer consistent:
+**Take a baseline before any destructive op** (code sync, dependency changes, experiments) and tag
+it with the version (`disk0.clean-vX.Y.Z.qcow2`) — the box helper has no live-snapshot verb, so stop
+the VM, copy the disk, hash it, start again:
 
 ```bash
-# runs INSIDE the ethos-vmm container; socket: /data/run/<vm_id>.qmp
-docker exec -i ethos-vmm python3 - <<'EOF'
-import json, socket, time
-s = socket.socket(socket.AF_UNIX); s.connect("/data/run/vm-5625d9.qmp"); s.settimeout(30)
-def recv(buf=b""):
-    while b"\n" not in buf: buf += s.recv(65536)
-    line, _, rest = buf.partition(b"\n"); return json.loads(line), rest
-_, buf = recv(); s.sendall(b'{"execute":"qmp_capabilities"}\n'); _, buf = recv(buf)
-s.sendall(b'{"execute":"query-block"}\n'); resp, buf = recv(buf)
-# NOTE: match on inserted.file — the disk shows as type "unknown" (device e.g. virtio0), not "hd"
-dev = next(b["device"] for b in resp["return"]
-           if b.get("inserted", {}).get("file", "").endswith("disk0.qcow2"))
-s.sendall(json.dumps({"execute": "drive-backup", "arguments": {
-    "device": dev, "sync": "full",
-    "target": "/vmhost/home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2",
-    "format": "qcow2"}}).encode() + b"\n")
-# wait for BLOCK_JOB_COMPLETED (offset == len); ~2 min for a 3.4 GB disk
-EOF
-sha256sum /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
-sudo -n cp /tmp/x.sha256 /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
+ssh marcin@192.168.50.119 'sudo -n /usr/local/sbin/ethos-qa-vm stop'
+ssh marcin@192.168.50.119 'sudo -n cp /var/lib/ethos-qa/disk0.qcow2 \
+    /var/lib/ethos-qa/disk0.clean-vX.Y.Z.qcow2 && \
+    sudo -n sh -c "sha256sum /var/lib/ethos-qa/disk0.clean-vX.Y.Z.qcow2 > \
+    /var/lib/ethos-qa/disk0.clean-vX.Y.Z.qcow2.sha256"'
+./scripts/qa-vm-ctl.sh start
 ```
 
 **Restore** with the helper (stop, checksum check when `.sha256` exists, copy, start, health wait,
@@ -241,15 +257,16 @@ best-effort re-apply key + `UMask=000`):
 ./scripts/qa-vm-ctl.sh restore disk0.clean-v2.56.14.qcow2
 ```
 
-Manual equivalent = stop the VM, overwrite-copy the snapshot back, start:
+Manual equivalent (box helper directly):
 
 ```bash
-curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"stop"}'
-sudo -n cp /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
-           /home/ethos-vm/vm-5625d9/disk0.qcow2
-curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"start"}'
-# then health-check :18190 and re-login as qa
+ssh marcin@192.168.50.119 'sudo -n /usr/local/sbin/ethos-qa-vm restore disk0.clean-vX.Y.Z.qcow2'
+./scripts/qa-vm-ctl.sh health --wait 120 && ./scripts/qa-vm-ctl.sh setup
 ```
+
+Legacy local-VMM restore (only if the NAS-local VM is ever revived): `sudo -n cp
+/home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 /home/ethos-vm/vm-5625d9/disk0.qcow2` +
+`POST http://127.0.0.1:8095/api/vms/vm-5625d9/action {"action":"start"}`.
 
 ## Disk space & package-batch hygiene
 

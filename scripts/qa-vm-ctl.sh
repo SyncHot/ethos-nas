@@ -11,6 +11,9 @@
 #   scripts/qa-vm-ctl.sh ssh [command...]    # SSH as qa (key preferred, password fallback)
 #
 # Env: ETHOS_TEST_ENV_FILE, ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD,
+#      QA_VM_BOX (e.g. 192.168.50.119 — drive the VM on that host via its
+#                 /usr/local/sbin/ethos-qa-vm helper instead of the local VMM),
+#      QA_VM_BOX_USER (marcin), QA_VM_BOX_KEY (~/.ssh/id_ed25519),
 #      QA_VM_ID (vm-5625d9), VMM_URL (http://127.0.0.1:8095),
 #      QA_VM_SNAPSHOT_DIR (/home/ethos-vm/$QA_VM_ID),
 #      QA_VM_DISK ($QA_VM_SNAPSHOT_DIR/disk0.qcow2),
@@ -30,7 +33,7 @@ VMM_URL="${VMM_URL:-http://127.0.0.1:8095}"
 VM_ID="${QA_VM_ID:-vm-5625d9}"
 ENV_FILE="${ETHOS_TEST_ENV_FILE:-$HOME/.config/ethos/test-password.env}"
 BASE="${ETHOS_TEST_BASE:-http://localhost:18190}"
-SSH_HOST="${ETHOS_TEST_SSH_HOST:-localhost}"
+SSH_HOST="${ETHOS_TEST_SSH_HOST:-}"
 SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
 SSH_USER="${ETHOS_TEST_USER:-qa}"
 SSH_KEY="${ETHOS_TEST_SSH_KEY:-$HOME/.ssh/ethos-qa}"
@@ -48,8 +51,14 @@ if [ -r "$ENV_FILE" ]; then
     set +a
     BASE="${ETHOS_TEST_BASE:-$BASE}"
     SSH_USER="${ETHOS_TEST_USER:-$SSH_USER}"
+    QA_VM_BOX="${QA_VM_BOX:-}"
 fi
 BASE="${BASE%/}"
+QA_VM_BOX="${QA_VM_BOX:-}"
+if [ -z "$SSH_HOST" ]; then
+    SSH_HOST="$(printf '%s' "$BASE" | sed -E 's#^https?://##; s#[:/].*$##')"
+    [ -n "$SSH_HOST" ] || SSH_HOST="localhost"
+fi
 
 die() {
     echo "qa-vm-ctl: $*" >&2
@@ -88,6 +97,47 @@ vmm_action() {
     local action="$1"
     curl -fsS --max-time 20 -X POST "$VMM_URL/api/vms/$VM_ID/action" \
         -H 'Content-Type: application/json' -d "{\"action\":\"$action\"}" >/dev/null
+}
+
+# --- remote box mode: the VM runs on QA_VM_BOX under systemd, driven by the
+# root helper /usr/local/sbin/ethos-qa-vm (deploy/qa-vm/ethos-qa-vm).
+box_ssh() {
+    local key="${QA_VM_BOX_KEY:-$HOME/.ssh/id_ed25519}"
+    local user="${QA_VM_BOX_USER:-marcin}"
+    local opts=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes)
+    if [ -f "$key" ]; then
+        opts+=(-i "$key" -o IdentitiesOnly=yes)
+    fi
+    ssh "${opts[@]}" "$user@$QA_VM_BOX" "$@"
+}
+
+box_helper() {
+    box_ssh sudo -n /usr/local/sbin/ethos-qa-vm "$@"
+}
+
+vm_state() {
+    if [ -n "$QA_VM_BOX" ]; then
+        box_helper status 2>/dev/null || echo unreachable
+    else
+        vmm_state 2>/dev/null || echo unreachable
+    fi
+}
+
+vm_info() {
+    if [ -n "$QA_VM_BOX" ]; then
+        box_helper info
+    else
+        vmm_info
+    fi
+}
+
+vm_action() {
+    local action="$1"
+    if [ -n "$QA_VM_BOX" ]; then
+        box_helper "$action"
+    else
+        vmm_action "$action"
+    fi
 }
 
 health_code() {
@@ -130,7 +180,7 @@ run_root_script() {
 wait_state() {
     local want="$1" timeout="${2:-30}" i state
     for ((i = 0; i < timeout; i++)); do
-        state="$(vmm_state 2>/dev/null || echo unknown)"
+        state="$(vm_state)"
         if [ "$state" = "$want" ]; then
             return 0
         fi
@@ -142,7 +192,7 @@ wait_state() {
 wait_ready() {
     local timeout="${1:-150}" i state code remaining
     for ((i = 0; i < timeout; i += POLL_SECONDS)); do
-        state="$(vmm_state 2>/dev/null || echo unknown)"
+        state="$(vm_state)"
         code="$(health_code)"
         if [ "$state" = "running" ] && { [ "$code" = "401" ] || [ "$code" = "200" ]; }; then
             echo "qa-vm-ctl: VM ready (state=$state, HTTP $code, ${i}s)"
@@ -163,14 +213,18 @@ zombie_qemu_count() {
 cmd_status() {
     need curl
     local state code zombies
-    state="$(vmm_state 2>&1 || echo unreachable)"
+    state="$(vm_state 2>&1 || echo unreachable)"
     code="$(health_code)"
-    zombies="$(zombie_qemu_count)"
-    echo "VMM: $VMM_URL  VM: $VM_ID"
+    if [ -n "$QA_VM_BOX" ]; then
+        echo "box: $QA_VM_BOX  unit: ethos-qa-vm.service (helper /usr/local/sbin/ethos-qa-vm)"
+    else
+        zombies="$(zombie_qemu_count)"
+        echo "VMM: $VMM_URL  VM: $VM_ID"
+    fi
     if [ "$state" = "unreachable" ]; then
         echo "state: unreachable"
     else
-        vmm_info 2>/dev/null || echo "state: $state"
+        vm_info 2>/dev/null || echo "state: $state"
     fi
     echo "health: HTTP ${code:-000} ($BASE)"
     if timeout 3 bash -c "exec 3<>/dev/tcp/$SSH_HOST/$SSH_PORT" 2>/dev/null; then
@@ -178,13 +232,21 @@ cmd_status() {
     else
         echo "ssh: $SSH_HOST:$SSH_PORT closed/timeout"
     fi
-    echo "zombie qemu (defunct): $zombies"
+    if [ -n "$QA_VM_BOX" ]; then
+        echo "zombie qemu (defunct): n/a (remote box)"
+    else
+        echo "zombie qemu (defunct): $zombies"
+    fi
     if [ "$state" = "running" ]; then
         if ! is_healthy; then
-            echo "WARNING: VMM says running but API is not healthy — VM may be wedged; try stop/start or restore." >&2
+            echo "WARNING: VM says running but API is not healthy — VM may be wedged; try stop/start or restore." >&2
         fi
     fi
-    if [ "$zombies" -gt 0 ]; then
+    if [ -n "$QA_VM_BOX" ]; then
+        if [ "$state" = "unreachable" ]; then
+            echo "WARNING: cannot run /usr/local/sbin/ethos-qa-vm on $QA_VM_BOX (SSH or helper missing)." >&2
+        fi
+    elif [ "$zombies" -gt 0 ]; then
         echo "WARNING: $zombies defunct qemu children — VMM container leak; restart ethos-vmm only when the VM is stopped." >&2
     fi
 }
@@ -218,14 +280,14 @@ cmd_health() {
 cmd_start() {
     need curl
     local state
-    state="$(vmm_state 2>&1 || echo unreachable)"
+    state="$(vm_state)"
     if [ "$state" = "running" ] && is_healthy; then
         echo "qa-vm-ctl: already running and healthy"
         return 0
     fi
     if [ "$state" != "running" ]; then
-        echo "qa-vm-ctl: starting $VM_ID ..."
-        vmm_action start
+        if [ -n "$QA_VM_BOX" ]; then echo "qa-vm-ctl: starting ethos-qa-vm on $QA_VM_BOX ..."; else echo "qa-vm-ctl: starting $VM_ID ..."; fi
+        vm_action start
         wait_state running 30 || die "VM did not enter running state"
     fi
     wait_ready 150 || die "VM API did not become healthy (try restore)"
@@ -234,13 +296,13 @@ cmd_start() {
 cmd_stop() {
     need curl
     local state
-    state="$(vmm_state 2>&1 || echo unreachable)"
+    state="$(vm_state)"
     if [ "$state" = "stopped" ]; then
         echo "qa-vm-ctl: already stopped"
         return 0
     fi
-    echo "qa-vm-ctl: stopping $VM_ID ..."
-    vmm_action stop
+    if [ -n "$QA_VM_BOX" ]; then echo "qa-vm-ctl: stopping ethos-qa-vm on $QA_VM_BOX ..."; else echo "qa-vm-ctl: stopping $VM_ID ..."; fi
+    vm_action stop
     wait_state stopped 30 || die "VM did not stop within 30s"
     echo "qa-vm-ctl: stopped"
 }
@@ -297,8 +359,6 @@ systemctl restart ethos-nas
 
 cmd_restore() {
     need curl
-    need sudo
-    need sha256sum
     local snap="$DEFAULT_SNAPSHOT" no_setup=0
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -311,6 +371,21 @@ cmd_restore() {
             ;;
         esac
     done
+    if [ -n "$QA_VM_BOX" ]; then
+        echo "qa-vm-ctl: restoring $(basename "$snap") on $QA_VM_BOX ..."
+        box_helper restore "$(basename "$snap")" || die "box restore failed"
+        wait_state running 30 || die "VM did not enter running state"
+        wait_ready 180 || die "VM API not healthy after restore"
+        if [ "$no_setup" = "1" ]; then
+            echo "qa-vm-ctl: --no-setup — remember to re-apply UMask=000 and packages"
+        else
+            cmd_setup || echo "qa-vm-ctl: WARNING setup failed — run './scripts/qa-vm-ctl.sh setup' (key/UMask)" >&2
+        fi
+        echo "qa-vm-ctl: restored $snap"
+        return 0
+    fi
+    need sudo
+    need sha256sum
     if [ ! -f "$snap" ]; then
         if [ -f "$SNAP_DIR/$snap" ]; then
             snap="$SNAP_DIR/$snap"
@@ -328,16 +403,16 @@ cmd_restore() {
         echo "qa-vm-ctl: WARNING no $snap.sha256; skipping checksum check" >&2
     fi
     local state
-    state="$(vmm_state 2>&1 || echo unreachable)"
+    state="$(vm_state)"
     if [ "$state" = "running" ]; then
         echo "qa-vm-ctl: stopping VM before restore ..."
-        vmm_action stop
+        vm_action stop
         wait_state stopped 30 || die "VM did not stop"
     fi
     echo "qa-vm-ctl: copying $(basename "$snap") -> $(basename "$DISK") ..."
     sudo -n cp "$snap" "$DISK" || die "sudo -n cp failed (restore cp rule missing?)"
     echo "qa-vm-ctl: starting VM ..."
-    vmm_action start
+    vm_action start
     wait_state running 30 || die "VM did not start"
     wait_ready 180 || die "VM API not healthy after restore"
     if [ "$no_setup" = "1" ]; then
