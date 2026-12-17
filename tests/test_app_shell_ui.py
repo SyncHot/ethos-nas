@@ -179,7 +179,7 @@ def main() -> int:
             page.evaluate("window.openApp('processes')")
             page.wait_for_timeout(300)
             proc_win = page.locator('[data-testid="window-processes"]')
-            detail_btn = proc_win.locator('[data-proc-detail]').first
+            detail_btn = proc_win.locator("[data-proc-detail]").first
             try:
                 detail_btn.wait_for(timeout=15000)
                 detail_btn.evaluate("el => el.click()")

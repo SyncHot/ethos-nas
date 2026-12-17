@@ -308,7 +308,10 @@ def _run_kill_helper(pid: int, sig: str) -> dict:
     detail = (result.stderr or "").strip()[:200]
     logger.error(
         "processes: kill helper failed (pid=%s, signal=%s, exit=%s): %s",
-        pid, sig, result.returncode, detail or "no detail",
+        pid,
+        sig,
+        result.returncode,
+        detail or "no detail",
     )
     if result.returncode == 5:
         raise HTTPException(status_code=400, detail=detail or "Cannot terminate this process")

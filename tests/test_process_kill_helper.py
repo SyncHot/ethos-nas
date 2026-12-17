@@ -149,7 +149,10 @@ def main() -> int:
     try:
         res = proc_router._run_kill_helper(77, "TERM")
         args, kwargs = sub_calls[-1]
-        check("helper invoked via sudo -n, no shell", args == ["sudo", "-n", "/usr/local/bin/ethos-process-kill"] and "shell" not in kwargs)
+        check(
+            "helper invoked via sudo -n, no shell",
+            args == ["sudo", "-n", "/usr/local/bin/ethos-process-kill"] and "shell" not in kwargs,
+        )
         check("helper receives a JSON stdin request", json.loads(kwargs["input"]) == {"pid": 77, "signal": "TERM"})
         check("helper success returns ok", res["ok"] and res["signal"] == "TERM" and "SIGTERM" in res["message"])
 
