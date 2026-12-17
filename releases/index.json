@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T16:33:38+00:00",
+  "generated_at": "2026-12-17T16:56:10+00:00",
   "latest": {
-    "version": "2.56.47",
-    "git_sha": "0cd7bf5",
-    "git_sha_full": "0cd7bf5e85ff8dbc8e867ab2346358585e635631",
-    "build": 643,
-    "released_at": "2026-12-17T16:33:38+00:00",
-    "notes": "Terminal PWA: tabs, login typed directly in the terminal, and zsh-style path/command/history suggestions"
+    "version": "2.56.48",
+    "git_sha": "5686cec",
+    "git_sha_full": "5686cec14b17c90f534ffb00a6edbade050f9c8b",
+    "build": 645,
+    "released_at": "2026-12-17T16:56:10+00:00",
+    "notes": "Desktop topbar: live CPU/RAM/uptime chip opening the Process Manager"
   },
   "releases": [
+    {
+      "version": "2.56.48",
+      "git_sha": "5686cec",
+      "git_sha_full": "5686cec14b17c90f534ffb00a6edbade050f9c8b",
+      "build": 645,
+      "released_at": "2026-12-17T16:56:10+00:00",
+      "notes": "Desktop topbar: live CPU/RAM/uptime chip opening the Process Manager"
+    },
     {
       "version": "2.56.47",
       "git_sha": "0cd7bf5",
@@ -201,14 +209,6 @@
       "build": 558,
       "released_at": "2026-12-14T17:26:13+00:00",
       "notes": "Watch folders: dedupe caches evict oldest-first (deterministic FIFO) instead of randomised hash order"
-    },
-    {
-      "version": "2.56.23",
-      "git_sha": "dc8f109",
-      "git_sha_full": "dc8f1091d1d69acb575f6bf95c5b5390c8216d66",
-      "build": 555,
-      "released_at": "2026-12-14T17:13:21+00:00",
-      "notes": "Processes: app and API are now admin-only — the process table exposed every account's command lines"
     }
   ]
 }
