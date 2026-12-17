@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T18:13:35+00:00",
+  "generated_at": "2026-12-17T18:50:06+00:00",
   "latest": {
-    "version": "2.56.51",
-    "git_sha": "fc2a135",
-    "git_sha_full": "fc2a13523a68fc1243d72a72201dd68b755f6a37",
-    "build": 654,
-    "released_at": "2026-12-17T18:13:35+00:00",
-    "notes": "Package repositories: key rotation (ethos-pack rotate) with immediate revocation of the old key"
+    "version": "2.56.52",
+    "git_sha": "63c9f4a",
+    "git_sha_full": "63c9f4a6864e67e99b16e81070db882c99880a0d",
+    "build": 657,
+    "released_at": "2026-12-17T18:50:06+00:00",
+    "notes": "Shell: below 768 px (or when forced in Settings → Appearance) apps open as a card grid instead of floating windows; the choice persists per device (#152)"
   },
   "releases": [
+    {
+      "version": "2.56.52",
+      "git_sha": "63c9f4a",
+      "git_sha_full": "63c9f4a6864e67e99b16e81070db882c99880a0d",
+      "build": 657,
+      "released_at": "2026-12-17T18:50:06+00:00",
+      "notes": "Shell: below 768 px (or when forced in Settings → Appearance) apps open as a card grid instead of floating windows; the choice persists per device (#152)"
+    },
     {
       "version": "2.56.51",
       "git_sha": "fc2a135",
@@ -201,14 +209,6 @@
       "build": 572,
       "released_at": "2026-12-15T00:36:48+00:00",
       "notes": "Overview: backend failures are logged and the status pill shows Stale instead of silent stale values"
-    },
-    {
-      "version": "2.56.27",
-      "git_sha": "f32e3ed",
-      "git_sha_full": "f32e3ed3ca6e487c07c90360314696c9565ea84e",
-      "build": 570,
-      "released_at": "2026-12-15T00:22:25+00:00",
-      "notes": "Processes: sort direction actually re-orders rows on every column"
     }
   ]
 }
