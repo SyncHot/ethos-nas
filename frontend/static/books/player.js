@@ -106,7 +106,7 @@ export class Engine {
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: String(this.book.title || 'Audiobook'),
                 artist: String(this.book.author || ''),
-                album: this.tracks.length > 1 ? `Rozdział ${this.index + 1} z ${this.tracks.length}` : 'Audiobook',
+                album: this.tracks.length > 1 ? `Chapter ${this.index + 1} of ${this.tracks.length}` : 'Audiobook',
                 artwork,
             });
             navigator.mediaSession.playbackState = this.isPlaying ? 'playing' : 'paused';

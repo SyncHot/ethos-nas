@@ -39,11 +39,11 @@ function loadVendor() {
  * Mount the PDF reader into the shared overlay.
  * @returns {{destroy: Function}}
  */
-export function mountPdf({ book, body, foot, settings, progress, onProgress, note }) {
+export function mountPdf({ book, body, foot, progress, onProgress, note }) {
     const state = { destroyed: false, doc: null, page: Math.max(1, Number(progress?.locator) || 1), zoom: 1, rendering: false };
     body.innerHTML = '<div class="bk-pdf-scroll" data-pdf-scroll></div>';
     const scroll = body.querySelector('[data-pdf-scroll]');
-    foot.innerHTML = '<span data-reader-position>Wczytywanie…</span>';
+    foot.innerHTML = '<span data-reader-position>Loading…</span>';
 
     const destroy = () => {
         state.destroyed = true;
@@ -55,8 +55,8 @@ export function mountPdf({ book, body, foot, settings, progress, onProgress, not
         const ok = await loadVendor();
         if (state.destroyed) return;
         if (!ok || !window.pdfjsLib) {
-            note?.('Nie udało się wczytać czytnika PDF. Odśwież stronę.', 'error');
-            body.innerHTML = '<div class="bk-empty"><span class="big">📄</span>Nie udało się wczytać czytnika PDF.</div>';
+            note?.('Could not load the PDF reader. Refresh the page.', 'error');
+            body.innerHTML = '<div class="bk-empty"><span class="big">📄</span>Could not load the PDF reader.</div>';
             return;
         }
         const { buffer, local } = await bookBuffer(book);
@@ -67,14 +67,14 @@ export function mountPdf({ book, body, foot, settings, progress, onProgress, not
         state.page = Math.max(1, Math.min(doc.numPages, state.page));
 
         foot.innerHTML = `
-  <button class="bk-btn small" type="button" data-page-prev data-testid="books-pdf-prev" aria-label="Poprzednia strona">◀</button>
-  <input class="bk-input" type="number" min="1" max="${doc.numPages}" value="${state.page}" data-page-input aria-label="Strona" data-testid="books-pdf-page">
+  <button class="bk-btn small" type="button" data-page-prev data-testid="books-pdf-prev" aria-label="Previous page">◀</button>
+  <input class="bk-input" type="number" min="1" max="${doc.numPages}" value="${state.page}" data-page-input aria-label="Page" data-testid="books-pdf-page">
   <span data-page-total>/ ${doc.numPages}</span>
   <span class="time" data-reader-position></span>
-  <button class="bk-btn small" type="button" data-page-next data-testid="books-pdf-next" aria-label="Następna strona">▶</button>
+  <button class="bk-btn small" type="button" data-page-next data-testid="books-pdf-next" aria-label="Next page">▶</button>
   <span style="flex:1"></span>
   <button class="bk-btn small" type="button" data-zoom-out aria-label="Pomniejsz">−</button>
-  <button class="bk-btn small" type="button" data-zoom-in aria-label="Powiększ">+</button>`;
+  <button class="bk-btn small" type="button" data-zoom-in aria-label="Zoom in">+</button>`;
         const position = foot.querySelector('[data-reader-position]');
 
     const render = async () => {
@@ -112,7 +112,7 @@ export function mountPdf({ book, body, foot, settings, progress, onProgress, not
                 finished: state.page >= doc.numPages,
             });
         } catch (error) {
-            note?.(`Nie udało się wyświetlić strony: ${error?.message || error}`, 'error');
+            note?.(`Could not render the page: ${error?.message || error}`, 'error');
         } finally {
             state.rendering = false;
         }
@@ -160,8 +160,8 @@ export function mountPdf({ book, body, foot, settings, progress, onProgress, not
     })().catch((error) => {
         if (state.destroyed) return;
         const message = String(error?.detail || error?.message || error);
-        note?.(`Nie udało się otworzyć PDF-a: ${message}`, 'error');
-        body.innerHTML = `<div class="bk-empty"><span class="big">📄</span>Nie udało się otworzyć tego PDF-a.<br>${message.replace(/[<>&]/g, '')}</div>`;
+        note?.(`Could not open the PDF: ${message}`, 'error');
+        body.innerHTML = `<div class="bk-empty"><span class="big">📄</span>Could not open this PDF.<br>${message.replace(/[<>&]/g, '')}</div>`;
     });
 
     return { destroy, refresh: () => { render(); } };

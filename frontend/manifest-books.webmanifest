@@ -1,7 +1,7 @@
 {
   "name": "EthOS Books",
   "short_name": "Books",
-  "description": "Audiobooki, EPUB i PDF z NAS-a na telefonie: słuchanie w tle i pobieranie offline.",
+  "description": "Audiobooks, EPUB and PDF from your NAS on the phone: background listening and offline downloads.",
   "id": "/books",
   "start_url": "/books",
   "scope": "/books",
@@ -33,14 +33,14 @@
   ],
   "shortcuts": [
     {
-      "name": "Słucham",
-      "short_name": "Słucham",
+      "name": "Listening",
+      "short_name": "Listening",
       "url": "/books?view=continue",
       "icons": [{ "src": "/static/icons/books-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Pobrane",
-      "short_name": "Pobrane",
+      "name": "Downloads",
+      "short_name": "Downloads",
       "url": "/books?view=downloads",
       "icons": [{ "src": "/static/icons/books-192.png", "sizes": "192x192" }]
     }

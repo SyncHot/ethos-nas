@@ -104,7 +104,7 @@ try {
 // ── helpers ────────────────────────────────────────────────────────────────
 
 function errorText(error) {
-    return error?.detail || error?.message || 'Nie udało się wykonać operacji';
+    return error?.detail || error?.message || 'Operation failed';
 }
 
 function toast(message, kind = 'info', title = 'Books') {
@@ -129,17 +129,17 @@ function progressFor(book) {
 
 function downloadState(book) {
     if (offline.isDownloaded(book)) {
-        return { key: 'local', label: '✓ Na telefonie', pill: '✓ Offline' };
+        return { key: 'local', label: '✓ On the phone', pill: '✓ Offline' };
     }
     const partial = offline.downloadPercent(book);
-    if (partial > 0) return { key: 'partial', label: `Pobieranie: ${partial}%`, pill: `↓ ${partial}%` };
-    return { key: 'online', label: 'Tylko online — pobierz, aby czytać bez sieci', pill: 'Online' };
+    if (partial > 0) return { key: 'partial', label: `Downloading: ${partial}%`, pill: `↓ ${partial}%` };
+    return { key: 'online', label: 'Online only — download to read offline', pill: 'Online' };
 }
 
 function statusPillHtml(book) {
     const { key, pill } = downloadState(book);
-    const title = key === 'local' ? 'Pobrane na telefon'
-        : key === 'partial' ? 'Pobieranie na telefon' : 'Dostępne tylko online';
+    const title = key === 'local' ? 'Saved on the phone'
+        : key === 'partial' ? 'Downloading to the phone' : 'Available online only';
     return `<span class="bk-badge is-${key}" title="${title}">${pill}</span>`;
 }
 
@@ -327,7 +327,7 @@ async function login(event) {
             body: JSON.stringify({ username, password }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.token) throw new Error(data.detail || 'Nie udało się zalogować');
+        if (!res.ok || !data.token) throw new Error(data.detail || 'Login failed');
         setToken(data.token);
         try { localStorage.setItem('token', data.token); } catch { /* ignore */ }
         $('bk-password').value = '';
@@ -386,7 +386,7 @@ async function loadLibrary() {
 
 async function refreshLibrary() {
     if (state.offlineOnly) {
-        toast('Połącz się z siecią i zaloguj, aby odświeżyć bibliotekę.', 'info', 'Books');
+        toast('Connect to the network and log in to refresh the library.', 'info', 'Books');
         return;
     }
     await loadLibrary();
@@ -405,7 +405,7 @@ async function startApp({ offlineOnly = false, cached = null } = {}) {
     });
     if (offlineOnly && cached) {
         applyLibrary(cached);
-        netPill('Offline — tylko pobrane');
+        netPill('Offline — downloads only');
         state.loaded = true;
     } else {
         await loadLibrary();
@@ -425,10 +425,10 @@ async function startApp({ offlineOnly = false, cached = null } = {}) {
     if (deepLink) {
         const book = bookById(deepLink);
         if (book) openSheet(book);
-        else toast('Nie znaleziono tej książki w bibliotece.', 'warning');
+        else toast('This book was not found in the library.', 'warning');
     }
     if (offlineOnly) {
-        toast('Tryb offline: widoczne są tylko pobrane pozycje. Po połączeniu się z siecią zaloguj się ponownie, aby zsynchronizować.', 'info', 'Books');
+        toast('Offline mode: only downloaded items are visible. Reconnect and log in again to sync.', 'info', 'Books');
     }
 }
 
@@ -458,7 +458,7 @@ function renderView() {
 }
 
 function loadingHtml() {
-    return '<div class="bk-spin" role="status" aria-label="Ładowanie"></div>';
+    return '<div class="bk-spin" role="status" aria-label="Loading"></div>';
 }
 
 // ── library ───────────────────────────────────────────────────────────────
@@ -503,40 +503,40 @@ function renderLibrary() {
 
     els.content.innerHTML = `
       <section class="bk-hero" data-testid="books-hero">
-        <h1>Twoja biblioteka</h1>
-        <p>${Number(stats.audiobooks) || 0} audiobooków · ${Number(stats.books) || 0} książek · ${esc(fmtBytes(stats.bytes))}</p>
+        <h1>Your library</h1>
+        <p>${Number(stats.audiobooks) || 0} audiobooks · ${Number(stats.books) || 0} books · ${esc(fmtBytes(stats.bytes))}</p>
       </section>
       ${continueRows.length ? `
-        <div class="bk-section-title"><h2>Słuchaj dalej</h2><span class="count">${continueRows.length}</span></div>
+        <div class="bk-section-title"><h2>Continue listening</h2><span class="count">${continueRows.length}</span></div>
         <div class="bk-list">${continueRows.map((book) => itemHtml(book)).join('')}</div>` : ''}
       <div class="bk-section-title">
-        <h2>Wszystkie</h2>
+        <h2>All</h2>
         <span class="count" data-testid="books-count">${filtered.length}</span>
       </div>
-      <input class="bk-input" id="bk-search" type="search" placeholder="Szukaj tytułu lub autora…"
+      <input class="bk-input" id="bk-search" type="search" placeholder="Search title or author…"
              value="${esc(state.query)}" data-testid="books-search" autocomplete="off">
       <div class="bk-row" style="margin:10px 0 12px;flex-wrap:wrap">
-        ${[['all', 'Wszystko'], ['audiobooks', 'Audiobooki'], ['books', 'Książki i PDF'],
-            ['downloaded', 'Na telefonie'], ['finished', 'Skończone']].map(([key, label]) => `
+        ${[['all', 'All'], ['audiobooks', 'Audiobooks'], ['books', 'Books and PDF'],
+            ['downloaded', 'On the phone'], ['finished', 'Finished']].map(([key, label]) => `
           <button class="bk-btn small${state.filter === key ? ' primary' : ''}" type="button"
                   data-act="filter" data-filter="${key}">${label}</button>`).join('')}
         <select class="bk-select" id="bk-sort" aria-label="Sortowanie" data-testid="books-sort"
                 style="margin-left:auto;min-width:150px">
-          ${[['title', 'Tytuł'], ['author', 'Autor'], ['recent', 'Najnowsze'], ['size', 'Rozmiar']].map(([key, label]) => `
+          ${[['title', 'Title'], ['author', 'Author'], ['recent', 'Newest'], ['size', 'Size']].map(([key, label]) => `
             <option value="${key}"${state.sort === key ? ' selected' : ''}>${label}</option>`).join('')}
         </select>
       </div>
       <div class="bk-grid" id="bk-cards">${cardsHtml(shown)}</div>
       ${filtered.length > state.limit ? `<button class="bk-btn" type="button" data-act="more"
-        data-testid="books-more" style="width:100%;margin-top:12px">Pokaż więcej (${filtered.length - state.limit})</button>` : ''}
+        data-testid="books-more" style="width:100%;margin-top:12px">Show more (${filtered.length - state.limit})</button>` : ''}
       ${shared.length ? `
-        <div class="bk-section-title"><h2>Udostępnione mi</h2><span class="count">${shared.length}</span></div>
+        <div class="bk-section-title"><h2>Shared with me</h2><span class="count">${shared.length}</span></div>
         <div class="bk-list">${shared.filter((book) => matchesQuery(book, state.query)).map((book) => itemHtml(book, true)).join('')}</div>` : ''}
       ${!books.length ? `
         <div class="bk-empty" data-testid="books-empty">
           <span class="big">📚</span>
-          <div>Biblioteka jest pusta.</div>
-          <div>Dodaj foldery w oknie <b>Books</b> na komputerze (Folders &amp; Scan) — telefon korzysta z tej samej biblioteki.</div>
+          <div>The library is empty.</div>
+          <div>Add folders in the <b>Books</b> window on the computer (Folders &amp; Scan) — the phone uses the same library.</div>
         </div>` : ''}`;
     hydrateCovers(els.content);
 }
@@ -549,7 +549,7 @@ async function refreshCoverStat() {
     const books = allBooks();
     const total = books.filter((book) => book.cover).length;
     const cached = await offline.cachedCoverCount(books);
-    if (node.isConnected) node.textContent = `${cached} z ${total}`;
+    if (node.isConnected) node.textContent = `${cached} of ${total}`;
 }
 
 function autoCacheCovers() {
@@ -565,36 +565,36 @@ function autoCacheCovers() {
 async function prefetchCovers() {
     const books = allBooks().filter((book) => book.cover);
     if (!books.length) {
-        toast('Żadna pozycja nie ma okładki do zapisania.', 'info');
+        toast('No item has a cover to save.', 'info');
         return;
     }
     const task = startTask({
         appId: 'books',
-        title: 'Okładki offline',
+        title: 'Offline covers',
         total: books.length,
-        detail: `0 z ${books.length}`,
+        detail: `0 of ${books.length}`,
         testIdPrefix: 'books-covers',
     });
     try {
         const result = await offline.cacheCovers(books, (done, total) => {
-            task.update({ percent: Math.round((done / total) * 100), detail: `${done} z ${total}` });
+            task.update({ percent: Math.round((done / total) * 100), detail: `${done} of ${total}` });
         });
-        task.finish('done', { detail: `${result.cached} z ${result.total}` });
-        notify(`Okładki offline: ${result.cached} z ${result.total}.`, 'success');
+        task.finish('done', { detail: `${result.cached} of ${result.total}` });
+        notify(`Offline covers: ${result.cached} of ${result.total}.`, 'success');
     } catch (error) {
         task.finish('failed', { detail: errorText(error) });
-        notify('Nie udało się pobrać okładek.', 'warning');
+        notify('Could not download the covers.', 'warning');
     }
     if (state.view === 'settings') renderSettings();
 }
 
 function cardsHtml(books) {
-    if (!books.length) return '<div class="bk-empty" style="grid-column:1/-1">Brak wyników.</div>';
+    if (!books.length) return '<div class="bk-empty" style="grid-column:1/-1">No results.</div>';
     return books.map((book) => {
         const progress = progressFor(book);
         const value = percentOf(book, progress);
         const lengthText = fmtDuration(book.duration_s);
-        const sub = book.author || (isAudiobook(book) ? 'Audiobook' : 'Książka');
+        const sub = book.author || (isAudiobook(book) ? 'Audiobook' : 'Book');
         return `
         <button class="bk-card" type="button" data-act="book" data-id="${esc(book.id)}" data-testid="books-card">
           ${coverHtml(book)}
@@ -613,8 +613,8 @@ function itemHtml(book, shared = false) {
     const audio = isAudiobook(book);
     const local = offline.isDownloaded(book);
     const sub = audio
-        ? `${progress ? `Rozdział ${(Number(progress.locator) || 0) + 1} · ${fmtTime(progress.position_s)}` : `${bookTracks(book).length} rozdziałów`}`
-        : (book.series || book.author || 'Książka');
+        ? `${progress ? `Chapter ${(Number(progress.locator) || 0) + 1} · ${fmtTime(progress.position_s)}` : `${bookTracks(book).length} chapters`}`
+        : (book.series || book.author || 'Book');
     const lengthText = fmtDuration(book.duration_s);
     return `
       <button class="bk-item" type="button" data-act="book" data-id="${esc(book.id)}" data-testid="books-item">
@@ -624,7 +624,7 @@ function itemHtml(book, shared = false) {
           <span class="bk-item-sub">${esc(sub)}${lengthText ? ` · ${esc(lengthText)}` : ''}</span>
           ${value > 0 ? `<span class="bk-progress" style="margin-top:4px"><i style="width:${value}%"></i></span>` : ''}
         </span>
-        <span class="bk-item-side">${shared ? 'tylko odczyt' : local ? '✓ offline' : `${value}%`}</span>
+        <span class="bk-item-side">${shared ? 'read-only' : local ? '✓ offline' : `${value}%`}</span>
       </button>`;
 }
 
@@ -639,8 +639,8 @@ function renderContinue() {
       <div class="bk-section-title"><h2>W toku</h2><span class="count">${rows.length}</span></div>
       ${rows.length
         ? `<div class="bk-list">${rows.map((book) => itemHtml(book)).join('')}</div>`
-        : `<div class="bk-empty"><span class="big">🎧</span><div>Nic tu jeszcze nie ma.</div>
-             <div>Zacznij słuchać audiobooka albo czytać książkę — pozycja wróci tutaj.</div></div>`}`;
+        : `<div class="bk-empty"><span class="big">🎧</span><div>Nothing here yet.</div>
+             <div>Start listening to an audiobook or reading a book — the item will come back here.</div></div>`}`;
     hydrateCovers(els.content);
 }
 
@@ -658,20 +658,20 @@ function renderDownloads() {
     const paused = offline.isPaused();
 
     els.content.innerHTML = `
-      <div class="bk-section-title"><h2>Na telefonie</h2><span class="count">${esc(fmtBytes(offline.totalBytes()))}</span></div>
+      <div class="bk-section-title"><h2>On the phone</h2><span class="count">${esc(fmtBytes(offline.totalBytes()))}</span></div>
       ${!window.isSecureContext ? `
         <div class="bk-hero" data-testid="books-https-note">
-          <h1>Pobieranie wymaga HTTPS</h1>
-          <p>Otwórz ten adres przez <b>https://</b> (lub localhost). Po HTTP dalej słuchasz i czytasz online,
-             ale pliki nie zapiszą się na urządzeniu.</p>
+          <h1>Downloading requires HTTPS</h1>
+          <p>Open this address over <b>https://</b> (or localhost). Over HTTP you keep listening and reading online,
+             but the files will not be saved on the device.</p>
         </div>` : ''}
-      <div class="bk-stat"><span>Zajęte przez Books</span><b>${esc(fmtBytes(storage?.usage))}</b></div>
-      <div class="bk-stat"><span>Limit przeglądarki</span><b>${storage?.quota ? esc(fmtBytes(storage.quota)) : 'n/d'}</b></div>
+      <div class="bk-stat"><span>Used by Books</span><b>${esc(fmtBytes(storage?.usage))}</b></div>
+      <div class="bk-stat"><span>Browser limit</span><b>${storage?.quota ? esc(fmtBytes(storage.quota)) : 'n/a'}</b></div>
       ${paused ? `
         <div class="bk-hero">
-          <h1>Pobieranie wstrzymane</h1>
-          <p>${offline.pauseReason() === 'quota' ? 'Brak miejsca na urządzeniu.' : 'Pobieranie zostało zatrzymane.'}</p>
-          <button class="bk-btn primary" type="button" data-act="resume-downloads">Wznów pobieranie</button>
+          <h1>Downloads paused</h1>
+          <p>${offline.pauseReason() === 'quota' ? 'Not enough space on the device.' : 'The download was stopped.'}</p>
+          <button class="bk-btn primary" type="button" data-act="resume-downloads">Resume download</button>
         </div>` : ''}
       ${byBook.size ? `<div class="bk-list" style="margin-top:12px">${[...byBook.values()].map(({ book, rows: bookRows }) => {
         const done = bookRows.filter((row) => row.status === 'done').length;
@@ -685,21 +685,21 @@ function renderDownloads() {
             ${coverHtml(book || { id: '', kind: 'audiobook' }, 'thumb')}
             <span class="bk-item-main">
               <span class="bk-item-title">${esc(book?.title || 'Pozycja')}</span>
-              <span class="bk-item-sub">${done}/${total} plików · ${esc(fmtBytes(bookRows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0)))}</span>
+              <span class="bk-item-sub">${done}/${total} files · ${esc(fmtBytes(bookRows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0)))}</span>
               <span class="bk-progress" style="margin-top:4px"><i style="width:${percent}%"></i></span>
-              ${failed ? `<span class="bk-item-sub" style="color:#ff8a80">${esc(failed.error || 'Błąd pobierania')}</span>` : ''}
+              ${failed ? `<span class="bk-item-sub" style="color:#ff8a80">${esc(failed.error || 'Download error')}</span>` : ''}
             </span>
             <span class="bk-item-side" style="display:grid;gap:6px">
-              <button class="bk-btn small" type="button" data-act="open-download" data-id="${esc(book?.id || '')}">Otwórz</button>
-              ${active ? `<button class="bk-btn small" type="button" data-act="cancel-download" data-id="${esc(book?.id || '')}">Anuluj</button>` : ''}
-              ${broken ? `<button class="bk-btn small" type="button" data-act="retry-download" data-id="${esc(book?.id || '')}">Ponów</button>` : ''}
-              <button class="bk-btn small danger" type="button" data-act="delete-download" data-id="${esc(book?.id || '')}">Usuń</button>
+              <button class="bk-btn small" type="button" data-act="open-download" data-id="${esc(book?.id || '')}">Open</button>
+              ${active ? `<button class="bk-btn small" type="button" data-act="cancel-download" data-id="${esc(book?.id || '')}">Cancel</button>` : ''}
+              ${broken ? `<button class="bk-btn small" type="button" data-act="retry-download" data-id="${esc(book?.id || '')}">Retry</button>` : ''}
+              <button class="bk-btn small danger" type="button" data-act="delete-download" data-id="${esc(book?.id || '')}">Remove</button>
             </span>
           </div>`;
     }).join('')}</div>` : `
         <div class="bk-empty" data-testid="books-downloads-empty">
-          <span class="big">⤓</span><div>Nic nie pobrano.</div>
-          <div>Otwórz pozycję i wybierz <b>Pobierz na telefon</b> — potem działa w trybie samolotowym.</div>
+          <span class="big">⤓</span><div>Nothing downloaded.</div>
+          <div>Open an item and choose <b>Download to phone</b> — then it works in airplane mode.</div>
         </div>`}`;
     hydrateCovers(els.content);
 }
@@ -714,7 +714,7 @@ function renderSettings() {
     els.content.innerHTML = `
       <div class="bk-section-title"><h2>Czytnik</h2></div>
       <div class="bk-sheet-body" data-testid="books-settings">
-        <div class="bk-setting"><label for="bk-set-theme">Motyw</label>
+        <div class="bk-setting"><label for="bk-set-theme">Theme</label>
           <select class="bk-select" id="bk-set-theme" data-set="theme">
             ${options([['system', 'Systemowy'], ['light', 'Jasny'], ['sepia', 'Sepia'], ['dark', 'Ciemny']], value.theme || 'system')}
           </select></div>
@@ -722,16 +722,16 @@ function renderSettings() {
           <select class="bk-select" id="bk-set-font" data-set="font_family">
             ${options([['serif', 'Szeryfowa'], ['sans', 'Bezszeryfowa']], value.font_family || 'serif')}
           </select></div>
-        <div class="bk-setting"><label for="bk-set-size">Rozmiar tekstu (%)</label>
+        <div class="bk-setting"><label for="bk-set-size">Size tekstu (%)</label>
           <input class="bk-input" id="bk-set-size" type="number" min="70" max="220" step="5"
                  data-set="font_size" value="${Number(value.font_size) || 100}"></div>
         <div class="bk-setting"><label for="bk-set-margin">Margines</label>
           <input class="bk-input" id="bk-set-margin" type="number" min="1" max="4" step="1"
                  data-set="margin" value="${Number(value.margin) || 2}"></div>
-        <div class="bk-setting"><label for="bk-set-line">Wysokość linii</label>
+        <div class="bk-setting"><label for="bk-set-line">Line height</label>
           <input class="bk-input" id="bk-set-line" type="number" min="1.2" max="2.4" step="0.1"
                  data-set="line_height" value="${Number(value.line_height) || 1.6}"></div>
-        <div class="bk-setting"><label for="bk-set-flow">Układ</label>
+        <div class="bk-setting"><label for="bk-set-flow">Layout</label>
           <select class="bk-select" id="bk-set-flow" data-set="flow">
             ${options([['paginated', 'Strony'], ['scrolled', 'Przewijanie']], value.flow || 'paginated')}
           </select></div>
@@ -741,29 +741,29 @@ function renderSettings() {
         <div class="bk-setting"><label for="bk-set-skip">Skok (sekundy)</label>
           <input class="bk-input" id="bk-set-skip" type="number" min="5" max="300" step="5"
                  data-set="skip_seconds" value="${Number(value.skip_seconds) || 30}"></div>
-        <div class="bk-setting"><label for="bk-set-speed">Prędkość</label>
+        <div class="bk-setting"><label for="bk-set-speed">Speed</label>
           <select class="bk-select" id="bk-set-speed" data-set="speed">
             ${options([[0.75, '0.75×'], [1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [1.75, '1.75×'], [2, '2×']], value.speed || 1)}
           </select></div>
       </div>
       <div class="bk-section-title"><h2>Offline</h2></div>
       <div class="bk-sheet-body">
-        <div class="bk-stat"><span>Okładki na telefonie</span><b id="bk-cover-stat" data-testid="books-cover-stat">…</b></div>
-        <p class="bk-muted" style="margin:6px 0 0;font-size:12px">Okładki zapisują się same po każdej wizycie w bibliotece (pobrane tytuły od razu). Przycisk dociąga wszystkie brakujące natychmiast.</p>
-        <button class="bk-btn" type="button" data-act="cache-covers" data-testid="books-cache-covers" style="margin-top:8px">📥 Pobierz brakujące okładki</button>
+        <div class="bk-stat"><span>Covers on the phone</span><b id="bk-cover-stat" data-testid="books-cover-stat">…</b></div>
+        <p class="bk-muted" style="margin:6px 0 0;font-size:12px">Covers are saved automatically on every library visit (downloaded titles right away). The button pulls all missing ones immediately.</p>
+        <button class="bk-btn" type="button" data-act="cache-covers" data-testid="books-cache-covers" style="margin-top:8px">📥 Download missing covers</button>
       </div>
-      <div class="bk-section-title"><h2>Aplikacja</h2></div>
+      <div class="bk-section-title"><h2>App</h2></div>
       <div class="bk-sheet-body">
-        <div class="bk-stat"><span>Biblioteka</span><b>${(state.library.books || []).length} pozycji</b></div>
+        <div class="bk-stat"><span>Library</span><b>${(state.library.books || []).length} items</b></div>
         <div class="bk-stat"><span>Foldery skanowania</span><b>${(state.library.folders || []).length}</b></div>
-        <div class="bk-stat"><span>Pobrane</span><b>${esc(fmtBytes(offline.totalBytes()))}</b></div>
+        <div class="bk-stat"><span>Downloads</span><b>${esc(fmtBytes(offline.totalBytes()))}</b></div>
         <div class="bk-row" style="flex-wrap:wrap;margin-top:6px">
-          <button class="bk-btn small" type="button" data-act="refresh">Odśwież bibliotekę</button>
-          <button class="bk-btn small" type="button" data-act="theme">Motyw jasny / ciemny</button>
-          <button class="bk-btn small danger" type="button" data-act="logout">Wyloguj</button>
+          <button class="bk-btn small" type="button" data-act="refresh">Refresh library</button>
+          <button class="bk-btn small" type="button" data-act="theme">Light / dark theme</button>
+          <button class="bk-btn small danger" type="button" data-act="logout">Log out</button>
         </div>
         <p class="bk-muted" style="font-size:12px;margin:8px 0 0">
-          Foldery i skanowanie ustawisz w oknie Books na komputerze. Zmiany w czytniku są wspólne dla obu.
+          You set folders and scanning in the Books window on the computer. Reader changes are shared by both.
         </p>
       </div>`;
     refreshCoverStat();
@@ -781,7 +781,7 @@ function saveSettings(patch) {
             logInfo('Books settings saved', Object.keys(patch).join(','));
         } catch (error) {
             logWarn('Books settings not saved', errorText(error));
-            toast('Nie udało się zapisać ustawień — spróbuj ponownie.', 'warning');
+            toast('Could not save the settings — try again.', 'warning');
         }
     }, 400);
 }
@@ -803,29 +803,29 @@ function openSheet(book) {
         ${coverHtml(book, 'thumb')}
         <div>
           <h3>${esc(book.title || baseName(book.path))}</h3>
-          <p>${esc(book.author || 'Nieznany autor')}</p>
+          <p>${esc(book.author || 'Unknown author')}</p>
           ${book.narrator ? `<p>🎙 ${esc(book.narrator)}</p>` : ''}
           ${book.series ? `<p>${esc(book.series)}${book.series_index ? ` · tom ${esc(book.series_index)}` : ''}</p>` : ''}
           ${book.year || book.publisher ? `<p>${esc([book.year || '', book.publisher || ''].filter(Boolean).join(' · '))}</p>` : ''}
-          <p>${audio ? `${tracks.length} rozdziałów` : String(book.format || '').toUpperCase()} · ${esc(fmtBytes(book.size))}${fmtDuration(book.duration_s) ? ` · ${esc(fmtDuration(book.duration_s))}` : ''}</p>
+          <p>${audio ? `${tracks.length} chapters` : String(book.format || '').toUpperCase()} · ${esc(fmtBytes(book.size))}${fmtDuration(book.duration_s) ? ` · ${esc(fmtDuration(book.duration_s))}` : ''}</p>
           <p class="bk-dl-status is-${dl.key}" data-dl-status="${esc(book.id)}">${esc(dl.label)}</p>
-          ${value > 0 ? `<p>${value}%${audio && progress ? ` · rozdział ${(Number(progress.locator) || 0) + 1}, ${esc(fmtTime(progress.position_s))}` : ''}</p>` : ''}
+          ${value > 0 ? `<p>${value}%${audio && progress ? ` · chapter ${(Number(progress.locator) || 0) + 1}, ${esc(fmtTime(progress.position_s))}` : ''}</p>` : ''}
         </div>
       </div>
       ${book.description ? `<p class="bk-sheet-desc">${esc(book.description)}</p>` : ''}
-      ${book.source_url ? `<p class="bk-muted" style="font-size:12px">Metadane: <a href="${esc(book.source_url)}" target="_blank" rel="noopener noreferrer">${esc(book.source || 'źródło')}</a></p>` : ''}
+      ${book.source_url ? `<p class="bk-muted" style="font-size:12px">Metadata: <a href="${esc(book.source_url)}" target="_blank" rel="noopener noreferrer">${esc(book.source || 'source')}</a></p>` : ''}
       <div class="bk-actions">
         <button class="bk-btn primary" type="button" data-act="open" data-id="${esc(book.id)}">
-          ${audio ? (value > 0 ? '▶ Słuchaj dalej' : '▶ Słuchaj') : (value > 0 ? '📖 Czytaj dalej' : '📖 Czytaj')}
+          ${audio ? (value > 0 ? '▶ Continue listening' : '▶ Listen') : (value > 0 ? '📖 Read on' : '📖 Read')}
         </button>
         ${downloaded
-            ? `<button class="bk-btn danger" type="button" data-act="delete-download" data-id="${esc(book.id)}">Usuń z telefonu</button>`
-            : `<button class="bk-btn" type="button" data-act="download" data-id="${esc(book.id)}">⤓ Pobierz na telefon</button>`}
+            ? `<button class="bk-btn danger" type="button" data-act="delete-download" data-id="${esc(book.id)}">Remove from phone</button>`
+            : `<button class="bk-btn" type="button" data-act="download" data-id="${esc(book.id)}">⤓ Download to phone</button>`}
       </div>
       ${!downloaded && partial > 0 ? `<div><div class="bk-progress"><i style="width:${partial}%"></i></div>
-        <p class="bk-muted" style="font-size:12px">Pobieranie: ${partial}%</p></div>` : ''}
+        <p class="bk-muted" style="font-size:12px">Downloading: ${partial}%</p></div>` : ''}
       <p class="bk-muted" style="font-size:12px">
-        ${book.shared ? 'Pozycja udostępniona przez inny profil — tylko odczyt.' : `Plik: ${esc(baseName(book.path))}`}
+        ${book.shared ? 'Item shared by another profile — read-only.' : `File: ${esc(baseName(book.path))}`}
       </p>`;
     els.sheet.hidden = false;
     if (!wasOpen) openOverlay('sheet', hideSheet);
@@ -875,7 +875,7 @@ function openReader(book) {
     els.reader.hidden = false;
     openOverlay('reader', hideReader);
     els.readerBody.innerHTML = '';
-    els.readerFoot.innerHTML = '<span>Wczytywanie…</span>';
+    els.readerFoot.innerHTML = '<span>Loading…</span>';
     els.readerActions.innerHTML = '';
 
     const onProgress = (payload) => {
@@ -924,14 +924,14 @@ function wireEngine() {
         renderView();
     });
     engine.on('sleep', ({ minutes }) => {
-        toast(`Wyłącznik czasowy zatrzymał odtwarzanie po ${minutes} min.`, 'info', 'Books');
+        toast(`The sleep timer stopped playback after ${minutes} min.`, 'info', 'Books');
         els.sleepHint.hidden = true;
     });
     engine.on('error', () => {
-        toast('Nie udało się odtworzyć tego rozdziału — plik mógł zostać przeniesiony.', 'error', 'Books');
+        toast('Could not play this chapter — the file may have been moved.', 'error', 'Books');
     });
     engine.on('blocked', () => {
-        toast('Naciśnij ▶, żeby zacząć słuchać.', 'info', 'Books');
+        toast('Press ▶ to start listening.', 'info', 'Books');
     });
     updatePlayer();
     updateMini();
@@ -976,7 +976,7 @@ function updatePlayer() {
     els.playerTitle.textContent = book.title || 'Audiobook';
     els.playerSub.textContent = [book.author, book.series].filter(Boolean).join(' · ');
     els.playerTrack.textContent = engine.tracks.length > 1
-        ? `Rozdział ${engine.index + 1} z ${engine.tracks.length} · ${trackTitle(track)}`
+        ? `Chapter ${engine.index + 1} of ${engine.tracks.length} · ${trackTitle(track)}`
         : trackTitle(track);
     els.play.textContent = engine.isPlaying ? '⏸' : '▶';
     els.speed.textContent = `${String(engine.speed).replace('.', ',')}×`;
@@ -1012,8 +1012,8 @@ function updateMini() {
     }
     els.miniTitle.textContent = book.title || 'Audiobook';
     els.miniSub.textContent = (engine.tracks.length > 1
-        ? `Rozdział ${engine.index + 1} · ${trackTitle(engine.current)}`
-        : (book.author || 'Audiobook')) + (engine.remaining ? ` · pozostało ${fmtTime(engine.remaining)}` : '');
+        ? `Chapter ${engine.index + 1} · ${trackTitle(engine.current)}`
+        : (book.author || 'Audiobook')) + (engine.remaining ? ` · ${fmtTime(engine.remaining)}` : '');
     els.miniPlay.textContent = engine.isPlaying ? '⏸' : '▶';
     const value = pct(engine.percent());
     els.miniProgress.style.width = `${value}%`;
@@ -1084,7 +1084,7 @@ function wirePublicUi() {
         els.sleep.dataset.minutes = String(minutes);
         engine.sleep(minutes);
         updatePlayer();
-        if (minutes) toast(`Wyłącznik czasowy: ${minutes} min.`, 'info', 'Books');
+        if (minutes) toast(`Sleep timer: ${minutes} min.`, 'info', 'Books');
     });
     $('bk-tracks-btn').addEventListener('click', () => {
         els.tracks.hidden = !els.tracks.hidden;
@@ -1196,7 +1196,7 @@ function onContentClick(event) {
         const book = bookById(target.dataset.id);
         if (book) openSheet(book);
     } else if (action === 'refresh') {
-        refreshLibrary().then(() => toast('Biblioteka odświeżona.', 'success')).catch((error) => toast(errorText(error), 'error'));
+        refreshLibrary().then(() => toast('Library refreshed.', 'success')).catch((error) => toast(errorText(error), 'error'));
     } else if (action === 'cache-covers') {
         prefetchCovers();
     } else if (action === 'theme') {
@@ -1216,11 +1216,11 @@ function onSheetAction(event) {
         else openReader(book);
     } else if (action === 'download' && book) {
         if (!window.isSecureContext) {
-            toast('Pobieranie wymaga HTTPS — otwórz Books przez adres z certyfikatem.', 'warning');
+            toast('Downloading requires HTTPS — open Books over the certificate address.', 'warning');
             return;
         }
         const queued = offline.downloadBook(book);
-        toast(queued ? 'Pobieranie w kolejce — zobacz „Pobrane”.' : 'To już jest na telefonie.', 'success');
+        toast(queued ? 'Download queued — see “Downloads”.' : 'It is already on the phone.', 'success');
         closeSheet();
         go('downloads');
     } else if (action === 'delete-download') {
@@ -1232,14 +1232,14 @@ async function deleteDownload(bookId) {
     const book = bookById(bookId);
     if (!book) return;
     await offline.deleteBook(book);
-    toast('Usunięto z telefonu.', 'success');
+    toast('Removed from the phone.', 'success');
     if (state.view === 'downloads') renderDownloads();
     else if (!els.sheet.hidden) openSheet(book);
 }
 
 async function cancelDownload(bookId) {
     const cancelled = await offline.cancelBook({ id: bookId });
-    toast(cancelled ? 'Pobieranie anulowane.' : 'Nic nie było w toku.', 'info');
+    toast(cancelled ? 'Download cancelled.' : 'Nothing was in progress.', 'info');
     if (state.view === 'downloads') renderDownloads();
 }
 
@@ -1248,7 +1248,7 @@ function retryDownload(bookId) {
         && ['failed', 'missing'].includes(row.status));
     if (!broken.length) return;
     broken.forEach((row) => offline.retryRow(row.key));
-    toast('Ponawiam pobieranie…', 'info');
+    toast('Retrying download…', 'info');
     if (state.view === 'downloads') renderDownloads();
 }
 

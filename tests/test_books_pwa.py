@@ -38,8 +38,10 @@ os.environ.update({
     "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
 })
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from backend.routers.auth import _create_token  # noqa: E402
+from ui_wait import wait_for_js  # noqa: E402
 
 results: list[tuple[str, bool, str]] = []
 
@@ -300,7 +302,7 @@ def main() -> int:
             source = (urllib.parse.parse_qs(urllib.parse.urlparse(request.url).query)
                       .get("path", [""])[0])
             if source.endswith(".mp3") and mode["failRaw"] > 0:
-                # A permanent 4xx failure: the UI must offer "Ponów". (A 5xx or
+                # A permanent 4xx failure: the UI must offer "Retry". (A 5xx or
                 # a network error is a NAS restart and retries automatically.)
                 mode["failRaw"] -= 1
                 route.fulfill(status=404, content_type="application/json",
@@ -411,9 +413,7 @@ def main() -> int:
             page.goto(f"{base}/books?view=settings", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-cache-covers"]', timeout=10000)
             page.click('[data-testid="books-cache-covers"]')
-            page.wait_for_function(
-                "() => (document.getElementById('bk-cover-stat')?.textContent || '').trim() === '2 z 2'",
-                timeout=15000)
+            wait_for_js(page, "(document.getElementById('bk-cover-stat')?.textContent || '').trim() === '2 of 2'", timeout=15000)
             check("Settings caches every cover offline", True)
             page.goto(f"{base}/books", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-hero"]', timeout=8000)
@@ -458,7 +458,7 @@ def main() -> int:
 
             # The mocked first transfer fails once → the row must offer a retry.
             page.wait_for_selector('[data-act="retry-download"]', timeout=15000)
-            check("a failed download offers Ponów", page.is_visible('[data-act="retry-download"]'))
+            check("a failed download offers Retry", page.is_visible('[data-act="retry-download"]'))
             page.click('[data-act="retry-download"]')
 
             rows = []

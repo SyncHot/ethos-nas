@@ -71,7 +71,7 @@ const _retryTries = new Map();
 function openDb() {
     if (_db) return Promise.resolve(_db);
     return new Promise((resolve, reject) => {
-        if (!('indexedDB' in window)) { reject(new Error('IndexedDB niedostępne')); return; }
+        if (!('indexedDB' in window)) { reject(new Error('IndexedDB unavailable')); return; }
         const request = indexedDB.open(DB_NAME, DB_VERSION);
         request.onupgradeneeded = () => {
             const db = request.result;
@@ -80,7 +80,7 @@ function openDb() {
             if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: 'k' });
         };
         request.onsuccess = () => { _db = request.result; resolve(_db); };
-        request.onerror = () => reject(request.error || new Error('IndexedDB nie otworzyło się'));
+        request.onerror = () => reject(request.error || new Error('IndexedDB did not open'));
     });
 }
 
@@ -225,7 +225,7 @@ export async function reconcileDownloads() {
             const hit = await cache.match(new Request(key));
             if (hit) continue;
             missing += 1;
-            const next = { ...row, status: 'missing', error: 'Plik zniknął z pamięci — pobierz ponownie' };
+            const next = { ...row, status: 'missing', error: 'The file disappeared from storage — download it again' };
             upsert(next);
             await dbPut(ROWS, next).catch(() => {});
         }
@@ -377,7 +377,7 @@ export async function cachedCoverCount(books) {
     return count;
 }
 
-/** Save every cover for offline use ("Pobierz okładki" before a flight). */
+/** Save every cover for offline use ("Download covers" before a flight). */
 export async function cacheCovers(books, onProgress, { retryMisses = true } = {}) {
     const list = (books || []).filter((book) => book?.id && book.cover);
     let done = 0;
@@ -545,7 +545,7 @@ function scheduleRetry(key) {
     _retryTries.set(key, attempt);
     const delay = [5000, 15000, 30000, 60000, 120000][Math.min(attempt - 1, 4)];
     clearRetry(key);
-    upsert({ ...row, status: 'waiting', retry: true, error: 'Serwer niedostępny — ponawiam…' });
+    upsert({ ...row, status: 'waiting', retry: true, error: 'Server unavailable — retrying…' });
     dbPut(ROWS, _index.get(key)).catch(() => {});
     _retryTimers.set(key, setTimeout(() => {
         _retryTimers.delete(key);
@@ -573,7 +573,7 @@ export function resumeServerErrors() {
 
 async function runDownload(item) {
     if (!('caches' in window)) {
-        failRow(item.key, 'Pobieranie wymaga HTTPS (secure context)');
+        failRow(item.key, 'Downloading requires HTTPS (secure context)');
         return;
     }
     const row = _index.get(item.key);
@@ -581,14 +581,14 @@ async function runDownload(item) {
     if (await quotaExceeded()) {
         _paused = true;
         _pauseReason = 'quota';
-        upsert({ ...row, status: 'waiting', error: 'Brak miejsca na urządzeniu' });
+        upsert({ ...row, status: 'waiting', error: 'Not enough space on the device' });
         dbPut(ROWS, _index.get(item.key)).catch(() => {});
         if (!_quotaNotified) {
             _quotaNotified = true;
             notify({
                 kind: 'warning',
                 title: 'Books offline',
-                message: 'Pamięć telefonu prawie pełna — pobieranie wstrzymane. Usuń coś w „Pobrane”.',
+                message: 'Phone storage almost full — downloads paused. Delete something in “Downloads”.',
             });
         }
         notifyChange();
@@ -693,7 +693,7 @@ async function runDownload(item) {
             }
         }
         const stored = await cache.match(new Request(key));
-        if (!stored) throw new Error('Nie udało się zapisać pliku na urządzeniu');
+        if (!stored) throw new Error('Could not save the file on the device');
         const size = Number(stored.headers.get('content-length')) || done || Number(item.size) || 0;
         if (total && size && Math.abs(size - total) > 1) {
             throw new Error('Pobranie niekompletne');
@@ -711,17 +711,17 @@ async function runDownload(item) {
         if (quota) {
             _paused = true;
             _pauseReason = 'quota';
-            upsert({ ..._index.get(item.key), status: 'waiting', error: 'Brak miejsca na urządzeniu' });
+            upsert({ ..._index.get(item.key), status: 'waiting', error: 'Not enough space on the device' });
             notify({
                 kind: 'warning',
                 title: 'Books offline',
-                message: 'Pamięć telefonu prawie pełna — pobieranie wstrzymane.',
+                message: 'Phone storage almost full — downloads paused.',
             });
         } else if (isTransient(error)) {
             scheduleRetry(item.key);
         } else {
             _batchFailed += 1;
-            failRow(item.key, error?.detail || error?.message || 'Pobieranie nie powiodło się');
+            failRow(item.key, error?.detail || error?.message || 'Download failed');
         }
         try { await cache?.delete(new Request(key)); } catch { /* nothing stored */ }
         dbPut(ROWS, _index.get(item.key)).catch(() => {});
@@ -824,9 +824,9 @@ function ensureTask() {
     _batchTotal = Math.max(_batchDone + pending, 1);
     _task = startTask({
         appId: 'books',
-        title: 'Książki na urządzeniu',
+        title: 'Books on the device',
         total: _batchTotal,
-        detail: 'Pobieranie',
+        detail: 'Downloading',
         testIdPrefix: 'books-download',
     });
 }
@@ -834,21 +834,21 @@ function ensureTask() {
 function taskProgress() {
     if (!_task) return;
     const percent = _batchTotal ? Math.min(99, (_batchDone / _batchTotal) * 100) : null;
-    _task.update({ percent, detail: `${_batchDone}/${_batchTotal} na urządzeniu` });
+    _task.update({ percent, detail: `${_batchDone}/${_batchTotal} on the device` });
 }
 
 function finishBatch() {
     if (!_task) return;
-    _task.finish('done', { percent: 100, detail: 'Gotowe — dostępne bez sieci' });
+    _task.finish('done', { percent: 100, detail: 'Done — available offline' });
     _task = null;
     if (_batchFailed) {
         notify({
             kind: 'warning',
             title: 'Books',
-            message: `Nie udało się pobrać ${_batchFailed} ${_batchFailed === 1 ? 'pliku' : 'plików'} — otwórz „Pobrane” i ponów.`,
+            message: `Could not download ${_batchFailed} ${_batchFailed === 1 ? 'file' : 'files'} — open “Downloads” and retry.`,
         });
     } else if (_batchDone) {
-        notify({ kind: 'success', title: 'Books', message: 'Pobrano — działa bez sieci.' });
+        notify({ kind: 'success', title: 'Books', message: 'Downloaded — works offline.' });
     }
     _batchFailed = 0;
 }

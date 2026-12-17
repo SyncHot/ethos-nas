@@ -26,7 +26,7 @@ function loadScript(src) {
         script.src = src;
         script.async = false;
         script.onload = () => resolve(true);
-        script.onerror = () => reject(new Error(`Nie udało się wczytać ${src}`));
+        script.onerror = () => reject(new Error(`Could not load ${src}`));
         document.head.appendChild(script);
     });
 }
@@ -127,10 +127,10 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
     };
     body.innerHTML = '<div class="bk-epub-host" data-epub-host></div>';
     const host = body.querySelector('[data-epub-host]');
-    foot.innerHTML = '<span data-reader-position>Wczytywanie…</span>';
+    foot.innerHTML = '<span data-reader-position>Loading…</span>';
     const positionLabel = foot.querySelector('[data-reader-position]');
     if (actions) {
-        actions.innerHTML = '<button class="bk-btn small" type="button" data-toc data-testid="books-reader-toc">Spis treści</button>';
+        actions.innerHTML = '<button class="bk-btn small" type="button" data-toc data-testid="books-reader-toc">Table of contents</button>';
     }
 
     const destroy = () => {
@@ -144,7 +144,7 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
     const refresh = (next) => {
         if (next) state.settings = next;
         try {
-            (state.rendition?.getContents?.() || []).forEach((contents) => applyTheme(contents, state.settings));
+            for (const contents of state.rendition?.getContents?.() || []) applyTheme(contents, state.settings);
             state.rendition?.themes?.fontSize(`${Number(state.settings.font_size) || 100}%`);
         } catch { /* reader not ready yet */ }
     };
@@ -153,8 +153,8 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
         const ok = await loadVendors();
         if (state.destroyed) return;
         if (!ok || !window.ePub) {
-            note?.('Nie udało się wczytać czytnika EPUB. Odśwież stronę.', 'error');
-            body.innerHTML = '<div class="bk-empty"><span class="big">📕</span>Nie udało się wczytać czytnika EPUB.</div>';
+            note?.('Could not load the EPUB reader. Refresh the page.', 'error');
+            body.innerHTML = '<div class="bk-empty"><span class="big">📕</span>Could not load the EPUB reader.</div>';
             return;
         }
         const { buffer, local } = await bookBuffer(book);
@@ -266,22 +266,22 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
             const left = document.createElement('button');
             left.type = 'button';
             left.className = 'bk-tapzone left';
-            left.setAttribute('aria-label', 'Poprzednia strona');
+            left.setAttribute('aria-label', 'Previous page');
             left.addEventListener('click', () => rendition.prev());
             const right = document.createElement('button');
             right.type = 'button';
             right.className = 'bk-tapzone right';
-            right.setAttribute('aria-label', 'Następna strona');
+            right.setAttribute('aria-label', 'Next page');
             right.addEventListener('click', () => rendition.next());
             body.append(left, right);
         }
 
-        try { book.ready; } catch { /* ignore */ }
+        try { void book.ready; } catch { /* ignore */ }
         await rendition.display(progress?.locator || undefined);
         if (state.destroyed) return;
         // Re-apply once the first section exists (margins/typography).
         try {
-            (rendition.getContents?.() || []).forEach((contents) => applyTheme(contents, settings));
+            for (const contents of rendition.getContents?.() || []) applyTheme(contents, settings);
         } catch { /* theme is best effort */ }
 
         actions?.querySelector('[data-toc]')?.addEventListener('click', async () => {
@@ -302,7 +302,7 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
             const rows = flatten(toc);
             panel.innerHTML = rows.length
                 ? rows.map(({ item, depth }) => `<button type="button" class="${depth ? 'sub' : ''}" data-href="${String(item.href || '').replace(/"/g, '&quot;')}">${String(item.label || '').replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]))}</button>`).join('')
-                : '<div class="bk-empty">Ta książka nie ma spisu treści.</div>';
+                : '<div class="bk-empty">This book has no table of contents.</div>';
             panel.addEventListener('click', (event) => {
                 const target = event.target.closest('[data-href]');
                 if (!target) return;
@@ -314,8 +314,8 @@ export function mountEpub({ book, body, foot, actions, settings, progress, onPro
     })().catch((error) => {
         if (state.destroyed) return;
         const message = String(error?.detail || error?.message || error);
-        note?.(`Nie udało się otworzyć książki: ${message}`, 'error');
-        body.innerHTML = `<div class="bk-empty"><span class="big">📕</span>Nie udało się otworzyć tego EPUB-a.<br>${message.replace(/[<>&]/g, '')}</div>`;
+        note?.(`Could not open the book: ${message}`, 'error');
+        body.innerHTML = `<div class="bk-empty"><span class="big">📕</span>Could not open this EPUB.<br>${message.replace(/[<>&]/g, '')}</div>`;
     });
 
     return { destroy, refresh };
