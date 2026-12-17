@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T20:32:39+00:00",
+  "generated_at": "2026-12-17T23:21:54+00:00",
   "latest": {
-    "version": "2.56.54",
-    "git_sha": "04af1a5",
-    "git_sha_full": "04af1a523c9974c1531d977d7d92e27225b998d6",
-    "build": 664,
-    "released_at": "2026-12-17T20:32:39+00:00",
-    "notes": "Settings: admins can set the recycle-bin retention (days) in Settings → Maintenance; the sweeper honors the stored policy"
+    "version": "2.56.55",
+    "git_sha": "e8daf21",
+    "git_sha_full": "e8daf21956e27aca09c2d303a9d93c8b77868c20",
+    "build": 667,
+    "released_at": "2026-12-17T23:21:54+00:00",
+    "notes": "Files: owner and permission columns in list view, on-demand folder size in Properties, undo for the last move/rename (Ctrl+Z)"
   },
   "releases": [
+    {
+      "version": "2.56.55",
+      "git_sha": "e8daf21",
+      "git_sha_full": "e8daf21956e27aca09c2d303a9d93c8b77868c20",
+      "build": 667,
+      "released_at": "2026-12-17T23:21:54+00:00",
+      "notes": "Files: owner and permission columns in list view, on-demand folder size in Properties, undo for the last move/rename (Ctrl+Z)"
+    },
     {
       "version": "2.56.54",
       "git_sha": "04af1a5",
@@ -201,14 +209,6 @@
       "build": 581,
       "released_at": "2026-12-15T01:26:40+00:00",
       "notes": "Logs app feedback fixes (#97): status pill reflects real state after every load (never stuck on Loading), Export with zero rows shows a toast instead of a silent no-op, failed Clear logs and surfaces the error."
-    },
-    {
-      "version": "2.56.30",
-      "git_sha": "98e7159",
-      "git_sha_full": "98e715914c7896f94d9598a6d4838366c9d7d4d0",
-      "build": 578,
-      "released_at": "2026-12-15T01:07:20+00:00",
-      "notes": "Network throughput default window matches a selectable button (#98)"
     }
   ]
 }
