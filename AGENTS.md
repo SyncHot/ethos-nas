@@ -224,7 +224,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   `pi`/LSP work while a suite runs (2-vCPU guest + PAM login slows badly under host load). Run
   targeted tests by changed paths first
   (`--wip --changed --print-filters` to review selection) and the relevant tests there (Playwright
-  UI tests included); run the full suite only once as the final gate. `APP_VERSION` must match,
+  UI tests included). The **full suite is a batch gate, not a per-ticket step**: run it once per
+  ~10 closed tickets (or before a release cut / after a cross-cutting change) so it stops
+  interrupting ticket work; per ticket the targeted run is the evidence. `APP_VERSION` must match,
   keep one evidence record (command/log/triage) per ticket, bounded timeout, no `sleep` polling and
   no `| tail` masking exit code. Use `sshpass -e` or the SSH key helper — never `sshpass -p`.
   Local isolated-instance runs are only a quick pre-check, not the gate. **Every runtime change

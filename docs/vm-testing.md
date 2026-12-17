@@ -49,8 +49,10 @@ batches to return to a clean VM.
 - **Health first:** `./scripts/qa-vm-ctl.sh status` and `health --wait 120`. `:18190` returning
   401/200 is up; an open `:18191` alone is not evidence. VMM `running` + no HTTP = wedged VM →
   `stop`/`start` or `restore` (see below). Record evidence in the ticket.
-- **Filter-first, full-once:** derive targeted tests with `--changed --print-filters`, review the
-  list, then `--filter`/`--wip --changed`; run the full suite only once as the final QA gate.
+- **Filter-first, full-as-batch-gate:** derive targeted tests with `--changed --print-filters`,
+  review the list, then `--filter`/`--wip --changed` — that targeted run is the per-ticket evidence.
+  The full suite is a batch gate: once per ~10 closed tickets, or before a release cut / after a
+  cross-cutting change — never on every ticket (it stalls ticket work).
   Shipped runtime changes must have the VM `APP_VERSION` equal to local; `--no-restart` is only for
   host-only tests and keeps the old code loaded. Keep one QA evidence record per ticket (command,
   log path, `APP_VERSION`, triage markdown).
