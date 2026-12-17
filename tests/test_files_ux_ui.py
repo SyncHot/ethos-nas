@@ -157,7 +157,11 @@ def main() -> int:
             owner_txt = (row.locator("td.fm-col-owner").inner_text() or "").strip()
             perm_txt = (row.locator("td.fm-col-perm").inner_text() or "").strip()
             check("a.txt row shows an owner", owner_txt not in ("", "—"), f"owner={owner_txt!r}")
-            check("a.txt row shows 3-digit permission bits", len(perm_txt) == 3 and perm_txt.isdigit(), f"perm={perm_txt!r}")
+            check(
+                "a.txt row shows 3-digit permission bits",
+                len(perm_txt) == 3 and perm_txt.isdigit(),
+                f"perm={perm_txt!r}",
+            )
 
             # ── AC5: on-demand folder size from Properties ──
             page.locator('tr.fm-list-row[data-name="data"]').click(button="right")
@@ -182,7 +186,11 @@ def main() -> int:
             except AssertionError:
                 size_ok = False
             size_after = (page.locator('[data-testid="fm-props-size"]').inner_text() or "").strip()
-            check("Calculate folder size shows 350 B · 2 items", size_ok and "350" in size_after and "2 items" in size_after, f"size={size_after!r}")
+            check(
+                "Calculate folder size shows 350 B · 2 items",
+                size_ok and "350" in size_after and "2 items" in size_after,
+                f"size={size_after!r}",
+            )
             page.click(".fm-props-close")
 
             # ── AC3a: background context menu offers undo ──

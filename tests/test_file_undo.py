@@ -14,6 +14,7 @@ Covers the three remaining acceptance criteria of ethos-nas#45:
 Run:  ETHOS_TEST_PASSWORD=... .venv/bin/python tests/test_file_undo.py
       ETHOS_TEST_BASE=http://127.0.0.1:9002 to target an isolated instance.
 """
+
 import json
 import os
 import sys
@@ -123,12 +124,17 @@ def main() -> int:
     try:
         FX.mkdir_p(data_dir)
         FX.mkdir_p(dest_dir)
-        check("API-created fixture files", all(
-            _api_write_file(token, p, c) == 200
-            for p, c in ((a_txt, "0123456789"),          # 10 bytes
-                         (x_bin, "x" * 100),             # 100 bytes
-                         (y_bin, "y" * 250))             # 250 bytes → data/ = 350
-        ))
+        check(
+            "API-created fixture files",
+            all(
+                _api_write_file(token, p, c) == 200
+                for p, c in (
+                    (a_txt, "0123456789"),  # 10 bytes
+                    (x_bin, "x" * 100),  # 100 bytes
+                    (y_bin, "y" * 250),
+                )  # 250 bytes → data/ = 350
+            ),
+        )
 
         print("Step 1: listing carries owner + permissions (#45 AC1)")
         status, body = api("GET", f"/api/files?path={urllib.parse.quote(fixture)}", token)
@@ -141,22 +147,29 @@ def main() -> int:
 
         print("Step 2: on-demand directory size (#45 AC3)")
         status, body = api("GET", f"/api/files/stat?path={urllib.parse.quote(data_dir)}", token)
-        check("stat without dir_size keeps shape (no dir_size_bytes)",
-              status == 200 and "dir_size_bytes" not in (body or {}), str(body))
+        check(
+            "stat without dir_size keeps shape (no dir_size_bytes)",
+            status == 200 and "dir_size_bytes" not in (body or {}),
+            str(body),
+        )
         status, body = api("GET", f"/api/files/stat?path={urllib.parse.quote(data_dir)}&dir_size=1", token)
-        check("stat dir_size=1 returns bytes",
-              status == 200 and (body or {}).get("dir_size_bytes") == 350, str(body))
-        check("stat dir_size reports item_count + not partial",
-              (body or {}).get("item_count") == 2 and (body or {}).get("dir_size_partial") is False, str(body))
+        check("stat dir_size=1 returns bytes", status == 200 and (body or {}).get("dir_size_bytes") == 350, str(body))
+        check(
+            "stat dir_size reports item_count + not partial",
+            (body or {}).get("item_count") == 2 and (body or {}).get("dir_size_partial") is False,
+            str(body),
+        )
 
         print("Step 3: rename → undo restores the old name (#45 AC2)")
         renamed = os.path.join(fixture, "renamed.txt")
         status, body = api("PUT", "/api/files/rename", token, {"path": a_txt, "new_name": "renamed.txt"})
         check("rename ok", status == 200 and FX.exists(renamed) and not FX.exists(a_txt), f"HTTP {status} {body}")
         status, body = api("POST", "/api/files/undo", token)
-        check("undo ok (1 item, kind=rename)",
-              status == 200 and (body or {}).get("undone") == 1 and (body or {}).get("kind") == "rename",
-              f"HTTP {status} {body}")
+        check(
+            "undo ok (1 item, kind=rename)",
+            status == 200 and (body or {}).get("undone") == 1 and (body or {}).get("kind") == "rename",
+            f"HTTP {status} {body}",
+        )
         check("old name restored", FX.exists(a_txt) and not FX.exists(renamed))
 
         print("Step 4: move → undo restores the original location (#45 AC2)")
@@ -167,9 +180,11 @@ def main() -> int:
         moved = os.path.join(dest_dir, "a.txt")
         check("file landed in dest", FX.exists(moved) and not FX.exists(a_txt))
         status, body = api("POST", "/api/files/undo", token)
-        check("undo ok (1 item, kind=move)",
-              status == 200 and (body or {}).get("undone") == 1 and (body or {}).get("kind") == "move",
-              f"HTTP {status} {body}")
+        check(
+            "undo ok (1 item, kind=move)",
+            status == 200 and (body or {}).get("undone") == 1 and (body or {}).get("kind") == "move",
+            f"HTTP {status} {body}",
+        )
         check("file back at origin", FX.exists(a_txt) and not FX.exists(moved))
 
         print("Step 5: stale undo entry is discarded with 409 (#45 AC2)")
