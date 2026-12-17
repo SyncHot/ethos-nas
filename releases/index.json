@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T10:08:59+00:00",
+  "generated_at": "2026-12-17T16:14:08+00:00",
   "latest": {
-    "version": "2.56.45",
-    "git_sha": "a6cd9af",
-    "git_sha_full": "a6cd9af7dcf306ab8358c802c8400462895c5d76",
-    "build": 635,
-    "released_at": "2026-12-17T10:08:59+00:00",
-    "notes": "Logs: container log stream no longer exhausts the worker pool; restart cleanup bounded (#128)"
+    "version": "2.56.46",
+    "git_sha": "9c6da79",
+    "git_sha_full": "9c6da7962cac9fbb12b678905069db0f43f60604",
+    "build": 641,
+    "released_at": "2026-12-17T16:14:08+00:00",
+    "notes": "Music PWA: interface copy is now fully English — menus, settings, dialogs and toasts match the rest of EthOS"
   },
   "releases": [
+    {
+      "version": "2.56.46",
+      "git_sha": "9c6da79",
+      "git_sha_full": "9c6da7962cac9fbb12b678905069db0f43f60604",
+      "build": 641,
+      "released_at": "2026-12-17T16:14:08+00:00",
+      "notes": "Music PWA: interface copy is now fully English — menus, settings, dialogs and toasts match the rest of EthOS"
+    },
     {
       "version": "2.56.45",
       "git_sha": "a6cd9af",
@@ -200,14 +208,6 @@
       "git_sha_full": "d9216a5ec13d89c274816283898aff092ff7c46f",
       "build": 538,
       "released_at": "2026-12-14T00:27:32+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.21",
-      "git_sha": "79d8bf1",
-      "git_sha_full": "79d8bf1b0c620a65f87b4375beec2c8e7dce97b3",
-      "build": 534,
-      "released_at": "2026-12-13T23:40:51+00:00",
       "notes": ""
     }
   ]
