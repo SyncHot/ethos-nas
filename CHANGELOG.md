@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.51] - 2026-12-17
+
+### Added
+
+- Package repository key rotation: `ethos-pack rotate` generates a fresh signing key, re-signs the
+  catalog index and refreshes the distributable public half (`repo.pub`); the full runbook —
+  distribute, revoke, verify — is documented in `docs/packages.md` (#153).
+
+### Changed
+
+- Package sources: replacing a source's pinned key or trust now evicts its cached catalog index at
+  once, so a rotated or revoked key takes effect immediately instead of after the cache TTL; the
+  source `key_id` fingerprint is recomputed on rotation (#153).
+
 ## [2.56.50] - 2026-12-17
 
 ### Changed

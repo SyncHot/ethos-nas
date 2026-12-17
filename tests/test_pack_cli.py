@@ -52,6 +52,21 @@ def main() -> int:
         verify = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys/repo.pub"))
         check("verify", verify.returncode == 0, verify.stderr)
 
+        # ── rotate: new key re-signs; the old public half no longer verifies ──
+        rotate = run("rotate", "--repo", str(repo), "--key-dir", str(TMP / "keys2"))
+        check("rotate writes a new key and re-signs",
+              rotate.returncode == 0 and (TMP / "keys2/repo.key").exists(), rotate.stderr)
+        check("rotate prints the public half and key_id",
+              "key_id" in rotate.stdout and "base64" in rotate.stdout, rotate.stdout)
+        verify_rotated = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys2/repo.pub"))
+        check("rotated index verifies with the new key", verify_rotated.returncode == 0, verify_rotated.stderr)
+        verify_old = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys/repo.pub"))
+        check("old key no longer verifies after rotation", verify_old.returncode != 0)
+        check("rotate refreshes the repo's public half",
+              (repo / "repo.pub").read_bytes() == (TMP / "keys2/repo.pub").read_bytes())
+        rotate_again = run("rotate", "--repo", str(repo), "--key-dir", str(TMP / "keys2"))
+        check("rotate refuses to overwrite an existing key", rotate_again.returncode != 0, rotate_again.stderr)
+
         # ── lint / readme ───────────────────────────────────────────────────
         (repo / "README.md").write_text(
             "# Demo\n\n<!-- catalog:start -->\n<!-- catalog:end -->\n", encoding="utf-8")

@@ -5,6 +5,7 @@ Commands:
   keygen  --out-dir DIR                 write repo.key (0600) + repo.pub
   build   --repo DIR --base-url URL     hash local files, write manifests + index.json
   sign    --repo DIR --key repo.key     write index.json.sig
+  rotate  --repo DIR [--key-dir DIR]    new key + re-sign index + refresh repo.pub (rotation)
   verify  --repo DIR [--pub repo.pub]   verify signature + manifest/file hashes
   lint    --repo DIR                    catalog hygiene: pins, restart policies, README drift
   readme  --repo DIR                    regenerate the README catalog table from index.json
@@ -309,6 +310,49 @@ def cmd_sign(args) -> int:
     return 0
 
 
+def cmd_rotate(args) -> int:
+    """Key rotation: fresh keypair, re-signed index, refreshed distributable public half.
+
+    The old private key must be treated as compromised/retired: after the new
+    public half is distributed (commit repo.pub + index.json.sig, update the
+    pinned source in EthOS), signatures from the old key are rejected by every
+    client (docs/packages.md §key rotation and revocation).
+    """
+    repo = Path(args.repo)
+    if not (repo / "index.json").is_file():
+        print("error: index.json is missing; run build first", file=sys.stderr)
+        return 1
+    key_dir = Path(args.key_dir) if args.key_dir else Path(".")
+    key_dir.mkdir(parents=True, exist_ok=True)
+    key_path = key_dir / "repo.key"
+    pub_path = key_dir / "repo.pub"
+    if key_path.exists() and not args.force:
+        print(f"refusing to overwrite {key_path} (use --force)", file=sys.stderr)
+        return 1
+    private = Ed25519PrivateKey.generate()
+    key_path.write_bytes(base64.b64encode(private.private_bytes_raw()) + b"\n")
+    os.chmod(key_path, 0o600)
+    pub_raw = private.public_key().public_bytes_raw()
+    pub_b64 = base64.b64encode(pub_raw).decode("ascii")
+    pub_file = base64.b64encode(pub_raw) + b"\n"
+    pub_path.write_bytes(pub_file)
+    # The repo keeps its own copy of the distributable public half (commit it).
+    (repo / "repo.pub").write_bytes(pub_file)
+    payload = (repo / "index.json").read_bytes()
+    (repo / "index.json.sig").write_bytes(base64.b64encode(private.sign(payload)) + b"\n")
+    # Same fingerprint EthOS shows as key_id (package_repo.key_fingerprint).
+    fingerprint = hashlib.sha256(pub_raw).hexdigest()[:16]
+    print(f"rotated: new private key in {key_path} (keep it offline), public half in {pub_path}")
+    print(f"re-signed {repo / 'index.json'} -> index.json.sig; refreshed {repo / 'repo.pub'}")
+    print(f"new key_id (fingerprint): {fingerprint}")
+    print("new public key (base64):")
+    print(pub_b64)
+    print("next: commit index.json.sig + repo.pub, then distribute the public half —")
+    print("  existing installs: Sources → Edit → paste the new key (the old key is revoked);")
+    print("  fresh installs: update ETHOS_PACKAGES_DEFAULT_SOURCE_KEY.")
+    return 0
+
+
 CATALOG_START = "<!-- catalog:start -->"
 CATALOG_END = "<!-- catalog:end -->"
 
@@ -557,6 +601,14 @@ def main() -> int:
     sign.add_argument("--repo", required=True)
     sign.add_argument("--key", default="repo.key")
     sign.set_defaults(func=cmd_sign)
+
+    rotate = sub.add_parser("rotate",
+                            help="generate a new key, re-sign the index, refresh repo.pub")
+    rotate.add_argument("--repo", required=True)
+    rotate.add_argument("--key-dir", default="",
+                        help="where to write the new repo.key/repo.pub (default: .)")
+    rotate.add_argument("--force", action="store_true")
+    rotate.set_defaults(func=cmd_rotate)
 
     verify = sub.add_parser("verify")
     verify.add_argument("--repo", required=True)

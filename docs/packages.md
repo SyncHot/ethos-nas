@@ -566,6 +566,47 @@ any source are left untouched; edit that source (Sources → Edit → Signed + k
 to URLs with sha256 hashes and writes `manifest_sha256` into the index. Commit `index.json`, the
 manifests and `index.json.sig`; never commit `repo.key`.
 
+## Key rotation and revocation
+
+If the repository signing key leaks — or the signer rotates out — rotate it; a leaked key has no
+trust path left:
+
+```bash
+# 1. generate a new key, re-sign index.json and refresh the repo's public half
+./scripts/ethos-pack rotate \
+  --repo ~/apps/compose/ethos-packages \
+  --key-dir ~/.ethos-pack-keys-2026   # a fresh directory; never reuse a leaked key file
+
+# 2. verify locally with the new public half (and in CI)
+./scripts/ethos-pack verify \
+  --repo ~/apps/compose/ethos-packages \
+  --pub ~/.ethos-pack-keys-2026/repo.pub
+```
+
+`rotate` writes a new `repo.key` (0600, stays on the offline signing machine) + `repo.pub`,
+re-signs the raw `index.json` bytes into `index.json.sig`, refreshes `<repo>/repo.pub` and prints
+the new public key (base64) with its `key_id` fingerprint — the same value EthOS shows for a
+pinned source.
+
+**Distribute the new public half** (the key is a trust anchor from configuration, never
+downloaded from the repository):
+
+1. Commit `index.json.sig` + `repo.pub` in the packages repository and push.
+2. Existing installs: **Sources → Edit** on the pinned source and paste the new public key.
+   EthOS evicts that source's cached index, so the next browse re-verifies against the new key
+   immediately — no waiting out the 15-minute TTL.
+3. Fresh installs: update `ETHOS_PACKAGES_DEFAULT_SOURCE_KEY` in the EthOS configuration.
+
+**Revocation semantics.** A pinned source trusts exactly one key at a time; replacing it revokes
+the old one. Signatures from the old key fail verification (`Repository signature is invalid`,
+HTTP 502), and because the cached index is evicted on any key/trust change, a revoked key cannot
+keep serving data through the cache or the stale-cache fallback. There is no separate revocation
+list — the pinned key *is* the allowlist.
+
+**Installed packages are unaffected.** Rotation only changes which key verifies the catalog
+index; installed records keep their own `manifest_sha256` chain and keep working, and the next
+update verifies against the index signed with the new key. Never commit or distribute `repo.key`.
+
 ## Install layout and state
 
 | Path | Content |
@@ -763,6 +804,7 @@ CI runs the same checks in `.github/scripts/validate_repo.py`.
 
 - [x] Schema v2, reserved ids, scripts rejection
 - [x] Ed25519 index signatures + sha256 chain
+- [x] Key rotation (`ethos-pack rotate`) with cache eviction and old-key revocation semantics
 - [x] Versioned stores + startup migration
 - [x] Compose policy
 - [x] Jobs (install/update/uninstall) with rollback

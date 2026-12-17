@@ -166,15 +166,39 @@ def list_sources() -> list[dict]:
     return packages_store.load_sources()
 
 
+def _evict_cache(url: str) -> None:
+    """Drop a source's cached index so the next fetch re-verifies from scratch.
+
+    Key rotation (or a trust change) must not be masked by an index that was
+    verified against the old key: without eviction the cache (TTL) — or the
+    stale-cache fallback in ``_get_index`` — would keep serving data trusted
+    under a now-revoked key.
+    """
+    cache = packages_store.load_cache()
+    if url in cache:
+        del cache[url]
+        packages_store.save_cache(cache)
+        logger.info("Evicted cached index for source %s (key/trust changed)", url)
+
+
+def _trust_changed(previous: dict, current: dict) -> bool:
+    return (previous.get("public_key") != current.get("public_key")
+            or previous.get("trust") != current.get("trust"))
+
+
 def add_source(url: str, name: str = "", public_key: str = "",
                trust: str = "unverified", enabled: bool = True) -> list[dict]:
     source = _normalize_source({
         "url": url, "name": name, "public_key": public_key,
         "trust": trust, "enabled": enabled,
     })
-    sources = [s for s in packages_store.load_sources() if s.get("url") != source["url"]]
+    existing = packages_store.load_sources()
+    previous = next((s for s in existing if s.get("url") == source["url"]), None)
+    sources = [s for s in existing if s.get("url") != source["url"]]
     sources.append(source)
     packages_store.save_sources(sources)
+    if previous is not None and _trust_changed(previous, source):
+        _evict_cache(source["url"])
     logger.info("Added package source %s (trust=%s)", source["url"], source["trust"])
     return sources
 
@@ -183,9 +207,15 @@ def update_source(index: int, **fields) -> list[dict]:
     sources = packages_store.load_sources()
     if index < 0 or index >= len(sources):
         raise PackageError("Source index out of range", 404)
+    previous = sources[index]
     merged = {**sources[index], **{k: v for k, v in fields.items() if v is not None}}
+    if "public_key" in fields and "key_id" not in fields:
+        # A rotated key gets a fresh fingerprint; never keep the old key_id.
+        merged["key_id"] = ""
     sources[index] = _normalize_source(merged)
     packages_store.save_sources(sources)
+    if _trust_changed(previous, sources[index]):
+        _evict_cache(sources[index]["url"])
     return sources
 
 
@@ -300,6 +330,8 @@ async def fetch_manifest(package: dict) -> dict:
     if not source:
         raise PackageError("Package source is no longer configured", 409)
     manifest_url = package.get("manifest_url")
+    if not manifest_url:
+        raise PackageError("Index entry has no manifest URL", 502)
     payload = await asyncio.to_thread(get_bytes, manifest_url, settings.PACKAGES_MAX_MANIFEST_BYTES)
     expected = package.get("manifest_sha256")
     if expected:

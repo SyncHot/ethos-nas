@@ -113,6 +113,33 @@ def main() -> int:
         packages_store.remove_package("demo")
         packages_store.save_cache({})
 
+        # ── Key rotation (F-20): a new key verifies; the old key is revoked ──
+        index_url = f"http://127.0.0.1:{port}/index.json"
+        asyncio.run(package_repo.browse())  # populate the cache under the current key
+        check("cache holds the source index", index_url in packages_store.load_cache())
+        old_key_id = package_repo.list_sources()[0]["key_id"]
+        original_sig = (repo / "index.json.sig").read_bytes()
+        rotated = Ed25519PrivateKey.generate()
+        rotated_pub = base64.b64encode(rotated.public_key().public_bytes_raw()).decode()
+        (repo / "index.json.sig").write_bytes(base64.b64encode(rotated.sign(index_path.read_bytes())))
+        package_repo.update_source(0, public_key=rotated_pub)
+        check("key rotation evicts the cached index", index_url not in packages_store.load_cache())
+        new_key_id = package_repo.list_sources()[0]["key_id"]
+        check("rotation refreshes key_id",
+              new_key_id and new_key_id != old_key_id and len(new_key_id) == 16, new_key_id)
+        catalog = asyncio.run(package_repo.browse())
+        check("rotated key verifies the index",
+              [p["id"] for p in catalog["packages"]] == ["demo"], str(catalog["errors"]))
+        # The repository still serves a signature from the old (revoked) key: reject.
+        (repo / "index.json.sig").write_bytes(original_sig)
+        packages_store.save_cache({})
+        catalog = asyncio.run(package_repo.browse(force=True))
+        check("revoked key's signature rejected",
+              not catalog["packages"] and bool(catalog["errors"]), str(catalog["errors"]))
+        # Leave the fixture consistent: the pinned key verifies the served index.
+        (repo / "index.json.sig").write_bytes(base64.b64encode(rotated.sign(index_path.read_bytes())))
+        packages_store.save_cache({})
+
         # Tamper the index; force a refresh with no cache.
         index_path.write_text(json.dumps({**index, "name": "Tampered"}), encoding="utf-8")
         packages_store.save_cache({})
