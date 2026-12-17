@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T18:50:06+00:00",
+  "generated_at": "2026-12-17T19:47:02+00:00",
   "latest": {
-    "version": "2.56.52",
-    "git_sha": "63c9f4a",
-    "git_sha_full": "63c9f4a6864e67e99b16e81070db882c99880a0d",
-    "build": 657,
-    "released_at": "2026-12-17T18:50:06+00:00",
-    "notes": "Shell: below 768 px (or when forced in Settings → Appearance) apps open as a card grid instead of floating windows; the choice persists per device (#152)"
+    "version": "2.56.53",
+    "git_sha": "fa3a9e0",
+    "git_sha_full": "fa3a9e09ec9cf69a5ef6e573f1e5c2a75a45eb0f",
+    "build": 660,
+    "released_at": "2026-12-17T19:47:02+00:00",
+    "notes": "Storage: per-user quotas — admins set disk limits in Settings → Users, over-quota writes are refused (413), Storage → Users shows usage with progress bars (#156)"
   },
   "releases": [
+    {
+      "version": "2.56.53",
+      "git_sha": "fa3a9e0",
+      "git_sha_full": "fa3a9e09ec9cf69a5ef6e573f1e5c2a75a45eb0f",
+      "build": 660,
+      "released_at": "2026-12-17T19:47:02+00:00",
+      "notes": "Storage: per-user quotas — admins set disk limits in Settings → Users, over-quota writes are refused (413), Storage → Users shows usage with progress bars (#156)"
+    },
     {
       "version": "2.56.52",
       "git_sha": "63c9f4a",
@@ -201,14 +209,6 @@
       "build": 575,
       "released_at": "2026-12-15T00:53:44+00:00",
       "notes": "Network app surfaces failures: interfaces Retry wired, throughput failure hint (#99)"
-    },
-    {
-      "version": "2.56.28",
-      "git_sha": "ef8d28c",
-      "git_sha_full": "ef8d28c031d4804f4d2d660d0c1bf74d8a945260",
-      "build": 572,
-      "released_at": "2026-12-15T00:36:48+00:00",
-      "notes": "Overview: backend failures are logged and the status pill shows Stale instead of silent stale values"
     }
   ]
 }
