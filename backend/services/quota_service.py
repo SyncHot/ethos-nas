@@ -29,7 +29,7 @@ logger = logging.getLogger("ethos-nas.services.quota_service")
 
 # Upper bound for a stored quota — keeps a typo (e.g. petabytes) from silently
 # becoming "unlimited" in the UI while still allowing very large limits.
-_MAX_QUOTA_BYTES = 1024 ** 5  # 1 PiB
+_MAX_QUOTA_BYTES = 1024**5  # 1 PiB
 
 
 class QuotaExceededError(Exception):
@@ -114,7 +114,7 @@ def owner_of_path(path: str) -> str | None:
     prefix = path_scope.HOME_PREFIX.rstrip(os.sep) or path_scope.HOME_PREFIX
     if not _under(real, prefix):
         return None
-    rest = real[len(prefix):].strip(os.sep)
+    rest = real[len(prefix) :].strip(os.sep)
     if not rest:
         return None  # the /home root itself belongs to nobody
     username = rest.split(os.sep)[0]
@@ -188,7 +188,10 @@ def check_write(username: str, additional_bytes: int = 0) -> None:
     if used + max(0, int(additional_bytes)) > limit:
         logger.warning(
             "Quota enforcement blocked a write for %s: %d + %d of %d bytes",
-            username, used, additional_bytes, limit,
+            username,
+            used,
+            additional_bytes,
+            limit,
         )
         raise QuotaExceededError(exceeded_message(username, used, additional_bytes))
 

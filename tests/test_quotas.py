@@ -87,12 +87,24 @@ def main() -> int:
     users_store.save(
         [
             {
-                "id": "1", "username": ADMIN, "role": "admin", "status": "active",
-                "created_at": "2026-01-01T00:00:00Z", "last_login": None, "source": "test", "api_key": "",
+                "id": "1",
+                "username": ADMIN,
+                "role": "admin",
+                "status": "active",
+                "created_at": "2026-01-01T00:00:00Z",
+                "last_login": None,
+                "source": "test",
+                "api_key": "",
             },
             {
-                "id": "2", "username": ALICE, "role": "user", "status": "active",
-                "created_at": "2026-01-01T00:00:00Z", "last_login": None, "source": "test", "api_key": "",
+                "id": "2",
+                "username": ALICE,
+                "role": "user",
+                "status": "active",
+                "created_at": "2026-01-01T00:00:00Z",
+                "last_login": None,
+                "source": "test",
+                "api_key": "",
             },
         ]
     )
@@ -180,13 +192,21 @@ def main() -> int:
         response = client.post(
             f"/api/files/upload?path={alice_dir}", headers=admin, files={"file": ("small.txt", b"hello", "text/plain")}
         )
-        check("upload within quota succeeds", response.status_code == 200, f"{response.status_code} {response.text[:120]}")
+        check(
+            "upload within quota succeeds", response.status_code == 200, f"{response.status_code} {response.text[:120]}"
+        )
         # Alice now has 500 + 5 = 505 of 1000 bytes; a 600-byte file must fail.
         response = client.post(
-            f"/api/files/upload?path={alice_dir}", headers=admin, files={"file": ("big.bin", b"x" * 600, "application/octet-stream")}
+            f"/api/files/upload?path={alice_dir}",
+            headers=admin,
+            files={"file": ("big.bin", b"x" * 600, "application/octet-stream")},
         )
         check("upload beyond quota is refused with 413", response.status_code == 413, str(response.status_code))
-        detail = response.json().get("detail", "") if response.headers.get("content-type", "").startswith("application/json") else ""
+        detail = (
+            response.json().get("detail", "")
+            if response.headers.get("content-type", "").startswith("application/json")
+            else ""
+        )
         check("413 carries a clear message", "quota" in detail.lower() and ALICE in detail, detail[:120])
         check("refused upload leaves no file", not (alice_dir / "big.bin").exists())
         check("usage grew with the accepted upload", quota_service.usage(ALICE) == 505, str(quota_service.usage(ALICE)))
@@ -203,7 +223,9 @@ def main() -> int:
         src_dir = HOME_ROOT / "src"
         _write(src_dir / "payload.bin", 600)
         response = client.post(
-            "/api/files/copy", headers=admin, json={"sources": [str(src_dir / "payload.bin")], "dest_dir": str(alice_dir)}
+            "/api/files/copy",
+            headers=admin,
+            json={"sources": [str(src_dir / "payload.bin")], "dest_dir": str(alice_dir)},
         )
         check("copy beyond quota is refused with 413", response.status_code == 413, str(response.status_code))
         # A copy that fits still works (505 + 400 = 905 ≤ 1000).
@@ -211,7 +233,11 @@ def main() -> int:
         response = client.post(
             "/api/files/copy", headers=admin, json={"sources": [str(src_dir / "small.bin")], "dest_dir": str(alice_dir)}
         )
-        check("copy within quota starts", response.status_code == 200 and response.json().get("op_id"), str(response.status_code))
+        check(
+            "copy within quota starts",
+            response.status_code == 200 and response.json().get("op_id"),
+            str(response.status_code),
+        )
 
         # ── unlimited accounts are never blocked ────────────────────────
         quota_service.set_quota(ADMIN, 0)

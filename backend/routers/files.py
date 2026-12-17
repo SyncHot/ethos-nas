@@ -1140,9 +1140,7 @@ async def upload_file(
     quota_limit = quota_service.get_quota(quota_owner)
     quota_used = await asyncio.to_thread(quota_service.usage, quota_owner) if quota_limit else 0
     if quota_limit and quota_used >= quota_limit:
-        logger.warning(
-            "Upload refused (quota) %s → %s: %d/%d bytes used", filename, dest, quota_used, quota_limit
-        )
+        logger.warning("Upload refused (quota) %s → %s: %d/%d bytes used", filename, dest, quota_used, quota_limit)
         raise HTTPException(
             status_code=413,
             detail=quota_service.exceeded_message(quota_owner, quota_used),
@@ -1178,7 +1176,11 @@ async def upload_file(
                     os.remove(tmp_dest)
                 logger.warning(
                     "Upload aborted (quota) %s → %s at %d bytes: limit %d, used %d",
-                    filename, dest, size, quota_limit, quota_used,
+                    filename,
+                    dest,
+                    size,
+                    quota_limit,
+                    quota_used,
                 )
                 raise HTTPException(
                     status_code=413,

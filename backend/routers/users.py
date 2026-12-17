@@ -68,8 +68,7 @@ def _http_error(exc: Exception, action: str) -> HTTPException:
 
 
 @router.get("")
-async def list_users(request: Request, include_deleted: bool = False,
-                     _admin: dict = Depends(require_admin)) -> dict:
+async def list_users(request: Request, include_deleted: bool = False, _admin: dict = Depends(require_admin)) -> dict:
     """Registered accounts merged with Linux uid/home and Samba state."""
     try:
         result = user_accounts.list_accounts(include_deleted=include_deleted)
@@ -95,33 +94,38 @@ async def users_usage(_admin: dict = Depends(require_admin)) -> dict:
         username = str(record.get("username") or "")
         if not username:
             continue
-        out.append({
-            "username": username,
-            "role": record.get("role") or "user",
-            "status": status,
-            "used_bytes": quota_service.usage(username),
-            "quota_bytes": quota_service.get_quota(username),
-        })
+        out.append(
+            {
+                "username": username,
+                "role": record.get("role") or "user",
+                "status": status,
+                "used_bytes": quota_service.usage(username),
+                "quota_bytes": quota_service.get_quota(username),
+            }
+        )
     out.sort(key=lambda item: item["username"].casefold())
     return {"users": out, "total": len(out)}
 
 
 @router.post("", status_code=201)
-async def create_user(req: CreateUserRequest, request: Request,
-                      _admin: dict = Depends(require_admin)) -> dict:
+async def create_user(req: CreateUserRequest, request: Request, _admin: dict = Depends(require_admin)) -> dict:
     """Create a Linux account + its registry record."""
     try:
         return user_accounts.create_user(
-            req.username, req.password, role=req.role,
-            samba_password=req.samba_password, actor=_actor(request),
+            req.username,
+            req.password,
+            role=req.role,
+            samba_password=req.samba_password,
+            actor=_actor(request),
         )
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "create") from None
 
 
 @router.patch("/{username}")
-async def patch_user(username: str, req: PatchUserRequest, request: Request,
-                     _admin: dict = Depends(require_admin)) -> dict:
+async def patch_user(
+    username: str, req: PatchUserRequest, request: Request, _admin: dict = Depends(require_admin)
+) -> dict:
     """Change the role, the enabled state and/or the storage quota (#156)."""
     if req.role is None and req.status is None and req.quota_bytes is None:
         raise HTTPException(status_code=422, detail="Nothing to update")
@@ -146,8 +150,9 @@ async def patch_user(username: str, req: PatchUserRequest, request: Request,
 
 
 @router.post("/{username}/password")
-async def reset_password(username: str, req: PasswordRequest, request: Request,
-                         _admin: dict = Depends(require_admin)) -> dict:
+async def reset_password(
+    username: str, req: PasswordRequest, request: Request, _admin: dict = Depends(require_admin)
+) -> dict:
     """Admin password reset (the password is never returned or logged)."""
     try:
         return user_accounts.set_password(username, req.password, actor=_actor(request))
@@ -156,14 +161,20 @@ async def reset_password(username: str, req: PasswordRequest, request: Request,
 
 
 @router.delete("/{username}")
-async def delete_user(username: str, request: Request,
-                      remove_home: bool = False, remove_ethos_state: bool = True,
-                      _admin: dict = Depends(require_admin)) -> dict:
+async def delete_user(
+    username: str,
+    request: Request,
+    remove_home: bool = False,
+    remove_ethos_state: bool = True,
+    _admin: dict = Depends(require_admin),
+) -> dict:
     """Delete the Linux account, its Samba credentials and (optionally) its state."""
     try:
         return user_accounts.delete_user(
-            username, remove_home=remove_home,
-            remove_ethos_state=remove_ethos_state, actor=_actor(request),
+            username,
+            remove_home=remove_home,
+            remove_ethos_state=remove_ethos_state,
+            actor=_actor(request),
         )
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "delete") from None
