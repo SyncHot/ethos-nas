@@ -1055,13 +1055,17 @@ async function _rebootServer() {
 // ════════════════════════════════════════════════════════════════════════════
 
 async function renderMaintenance(isCurrent) {
-    const [usage, health] = await Promise.all([
+    const [usage, health, policy] = await Promise.all([
         apiRequest('/api/system/storage-usage').catch((err) => {
             logError('Settings: cache usage unavailable', err?.detail || err?.message);
             return null;
         }),
         apiRequest('/api/health/status').catch((err) => {
             logError('Settings: health thresholds unavailable', err?.detail || err?.message);
+            return null;
+        }),
+        apiRequest('/api/system/retention/policy').catch((err) => {
+            logError('Settings: retention policy unavailable', err?.detail || err?.message);
             return null;
         }),
     ]);
@@ -1071,6 +1075,21 @@ async function renderMaintenance(isCurrent) {
     const monitor = health?.monitor || {};
     const areas = Object.entries(usage?.areas || {})
         .sort((a, b) => (Number(b[1]?.bytes) || 0) - (Number(a[1]?.bytes) || 0));
+
+    // Retention policy card body (ticket 155): admin gets an editable field, others a tag.
+    // NOTE: no '#NNN' tokens here — the app-UI guard scans this whole file for hex colours.
+    const retentionHint = policy?.source === 'env'
+        ? `Currently the server-environment default (${Number(policy?.env_default) || 30} day(s)).`
+        : 'Stored — survives restarts.';
+    const retentionBody = isAdmin
+        ? `<div class="ui-fields">
+                ${_numberField('trashRetentionDays', 'Trash retention (days)', policy?.trash_retention_days ?? policy?.env_default, 1, 3650)}
+            </div>
+            <p class="ui-muted">${escapeHtml(retentionHint)}</p>
+            <div class="ui-form-actions">
+                <button class="ui-btn primary" data-testid="retention-save" data-action="retention-save">${uiIcon('check', 12)} Save</button>
+            </div>`
+        : '<span class="ui-tag">Admin required</span>';
 
     const cacheRows = areas.length
         ? areas.map(([name, area]) => `<tr>
@@ -1100,6 +1119,10 @@ async function renderMaintenance(isCurrent) {
                     <thead><tr><th>Area</th><th class="num">Size</th><th class="num">Files</th></tr></thead>
                     <tbody>${usage ? cacheRows : `<tr><td colspan="3">${emptyState({ title: 'Storage usage unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`}</tbody>
                 </table>
+            </div>
+            <div class="ui-panel-body" data-testid="retention-policy-row">
+                <p class="ui-muted">Recycle-bin items older than the retention below are removed automatically by the sweeper.</p>
+                ${retentionBody}
             </div>
         </section>
 
@@ -1155,6 +1178,26 @@ async function renderMaintenance(isCurrent) {
         } catch (err) {
             logError('Settings: cache sweep failed', err?.detail || err?.message);
             notify({ kind: 'error', title: 'Cleanup failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
+
+    shell.view.querySelector('[data-action="retention-save"]')?.addEventListener('click', async (event) => {
+        const input = document.getElementById('trashRetentionDays');
+        const days = Number(input?.value);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+            notify({ kind: 'error', title: 'Invalid retention', message: 'Enter a whole number of days between 1 and 3650.' });
+            return;
+        }
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await apiRequest('/api/system/retention/policy', { method: 'PUT', body: { trash_retention_days: days } });
+            notify({ kind: 'success', title: 'Retention policy', message: `Trash items are kept for ${days} day(s)` });
+            renderSection('maintenance');
+        } catch (err) {
+            logError('Settings: retention policy save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
             button.disabled = false;
         }
     });

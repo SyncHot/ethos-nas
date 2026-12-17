@@ -13,12 +13,14 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.config import settings  # noqa: E402
+from backend.services import json_store  # noqa: E402
 from backend.services import retention_service as rs  # noqa: E402
 from backend.services import trash_service as ts  # noqa: E402
 
@@ -126,6 +128,50 @@ def main() -> int:
         # Second sweep with nothing to do must be a no-op and must not raise.
         again = rs.sweep()
         check("idle sweep removes nothing", again["removed_files"] == 0, str(again))
+
+        # ── Retention policy (#155): persisted override, sweep honors it ──
+        pol = rs.get_policy()
+        check(
+            "policy defaults to the env value",
+            pol["trash_retention_days"] == 30 and pol["source"] == "env",
+            str(pol),
+        )
+
+        rs.set_trash_retention_days(10)
+        pol = rs.get_policy()
+        check(
+            "stored policy overrides env",
+            pol["trash_retention_days"] == 10 and pol["source"] == "stored",
+            str(pol),
+        )
+        # Persistence: a fresh store (new process) reads the override from disk.
+        fresh = json_store.Store(tmp / "retention_policy.json", dict, version=1).load()
+        check("policy survives restart (fresh store load)", fresh.get("trash_retention_days") == 10, str(fresh))
+
+        # The sweeper honors the stored value: with a 10-day limit a 20-day-old
+        # item goes and a 5-day-old one stays.
+        _touch(tmp / "trash" / "_legacy" / "stale-20d.bin", age_seconds=20 * 86400)
+        _touch(tmp / "trash" / "_legacy" / "young-5d.bin", age_seconds=5 * 86400)
+        rs.sweep(["trash"])
+        check("sweep honors stored retention (old removed)", not (tmp / "trash" / "_legacy" / "stale-20d.bin").exists())
+        check("sweep honors stored retention (young kept)", (tmp / "trash" / "_legacy" / "young-5d.bin").exists())
+
+        # An out-of-range stored value falls back to the env default.
+        json_store.Store(tmp / "retention_policy.json", dict, version=1).save({"trash_retention_days": 0})
+        pol = rs.get_policy()
+        check(
+            "invalid stored value falls back to env",
+            pol["source"] == "env" and pol["trash_retention_days"] == 30,
+            str(pol),
+        )
+
+        # Invalid values are rejected with a clear error.
+        for bad in (0, -5, 99999, 1.5, "10", True):
+            try:
+                rs.set_trash_retention_days(cast(int, bad))
+                check(f"invalid retention {bad!r} rejected", False, "no ValueError raised")
+            except ValueError:
+                check(f"invalid retention {bad!r} rejected", True)
 
         # Missing directories are fine.
         shutil.rmtree(tmp / "trash")

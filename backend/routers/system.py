@@ -630,6 +630,43 @@ async def retention_sweep(req: RetentionSweepRequest | None = None) -> dict:
     return {"ok": True, **summary}
 
 
+class RetentionPolicyUpdate(BaseModel):
+    """Body for PUT /retention/policy (#155).
+
+    ``trash_retention_days`` overrides the env default for the recycle-bin age
+    limit; out-of-range values are rejected by FastAPI with 422.
+    """
+
+    trash_retention_days: int = Field(ge=1, le=3650)
+
+    model_config = {"extra": "forbid"}
+
+
+@router.get("/retention/policy", dependencies=[Depends(require_admin)])
+async def retention_policy_get() -> dict:
+    """Effective retention policy (Settings → System, #155).
+
+    ``trash_retention_days`` is the admin override when one is stored, else the
+    env default; ``source`` says which is active.
+    """
+    from backend.services.retention_service import get_policy
+
+    return await asyncio.to_thread(get_policy)
+
+
+@router.put("/retention/policy", dependencies=[Depends(require_admin)])
+async def retention_policy_put(body: RetentionPolicyUpdate) -> dict:
+    """Persist the trash age limit (days) and return the effective policy."""
+    from backend.services.retention_service import set_trash_retention_days
+
+    try:
+        policy = await asyncio.to_thread(set_trash_retention_days, body.trash_retention_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    logger.info("Retention policy updated via UI: trash retention %d day(s)", body.trash_retention_days)
+    return {"ok": True, **policy}
+
+
 @router.post("/deps/{requirement}/install", dependencies=[Depends(require_admin)])
 async def install_host_dependency(requirement: str) -> dict:
     """Install one allowlisted host requirement (e.g. archive-tools).

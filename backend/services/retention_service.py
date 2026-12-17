@@ -29,10 +29,51 @@ import time
 from pathlib import Path
 
 from backend.config import settings
+from backend.services import json_store
 
 logger = logging.getLogger("ethos-nas.services.retention_service")
 
 _sweeper_task: asyncio.Task | None = None
+
+# ── Retention policy (persisted, UI-editable — #155) ────────────────────────
+# The trash age limit used to come from env only (settings.TRASH_RETENTION_DAYS).
+# Admins can now override it through Settings → System; the store keeps the
+# override in <DATA_DIR>/retention_policy.json and the env value stays the
+# default while no override is stored. Resolved at call time (not import time)
+# so tests can point settings.DATA_DIR at a temp directory.
+POLICY_MIN_DAYS = 1
+POLICY_MAX_DAYS = 3650
+
+
+def _policy_store() -> json_store.Store:
+    return json_store.get(settings.DATA_DIR / "retention_policy.json", dict, version=1)
+
+
+def get_policy() -> dict:
+    """Effective retention policy. ``trash_retention_days`` is the stored
+    override when present and valid, otherwise the env default; ``source``
+    tells the UI which one is active."""
+    env_default = int(settings.TRASH_RETENTION_DAYS)
+    stored = (_policy_store().load() or {}).get("trash_retention_days")
+    if isinstance(stored, int) and not isinstance(stored, bool) and POLICY_MIN_DAYS <= stored <= POLICY_MAX_DAYS:
+        return {"trash_retention_days": stored, "source": "stored", "env_default": env_default}
+    return {"trash_retention_days": env_default, "source": "env", "env_default": env_default}
+
+
+def set_trash_retention_days(days: int) -> dict:
+    """Persist the trash age limit (days). Raises ``ValueError`` on invalid
+    input; returns the effective policy after the update."""
+    if not isinstance(days, int) or isinstance(days, bool) or not POLICY_MIN_DAYS <= days <= POLICY_MAX_DAYS:
+        raise ValueError(f"Trash retention must be a whole number of days between {POLICY_MIN_DAYS} and {POLICY_MAX_DAYS}")
+
+    def _mutate(data: dict) -> dict:
+        # json_store.update() writes back the mutated object — mutate in place.
+        data["trash_retention_days"] = days
+        return data
+
+    _policy_store().update(_mutate)
+    logger.info("Retention policy: trash retention set to %d day(s)", days)
+    return get_policy()
 
 
 def _entry_mtime(entry: Path) -> float:
@@ -72,7 +113,7 @@ def _areas() -> list[tuple[str, Path, float | None, int | None]]:
     return [
         ("temp_chunks", settings.DATA_DIR / "temp_chunks", settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
         ("transcodes", settings.DATA_DIR / "transcodes", settings.TEMP_CHUNK_TTL_HOURS * 3600, None),
-        ("trash", settings.DATA_DIR / "trash", settings.TRASH_RETENTION_DAYS * 86400, None),
+        ("trash", settings.DATA_DIR / "trash", get_policy()["trash_retention_days"] * 86400, None),
         ("thumbnails", settings.DATA_DIR / "thumbnails", None, settings.THUMB_CACHE_MAX_FILES),
         ("video_thumbs", settings.DATA_DIR / "video_thumbs", None, settings.VIDEO_THUMB_CACHE_MAX_FILES),
         # Offline downloads prepared by Video Station. `video_render.RenderManager`
