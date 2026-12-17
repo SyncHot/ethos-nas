@@ -1085,6 +1085,7 @@ function fmHandleKeyboard(e) {
         case 'c': if (e.ctrlKey || e.metaKey) { e.preventDefault(); fmCopySelected(); } break;
         case 'x': if (e.ctrlKey || e.metaKey) { e.preventDefault(); fmCutSelected(); } break;
         case 'v': if (e.ctrlKey || e.metaKey) { e.preventDefault(); fmPaste(); } break;
+        case 'z': if ((e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); fmUndoLastOp(); } break;  // undo last move/rename (#45)
         case 'a': if ((e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); fmSelectAll(); } break;
         case 'd': if (e.ctrlKey || e.metaKey) { e.preventDefault(); fmToggleCurrentFolderFavorite(); } break;
         case 'ArrowLeft': if (e.altKey) { e.preventDefault(); fmNavigateBack(); } break;
@@ -1700,10 +1701,12 @@ function fmRenderListView(container, files, path, state) {
         <th class="fm-col-size" onclick="fmSortBy('size')" style="cursor:pointer;">Size${state.sortCol === 'size' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
         <th class="fm-col-kind" onclick="fmSortBy('kind')" style="cursor:pointer;">Kind${state.sortCol === 'kind' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
         <th class="fm-col-date" onclick="fmSortBy('date')" style="cursor:pointer;">Modified${state.sortCol === 'date' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
+        <th class="fm-col-owner" style="cursor:default;" title="File owner">Owner</th>
+        <th class="fm-col-perm" style="cursor:default;" title="Permission bits (octal)">Perm</th>
     </tr></thead><tbody>`;
-    if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr onclick="event.stopPropagation();fmNavigateTo('${safeJsStr(pp)}')"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td></tr>`; }
+    if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr onclick="event.stopPropagation();fmNavigateTo('${safeJsStr(pp)}')"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td><td class="fm-col-owner">—</td><td class="fm-col-perm">—</td></tr>`; }
     const sorted = _fmSortFiles(files, state);
-    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" oncontextmenu="event.preventDefault();event.stopPropagation();fmShowItemContextMenu(event,'${jsAttr(f.path||'')}','${safeJsStr(f.name)}',${f.is_dir})" onclick="event.stopPropagation();fmSelectItem('${safeJsStr(f.name)}', event)" ondblclick="event.stopPropagation();fmOpenItem('${safeJsStr(f.name)}', ${f.is_dir})"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td></tr>`; }
+    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" oncontextmenu="event.preventDefault();event.stopPropagation();fmShowItemContextMenu(event,'${jsAttr(f.path||'')}','${safeJsStr(f.name)}',${f.is_dir})" onclick="event.stopPropagation();fmSelectItem('${safeJsStr(f.name)}', event)" ondblclick="event.stopPropagation();fmOpenItem('${safeJsStr(f.name)}', ${f.is_dir})"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
     html += '</tbody></table>'; container.innerHTML = html || _FM_EMPTY_STATE_HTML;
 }
 
@@ -2123,6 +2126,25 @@ export function fmPaste() { const root = _getActiveFmRoot(); if (!root) return; 
     } catch(e) { addNotification(e.message, 'error'); } finally { state._pasteBusy = false; } })();
 }
 
+// Undo the newest move/rename (#45). The backend keeps a small per-user stack
+// (services/file_undo.py); an empty stack answers 404 and a stale one 409 —
+// both are surfaced as-is. The current folder refreshes afterwards.
+export async function fmUndoLastOp() {
+    const root = _getActiveFmRoot(); if (!root) return;
+    try {
+        const resp = await apiFetch('/api/files/undo', { method: 'POST' });
+        const d = await resp.json().catch(() => ({}));
+        if (resp.ok) {
+            addNotification(`Undid ${d.kind === 'rename' ? 'rename' : 'move'} of ${d.undone} item${d.undone === 1 ? '' : 's'}`, 'success');
+            fmLoad(undefined, root);
+        } else if (resp.status === 404) {
+            addNotification('Nothing to undo', 'info');
+        } else {
+            addNotification(d.detail || `HTTP ${resp.status}`, 'error');
+        }
+    } catch (e) { addNotification(e.message, 'error'); }
+}
+
 /**
  * Poll a background file op (copy/move/delete/trash/purge) until it finishes,
  * driving a row in the shared task center (core/progress.js) — the same panel
@@ -2464,6 +2486,7 @@ export function fmShowBackgroundContextMenu(e, container) {
         { testid: 'fm-bg-new-file', label: 'New Empty File…', key: 'Ctrl+N', disabled: !writable, icon: '<path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13,2 13,9 20,9"/>', action: () => fmNewFile() },
         null,
         { testid: 'fm-bg-paste', label: clipCount ? `Paste ${clipCount} item${clipCount > 1 ? 's' : ''}` : 'Paste', key: 'Ctrl+V', disabled: !writable || clipCount === 0, icon: '<path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>', action: () => fmPaste() },
+        { testid: 'fm-bg-undo', label: 'Undo last move/rename', key: 'Ctrl+Z', icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>', action: () => fmUndoLastOp() },
         null,
         { testid: 'fm-bg-select-all', label: 'Select All', key: 'Ctrl+A', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/>', action: () => fmSelectAll() },
         { testid: 'fm-bg-refresh', label: 'Refresh', key: 'F5', icon: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', action: () => fmRefresh() },
@@ -2876,7 +2899,11 @@ async function _showProperties(path, isDir) {
     dialog.setAttribute('data-testid', 'fm-props-dialog');
 
     let rowsHtml = `<span class="fm-props-label">Path</span><span class="fm-props-value mono">${escapeHtml(path)}</span>`;
-    if (size !== '\u2014') rowsHtml += `<span class="fm-props-label">Size</span><span class="fm-props-value">${escapeHtml(size)}</span>`;
+    if (size !== '\u2014') rowsHtml += `<span class="fm-props-label">Size</span><span class="fm-props-value" data-testid="fm-props-size">${escapeHtml(size)}</span>`;
+    // On-demand folder size (#45): /api/files/stat only returns item_count for
+    // directories — the recursive byte walk is capped server-side, so it runs
+    // when the user asks for it instead of on every Properties open.
+    if (isDir && fileData) rowsHtml += `<span class="fm-props-label"></span><span class="fm-props-value"><button class="fm-act-btn" data-testid="fm-props-calc-size" style="font-size:11px;padding:3px 8px;">📐 Calculate folder size</button></span>`;
     if (modified !== '\u2014') rowsHtml += `<span class="fm-props-label">Modified</span><span class="fm-props-value">${escapeHtml(modified)}</span>`;
     if (owner) rowsHtml += `<span class="fm-props-label">Owner</span><span class="fm-props-value mono">${escapeHtml(owner)}</span>`;
     if (permissions) rowsHtml += `<span class="fm-props-label">Permissions</span><span class="fm-props-value mono">${escapeHtml(permissions)}</span>`;
@@ -2897,6 +2924,28 @@ async function _showProperties(path, isDir) {
 
     // Close handlers
     dialog.querySelector('.fm-props-close').onclick = () => dialog.remove();
+    const calcBtn = dialog.querySelector('[data-testid="fm-props-calc-size"]');
+    if (calcBtn) {
+        calcBtn.onclick = async () => {
+            calcBtn.disabled = true;
+            calcBtn.textContent = 'Calculating…';
+            try {
+                const resp = await apiFetch(`/api/files/stat?path=${encodeURIComponent(path)}&dir_size=1`);
+                if (!resp.ok) throw new Error(await readErrorDetail(resp, 'Size calculation failed'));
+                const d = await resp.json();
+                const sizeEl = dialog.querySelector('[data-testid="fm-props-size"]');
+                if (sizeEl) {
+                    const items = d.item_count != null ? ` · ${d.item_count} item${d.item_count === 1 ? '' : 's'}` : '';
+                    sizeEl.textContent = `${formatBytes(d.dir_size_bytes || 0)}${items}${d.dir_size_partial ? ' (partial — tree too large)' : ''}`;
+                }
+                calcBtn.remove();
+            } catch (e) {
+                addNotification(e.message, 'error');
+                calcBtn.disabled = false;
+                calcBtn.textContent = '📐 Calculate folder size';
+            }
+        };
+    }
     const closeOutside = (ev) => {
         if (!dialog.contains(ev.target)) { dialog.remove(); document.removeEventListener('mousedown', closeOutside); }
     };

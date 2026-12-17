@@ -17,15 +17,17 @@ import asyncio
 import json as _json
 import logging
 import os
+import shutil
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from backend.services import path_scope, quota_service, trash_service
+from backend.services import file_undo, path_scope, quota_service, trash_service
 from backend.services.files_service import (
     InsufficientSpaceError,
+    broadcast_mutation,
     start_copy_operation,
     start_move_operation,
     get_file_op,
@@ -129,23 +131,92 @@ async def api_get_op(op_id: str):
 
 
 @router.post("/move")
-async def api_move(body: CopyMoveRequest):
+async def api_move(body: CopyMoveRequest, request: Request):
     """Start a background move/cut of files/directories.
 
     Body: {sources: [path1, path2, ...], dest_dir: "/absolute/path/to/dest"}
     Returns immediately with {op_id} — poll GET /api/files/ops/{op_id} for
     live progress (the blocking move runs in a worker thread).
+
+    The acting account is recorded on the op so a completed move can be
+    undone through POST /undo (#45) — moves are not covered by the Trash.
     """
     sources = _sanitize_many(body.sources)
     dest_dir = path_scope.sanitize(body.dest_dir)
+    username, _is_admin = trash_service.actor_from_claims(getattr(request.state, "current_user", None))
 
     try:
-        op_id = await start_move_operation(sources, dest_dir)
+        op_id = await start_move_operation(sources, dest_dir, username=username)
     except quota_service.QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=exc.detail) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"op_id": op_id}
+
+
+@router.post("/undo")
+async def api_undo(request: Request):
+    """Reverse the caller's newest move/rename (#45).
+
+    Pops the newest undo entry, validates every item (destination still
+    exists, original location free) and moves everything back — cross-device
+    falls back to copy+delete. A stale entry (an item was moved or renamed
+    again since) is discarded with 409 so the next-older entry stays
+    undoable; the stack is per user and capped (services/file_undo.py).
+    """
+    username, _is_admin = trash_service.actor_from_claims(getattr(request.state, "current_user", None))
+    entry = file_undo.pop_undo(username)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Nothing to undo")
+    items = entry.get("items") or []
+
+    # Validate everything before moving anything — a half-applied undo is
+    # worse than none. sanitize() raises HTTPException on scope denial.
+    checked: list[tuple[str, str]] = []
+    for it in items:
+        dst = path_scope.sanitize(str(it.get("dst", "")))
+        src = path_scope.sanitize(str(it.get("src", "")))
+        if not os.path.lexists(dst):
+            logger.warning("Undo discarded for %s: %s no longer exists", username, dst)
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot undo: '{os.path.basename(dst.rstrip('/'))}' is no longer at its destination (moved or renamed again?)",
+            )
+        if os.path.lexists(src):
+            logger.warning("Undo discarded for %s: %s exists again", username, src)
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot undo: '{os.path.basename(src.rstrip('/'))}' already exists at the original location",
+            )
+        checked.append((src, dst))
+
+    undone = 0
+    errors: list[str] = []
+    for src, dst in checked:
+        try:
+            try:
+                os.rename(dst, src)
+            except OSError:
+                shutil.move(dst, src)  # cross-device / permission fallback
+            undone += 1
+        except (PermissionError, OSError) as exc:
+            errors.append(f"{os.path.basename(dst)}: {exc}")
+            logger.error("Undo failed %s → %s: %s", dst, src, exc, exc_info=True)
+
+    # Refresh every affected parent directory in open windows (same event the
+    # move itself broadcasts; request-scoped identity keeps it per-user).
+    for parent in sorted({os.path.dirname(s) for s, _ in checked}):
+        broadcast_mutation("move", parent, None)
+
+    if undone == 0:
+        # Surface the underlying reason: on locked-down homes (sticky dir +
+        # foreign file ownership) rename can be EPERM even when the ACLs allow
+        # the write — a generic message would hide that from UI and logs.
+        detail = "Undo failed — no item could be restored"
+        if errors:
+            detail += ": " + "; ".join(errors[:3])
+        raise HTTPException(status_code=500, detail=detail)
+    return {"ok": True, "undone": undone, "failed": len(errors), "kind": entry.get("kind")}
 
 
 @router.delete("/delete")

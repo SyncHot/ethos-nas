@@ -252,6 +252,15 @@ def _finish_op(op: dict) -> None:
     op["status"] = "done"
     op["current"] = None
     ok_items = [d for d in op["details"] if d["status"] == "ok"]
+    # Undo record for moves (#45): every item that actually landed gets an
+    # entry so the File Manager can offer "Undo last move". Never raises —
+    # a failed undo record may not fail the operation that succeeded.
+    if op["action"] == "move" and op.get("username"):
+        from backend.services import file_undo
+
+        undo_items = [{"src": d["src"], "dst": d["dst"]} for d in ok_items if d.get("src") and d.get("dst")]
+        if undo_items:
+            file_undo.record_undo(op["username"], "move", undo_items)
     broadcast_mutation(
         op["action"],
         op["dest_dir"],
@@ -325,7 +334,8 @@ def _move_worker(op: dict) -> None:
                 except OSError:
                     _copy_file_with_progress(src, dst, op)
                     os.remove(src)
-            op["details"].append({"name": os.path.basename(dst), "status": "ok"})
+            # src/dst ride along so _finish_op can record an undo entry (#45).
+            op["details"].append({"name": os.path.basename(dst), "status": "ok", "src": src, "dst": dst})
             op["succeeded"] += 1
         except PermissionError:
             op["details"].append({"name": name, "status": "permission_denied"})
@@ -368,12 +378,16 @@ async def start_copy_operation(sources: list[str], dest_dir: str) -> str:
     return await _start_operation("copy", sources, dest_dir, _copy_worker)
 
 
-async def start_move_operation(sources: list[str], dest_dir: str) -> str:
-    """Start a background move/cut. Returns the op_id immediately."""
-    return await _start_operation("move", sources, dest_dir, _move_worker)
+async def start_move_operation(sources: list[str], dest_dir: str, username: str = "") -> str:
+    """Start a background move/cut. Returns the op_id immediately.
+
+    *username* (the acting account) enables the undo record (#45) — moves are
+    the one operation the Trash does not cover.
+    """
+    return await _start_operation("move", sources, dest_dir, _move_worker, username=username)
 
 
-async def _start_operation(action: str, sources: list[str], dest_dir: str, worker) -> str:
+async def _start_operation(action: str, sources: list[str], dest_dir: str, worker, username: str = "") -> str:
     src_dir = _sanitize(dest_dir)
     if not os.path.isdir(src_dir):
         raise ValueError(f"Destination is not a directory: {dest_dir}")
@@ -415,6 +429,7 @@ async def _start_operation(action: str, sources: list[str], dest_dir: str, worke
         "failed": 0,
         "details": [],
         "started": time.time(),
+        "username": username,  # acting account — undo record for moves (#45)
     }
     _prune_ops()
     _ops[op_id] = op

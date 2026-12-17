@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.55] - 2026-12-18
+
+### Added
+
+- Files: list view shows Owner and permission columns per item (#45).
+- Files: folder Properties has a "Calculate folder size" button that computes the real byte size
+  on demand (`GET /api/files/stat?dir_size=1`, capped at 20 000 entries with a partial flag).
+- Files: undo for the last move/rename — context menu ("Undo last move/rename") or Ctrl+Z;
+  `POST /api/files/undo` restores up to 5 recent operations per user and refuses stale ones.
+
 ## [2.56.54] - 2026-12-17
 
 ### Added

@@ -43,6 +43,7 @@ import hashlib
 import logging
 import os
 import shutil
+import stat as stat_module
 import subprocess
 import time
 from pathlib import Path
@@ -61,7 +62,7 @@ from backend.models import (
     TrashRestoreRequest,
     VideoCoverRequest,
 )
-from backend.services import json_store
+from backend.services import file_undo, json_store
 from backend.services import path_scope, quota_service
 from backend.services import search_service
 from backend.services import media_cache
@@ -405,9 +406,51 @@ async def list_directory(
     }
 
 
+# Cap for the on-demand directory size (#45): walking a huge tree would block
+# the request for a long time, so the walk stops after this many entries and
+# the result is reported as partial.
+_DIR_SIZE_MAX_ENTRIES = 20_000
+
+
+def _dir_size_capped(abs_path: str) -> tuple[int, bool]:
+    """Total size in bytes of every regular file under *abs_path*.
+
+    Returns ``(total_bytes, partial)``. The walk stops after
+    ``_DIR_SIZE_MAX_ENTRIES`` entries — then *partial* is True. Entries that
+    cannot be read mark the result partial too. Symlinked directories are not
+    followed (os.walk default) and symlinks themselves contribute no size.
+    """
+    total = 0
+    seen = 0
+    walk_error = False
+
+    def _onerror(_exc: OSError) -> None:
+        nonlocal walk_error
+        walk_error = True
+
+    for dirpath, _dirnames, filenames in os.walk(abs_path, onerror=_onerror):
+        for name in filenames:
+            seen += 1
+            if seen > _DIR_SIZE_MAX_ENTRIES:
+                return total, True
+            try:
+                st = os.lstat(os.path.join(dirpath, name))
+            except OSError:
+                walk_error = True
+                continue
+            if stat_module.S_ISREG(st.st_mode):
+                total += st.st_size
+    return total, walk_error
+
+
 @router.get("/stat")
-async def stat_item(path: str = Query("/")) -> dict:
-    """Return metadata for a single file or directory (for the Properties dialog)."""
+async def stat_item(path: str = Query("/"), dir_size: bool = Query(False)) -> dict:
+    """Return metadata for a single file or directory (for the Properties dialog).
+
+    ``dir_size=1`` additionally computes the recursive byte size of a directory
+    (#45) — capped at ``_DIR_SIZE_MAX_ENTRIES`` entries; ``dir_size_partial``
+    says when the cap (or an unreadable entry) made the number incomplete.
+    """
     abs_path = _sanitize_read(path)
     if not os.path.exists(abs_path):
         raise HTTPException(status_code=404, detail="Path not found")
@@ -420,6 +463,10 @@ async def stat_item(path: str = Query("/")) -> dict:
         except OSError:
             info["item_count"] = None
         info["size"] = 0
+        if dir_size:
+            total, partial = await asyncio.to_thread(_dir_size_capped, abs_path)
+            info["dir_size_bytes"] = total
+            info["dir_size_partial"] = partial
     info["can_write"] = path_scope.can_write(abs_path)
     return info
 
@@ -703,7 +750,7 @@ async def delete_item(body: FilePathRequest) -> dict:
 
 
 @router.put("/rename")
-async def rename_item(body: FileRenameRequest) -> dict:
+async def rename_item(body: FileRenameRequest, request: Request) -> dict:
     """Rename a file or directory.
 
     Refuses to overwrite an existing sibling: ``os.rename`` would silently
@@ -738,6 +785,9 @@ async def rename_item(body: FileRenameRequest) -> dict:
         os.path.dirname(abs_path),
         [{"name": new_name, "old_name": os.path.basename(abs_path)}],
     )
+    # Undo record (#45): renames were not reversible from the UI — the Trash
+    # only covers delete. Never raises; a failed record may not fail the rename.
+    file_undo.record_undo(_current_username(request), "rename", [{"src": abs_path, "dst": new_path}])
     return {"ok": True, "path": new_path}
 
 
