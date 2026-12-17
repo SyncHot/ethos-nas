@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T17:38:09+00:00",
+  "generated_at": "2026-12-17T18:13:35+00:00",
   "latest": {
-    "version": "2.56.50",
-    "git_sha": "9f1da1e",
-    "git_sha_full": "9f1da1e28dee2f24c09fadf3b3b4317e7363aa33",
-    "build": 652,
-    "released_at": "2026-12-17T17:38:09+00:00",
-    "notes": "Books: /books PWA UI copy is now English (login, library, player, reader, downloads, settings)"
+    "version": "2.56.51",
+    "git_sha": "fc2a135",
+    "git_sha_full": "fc2a13523a68fc1243d72a72201dd68b755f6a37",
+    "build": 654,
+    "released_at": "2026-12-17T18:13:35+00:00",
+    "notes": "Package repositories: key rotation (ethos-pack rotate) with immediate revocation of the old key"
   },
   "releases": [
+    {
+      "version": "2.56.51",
+      "git_sha": "fc2a135",
+      "git_sha_full": "fc2a13523a68fc1243d72a72201dd68b755f6a37",
+      "build": 654,
+      "released_at": "2026-12-17T18:13:35+00:00",
+      "notes": "Package repositories: key rotation (ethos-pack rotate) with immediate revocation of the old key"
+    },
     {
       "version": "2.56.50",
       "git_sha": "9f1da1e",
@@ -201,14 +209,6 @@
       "build": 570,
       "released_at": "2026-12-15T00:22:25+00:00",
       "notes": "Processes: sort direction actually re-orders rows on every column"
-    },
-    {
-      "version": "2.56.26",
-      "git_sha": "a5ed27d",
-      "git_sha_full": "a5ed27dbc1cb86f14318c72ab214bd8765074afd",
-      "build": 564,
-      "released_at": "2026-12-14T19:08:24+00:00",
-      "notes": "Music: podcast/radio covers load through the same-origin artwork relay — no more CSP-blocked empty covers (#109)"
     }
   ]
 }
