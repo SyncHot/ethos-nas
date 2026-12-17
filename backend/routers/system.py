@@ -196,8 +196,7 @@ async def ws_stats(websocket: WebSocket) -> None:
             # core/ws.js) so they do not pile up unread in this send-only
             # stream; the bounded wait doubles as the send tick (#105).
             try:
-                await asyncio.wait_for(
-                    websocket.receive_text(), timeout=max(0.5, settings.STATS_INTERVAL))
+                await asyncio.wait_for(websocket.receive_text(), timeout=max(0.5, settings.STATS_INTERVAL))
             except asyncio.TimeoutError:
                 pass  # no frame within the tick — expected on quiet clients
     except WebSocketDisconnect:

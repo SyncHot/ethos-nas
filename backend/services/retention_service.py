@@ -64,7 +64,9 @@ def set_trash_retention_days(days: int) -> dict:
     """Persist the trash age limit (days). Raises ``ValueError`` on invalid
     input; returns the effective policy after the update."""
     if not isinstance(days, int) or isinstance(days, bool) or not POLICY_MIN_DAYS <= days <= POLICY_MAX_DAYS:
-        raise ValueError(f"Trash retention must be a whole number of days between {POLICY_MIN_DAYS} and {POLICY_MAX_DAYS}")
+        raise ValueError(
+            f"Trash retention must be a whole number of days between {POLICY_MIN_DAYS} and {POLICY_MAX_DAYS}"
+        )
 
     def _mutate(data: dict) -> dict:
         # json_store.update() writes back the mutated object — mutate in place.
