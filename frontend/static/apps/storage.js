@@ -12,6 +12,7 @@ const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
     { id: 'partitions', label: 'Partitions', title: 'Mounted Partitions', subtitle: 'Mounted filesystems and their usage.', testId: 'storage-tab-partitions' },
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
+    { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
 ];
 
 let shell = null;
@@ -297,7 +298,82 @@ const LOADERS = {
     disks: loadDisksTab,
     partitions: loadPartitionsTab,
     usb: loadUsbTab,
+    users: loadUsersTab,
 };
+
+// ════════════════════════════════════════════════════════════════════════════
+// Users (quotas)
+// ════════════════════════════════════════════════════════════════════════════
+
+function _quotaTone(percent) {
+    if (percent > 85) return 'bad';
+    if (percent > 60) return 'warn';
+    return 'ok';
+}
+
+async function loadUsersTab(isCurrent) {
+    const content = shell.view;
+    content.innerHTML = skeletonRows(4);
+    shell.setStatus('Loading user usage…');
+
+    try {
+        const data = await apiRequest('/api/users/usage');
+        if (!isCurrent()) return;
+        const users = data.users || [];
+
+        const rows = users.map((user) => {
+            const quota = Number(user.quota_bytes) || 0;
+            const used = Number(user.used_bytes) || 0;
+            const percent = quota > 0 ? Math.max(0, Math.min(100, Math.round((used / quota) * 100))) : 0;
+            const tone = _quotaTone(percent);
+            const quotaCell = quota > 0
+                ? `<td class="num">${escapeHtml(formatBytes(quota))}</td>
+                   <td class="num">
+                       <div class="ui-row">
+                           <div class="ui-bar" title="${escapeAttr(user.username)} quota usage">
+                               <div class="ui-bar-fill ${tone}" data-width="${percent}"></div>
+                           </div>
+                           <span class="ui-tag is-${tone}">${percent}%</span>
+                       </div>
+                   </td>`
+                : `<td class="num"><span class="ui-muted">unlimited</span></td><td class="num"><span class="ui-muted">—</span></td>`;
+            return `<tr data-testid="storage-users-row-${escapeAttr(user.username)}">
+                <td>${uiIcon('users', 13)} ${escapeHtml(user.username)}</td>
+                <td><span class="ui-tag ${user.role === 'admin' ? 'is-warn' : 'is-info'}">${escapeHtml(user.role || 'user')}</span></td>
+                <td class="num">${escapeHtml(formatBytes(used))}</td>
+                ${quotaCell}
+            </tr>`;
+        }).join('');
+
+        content.innerHTML = `
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('users', 13)} User Quotas</h2>
+                    <p class="ui-muted">Home directory + recycle bin usage per account. Limits are set in Settings → Users.</p>
+                </div>
+                <div class="ui-row">
+                    <span class="ui-tag">${users.length} account${users.length === 1 ? '' : 's'}</span>
+                    <button class="ui-btn small" data-refresh-users data-testid="storage-refresh-users">${uiIcon('refresh', 12)} Refresh</button>
+                </div>
+            </div>
+            ${users.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
+                    <thead><tr><th>User</th><th>Role</th><th class="num">Used</th><th class="num">Quota</th><th class="num">Use%</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table></div></div>`
+                : emptyState({ icon: 'users', title: 'No accounts', hint: 'Create an account first.' })}`;
+
+        content.querySelector('[data-refresh-users]')?.addEventListener('click', () => _runSection('users'));
+        applyBarWidths(content);
+        shell.setStatus(`${users.length} account(s)`, 'ok');
+    } catch (err) {
+        if (!isCurrent()) return;
+        const detail = err?.detail || err?.message || 'Unknown error';
+        content.innerHTML = errorState({ detail: err?.status === 403 ? 'Admin access required — quotas are visible to admins only.' : detail });
+        wireStateActions(content, { retry: () => _runSection('users') });
+        shell.setStatus('Could not read user usage', 'error');
+        logError('Storage: user usage unavailable', detail);
+    }
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 // USB dialogs

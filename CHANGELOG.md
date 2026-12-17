@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.53] - 2026-12-17
+
+### Added
+
+- Per-user storage quotas (#156): admins set a disk limit per account in Settings → Users (GiB, 0 =
+  unlimited); uploads, chunked writes and copies/moves that would exceed the limit are refused with a
+  clear message (HTTP 413). Usage accounting covers the home directory plus the recycle bin. The new
+  Storage → Users section shows per-account usage with quota progress bars; `GET /api/users/usage`
+  exposes the same data for admins.
+
 ## [2.56.52] - 2026-12-17
 
 ### Added

@@ -62,7 +62,7 @@ from backend.models import (
     VideoCoverRequest,
 )
 from backend.services import json_store
-from backend.services import path_scope
+from backend.services import path_scope, quota_service
 from backend.services import search_service
 from backend.services import media_cache
 from backend.services import system_deps
@@ -1132,6 +1132,22 @@ async def upload_file(
     filename = os.path.basename(dest)
     tmp_dest = dest + ".part"
 
+    # Quota (#156): bytes land in the *owner of the target home* — an admin
+    # uploading into another account's home consumes that account's quota.
+    # Snapshot the usage once; the loop below compares against it so a long
+    # transfer cannot creep past the limit between two walks.
+    quota_owner = quota_service.owner_of_path(dest) or ""
+    quota_limit = quota_service.get_quota(quota_owner)
+    quota_used = await asyncio.to_thread(quota_service.usage, quota_owner) if quota_limit else 0
+    if quota_limit and quota_used >= quota_limit:
+        logger.warning(
+            "Upload refused (quota) %s → %s: %d/%d bytes used", filename, dest, quota_used, quota_limit
+        )
+        raise HTTPException(
+            status_code=413,
+            detail=quota_service.exceeded_message(quota_owner, quota_used),
+        )
+
     # Stream in 1 MiB chunks — reading the whole upload into memory (await file.read())
     # risks OOM on large NAS files.
     # Audit S7: refuse before writing when the target filesystem is (or would
@@ -1155,6 +1171,19 @@ async def upload_file(
             # otherwise the thread recreates the orphan right after removal.
             await asyncio.shield(pending_append)
             size += len(chunk)
+            if quota_limit and quota_used + size > quota_limit:
+                # The transfer crossed the owner's limit mid-stream — drop the
+                # partial file and refuse instead of landing an over-quota write.
+                with contextlib.suppress(OSError):
+                    os.remove(tmp_dest)
+                logger.warning(
+                    "Upload aborted (quota) %s → %s at %d bytes: limit %d, used %d",
+                    filename, dest, size, quota_limit, quota_used,
+                )
+                raise HTTPException(
+                    status_code=413,
+                    detail=quota_service.exceeded_message(quota_owner, quota_used, size),
+                )
         await asyncio.to_thread(os.replace, tmp_dest, dest)
     except InsufficientSpaceError as exc:
         with contextlib.suppress(OSError):

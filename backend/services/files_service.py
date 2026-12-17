@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Callable
 
 from backend.config import settings
-from backend.services import path_scope
+from backend.services import path_scope, quota_service
 
 logger = logging.getLogger("ethos-nas.services.files_service")
 
@@ -337,6 +337,28 @@ def _move_worker(op: dict) -> None:
     _finish_op(op)
 
 
+def _enforce_transfer_quota(action: str, abs_sources: list[str], dest_dir: str, bytes_total: int) -> None:
+    """Quota-check a copy/move against the owner of ``dest_dir`` (#156).
+
+    Raises :class:`quota_service.QuotaExceededError` — routers map it to 413.
+    Paths outside any user home have no quota owner and pass through.
+    """
+    owner = quota_service.owner_of_path(dest_dir)
+    if not owner or not quota_service.get_quota(owner):
+        return
+    if action == "move":
+        home = path_scope.home_dir(owner)
+        if home:
+            home_real = os.path.realpath(home)
+            inside = all(
+                os.path.realpath(s) == home_real or os.path.realpath(s).startswith(home_real + os.sep)
+                for s in abs_sources
+            )
+            if inside:
+                return  # rearranging the owner's own space — usage unchanged
+    quota_service.check_write(owner, bytes_total)
+
+
 async def start_copy_operation(sources: list[str], dest_dir: str) -> str:
     """Start a background copy. Returns the op_id immediately.
 
@@ -370,6 +392,12 @@ async def _start_operation(action: str, sources: list[str], dest_dir: str, worke
     # Pre-compute total size (in a thread — dir walks can be slow) so the
     # first progress poll already has a denominator.
     bytes_total = await asyncio.to_thread(lambda: sum(_path_total_size(p) for p in abs_sources))
+
+    # Quota (#156): refuse before the worker starts when the transfer would
+    # push the destination owner over its limit. A move whose sources already
+    # live inside that owner's home is net-zero and passes. The usage walk
+    # runs in a thread — home directories can be large.
+    await asyncio.to_thread(_enforce_transfer_quota, action, abs_sources, src_dir, bytes_total)
 
     op_id = uuid.uuid4().hex[:12]
     op = {
@@ -1447,6 +1475,12 @@ class _ChunkStore:
         ensure_free_space(str(tmp_dir), int(total_size or 0))
         ensure_free_space(abs_dest, int(total_size or 0))
 
+        # Quota (#156): when the client declares the exact size, refuse the
+        # session up front instead of staging bytes that complete() would
+        # reject. Undeclared transfers are enforced at complete().
+        if total_size:
+            quota_service.enforce_path(abs_dest, int(total_size))
+
         # uuid4 instead of "<file_id>_<epoch-seconds>": two uploads of the same
         # file in the same second collided, and the second create() truncated the
         # first session's temp file while both appended into it.
@@ -1559,6 +1593,16 @@ class _ChunkStore:
         # Audit S7: a cross-filesystem move is a copy — the destination needs
         # room for the whole file plus its reserve before we start.
         ensure_free_space(os.path.dirname(dest_path), actual)
+
+        # Quota (#156): the authoritative check — the staged bytes are about
+        # to land in the owner's space. Refuse and drop the staging file so a
+        # retry after the limit is raised starts from a clean session.
+        try:
+            quota_service.enforce_path(os.path.dirname(dest_path), actual)
+        except quota_service.QuotaExceededError:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+            raise
 
         try:
             shutil.move(tmp_path, dest_path)

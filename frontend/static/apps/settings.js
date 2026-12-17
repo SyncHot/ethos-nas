@@ -1277,7 +1277,7 @@ async function renderUsers(isCurrent) {
     const me = _tokenInfo().username;
     const rows = users.length
         ? users.map((user) => _userRow(user, me)).join('')
-        : `<tr><td colspan="7">${emptyState({ title: 'No accounts', hint: 'Create the first account with “Add user”.' })}</td></tr>`;
+        : `<tr><td colspan="8">${emptyState({ title: 'No accounts', hint: 'Create the first account with “Add user”.' })}</td></tr>`;
 
     shell.view.innerHTML = `
         <section class="ui-panel">
@@ -1293,7 +1293,7 @@ async function renderUsers(isCurrent) {
             </div>
             <div class="ui-panel-body ui-table-wrap">
                 <table class="ui-table" data-testid="settings-users-table">
-                    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Home</th><th>Samba</th><th>Last login</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Home</th><th>Samba</th><th>Last login</th><th>Quota</th><th>Actions</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
             </div>
@@ -1317,6 +1317,7 @@ async function renderUsers(isCurrent) {
             if (!user) return;
             const action = button.dataset.userAction;
             if (action === 'role') _openRoleEditor(user);
+            else if (action === 'quota') _openQuotaEditor(user);
             else if (action === 'password') _openPasswordReset(user);
             else if (action === 'status') _toggleUserStatus(user);
             else if (action === 'samba') _openSambaPassword(user);
@@ -1345,14 +1346,61 @@ function _userRow(user, me) {
         <td class="path">${home}</td>
         <td>${samba}</td>
         <td>${user.last_login ? escapeHtml(_fmtDate(user.last_login)) : '<span class="ui-muted">never</span>'}</td>
+        <td class="num" data-testid="settings-users-quota-${escapeAttr(name)}">${quotaCell(user)}</td>
         <td class="ui-row">
             ${isMe ? '' : `<button class="ui-btn small" data-user-action="role" data-user="${escapeAttr(name)}" data-testid="settings-users-role-${escapeAttr(name)}">Role</button>`}
+            <button class="ui-btn small" data-user-action="quota" data-user="${escapeAttr(name)}" data-testid="settings-users-quota-edit-${escapeAttr(name)}">Quota</button>
             <button class="ui-btn small" data-user-action="password" data-user="${escapeAttr(name)}" data-testid="settings-users-password-${escapeAttr(name)}">Password</button>
             ${isMe ? '' : `<button class="ui-btn small" data-user-action="status" data-user="${escapeAttr(name)}" data-testid="settings-users-status-${escapeAttr(name)}">${disabled ? 'Enable' : 'Disable'}</button>`}
             <button class="ui-btn small" data-user-action="samba" data-user="${escapeAttr(name)}" data-testid="settings-users-samba-${escapeAttr(name)}">Samba</button>
             ${isMe ? '' : `<button class="ui-btn small danger" data-user-action="delete" data-user="${escapeAttr(name)}" data-testid="settings-users-delete-${escapeAttr(name)}">Delete</button>`}
         </td>
     </tr>`;
+}
+
+function quotaCell(user) {
+    const quota = Number(user.quota_bytes) || 0;
+    return quota > 0
+        ? `<span class="ui-tag is-info" title="Storage limit for this account">${escapeHtml(formatBytes(quota))}</span>`
+        : '<span class="ui-muted">unlimited</span>';
+}
+
+async function _openQuotaEditor(user) {
+    const currentGb = (Number(user.quota_bytes) || 0) / (1024 ** 3);
+    await showFormModal({
+        title: `Storage quota — ${user.username}`,
+        confirmLabel: 'Save quota',
+        bodyHtml: `
+            <div class="ui-field">
+                <label>Quota (GiB)</label>
+                <input class="ui-input" type="number" name="gib" min="0" step="0.5" value="${currentGb ? Number(currentGb.toFixed(2)) : ''}" placeholder="0 = unlimited" aria-label="Storage quota in GiB" data-testid="settings-users-quota-input">
+            </div>
+            <p class="ui-muted">0 leaves the account unlimited. The limit covers the home directory and the recycle bin; uploads, copies and chunked writes beyond it are refused.</p>`,
+        validate(values) {
+            const raw = String(values.gib ?? '').trim();
+            if (raw === '') return '';
+            const gib = Number(raw);
+            if (!Number.isFinite(gib) || gib < 0) return 'Enter a non-negative number of GiB.';
+            if (gib > 1024 * 1024) return 'That quota is larger than 1 PiB.';
+            return '';
+        },
+        async onSubmit(values, { setError }) {
+            const raw = String(values.gib ?? '').trim();
+            const gib = raw === '' ? 0 : Number(raw);
+            try {
+                await apiRequest(`/api/users/${encodeURIComponent(user.username)}`, {
+                    method: 'PATCH', body: { quota_bytes: Math.round(gib * 1024 ** 3) },
+                });
+                notify({ kind: 'success', title: 'Quota updated', message: gib > 0 ? `${user.username} is limited to ${gib} GiB` : `${user.username} is unlimited again` });
+                renderSection('users');
+            } catch (err) {
+                logError('Settings: quota update failed', err?.detail || err?.message);
+                setError(_userError(err));
+                return false;
+            }
+            return true;
+        },
+    });
 }
 
 function _passwordFieldsHtml() {

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.routers.auth import require_admin
-from backend.services import user_accounts
+from backend.services import quota_service, user_accounts, users_store
 
 logger = logging.getLogger("ethos-nas.routers.users")
 router = APIRouter()
@@ -33,6 +33,7 @@ class CreateUserRequest(BaseModel):
 class PatchUserRequest(BaseModel):
     role: Optional[str] = None
     status: Optional[str] = None
+    quota_bytes: Optional[int] = None  # 0 = unlimited (#156)
     model_config = {"extra": "forbid"}
 
 
@@ -71,9 +72,38 @@ async def list_users(request: Request, include_deleted: bool = False,
                      _admin: dict = Depends(require_admin)) -> dict:
     """Registered accounts merged with Linux uid/home and Samba state."""
     try:
-        return user_accounts.list_accounts(include_deleted=include_deleted)
+        result = user_accounts.list_accounts(include_deleted=include_deleted)
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "list") from None
+    for record in result.get("users", []):
+        record["quota_bytes"] = quota_service.get_quota(str(record.get("username") or ""))
+    return result
+
+
+@router.get("/usage")
+async def users_usage(_admin: dict = Depends(require_admin)) -> dict:
+    """Per-account storage usage and quota (#156) — drives the Storage app.
+
+    Usage counts the account's home directory plus its trash namespace; the
+    walk is on-demand (admin-only, no cache) so the numbers are never stale.
+    """
+    out: list[dict] = []
+    for record in users_store.load_cached():
+        status = users_store.status_of(record)
+        if status == users_store.STATUS_DELETED:
+            continue
+        username = str(record.get("username") or "")
+        if not username:
+            continue
+        out.append({
+            "username": username,
+            "role": record.get("role") or "user",
+            "status": status,
+            "used_bytes": quota_service.usage(username),
+            "quota_bytes": quota_service.get_quota(username),
+        })
+    out.sort(key=lambda item: item["username"].casefold())
+    return {"users": out, "total": len(out)}
 
 
 @router.post("", status_code=201)
@@ -92,8 +122,8 @@ async def create_user(req: CreateUserRequest, request: Request,
 @router.patch("/{username}")
 async def patch_user(username: str, req: PatchUserRequest, request: Request,
                      _admin: dict = Depends(require_admin)) -> dict:
-    """Change the role and/or the enabled state of an account."""
-    if req.role is None and req.status is None:
+    """Change the role, the enabled state and/or the storage quota (#156)."""
+    if req.role is None and req.status is None and req.quota_bytes is None:
         raise HTTPException(status_code=422, detail="Nothing to update")
     try:
         user = None
@@ -101,7 +131,16 @@ async def patch_user(username: str, req: PatchUserRequest, request: Request,
             user = user_accounts.set_role(username, req.role, actor=_actor(request))
         if req.status is not None:
             user = user_accounts.set_status(username, req.status, actor=_actor(request))
-        return {"user": user}
+        if req.quota_bytes is not None:
+            if users_store.find_username(username) is None:
+                raise HTTPException(status_code=404, detail=f"Unknown account: {username}")
+            try:
+                quota_service.set_quota(username, req.quota_bytes, actor=_actor(request))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"user": user, "quota_bytes": quota_service.get_quota(username)}
+    except HTTPException:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "patch") from None
 
