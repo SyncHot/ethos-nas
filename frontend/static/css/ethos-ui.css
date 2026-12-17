@@ -946,3 +946,112 @@
     .cmdk-backdrop { padding-top: 8vh; }
     .cmdk-list { max-height: 50vh; }
 }
+
+/* ── Card shell variant (issue 152 / F-15) ──────────────────────────────────
+   Below the mobile breakpoint (or when forced in Settings → Appearance) apps
+   render as cards in a grid instead of floating windows. Tokens only; both
+   themes; reduced-motion aware; ≥44 px touch targets on phones. */
+
+.shell-cards {
+    position: fixed;
+    inset: var(--topbar-h) 0 var(--workspace-bottom, 0px) 0;
+    z-index: 90; /* above the desktop (0), below the topbar (100) and modals (500) */
+    overflow-y: auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+    align-content: start;
+    background: var(--bg-primary);
+}
+.shell-cards[hidden] { display: none; }
+
+.shell-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 340px;
+    background: var(--surface-0);
+    border: 1px solid var(--ui-border);
+    border-radius: 15px;
+    overflow: hidden;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.shell-card.opening { animation: shellCardIn 0.2s ease-out; }
+@keyframes shellCardIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+.shell-card.is-focused {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-glow);
+}
+
+.shell-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-border);
+}
+.shell-card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    font-size: 15px;
+    line-height: 1;
+}
+.shell-card-icon img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; display: block; }
+.shell-card-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.shell-card-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-2);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.shell-card-close:hover { background: var(--surface-2); color: var(--text-1); }
+
+.shell-card-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+.shell-card-error {
+    padding: 16px;
+    font-size: 12px;
+    color: var(--ui-task-bad);
+}
+
+@media (max-width: 768px) {
+    /* Phones: one card per row, taller cards, ≥44 px touch targets. */
+    .shell-cards { grid-template-columns: 1fr; padding: 10px; gap: 10px; }
+    .shell-card { min-height: 60vh; }
+    .shell-card-close { width: 44px; height: 44px; font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shell-card { transition: none; }
+    .shell-card.opening { animation: none; }
+}

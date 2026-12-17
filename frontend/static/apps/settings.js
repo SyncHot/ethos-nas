@@ -20,6 +20,7 @@ import {
     wireSharingActions, openGrantApp,
 } from '../core/sharing-ui.js';
 import { openShareDialog } from '../core/share-dialog.js';
+import { getShellVariant, setShellVariant, SHELL_VARIANTS } from '../core/shell-variant.js';  // issue 152
 import { openLogs } from './logs.js';
 import {
     WALLPAPER_IDS, CUSTOM_ID, DEFAULT_WALLPAPER,
@@ -1790,8 +1791,20 @@ async function renderAppearance(isCurrent) {
             <span class="ui-wp-label">${escapeHtml(id[0].toUpperCase() + id.slice(1))}</span>
         </button>`).join('');
 
+    const variant = getShellVariant();
+    const VARIANT_LABELS = { auto: 'Auto (cards on phones)', cards: 'Card grid', windows: 'Classic windows' };
+    const variantChips = SHELL_VARIANTS.map((v) => `
+        <button type="button" class="ui-chip${variant === v ? ' is-active' : ''}" data-shell-variant="${escapeAttr(v)}"
+                data-testid="shell-variant-${escapeAttr(v)}" aria-pressed="${variant === v ? 'true' : 'false'}">${VARIANT_LABELS[v] || escapeHtml(v)}</button>`).join('');
+
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
+            <section class="ui-panel">
+                <h2>${uiIcon('phone', 13)} Small-screen shell</h2>
+                <p class="ui-muted">How apps open on this device. Auto uses the card grid below 768 px and classic windows above it.</p>
+                <div class="ui-panel-body ui-row" data-testid="shell-variant-row">${variantChips}</div>
+            </section>
+
             <section class="ui-panel">
                 <h2>${uiIcon('palette', 13)} Built-in wallpapers</h2>
                 <p class="ui-muted">Saved per user — each account keeps its own background.</p>
@@ -1818,6 +1831,14 @@ async function renderAppearance(isCurrent) {
         const preview = shell.view.querySelector('[data-wp-preview]');
         if (preview) preview.style.backgroundImage = `url(${JSON.stringify(customImageUrl())})`;
     }
+
+    shell.view.querySelectorAll('[data-shell-variant]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            setShellVariant(chip.dataset.shellVariant);
+            notify({ kind: 'success', message: 'Shell layout updated — applies to apps you open next' });
+            renderSection('appearance');
+        });
+    });
 
     shell.view.querySelectorAll('.ui-wp-tile').forEach((tile) => {
         tile.addEventListener('click', () => {

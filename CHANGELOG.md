@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.52] - 2026-12-17
+
+### Added
+
+- Mobile shell variant: below 768 px (or when forced) apps open as a card grid instead of floating
+  windows — one card per app, tap to focus, × to close; the choice persists per device and is
+  switchable in Settings → Appearance → Small-screen shell (Auto / Card grid / Classic windows).
+  The desktop window shell above the breakpoint is unchanged (#152).
+
 ## [2.56.51] - 2026-12-17
 
 ### Added

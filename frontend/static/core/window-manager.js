@@ -5,6 +5,7 @@ import { showUnifiedToast } from './notification-center.js';  // Unified toast r
 import { showFormModal } from './modal.js';
 import { appMiniTileHtml } from './app-icons.js';
 import { setLogContext } from './logger.js';
+import { isCardShellActive, openCard } from './shell-variant.js';  // issue 152 card-grid shell variant
 
 // Browser diagnostics carry the app name of the focused window (docs/logs.md).
 function _setLogApp(appId) {
@@ -144,7 +145,27 @@ function _findOpenWindowByApp(appId) {
     return null;
 }
 
+// Issue 152 — card-grid shell variant: below the mobile breakpoint (or when the
+// user forced "cards" in Settings → Appearance) apps render as cards in a grid
+// instead of floating windows. Above the breakpoint openApp() never calls this,
+// so the classic window shell stays untouched.
+function _openAsCard(appId, renderFn) {
+    const pkgMeta = appId.startsWith('pkg-') ? _pkgIdentity.get(appId.slice(4)) : null;
+    const [icon, title] = pkgMeta
+        ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
+        : (APP_INFO[appId] || ['📊', _pkgFallbackName(appId)]);
+    openCard({
+        appId,
+        icon: appMiniTileHtml(appId) || icon,
+        title,
+        renderFn,
+        multiWindow: isMultiWindowApp(appId),
+    });
+}
+
 export function openApp(appId, renderFn) {
+    if (isCardShellActive()) { _openAsCard(appId, renderFn); return; }
+
     // Single-instance apps: focus/restore the existing window instead of opening a duplicate
     if (!isMultiWindowApp(appId)) {
         const existing = _findOpenWindowByApp(appId);
