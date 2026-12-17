@@ -37,12 +37,14 @@ non-admin mode.
 | Styles | `frontend/static/css/terminal.css` (mobile-first, shared `tokens.css`) |
 | App logic | `frontend/static/terminal/terminal.js` |
 | Completion detection | `frontend/static/terminal/completion.js` (pure, no DOM — unit-testable) |
+| Zsh-style suggestions | `frontend/static/terminal/suggest.js` (pure input-line model, no DOM) |
+| Completion/history API | `POST /api/terminal/complete`, `POST /api/terminal/history` (`backend/routers/terminal.py`) |
 | Backend marker injection | `backend/routers/terminal.py` (`_build_env` → `PROMPT_COMMAND`) |
 | Public paths + serve routes | `backend/main.py` (`/terminal`, `/terminal/`, `/manifest-terminal.webmanifest`) |
 | Worker precache | `frontend/sw.js` (`SHELL_URLS` + navigate fallback) |
 | Desktop-notify helper | `frontend/static/core/notification-center.js` (`desktopNotify`) |
 | Icons | `scripts/make_icons.py` (`render_terminal`) → `frontend/static/icons/terminal-*.png` |
-| Tests | `tests/test_terminal_pwa.py`, `tests/test_terminal.py` (env injection), `tests/test_pwa_assets.py` |
+| Tests | `tests/test_terminal_pwa.py`, `tests/test_terminal_complete.py`, `tests/test_terminal.py` (env injection), `tests/test_pwa_assets.py` |
 
 ## Command-finished detection (the interesting part)
 
@@ -101,15 +103,33 @@ reconnects and tmux re-attaches (`docs/terminal.md`).
   event is client-side, there is no backend event to push).
 - No sound anywhere (issue owner decision).
 
-## Auth & session
+## Auth, tabs & terminal-native login
 
 - Reuses `localStorage.token` (desktop session shared with this browser); otherwise a sign-in
-  card posts `/api/auth/login` (same flow as `/notes`).
-- `sid`: `sessionStorage` key `ethos-terminal-pwa-sid` (separate from the desktop app's key so a
-  reload re-attaches to the PWA's own tmux session, never the desktop window's).
-- Target picker: `GET /api/terminal/options` + running containers from `GET /api/containers`;
-  last target persisted in localStorage `ethos-terminal-pwa-target`. Single session per page
-  (phone pattern) — no tabs.
+  card posts `/api/auth/login` (same flow as `/notes`). The EthOS sign-in (admin) is only the
+  API gate — the Linux shell login happens **inside the terminal**:
+- **No target dropdown.** Every tab starts the backend `login` target: the PTY itself prints
+  `login: `, reads the Linux login name and then `su - <login>` prompts for the password
+  (`Password:`) which the user types in xterm. A failed attempt prints `Login failed — try again.`
+  and re-prompts; `exit` ends the session. Nothing is stored — no password memory, no extra
+  `Shell login` card. (`?target=host` / `?target=container:<name>` / `?target=agent:<name>` stays
+  as a URL escape hatch for advanced use and tests; the desktop app keeps its target picker.)
+- **Tabs.** The tab strip under the header (`+` adds a tab, `×` closes it; closing the last tab
+  opens a fresh login tab) keeps one xterm + WebSocket + tmux session per tab. Tabs persist in
+  localStorage `ethos-terminal-pwa-tabs` as `{active, tabs: [{sid, target, login}]}`; a reload
+  restores every tab and re-attaches its tmux session (`sid`), active tab included.
+- **Zsh-style suggestions.** `terminal/suggest.js` tracks the readline buffer from keystrokes
+  (printable, DEL, Ctrl+U/C, Enter; arrow/Tab input marks the model dirty until the next Enter)
+  and extracts the token under the end of the line. After a 120 ms debounce the page posts
+  `{target, sid, line, cursor}` to `POST /api/terminal/complete` and renders the returned
+  `suggestions` (`{value, label, kind, replace}`, `kind` = `dir|file|command|history`,
+  `replace` = `word|line`) as a chip strip above the terminal. Tapping a chip sends the right
+  bytes to the PTY: backspaces + value for a word (`dir` values end in `/`, so accepting invites
+  the next completion), or Ctrl+U + value for a full recent command. Paths are listed from the
+  tab's tmux cwd (`_pane_current_path`, else the login home), commands from `PATH` + builtins,
+  and recent commands from the per-user history store (`<DATA_DIR>/terminal_history.json`,
+  recorded via `POST /api/terminal/history` on Enter, capped at 500, consecutive duplicates
+  collapsed). Both endpoints are admin-only; completion only lists names and never runs a shell.
 - `core/ws.js` `connectWs()` appends the JWT (`?token=`), handles backoff and stop codes
   (`1000, 4002, 4003, 4004`), heartbeat 30 s — same options as the desktop app.
 
@@ -153,7 +173,10 @@ no offline mode beyond "page opens and says so").
 - [x] Page: `terminal.html`, manifest, `terminal.css`, `terminal/terminal.js`, `terminal/completion.js`
 - [x] Icons: `render_terminal` + generated PNGs
 - [x] Wiring: public paths, serve routes, sw.js precache + navigate fallback
-- [x] Tests: `tests/test_terminal_pwa.py` (E2E: page/manifest/login gate/admin card/PTY round-trip),
-      `test_terminal.py` (env injection), `test_pwa_assets.py` (asset guards)
+- [x] Tests: `tests/test_terminal_pwa.py` (E2E: page/manifest/login gate/admin card/tabs/login
+      prompt/PTY round-trip/suggestions), `tests/test_terminal_complete.py` (completion + history
+      API), `test_terminal.py` (env injection), `test_pwa_assets.py` (asset guards)
+- [x] Tabs + terminal-native login (`login` target) + suggestion strip + recent-command history
+      (EPIC #133, #134/#135/#136)
 - [ ] Desktop window parity for command-finished alerts (deliberately desktop-only for now —
       the desktop app already shows status inline)

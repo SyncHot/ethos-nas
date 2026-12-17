@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.47] - 2026-12-17
+
+### Added
+
+- Terminal PWA: multiple tabs, each with its own shell session persisted in tmux and restored
+  after a reload; a terminal-native login prompt — type the Linux login and password directly in
+  the terminal (new tabs start at `login:`; failed logins retry, no separate login form); live
+  zsh-style suggestions while typing (folder/file paths from the tab's current directory, command
+  names from `PATH` and builtins, and recent commands from per-account history kept server-side);
+  tapping a suggestion inserts it into the prompt (#133, #134, #135, #136).
+
+### Changed
+
+- Terminal PWA: the target dropdown, shell-login card and stored shell password are gone — the
+  terminal itself handles login, and the desktop app keeps its target picker (#133, #135).
+
 ## [2.56.46] - 2026-12-17
 
 ### Changed

@@ -67,6 +67,15 @@ def test_build_cmd() -> None:
     check("host target", term._build_cmd("host") == ["/bin/bash", "--login"])
     check("sudo target", term._build_cmd("sudo") == ["sudo", "/bin/bash", "--login"])
     check("user target", term._build_cmd("user:alice") == ["su", "-", "alice"])
+    login_cmd = term._build_cmd("login")
+    check(
+        "login target is an in-PTY login prompt",
+        login_cmd[:4] == ["/bin/bash", "--noprofile", "--norc", "-c"]
+        and "printf 'login: '" in login_cmd[4]
+        and 'su - "$__u"' in login_cmd[4]
+        and term._validate_target("login"),
+        detail=str(login_cmd),
+    )
 
     ccmd = term._build_cmd("container:web")
     check(

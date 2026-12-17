@@ -5,10 +5,15 @@ WebSocket:
 
 REST:
 - GET /api/terminal/options — picker data: eligible login users + sudo availability
+- POST /api/terminal/complete — zsh-style suggestions (paths, commands, recent commands)
+- POST /api/terminal/history — record a submitted command line (per-user history)
 
 Targets (ALL admin-only — a shell in any of them bypasses path_scope and file
 permissions, so non-admins get close 4003):
 - host            → /bin/bash --login on the host
+- login           → interactive login prompt in the PTY: asks for the login
+                    name, then `su - <name>` asks for the password (typed in
+                    the terminal); retries on failure
 - sudo            → sudo /bin/bash --login
 - user:<name>     → su - <name> (interactive PAM login as another system user)
 - container:<name> → docker exec -it <name> (bash when present, else sh)
@@ -76,6 +81,7 @@ except ImportError:
     fcntl = pwd = pty = termios = None
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel
 
 logger = logging.getLogger("ethos-nas.routers.terminal")
 router = APIRouter()
@@ -219,8 +225,11 @@ def _agent_session_dir(username: str) -> str | None:
             home = ""
     if home:
         agent_dir = os.path.join(home, ".pi", "agent")
-        if os.path.isdir(agent_dir) and os.access(agent_dir, os.W_OK):
-            return None
+        try:
+            if os.path.isdir(agent_dir) and os.access(agent_dir, os.W_OK):
+                return None
+        except OSError:
+            logger.debug("agent session dir check failed for %r", agent_dir, exc_info=True)
     try:
         from backend.config import settings
 
@@ -303,7 +312,7 @@ def _build_env(target: str, username: str) -> dict:
 
 def _validate_target(target: str) -> bool:
     """Return True if the terminal target is on the allowlist."""
-    if target in ("host", "sudo"):
+    if target in ("host", "sudo", "login"):
         return True
     if target.startswith("container:"):
         name = target.split(":", 1)[1]
@@ -320,6 +329,19 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
     """Build the subprocess command for the given target."""
     if target == "host":
         return ["/bin/bash", "--login"]
+    if target == "login":
+        # Terminal-native login (PWA): the prompt and the password are handled
+        # inside the PTY, so nothing is collected or stored by the frontend.
+        script = (
+            "while :; do "
+            "printf 'login: '; "
+            "IFS= read -r __u || exit 0; "
+            "[ -n \"$__u\" ] || continue; "
+            "if su - \"$__u\"; then exit 0; fi; "
+            "printf 'Login failed — try again.\\n'; "
+            "done"
+        )
+        return ["/bin/bash", "--noprofile", "--norc", "-c", script]
     if target == "sudo":
         return ["sudo", "/bin/bash", "--login"]
     if target.startswith("user:"):
@@ -648,6 +670,279 @@ async def terminal_options() -> dict:
             if (path := _agent_binary(name))
         ],
     }
+
+
+# ── zsh-style completion + recent-command history ───────────────────────
+# The /terminal PWA shows live suggestions while typing (paths, command
+# names, recent commands) through these two admin-only endpoints. Completion
+# only lists names (os.scandir) and never runs a shell; unreadable directories
+# degrade to "no suggestions" instead of an error.
+
+
+class TerminalCompleteRequest(BaseModel):
+    target: str = "host"
+    sid: str = ""
+    line: str = ""
+    cursor: int | None = None
+
+
+class TerminalHistoryRequest(BaseModel):
+    command: str = ""
+
+
+_TERM_HISTORY_CAP = 500
+_TERM_HISTORY_MAX_CMD = 4096
+_TERM_COMPLETE_LIMIT = 40
+_SHELL_BUILTINS = (
+    "alias", "bg", "bind", "builtin", "cd", "clear", "command", "declare", "dirs", "disown",
+    "echo", "enable", "eval", "exec", "exit", "export", "false", "fc", "fg", "getopts", "hash",
+    "help", "history", "jobs", "kill", "let", "local", "logout", "popd", "printf", "pushd", "pwd",
+    "read", "readonly", "return", "set", "shift", "shopt", "source", "suspend", "test", "times",
+    "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait",
+)
+
+
+def _terminal_history_store():
+    """Per-user terminal command history store (dict: username -> [commands])."""
+    from backend.config import settings
+    from backend.services import json_store
+
+    return json_store.get(settings.DATA_DIR / "terminal_history.json", dict)
+
+
+def _load_history(username: str) -> list[str]:
+    """Stored command lines for `username`, oldest first (never raises)."""
+    data = _terminal_history_store().load()
+    entries = data.get(username) if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return []
+    return [entry for entry in entries if isinstance(entry, str)]
+
+
+def _record_history(username: str, command: str) -> bool:
+    """Append one command line to the per-user history (capped, deduped)."""
+    command = (command or "").strip()
+    if not command:
+        return False
+    command = command[:_TERM_HISTORY_MAX_CMD]
+
+    def mutate(data) -> None:
+        if not isinstance(data, dict):
+            logger.warning("terminal history store has unexpected shape (%s) — not recording", type(data).__name__)
+            return
+        entries = data.get(username)
+        if not isinstance(entries, list):
+            entries = []
+        # Skip consecutive duplicates (bash HISTIGNORE=ignoredups behaviour).
+        if not entries or entries[-1] != command:
+            entries.append(command)
+        del entries[:-_TERM_HISTORY_CAP]
+        data[username] = entries
+
+    _terminal_history_store().update(mutate)
+    return True
+
+
+def _line_context(line: str, cursor: int | None = None) -> tuple[str, str, bool]:
+    """Return (text_before_cursor, current_word, is_command_position).
+
+    Minimal readline model: the word being completed starts after the last
+    whitespace; a word after `|`, `&&`, `;`, `&`, `(` or a backtick starts a new
+    command (so it is completed from PATH, not from files).
+    """
+    text = line or ""
+    if cursor is not None and cursor >= 0:
+        text = text[:cursor]
+    i = len(text)
+    while i > 0 and text[i - 1] not in " \t":
+        i -= 1
+    word = text[i:]
+    before = text[:i].strip()
+    cmd_pos = before == "" or before.endswith(("|", "&", ";", "(", "`", "$("))
+    return text, word, cmd_pos
+
+
+def _path_candidates(word: str, cwd: str, home: str, limit: int = _TERM_COMPLETE_LIMIT) -> list[dict]:
+    """Filesystem path completions for the token `word` (no shell involved)."""
+    if not word:
+        return []
+    if word.startswith("~"):
+        if word == "~":
+            return [{"value": "~/", "label": "~/", "kind": "dir", "replace": "word"}]
+        if not word.startswith("~/"):
+            return []  # ~otheruser is not resolved server-side
+    if "/" in word:
+        slash = word.rfind("/")
+        typed_dir, prefix = word[: slash + 1], word[slash + 1:]
+    else:
+        typed_dir, prefix = "", word
+    if typed_dir.startswith("~/"):
+        scan_dir = home + typed_dir[1:]
+    elif typed_dir.startswith("/"):
+        scan_dir = typed_dir
+    else:
+        scan_dir = os.path.join(cwd, typed_dir) if typed_dir else cwd
+    scan_dir = os.path.abspath(scan_dir)
+    show_hidden = prefix.startswith(".")
+    entries: list[tuple[str, bool]] = []
+    try:
+        with os.scandir(scan_dir) as it:
+            for entry in it:
+                name = entry.name
+                if not name.startswith(prefix):
+                    continue
+                if name.startswith(".") and not show_hidden:
+                    continue
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                except OSError:
+                    is_dir = False
+                entries.append((name, is_dir))
+    except OSError as exc:
+        # Unreadable directory (EACCES for the service account etc.): no
+        # suggestions — this is not an error for the caller.
+        logger.debug("completion: cannot list %s: %s", scan_dir, exc)
+        return []
+    dirs = sorted({name for name, is_dir in entries if is_dir}, key=str.lower)
+    files = sorted({name for name, is_dir in entries if not is_dir}, key=str.lower)
+    out: list[dict] = []
+    for name in dirs + files:
+        is_dir = name in dirs
+        suffix = "/" if is_dir else ""
+        out.append({
+            "value": f"{typed_dir}{name}{suffix}",
+            "label": f"{name}{suffix}",
+            "kind": "dir" if is_dir else "file",
+            "replace": "word",
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _command_candidates(prefix: str, limit: int = _TERM_COMPLETE_LIMIT) -> list[dict]:
+    """Executables from $PATH (+ shell builtins) starting with `prefix`."""
+    if not prefix or "/" in prefix:
+        return []
+    names: set[str] = {name for name in _SHELL_BUILTINS if name.startswith(prefix)}
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        try:
+            with os.scandir(directory) as it:
+                for entry in it:
+                    if not entry.name.startswith(prefix) or entry.name in names:
+                        continue
+                    try:
+                        if entry.is_file(follow_symlinks=True) and os.access(entry.path, os.X_OK):
+                            names.add(entry.name)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+        if len(names) >= limit * 4:
+            break
+    return [
+        {"value": name, "label": name, "kind": "command", "replace": "word"}
+        for name in sorted(names, key=str.lower)[:limit]
+    ]
+
+
+def _history_matches(entries: list[str], typed: str, limit: int = 8) -> list[dict]:
+    """Recent command lines starting with the already-typed line (newest first)."""
+    typed = (typed or "").strip()
+    if not typed:
+        return []
+    picked: list[str] = []
+    seen: set[str] = set()
+    for command in reversed(entries):
+        if command.startswith(typed) and command != typed and command not in seen:
+            seen.add(command)
+            picked.append(command)
+            if len(picked) >= limit:
+                break
+    return [
+        {"value": command, "label": command, "kind": "history", "replace": "line"}
+        for command in picked
+    ]
+
+
+def _complete_line(
+    line: str,
+    cursor: int | None,
+    cwd: str,
+    home: str,
+    history: list[str],
+    limit: int = _TERM_COMPLETE_LIMIT,
+) -> tuple[str, bool, list[dict]]:
+    """Pure completion model — returns (word, cmd_pos, suggestions)."""
+    raw_before, word, cmd_pos = _line_context(line, cursor)
+    suggestions: list[dict] = []
+    # Full-line history matches only while the word is still being typed.
+    if raw_before.strip() and not raw_before.endswith((" ", "\t")):
+        suggestions.extend(_history_matches(history, raw_before.strip()))
+    if word:
+        if cmd_pos and "/" not in word and not word.startswith("~"):
+            suggestions.extend(_command_candidates(word, limit))
+        else:
+            suggestions.extend(_path_candidates(word, cwd, home, limit))
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in suggestions:
+        key = (item["kind"], item["value"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return word, cmd_pos, out
+
+
+def _session_home(target: str) -> str:
+    """Home directory of the account the session runs as (completion cwd fallback)."""
+    home = ""
+    if pwd is not None:
+        name = target.split(":", 1)[1] if target.startswith(("user:", "agent:")) else ""
+        try:
+            entry = pwd.getpwnam(name) if name else pwd.getpwuid(os.getuid())
+            home = entry.pw_dir
+        except KeyError:
+            home = ""
+    return home or os.path.expanduser("~")
+
+
+@router.post("/api/terminal/complete")
+async def terminal_complete(payload: TerminalCompleteRequest, current: dict = Depends(_admin_only)) -> dict:
+    """Live completion for the /terminal PWA (admin-only).
+
+    Returns path, command and recent-command candidates for the word under the
+    cursor. The working directory comes from the session's tmux pane when
+    known, else the target account's home. Listing failures degrade to an empty
+    list — the caller never sees a filesystem error.
+    """
+    if not _validate_target(payload.target):
+        raise HTTPException(status_code=400, detail="Invalid terminal target")
+    if len(payload.line) > _TERM_HISTORY_MAX_CMD:
+        raise HTTPException(status_code=400, detail="Terminal input line is too long")
+    username = (current or {}).get("username") or "?"
+    home = await asyncio.to_thread(_session_home, payload.target)
+    cwd = await asyncio.to_thread(_pane_current_path, payload.sid)
+    if not cwd:
+        cwd = home or tempfile.gettempdir()
+    history = await asyncio.to_thread(_load_history, username)
+    word, cmd_pos, suggestions = _complete_line(payload.line, payload.cursor, cwd, home, history)
+    return {"cwd": cwd, "word": word, "command_position": cmd_pos, "suggestions": suggestions}
+
+
+@router.post("/api/terminal/history")
+async def terminal_history_record(
+    payload: TerminalHistoryRequest, current: dict = Depends(_admin_only)
+) -> dict:
+    """Record one submitted command line in the caller's terminal history."""
+    username = (current or {}).get("username") or "?"
+    recorded = await asyncio.to_thread(_record_history, username, payload.command)
+    return {"ok": True, "recorded": recorded}
 
 
 # ── Clipboard image paste ────────────────────────────────────────────────

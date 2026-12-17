@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from ui_wait import wait_for_js
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-term-pwa-"))
@@ -79,14 +80,11 @@ def _check_osc52_clipboard(page, base: str) -> None:
     decoded text in navigator.clipboard.
     """
     page.bring_to_front()
-    page.click("#term-host")
+    page.click(".term-pane:not([hidden])")
     page.keyboard.type(r"printf '\033]52;c;aGVsbG8=\007'")
     page.keyboard.press("Enter")
     try:
-        page.wait_for_function(
-            "async () => (await navigator.clipboard.readText()) === 'hello'",
-            timeout=15000,
-        )
+        wait_for_js(page, "async () => (await navigator.clipboard.readText()) === 'hello'", timeout=15000)
         check("OSC 52 copy reaches the browser clipboard", True)
     except Exception as exc:  # noqa: BLE001 — report, don't crash the run
         got = page.evaluate("() => navigator.clipboard.readText().catch(() => '<unreadable>')")
@@ -195,34 +193,130 @@ def main() -> int:
             errors: list[str] = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-            page.goto(base + "/terminal")
+            page.goto(base + "/terminal?target=host")
             page.locator("#term-main").wait_for(state="visible", timeout=15000)
             check("admin sees the terminal", page.locator("#term-main").is_visible())
 
-            options = page.evaluate("[...document.querySelectorAll('#term-target option')].map((o) => o.value)")
-            check("target picker offers the host shell", "host" in options, json.dumps(options))
-            check(
-                "target picker defaults to host",
-                page.evaluate("document.getElementById('term-target').value") == "host",
-            )
+            check("target dropdown is gone", page.locator("#term-target").count() == 0)
+            check("tab bar is rendered", page.locator("#term-tabs").is_visible())
+            check("one tab exists for the session", page.locator("#term-tab-list .term-tab").count() == 1)
 
-            # Connected → the pill shows the target name.
-            page.wait_for_function("document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+            # Connected → the pill shows the login name.
+            wait_for_js(page, "document.getElementById('term-pill').textContent === 'host'", timeout=15000)
             check("WebSocket session connects", True)
-            check("xterm mounted", page.locator("#term-host .xterm").count() > 0)
+            check("xterm mounted", page.locator("#term-panes .xterm").count() > 0)
 
             # Round-trip: the echoed command line differs from the command's
             # output, so seeing the output proves bytes came back from the PTY.
-            page.click("#term-host")
+            page.click(".term-pane:not([hidden])")
             page.keyboard.type("printf 'TERM_PWA_%s\\n' OK42")
             page.keyboard.press("Enter")
-            page.wait_for_function(
-                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('TERM_PWA_OK42')",
-                timeout=15000,
-            )
+            wait_for_js(page, "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('TERM_PWA_OK42')", timeout=15000)
             check("PTY round-trip: command output renders in the terminal", True)
 
             _check_osc52_clipboard(page, base)
+
+            # ── suggestions: live chip strip + pure suggest.js model ─────────
+            page.click(".term-pane:not([hidden])")
+            page.keyboard.press("Control+U")
+            page.keyboard.type("ec")
+            page.wait_for_selector(
+                "#term-suggest:not([hidden]) .term-suggest-chip[data-kind='command']",
+                timeout=8000,
+            )
+            echo_chip = page.locator("#term-suggest .term-suggest-chip", has_text="echo").first
+            check("suggestion strip shows command candidates", echo_chip.count() == 1)
+            echo_chip.click()
+            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('echo')", timeout=8000)
+            check("accepting a chip inserts the completion into the prompt", True)
+            page.keyboard.press("Enter")
+            # History: the submitted command is recorded and suggested by prefix.
+            page.wait_for_timeout(400)
+            page.keyboard.type("ech")
+            wait_for_js(page, "() => !!document.querySelector(`#term-suggest .term-suggest-chip[data-kind='history']`)", timeout=8000)
+            check("recent commands are suggested from history", True)
+            page.keyboard.press("Control+C")
+
+            suggest_checks = page.evaluate("""async () => {
+                const mod = await import('/static/terminal/suggest.js');
+                const tracker = mod.createInputTracker();
+                const a = tracker.feed('cd Doc');
+                const token = mod.currentToken(a.line);
+                const dirBytes = mod.inputBytesFor(
+                    { value: 'Documents/', kind: 'dir', replace: 'word' }, a.line);
+                const histBytes = mod.inputBytesFor(
+                    { value: 'cd Documents', kind: 'history', replace: 'line' }, a.line);
+                const afterDir = mod.lineAfterSuggestion(
+                    a.line, { value: 'Documents/', kind: 'dir', replace: 'word' });
+                const cleared = new mod.createInputTracker();
+                cleared.feed('abc');
+                const clearedLine = cleared.feed('\\x7f\\x7f\\x15').line;
+                const arrows = mod.createInputTracker();
+                const arrowDirty = arrows.feed('\\x1b[A').dirty;
+                const tabber = mod.createInputTracker();
+                const tabDirty = tabber.feed('ec\\t').dirty;
+                const submitted = tabber.feed('\\r').submitted;
+                return { token, dirBytes, histBytes, afterDir, clearedLine,
+                         arrowDirty, tabDirty, submitted };
+            }""")
+            check(
+                "suggest.js extracts the token and its position",
+                suggest_checks["token"]["word"] == "Doc"
+                and suggest_checks["token"]["commandPosition"] is False
+                and suggest_checks["afterDir"] == "cd Documents/",
+                json.dumps(suggest_checks),
+            )
+            check(
+                "suggest.js builds replacement bytes (word + line)",
+                suggest_checks["dirBytes"] == "\x7f\x7f\x7fDocuments/"
+                and suggest_checks["histBytes"] == "\x15cd Documents",
+                json.dumps(suggest_checks),
+            )
+            check(
+                "suggest.js clears on backspace/Ctrl+U and flags dirty input",
+                suggest_checks["clearedLine"] == ""
+                and suggest_checks["arrowDirty"] is True
+                and suggest_checks["tabDirty"] is True
+                and suggest_checks["submitted"] == "ec",
+                json.dumps(suggest_checks),
+            )
+
+            # ── tabs: + opens a new login prompt inside the terminal ─────────
+            page.click("#term-tab-add")
+            wait_for_js(page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=8000)
+            check("+ adds a second tab", page.locator("#term-tab-list .term-tab").count() == 2)
+            check("no shell-login card is shown", page.locator("#term-shell-login").count() == 0)
+            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('login:')", timeout=15000)
+            check("new tab prompts for login inside the terminal", True)
+            page.keyboard.type("no_such_user_ethos\r")
+            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('Login failed')", timeout=15000)
+            check("failed login retries the prompt in the terminal", True)
+
+            # ── session restore: a saved tab list re-attaches both tmux sids ──
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-tabs') || 'null')")
+            base_tab = (saved or {}).get("tabs", [None])[0] if saved else None
+            if base_tab:
+                second = {"sid": "22222222-2222-4222-8222-222222222222", "target": "host", "login": "tab2"}
+                page.evaluate(
+                    "(payload) => localStorage.setItem('ethos-terminal-pwa-tabs', JSON.stringify(payload))",
+                    {"active": second["sid"], "tabs": [base_tab, second]},
+                )
+                page.reload()
+                page.locator("#term-main").wait_for(state="visible", timeout=15000)
+                wait_for_js(page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=15000)
+                check("two tabs restore after reload", page.locator("#term-tab-list .term-tab").count() == 2)
+                wait_for_js(page, "document.getElementById('term-pill').textContent === 'tab2'", timeout=15000)
+                check("restored active tab reconnects", True)
+                page.click("#term-tab-list .term-tab:first-child")
+                wait_for_js(page, "document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+                wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                    ".textContent.includes('TERM_PWA_OK42')", timeout=15000)
+                check("switching back re-attaches the first tab's session", True)
+            else:
+                check("tabs persist to localStorage", False, "no saved tab payload")
 
             # The shipped completion parser works inside the browser: feed it a
             # marker split across chunks, with an Enter recorded beforehand.

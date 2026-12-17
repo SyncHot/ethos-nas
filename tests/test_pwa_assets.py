@@ -543,6 +543,7 @@ def main() -> int:
         "'/terminal'," in sw
         and "/static/terminal/terminal.js" in sw
         and "/static/terminal/completion.js" in sw
+        and "/static/terminal/suggest.js" in sw
         and "/static/css/terminal.css" in sw,
     )
     check("worker precaches the OSC 52 clipboard module", "/static/core/osc52-clipboard.js" in sw)
@@ -576,10 +577,30 @@ def main() -> int:
     )
     check("completion watcher suppresses Ctrl+C (exit 130) alerts", "130" in completion_js)
 
+    suggest_js = (FRONTEND / "static" / "terminal" / "suggest.js").read_text()
+    check(
+        "terminal pwa ships the pure zsh-style suggestion model",
+        "createInputTracker" in suggest_js and "inputBytesFor" in suggest_js,
+    )
+    check(
+        "terminal pwa has tabs, terminal-native login and no target picker",
+        "term-tab-list" in term_html
+        and "term-shell-login" not in term_html
+        and "term-target" not in term_html
+        and "openNewTab" in term_js
+        and "target: 'login'" in term_js,
+    )
+
     terminal_py = (ROOT / "backend" / "routers" / "terminal.py").read_text()
     check(
         "backend injects the PROMPT_COMMAND marker for bash sessions",
         "PROMPT_COMMAND" in terminal_py and "ethos-done" in terminal_py,
+    )
+    check(
+        "terminal router exposes completion, history and the in-PTY login target",
+        "/api/terminal/complete" in terminal_py
+        and "/api/terminal/history" in terminal_py
+        and 'target in ("host", "sudo", "login")' in terminal_py,
     )
 
     # OSC 52 clipboard tap: PTY programs (pi's selection copy) write

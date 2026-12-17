@@ -1,9 +1,11 @@
 // EthOS Terminal — standalone PWA at /terminal (issue #4, docs/terminal-pwa.md).
 //
-// Installable phone/desktop client for the browser terminal: one xterm session
-// over `WS /ws/terminal/{target}` (same backend and wire protocol as the
-// desktop window), tmux persistence via a per-page sid, a target picker fed by
-// `/api/terminal/options`, and notifications when something finishes — a long
+// Installable phone/desktop client for the browser terminal: multi-tab xterm
+// sessions over `WS /ws/terminal/{target}` (same backend and wire protocol as
+// the desktop window), tmux persistence via a per-tab sid, a login-only shell
+// flow (no Target dropdown: sign in with a Linux login + password and the
+// shell runs as that user through the existing `user:<login>` target), live
+// zsh-style suggestions, and notifications when something finishes — a long
 // command completing (OSC marker from the injected PROMPT_COMMAND, parsed by
 // ./completion.js) or the session ending (shell exit / agent CLI done).
 //
@@ -11,27 +13,28 @@
 // the backend answers 403/close-4003 for non-admins and this page shows an
 // explanatory card instead of a dead terminal.
 
-import { getToken, setToken, getCurrentClaims, apiJsonFetch } from '../core/api.js';
+import { getToken, setToken, getCurrentClaims, apiJsonFetch, apiRequest } from '../core/api.js';
 import { connectWs } from '../core/ws.js';
 import { notify, desktopNotify, requestNotificationPermission } from '../core/notification-center.js';
 import { log } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { createCompletionWatcher } from './completion.js';
+import {
+    createInputTracker, inputBytesFor, lineAfterSuggestion,
+} from './suggest.js';
 import { createOsc52Tap } from '../core/osc52-clipboard.js';
 import { attachImagePaste, pasteImageFiles } from '../core/terminal-paste-image.js';
 
-const SID_KEY = '***';
-const TARGET_KEY = '***';
-const ALERTS_KEY = '***';
+const TABS_KEY = 'ethos-terminal-pwa-tabs';
+const ALERTS_KEY = 'ethos-terminal-pwa-alerts';
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
-// Alert thresholds offered in the menu; "off" disables command-finished alerts.
+// Alerts thresholds offered in the menu; "off" disables command-finished alerts.
 const ALERT_OPTIONS = [
     { value: 'off', label: 'Alerts off', ms: Infinity },
     { value: '10000', label: 'After 10 s', ms: 10_000 },
     { value: '30000', label: 'After 30 s', ms: 30_000 },
     { value: '120000', label: 'After 2 min', ms: 120_000 },
 ];
-
 const $ = (id) => document.getElementById(id);
 const els = {
     login: $('term-login'),
@@ -49,14 +52,16 @@ const els = {
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
     logout: $('term-logout'),
-    target: $('term-target'),
-    termHost: $('term-host'),
+    tabs: $('term-tab-list'),
+    tabAdd: $('term-tab-add'),
+    suggest: $('term-suggest'),
+    panes: $('term-panes'),
 };
 
 const state = {
-    options: null,          // /api/terminal/options payload
-    target: 'host',
-    session: null,          // live session object or null
+    options: null,          // /api/terminal/options payload (admin gate)
+    tabs: [],               // tab objects in tab-bar order
+    activeId: null,
     installPrompt: null,
     offline: !navigator.onLine,
 };
@@ -116,80 +121,19 @@ const PILL_CLASS = {
     error: 'is-bad', disconnected: '', offline: 'is-bad',
 };
 
-function setStatus(kind, text) {
-    els.pill.className = `term-pill ${PILL_CLASS[kind] || ''}`.trim();
-    els.pill.textContent = text;
+function renderPill() {
+    const tab = activeTab();
+    const status = tab ? tab.status : { kind: 'disconnected', text: 'no tab' };
+    els.pill.className = `term-pill ${PILL_CLASS[status.kind] || ''}`.trim();
+    els.pill.textContent = status.text;
 }
 
-// ── target picker ────────────────────────────────────────────────────────────
-
-function alertThresholdMs() {
-    const stored = localStorage.getItem(ALERTS_KEY) || '30000';
-    const option = ALERT_OPTIONS.find((o) => o.value === stored);
-    return option ? option.ms : 30_000;
+function setTabStatus(tab, kind, text) {
+    tab.status = { kind, text };
+    if (tab.id === state.activeId) renderPill();
 }
 
-/** Build the <select> from /api/terminal/options + running containers. */
-async function loadTargets() {
-    const opts = await apiJsonFetch('/api/terminal/options');   // throws 403 for non-admins
-    state.options = opts;
-
-    let containers = [];
-    try {
-        const data = await apiJsonFetch('/api/containers');
-        containers = (data && Array.isArray(data.containers) ? data.containers : [])
-            .filter((c) => c.status === 'running');
-    } catch { /* docker unavailable — skip the group */ }
-
-    const select = els.target;
-    select.innerHTML = '';
-    const addGroup = (label) => {
-        const group = document.createElement('optgroup');
-        group.label = label;
-        select.append(group);
-        return group;
-    };
-    const addOption = (group, value, label) => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = label;
-        group.append(option);
-    };
-
-    const hostGroup = addGroup('Host');
-    addOption(hostGroup, 'host', 'Host shell');
-    if (opts && opts.sudo_available) addOption(hostGroup, 'sudo', 'Sudo shell');
-
-    const users = (opts && Array.isArray(opts.users)) ? opts.users : [];
-    if (users.length) {
-        const userGroup = addGroup('Users');
-        for (const u of users) {
-            const suffix = opts.server_user === u.username ? ' (server)' : '';
-            addOption(userGroup, `user:${u.username}`, `${u.username}${suffix}`);
-        }
-    }
-
-    const agents = (opts && Array.isArray(opts.agents)) ? opts.agents : [];
-    if (agents.length) {
-        const agentGroup = addGroup('AI agents');
-        for (const a of agents) addOption(agentGroup, `agent:${a.name}`, a.label || a.name);
-    }
-
-    if (containers.length) {
-        const containerGroup = addGroup('Containers');
-        for (const c of containers) addOption(containerGroup, `container:${c.name}`, c.name);
-    }
-
-    // Initial target: ?target= param > remembered > host. All validated against
-    // the options we just loaded — never connect to an arbitrary string.
-    const params = new URLSearchParams(location.search);
-    const wanted = params.get('target') || localStorage.getItem(TARGET_KEY) || 'host';
-    const known = [...select.options].some((o) => o.value === wanted);
-    state.target = known ? wanted : 'host';
-    select.value = state.target;
-}
-
-// ── session id (tmux persistence) ────────────────────────────────────────────
+// ── tabs (multi-session, persisted so reloads re-attach tmux) ────────────────
 
 function newSid() {
     try {
@@ -203,32 +147,166 @@ function newSid() {
     });
 }
 
-/**
- * Boot sid for the first session after a page load — persisted in
- * sessionStorage so a reload re-attaches to the same tmux session instead of
- * orphaning it. A target switch gets a fresh sid on purpose: tmux
- * `new-session -A` would otherwise re-attach to the *previous* target's shell.
- */
-let _bootSid;
-try {
-    const stored = sessionStorage.getItem(SID_KEY);
-    _bootSid = (stored && VALID_SID.test(stored)) ? stored : newSid();
-    sessionStorage.setItem(SID_KEY, _bootSid);
-} catch {
-    _bootSid = newSid();   // storage unavailable — ephemeral sid is fine
+function loginFromTarget(target) {
+    const value = String(target || '');
+    if (value.startsWith('user:')) return value.slice(5);
+    if (value === 'login') return 'shell';
+    return value || 'shell';
 }
 
-function takeBootSid() {
-    const sid = _bootSid;
-    _bootSid = undefined;
-    return sid || newSid();
+function activeTab() {
+    return state.tabs.find((tab) => tab.id === state.activeId) || null;
 }
 
-// ── xterm + WebSocket session ────────────────────────────────────────────────
+function alertThresholdMs() {
+    const stored = localStorage.getItem(ALERTS_KEY) || '30000';
+    const option = ALERT_OPTIONS.find((o) => o.value === stored);
+    return option ? option.ms : 30_000;
+}
+
+function makeTab({ login, target, sid }) {
+    const resolvedSid = VALID_SID.test(sid || '') ? sid : newSid();
+    const resolvedTarget = target || 'login';
+    return {
+        id: resolvedSid,
+        sid: resolvedSid,
+        target: resolvedTarget,
+        login: login || loginFromTarget(resolvedTarget),
+        term: null,
+        fitAddon: null,
+        watcher: null,
+        osc52Tap: null,
+        pane: null,
+        ws: null,
+        connected: false,
+        intentionalClose: false,
+        ownCloseMsg: false,
+        wasConnected: false,
+        endNotified: false,
+        tracker: createInputTracker(),
+        suggestions: [],
+        suggestSeq: 0,
+        suggestTimer: null,
+        status: { kind: 'connecting', text: 'connecting…' },
+    };
+}
+
+function persistTabs() {
+    try {
+        localStorage.setItem(TABS_KEY, JSON.stringify({
+            active: state.activeId,
+            tabs: state.tabs.map((tab) => ({
+                sid: tab.sid, target: tab.target, login: tab.login,
+            })),
+        }));
+    } catch { /* storage unavailable — tabs still work for this page load */ }
+}
+
+function loadSavedTabs() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null');
+        if (!raw || !Array.isArray(raw.tabs)) return null;
+        const tabs = raw.tabs
+            .filter((tab) => tab && VALID_SID.test(tab.sid || '') && typeof tab.target === 'string' && tab.target)
+            .map((tab) => ({ sid: tab.sid, target: tab.target, login: tab.login || loginFromTarget(tab.target) }));
+        if (!tabs.length) return null;
+        const active = tabs.some((tab) => tab.sid === raw.active) ? raw.active : tabs[0].sid;
+        return { tabs, active };
+    } catch {
+        return null;
+    }
+}
+
+function renderTabs() {
+    els.tabs.innerHTML = '';
+    for (const tab of state.tabs) {
+        const node = document.createElement('div');
+        node.className = `term-tab${tab.id === state.activeId ? ' is-active' : ''}`;
+        node.setAttribute('role', 'tab');
+        node.setAttribute('aria-selected', String(tab.id === state.activeId));
+        node.dataset.tabId = tab.id;
+        const label = document.createElement('span');
+        label.className = 'term-tab-label';
+        label.textContent = tab.login || 'shell';
+        node.append(label);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'term-tab-close';
+        close.title = 'Close tab';
+        close.setAttribute('aria-label', `Close tab ${tab.login || ''}`.trim());
+        close.textContent = '×';
+        close.addEventListener('click', (event) => {
+            event.stopPropagation();
+            closeTab(tab.id);
+        });
+        node.append(close);
+        node.addEventListener('click', () => activateTab(tab.id));
+        els.tabs.append(node);
+    }
+}
+
+function activateTab(id) {
+    const tab = state.tabs.find((item) => item.id === id);
+    if (!tab) return;
+    state.activeId = id;
+    for (const item of state.tabs) {
+        if (item.pane) item.pane.hidden = item.id !== id;
+    }
+    hideSuggestions();
+    renderTabs();
+    persistTabs();
+    ensureTabTerm(tab);
+    if (!tab.ws && !tab.intentionalClose) connectTab(tab);
+    try { tab.fitAddon?.fit(); } catch { /* not laid out yet */ }
+    sendResize(tab);
+    renderPill();
+    tab.term?.focus();
+}
+
+function closeTab(id) {
+    const index = state.tabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    const tab = state.tabs[index];
+    tab.intentionalClose = true;
+    clearTabSuggestions(tab);
+    if (tab.ws) {
+        try { tab.ws.close(); } catch { /* already closed */ }
+        tab.ws = null;
+    }
+    if (tab.term) {
+        try { tab.term.dispose(); } catch { /* already disposed */ }
+        tab.term = null;
+    }
+    tab.pane?.remove();
+    state.tabs.splice(index, 1);
+    hideSuggestions();
+    if (state.activeId === id) {
+        state.activeId = null;
+        const next = state.tabs[Math.min(index, state.tabs.length - 1)];
+        if (next) {
+            activateTab(next.id);
+            return;
+        }
+        // No tabs left — a terminal always has at least one login prompt.
+        openNewTab();
+        return;
+    }
+    persistTabs();
+    renderTabs();
+}
+
+function openNewTab() {
+    // Every new tab starts at the terminal-native login prompt: the user types
+    // the Linux login and password inside the PTY itself (`login` target).
+    const tab = makeTab({ target: 'login', login: 'shell' });
+    state.tabs.push(tab);
+    activateTab(tab.id);
+}
+
+// ── xterm + WebSocket session (one per tab) ──────────────────────────────────
 
 const decoder = new TextDecoder();
-let term = null;
-let fitAddon = null;
+const encoder = new TextEncoder();
 
 function termTheme() {
     const cs = getComputedStyle(document.documentElement);
@@ -241,230 +319,316 @@ function termTheme() {
     };
 }
 
-// OSC 52 tap: pi and friends copy terminal selections by writing
-// `ESC ] 52;c;<base64>` — xterm.js ignores it, so we decode it here and put
-// the text into the browser clipboard (core/osc52-clipboard.js).
-const osc52Tap = createOsc52Tap();
+function createWatcher(tab) {
+    return createCompletionWatcher({
+        thresholdMs: alertThresholdMs(),
+        onDone: ({ exitCode, elapsedMs }) => {
+            const seconds = Math.round(elapsedMs / 1000);
+            const when = seconds >= 90 ? `${Math.round(seconds / 60)} min` : `${seconds} s`;
+            const message = `Command finished after ${when} (exit ${exitCode})`;
+            toast(message, exitCode === 0 ? 'success' : 'warning');
+            desktopNotify({
+                title: 'EthOS Terminal — command finished',
+                message,
+                tag: `ethos-terminal-done-${tab.sid}`,
+            });
+        },
+    });
+}
 
-const watcher = createCompletionWatcher({
-    thresholdMs: alertThresholdMs(),
-    onDone: ({ exitCode, elapsedMs }) => {
-        const seconds = Math.round(elapsedMs / 1000);
-        const when = seconds >= 90 ? `${Math.round(seconds / 60)} min` : `${seconds} s`;
-        const message = `Command finished after ${when} (exit ${exitCode})`;
-        toast(message, exitCode === 0 ? 'success' : 'warning');
-        desktopNotify({ title: 'EthOS Terminal — command finished', message, tag: 'ethos-terminal-done' });
-    },
-});
+function ensureTabTerm(tab) {
+    if (tab.term || typeof window.Terminal === 'undefined') return tab.term;
+    const pane = document.createElement('div');
+    pane.className = 'term-host term-pane';
+    pane.dataset.sid = tab.sid;
+    pane.hidden = tab.id !== state.activeId;
+    els.panes.append(pane);
+    tab.pane = pane;
 
-function ensureTerm() {
-    if (term || typeof window.Terminal === 'undefined') return term;
-    term = new window.Terminal({
+    const term = new window.Terminal({
         cursorBlink: true,
         fontSize: 13,
         fontFamily: "'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace",
         scrollback: 3000,
         theme: termTheme(),
     });
-    fitAddon = new window.FitAddon.FitAddon();
+    const fitAddon = new window.FitAddon.FitAddon();
     term.loadAddon(fitAddon);
-    term.open(els.termHost);
+    term.open(pane);
+    tab.term = term;
+    tab.fitAddon = fitAddon;
+    tab.watcher = createWatcher(tab);
+    // OSC 52 tap: pi and friends copy terminal selections by writing
+    // `ESC ] 52;c;<base64>` — xterm.js ignores it, so we decode it here and put
+    // the text into the browser clipboard (core/osc52-clipboard.js).
+    tab.osc52Tap = createOsc52Tap();
+
     // Let the browser handle Ctrl/Cmd+V (paste) and Ctrl/Cmd+C with a selection
     // (copy) — same reasoning as the desktop app (apps/terminal.js).
     term.attachCustomKeyEventHandler((ev) => {
         if (ev.type === 'keydown' && ev.key.toLowerCase() === 'v' && (ev.ctrlKey || ev.metaKey) && !ev.altKey) {
             return false;
         }
-        if (ev.type === 'keydown' && ev.key.toLowerCase() === 'c' && (ev.ctrlKey || ev.metaKey) && !ev.altKey && term.hasSelection()) {
+        if (ev.type === 'keydown' && ev.key.toLowerCase() === 'c'
+            && (ev.ctrlKey || ev.metaKey) && !ev.altKey && term.hasSelection()) {
             return false;
         }
         return true;
     });
     term.onData((data) => {
-        const s = state.session;
-        if (s && s.ws && s.ws.readyState === WebSocket.OPEN) {
-            s.ws.send(encoder.encode(data));
+        if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(encoder.encode(data));
         }
-        if (data.includes('\r') || data.includes('\n')) watcher.noteEnter();
+        if (data.includes('\r') || data.includes('\n')) {
+            tab.watcher.noteEnter();
+        }
+        noteTypedInput(tab, data);
     });
-    // Clipboard image paste + drag & drop (parity with the desktop app,
-    // apps/terminal.js): shared core helper — capture-phase paste listener,
-    // multi-image support, POSIX quoting of the returned path. The path is
-    // inserted as keyboard input, never executed.
-    attachImagePaste(els.termHost, {
-        getTarget: () => (state.session ? state.session.target : (state.target || 'host')),
-        getSid: () => (state.session && state.session.sid) || '',
+    // Clipboard image paste + drag & drop (parity with the desktop app).
+    attachImagePaste(pane, {
+        getTarget: () => tab.target,
+        getSid: () => tab.sid,
         insert: (text) => {
-            if (term) {
-                term.focus();
-                term.paste(text);
+            if (tab.term) {
+                tab.term.focus();
+                tab.term.paste(text);
             }
         },
     });
-
-    els.termHost.addEventListener('pointerdown', () => term.focus());
-
-    // Theme follows the page (light/dark toggle in the menu).
-    new MutationObserver(() => { if (term) term.options.theme = termTheme(); })
-        .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    pane.addEventListener('pointerdown', () => term.focus());
 
     const ro = new ResizeObserver(() => {
-        if (!fitAddon || !term) return;
-        try { fitAddon.fit(); sendResize(); } catch { /* hidden — refit on next resize */ }
+        if (tab.id !== state.activeId || !tab.fitAddon) return;
+        try {
+            tab.fitAddon.fit();
+            sendResize(tab);
+        } catch { /* hidden — refit on next resize */ }
     });
-    ro.observe(els.termHost);
+    ro.observe(pane);
     return term;
 }
 
-/**
- * "Paste image" menu button — phones have no Ctrl+V: the system paste menu
- * does not always deliver an image through a `paste` event, so read the
- * clipboard explicitly (navigator.clipboard.read(); needs a user gesture and
- * a secure context). Upload + insert go through the shared core helper.
- */
-async function pasteImageFromClipboard() {
-    toggleMenu(false);
-    try {
-        if (!navigator.clipboard || !navigator.clipboard.read) {
-            throw new Error('this browser cannot read the clipboard — copy the image, then paste into the terminal');
-        }
-        const items = await navigator.clipboard.read();
-        const files = [];
-        for (const item of items) {
-            const type = item.types.find((t) => t.startsWith('image/'));
-            if (!type) continue;
-            const blob = await item.getType(type);
-            const ext = (type.split('/')[1] || 'png').split(';')[0];
-            files.push(new File([blob], `pasted-image.${ext}`, { type }));
-        }
-        if (!files.length) {
-            toast('No image in the clipboard — copy an image first', 'info');
-            return;
-        }
-        const s = state.session;
-        await pasteImageFiles(files, {
-            target: s ? s.target : (state.target || 'host'),
-            sid: (s && s.sid) || '',
-            insert: (text) => {
-                if (term) {
-                    term.focus();
-                    term.paste(text);
-                }
-            },
-        });
-    } catch (err) {
-        const detail = err?.detail || err?.message || 'Clipboard read failed';
-        log('error', `Terminal image paste (clipboard.read) failed: ${detail}`, '', { source: 'browser:terminal-pwa' });
-        toast(`Image paste failed: ${detail}`, 'error');
-    }
-}
-
-const encoder = new TextEncoder();
-
-function sendResize() {
-    const s = state.session;
-    if (!s || !s.ws || s.ws.readyState !== WebSocket.OPEN || !term) return;
-    const cols = term.cols, rows = term.rows;
+function sendResize(tab) {
+    if (!tab || !tab.ws || tab.ws.readyState !== WebSocket.OPEN || !tab.term) return;
+    const cols = tab.term.cols, rows = tab.term.rows;
     if (!cols || !rows) return;
-    try { s.ws.send(JSON.stringify({ type: 'resize', cols, rows })); } catch { /* ignore */ }
+    try { tab.ws.send(JSON.stringify({ type: 'resize', cols, rows })); } catch { /* ignore */ }
 }
 
-function closeSession() {
-    const s = state.session;
-    state.session = null;
-    watcher.reset();
-    if (!s) return;
-    s.intentionalClose = true;
-    if (s.ws) { try { s.ws.close(); } catch { /* ignore */ } s.ws = null; }
-}
-
-async function connect(target) {
-    closeSession();
-    state.target = target;
-    try { localStorage.setItem(TARGET_KEY, target); } catch { /* ignore */ }
-    if (els.target.value !== target) els.target.value = target;
-    if (!ensureTerm()) {
-        setStatus('error', 'xterm.js failed to load — reload the page');
+function connectTab(tab) {
+    const term = ensureTabTerm(tab);
+    if (!term) {
+        setTabStatus(tab, 'error', 'xterm.js failed to load — reload the page');
         return;
     }
-    try { fitAddon.fit(); } catch { /* ignore */ }
+    if (tab.ws) {
+        tab.intentionalClose = true;
+        try { tab.ws.close(); } catch { /* ignore */ }
+        tab.ws = null;
+    }
+    tab.intentionalClose = false;
+    tab.ownCloseMsg = false;
+    tab.wasConnected = false;
+    tab.endNotified = false;
+    tab.watcher.reset();
+    tab.osc52Tap.reset();
+    tab.tracker.reset();
+    clearTabSuggestions(tab, { hideStrip: tab.id === state.activeId });
+    if (tab.id === state.activeId) {
+        try { tab.fitAddon.fit(); } catch { /* ignore */ }
+    }
+    term.write(`\x1b[90mConnecting to ${tab.login}…\x1b[0m\r\n`);
+    setTabStatus(tab, 'connecting', `connecting → ${tab.login}`);
 
-    const s = {
-        target,
-        sid: takeBootSid(),
-        ws: null,
-        intentionalClose: false,
-        ownCloseMsg: false,
-        wasConnected: false,
-        endNotified: false,
-    };
-    state.session = s;
-    term.write(`\x1b[90mConnecting to ${target}…\x1b[0m\r\n`);
-    setStatus('connecting', `connecting → ${target}`);
-
-    // core/ws.js appends the JWT, handles jittered backoff and stop codes;
-    // tmux re-attaches on reconnect (docs/terminal.md).
-    osc52Tap.reset(); // fresh tmux attach — drop any partial sequence from before
-    s.ws = connectWs(`/ws/terminal/${encodeURIComponent(target)}?sid=${s.sid}`, (data) => {
-        if (state.session !== s || !term) return;
-        if (typeof data === 'string') {
-            term.write(data);
-            watcher.feed(data);
-            osc52Tap.feed(data);
-        } else if (data instanceof ArrayBuffer) {
-            const bytes = new Uint8Array(data);
-            term.write(bytes);
-            // stream:true keeps multi-byte characters intact across chunks.
-            const text = decoder.decode(bytes, { stream: true });
-            watcher.feed(text);
-            osc52Tap.feed(text);
-        }
-    }, {
-        appId: 'terminal-pwa',
-        isJson: false,
-        name: `terminal-pwa:${target}`,
-        stopOnCodes: [1000, 4002, 4003, 4004],
-        heartbeatMs: 30_000,
-        onOpen: (ws) => {
-            ws.binaryType = 'arraybuffer';
-            if (state.session !== s) return;
-            s.wasConnected = true;
-            setStatus('connected', target);
-            sendResize();
-            term.focus();
-        },
-        onClose: (ev) => {
-            if (state.session !== s || s.intentionalClose) return;
-            s.ownCloseMsg = true;
-            const code = ev && ev.code;
-            if (code === 1000) {
-                setStatus('disconnected', 'shell exited');
-                // "pi ended a task" / command chain done: the session itself
-                // ended. Notify once per connection generation, but only when
-                // the session had actually run something.
-                if (s.wasConnected && !s.endNotified) {
-                    s.endNotified = true;
-                    const message = `Session on ${target} ended — shell exited.`;
-                    toast(message, 'info');
-                    desktopNotify({ title: 'EthOS Terminal — session ended', message, tag: 'ethos-terminal-end' });
-                }
-                return;
+    tab.ws = connectWs(
+        `/ws/terminal/${encodeURIComponent(tab.target)}?sid=${tab.sid}`,
+        (data) => {
+            if (!tab.term) return;
+            if (typeof data === 'string') {
+                tab.term.write(data);
+                tab.watcher.feed(data);
+                tab.osc52Tap.feed(data);
+            } else if (data instanceof ArrayBuffer) {
+                const bytes = new Uint8Array(data);
+                tab.term.write(bytes);
+                // stream:true keeps multi-byte characters intact across chunks.
+                const text = decoder.decode(bytes, { stream: true });
+                tab.watcher.feed(text);
+                tab.osc52Tap.feed(text);
             }
-            if (code === 4001) { setStatus('error', 'authentication failed — reload the page'); return; }
-            if (code === 4002) { setStatus('error', 'target rejected — pick another target'); return; }
-            if (code === 4003) { showAdminCard(); return; }
-            if (code === 4004) { setStatus('error', 'invalid working directory'); return; }
         },
-        onReconnectScheduled: (delay) => {
-            if (state.session !== s) return;
-            setStatus('reconnecting', `disconnected — retrying in ${Math.ceil(delay / 1000)}s`);
+        {
+            appId: 'terminal-pwa',
+            isJson: false,
+            name: `terminal-pwa:${tab.login}`,
+            stopOnCodes: [1000, 4002, 4003, 4004],
+            heartbeatMs: 30_000,
+            onOpen: (ws) => {
+                ws.binaryType = 'arraybuffer';
+                tab.wasConnected = true;
+                setTabStatus(tab, 'connected', tab.login);
+                sendResize(tab);
+                if (tab.id === state.activeId) tab.term?.focus();
+            },
+            onClose: (ev) => {
+                if (tab.intentionalClose) return;
+                tab.ownCloseMsg = true;
+                const code = ev && ev.code;
+                if (code === 1000) {
+                    setTabStatus(tab, 'disconnected', 'shell exited');
+                    // "pi ended a task" / command chain done: the session itself
+                    // ended. Notify once per connection generation, but only when
+                    // the session had actually run something.
+                    if (tab.wasConnected && !tab.endNotified) {
+                        tab.endNotified = true;
+                        const message = `Session on ${tab.login} ended — shell exited.`;
+                        toast(message, 'info');
+                        desktopNotify({
+                            title: 'EthOS Terminal — session ended',
+                            message,
+                            tag: `ethos-terminal-end-${tab.sid}`,
+                        });
+                    }
+                    return;
+                }
+                if (code === 4001) { setTabStatus(tab, 'error', 'authentication failed — reload the page'); return; }
+                if (code === 4002) { setTabStatus(tab, 'error', 'login rejected'); return; }
+                if (code === 4003) { showAdminCard(); return; }
+                if (code === 4004) { setTabStatus(tab, 'error', 'invalid working directory'); return; }
+            },
+            onReconnectScheduled: (delay) => {
+                setTabStatus(tab, 'reconnecting', `disconnected — retrying in ${Math.ceil(delay / 1000)}s`);
+            },
+            onAuthFailure: () => {
+                // ws.js treats 4003 as an auth close; codes this page messages
+                // itself are suppressed via ownCloseMsg (same as the desktop app).
+                if (!tab.ownCloseMsg) setTabStatus(tab, 'error', 'authentication failed — reload the page');
+            },
         },
-        onAuthFailure: () => {
-            // ws.js treats 4003 as an auth close; codes this page messages
-            // itself are suppressed via ownCloseMsg (same as the desktop app).
-            if (state.session === s && !s.ownCloseMsg) setStatus('error', 'authentication failed — reload the page');
-        },
+    );
+}
+
+// ── suggestions (zsh-style completions, docs/terminal-pwa.md) ────────────────
+// ./suggest.js owns the pure input-line model; this section debounces the
+// POST /api/terminal/complete calls for the active tab, renders the chip strip
+// and accepts a chip by sending the right backspaces/Ctrl+U + text to the PTY.
+
+const SUGGEST_DEBOUNCE_MS = 120;
+const SUGGEST_MAX_CHIPS = 12;
+
+function recordHistory(command) {
+    apiRequest('/api/terminal/history', { method: 'POST', body: { command } }).catch((error) => {
+        log('warn', 'terminal-pwa', 'history record failed', { detail: errorText(error) });
     });
+}
+
+function noteTypedInput(tab, data) {
+    if (!tab.tracker) return;
+    const event = tab.tracker.feed(data);
+    if (event.submitted !== null) {
+        clearTabSuggestions(tab, { hideStrip: tab.id === state.activeId });
+        if (tab.id === state.activeId) hideSuggestions();
+        const command = event.submitted.trim();
+        if (command) recordHistory(command);
+        return;
+    }
+    if (event.dirty || !event.line.trim()) {
+        clearTabSuggestions(tab, { hideStrip: tab.id === state.activeId });
+        return;
+    }
+    scheduleSuggestions(tab);
+}
+
+function scheduleSuggestions(tab) {
+    if (tab.suggestTimer) clearTimeout(tab.suggestTimer);
+    const line = tab.tracker ? tab.tracker.line : '';
+    if (!line.trim()) {
+        clearTabSuggestions(tab, { hideStrip: tab.id === state.activeId });
+        return;
+    }
+    tab.suggestTimer = setTimeout(() => {
+        tab.suggestTimer = null;
+        fetchSuggestions(tab, line).catch(() => { /* logged inside */ });
+    }, SUGGEST_DEBOUNCE_MS);
+}
+
+async function fetchSuggestions(tab, line) {
+    const seq = ++tab.suggestSeq;
+    try {
+        const payload = await apiRequest('/api/terminal/complete', {
+            method: 'POST',
+            body: { target: tab.target, sid: tab.sid, line, cursor: line.length },
+        });
+        // A newer keystroke invalidated this response — drop it.
+        if (seq !== tab.suggestSeq || !tab.tracker || tab.tracker.line !== line) return;
+        tab.suggestions = Array.isArray(payload?.suggestions) ? payload.suggestions : [];
+        if (tab.id === state.activeId) renderSuggestions(tab);
+    } catch (error) {
+        if (seq === tab.suggestSeq) {
+            log('debug', 'terminal-pwa', 'completion request failed', { detail: errorText(error) });
+        }
+    }
+}
+
+function clearTabSuggestions(tab, { hideStrip = false } = {}) {
+    tab.suggestSeq += 1;
+    tab.suggestions = [];
+    if (tab.suggestTimer) {
+        clearTimeout(tab.suggestTimer);
+        tab.suggestTimer = null;
+    }
+    if (hideStrip) hideSuggestions();
+}
+
+function renderSuggestions(tab) {
+    const items = tab.suggestions || [];
+    if (tab.id !== state.activeId || !items.length) {
+        hideSuggestions();
+        return;
+    }
+    els.suggest.innerHTML = '';
+    for (const item of items.slice(0, SUGGEST_MAX_CHIPS)) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'term-suggest-chip';
+        chip.setAttribute('role', 'option');
+        chip.dataset.kind = item.kind || '';
+        const kind = document.createElement('span');
+        kind.className = 'term-suggest-kind';
+        kind.textContent = item.kind || '';
+        chip.append(kind);
+        const label = document.createElement('span');
+        label.textContent = item.label || item.value || '';
+        chip.append(label);
+        chip.addEventListener('click', (event) => {
+            event.preventDefault();
+            acceptSuggestion(tab, item);
+        });
+        els.suggest.append(chip);
+    }
+    els.suggest.hidden = false;
+}
+
+function acceptSuggestion(tab, item) {
+    if (!item || typeof item.value !== 'string' || !tab.tracker) return;
+    const line = tab.tracker.line;
+    const bytes = inputBytesFor(item, line);
+    if (!bytes) return;
+    tab.tracker.setLine(lineAfterSuggestion(line, item));
+    clearTabSuggestions(tab, { hideStrip: true });
+    if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
+        tab.ws.send(encoder.encode(bytes));
+    }
+    tab.term?.focus();
+    // Accepting a directory invites the next completion (its contents).
+    if (item.kind === 'dir' || String(item.value).endsWith('/')) {
+        scheduleSuggestions(tab);
+    }
+}
+
+function hideSuggestions() {
+    els.suggest.hidden = true;
+    els.suggest.innerHTML = '';
 }
 
 // ── install / theme / menu ───────────────────────────────────────────────────
@@ -501,6 +665,49 @@ function toggleMenu(force) {
     els.menu.hidden = !open;
     els.menuBtn.setAttribute('aria-expanded', String(open));
     updateInstallButton();
+}
+
+/**
+ * "Paste image" menu button — phones have no Ctrl+V: the system paste menu
+ * does not always deliver an image through a `paste` event, so read the
+ * clipboard explicitly (navigator.clipboard.read(); needs a user gesture and
+ * a secure context). Upload + insert go through the shared core helper.
+ */
+async function pasteImageFromClipboard() {
+    toggleMenu(false);
+    const tab = activeTab();
+    try {
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+            throw new Error('this browser cannot read the clipboard — copy the image, then paste into the terminal');
+        }
+        const items = await navigator.clipboard.read();
+        const files = [];
+        for (const item of items) {
+            const type = item.types.find((t) => t.startsWith('image/'));
+            if (!type) continue;
+            const blob = await item.getType(type);
+            const ext = (type.split('/')[1] || 'png').split(';')[0];
+            files.push(new File([blob], `pasted-image.${ext}`, { type }));
+        }
+        if (!files.length) {
+            toast('No image in the clipboard — copy an image first', 'info');
+            return;
+        }
+        await pasteImageFiles(files, {
+            target: tab ? tab.target : 'host',
+            sid: (tab && tab.sid) || '',
+            insert: (text) => {
+                if (tab && tab.term) {
+                    tab.term.focus();
+                    tab.term.paste(text);
+                }
+            },
+        });
+    } catch (err) {
+        const detail = err?.detail || err?.message || 'Clipboard read failed';
+        log('error', `Terminal image paste (clipboard.read) failed: ${detail}`, '', { source: 'browser:terminal-pwa' });
+        toast(`Image paste failed: ${detail}`, 'error');
+    }
 }
 
 async function enableNotifications() {
@@ -541,13 +748,15 @@ function bindEvents() {
             setToken(payload.token);
             localStorage.setItem('token', payload.token);
             localStorage.setItem('user', JSON.stringify(payload.user || {}));
-            window.location.reload();
+            await startMain();
         } catch {
             els.loginError.textContent = 'The NAS is unreachable.';
         } finally {
             button.disabled = false;
         }
     });
+
+    els.tabAdd.addEventListener('click', () => openNewTab());
 
     els.menuBtn.addEventListener('click', () => toggleMenu());
     els.pasteImage?.addEventListener('click', pasteImageFromClipboard);
@@ -560,37 +769,32 @@ function bindEvents() {
     els.notif?.addEventListener('click', enableNotifications);
     els.theme?.addEventListener('click', toggleTheme);
     els.logout?.addEventListener('click', () => {
-        try { localStorage.removeItem('token'); localStorage.removeItem('user'); } catch { /* ignore */ }
+        try {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            // Do not leave tmux sessions of the signed-out account restorable.
+            localStorage.removeItem(TABS_KEY);
+        } catch { /* ignore */ }
         fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => { /* ignore */ });
         window.location.reload();
     });
 
     els.alerts.addEventListener('change', () => {
         try { localStorage.setItem(ALERTS_KEY, els.alerts.value); } catch { /* ignore */ }
-        watcher.setThreshold(alertThresholdMs());
-    });
-
-    els.target.addEventListener('change', () => {
-        const value = els.target.value;
-        if (!value || value === state.target) return;
-        // Fresh sid per target switch — tmux would re-attach the old shell.
-        _bootSid = newSid();
-        try { sessionStorage.setItem(SID_KEY, _bootSid); } catch { /* ignore */ }
-        connect(value).catch((error) => {
-            log('error', 'terminal-pwa', 'connect failed', { detail: errorText(error) });
-            setStatus('error', errorText(error));
-        });
+        for (const tab of state.tabs) tab.watcher?.setThreshold(alertThresholdMs());
     });
 
     window.addEventListener('offline', () => {
         state.offline = true;
-        setStatus('offline', 'offline — the terminal needs the NAS');
+        const tab = activeTab();
+        if (tab) setTabStatus(tab, 'offline', 'offline — the terminal needs the NAS');
     });
     window.addEventListener('online', () => {
         state.offline = false;
-        const s = state.session;
-        setStatus(s && s.ws && s.ws.readyState === WebSocket.OPEN ? 'connected' : 'disconnected',
-            s ? s.target : 'disconnected');
+        const tab = activeTab();
+        if (!tab) return;
+        const open = tab.ws && tab.ws.readyState === WebSocket.OPEN;
+        setTabStatus(tab, open ? 'connected' : 'disconnected', open ? tab.login : 'disconnected');
     });
 
     window.addEventListener('beforeinstallprompt', (event) => {
@@ -599,14 +803,54 @@ function bindEvents() {
         updateInstallButton();
     });
 
-    // Closing the page must not leave the PTY orphaned when tmux is absent.
+    // Closing the page must not leave PTYs orphaned when tmux is absent.
     window.addEventListener('pagehide', () => {
-        const s = state.session;
-        if (s && s.ws) { try { s.ws.close(); } catch { /* ignore */ } }
+        for (const tab of state.tabs) {
+            tab.intentionalClose = true;
+            try { tab.ws?.close(); } catch { /* ignore */ }
+        }
     });
+
+    // Theme follows the page (light/dark toggle in the menu).
+    new MutationObserver(() => {
+        for (const tab of state.tabs) {
+            if (tab.term) tab.term.options.theme = termTheme();
+        }
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }
 
 // ── boot ─────────────────────────────────────────────────────────────────────
+
+async function startMain() {
+    try {
+        state.options = await apiJsonFetch('/api/terminal/options');
+    } catch (error) {
+        if (error?.status === 403) { showAdminCard(); return; }
+        if (error?.status === 401) { showLogin(); return; }
+        showMain();
+        renderPill();
+        toast(`Could not start the terminal: ${errorText(error)}`, 'error');
+        return;
+    }
+    showMain();
+    const saved = loadSavedTabs();
+    if (saved) {
+        for (const item of saved.tabs) state.tabs.push(makeTab(item));
+        state.activeId = saved.active;
+        activateTab(saved.active);
+        return;
+    }
+    // Advanced/test escape hatch: `?target=host` (or `container:<name>`,
+    // `agent:<name>`) opens that backend target directly, no login prompt.
+    const forcedTarget = new URLSearchParams(location.search).get('target');
+    if (forcedTarget) {
+        const tab = makeTab({ target: forcedTarget, login: loginFromTarget(forcedTarget) });
+        state.tabs.push(tab);
+        activateTab(tab.id);
+        return;
+    }
+    openNewTab();
+}
 
 async function boot() {
     bindEvents();
@@ -619,36 +863,20 @@ async function boot() {
         els.alerts.append(node);
     }
     els.alerts.value = localStorage.getItem(ALERTS_KEY) || '30000';
-    watcher.setThreshold(alertThresholdMs());
 
     if (!authed()) { showLogin(); return; }
-
-    try {
-        await loadTargets();
-    } catch (error) {
-        if (error?.status === 403) { showAdminCard(); return; }
-        if (error?.status === 401) { showLogin(); return; }
-        showMain();
-        setStatus('error', errorText(error));
-        toast(`Could not load terminal targets: ${errorText(error)}`, 'error');
-        return;
-    }
-
-    showMain();
-    try {
-        await connect(state.target);
-    } catch (error) {
-        setStatus('error', errorText(error));
-    }
+    await startMain();
 
     // Service worker: precached shell + install prompt (same as the other PWAs).
     if (window.isSecureContext && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js').catch((error) => log('warn', 'terminal-pwa', 'SW registration failed', { detail: String(error) }));
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+            log('warn', 'terminal-pwa', 'SW registration failed', { detail: String(error) });
+        });
     }
 }
 
 boot().catch((error) => {
     log('error', 'terminal-pwa', 'boot failed', { detail: String(error) });
     showMain();
-    setStatus('error', 'failed to start — reload the page');
+    renderPill();
 });

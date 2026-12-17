@@ -22,6 +22,7 @@ so no dead window appears.
 | Target | Command |
 |---|---|
 | `host` | `/bin/bash --login` (the account running the server) |
+| `login` | in-PTY login prompt: asks for the login name, then `su - <name>` asks for the password; retries on failure (used by the `/terminal` PWA for every new tab) |
 | `sudo` | `sudo /bin/bash --login` (hidden when the service account has no sudo rule) |
 | `user:<name>` | `su - <name>` — PAM password prompt inside the PTY |
 | `container:<name>` | `docker exec -it <name> /bin/sh -c '…exec bash or sh…'` (bash fallback for alpine/busybox images) |

@@ -78,11 +78,13 @@
             </section>
 
             <section id="term-main" hidden>
-                <div class="term-target-row">
-                    <label for="term-target">Target</label>
-                    <select id="term-target" aria-label="Terminal target"></select>
+                <div class="term-tabs" id="term-tabs">
+                    <div class="term-tab-list" id="term-tab-list" role="tablist" aria-label="Terminal tabs"></div>
+                    <button class="term-tab-add" id="term-tab-add" type="button"
+                            title="New tab" aria-label="New terminal tab">+</button>
                 </div>
-                <div id="term-host" class="term-host" data-testid="terminal-pwa-output"></div>
+                <div id="term-suggest" class="term-suggest" hidden role="listbox" aria-label="Suggestions"></div>
+                <div class="term-panes" id="term-panes"></div>
             </section>
         </main>
     </div>

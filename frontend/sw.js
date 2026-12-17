@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v13';
+const CACHE_VERSION = 'ethos-shell-v14';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -156,6 +156,7 @@ const SHELL_URLS = [
     '/static/css/terminal.css',
     '/static/terminal/terminal.js',
     '/static/terminal/completion.js',
+    '/static/terminal/suggest.js',
     '/static/icons/terminal-192.png',
     '/static/icons/terminal-512.png',
     '/static/icons/terminal-maskable-512.png',

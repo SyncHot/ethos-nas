@@ -94,7 +94,7 @@ _DROP_JS = """async (names) => {
     for (const name of names) {
         dt.items.add(new File([bytes], name, { type: 'image/png' }));
     }
-    const host = document.getElementById('term-host');
+    const host = document.querySelector('.term-pane:not([hidden])');
     const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
     host.dispatchEvent(over);
     const dropped = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
@@ -179,7 +179,7 @@ def main() -> int:
 
             from ui_wait import wait_for_js
 
-            page.goto(base + "/terminal")
+            page.goto(base + "/terminal?target=host")
             page.locator("#term-main").wait_for(state="visible", timeout=15000)
             wait_for_js(
                 page,
