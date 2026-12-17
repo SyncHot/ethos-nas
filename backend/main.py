@@ -227,6 +227,15 @@ async def lifespan(app: FastAPI):
     # Trim caches, the recycle bin and abandoned uploads (services/retention_service.py)
     start_retention_sweeper()
 
+    # Terminal clipboard images: delete pasted-* files older than the TTL
+    # (routers/terminal.py keeps the registry; they land outside DATA_DIR).
+    try:
+        from backend.routers import terminal as _terminal_router
+
+        await asyncio.to_thread(_terminal_router.sweep_pastes)
+    except Exception:
+        logger.error("Terminal paste sweep failed", exc_info=True)
+
     # Temporary, escalating IP bans from failed logins (services/autoban_service.py)
     start_autoban()
 

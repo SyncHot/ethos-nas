@@ -108,25 +108,58 @@ attach redraw restores the live screen.
 ## Clipboard image paste
 
 - The frontend (desktop app **and** `/terminal` PWA) intercepts `paste`
-  events that carry an image, uploads the file to
+  events that carry an image, uploads each file to
   `POST /api/terminal/paste-image` (admin-only, multipart: `target`, `sid`,
-  `file`) and inserts the returned path into the prompt via `term.paste()` —
-  nothing is executed; the user presses Enter.
+  `file`) and inserts the returned path(s) into the prompt via `term.paste()` —
+  nothing is executed; the user presses Enter. Both frontends share
+  `frontend/static/core/terminal-paste-image.js` (`attachImagePaste`,
+  `pasteImageFiles`, `quoteShellPath`); the Code Editor package keeps its own
+  copy of the contract because packages cannot import core modules.
 - **The listener must be registered in the capture phase**
   (`addEventListener('paste', h, true)`): xterm.js binds its own `paste` handler
   to the helper textarea and that handler calls `ev.stopPropagation()`
   (`handlePasteEvent`), so a bubbling listener on the container never fires
   while the terminal has focus — i.e. exactly when a user pastes. This was the
   v2.56.16 bug: the upload path existed but was unreachable. Guard:
-  `tests/test_terminal_image_paste.py`.
+  `tests/test_terminal_image_paste.py` (source shape) and
+  `tests/test_terminal_image_paste_ui.py` (Playwright E2E against `/terminal`).
 - A clipboard that carries **both** text and an image (some screenshot tools do
   this) uploads the image; there is no `hasText` short-circuit.
+- **Several images in one paste** (or several files dropped at once) are
+  uploaded sequentially and their paths joined with spaces into a single
+  `term.paste()`; uploads happen one by one so a failure mid-batch reports the
+  files already saved. The helper reports progress through `core/progress.js`
+  (`startTask`) when a batch has more than one file or exceeds 2 MiB.
+- **Drag & drop**: dropping image files on the terminal container uploads them
+  exactly like a paste (`dragover` is prevented only for image files, so text
+  drags still reach xterm). The Code Editor terminal panel has the same DnD.
+- **Quoting**: inserted paths go through `quoteShellPath()` — paths made only
+  of `[A-Za-z0-9_@%+=:,./-]` stay unquoted, anything else (spaces, quotes,
+  `$`, `;`, …) is single-quoted with the `'\''` idiom, so a path with spaces
+  pastes as one shell word instead of executing the second half.
+- The `/terminal` PWA menu has a **"Paste image"** button
+  (`navigator.clipboard.read()` → first image item → same upload path) for
+  phones where synthesising a paste event is not possible; an empty clipboard
+  gets an informational toast, no upload.
 - Destination: the tmux pane's current directory when known (host/`user:`/
   `sudo:`/`agent:` targets), `/tmp` inside the container for `container:`
   targets (`docker exec -i … cat > /tmp/pasted-*`), else the system temp dir.
 - Limits: 10 MiB, `image/png|jpeg|gif|webp|bmp` only (415 otherwise);
   filenames are server-generated `pasted-<timestamp>[-n].<ext>` and never
   overwrite. The file is written by the service account.
+- **Cleanup**: every saved file is recorded in a JSON registry
+  (`<DATA_DIR>/terminal_pastes.json` via `json_store`, newest last, capped at
+  500 entries — overflow files are deleted oldest-first). A sweep deletes
+  files older than **24 h** (container targets via `docker exec … rm -f`)
+  and runs at startup (lifespan) plus lazily at most every 6 h after any
+  upload. The registry only ever removes basenames starting with `pasted-`,
+  so it can never touch user files.
+- **Admin-only decision** (documented per ticket #74): the endpoint and the
+  `/ws/terminal/{target}` socket are both admin-gated (WS close code 4003) —
+  a terminal session can run arbitrary commands as the service account, so
+  writing files into it for non-admins would be a privilege escalation. The
+  Terminal app is hidden for non-admins in `core/registry.js` accordingly;
+  there is no per-user paste-image quota.
 
 ## Clipboard copy (OSC 52)
 

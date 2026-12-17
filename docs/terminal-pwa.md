@@ -120,9 +120,13 @@ see `attachCustomKeyEventHandler`). Image pastes are intercepted **in the captur
 phase** (xterm's own `paste` handler calls `ev.stopPropagation()`, so a bubbling
 listener would never fire), uploaded to
 `POST /api/terminal/paste-image` and the returned path is inserted into the
-prompt — same behaviour as the desktop app (spec: `docs/terminal.md`, section
-“Clipboard image paste”). Large text pastes work because the backend pumps PTY
-input in chunks with backpressure.
+prompt — same behaviour as the desktop app, via the shared module
+`core/terminal-paste-image.js` (spec: `docs/terminal.md`, section “Clipboard
+image paste”). Several images in one clipboard become several shell-quoted
+paths; dropping image files on the terminal works too. The menu also has a
+**“Paste image”** button (`navigator.clipboard.read()`) for phones where
+synthesising a paste event is not possible. Large text pastes work because the
+backend pumps PTY input in chunks with backpressure.
 
 ## Clipboard copy (OSC 52)
 

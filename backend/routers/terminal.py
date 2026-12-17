@@ -770,7 +770,105 @@ async def terminal_paste_image(
         raise HTTPException(status_code=502, detail=f"Could not save the image: {exc}") from exc
 
     logger.info("Terminal image paste: target=%s path=%s (%d bytes)", target, path, len(data))
+    record_paste(path, target.split(":", 1)[1] if target.startswith("container:") else None)
+    _maybe_sweep_pastes()
     return {"path": path}
+
+
+# ── pasted-* cleanup (TTL registry) ──────────────────────────────────────
+# Pasted images land in arbitrary places (the tmux pane's cwd, the system temp
+# dir, a container's /tmp), so the retention service's DATA_DIR sweep cannot
+# see them. Every successful paste is recorded in a small JSON registry and a
+# sweep deletes entries older than _PASTE_TTL_S — at startup (main.py lifespan)
+# and lazily between pastes. Only server-generated `pasted-*` names are ever
+# removed, never user files.
+
+_PASTE_TTL_S = 24 * 3600
+_PASTE_REGISTRY_KEEP = 500  # registry cap; trimmed (oldest) entries are deleted too
+_PASTE_SWEEP_INTERVAL_S = 6 * 3600
+_last_paste_sweep = 0.0
+
+
+def _pastes_store():
+    from backend.config import settings
+    from backend.services import json_store
+
+    return json_store.get(settings.DATA_DIR / "terminal_pastes.json", list)
+
+
+def _remove_paste_file(entry: dict) -> None:
+    """Best-effort delete of one registry entry's file (host path or container)."""
+    path = str(entry.get("path") or "")
+    if not os.path.basename(path).startswith("pasted-"):
+        return  # safety: never remove anything but server-generated paste names
+    container = entry.get("container")
+    try:
+        if container:
+            subprocess.run(
+                ["docker", "exec", container, "/bin/sh", "-c", f"rm -f {shlex.quote(path)}"],
+                capture_output=True, timeout=15.0, check=False,
+            )
+        elif os.path.exists(path):
+            os.unlink(path)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Terminal paste cleanup failed for %s: %s", path, exc)
+
+
+def record_paste(path: str, container: str | None = None) -> None:
+    """Add a pasted file to the TTL registry and trim it to _PASTE_REGISTRY_KEEP."""
+    store = _pastes_store()
+    entries = store.load()
+    if not isinstance(entries, list):
+        entries = []
+    entries.append({"path": path, "created": time.time(), "container": container})
+    if len(entries) > _PASTE_REGISTRY_KEEP:
+        overflow = entries[:-_PASTE_REGISTRY_KEEP]
+        entries = entries[-_PASTE_REGISTRY_KEEP:]
+        store.save(entries)
+        for entry in overflow:  # oldest first — they are the closest to TTL anyway
+            _remove_paste_file(entry)
+    else:
+        store.save(entries)
+
+
+def sweep_pastes(now: float | None = None) -> int:
+    """Delete pasted-* files older than the TTL; returns how many were removed."""
+    global _last_paste_sweep
+    now = now if now is not None else time.time()
+    _last_paste_sweep = now
+    store = _pastes_store()
+    entries = store.load()
+    if not isinstance(entries, list):
+        return 0
+    keep: list = []
+    removed = 0
+    for entry in entries:
+        try:
+            age = now - float(entry.get("created") or 0)
+        except (TypeError, ValueError):
+            age = _PASTE_TTL_S + 1  # corrupt row — drop it
+        if age <= _PASTE_TTL_S and isinstance(entry, dict):
+            keep.append(entry)
+            continue
+        _remove_paste_file(entry)
+        removed += 1
+    if removed:
+        store.save(keep)
+        logger.info(
+            "Terminal paste cleanup: removed %d pasted-* file(s) older than %d h",
+            removed, _PASTE_TTL_S // 3600,
+        )
+    return removed
+
+
+def _maybe_sweep_pastes() -> None:
+    """Lazy periodic sweep between successful pastes (the startup sweep is in main.py)."""
+    if time.time() - _last_paste_sweep < _PASTE_SWEEP_INTERVAL_S:
+        return
+    try:
+        sweep_pastes()
+    except Exception:
+        logger.error("Terminal paste sweep failed", exc_info=True)
 
 
 @router.websocket("/ws/terminal/{target}")

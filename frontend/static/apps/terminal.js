@@ -1,10 +1,9 @@
 import { connectWs } from '../core/ws.js';
 import { apiJsonFetch } from '../core/api.js';
-import { notify } from '../core/notification-center.js';
-import { logError } from '../core/logger.js';
 import { registerCloseGuard } from '../core/window-manager.js';
 import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
 import { createOsc52Tap } from '../core/osc52-clipboard.js';
+import { attachImagePaste } from '../core/terminal-paste-image.js';
 import { showFormModal } from '../core/modal.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
@@ -253,23 +252,19 @@ function _createSession(target) {
         }
     });
 
-    // Clipboard image paste: xterm only handles text. When the clipboard carries
-    // an image, upload it via /api/terminal/paste-image and insert the saved path
-    // into the prompt (never executed — the user presses Enter).
-    //
-    // The listener must run in the CAPTURE phase: xterm registers its own `paste`
-    // handler on the helper textarea and that handler calls `ev.stopPropagation()`
-    // (xterm.js `handlePasteEvent`), so a bubbling listener on the container never
-    // fires while the terminal has focus — which is exactly when the user pastes.
-    container.addEventListener('paste', ev => {
-        const cd = ev.clipboardData;
-        if (!cd) return;
-        const image = Array.from(cd.files || []).find(f => f.type.startsWith('image/'));
-        if (!image) return; // no image — let xterm paste the text as usual
-        ev.preventDefault();
-        ev.stopPropagation();
-        _pasteImageFile(s, image);
-    }, true);
+    // Clipboard image paste + drag & drop: shared core helper (capture-phase
+    // paste listener, multi-image support, POSIX quoting of the returned path,
+    // progress via core/progress.js). The path is inserted as keyboard input —
+    // never executed; the user presses Enter.
+    attachImagePaste(container, {
+        getTarget: () => s.target,
+        getSid: () => s.sid || '',
+        insert: (text) => {
+            if (s.disposed) return;
+            term.focus();
+            term.paste(text);
+        },
+    });
 
     container.addEventListener('mousedown', () => term.focus());
 
@@ -277,26 +272,6 @@ function _createSession(target) {
     _activate(s.id);
     _connectWs(s);
     return s;
-}
-
-/** Upload a pasted clipboard image and insert its server-side path into the prompt. */
-async function _pasteImageFile(s, file) {
-    try {
-        const body = new FormData();
-        body.append('target', s.target);
-        body.append('sid', s.sid || '');
-        body.append('file', file, file.name || 'pasted-image.png');
-        const res = await apiJsonFetch('/api/terminal/paste-image', { method: 'POST', body });
-        if (!res || !res.path) throw new Error('no path returned');
-        if (!s.disposed) {
-            s.term.focus();
-            s.term.paste(res.path);
-        }
-        notify({ kind: 'success', title: 'Image pasted', message: res.path });
-    } catch (err) {
-        logError(`Terminal image paste failed: ${err.detail || err.message}`, '', { source: 'browser:terminal' });
-        notify({ kind: 'error', title: 'Image paste failed', message: err.detail || err.message });
-    }
 }
 
 function _reconnectSession(s, target) {

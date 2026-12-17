@@ -18,6 +18,7 @@ import { log } from '../core/logger.js';
 import '../core/error-reporter.js';
 import { createCompletionWatcher } from './completion.js';
 import { createOsc52Tap } from '../core/osc52-clipboard.js';
+import { attachImagePaste, pasteImageFiles } from '../core/terminal-paste-image.js';
 
 const SID_KEY = '***';
 const TARGET_KEY = '***';
@@ -43,6 +44,7 @@ const els = {
     menu: $('term-menu'),
     install: $('term-install'),
     notif: $('term-notif'),
+    pasteImage: $('term-paste-image'),
     alerts: $('term-alerts'),
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
@@ -285,21 +287,20 @@ function ensureTerm() {
         }
         if (data.includes('\r') || data.includes('\n')) watcher.noteEnter();
     });
-    // Clipboard image paste (parity with the desktop app, apps/terminal.js):
-    // xterm only handles text — upload images via /api/terminal/paste-image
-    // and insert the saved path into the prompt (never executed).
-    // Capture phase is required: xterm's own `paste` handler on the helper
-    // textarea calls `ev.stopPropagation()`, so a bubbling listener here would
-    // never fire while the terminal has focus.
-    els.termHost.addEventListener('paste', (ev) => {
-        const cd = ev.clipboardData;
-        if (!cd) return;
-        const image = Array.from(cd.files || []).find((f) => f.type.startsWith('image/'));
-        if (!image) return; // no image — let xterm paste the text as usual
-        ev.preventDefault();
-        ev.stopPropagation();
-        pasteImageFile(image);
-    }, true);
+    // Clipboard image paste + drag & drop (parity with the desktop app,
+    // apps/terminal.js): shared core helper — capture-phase paste listener,
+    // multi-image support, POSIX quoting of the returned path. The path is
+    // inserted as keyboard input, never executed.
+    attachImagePaste(els.termHost, {
+        getTarget: () => (state.session ? state.session.target : (state.target || 'host')),
+        getSid: () => (state.session && state.session.sid) || '',
+        insert: (text) => {
+            if (term) {
+                term.focus();
+                term.paste(text);
+            }
+        },
+    });
 
     els.termHost.addEventListener('pointerdown', () => term.focus());
 
@@ -315,24 +316,46 @@ function ensureTerm() {
     return term;
 }
 
-/** Upload a pasted clipboard image and insert its server-side path into the prompt. */
-async function pasteImageFile(file) {
-    const s = state.session;
+/**
+ * "Paste image" menu button — phones have no Ctrl+V: the system paste menu
+ * does not always deliver an image through a `paste` event, so read the
+ * clipboard explicitly (navigator.clipboard.read(); needs a user gesture and
+ * a secure context). Upload + insert go through the shared core helper.
+ */
+async function pasteImageFromClipboard() {
+    toggleMenu(false);
     try {
-        const body = new FormData();
-        body.append('target', s ? s.target : (state.target || 'host'));
-        body.append('sid', (s && s.sid) || '');
-        body.append('file', file, file.name || 'pasted-image.png');
-        const res = await apiJsonFetch('/api/terminal/paste-image', { method: 'POST', body });
-        if (!res || !res.path) throw new Error('no path returned');
-        if (term) {
-            term.focus();
-            term.paste(res.path);
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+            throw new Error('this browser cannot read the clipboard — copy the image, then paste into the terminal');
         }
-        notify({ kind: 'success', title: 'Image pasted', message: res.path });
+        const items = await navigator.clipboard.read();
+        const files = [];
+        for (const item of items) {
+            const type = item.types.find((t) => t.startsWith('image/'));
+            if (!type) continue;
+            const blob = await item.getType(type);
+            const ext = (type.split('/')[1] || 'png').split(';')[0];
+            files.push(new File([blob], `pasted-image.${ext}`, { type }));
+        }
+        if (!files.length) {
+            toast('No image in the clipboard — copy an image first', 'info');
+            return;
+        }
+        const s = state.session;
+        await pasteImageFiles(files, {
+            target: s ? s.target : (state.target || 'host'),
+            sid: (s && s.sid) || '',
+            insert: (text) => {
+                if (term) {
+                    term.focus();
+                    term.paste(text);
+                }
+            },
+        });
     } catch (err) {
-        log('error', `Terminal image paste failed: ${err.detail || err.message}`, '', { source: 'browser:terminal-pwa' });
-        toast(`Image paste failed: ${err.detail || err.message}`, 'error');
+        const detail = err?.detail || err?.message || 'Clipboard read failed';
+        log('error', `Terminal image paste (clipboard.read) failed: ${detail}`, '', { source: 'browser:terminal-pwa' });
+        toast(`Image paste failed: ${detail}`, 'error');
     }
 }
 
@@ -527,6 +550,7 @@ function bindEvents() {
     });
 
     els.menuBtn.addEventListener('click', () => toggleMenu());
+    els.pasteImage?.addEventListener('click', pasteImageFromClipboard);
     document.addEventListener('pointerdown', (event) => {
         if (!els.menu.hidden && !els.menu.contains(event.target) && event.target !== els.menuBtn) {
             toggleMenu(false);

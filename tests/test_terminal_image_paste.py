@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ.setdefault("ETHOS_DATA_DIR", tempfile.mkdtemp(prefix="ethos-paste-test-"))
@@ -32,6 +33,9 @@ CLIENTS = {
     "desktop": ROOT / "frontend" / "static" / "apps" / "terminal.js",
     "pwa": ROOT / "frontend" / "static" / "terminal" / "terminal.js",
 }
+# Since ticket #74 the clients delegate to ONE shared helper (capture-phase
+# paste listener, multi-image upload, POSIX quoting, drag & drop, progress).
+HELPER = ROOT / "frontend" / "static" / "core" / "terminal-paste-image.js"
 
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
@@ -66,29 +70,50 @@ def _listener_args(src: str) -> list[str]:
     return out
 
 
+def test_clients_delegate_to_shared_helper():
+    for name, path in CLIENTS.items():
+        src = path.read_text(encoding="utf-8")
+        assert "attachImagePaste" in src, f"{name}: must attach the shared image-paste helper"
+        assert "core/terminal-paste-image.js" in src, f"{name}: helper import missing"
+
+
 def test_paste_listeners_use_capture_phase():
-    for name, path in CLIENTS.items():
-        src = path.read_text(encoding="utf-8")
-        args = _listener_args(src)
-        assert args, f"{name}: no 'paste' listener found in {path}"
-        for arg in args:
-            assert arg == "true", (
-                f"{name}: paste listener in {path} must use the capture phase "
-                f"(true), got {arg!r} — xterm's handlePasteEvent calls "
-                f"stopPropagation(), so a bubbling listener never fires"
-            )
-
-
-def test_paste_handlers_upload_images_only():
-    for name, path in CLIENTS.items():
-        src = path.read_text(encoding="utf-8")
-        assert "image/" in src, f"{name}: no image MIME check"
-        assert "/api/terminal/paste-image" in src, f"{name}: no upload call"
-        # The old `hasText` short-circuit skipped the image whenever the
-        # clipboard also carried text (screenshots from some apps do that).
-        assert not re.search(r"hasText\s*\)\s*return", src), (
-            f"{name}: the image paste must not bail out on text in the clipboard"
+    # The only `paste` listener lives in the shared helper now (see above).
+    src = HELPER.read_text(encoding="utf-8")
+    args = _listener_args(src)
+    assert args, f"no 'paste' listener found in {HELPER}"
+    for arg in args:
+        assert arg == "true", (
+            f"the paste listener in {HELPER} must use the capture phase "
+            f"(true), got {arg!r} — xterm's handlePasteEvent calls "
+            f"stopPropagation(), so a bubbling listener never fires"
         )
+
+
+def test_helper_uploads_images_only():
+    src = HELPER.read_text(encoding="utf-8")
+    assert "image/" in src, "helper: no image MIME check"
+    assert "/api/terminal/paste-image" in src, "helper: no upload call"
+    # The old `hasText` short-circuit skipped the image whenever the
+    # clipboard also carried text (screenshots from some apps do that).
+    assert not re.search(r"hasText\s*\)\s*return", src), (
+        "helper: the image paste must not bail out on text in the clipboard"
+    )
+
+
+def test_helper_supports_multi_image_drop_and_quoting():
+    src = HELPER.read_text(encoding="utf-8")
+    # All images in the clipboard are uploaded (filter over files, not .find).
+    assert ".filter((f)" in src, "helper: must collect EVERY image, not just the first"
+    # Drag & drop of image files (ticket #74 AC).
+    assert re.search(r"addEventListener\(\s*'dragover'", src), "helper: no dragover listener"
+    assert re.search(r"addEventListener\(\s*'drop'", src), "helper: no drop listener"
+    # Paths with spaces are quoted before insertion; several images become
+    # several quoted paths.
+    assert "export function quoteShellPath" in src, "helper: no quoteShellPath export"
+    assert ".map(quoteShellPath).join(' ')" in src, "helper: must insert every quoted path"
+    # Bigger batches report through core/progress.js — never a bespoke UI.
+    assert "startTask" in src and "core/progress.js" in src.replace("'./progress.js'", "core/progress.js")
 
 
 def test_write_paste_image_creates_unique_files():
@@ -112,6 +137,51 @@ def test_unique_paste_name_is_server_generated():
         Path(tmp, name).write_bytes(b"x")
         other = term._unique_paste_name(tmp, "png")
         assert other != name, "paste names must stay unique within the same second"
+
+
+def test_sweep_pastes_removes_only_old_entries():
+    with tempfile.TemporaryDirectory() as tmp:
+        old_path = term._write_paste_image(tmp, "png", PNG)
+        new_path = term._write_paste_image(tmp, "png", PNG)
+        now = time.time()
+        store = term._pastes_store()
+        store.save([
+            {"path": old_path, "created": now - term._PASTE_TTL_S - 60, "container": None},
+            {"path": new_path, "created": now, "container": None},
+        ])
+        removed = term.sweep_pastes(now=now)
+        assert removed == 1, f"sweep must remove exactly the stale entry, got {removed}"
+        assert not os.path.exists(old_path), "stale pasted-* file must be deleted"
+        assert os.path.exists(new_path), "fresh pasted-* file must survive"
+        entries = store.load()
+        assert [e["path"] for e in entries] == [new_path], "registry must drop swept entries"
+
+
+def test_remove_paste_file_never_touches_other_names():
+    with tempfile.TemporaryDirectory() as tmp:
+        keep = Path(tmp, "important.png")
+        keep.write_bytes(b"x")
+        term._remove_paste_file({"path": str(keep), "container": None})
+        assert keep.exists(), "cleanup must only ever remove server-generated pasted-* names"
+
+
+def test_record_paste_trims_registry_and_deletes_overflow():
+    old_keep = term._PASTE_REGISTRY_KEEP
+    store = term._pastes_store()
+    try:
+        term._PASTE_REGISTRY_KEEP = 3
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [term._write_paste_image(tmp, "png", PNG) for _ in range(4)]
+            store.save([])
+            for p in paths:
+                term.record_paste(p)
+            entries = store.load()
+            assert len(entries) == 3, "registry must stay capped"
+            assert not os.path.exists(paths[0]), "overflow (oldest) file must be deleted"
+            assert all(os.path.exists(p) for p in paths[1:]), "kept files must survive"
+    finally:
+        term._PASTE_REGISTRY_KEEP = old_keep
+        store.save([])
 
 
 def main() -> int:

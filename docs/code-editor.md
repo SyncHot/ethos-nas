@@ -17,6 +17,14 @@ git integration and a recent-projects list, Synology-app style.
       `POST /api/terminal/paste-image` and the returned path is typed into the prompt
       (`ethos-editor` 1.0.3). The listener is registered in the **capture** phase —
       xterm's own `paste` handler calls `ev.stopPropagation()`.
+- [x] Terminal image paste parity with the core app (`ethos-editor` 1.3.0, ticket #74):
+      every image in the clipboard is uploaded (text + image → image wins), several
+      images become several shell-quoted paths typed into the prompt, and dropping an
+      image file onto the terminal uploads it (drag & drop). The package keeps its own
+      copy of the contract (`_termImageFiles` / `_termQuoteShellPath` /
+      `_termPasteImages` in `frontend/app.js`) because packages cannot import core
+      modules; TTL cleanup of `pasted-*` files lives in the core backend
+      (`docs/terminal.md`, section “Clipboard image paste”).
 - [x] Phase 8 — VS Code-style bottom panel: the embedded terminal moved out of the top-right
       toolbar into a persistent bottom panel (resize grip + body + tab bar, tab bar always
       visible, body collapsible; `Ctrl+\`` still toggles). The tab bar is the extension point for
