@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T19:47:02+00:00",
+  "generated_at": "2026-12-17T20:32:39+00:00",
   "latest": {
-    "version": "2.56.53",
-    "git_sha": "fa3a9e0",
-    "git_sha_full": "fa3a9e09ec9cf69a5ef6e573f1e5c2a75a45eb0f",
-    "build": 660,
-    "released_at": "2026-12-17T19:47:02+00:00",
-    "notes": "Storage: per-user quotas — admins set disk limits in Settings → Users, over-quota writes are refused (413), Storage → Users shows usage with progress bars (#156)"
+    "version": "2.56.54",
+    "git_sha": "04af1a5",
+    "git_sha_full": "04af1a523c9974c1531d977d7d92e27225b998d6",
+    "build": 664,
+    "released_at": "2026-12-17T20:32:39+00:00",
+    "notes": "Settings: admins can set the recycle-bin retention (days) in Settings → Maintenance; the sweeper honors the stored policy"
   },
   "releases": [
+    {
+      "version": "2.56.54",
+      "git_sha": "04af1a5",
+      "git_sha_full": "04af1a523c9974c1531d977d7d92e27225b998d6",
+      "build": 664,
+      "released_at": "2026-12-17T20:32:39+00:00",
+      "notes": "Settings: admins can set the recycle-bin retention (days) in Settings → Maintenance; the sweeper honors the stored policy"
+    },
     {
       "version": "2.56.53",
       "git_sha": "fa3a9e0",
@@ -201,14 +209,6 @@
       "build": 578,
       "released_at": "2026-12-15T01:07:20+00:00",
       "notes": "Network throughput default window matches a selectable button (#98)"
-    },
-    {
-      "version": "2.56.29",
-      "git_sha": "5abb6e4",
-      "git_sha_full": "5abb6e4150850dc65a6bcc9c8068db63d7fadd05",
-      "build": 575,
-      "released_at": "2026-12-15T00:53:44+00:00",
-      "notes": "Network app surfaces failures: interfaces Retry wired, throughput failure hint (#99)"
     }
   ]
 }
