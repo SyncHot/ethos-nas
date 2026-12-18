@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-17T23:21:54+00:00",
+  "generated_at": "2026-12-18T00:05:49+00:00",
   "latest": {
-    "version": "2.56.55",
-    "git_sha": "e8daf21",
-    "git_sha_full": "e8daf21956e27aca09c2d303a9d93c8b77868c20",
-    "build": 667,
-    "released_at": "2026-12-17T23:21:54+00:00",
-    "notes": "Files: owner and permission columns in list view, on-demand folder size in Properties, undo for the last move/rename (Ctrl+Z)"
+    "version": "2.56.56",
+    "git_sha": "bdf82a7",
+    "git_sha_full": "bdf82a7de4189ec3eeafb3a6bae2d28765a37177",
+    "build": 670,
+    "released_at": "2026-12-18T00:05:49+00:00",
+    "notes": "Photos: map view data — bounded geo-tagged items endpoint (GET /api/gallery/geo)"
   },
   "releases": [
+    {
+      "version": "2.56.56",
+      "git_sha": "bdf82a7",
+      "git_sha_full": "bdf82a7de4189ec3eeafb3a6bae2d28765a37177",
+      "build": 670,
+      "released_at": "2026-12-18T00:05:49+00:00",
+      "notes": "Photos: map view data — bounded geo-tagged items endpoint (GET /api/gallery/geo)"
+    },
     {
       "version": "2.56.55",
       "git_sha": "e8daf21",
@@ -201,14 +209,6 @@
       "build": 584,
       "released_at": "2026-12-15T02:44:14+00:00",
       "notes": ""
-    },
-    {
-      "version": "2.56.31",
-      "git_sha": "cbd29ed",
-      "git_sha_full": "cbd29ed4bfec531b4eb0241031d6f6296a3accc4",
-      "build": 581,
-      "released_at": "2026-12-15T01:26:40+00:00",
-      "notes": "Logs app feedback fixes (#97): status pill reflects real state after every load (never stuck on Loading), Export with zero rows shows a toast instead of a silent no-op, failed Clear logs and surfaces the error."
     }
   ]
 }
