@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.57] - 2026-12-18
+
+### Added
+
+- Photos: `GET /api/gallery/faces` — face clusters from the Photos ML engine package, merged with
+  user-given names; `POST /api/gallery/faces/name` names/renames a cluster (per-user persistence,
+  survives rescans and restarts). Private/encrypted items are never included and an unreachable
+  engine degrades gracefully to an empty list (#157).
+
 ## [2.56.56] - 2026-12-18
 
 ### Added
