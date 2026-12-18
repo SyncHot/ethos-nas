@@ -92,6 +92,7 @@ from backend.services.download_config import (
 )
 from backend.services import download_providers as _providers
 from backend.services import download_engine
+from backend.services import download_engine_client as _stream_engine
 from backend.services import download_retry as _retry_policy
 from backend.services import download_schedule as _schedule_policy
 from backend.services import download_urls
@@ -127,9 +128,11 @@ class AddTaskRequest(BaseModel):
         default=None,
         max_length=32,
         description=(
-            "How to download: 'auto' (default: known hoster → link provider, else direct HTTP), "
-            "'direct' (always the built-in HTTP engine) or a provider id (e.g. 'alldebrid', 'tb7', "
-            "'realdebrid') to pin that provider"
+            "How to download: 'auto' (default: known hoster → link provider, streaming URL → "
+            "download engine, else direct HTTP), 'direct' (always the built-in HTTP engine), a "
+            "provider id (e.g. 'alldebrid', 'tb7', 'realdebrid') to pin that provider, or "
+            "'engine:<id>' (e.g. 'engine:ethos-download-engine') to route through the streaming "
+            "engine package"
         ),
     )
 
@@ -773,6 +776,81 @@ async def _run_debrid(task: dict, stop_event: threading.Event) -> None:
     """Wrap the blocking debrid worker in an executor (mirrors _run_download)."""
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(_worker_pool, _debrid_worker, task, stop_event)
+
+
+# ── Streaming engine tasks (#170 — ethos-download-engine package) ───────────
+# A delegated task runs inside the download-engine package (yt-dlp/ffmpeg);
+# the worker only mirrors its /status snapshots into the task fields so the UI
+# and progress consumers see it like any other download.
+
+ENGINE_POLL_INTERVAL = 2.0  # seconds between engine status polls
+
+
+def _snap_int(value) -> int:
+    """Best-effort int from an engine snapshot field (a corrupt value is 0)."""
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _engine_worker(task: dict, stop_event: threading.Event) -> None:
+    """Blocking engine lifecycle for one delegated task (runs in a worker thread).
+
+    Polls the engine's ``/status`` until the download finishes, errors or is
+    cancelled. On ``stop_event`` the engine download is cancelled best-effort
+    and the caller owns the final status (paused/canceled path).
+    """
+    with path_scope.system_scope():
+        download_id = str(task.get("_engine_id") or "")
+        if not download_id:
+            raise RuntimeError("Engine task has no engine download id")
+        while True:
+            if stop_event.is_set():
+                try:
+                    _stream_engine.cancel(download_id)
+                except Exception as exc:  # noqa: BLE001 — best effort, caller owns status
+                    logger.warning("Engine cancel failed for task %s: %s", task["id"], exc)
+                return
+            snap = _stream_engine.status(download_id)
+            state = str(snap.get("status") or "")
+            task["downloaded"] = _snap_int(snap.get("downloaded_bytes"))
+            total = _snap_int(snap.get("total_bytes"))
+            if total > 0:
+                task["size"] = total
+            task["speed"] = _snap_int(snap.get("speed"))
+            _save_tasks()
+            if state == "finished":
+                path = str(snap.get("path") or "")
+                filename = str(snap.get("filename") or "")
+                if path:
+                    task["path"] = path
+                if filename:
+                    task["name"] = os.path.basename(filename) or task["name"]
+                _set_status(task, "completed")
+                return
+            if state == "error":
+                raise RuntimeError(str(snap.get("error") or "engine download failed"))
+            if state == "cancelled":
+                _set_status(task, "canceled")
+                return
+            stop_event.wait(ENGINE_POLL_INTERVAL)
+
+
+async def _run_engine(task: dict, stop_event: threading.Event) -> None:
+    """Wrap the blocking engine-status worker (mirrors _run_download)."""
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(_worker_pool, _engine_worker, task, stop_event)
+    except Exception as exc:  # noqa: BLE001 — surface as task error, never crash the pool
+        logger.error("Engine download %s failed: %s", task["id"], exc, exc_info=True)
+        _fail_task(task, str(exc))
+        return
+    if stop_event.is_set():
+        # paused/canceled was requested — status already set by the caller
+        _save_tasks()
+        return
+    # The worker finalizes its own status (completed/error/cancelled).
 
 
 # ── Download packages (multi-part archives) ───────────────────────────────────
@@ -1463,7 +1541,17 @@ async def _pump_scoped() -> None:
                 continue
             ev = threading.Event()
             _events[t["id"]] = ev
-            if t.get("kind") in ("debrid", "debrid_link"):
+            if t.get("kind") == "engine":
+                if not _stream_engine.is_installed():
+                    # Engine package gone since the task was queued — surface it.
+                    t["status"] = "error"
+                    t["error"] = _stream_engine.ENGINE_MISSING
+                    _save_tasks()
+                    _notify_status_change(t, "waiting", "error")
+                    continue
+                t["status"] = "downloading"
+                wt = loop.create_task(_run_engine(t, ev))
+            elif t.get("kind") in ("debrid", "debrid_link"):
                 if t.get("kind") == "debrid_link":
                     provider, creds = _providers.link_provider(cfg)
                     missing = "Hoster link downloads need a link provider — set AllDebrid or tb7.pl in Settings"
@@ -1765,6 +1853,56 @@ def _make_debrid_task(
     }
 
 
+def _queue_http_task(
+    cfg: dict, target_dir: str, url: str, name_raw: str | None, source: str, category: str, mirrors
+) -> dict:
+    """Create + persist a built-in HTTP-engine task for one direct file URL.
+
+    Shared by `POST /tasks` and the streaming-engine resolve path (#170): when
+    the engine returns a single direct URL, the download runs exactly like a
+    plain http task. Raises HTTPException for an unwritable folder or a
+    duplicate-policy conflict; the caller pumps and returns `_public(task)`.
+    """
+    name = (name_raw or "").strip() or _name_from_url(url)
+    # Sanitize the filename (no path traversal, no NUL).
+    name = os.path.basename(name.replace("\\", "/")).strip() or "download.bin"
+
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"Download folder is not writable: {exc}") from exc
+    policy = str(cfg.get("duplicate_policy") or "rename")
+    existing = os.path.join(target_dir, name)
+    if policy == "skip" and os.path.exists(existing):
+        raise HTTPException(status_code=409, detail=f"File already exists: {name}")
+    dest = existing if policy == "overwrite" else _unique_dest(target_dir, name)
+
+    task = {
+        "id": _uid(),
+        "url": url,
+        "name": name,
+        "path": dest,
+        "kind": "http",
+        "owner": _owner(),
+        "source": source,
+        "status": "waiting",
+        "size": 0,
+        "downloaded": 0,
+        "speed": 0,
+        "error": "",
+        "_resume_pos": 0,
+        "_name_fixed": bool((name_raw or "").strip()),
+        "category": category,
+        "created_at": _now(),
+        "started_at": 0,
+        "finished_at": 0,
+    }
+    _attach_mirrors(task, mirrors)
+    _tasks.append(task)
+    _save_tasks()
+    return task
+
+
 @router.post("/tasks")
 async def add_task(payload: AddTaskRequest):
     """Create (and start) a download.
@@ -1819,9 +1957,7 @@ async def add_task(payload: AddTaskRequest):
         fallback = f"magnet-{info['hash'][:12]}" if info["hash"] else "magnet"
         name = (payload.name or "").strip() or info["name"] or fallback
         name = os.path.basename(name.replace("\\", "/")).strip() or fallback
-        task = _make_debrid_task(
-            target_dir, raw_url, name, provider=provider, creds=creds, source=source
-        )
+        task = _make_debrid_task(target_dir, raw_url, name, provider=provider, creds=creds, source=source)
         # An explicit user-supplied name must not be replaced by the server's
         # Content-Disposition filename (dead flag: nothing set `_name_fixed`).
         task["_name_fixed"] = bool((payload.name or "").strip())
@@ -1834,13 +1970,80 @@ async def add_task(payload: AddTaskRequest):
     # ── Premium file-hosting link (RapidGator, Mega, …) → link task ─────────
     url = _validate_url(raw_url)
     _reject_private_url(url)
+
+    # ── Streaming URL (HLS/DASH, yt-dlp sites) → download engine package (#170)
+    use_engine, _engine_id = _providers.select_engine_route(cfg, url, source)
+    if use_engine and not _stream_engine.is_installed():
+        if str(source or "").strip().lower().startswith(_providers.ENGINE_SOURCE_PREFIX):
+            raise HTTPException(status_code=503, detail=_stream_engine.ENGINE_MISSING)
+        # Auto-detected streaming URL without the engine package: keep the
+        # legacy direct/hoster routing instead of breaking existing setups.
+        use_engine = False
+    if use_engine:
+        try:
+            info = await asyncio.to_thread(_stream_engine.resolve, url)
+        except _stream_engine.EngineMissing as exc:
+            raise HTTPException(status_code=503, detail=_stream_engine.ENGINE_MISSING) from exc
+        except _stream_engine.EngineError as exc:
+            raise HTTPException(status_code=502, detail=f"Download engine: {exc}") from exc
+        direct_url = str(info.get("url") or "") if info.get("direct") else ""
+        if direct_url:
+            # Preferred path: one downloadable URL → a normal http task (the
+            # resolved URL goes through the same validation as any user URL).
+            direct_url = _validate_url(direct_url)
+            _reject_private_url(direct_url)
+            task = _queue_http_task(cfg, target_dir, direct_url, payload.name, source, category, payload.mirrors)
+            await _pump()
+            return _public(task)
+        # Otherwise delegate: the engine runs yt-dlp/ffmpeg; sync its progress.
+        stem = os.path.splitext(os.path.basename(str((payload.name or "").replace("\\", "/")).strip()))[0][:150]
+        try:
+            os.makedirs(target_dir, exist_ok=True)
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=f"Download folder is not writable: {exc}") from exc
+        try:
+            snap = await asyncio.to_thread(_stream_engine.start_download, url, target_dir, stem)
+        except _stream_engine.EngineMissing as exc:
+            raise HTTPException(status_code=503, detail=_stream_engine.ENGINE_MISSING) from exc
+        except _stream_engine.EngineError as exc:
+            raise HTTPException(status_code=502, detail=f"Download engine: {exc}") from exc
+        name = (
+            (payload.name or "").strip()
+            or str(info.get("filename") or info.get("title") or "").strip()
+            or _name_from_url(url)
+        )
+        name = os.path.basename(name.replace("\\", "/")).strip() or "download.bin"
+        task = {
+            "id": _uid(),
+            "url": url,
+            "name": name,
+            # The final file path replaces the directory when the engine finishes.
+            "path": target_dir,
+            "kind": "engine",
+            "owner": _owner(),
+            "source": source,
+            "_engine_id": str(snap.get("id") or ""),
+            "_name_fixed": bool((payload.name or "").strip()),
+            "category": category,
+            "status": "waiting",
+            "size": 0,
+            "downloaded": 0,
+            "speed": 0,
+            "error": "",
+            "created_at": _now(),
+            "started_at": 0,
+            "finished_at": 0,
+        }
+        _tasks.append(task)
+        _save_tasks()
+        await _pump()
+        return _public(task)
+
     # `source` decides between the built-in HTTP engine and a link provider;
     # "auto" keeps the hoster-list routing (configured providers, primary slot
     # first). "direct" forces HTTP even for a known file hoster.
     try:
-        route, provider, link_creds = await asyncio.to_thread(
-            _providers.select_link_route, cfg, url, source
-        )
+        route, provider, link_creds = await asyncio.to_thread(_providers.select_link_route, cfg, url, source)
     except _providers.SourceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if route == "hoster":
@@ -1880,43 +2083,7 @@ async def add_task(payload: AddTaskRequest):
         return _public(task)
 
     # ── Plain http(s) URL → built-in engine ─────────────────────────────────
-    name = (payload.name or "").strip() or _name_from_url(url)
-    # Sanitize the filename (no path traversal, no NUL).
-    name = os.path.basename(name.replace("\\", "/")).strip() or "download.bin"
-
-    try:
-        os.makedirs(target_dir, exist_ok=True)
-    except OSError as exc:
-        raise HTTPException(status_code=400, detail=f"Download folder is not writable: {exc}") from exc
-    policy = str(cfg.get("duplicate_policy") or "rename")
-    existing = os.path.join(target_dir, name)
-    if policy == "skip" and os.path.exists(existing):
-        raise HTTPException(status_code=409, detail=f"File already exists: {name}")
-    dest = existing if policy == "overwrite" else _unique_dest(target_dir, name)
-
-    task = {
-        "id": _uid(),
-        "url": url,
-        "name": name,
-        "path": dest,
-        "kind": "http",
-        "owner": _owner(),
-        "source": source,
-        "status": "waiting",
-        "size": 0,
-        "downloaded": 0,
-        "speed": 0,
-        "error": "",
-        "_resume_pos": 0,
-        "_name_fixed": bool((payload.name or "").strip()),
-        "category": category,
-        "created_at": _now(),
-        "started_at": 0,
-        "finished_at": 0,
-    }
-    _attach_mirrors(task, payload.mirrors)
-    _tasks.append(task)
-    _save_tasks()
+    task = _queue_http_task(cfg, target_dir, url, payload.name, source, category, payload.mirrors)
     await _pump()
     return _public(task)
 
@@ -2258,6 +2425,16 @@ async def cancel_task(task_id: str, delete_file: bool = False):
         ev.set()  # stop the worker if it is mid-download / mid-poll
     t["status"] = "canceled"
     t["speed"] = 0
+
+    # Engine tasks: cancel the delegated download best-effort (a waiting task
+    # may never reach its worker, so the engine side is cancelled here too).
+    if t.get("kind") == "engine":
+        engine_id = str(t.get("_engine_id") or "")
+        if engine_id:
+            try:
+                await asyncio.to_thread(_stream_engine.cancel, engine_id)
+            except Exception as exc:  # noqa: BLE001 — cancel must not turn into HTTP 500
+                logger.warning("Engine cancel failed for task %s: %s", task_id, exc)
 
     # Debrid tasks: remove the torrent from the provider (best effort).
     if t.get("kind") == "debrid":

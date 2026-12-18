@@ -15,11 +15,12 @@ code on 2026-11-22.
 | Existing debrid clients (RD / AD / TorBox) | `backend/services/debrid.py` |
 | Config schema, migration and slot helpers | `backend/services/download_config.py` |
 | Router: routing, pump, worker, `/providers`, `/verify` | `backend/routers/downloads.py` |
+| Streaming engine loopback client (#170) | `backend/services/download_engine_client.py` |
 | Transfer engine (optional provider headers) | `backend/services/download_transfer.py` |
 | Task persistence (strips transient provider headers) | `backend/services/download_tasks.py` |
 | Base URL override for tests | `backend/config.py` — `Settings.TB7_BASE_URL` |
 | Package UI (separate repo) | `~/apps/compose/ethos-packages/download-manager/frontend/app.js` |
-| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_config.py`, `tests/test_debrid_service.py` |
+| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_config.py`, `tests/test_debrid_service.py`, `tests/test_download_engine_routing.py` |
 | Mount | `backend/main.py` — the existing `/api/downloads` router |
 
 ## Provider model
@@ -101,10 +102,14 @@ resume without re-unlocking.
 | POST | `/api/downloads/verify` | admin | Body `{provider, key?}` (legacy single secret) or `{provider, credentials:{…}}`. Masked/blank secrets verify the stored value. Returns `{ok, provider, account?}`. 401 = rejected credentials, 429 = provider rate limit, 502 = unreachable. |
 | GET | `/api/downloads/config` | JWT | `debrid` block with every secret masked. |
 | POST | `/api/downloads/config` | admin for engine fields | `debrid.provider` / `debrid.link_provider` are validated against capabilities; credential fields are merged (masked/absent keeps the stored value). |
-| POST | `/api/downloads/tasks` | JWT | `magnet:` → torrent slot; http(s) → any matching link-provider candidate (primary slot first, other configured providers as fallbacks), else the built-in HTTP engine. A known file-hoster page without a matching provider is refused with 400. |
+| POST | `/api/downloads/tasks` | JWT | `magnet:` → torrent slot; streaming URL (`source=engine:<id>`, or auto-detected `.m3u8`/`.mpd`/known streaming host with the engine package installed) → download-engine resolve, then a normal `http` task (direct URL) or a delegated `engine` task; http(s) → any matching link-provider candidate (primary slot first, other configured providers as fallbacks), else the built-in HTTP engine. A known file-hoster page without a matching provider is refused with 400. An explicit `engine:` source without the installed package → 503 install hint; engine failure → 502. |
 
-Task kinds are unchanged: `http`, `debrid`, `debrid_link` (`debrid_link` now means
-"resolved by the configured link provider", not "AllDebrid only").
+Task kinds: `http`, `debrid`, `debrid_link` (`debrid_link` means "resolved by the
+configured link provider", not "AllDebrid only") and `engine` (delegated to the
+`ethos-download-engine` package; progress synced from its `/status`). `source`
+additionally accepts `engine:<id>` (registry: `STREAM_ENGINES` in
+`download_providers.py`); a pinned provider never uses the engine, and `auto`
+falls back to legacy routing when the engine package is not installed.
 
 ## tb7.pl client
 

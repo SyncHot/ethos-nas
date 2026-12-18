@@ -46,7 +46,7 @@ class CredentialField:
     name: str
     label: str
     secret: bool = True
-    kind: str = "text"          # "text" | "password"
+    kind: str = "text"  # "text" | "password"
     placeholder: str = ""
 
 
@@ -54,7 +54,7 @@ class CredentialField:
 class ProviderSpec:
     id: str
     label: str
-    kind: str                   # "debrid" | "multihoster"
+    kind: str  # "debrid" | "multihoster"
     homepage: str
     credentials: tuple
     capabilities: frozenset
@@ -113,6 +113,7 @@ PROVIDERS = {spec.id: spec for spec in _PROVIDERS}
 
 # ── Metadata ─────────────────────────────────────────────────────────────────
 
+
 def all_specs() -> tuple:
     """Every provider in display order."""
     return _PROVIDERS
@@ -165,6 +166,7 @@ def credential_fields(provider: str) -> tuple:
 
 
 # ── Credentials ──────────────────────────────────────────────────────────────
+
 
 def provider_credentials(cfg: dict, provider: str) -> dict:
     """Credential values for `provider` from the downloads config."""
@@ -233,6 +235,7 @@ def merge_credential_values(current: dict, incoming: dict) -> dict:
 
 # ── Slot resolution ──────────────────────────────────────────────────────────
 
+
 def torrent_provider(cfg: dict) -> tuple:
     """(provider_id, credentials) for the torrent slot; ("", {}) when unset."""
     name = str(((cfg or {}).get("debrid") or {}).get("provider") or "").strip()
@@ -253,13 +256,24 @@ def link_provider(cfg: dict) -> tuple:
 # link can only be downloaded through a link provider. Used to refuse routing
 # them to the plain HTTP engine (which would save the web page).
 KNOWN_HOSTERS = (
-    "rapidgator.net", "nitroflare.com", "turbobit.net", "hitfile.net",
-    "katfile.com", "1fichier.com", "ddownload.com", "filefactory.com",
-    "uploadgig.com", "k2s.cc", "keep2share.cc", "filejoker.net", "mega.nz",
+    "rapidgator.net",
+    "nitroflare.com",
+    "turbobit.net",
+    "hitfile.net",
+    "katfile.com",
+    "1fichier.com",
+    "ddownload.com",
+    "filefactory.com",
+    "uploadgig.com",
+    "k2s.cc",
+    "keep2share.cc",
+    "filejoker.net",
+    "mega.nz",
 )
 
 
 # ── Hoster routing ───────────────────────────────────────────────────────────
+
 
 def _url_host(url: str) -> str:
     try:
@@ -323,8 +337,54 @@ def link_candidates(cfg: dict, url: str) -> list:
     `debrid.link_provider`: a second account (AllDebrid unlocks any host) takes
     over when the primary one does not list the hoster or its unlock fails.
     """
-    return [(pid, creds) for pid, creds in configured_link_providers(cfg)
-            if host_matches(pid, url)]
+    return [(pid, creds) for pid, creds in configured_link_providers(cfg) if host_matches(pid, url)]
+
+
+# ── Streaming engine routing (#170) ──────────────────────────────────────────
+# Streaming URLs (HLS/DASH playlists, yt-dlp-supported sites) cannot be carried
+# by the built-in HTTP engine — they are routed to the `ethos-download-engine`
+# package over loopback (contract: docs/download-sources.md §Phase 6). The
+# decision is pure here; the router checks package availability and maps
+# EngineMissing/EngineError to HTTP responses.
+
+ENGINE_SOURCE_PREFIX = "engine:"
+STREAM_ENGINES = ("ethos-download-engine",)
+DEFAULT_STREAM_ENGINE = STREAM_ENGINES[0]
+
+# Playlist/container extensions that are never a plain file download.
+STREAM_EXTENSIONS = (".m3u8", ".mpd")
+
+# Known streaming services yt-dlp extracts (host suffix match).
+STREAMING_HOSTS = (
+    "youtube.com",
+    "youtu.be",
+    "vimeo.com",
+    "dailymotion.com",
+    "twitch.tv",
+    "twitter.com",
+    "x.com",
+    "instagram.com",
+    "tiktok.com",
+    "facebook.com",
+    "dailymail.co.uk",
+    "reuters.com",
+    "bitchute.com",
+)
+
+
+def is_streaming_url(url: str) -> bool:
+    """True for HLS/DASH playlist URLs and known streaming-service pages."""
+    try:
+        parsed = urllib.parse.urlparse(str(url or ""))
+    except ValueError:
+        return False
+    path = (parsed.path or "").lower()
+    if path.endswith(STREAM_EXTENSIONS):
+        return True
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return False
+    return any(host == known or host.endswith("." + known) for known in STREAMING_HOSTS)
 
 
 # ── Per-task source selection ────────────────────────────────────────────────
@@ -333,7 +393,7 @@ class SourceError(ValueError):
 
 
 def parse_source(raw) -> str:
-    """Normalize a requested `source`: "auto" | "direct" | <provider id>."""
+    """Normalize a requested `source`: "auto" | "direct" | <provider id> | engine:<id>."""
     text = str(raw or "").strip().lower()
     if text in ("", "auto"):
         return "auto"
@@ -341,8 +401,31 @@ def parse_source(raw) -> str:
         return "direct"
     if text in PROVIDERS:
         return text
-    valid = ", ".join(("auto", "direct", *provider_ids()))
+    if text.startswith(ENGINE_SOURCE_PREFIX):
+        engine_id = text[len(ENGINE_SOURCE_PREFIX) :]
+        if engine_id not in STREAM_ENGINES:
+            valid_engines = ", ".join(STREAM_ENGINES)
+            raise SourceError(f"Unknown streaming engine {str(raw)!r} — available engines: {valid_engines}")
+        return text
+    valid = ", ".join(("auto", "direct", *provider_ids(), f"{ENGINE_SOURCE_PREFIX}<id>"))
     raise SourceError(f"Unknown download source {str(raw)!r} — use one of: {valid}")
+
+
+def select_engine_route(cfg: dict, url: str, source="auto") -> tuple:
+    """Decide whether a URL goes to the streaming engine package (#170).
+
+    Returns ``(use_engine, engine_id)``. Pure decision from `source` + URL
+    shape — the router checks package availability afterwards: an explicit
+    ``engine:<id>`` always routes to the engine (missing package → 503), while
+    ``auto`` only routes streaming URLs when the engine is installed (otherwise
+    it keeps the legacy direct/hoster routing).
+    """
+    mode = parse_source(source)
+    if mode.startswith(ENGINE_SOURCE_PREFIX):
+        return True, mode[len(ENGINE_SOURCE_PREFIX) :]
+    if mode == "auto" and is_streaming_url(url):
+        return True, DEFAULT_STREAM_ENGINE
+    return False, ""
 
 
 def select_link_route(cfg: dict, url: str, source="auto") -> tuple:
@@ -387,9 +470,7 @@ def select_torrent_provider(cfg: dict, source="auto") -> tuple:
     """(provider_id, credentials) for a magnet/.torrent task under `source`."""
     mode = parse_source(source)
     if mode == "direct":
-        raise SourceError(
-            "Magnet and .torrent downloads need a torrent provider — 'direct' only handles URLs"
-        )
+        raise SourceError("Magnet and .torrent downloads need a torrent provider — 'direct' only handles URLs")
     if mode != "auto":
         label = provider_label(mode)
         if not is_torrent_provider(mode):
@@ -407,6 +488,7 @@ def select_torrent_provider(cfg: dict, source="auto") -> tuple:
 
 
 # ── Dispatch ─────────────────────────────────────────────────────────────────
+
 
 def resolve_link(provider: str, creds: dict, url: str, stop=None) -> dict:
     """Resolve a premium hoster URL into a direct link.

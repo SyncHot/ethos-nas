@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.63] - 2026-12-18
+
+### Added
+
+- Downloads: streaming links (YouTube and other yt-dlp sites, HLS `.m3u8` / DASH `.mpd`
+  playlists) now route through the Download Engine package instead of being saved as a web
+  page or playlist. `source=engine:<id>` pins the engine explicitly; with the package
+  installed, streaming URLs are detected automatically — a resolvable direct URL becomes a
+  normal download, otherwise the engine downloads it and progress is synced live. Without
+  the package an explicit engine source answers with a clear install hint (503), and
+  auto-detection keeps the previous behaviour.
+
 ## [2.56.62] - 2026-12-18
 
 ### Fixed

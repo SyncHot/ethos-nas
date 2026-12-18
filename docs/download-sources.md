@@ -60,7 +60,7 @@ user-facing message; the router maps it to HTTP 400.
 | 3 | ethos-nas#167 — HTTP engine: per-task headers/cookies, redirect SSRF guard, `filename*` | ethos-nas | [ ] |
 | 4 | ethos-nas#168 — `ftp://` + `ftps://` | ethos-nas | [ ] |
 | 5 | ethos-nas#169 — local torrent provider slot + ethos-packages#52 engine package | both | [ ] |
-| 6 | ethos-nas#170 — yt-dlp/ffmpeg routing + ethos-packages#51 engine package | both | [ ] |
+| 6 | ethos-nas#170 — yt-dlp/ffmpeg routing + ethos-packages#51 engine package | both | [x] |
 
 ### Phase 1 — `source` per task (ethos-nas#165)
 
@@ -109,6 +109,31 @@ Acceptance:
 - `source=engine:<id>` + auto-detection (`.m3u8`/`.mpd`, known streaming hosts) → resolve
   via the download engine package, then a normal `http` task (or delegated download with
   progress sync).
+- **Core side: DONE** (ethos-nas#170):
+  - `backend/services/download_engine_client.py` — loopback client (`resolve`,
+    `start_download`, `status`, `cancel`, `health`) with `EngineMissing`
+    (package not installed/running → HTTP **503** + install hint, the
+    `ytdlp_service.ENGINE_MISSING` pattern) and `EngineError` (engine failure →
+    HTTP **502**) mapping over `package_client`.
+  - `backend/services/download_providers.py` — `parse_source` accepts
+    `engine:<id>` (`STREAM_ENGINES` registry; unknown id → readable 400),
+    `is_streaming_url()` (`.m3u8`/`.mpd` path suffix + `STREAMING_HOSTS` list)
+    and the pure `select_engine_route()` decision.
+  - `backend/routers/downloads.py` — `add_task` routes streaming URLs to the
+    engine: resolve at creation time; `direct: true` → a normal `http` task with
+    the resolved URL (re-validated: scheme + private-address guard), otherwise a
+    delegated `kind: "engine"` task (`POST /download`, then a worker polls
+    `/status` every 2 s and mirrors bytes/speed/eta into the task; finished →
+    the engine's `path`/`filename` become the task's; cancel/pause → best-effort
+    `POST /cancel`). The pump errors a waiting engine task when the package
+    disappears.
+  - Decisions: an explicit `engine:` source without the installed package is a
+    hard **503**; `auto` detection without the package falls back to the legacy
+    direct/hoster routing (no regression for installs without the engine). A
+    pinned provider (`source=<provider>`) never uses the engine.
+  - Tests: `tests/test_download_engine_routing.py` (stub loopback engine —
+    resolve/download/status/cancel, error + timeout mapping, worker progress
+    sync, router routing incl. 503/502 paths).
 - **Package side: DONE** — `ethos-packages/ethos-download-engine` v1.0.0 (ethos-packages#51):
   `runtime: venv`, yt-dlp 2026.10.26 from a pinned offline wheelhouse, loopback port **8103**,
   optional host ffmpeg for stream merges (`/health` reports availability). Full contract in
