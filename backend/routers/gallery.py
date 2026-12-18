@@ -27,6 +27,12 @@ REST:
 - GET  /api/gallery/geo             — bounded list of geo-tagged items for the
                                        map view (index-backed; private items
                                        never included)
+- GET  /api/gallery/faces           — face clusters from the Photos ML engine
+                                       package, merged with persisted names
+                                       (private/encrypted members never included;
+                                       empty list when the engine is unreachable)
+- POST /api/gallery/faces/name      — name/rename a cluster (empty name removes
+                                       it); per-user faces.json via json_store
 - POST /api/gallery/private         — flag items private/public; making private
                                        encrypts the file at rest, making public
                                        decrypts and restores it
@@ -54,6 +60,7 @@ Private section security (PIN + at-rest encryption):
 # Endpoints            /api/gallery/*
 # Private PIN          unlock/lock + session-gated media
 # Albums               albums.json named path collections
+# Faces                Photos ML engine loopback + faces.json name store (#157)
 # Per-file metadata    on-demand EXIF for the details panel
 
 import asyncio
@@ -90,7 +97,7 @@ from backend.routers.files import _sanitize
 from backend.services.thumbnails import _extract_video_frame, _video_fallback_svg
 # JWT payload decoder (to bind Private sessions to the logged-in user)
 from backend.routers.auth import _verify_token
-from backend.services import gallery_private
+from backend.services import gallery_private, package_client, photos_ml_service
 from backend.services import json_store, path_scope, sharing_service, user_data
 from backend.services import trash_service
 from backend.services import task_registry
@@ -2260,3 +2267,118 @@ def _walk_folder_sync(base_path: str, include_videos: bool) -> List[dict]:
     except PermissionError:
         pass  # probe failure means 'not present'
     return results
+
+
+# ── Faces — Photos ML engine loopback + per-user name store (#157) ─────────
+# The engine (ethos-photos-ml, runtime: venv) clusters faces over explicit
+# paths; the core fetches its clusters over loopback, filters every member
+# through the caller's scope BEFORE anything is returned or persisted (private
+# and .ethos.enc items are never exposed — hard rule), merges user-given names
+# from faces.json (content-based matching: engine cluster ids are positional
+# per scan) and degrades gracefully when the engine is not installed/running.
+
+
+def _faces_visible(members: List[str]) -> List[str]:
+    """Cluster members the caller may see: in scope, not encrypted, not private."""
+    items = _index_state["items"] or []
+    private_paths = {it.get("path") for it in items if it.get("private")}
+    out = []
+    for path in members:
+        if not path or path.endswith(ENC_SUFFIX) or path in private_paths:
+            continue
+        try:
+            path_scope.sanitize(path)
+        except HTTPException:
+            continue
+        out.append(path)
+    return out
+
+
+def _faces_thumb(path: str, items_by_path: dict) -> str:
+    """Thumbnail URL for a member, cache-busted by index mtime (same as /geo)."""
+    modified = int((items_by_path.get(path) or {}).get("modified") or 0)
+    return (f"/api/files/thumbnail?path={quote(path, safe='')}"
+            f"&size=150&v={modified}")
+
+
+class GalleryFaceNameRequest(BaseModel):
+    cluster_id: int = Field(description="Engine cluster id from GET /faces")
+    name: str = Field(default="", max_length=photos_ml_service.NAME_MAX_LEN,
+                      description="Person name; empty string removes the name")
+
+
+@router.get("/faces")
+async def gallery_faces() -> dict:
+    """Face clusters for the caller's library, merged with persisted names.
+
+    Returns {engine:{available}, clusters:[{id,name,named,representative,size,
+    faces,members,thumb}]} — biggest clusters first. Private/encrypted/out-of-
+    scope members are filtered out (a cluster whose members are all filtered is
+    skipped entirely); when the engine package is not installed or not running
+    the response degrades to {"engine":{"available":false},"clusters":[]}.
+    """
+    _ensure_fresh_index()
+    username = user_data.current_username()
+    try:
+        clusters = await asyncio.to_thread(photos_ml_service.fetch_clusters)
+    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
+        # Graceful degradation: the Photos app shows no faces, nothing crashes.
+        logger.error("Photos ML engine unavailable — returning no faces: %s", exc,
+                     exc_info=True)
+        return {"engine": {"available": False}, "clusters": []}
+    named = await asyncio.to_thread(photos_ml_service.load_named, username)
+    items_by_path = {it.get("path"): it for it in (_index_state["items"] or [])}
+    out = []
+    for cluster in clusters:
+        members = _faces_visible(cluster["members"])
+        if not members:
+            continue  # every member private/out-of-scope — never expose the cluster
+        representative = (cluster["representative"]
+                          if cluster["representative"] in members else members[0])
+        match = photos_ml_service.match_name(members, named)
+        out.append({
+            "id": cluster["id"],
+            "name": (match or {}).get("name", ""),
+            "named": bool(match),
+            "representative": representative,
+            "size": len(members),
+            "faces": cluster["faces"],
+            "members": members,
+            "thumb": _faces_thumb(representative, items_by_path),
+        })
+    out.sort(key=lambda c: (-c["size"], str(c["representative"])))
+    return {"engine": {"available": True}, "clusters": out}
+
+
+@router.post("/faces/name")
+async def gallery_faces_name(body: GalleryFaceNameRequest) -> dict:
+    """Name/rename a face cluster; an empty `name` removes the name.
+
+    The cluster is resolved server-side from the engine's current clusters (the
+    client never supplies member paths), only visible members are persisted, and
+    the name survives rescans/restarts via per-user faces.json. 503 when the
+    engine is unreachable, 404 for an unknown or fully-private cluster.
+    """
+    _ensure_fresh_index()
+    username = user_data.current_username()
+    try:
+        clusters = await asyncio.to_thread(photos_ml_service.fetch_clusters)
+    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
+        logger.error("Photos ML engine unavailable for naming: %s", exc, exc_info=True)
+        raise HTTPException(status_code=503, detail="engine_unavailable") from None
+    cluster = next((c for c in clusters if c.get("id") == body.cluster_id), None)
+    if cluster is None:
+        raise HTTPException(status_code=404, detail="unknown_cluster")
+    members = _faces_visible(cluster["members"])
+    if not members:
+        # Fully private/out-of-scope: behave as unknown rather than leak existence.
+        raise HTTPException(status_code=404, detail="cluster_not_visible")
+    name = body.name.strip()[:photos_ml_service.NAME_MAX_LEN]
+    if not name:
+        removed = await asyncio.to_thread(photos_ml_service.clear_name, username, members)
+        return {"ok": True, "name": "", "removed": removed}
+    representative = (cluster["representative"]
+                      if cluster["representative"] in members else members[0])
+    entry = await asyncio.to_thread(
+        photos_ml_service.upsert_name, username, name, members, representative)
+    return {"ok": True, "cluster_id": body.cluster_id, "name": entry["name"]}
