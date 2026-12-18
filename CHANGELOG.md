@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.59] - 2026-12-18
+
+### Added
+
+- Videos: subtitle auto-fetch — when a video has no sibling `.srt`/`.vtt` file, the player offers
+  "Fetch subtitles…" and searches OpenSubtitles (`GET /api/videos/subtitles/search`,
+  `POST /api/videos/subtitles/fetch`). Fetched subtitles are converted to WebVTT, cached on the NAS
+  under `<DATA_DIR>/subtitles/` and stored with the offline download row so they survive offline
+  playback. Requires an optional `ETHOS_SUBTITLE_API_KEY`; without it the endpoints answer 503 and
+  sibling subtitles keep working as before (d58d46a, #160).
+
 ## [2.56.58] - 2026-12-18
 
 ### Added
