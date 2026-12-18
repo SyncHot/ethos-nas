@@ -123,6 +123,15 @@ class AddTaskRequest(BaseModel):
     mirrors: list[str] | None = Field(
         default=None, max_length=10, description="Alternative URLs tried in order when the source fails"
     )
+    source: str | None = Field(
+        default=None,
+        max_length=32,
+        description=(
+            "How to download: 'auto' (default: known hoster → link provider, else direct HTTP), "
+            "'direct' (always the built-in HTTP engine) or a provider id (e.g. 'alldebrid', 'tb7', "
+            "'realdebrid') to pin that provider"
+        ),
+    )
 
 
 class AddMirrorsRequest(BaseModel):
@@ -343,7 +352,7 @@ def _reject_private_url(url: str) -> None:
     except OSError as exc:
         raise HTTPException(status_code=400, detail=f"Cannot resolve download host: {exc}") from exc
     for info in infos:
-        if download_urls.is_blocked_ip(info[4][0]):
+        if download_urls.is_blocked_ip(str(info[4][0])):
             raise HTTPException(
                 status_code=403,
                 detail="Downloads from private, loopback or link-local addresses require an admin account",
@@ -432,12 +441,18 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
         # account (e.g. AllDebrid next to tb7.pl) takes over when the first one
         # cannot unlock the link.
         source = _source_url(task)
+        # A task pinned via `source=<provider>` must not fail over to another
+        # provider; "auto"/legacy tasks keep the cross-provider fallback pool.
+        pinned = str(task.get("source") or "")
+        if pinned in ("", "auto", "direct"):
+            pinned = ""
         pool = []
         if provider and _providers.credentials_complete(provider, creds):
             pool.append((provider, creds))
-        for pid, pcreds in _providers.link_candidates(cfg, source):
-            if pid not in [p for p, _c in pool]:
-                pool.append((pid, pcreds))
+        if not pinned:
+            for pid, pcreds in _providers.link_candidates(cfg, source):
+                if pid not in [p for p, _c in pool]:
+                    pool.append((pid, pcreds))
         link = None
         errors = []
         for pid, pcreds in pool:
@@ -991,6 +1006,7 @@ def _public(task: dict) -> dict:
         "started_at": task.get("started_at", 0),
         "finished_at": task.get("finished_at", 0),
         "kind": task.get("kind", "http"),
+        "source": task.get("source") or "auto",
         "priority": int(task.get("priority") or 0),
         "category": task.get("category") or task.get("_qb_category") or "",
         "retry_count": int(task.get("_retry_count") or 0),
@@ -1646,13 +1662,14 @@ async def _rss_enqueue(url: str, name: str, folder, category) -> None:
 async def _rss_scan(feed_ids: Optional[set] = None, force: bool = False) -> dict:
     """Poll due feeds and queue matching items. Returns {feeds, queued}."""
     with path_scope.system_scope():
-        return await download_rss.scan(
+        result = await download_rss.scan(
             load_config=_load_config,
             enqueue=_rss_enqueue,
             parse_torrent=_parse_torrent,
             feed_ids=feed_ids,
             force=force,
         )
+    return result if isinstance(result, dict) else {"feeds": 0, "queued": 0}
 
 
 async def _rss_loop() -> None:
@@ -1709,10 +1726,19 @@ async def get_task(task_id: str):
     return _public(t)
 
 
-def _make_debrid_task(target_dir: str, url: str, name: str, size: int = 0) -> dict:
+def _make_debrid_task(
+    target_dir: str,
+    url: str,
+    name: str,
+    size: int = 0,
+    provider: str = "",
+    creds: dict | None = None,
+    source: str = "auto",
+) -> dict:
     """Build (not yet persisted) a debrid task for a magnet/torrent URL."""
-    provider, creds = _providers.torrent_provider(_load_config())
-    key = _providers.primary_secret(provider, creds)
+    if not provider:
+        provider, creds = _providers.torrent_provider(_load_config())
+    key = _providers.primary_secret(provider, creds or {})
     return {
         "id": _uid(),
         "url": url,
@@ -1720,6 +1746,7 @@ def _make_debrid_task(target_dir: str, url: str, name: str, size: int = 0) -> di
         "path": os.path.abspath(os.path.join(target_dir, name)),
         "kind": "debrid",
         "owner": _owner(),
+        "source": source,
         "provider": provider,
         "_debrid_key": key,
         "_debrid_id": 0,
@@ -1756,6 +1783,10 @@ async def add_task(payload: AddTaskRequest):
         )
 
     cfg = _load_config()
+    try:
+        source = _providers.parse_source(payload.source)
+    except _providers.SourceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     folder = (payload.folder or "").strip()
     category = (payload.category or "").strip()[:64]
     category_dir = _category_target(cfg, category) if category else ""
@@ -1780,18 +1811,17 @@ async def add_task(payload: AddTaskRequest):
 
     # ── Magnet link → debrid task ───────────────────────────────────────────
     if raw_url.lower().startswith("magnet:?"):
-        provider, creds = _providers.torrent_provider(cfg)
-        key = _providers.primary_secret(provider, creds)
-        if not provider or not key:
-            raise HTTPException(
-                status_code=400,
-                detail="No torrent/debrid provider configured — set one in Settings (tb7.pl only handles hoster links)",
-            )
+        try:
+            provider, creds = _providers.select_torrent_provider(cfg, source)
+        except _providers.SourceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         info = _parse_magnet(raw_url)
         fallback = f"magnet-{info['hash'][:12]}" if info["hash"] else "magnet"
         name = (payload.name or "").strip() or info["name"] or fallback
         name = os.path.basename(name.replace("\\", "/")).strip() or fallback
-        task = _make_debrid_task(target_dir, raw_url, name)
+        task = _make_debrid_task(
+            target_dir, raw_url, name, provider=provider, creds=creds, source=source
+        )
         # An explicit user-supplied name must not be replaced by the server's
         # Content-Disposition filename (dead flag: nothing set `_name_fixed`).
         task["_name_fixed"] = bool((payload.name or "").strip())
@@ -1804,27 +1834,16 @@ async def add_task(payload: AddTaskRequest):
     # ── Premium file-hosting link (RapidGator, Mega, …) → link task ─────────
     url = _validate_url(raw_url)
     _reject_private_url(url)
-    # Every configured link provider that supports this host is a candidate;
-    # the one in `debrid.link_provider` goes first and the rest are fallbacks.
-    candidates = await asyncio.to_thread(_providers.link_candidates, cfg, url)
-    if not candidates and _providers.is_known_hoster(url):
-        # A file-host landing page is never the file itself — downloading it
-        # with the plain HTTP engine would just save the HTML.
-        configured = await asyncio.to_thread(_providers.configured_link_providers, cfg)
-        names = (
-            ", ".join((_providers.get(pid).label if _providers.get(pid) else pid) for pid, _c in configured) or "none"
+    # `source` decides between the built-in HTTP engine and a link provider;
+    # "auto" keeps the hoster-list routing (configured providers, primary slot
+    # first). "direct" forces HTTP even for a known file hoster.
+    try:
+        route, provider, link_creds = await asyncio.to_thread(
+            _providers.select_link_route, cfg, url, source
         )
-        host = urllib.parse.urlparse(url).hostname or "this hoster"
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"{host} is a premium file hoster — this link needs a link provider. "
-                f"Configured: {names}. Add one that supports this host in "
-                "Settings → Providers (AllDebrid unlocks any host)."
-            ),
-        )
-    if candidates:
-        provider, link_creds = candidates[0]
+    except _providers.SourceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if route == "hoster":
         key = _providers.primary_secret(provider, link_creds)
         # Route through the hoster-link provider's unlock API/flow.
         name = (payload.name or "").strip() or _name_from_url(url)
@@ -1836,6 +1855,7 @@ async def add_task(payload: AddTaskRequest):
             "path": target_dir,
             "kind": "debrid_link",
             "owner": _owner(),
+            "source": source,
             "_name_fixed": bool((payload.name or "").strip()),
             "category": category,
             "provider": provider,
@@ -1881,6 +1901,7 @@ async def add_task(payload: AddTaskRequest):
         "path": dest,
         "kind": "http",
         "owner": _owner(),
+        "source": source,
         "status": "waiting",
         "size": 0,
         "downloaded": 0,
@@ -2605,7 +2626,7 @@ def _public_config(admin: bool = False) -> dict:
     hint plus `qb_api_key_set` so the UI can explain why copying is disabled.
     """
     cfg = _load_config()
-    cfg["debrid"] = _providers.mask_credentials(cfg.get("debrid"))
+    cfg["debrid"] = _providers.mask_credentials(cfg.get("debrid") or {})
 
     key = str(cfg.get("qb_api_key") or "").strip()
     if admin:

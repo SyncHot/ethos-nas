@@ -1,0 +1,124 @@
+# Downloads — source selection & alternative sources
+
+Plan for extending the Download Manager beyond debrid-only routing: explicit per-task
+source selection (including plain HTTP), dynamic hoster knowledge, a stronger HTTP
+engine, FTP, a local torrent engine and yt-dlp/ffmpeg streaming support.
+
+Epic: **ethos-nas#164**. Spec baseline: `docs/download-station.md`, `docs/download-providers.md`.
+Status verified against the code on **2026-12-18**.
+
+## Current state
+
+- Plain HTTP **already works**: `kind: http` runs the built-in engine
+  (`services/download_transfer.stream_to_file`): Range/resume, retries with backoff,
+  mirrors, global/per-task/per-package limits, pause/resume/cancel, schedule, disk guard,
+  `Content-Disposition` (`filename=` only), `.part` + atomic rename, auto-extract.
+- Routing in `add_task()` (`routers/downloads.py`) is hardcoded: hosts on `FILE_HOSTERS`
+  (`services/download_urls.py`) / `KNOWN_HOSTERS` (`services/download_providers.py`) go to
+  the configured link provider (AllDebrid/tb7.pl); every other http(s) URL runs the direct
+  engine; magnets/.torrent go to a torrent debrid (Real-Debrid/AllDebrid/TorBox).
+- Freezed `FILE_HOSTERS`/`KNOWN_HOSTERS` lists already drift apart.
+- Missing: per-task source choice, dynamic hoster list, `ftp`/`ftps`, local torrent
+  (no debrid), streaming resolution (yt-dlp/ffmpeg), per-task HTTP headers/cookies.
+
+## Data model
+
+`AddTaskRequest` gains an optional `source`:
+
+| value | meaning |
+|---|---|
+| `auto` (default, also empty) | current behaviour: known hoster → link provider, else direct HTTP; magnet → torrent slot |
+| `direct` | always the built-in HTTP engine (also for hosts on the hoster lists); rejected for `magnet:` |
+| `<provider_id>` | force that provider: `alldebrid`/`tb7` for hoster links (needs `CAP_LINK_UNLOCK`, complete credentials and host match), `realdebrid`/`alldebrid`/`torbox` for magnets |
+
+Stored on the task as `source` (normalized: `auto` | `direct` | provider id) and returned
+by `_public()`. Missing/legacy tasks read back as `auto`.
+
+Pure decision helpers live in `services/download_providers.py` (no router state):
+`parse_source(raw)`, `select_link_route(cfg, url, source)`,
+`select_torrent_provider(cfg, source)`. They raise `SourceError(ValueError)` with a
+user-facing message; the router maps it to HTTP 400.
+
+## Security invariants (unchanged)
+
+- `path_scope.sanitize` for destinations, `safe_join` for engine/provider supplied names.
+- `_reject_private_url` / `is_blocked_ip` for every new scheme **and** every redirect hop.
+- Per-owner task filtering (`owner`) on every endpoint; admin-only engine config.
+- No secrets (credentials, cookies, Authorization headers) in `_public`, logs or
+  `downloads_tasks.json`.
+- Subprocess argument lists only, blocking calls through `asyncio.to_thread`.
+- Heavy dependencies (yt-dlp, ffmpeg, libtorrent/aria2) stay in packages with
+  `runtime: "venv"` and are called over loopback via `package_client` (`check_core_deps.py`).
+
+## Phases / tickets
+
+| # | Ticket | Repo | Status |
+|---|---|---|---|
+| 1 | ethos-nas#165 — `source` per task (`auto`/`direct`/`<provider>`) in API | ethos-nas | [x] |
+| 1 | ethos-packages#50 — UI „Download via" + source tag | ethos-packages | [ ] |
+| 2 | ethos-nas#166 — dynamic provider hosters + `custom_hosters` + probe (Test link) | ethos-nas | [ ] |
+| 3 | ethos-nas#167 — HTTP engine: per-task headers/cookies, redirect SSRF guard, `filename*` | ethos-nas | [ ] |
+| 4 | ethos-nas#168 — `ftp://` + `ftps://` | ethos-nas | [ ] |
+| 5 | ethos-nas#169 — local torrent provider slot + ethos-packages#52 engine package | both | [ ] |
+| 6 | ethos-nas#170 — yt-dlp/ffmpeg routing + ethos-packages#51 engine package | both | [ ] |
+
+### Phase 1 — `source` per task (ethos-nas#165)
+
+- `backend/routers/downloads.py`: `AddTaskRequest.source`, routing through helpers,
+  `_public()` exposes `source`.
+- `backend/services/download_providers.py`: `parse_source`, `select_link_route`,
+  `select_torrent_provider` + `SourceError`.
+- `tests/test_download_providers.py` (unit matrix), `tests/test_download_providers_api.py`
+  (API: forced provider / direct / invalid).
+- Docs: `docs/download-station.md` API table + data model.
+
+Acceptance:
+
+- [x] `POST /tasks` accepts `source`; unknown value → 400; task returns `source`.
+- [x] `source=direct` forces the built-in HTTP engine even for `FILE_HOSTERS`/`KNOWN_HOSTERS`.
+- [x] `source=<provider>` forces that provider (capability + credentials + host match;
+  magnet: torrent capability); contradictions → readable 400; `auto` unchanged.
+
+### Phase 2 — dynamic hosters + probe (ethos-nas#166)
+
+- `backend/services/download_hosters.py`: provider hoster lists (AllDebrid `/hosts`,
+  tb7 list) cached in `json_store` with TTL + `custom_hosters` from config.
+- `POST /api/downloads/tasks/probe`: guarded `HEAD` → `{size, name, content_type,
+  hoster, needs_provider}`.
+- Routing uses the cached list instead of the frozen `FILE_HOSTERS`.
+
+### Phase 3 — HTTP engine hardening (ethos-nas#167)
+
+- Optional per-task `headers` allowlist (`Referer`, `Cookie`, `Authorization`,
+  `User-Agent`) forwarded through retries/mirrors, never exposed in `_public`/logs/store.
+- Redirect validation (`HTTPRedirectHandler` re-checking `is_blocked_ip`) + chain limit.
+- RFC 5987 `filename*=` decoding.
+
+### Phase 4 — FTP (ethos-nas#168)
+
+- `ftp://`/`ftps://` in `ALLOWED_SCHEMES`, `ftplib`-based transfer with resume/size/
+  limits/pause; same private-IP guard (including PASV target).
+
+### Phase 5 — local torrent without debrid (ethos-nas#169 + ethos-packages#52)
+
+- `ProviderSpec(id="local", kind="engine", capabilities={CAP_TORRENTS})`, selected via
+  `debrid.provider="local"`; router talks to the torrent engine package over loopback.
+
+### Phase 6 — streaming engine (ethos-nas#170 + ethos-packages#51)
+
+- `source=engine:<id>` + auto-detection (`.m3u8`/`.mpd`, known streaming hosts) → resolve
+  via the download engine package, then a normal `http` task (or delegated download with
+  progress sync).
+
+## File map (features accumulated)
+
+| What | Where |
+|---|---|
+| Source parsing/decision | `backend/services/download_providers.py` |
+| Router routing + `source` field | `backend/routers/downloads.py` |
+| HTTP transfer hardening | `backend/services/download_transfer.py`, `backend/services/download_urls.py` |
+| Hoster cache + probe | `backend/services/download_hosters.py` (new) |
+| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_transfer.py`, `tests/test_download_urls.py` |
+| Specs | `docs/download-station.md`, `docs/download-providers.md`, this file |
+| Package UI | `ethos-packages/download-manager/frontend/app.js` |
+| Engine packages | `ethos-packages/ethos-download-engine/`, `ethos-packages/ethos-torrent-engine/` |

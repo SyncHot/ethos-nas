@@ -66,7 +66,18 @@ def _token(role: str) -> str:
     return f"{header}.{payload}.{sig}"
 
 
-def _call(base: str, method: str, path: str, token: str | None = None, body=None):
+def _json_dict(raw: str) -> dict:
+    """Decode a JSON object body; non-JSON/non-object payloads become {detail}."""
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return {"detail": raw}
+    return data if isinstance(data, dict) else {"detail": str(data)}
+
+
+def _call(base: str, method: str, path: str, token: str | None = None, body=None) -> tuple[int, dict]:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method)
     if token:
@@ -75,14 +86,9 @@ def _call(base: str, method: str, path: str, token: str | None = None, body=None
         req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode()
-            return resp.status, (json.loads(raw) if raw else None)
+            return resp.status, _json_dict(resp.read().decode())
     except urllib.error.HTTPError as exc:
-        raw = exc.read().decode()
-        try:
-            return exc.code, json.loads(raw)
-        except Exception:
-            return exc.code, raw
+        return exc.code, _json_dict(exc.read().decode())
 
 
 def _wait_ready(base: str, proc, timeout: float = 25.0) -> bool:
@@ -311,6 +317,64 @@ def main() -> int:
                              {"url": "https://example.com/plain-file.bin"})
         check("an unlisted host falls back to the HTTP engine",
               status == 200 and (body or {}).get("kind") == "http", f"HTTP {status}: {body}")
+
+        print("\nSource selection")
+        status, body = _call(base, "GET", f"/api/downloads/tasks/{task_id}", admin)
+        check("legacy/auto task reports source=auto",
+              (body or {}).get("source") == "auto", str((body or {}).get("source")))
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://example.com/a.bin", "source": "bogus"})
+        detail = str((body or {}).get("detail") or "")
+        check("unknown source → 400", status == 400 and "Unknown download source" in detail,
+              f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://rapidgator.net/file/abc", "source": "direct"})
+        check("source=direct forces the HTTP engine for a known hoster",
+              status == 200 and (body or {}).get("kind") == "http"
+              and (body or {}).get("source") == "direct", f"HTTP {status}: {body}")
+        direct_id = (body or {}).get("id") if isinstance(body, dict) else None
+        if direct_id:
+            _call(base, "POST", f"/api/downloads/tasks/{direct_id}/cancel", admin)
+            _call(base, "DELETE", f"/api/downloads/tasks/{direct_id}", admin)
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://example.com/a.bin", "source": "tb7"})
+        detail = str((body or {}).get("detail") or "")
+        check("source=tb7 on an unlisted host → 400", status == 400 and "does not support" in detail,
+              f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://rapidgator.net/file/abc", "source": "realdebrid"})
+        detail = str((body or {}).get("detail") or "")
+        check("source=realdebrid on a link → 400 capability error",
+              status == 400 and "does not unlock hoster links" in detail, f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://rapidgator.net/file/abc", "source": "alldebrid"})
+        detail = str((body or {}).get("detail") or "")
+        check("source=<unconfigured provider> → 400", status == 400 and "not configured" in detail,
+              f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "direct"})
+        detail = str((body or {}).get("detail") or "")
+        check("source=direct on a magnet → 400", status == 400 and "torrent provider" in detail,
+              f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "tb7"})
+        detail = str((body or {}).get("detail") or "")
+        check("source=tb7 on a magnet → 400 torrent capability error",
+              status == 400 and "does not handle torrents" in detail, f"HTTP {status}: {detail}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
+                             {"url": "https://rapidgator.net/file/abc", "source": "tb7"})
+        check("source=tb7 pins the provider for a supported hoster",
+              status == 200 and (body or {}).get("kind") == "debrid_link"
+              and (body or {}).get("provider") == "tb7"
+              and (body or {}).get("source") == "tb7", f"HTTP {status}: {body}")
+        pinned_id = (body or {}).get("id") if isinstance(body, dict) else None
+        if pinned_id:
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                status, pinned = _call(base, "GET", f"/api/downloads/tasks/{pinned_id}", admin)
+                if (pinned or {}).get("status") in ("completed", "error", "canceled"):
+                    break
+                time.sleep(0.4)
 
         print("\nSlot validation")
         status, cfg = _call(base, "POST", "/api/downloads/config", admin, {"debrid": {"provider": "tb7"}})

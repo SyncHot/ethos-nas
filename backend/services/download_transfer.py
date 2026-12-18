@@ -126,7 +126,7 @@ def check_disk_space(task: dict, cfg: dict) -> str:
 
 def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threading.Event,
                    on_chunk=None, on_open=None, limit_bps: int = 0, global_bps: int = 0,
-                   limit_key: str = "", headers: dict = None) -> int:
+                   limit_key: str = "", headers: dict | None = None) -> int:
     """Stream `url` into `state["dest"]`, resuming from `resume_from` bytes on disk.
 
     `state` is a mutable dict holding at least {"dest": str}; callers may change

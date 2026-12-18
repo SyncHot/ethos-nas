@@ -64,6 +64,7 @@ no port). The engine, stores and `/api/downloads/*` stay in EthOS core, so the A
 |---|---|
 | `id` | `dl_<UTCtimestamp>_<hex>` |
 | `url`, `name`, `path`, `kind` | `http` \| `debrid` \| `debrid_link` |
+| `source` | requested routing: `auto` (default) \| `direct` \| a provider id; see `docs/download-sources.md` |
 | `status` | `waiting`, `downloading`, `debrid_downloading`, `paused`, `completed`, `error`, `canceled`, `skipped` |
 | `size`, `downloaded`, `speed`, `error`, `progress` | `progress` is derived (`0..1`) |
 | `created_at`, `started_at`, `finished_at` | epoch seconds |
@@ -101,7 +102,7 @@ legacy config is adopted by the admin once at startup.
 |---|---|---|---|
 | GET | `/tasks` | user | `status`, `limit` (0..5000), `offset`; returns `{tasks,total,active,max_concurrent}` |
 | GET | `/tasks/{id}` | user | 404 unknown |
-| POST | `/tasks` | user | `{url, name?, folder?, category?, mirrors?}`; explicit folder > category save_path > download_dir |
+| POST | `/tasks` | user | `{url, name?, folder?, category?, mirrors?, source?}`; `source=auto` (default), `direct` (force HTTP engine) or a configured provider id; explicit folder > category save_path > download_dir |
 | POST | `/tasks/torrent` | user | multipart `.torrent` upload (bencode parsed locally); optional `?folder=&category=`, same folder > category > download_dir precedence |
 | POST | `/tasks/{id}/pause` | user | active → paused |
 | POST | `/tasks/{id}/resume` | user | paused/error → waiting |

@@ -153,6 +153,14 @@ class _CaptureStore:
         self.saved = data
 
 
+def _source_torrent_error(cfg_obj: dict) -> bool:
+    try:
+        providers.select_torrent_provider(cfg_obj)
+    except providers.SourceError as exc:
+        return "torrent" in str(exc).lower()
+    return False
+
+
 def main() -> int:
     server, base = _start_fixture()
     original_base = tb7.BASE_URL
@@ -163,8 +171,9 @@ def main() -> int:
         print("Registry metadata")
         specs = providers.all_specs()
         check("four providers are registered", len(specs) == 4, str([s.id for s in specs]))
+        tb7_spec = providers.get("tb7")
         check("tb7 is a multihoster with link unlock",
-              providers.get("tb7").kind == "multihoster"
+              tb7_spec is not None and tb7_spec.kind == "multihoster"
               and providers.supports("tb7", providers.CAP_LINK_UNLOCK))
         check("tb7 does not claim torrent support", not providers.is_torrent_provider("tb7"))
         check("AllDebrid supports both slots", providers.eligible_slots("alldebrid") == ["torrent", "link"])
@@ -230,6 +239,65 @@ def main() -> int:
         check("a direct file URL is not a known hoster",
               not providers.is_known_hoster("https://example.com/archive.zip"))
 
+        print("\nPer-task source selection")
+        check("empty source normalises to auto", providers.parse_source("") == "auto")
+        check("source is case-insensitive", providers.parse_source(" DIRECT ") == "direct")
+        check("a provider id is accepted as source", providers.parse_source("tb7") == "tb7")
+        try:
+            providers.parse_source("bogus")
+            check("unknown source raises SourceError", False)
+        except providers.SourceError as exc:
+            check("unknown source raises SourceError", "Unknown download source" in str(exc), str(exc))
+        route = providers.select_link_route(both, "https://rapidgator.net/file/x")
+        check("auto on a listed hoster → hoster route",
+              route[0] == "hoster" and route[1] == "tb7" and "tb7_password" in route[2], str(route))
+        try:
+            providers.select_link_route(incomplete, "https://rapidgator.net/file/x")
+            check("auto on a hoster without any configured provider → error", False)
+        except providers.SourceError as exc:
+            check("auto on a hoster without any configured provider → error",
+                  "link provider" in str(exc), str(exc))
+        check("direct forces the HTTP engine even for a known hoster",
+              providers.select_link_route(both, "https://rapidgator.net/file/x", "direct") == ("direct", "", {}))
+        check("auto on an unlisted host goes direct",
+              providers.select_link_route(cfg, "https://example.com/f.bin")[0] == "direct")
+        route = providers.select_link_route(both, "https://rapidgator.net/file/x", "tb7")
+        check("pinning a provider keeps its credentials", route[0] == "hoster" and route[1] == "tb7")
+        try:
+            providers.select_link_route(both, "https://example.com/f.bin", "tb7")
+            check("pinning a provider outside its hoster list → error", False)
+        except providers.SourceError as exc:
+            check("pinning a provider outside its hoster list → error",
+                  "does not support example.com" in str(exc), str(exc))
+        try:
+            providers.select_link_route(cfg, "https://rapidgator.net/file/x", "alldebrid")
+            check("pinning an unconfigured provider → error", False)
+        except providers.SourceError as exc:
+            check("pinning an unconfigured provider → error",
+                  "not configured" in str(exc), str(exc))
+        try:
+            providers.select_link_route(both, "https://rapidgator.net/file/x", "realdebrid")
+            check("pinning a torrent-only provider for a link → error", False)
+        except providers.SourceError as exc:
+            check("pinning a torrent-only provider for a link → error",
+                  "does not unlock hoster links" in str(exc), str(exc))
+        tp = providers.select_torrent_provider(both, "alldebrid")
+        check("pinning a torrent provider for a magnet works", tp[0] == "alldebrid", str(tp[1]))
+        try:
+            providers.select_torrent_provider(both, "direct")
+            check("direct on a magnet → error", False)
+        except providers.SourceError as exc:
+            check("direct on a magnet → error", "torrent provider" in str(exc), str(exc))
+        try:
+            providers.select_torrent_provider(both, "tb7")
+            check("pinning tb7 for a magnet → error", False)
+        except providers.SourceError as exc:
+            check("pinning tb7 for a magnet → error",
+                  "does not handle torrents" in str(exc), str(exc))
+        check("auto with no torrent slot but a link slot → error instead of tb7",
+              _source_torrent_error({"debrid": {"link_provider": "tb7",
+                                                   "tb7_username": USERNAME, "tb7_password": PASSWORD}}))
+
         print("\ntb7 unlock flow")
         result = tb7.resolve_link(creds, "https://rapidgator.net/file/abc")
         check("unlock returns a direct link", result["url"] == f"http://localhost:{server.server_address[1]}/file.bin",
@@ -289,13 +357,16 @@ def main() -> int:
         }
         store = _CaptureStore()
         download_tasks.write([task], store)
-        saved = store.saved[0]
-        check("_debrid_key is stripped", "_debrid_key" not in saved)
-        check("per-file headers are stripped", "_link_url_headers" not in saved["_files"][0])
+        saved = store.saved
+        check("_CaptureStore captured the task", saved is not None and len(saved) == 1)
+        task_saved = saved[0] if saved else {}
+        check("_debrid_key is stripped", "_debrid_key" not in task_saved)
+        saved_files = task_saved.get("_files") or [{}]
+        check("per-file headers are stripped", "_link_url_headers" not in saved_files[0])
         check("in-memory task keeps its headers",
               task["_files"][0]["_link_url_headers"] == {"Cookie": "sid=ok"})
         check("download links are still persisted",
-              saved["_files"][0]["_link_url"] == "https://x/y")
+              saved_files[0].get("_link_url") == "https://x/y")
     finally:
         tb7.BASE_URL = original_base
         tb7.forget_sessions()

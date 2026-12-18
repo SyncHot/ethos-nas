@@ -123,6 +123,12 @@ def get(provider: str):
     return PROVIDERS.get(str(provider or "").strip())
 
 
+def provider_label(provider: str) -> str:
+    """Human label for `provider` (the raw id when unknown)."""
+    spec = get(provider)
+    return spec.label if spec else str(provider)
+
+
 def provider_ids() -> tuple:
     return tuple(spec.id for spec in _PROVIDERS)
 
@@ -319,6 +325,85 @@ def link_candidates(cfg: dict, url: str) -> list:
     """
     return [(pid, creds) for pid, creds in configured_link_providers(cfg)
             if host_matches(pid, url)]
+
+
+# ── Per-task source selection ────────────────────────────────────────────────
+class SourceError(ValueError):
+    """Invalid or contradictory per-task `source` (the router maps it to HTTP 400)."""
+
+
+def parse_source(raw) -> str:
+    """Normalize a requested `source`: "auto" | "direct" | <provider id>."""
+    text = str(raw or "").strip().lower()
+    if text in ("", "auto"):
+        return "auto"
+    if text == "direct":
+        return "direct"
+    if text in PROVIDERS:
+        return text
+    valid = ", ".join(("auto", "direct", *provider_ids()))
+    raise SourceError(f"Unknown download source {str(raw)!r} — use one of: {valid}")
+
+
+def select_link_route(cfg: dict, url: str, source="auto") -> tuple:
+    """Decide how a non-magnet URL is downloaded.
+
+    Returns ``(mode, provider_id, credentials)`` where ``mode`` is ``"direct"``
+    (the built-in HTTP engine) or ``"hoster"`` (unlock through ``provider_id``).
+    ``source="auto"`` keeps the legacy routing; ``"direct"`` forces the HTTP
+    engine even for a known file hoster; a provider id pins that provider and
+    requires it to be a configured link provider that supports the host.
+    """
+    mode = parse_source(source)
+    if mode == "direct":
+        return "direct", "", {}
+    if mode != "auto":
+        label = provider_label(mode)
+        if not is_link_provider(mode):
+            raise SourceError(f"{label} does not unlock hoster links — pick a link provider or 'direct'")
+        creds = provider_credentials(cfg, mode)
+        if not credentials_complete(mode, creds):
+            raise SourceError(f"{label} is not configured — add its credentials in Settings → Providers")
+        if not host_matches(mode, url):
+            raise SourceError(f"{label} does not support {(_url_host(url) or 'this host')}")
+        return "hoster", mode, creds
+    candidates = link_candidates(cfg, url)
+    if candidates:
+        pid, creds = candidates[0]
+        return "hoster", pid, creds
+    if is_known_hoster(url):
+        configured = configured_link_providers(cfg)
+        names = ", ".join(provider_label(pid) for pid, _creds in configured) or "none"
+        host = _url_host(url) or "this host"
+        raise SourceError(
+            f"{host} is a premium file hoster — this link needs a link provider. "
+            f"Configured: {names}. Add one that supports this host in "
+            "Settings → Providers (AllDebrid unlocks any host)."
+        )
+    return "direct", "", {}
+
+
+def select_torrent_provider(cfg: dict, source="auto") -> tuple:
+    """(provider_id, credentials) for a magnet/.torrent task under `source`."""
+    mode = parse_source(source)
+    if mode == "direct":
+        raise SourceError(
+            "Magnet and .torrent downloads need a torrent provider — 'direct' only handles URLs"
+        )
+    if mode != "auto":
+        label = provider_label(mode)
+        if not is_torrent_provider(mode):
+            raise SourceError(f"{label} does not handle torrents or magnets")
+        creds = provider_credentials(cfg, mode)
+        if not credentials_complete(mode, creds):
+            raise SourceError(f"{label} is not configured — add its credentials in Settings → Providers")
+        return mode, creds
+    provider, creds = torrent_provider(cfg)
+    if not provider or not primary_secret(provider, creds):
+        raise SourceError(
+            "No torrent/debrid provider configured — set one in Settings (tb7.pl only handles hoster links)"
+        )
+    return provider, creds
 
 
 # ── Dispatch ─────────────────────────────────────────────────────────────────
