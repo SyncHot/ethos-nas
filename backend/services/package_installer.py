@@ -527,9 +527,7 @@ def _write_data_marker(path: Path, pkg_id: str) -> None:
     try:
         if marker.exists():
             if _read_data_marker(path) != pkg_id:
-                logger.warning(
-                    "Data folder %s already belongs to another package; keeping its marker", path
-                )
+                logger.warning("Data folder %s already belongs to another package; keeping its marker", path)
             return
         marker.write_text(f"{pkg_id}\n", encoding="utf-8")
     except OSError:
@@ -1468,9 +1466,7 @@ async def uninstall(
                 else "it contains files that no EthOS package created"
             )
             package_jobs.log(job_id, f"warning: kept data folder {state_dir} — {detail}")
-            logger.warning(
-                "Kept data folder %s for %s: no ownership marker (%s)", state_dir, pkg_id, detail
-            )
+            logger.warning("Kept data folder %s for %s: no ownership marker (%s)", state_dir, pkg_id, detail)
         else:
             freed = packages_store.dir_size(state_dir)
             shutil.rmtree(state_dir, ignore_errors=True)
