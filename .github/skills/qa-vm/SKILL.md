@@ -42,11 +42,11 @@ Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
    means up; an open `:18191` alone is not evidence). On connection refused/unhealthy start or
    recover with `scripts/qa-vm-ctl.sh start` / `restore`; first boot takes ~100 s. A wedged VM
    (VMM running, no HTTP) needs stop/start or restore.
-3. **Filter first; full suite every ~10 tickets.** Review the targeted selection with
+3. **Filter first; full suite per ticket.** Review the targeted selection with
    `./scripts/qa-vm-run.sh --changed --print-filters`; run `--wip --changed` or explicit `--filter
-   <area>` for the ticket's evidence. The full suite is a **batch gate**: run it once per ~10
-   closed tickets (or before a release cut / after a cross-cutting change), not on every ticket, so
-   it does not keep stalling ticket work. `--no-sync` tests the current VM
+   <area>` for fast iteration. Before push/release, run the **full suite** (`./scripts/qa-vm-run.sh`)
+   on the synced tree for **every ticket** — do not batch tickets or defer the gate to every ~10th
+   ticket. `--no-sync` tests the current VM
    build; `--no-restart` keeps the service running for host-only tests (version may differ, warning
    not error); `--force-pip` overrides the requirements-hash pip skip. The script sources the env
    file, health-checks `:18190`, syncs over `:18191`, reinstalls deps only when `requirements.txt`
@@ -179,8 +179,9 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 
 ## Verification
 
-- Targeted tests pass first (per ticket); the full suite is a batch gate every ~10 closed tickets
-  or before a release cut; Playwright green where UI changed (host-side against the VM).
+- Targeted tests pass first, then the full suite on the QA VM for the ticket before push/release
+  (per-ticket gate, no ~10-ticket batching); Playwright green where UI changed (host-side against
+  the VM).
 - `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced
   `APP_VERSION` (exact match for shipped runtime changes).
 - Report names the tests run, the log path, VM revision/`APP_VERSION`, triage result and anything

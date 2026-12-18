@@ -73,7 +73,7 @@ the above plus the `scripts/ci_fast.sh` test list and the targeted tests for the
 |---|---|---|---|---|
 | **0. Static pre-commit** | Host | compileall, import smoke, ruff, boundary/logging/core-dep/test-portability guards, JS syntax (runs in `.githooks/pre-commit`) | Every edit/commit | No |
 | **1. Local pre-check** | Host throwaway instance — `run_tests.py` spawns `uvicorn` on a free port with a temp `ETHOS_DATA_DIR`; `./start_server.sh` (:9001) / Playwright against that instance for UI iteration | Targeted `tests/test_*.py` by changed area | While iterating | No — never ticket evidence |
-| **2. QA VM gate** | `ethos-qa` VM — `./scripts/qa-vm-run.sh [--wip] [--filter <area> \| --changed]` syncs the tree, restarts the unit, checks `APP_VERSION`, runs tests + host-side Playwright against `:18190`, triages the log | Per ticket: targeted tests + Playwright UI. Full suite as a **batch gate** every ~10 closed tickets or before a release cut | Before push/release of **any runtime change** | Yes — one evidence record (command/log/triage) per ticket |
+| **2. QA VM gate** | `ethos-qa` VM — `./scripts/qa-vm-run.sh [--wip] [--filter <area> \| --changed]` syncs the tree, restarts the unit, checks `APP_VERSION`, runs tests + host-side Playwright against `:18190`, triages the log | Per ticket: targeted tests for iteration, then the **full suite** + Playwright UI (no ~10-ticket batching) | Before push/release of **any runtime change** | Yes — one evidence record (command/log/triage) per ticket |
 
 **QA VM gate (runtime changes):** `docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191.
 `run_tests.py` on a free port is a local pre-check, not the gate; `./start_server.sh` (:9001) is an
