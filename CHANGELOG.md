@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.58] - 2026-12-18
+
+### Added
+
+- Photos: AI tag suggestions — `GET /api/gallery/tags?path=...` returns suggested tags for one photo
+  (Photos ML engine over loopback, cached per user so repeat lookups never touch the engine), and
+  `GET /api/gallery/items?tag=...` filters the library by a tag. Private/encrypted items are never
+  exposed or searchable through tags (#159).
+
 ## [2.56.57] - 2026-12-18
 
 ### Added
