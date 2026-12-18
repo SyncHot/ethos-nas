@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.60] - 2026-12-18
+
+### Added
+
+- Videos: the playback quality preset (720p / 1080p / Source) is now saved per user and applied
+  automatically — pick it once in the player and every playback session on every device uses it,
+  without the player having to send an explicit quality parameter. Missing or invalid values fall
+  back to `balanced` (#161).
+
 ## [2.56.59] - 2026-12-18
 
 ### Added

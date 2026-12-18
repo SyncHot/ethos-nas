@@ -472,6 +472,33 @@ function rememberSearch(query) {
     try { localStorage.setItem('vd-recent-searches', JSON.stringify(state.recentSearches)); } catch { /* ignore */ }
 }
 
+// Playback quality presets (mirrors backend QUALITY_PRESETS — #161).
+const PLAYBACK_QUALITIES = ['fast', 'balanced', 'high'];
+
+/** Effective default transcode preset: the per-user server config wins,
+ *  localStorage is only an offline fallback; invalid/missing → balanced. */
+function savedPlaybackQuality() {
+    const saved = state.config?.options?.quality;
+    if (PLAYBACK_QUALITIES.includes(saved)) return saved;
+    try {
+        const local = localStorage.getItem('vd-quality');
+        if (PLAYBACK_QUALITIES.includes(local)) return local;
+    } catch { /* ignore */ }
+    return 'balanced';
+}
+
+/** Persist the playback preset per user (#161). POST /config merges options
+ *  but replaces roots, so the currently loaded roots travel along. */
+async function savePlaybackQuality(value) {
+    if (!authed() || !PLAYBACK_QUALITIES.includes(value)) return;
+    const roots = state.config?.roots;
+    if (!Array.isArray(roots)) return; // config not loaded — keep the local choice only
+    try {
+        await apiPost('/api/videos/config', { roots, options: { quality: value } });
+        if (state.config) state.config.options = { ...(state.config.options || {}), quality: value };
+    } catch { /* offline — localStorage keeps the choice for this device */ }
+}
+
 async function loadConfig() {
     try {
         const cfg = await apiJson('/api/videos/config');
@@ -1504,7 +1531,7 @@ async function openPlayer(item, { local = false } = {}) {
     els.upnext.hidden = true;
     els.sub.hidden = true;
     els.sub.innerHTML = '';
-    els.quality.value = localStorage.getItem('vd-quality') || 'balanced';
+    els.quality.value = savedPlaybackQuality();
     els.speed.value = localStorage.getItem('vd-speed') || '1';
     els.video.playbackRate = Number(els.speed.value) || 1;
     if (els.cast) els.cast.hidden = !('remote' in els.video);
@@ -2265,6 +2292,7 @@ function bindEvents() {
         const player = state.player;
         if (!player || player.local) return;
         try { localStorage.setItem('vd-quality', els.quality.value); } catch { /* ignore */ }
+        savePlaybackQuality(els.quality.value);
         stopHlsSession(player).then(() => startHls(player, absTime(player), player.audioIdx));
     });
     els.audio.addEventListener('change', () => {

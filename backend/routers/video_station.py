@@ -18,6 +18,8 @@ REST:
 - GET  /api/videos/hls/{sid}/…       — playlist/segments (owner-checked)
 - POST|DELETE /api/videos/hls/{sid}/stop
 - GET  /api/videos/transcode?path=&t=&a=&q=
+  `q` is optional: without it the account's saved playback preset applies
+  (options.quality, default balanced — see _resolve_playback_quality).
   Legacy live fragmented-MP4 pipe (fallback / older clients). The server picks
   the lightest path that works:
     remux     — video copied losslessly (-c:v copy), audio → AAC only when needed.
@@ -303,6 +305,25 @@ def _load_config() -> dict:
 
 def _save_config(config: dict) -> None:
     _config_store().save({**config, "schema": CONFIG_SCHEMA})
+
+
+def _resolve_playback_quality(q: str | None) -> str:
+    """Effective transcode preset for a request (#161).
+
+    Resolution order: an explicit valid `q` wins; otherwise the account's
+    saved default (``options.quality``, persisted per user via /config);
+    anything invalid or missing falls back to ``balanced``. `_load_config`
+    already whitelist-sanitises the stored value, so a corrupt store can
+    never leak an unknown preset into ffmpeg arguments.
+    """
+    if q in QUALITY_PRESETS:
+        return q
+    try:
+        saved = str((_load_config()["options"].get("quality") or "")).strip().lower()
+    except Exception:  # noqa: BLE001 — a broken store must not block playback
+        logger.error("Could not read saved video quality preset; using balanced", exc_info=True)
+        return "balanced"
+    return saved if saved in QUALITY_PRESETS else "balanced"
 
 
 def _is_allowed(abs_path: str) -> bool:
@@ -995,7 +1016,7 @@ async def transcode(
     path: str = Query(...),
     t: float = Query(default=0.0, ge=0),
     a: int = Query(default=0, ge=0),
-    q: str = Query(default="balanced"),
+    q: str | None = Query(default=None),
     acodec: str = Query(default="aac"),
 ):
     """Live processing for files the browser can't play directly.
@@ -1006,7 +1027,8 @@ async def transcode(
     the service user can open a /dev/dri render node, libx264 otherwise) with downscaling per the quality preset.
     Output is a fragmented MP4 piped straight into the response — nothing is
     written to disk. `t` = start offset in seconds; `a` = audio track index;
-    `q` = quality preset (fast|balanced|high). The player re-requests with a new
+    `q` = quality preset (fast|balanced|high), optional — without it the
+    account's saved default applies (#161). The player re-requests with a new
     t when seeking past its buffer (a live pipe has no byte-range seek).
     """
     abs_path = _sanitize_read(path)
@@ -1024,7 +1046,7 @@ async def transcode(
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)  # don't start inside the final GOP
 
-    quality = q if q in QUALITY_PRESETS else "balanced"
+    quality = _resolve_playback_quality(q)
     acodec = acodec if acodec in video_engine.AUDIO_CODECS else "aac"
     cfg_options = _load_config()["options"]
     audio_bitrate = cfg_options["audio_bitrate"]
@@ -1157,7 +1179,7 @@ class HlsRequest(BaseModel):
     path: str
     t: float = 0.0
     a: int = 0
-    q: str = "balanced"
+    q: str | None = None  # omitted = the account's saved playback preset (#161)
     # aac (default) | opus (browsers without AAC) | none (video only)
     acodec: str = "aac"
 
@@ -1185,7 +1207,7 @@ async def start_hls(payload: HlsRequest) -> dict:
     start = max(0.0, float(payload.t))
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)
-    quality = payload.q if payload.q in QUALITY_PRESETS else "balanced"
+    quality = _resolve_playback_quality(payload.q)
     acodec = payload.acodec if payload.acodec in video_engine.AUDIO_CODECS else "aac"
     cfg_options = _load_config()["options"]
     audio_bitrate = cfg_options["audio_bitrate"]
@@ -1816,6 +1838,9 @@ async def info(path: str = Query(...)) -> dict:
     mode = _playback_mode(result, abs_path)
     result["playback_mode"] = mode
     result["needs_transcode"] = mode != "direct"
+    # Effective playback preset for clients that build transcode/HLS URLs
+    # themselves (saved per-user default; balanced when unset/invalid — #161).
+    result["quality"] = _resolve_playback_quality(None)
     st = _ENGINE.cached_status() or {}
     decode = st.get("decode") or {}
     result["engine"] = {
