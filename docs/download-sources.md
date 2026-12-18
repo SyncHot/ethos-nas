@@ -109,6 +109,25 @@ Acceptance:
 - `source=engine:<id>` + auto-detection (`.m3u8`/`.mpd`, known streaming hosts) → resolve
   via the download engine package, then a normal `http` task (or delegated download with
   progress sync).
+- **Package side: DONE** — `ethos-packages/ethos-download-engine` v1.0.0 (ethos-packages#51):
+  `runtime: venv`, yt-dlp 2026.10.26 from a pinned offline wheelhouse, loopback port **8103**,
+  optional host ffmpeg for stream merges (`/health` reports availability). Full contract in
+  the package README; summary for the #170 router:
+
+  | Endpoint | Request → Response |
+  |---|---|
+  | `GET /health` | → `{ok, version, yt_dlp, ffmpeg, active}` |
+  | `POST /resolve` | `{url}` → `{id, title, extractor, duration, is_live, direct, url, ext, filename, filesize, formats[≤30]}` — `direct: true` + `url` means the core can create a plain `http` task; otherwise delegate |
+  | `POST /download` | `{url, dir, stem?}` → **202** `{id, status}` (async) |
+  | `GET /status?id=` | → `{status: queued\|downloading\|finished\|error\|cancelled, downloaded_bytes, total_bytes, speed, eta, path, filename, size, error}` — `finished` implies a validated `path` |
+  | `GET /downloads` | → `{downloads: [snapshots newest first]}` (bounded in-memory registry) |
+  | `POST /cancel` | `{id}` → snapshot; best effort, ends as `cancelled` |
+
+  Path policy: `dir` must be an existing absolute directory (the core validates the scope —
+  `download_dir`/`path_scope` — before calling); the engine refuses any final file escaping
+  `dir` (realpath containment). URL validation and private-address/SSRF guards stay in the
+  core (the engine is loopback-only, core is the only caller). Errors: 400/404 for client
+  mistakes, 500 + `{error}` for engine failures; cancel is best-effort via the progress hook.
 
 ## File map (features accumulated)
 
