@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.62] - 2026-12-18
+
+### Fixed
+
+- Packages: uninstalling with “delete package data” can no longer delete a folder that holds your own
+  files. Data folders now carry an EthOS ownership marker; picking an existing non-empty folder that
+  no EthOS package created is refused, and an unmarked folder survives `remove_data` with a warning
+  naming its exact path (the 2026-12-18 DLNA incident, #173).
+
 ## [2.56.61] - 2026-12-18
 
 ### Added
