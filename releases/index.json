@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-18T21:24:05+00:00",
+  "generated_at": "2026-12-18T22:34:48+00:00",
   "latest": {
-    "version": "2.56.63",
-    "git_sha": "31516f0",
-    "git_sha_full": "31516f002fc626b548f67921ddd7762aeafb6eb6",
-    "build": 700,
-    "released_at": "2026-12-18T21:24:05+00:00",
-    "notes": "Downloads: streaming links (YouTube, HLS/DASH) route through the Download Engine package with live progress"
+    "version": "2.56.64",
+    "git_sha": "4dbfcec",
+    "git_sha_full": "4dbfcecb7e280492288ca38ffca7e079c2b3656d",
+    "build": 702,
+    "released_at": "2026-12-18T22:34:48+00:00",
+    "notes": "Downloads: local torrent engine provider — magnet/.torrent downloads without a debrid account, via the Torrent Engine package"
   },
   "releases": [
+    {
+      "version": "2.56.64",
+      "git_sha": "4dbfcec",
+      "git_sha_full": "4dbfcecb7e280492288ca38ffca7e079c2b3656d",
+      "build": 702,
+      "released_at": "2026-12-18T22:34:48+00:00",
+      "notes": "Downloads: local torrent engine provider — magnet/.torrent downloads without a debrid account, via the Torrent Engine package"
+    },
     {
       "version": "2.56.63",
       "git_sha": "31516f0",
@@ -201,14 +209,6 @@
       "build": 611,
       "released_at": "2026-12-15T13:22:20+00:00",
       "notes": "Login: removed dead login.js module and dead .login-* CSS rules; live overlay untouched"
-    },
-    {
-      "version": "2.56.39",
-      "git_sha": "3e18f8e",
-      "git_sha_full": "3e18f8e36188f387fce4215b7c651fd4ef075d13",
-      "build": 608,
-      "released_at": "2026-12-15T13:03:58+00:00",
-      "notes": "Logins tab filter toggles refresh in place (no skeleton flash); installer grants the service user crontab group membership so Cron writes work on fresh installs"
     }
   ]
 }
