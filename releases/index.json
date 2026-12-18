@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-18T00:05:49+00:00",
+  "generated_at": "2026-12-18T03:18:55+00:00",
   "latest": {
-    "version": "2.56.56",
-    "git_sha": "bdf82a7",
-    "git_sha_full": "bdf82a7de4189ec3eeafb3a6bae2d28765a37177",
-    "build": 670,
-    "released_at": "2026-12-18T00:05:49+00:00",
-    "notes": "Photos: map view data — bounded geo-tagged items endpoint (GET /api/gallery/geo)"
+    "version": "2.56.57",
+    "git_sha": "0f9be68",
+    "git_sha_full": "0f9be68d5ddc61d30b586626773e46928cd0a978",
+    "build": 674,
+    "released_at": "2026-12-18T03:18:55+00:00",
+    "notes": "Photos: face clusters API (GET /api/gallery/faces) with per-user cluster naming that survives rescans; private items never exposed, graceful degradation when the ML engine is absent (#157)"
   },
   "releases": [
+    {
+      "version": "2.56.57",
+      "git_sha": "0f9be68",
+      "git_sha_full": "0f9be68d5ddc61d30b586626773e46928cd0a978",
+      "build": 674,
+      "released_at": "2026-12-18T03:18:55+00:00",
+      "notes": "Photos: face clusters API (GET /api/gallery/faces) with per-user cluster naming that survives rescans; private items never exposed, graceful degradation when the ML engine is absent (#157)"
+    },
     {
       "version": "2.56.56",
       "git_sha": "bdf82a7",
@@ -200,14 +208,6 @@
       "git_sha_full": "b4c1d25f19c552e76676b9694ed1159e98370f9d",
       "build": 587,
       "released_at": "2026-12-15T02:52:44+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.32",
-      "git_sha": "12be227",
-      "git_sha_full": "12be2278cc5f54afe09a64931d50b3c19168a1dd",
-      "build": 584,
-      "released_at": "2026-12-15T02:44:14+00:00",
       "notes": ""
     }
   ]
