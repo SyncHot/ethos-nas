@@ -133,6 +133,24 @@ derive_filters_from_changes() {
             add_filter_if_test router_smoke
             add_filter_if_test security_invariants
             ;;
+        frontend/sw.js)
+            # Shared service worker: precache + offline boot affects every PWA.
+            add_filter_candidate pwa
+            add_filter_if_test frontend_escaping
+            add_filter_if_test app_ui
+            ;;
+        frontend/static/core/*.js)
+            # Shared frontend core: layout/shell/UI regressions show up in the
+            # guard suites even when the changed module name has no test file.
+            base="${f##*/}"
+            stem="${base%.js}"
+            add_filter_if_test "$stem"
+            add_filter_if_test frontend_escaping
+            add_filter_if_test app_ui
+            add_filter_if_test mobile_shell
+            add_filter_if_test window_cascade_ui
+            add_filter_if_test pwa_assets
+            ;;
         frontend/static/apps/*.js | frontend/static/*/*.js | frontend/static/*.js)
             base="${f##*/}"
             stem="${base%.js}"

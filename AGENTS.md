@@ -224,11 +224,14 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   `pi`/LSP work while a suite runs (2-vCPU guest + PAM login slows badly under host load). Run
   targeted tests by changed paths first
   (`--wip --changed --print-filters` to review selection) and the relevant tests there (Playwright
-  UI tests included). **The full QA VM gate runs per ticket — never batched every ~10 tickets:**
-  after targeted iteration, run the full suite once on the synced tree for every ticket before
-  push/release; do not defer tickets to a batch gate. `APP_VERSION` must match,
-  keep one evidence record (command/log/triage) per ticket, bounded timeout, no `sleep` polling and
-  no `| tail` masking exit code. Use `sshpass -e` or the SSH key helper — never `sshpass -p`.
+  UI tests included). **Two-tier QA gate:** level 1 (blocking per ticket) is the synced
+  `--wip --changed` selection plus its guard/smoke tests; level 2 (full 224-file suite, ~20 min) runs
+  nightly via the host timer (`~/.pi/agent/bin/qa-nightly`) and can be disabled with the toggle in
+  the qwen4 monitor (`http://192.168.50.119:8090/`). Agents do not run the full suite per ticket;
+  run it manually only for a risky cross-cutting change or before an explicit release request.
+  `APP_VERSION` must match, keep one evidence record (command/log/triage) per ticket, bounded
+  timeout, no `sleep` polling and no `| tail` masking exit code. Use `sshpass -e` or the SSH key
+  helper — never `sshpass -p`.
   Local isolated-instance runs are only a quick pre-check, not the gate. **Every runtime change
   needs the VM gate**, not only system-level ones — the VM is the only environment matching
   production (real `ethos-nas` service user, PAM stack, systemd unit, ACLs). System-level changes

@@ -42,11 +42,13 @@ Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
    means up; an open `:18191` alone is not evidence). On connection refused/unhealthy start or
    recover with `scripts/qa-vm-ctl.sh start` / `restore`; first boot takes ~100 s. A wedged VM
    (VMM running, no HTTP) needs stop/start or restore.
-3. **Filter first; full suite per ticket.** Review the targeted selection with
-   `./scripts/qa-vm-run.sh --changed --print-filters`; run `--wip --changed` or explicit `--filter
-   <area>` for fast iteration. Before push/release, run the **full suite** (`./scripts/qa-vm-run.sh`)
-   on the synced tree for **every ticket** — do not batch tickets or defer the gate to every ~10th
-   ticket. `--no-sync` tests the current VM
+3. **Filter first; tiered gate.** Review the targeted selection with
+   `./scripts/qa-vm-run.sh --changed --print-filters`; run `--wip --changed` (plus explicit
+   `--filter <area>` guards when needed) on the synced tree before push/release for **every ticket**.
+   The **full suite** (`./scripts/qa-vm-run.sh`, 224 files, ~20 min) is level 2: it runs nightly
+   from the host timer (`~/.pi/agent/bin/qa-nightly`) unless disabled by the toggle in the qwen4
+   monitor (`http://192.168.50.119:8090/`), not per ticket. Run the full suite manually only for a
+   risky cross-cutting change or when the user/ticket explicitly asks. `--no-sync` tests the current VM
    build; `--no-restart` keeps the service running for host-only tests (version may differ, warning
    not error); `--force-pip` overrides the requirements-hash pip skip. The script sources the env
    file, health-checks `:18190`, syncs over `:18191`, reinstalls deps only when `requirements.txt`
@@ -179,7 +181,7 @@ a time — parallel installs exhaust guest RAM and Docker disk.
 
 ## Verification
 
-- Targeted tests pass first, then the full suite on the QA VM for the ticket before push/release
+- Targeted tests pass first on the QA VM for the ticket before push/release (level 1); the full suite runs nightly (level 2) unless disabled in the monitor toggle
   (per-ticket gate, no ~10-ticket batching); Playwright green where UI changed (host-side against
   the VM).
 - `GET :18190/api/system/status` → 401 and `GET /api/system/version` shows the synced
