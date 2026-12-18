@@ -170,7 +170,14 @@ def main() -> int:
     try:
         print("Registry metadata")
         specs = providers.all_specs()
-        check("four providers are registered", len(specs) == 4, str([s.id for s in specs]))
+        check("five providers are registered", len(specs) == 5, str([s.id for s in specs]))
+        local_spec = providers.get("local")
+        check("local is a credential-less engine provider",
+              local_spec is not None and local_spec.kind == "engine"
+              and providers.supports("local", providers.CAP_TORRENTS)
+              and providers.eligible_slots("local") == ["torrent"]
+              and not local_spec.credentials
+              and providers.credentials_complete("local", {}))
         tb7_spec = providers.get("tb7")
         check("tb7 is a multihoster with link unlock",
               tb7_spec is not None and tb7_spec.kind == "multihoster"

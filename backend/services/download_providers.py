@@ -12,6 +12,11 @@ and the package UI all read this registry instead of carrying hardcoded
 provider/key lists. Adding a provider means adding one `ProviderSpec` here (and
 a client module when it speaks its own protocol).
 
+A provider with `kind="engine"` runs inside a loopback package (today:
+`local` → `ethos-torrent-engine`, client `download_torrent_client.py`) and
+declares **no credentials** — `credentials_complete()` treats a credential-less
+engine provider as always complete.
+
 Providers are configured in two independent slots (`debrid.provider` for
 torrents, `debrid.link_provider` for hoster links), so a torrent debrid and a
 multihoster can be active at the same time.
@@ -54,7 +59,7 @@ class CredentialField:
 class ProviderSpec:
     id: str
     label: str
-    kind: str  # "debrid" | "multihoster"
+    kind: str  # "debrid" | "multihoster" | "engine"
     homepage: str
     credentials: tuple
     capabilities: frozenset
@@ -92,6 +97,18 @@ _PROVIDERS = (
         credentials=(CredentialField("torbox_api_key", "API key", secret=True, kind="password"),),
         capabilities=frozenset({CAP_TORRENTS}),
         description="Torrents and magnets (all files are downloaded).",
+    ),
+    ProviderSpec(
+        id="local",
+        label="Local torrent engine",
+        kind="engine",
+        homepage="",
+        credentials=(),
+        capabilities=frozenset({CAP_TORRENTS}),
+        description=(
+            "Downloads torrents and magnets locally through the Torrent Engine "
+            "package (aria2c) — no debrid account needed."
+        ),
     ),
     ProviderSpec(
         id="tb7",
@@ -178,9 +195,22 @@ def provider_credentials(cfg: dict, provider: str) -> dict:
 
 
 def credentials_complete(provider: str, creds: dict) -> bool:
-    """True when every declared credential field has a value."""
+    """True when every declared credential field has a value.
+
+    A credential-less `kind="engine"` provider (e.g. `local`) is always
+    complete — it authenticates nothing; its package availability is checked
+    by the caller instead.
+    """
+    spec = get(provider)
     fields = credential_fields(provider)
-    return bool(fields) and all(str((creds or {}).get(f.name) or "").strip() for f in fields)
+    if not fields:
+        return bool(spec and spec.kind == "engine")
+    return all(str((creds or {}).get(f.name) or "").strip() for f in fields)
+
+
+def needs_secret(provider: str) -> bool:
+    """True when the provider declares at least one secret credential field."""
+    return any(field.secret for field in credential_fields(provider))
 
 
 def primary_secret(provider: str, creds: dict) -> str:
@@ -480,7 +510,7 @@ def select_torrent_provider(cfg: dict, source="auto") -> tuple:
             raise SourceError(f"{label} is not configured — add its credentials in Settings → Providers")
         return mode, creds
     provider, creds = torrent_provider(cfg)
-    if not provider or not primary_secret(provider, creds):
+    if not provider or (needs_secret(provider) and not primary_secret(provider, creds)):
         raise SourceError(
             "No torrent/debrid provider configured — set one in Settings (tb7.pl only handles hoster links)"
         )
@@ -523,6 +553,11 @@ def verify(provider: str, creds: dict) -> dict:
         return {"ok": False}
     if provider == "tb7":
         return tb7.verify(creds)
+    if spec.kind == "engine":
+        # Engine providers authenticate nothing — "verify" probes the package.
+        from backend.services import download_torrent_client as _torrent_engine
+
+        return {"ok": _torrent_engine.is_installed()}
     ok = debrid.verify(provider, primary_secret(provider, creds))
     return {"ok": bool(ok)}
 

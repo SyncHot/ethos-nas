@@ -216,13 +216,17 @@ def main() -> int:
         catalogue = (body or {}).get("providers") or []
         by_id = {p.get("id"): p for p in catalogue}
         check("GET /providers → 200", status == 200, f"HTTP {status}")
-        check("four providers are listed", len(catalogue) == 4, str([p.get("id") for p in catalogue]))
+        check("five providers are listed", len(catalogue) == 5, str([p.get("id") for p in catalogue]))
+        check("local is an engine provider without credentials",
+              by_id.get("local", {}).get("kind") == "engine"
+              and by_id.get("local", {}).get("credentials") == [])
         check("tb7 is a multihoster", by_id.get("tb7", {}).get("kind") == "multihoster")
         check("tb7 lists its hosters",
               by_id.get("tb7", {}).get("hosters") == ["rapidgator.net", "k2s.cc", "nitroflare.com"],
               str(by_id.get("tb7", {}).get("hosters")))
         check("slots are derived from capabilities",
-              set((body or {}).get("slots", {}).get("torrent") or []) == {"realdebrid", "alldebrid", "torbox"}
+              set((body or {}).get("slots", {}).get("torrent") or [])
+              == {"realdebrid", "alldebrid", "torbox", "local"}
               and set((body or {}).get("slots", {}).get("link") or []) == {"alldebrid", "tb7"})
         check("no provider is active yet", (body or {}).get("active") == {"torrent": "", "link": ""})
 

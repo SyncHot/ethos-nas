@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.64] - 2026-12-18
+
+### Added
+
+- Downloads: a new **Local torrent engine** provider — magnet and `.torrent` downloads now work
+  without any debrid account. Set the torrent provider to “Local torrent engine” (the Torrent
+  Engine package must be installed in Packages); files download directly onto the NAS with live
+  progress, per-file list, pause/resume/cancel and speed reporting. Without the package the
+  download answers with a clear install hint (503) instead of failing silently.
+
 ## [2.56.63] - 2026-12-18
 
 ### Added

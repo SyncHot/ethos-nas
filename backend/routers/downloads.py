@@ -93,6 +93,7 @@ from backend.services.download_config import (
 from backend.services import download_providers as _providers
 from backend.services import download_engine
 from backend.services import download_engine_client as _stream_engine
+from backend.services import download_torrent_client as _torrent_engine
 from backend.services import download_retry as _retry_policy
 from backend.services import download_schedule as _schedule_policy
 from backend.services import download_urls
@@ -776,6 +777,119 @@ async def _run_debrid(task: dict, stop_event: threading.Event) -> None:
     """Wrap the blocking debrid worker in an executor (mirrors _run_download)."""
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(_worker_pool, _debrid_worker, task, stop_event)
+
+
+# ── Local torrent engine tasks (#169 — ethos-torrent-engine package) ─────────
+# The `local` torrent slot delegates magnet/.torrent downloads to the Torrent
+# Engine package (aria2c over loopback). Unlike debrid providers there is no
+# cache phase and no "stream to NAS" phase: the engine writes straight into the
+# task's destination folder, so the worker only adds the download once and then
+# mirrors /status + /files snapshots into the task fields.
+
+TORRENT_POLL_INTERVAL = 3.0  # seconds between engine status polls
+
+
+def _torrent_local_worker(task: dict, stop_event: threading.Event) -> None:
+    """Blocking local-torrent lifecycle for one task (runs in a worker thread).
+
+    Adds the magnet/.torrent to the engine (once — the gid is persisted), then
+    polls ``/status`` + ``/files`` until the download completes or errors. On
+    ``stop_event`` the engine download is paused best-effort and the caller owns
+    the final status (paused/canceled path); a resumed task re-enters here and
+    resumes the engine download when it finds it paused.
+    """
+    with path_scope.system_scope():
+        cfg = _load_config()
+        gid = str(task.get("_torrent_gid") or "")
+        raw_path = str(task.get("path") or "").strip()
+        if raw_path:
+            # Debrid-style tasks store <target_dir>/<name>; the engine creates
+            # <dir>/<out>/… itself, so hand it the parent directory + name.
+            dest_dir = os.path.dirname(os.path.abspath(raw_path))
+        else:
+            dest_dir = os.path.abspath(cfg["download_dir"])
+        out_name = os.path.basename(str(task.get("name") or "").replace("\\", "/")).strip()
+        if not gid:
+            res = _torrent_engine.add(uri=str(task.get("url") or ""), directory=dest_dir, out=out_name)
+            gid = str(res.get("gid") or "")
+            task["_torrent_gid"] = gid
+            _save_tasks()
+        resumed = False
+        while not stop_event.is_set():
+            snap = _torrent_engine.status(gid)
+            downloads = [d for d in (snap.get("downloads") or []) if isinstance(d, dict)]
+            entry = next((d for d in downloads if str(d.get("gid")) == gid), None)
+            if entry is None:
+                raise RuntimeError("Torrent engine no longer tracks this download")
+            state = str(entry.get("status") or "")
+            task["_debrid_status"] = state
+            task["downloaded"] = _snap_int(entry.get("completed_length"))
+            total = _snap_int(entry.get("total_length"))
+            if total > 0:
+                task["size"] = total
+            task["speed"] = _snap_int(entry.get("download_speed"))
+            try:
+                progress = int(float(entry.get("progress") or 0))
+            except (TypeError, ValueError):
+                progress = 0
+            task["_debrid_progress"] = max(0, min(100, progress))
+            # Per-file list (cheap loopback call) — merged like the debrid tree.
+            try:
+                flist = _torrent_engine.files(gid)
+            except _torrent_engine.TorrentEngineError as exc:
+                logger.warning("Torrent engine /files failed for task %s: %s", task["id"], exc)
+                flist = []
+            if flist:
+                old = {f.get("id"): f for f in (task.get("_files") or [])}
+                merged = []
+                for f in flist:
+                    idx = _snap_int(f.get("index"))
+                    length = _snap_int(f.get("length"))
+                    done = _snap_int(f.get("completed_length"))
+                    prev = old.get(idx) or {}
+                    merged.append(
+                        {
+                            **prev,
+                            "id": idx,
+                            "name": os.path.basename(str(f.get("path") or "").replace("\\", "/")) or prev.get("name", ""),
+                            "size": length,
+                            "path": str(f.get("path") or ""),
+                            "is_selected": bool(f.get("selected", True)),
+                            "downloaded": bool(length and done >= length),
+                        }
+                    )
+                task["_files"] = merged
+            _save_tasks()
+            if state == "complete":
+                for f in task.get("_files") or []:
+                    if _snap_int(f.get("size")) and _snap_int(f.get("size")) <= int(task.get("downloaded") or 0):
+                        f["downloaded"] = True
+                task["speed"] = 0
+                task["_debrid_progress"] = 100
+                return  # caller finalizes: completed when files are done
+            if state == "error":
+                detail = str(entry.get("error_message") or "").strip()
+                raise RuntimeError("Torrent engine download failed" + (f" — {detail}" if detail else ""))
+            if state in ("paused", "stopped") and not resumed:
+                # A paused engine download (task was paused earlier) continues
+                # when the task is resumed.
+                try:
+                    _torrent_engine.resume(gid)
+                    resumed = True
+                except Exception as exc:  # noqa: BLE001 — best effort; keep polling
+                    logger.warning("Torrent engine resume failed for task %s: %s", task["id"], exc)
+            stop_event.wait(TORRENT_POLL_INTERVAL)
+        # Paused/canceled requested — pause the engine download best-effort.
+        try:
+            _torrent_engine.pause(gid)
+        except Exception as exc:  # noqa: BLE001 — caller owns the final status
+            logger.warning("Torrent engine pause failed for task %s: %s", task["id"], exc)
+
+
+async def _run_torrent_local(task: dict, stop_event: threading.Event) -> None:
+    """Wrap the blocking local-torrent worker (mirrors _run_debrid)."""
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(_worker_pool, _torrent_local_worker, task, stop_event)
 
 
 # ── Streaming engine tasks (#170 — ethos-download-engine package) ───────────
@@ -1565,13 +1679,26 @@ async def _pump_scoped() -> None:
                     _save_tasks()
                     _notify_status_change(t, "waiting", "error")
                     continue
-                if t.get("provider") and t["provider"] != provider and int(t.get("_debrid_id") or 0):
-                    # Provider changed while the task was paused — the old torrent ID is meaningless on the new provider.
+                if t.get("provider") and t["provider"] != provider:
+                    # Provider changed while the task was paused — the old torrent
+                    # ID / engine gid is meaningless on the new provider.
                     t["_debrid_id"] = 0
+                    t["_torrent_gid"] = ""
                 t["provider"] = provider
                 t["_debrid_key"] = _providers.primary_secret(provider, creds)
-                t["status"] = "debrid_downloading"
-                wt = loop.create_task(_run_debrid(t, ev))
+                if provider == "local":
+                    # Local torrent slot: the engine package downloads it directly.
+                    if not _torrent_engine.is_installed():
+                        t["status"] = "error"
+                        t["error"] = _torrent_engine.ENGINE_MISSING
+                        _save_tasks()
+                        _notify_status_change(t, "waiting", "error")
+                        continue
+                    t["status"] = "debrid_downloading"
+                    wt = loop.create_task(_run_torrent_local(t, ev))
+                else:
+                    t["status"] = "debrid_downloading"
+                    wt = loop.create_task(_run_debrid(t, ev))
             else:
                 t["status"] = "downloading"
                 wt = loop.create_task(_run_download(t, ev))
@@ -1957,6 +2084,9 @@ async def add_task(payload: AddTaskRequest):
         fallback = f"magnet-{info['hash'][:12]}" if info["hash"] else "magnet"
         name = (payload.name or "").strip() or info["name"] or fallback
         name = os.path.basename(name.replace("\\", "/")).strip() or fallback
+        if provider == "local" and not _torrent_engine.is_installed():
+            # The local slot needs the Torrent Engine package — point at it.
+            raise HTTPException(status_code=503, detail=_torrent_engine.ENGINE_MISSING)
         task = _make_debrid_task(target_dir, raw_url, name, provider=provider, creds=creds, source=source)
         # An explicit user-supplied name must not be replaced by the server's
         # Content-Disposition filename (dead flag: nothing set `_name_fixed`).
@@ -2111,6 +2241,8 @@ async def add_torrent(files: list[UploadFile] = File(...), folder: str = "", cat
             status_code=400,
             detail="No torrent/debrid provider configured — .torrent uploads need one in Settings",
         )
+    if provider == "local" and not _torrent_engine.is_installed():
+        raise HTTPException(status_code=503, detail=_torrent_engine.ENGINE_MISSING)
 
     folder = (folder or "").strip()
     category = (category or "").strip()[:64]
@@ -2437,7 +2569,14 @@ async def cancel_task(task_id: str, delete_file: bool = False):
                 logger.warning("Engine cancel failed for task %s: %s", task_id, exc)
 
     # Debrid tasks: remove the torrent from the provider (best effort).
-    if t.get("kind") == "debrid":
+    if t.get("kind") == "debrid" and t.get("provider") == "local":
+        gid = str(t.get("_torrent_gid") or "")
+        if gid:
+            try:
+                await asyncio.to_thread(_torrent_engine.cancel, gid)
+            except Exception as exc:  # noqa: BLE001 — cancel must not turn into HTTP 500
+                logger.warning("Local torrent cancel failed for task %s: %s", task_id, exc)
+    if t.get("kind") == "debrid" and t.get("provider") != "local":
         tid = int(t.get("_debrid_id") or 0)
         key = str(t.get("_debrid_key") or "")
         if tid and key:

@@ -16,18 +16,19 @@ code on 2026-11-22.
 | Config schema, migration and slot helpers | `backend/services/download_config.py` |
 | Router: routing, pump, worker, `/providers`, `/verify` | `backend/routers/downloads.py` |
 | Streaming engine loopback client (#170) | `backend/services/download_engine_client.py` |
+| Local torrent engine loopback client (#169) | `backend/services/download_torrent_client.py` |
 | Transfer engine (optional provider headers) | `backend/services/download_transfer.py` |
 | Task persistence (strips transient provider headers) | `backend/services/download_tasks.py` |
 | Base URL override for tests | `backend/config.py` — `Settings.TB7_BASE_URL` |
 | Package UI (separate repo) | `~/apps/compose/ethos-packages/download-manager/frontend/app.js` |
-| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_config.py`, `tests/test_debrid_service.py`, `tests/test_download_engine_routing.py` |
+| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_config.py`, `tests/test_debrid_service.py`, `tests/test_download_engine_routing.py`, `tests/test_download_local_provider.py` |
 | Mount | `backend/main.py` — the existing `/api/downloads` router |
 
 ## Provider model
 
 A `ProviderSpec` declares:
 
-- `id`, `label`, `kind` (`debrid` | `multihoster`), `homepage`, `description`;
+- `id`, `label`, `kind` (`debrid` | `multihoster` | `engine`), `homepage`, `description`;
 - `credentials`: ordered `CredentialField(name, label, secret, kind, placeholder)` —
   values live under `debrid.<name>` in the config and are masked in every API response;
 - `capabilities`: `torrents` and/or `link_unlock`;
@@ -39,7 +40,39 @@ A `ProviderSpec` declares:
 | Real-Debrid | debrid | yes | no | none |
 | AllDebrid | debrid | yes | yes | any |
 | TorBox | debrid | yes | no | none |
+| Local torrent engine | engine | yes | no | none |
 | tb7.pl | multihoster | no | yes | list |
+
+A `kind="engine"` provider runs inside a loopback package and declares **no
+credentials** — `credentials_complete()` treats it as always complete, and the
+caller checks package availability instead (`is_installed()`; missing package →
+503 install hint). Today the only engine provider is `local` (#169).
+
+### Local torrent engine (`local`, #169)
+
+Magnet/`.torrent` downloads without a debrid account: the router delegates them
+to the `ethos-torrent-engine` package (aria2c supervised over loopback, port
+from its manifest) through `download_torrent_client.py` — the same
+`package_client` pattern as the streaming engine (#170).
+
+- Configuration: `debrid.provider="local"` (torrent slot); no credential fields.
+- Task shape: `kind="debrid"`, `provider="local"`, engine gid in `_torrent_gid`
+  (a string — `_debrid_id` stays 0, so the debrid provider delete is skipped).
+- Worker (`_torrent_local_worker`): `POST /add` once (magnet `uri` + target
+  directory + task name as `out`) → poll `GET /status?gid=` + `GET /files?gid=`
+  every `TORRENT_POLL_INTERVAL` (3 s) → map `completed_length`/`total_length`/
+  `download_speed`/`progress` onto the task fields and merge the per-file list.
+  There is **no "stream to NAS" phase**: the engine writes straight into the
+  task's destination folder, so completion only needs the file list marked done.
+- Lifecycle: pause → best-effort `POST /pause`; resume re-enters the worker and
+  resumes a paused engine download; cancel → `POST /cancel` (best effort).
+- Per-file selection (`/tasks/{id}/files/select`) is display/counting only for
+  `local` tasks — the engine selects files at `/add` time.
+- Missing package: `POST /tasks` (magnet) and `POST /tasks/torrent` answer 503
+  with an install hint; a queued task whose package disappeared errors with the
+  same message. `POST /verify` probes the package health instead of credentials.
+- Contract: `ethos-packages/ethos-torrent-engine/README.md`; stub-loopback tests
+  in `tests/test_download_local_provider.py`.
 
 The config has **two independent slots**, so a torrent debrid and a multihoster can
 be active at the same time:
@@ -77,7 +110,7 @@ When no configured provider can handle it, `POST /api/downloads/tasks` answers
 
 | Field | Meaning |
 |---|---|
-| `debrid.provider` | `""` \| `realdebrid` \| `alldebrid` \| `torbox` |
+| `debrid.provider` | `""` \| `realdebrid` \| `alldebrid` \| `torbox` \| `local` |
 | `debrid.link_provider` | `""` \| `alldebrid` \| `tb7` |
 | `debrid.realdebrid_api_token` | Real-Debrid API token (secret) |
 | `debrid.alldebrid_api_key` | AllDebrid API key (secret) |
@@ -180,6 +213,8 @@ uses it for everything provider-related:
 - [x] Package UI (provider selects, credential blocks, verify, hints)
 - [x] Offline unit tests + isolated-instance API/E2E tests
 - [x] Package manifest 1.1.0, README, changelog
+- [x] Local torrent engine slot `local` (#169) — registry, loopback client,
+      router worker, stub tests (`tests/test_download_local_provider.py`)
 - [x] Link-provider fallback chain (`link_candidates`) + known-hoster guard
       (`tests/test_download_link_fallback.py`)
 - [ ] Live verification against a real tb7.pl account (user supplies credentials + a small supported-host link)
