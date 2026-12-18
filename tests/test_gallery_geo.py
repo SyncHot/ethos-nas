@@ -118,6 +118,7 @@ def api_noauth(path):
 
 # ── Hand-built GPS EXIF (no exiftool/piexif needed) ─────────────────────────
 
+
 def _build_gps_tiff(lat_triples, lon_triples, lat_ref=b"N", lon_ref=b"E"):
     """Minimal little-endian TIFF: IFD0 → GPSInfo IFD with lat/lon rationals.
 
@@ -125,17 +126,17 @@ def _build_gps_tiff(lat_triples, lon_triples, lat_ref=b"N", lon_ref=b"E"):
     Layout matches what PIL's `getexif().get_ifd(0x8825)` and the gallery
     scanner's `_gps_decimal` expect.
     """
-    gps_off = 8 + 2 + 12 + 4            # header + IFD0 (1 entry, no next)
+    gps_off = 8 + 2 + 12 + 4  # header + IFD0 (1 entry, no next)
     rat_off = gps_off + 2 + 4 * 12 + 4  # GPS IFD (4 entries, no next)
     tiff = b"II*\x00" + struct.pack("<I", 8)
     tiff += struct.pack("<H", 1)
-    tiff += struct.pack("<HHII", 0x8825, 4, 1, gps_off)   # GPSInfo pointer (LONG)
+    tiff += struct.pack("<HHII", 0x8825, 4, 1, gps_off)  # GPSInfo pointer (LONG)
     tiff += struct.pack("<I", 0)
     tiff += struct.pack("<H", 4)
-    tiff += struct.pack("<HHI4s", 1, 2, 2, lat_ref + b"\x00\x00\x00")   # GPSLatitudeRef
-    tiff += struct.pack("<HHII", 2, 5, 3, rat_off)                        # GPSLatitude
-    tiff += struct.pack("<HHI4s", 3, 2, 2, lon_ref + b"\x00\x00\x00")   # GPSLongitudeRef
-    tiff += struct.pack("<HHII", 4, 5, 3, rat_off + 24)                   # GPSLongitude
+    tiff += struct.pack("<HHI4s", 1, 2, 2, lat_ref + b"\x00\x00\x00")  # GPSLatitudeRef
+    tiff += struct.pack("<HHII", 2, 5, 3, rat_off)  # GPSLatitude
+    tiff += struct.pack("<HHI4s", 3, 2, 2, lon_ref + b"\x00\x00\x00")  # GPSLongitudeRef
+    tiff += struct.pack("<HHII", 4, 5, 3, rat_off + 24)  # GPSLongitude
     tiff += struct.pack("<I", 0)
     for n, d in list(lat_triples) + list(lon_triples):
         tiff += struct.pack("<II", n, d)
@@ -160,6 +161,7 @@ def _make_geo_jpeg():
     )
     # Defensive round-trip: the scanner must be able to read what we wrote.
     from PIL import Image
+
     gps = Image.open(io.BytesIO(data)).getexif().get_ifd(0x8825)
     if not gps or gps.get(2) is None or gps.get(4) is None:
         raise SystemExit("internal error: hand-built GPS EXIF does not round-trip")
@@ -189,9 +191,13 @@ def main():
     plain_path = f"{lib}/plain.jpg"
     sub_geo_path = f"{sub}/geo2.jpg"
     FX.write_bytes(geo_path, _make_geo_jpeg())
-    FX.write_bytes(plain_path, MINI_JPEG)          # no GPS → must never appear
-    FX.write_bytes(sub_geo_path, _jpeg_with_gps(   # different coordinates
-        MINI_JPEG, ((12, 1), (30, 1), (0, 1)), ((120, 1), (30, 1), (0, 1))))
+    FX.write_bytes(plain_path, MINI_JPEG)  # no GPS → must never appear
+    FX.write_bytes(
+        sub_geo_path,
+        _jpeg_with_gps(  # different coordinates
+            MINI_JPEG, ((12, 1), (30, 1), (0, 1)), ((120, 1), (30, 1), (0, 1))
+        ),
+    )
 
     cleanup_paths = [tmp]
 
@@ -209,8 +215,7 @@ def main():
     code, _ = api(
         "POST",
         "/api/gallery/config",
-        body={"folders": new_folders,
-              "options": {**orig_options, "include_videos": True, "sort": "date_desc"}},
+        body={"folders": new_folders, "options": {**orig_options, "include_videos": True, "sort": "date_desc"}},
     )
     ok("A0b POST /config (add test folder)", code == 200, f"HTTP {code}")
     if code != 200:
@@ -235,38 +240,47 @@ def main():
         print("  [ABORT] /geo broken — cannot continue")
         sys.exit(1)
 
-    ok("B2 response shape", {"total", "limit", "stale", "items"} <= set(r.keys()),
-       f"keys={sorted(r.keys())}")
+    ok("B2 response shape", {"total", "limit", "stale", "items"} <= set(r.keys()), f"keys={sorted(r.keys())}")
     items = r.get("items", [])
     by_path = {it["path"]: it for it in items}
 
-    ok("B3 geo item present with correct lat/lon",
-       geo_path in by_path
-       and abs(by_path[geo_path]["lat"] - GEO_LAT) < 1e-4
-       and abs(by_path[geo_path]["lon"] - GEO_LON) < 1e-4,
-       f"item={by_path.get(geo_path)}")
+    ok(
+        "B3 geo item present with correct lat/lon",
+        geo_path in by_path
+        and abs(by_path[geo_path]["lat"] - GEO_LAT) < 1e-4
+        and abs(by_path[geo_path]["lon"] - GEO_LON) < 1e-4,
+        f"item={by_path.get(geo_path)}",
+    )
     ok("B4 non-geo item excluded", plain_path not in by_path)
-    ok("B5 sub-folder geo item present",
-       sub_geo_path in by_path and abs(by_path[sub_geo_path]["lat"] - 12.5) < 1e-4)
+    ok("B5 sub-folder geo item present", sub_geo_path in by_path and abs(by_path[sub_geo_path]["lat"] - 12.5) < 1e-4)
 
     it0 = by_path.get(geo_path, {})
-    ok("B6 item shape (path/name/folder/taken/lat/lon/thumb)",
-       {"path", "name", "folder", "taken", "lat", "lon", "thumb"} <= set(it0.keys()),
-       f"keys={sorted(it0.keys())}")
-    ok("B7 thumb is a ready thumbnail URL",
-       str(it0.get("thumb", "")).startswith("/api/files/thumbnail?path=") and "&v=" in str(it0.get("thumb", "")),
-       f"thumb={it0.get('thumb')}")
+    ok(
+        "B6 item shape (path/name/folder/taken/lat/lon/thumb)",
+        {"path", "name", "folder", "taken", "lat", "lon", "thumb"} <= set(it0.keys()),
+        f"keys={sorted(it0.keys())}",
+    )
+    ok(
+        "B7 thumb is a ready thumbnail URL",
+        str(it0.get("thumb", "")).startswith("/api/files/thumbnail?path=") and "&v=" in str(it0.get("thumb", "")),
+        f"thumb={it0.get('thumb')}",
+    )
 
     # Folder scoping — only the sub-folder's geo item.
     code, r2 = api("GET", f"/api/gallery/geo?folder={urllib.parse.quote(sub)}")
-    ok("B8 folder scoping", code == 200 and r2.get("total") == 1
-       and all(it["path"].startswith(sub + "/") for it in r2.get("items", [])),
-       f"total={r2.get('total')} paths={[it['path'] for it in r2.get('items', [])]}")
+    ok(
+        "B8 folder scoping",
+        code == 200 and r2.get("total") == 1 and all(it["path"].startswith(sub + "/") for it in r2.get("items", [])),
+        f"total={r2.get('total')} paths={[it['path'] for it in r2.get('items', [])]}",
+    )
 
     # Bounded response.
     code, r3 = api("GET", "/api/gallery/geo?limit=1")
-    ok("B9 limit=1 bounds the page", code == 200 and len(r3.get("items", [])) == 1
-       and r3.get("total", 0) >= 2, f"len={len(r3.get('items', []))} total={r3.get('total')}")
+    ok(
+        "B9 limit=1 bounds the page",
+        code == 200 and len(r3.get("items", [])) == 1 and r3.get("total", 0) >= 2,
+        f"len={len(r3.get('items', []))} total={r3.get('total')}",
+    )
 
     # ── C. Security ──────────────────────────────────────────────────────────
     print("\n[C] Security")
@@ -284,17 +298,17 @@ def main():
             ps_token = r.get("ps_token")
             pin_created = True
     if ps_token:
-        code, r = api("POST", "/api/gallery/private",
-                      body={"paths": [geo_path], "private": True, "ps": ps_token})
+        code, r = api("POST", "/api/gallery/private", body={"paths": [geo_path], "private": True, "ps": ps_token})
         ok("C2 POST /private (make geo item private)", code == 200, f"HTTP {code} {str(r)[:100]}")
         if code == 200:
             code, r = api("GET", "/api/gallery/geo?limit=2000")
-            ok("C3 private item excluded from /geo",
-               code == 200 and geo_path not in {it["path"] for it in r.get("items", [])},
-               f"HTTP {code}")
+            ok(
+                "C3 private item excluded from /geo",
+                code == 200 and geo_path not in {it["path"] for it in r.get("items", [])},
+                f"HTTP {code}",
+            )
             # Restore: make it public again so cleanup finds a normal file.
-            code, r = api("POST", "/api/gallery/private",
-                          body={"paths": [geo_path], "private": False, "ps": ps_token})
+            code, r = api("POST", "/api/gallery/private", body={"paths": [geo_path], "private": False, "ps": ps_token})
             ok("C4 POST /private (make public again)", code == 200, f"HTTP {code}")
     else:
         print("  [SKIP] private exclusion — PIN already set (or unset failed); cannot open a session")
@@ -303,9 +317,11 @@ def main():
 
     # ── Cleanup ──────────────────────────────────────────────────────────────
     print("\n[Cleanup]")
-    api("POST", "/api/gallery/config",
-        body={"folders": [{"name": f["name"], "path": f["path"]} for f in orig_folders],
-              "options": orig_options})
+    api(
+        "POST",
+        "/api/gallery/config",
+        body={"folders": [{"name": f["name"], "path": f["path"]} for f in orig_folders], "options": orig_options},
+    )
     for p in cleanup_paths:
         FX.rmtree(p)
     ok("cleanup temp dir", True)
