@@ -68,12 +68,18 @@ def _b64(data: bytes) -> str:
 def _token(role: str = "user") -> str:
     """Mint a JWT for the instance this test boots (known ETHOS_JWT_SECRET)."""
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": "faces-tester", "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
-    sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(),
-                        hashlib.sha256).digest())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "faces-tester",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
+    sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
 
@@ -124,9 +130,11 @@ def main() -> int:
     env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_JWT_SECRET": SECRET}
     log = open(data_dir / "server.log", "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     try:
         if not _wait_ready(base, proc):
@@ -137,8 +145,7 @@ def main() -> int:
         print("A. Security — JWT required")
         code, _ = _call(base, "GET", "/api/gallery/faces")
         check("GET /faces without JWT → 401", code == 401, f"got {code}")
-        code, _ = _call(base, "POST", "/api/gallery/faces/name",
-                        body={"cluster_id": 1, "name": "X"})
+        code, _ = _call(base, "POST", "/api/gallery/faces/name", body={"cluster_id": 1, "name": "X"})
         check("POST /faces/name without JWT → 401", code == 401, f"got {code}")
 
         print("B. Faces endpoints — engine availability branches")
@@ -156,27 +163,30 @@ def main() -> int:
         elif shape_ok:
             # Engine present (a host that runs the package): contract + privacy.
             members_ok = all(CLUSTER_KEYS <= set(c) for c in clusters)
-            priv_ok = all(not str(m).endswith(".ethos.enc")
-                          for c in clusters for m in (c.get("members") or []))
+            priv_ok = all(not str(m).endswith(".ethos.enc") for c in clusters for m in (c.get("members") or []))
             check("engine present → cluster shape", members_ok)
             check("engine present → no .ethos.enc members", priv_ok)
 
-        code, body = _call(base, "POST", "/api/gallery/faces/name", token=tok,
-                           body={"cluster_id": 987654, "name": "Test"})
+        code, body = _call(
+            base, "POST", "/api/gallery/faces/name", token=tok, body={"cluster_id": 987654, "name": "Test"}
+        )
         if code == 503:
-            check("engine absent → name 503 engine_unavailable",
-                  (body or {}).get("detail") == "engine_unavailable", str(body))
+            check(
+                "engine absent → name 503 engine_unavailable",
+                (body or {}).get("detail") == "engine_unavailable",
+                str(body),
+            )
         elif code == 404:
-            check("unknown cluster → 404",
-                  (body or {}).get("detail") in ("unknown_cluster", "cluster_not_visible"),
-                  str(body))
+            check(
+                "unknown cluster → 404",
+                (body or {}).get("detail") in ("unknown_cluster", "cluster_not_visible"),
+                str(body),
+            )
         else:
             check("POST /faces/name unexpected status", False, f"{code}: {body}")
 
-        code, _ = _call(base, "POST", "/api/gallery/faces/name", token=tok,
-                        body={"cluster_id": 1, "name": "x" * 500})
-        check("over-long name rejected (422) or engine-gated (404/503)",
-              code in (404, 422, 503), f"got {code}")
+        code, _ = _call(base, "POST", "/api/gallery/faces/name", token=tok, body={"cluster_id": 1, "name": "x" * 500})
+        check("over-long name rejected (422) or engine-gated (404/503)", code in (404, 422, 503), f"got {code}")
     finally:
         proc.terminate()
         try:

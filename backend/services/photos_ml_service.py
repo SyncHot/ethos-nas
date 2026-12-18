@@ -64,13 +64,15 @@ def fetch_clusters() -> list:
         if not isinstance(cluster, dict):
             continue
         members = [str(m) for m in (cluster.get("members") or []) if isinstance(m, str)]
-        out.append({
-            "id": cluster.get("id"),
-            "representative": str(cluster.get("representative") or ""),
-            "size": cluster.get("size") or len(members),
-            "faces": cluster.get("faces") or 0,
-            "members": members,
-        })
+        out.append(
+            {
+                "id": cluster.get("id"),
+                "representative": str(cluster.get("representative") or ""),
+                "size": cluster.get("size") or len(members),
+                "faces": cluster.get("faces") or 0,
+                "members": members,
+            }
+        )
     return out
 
 
@@ -78,8 +80,7 @@ def fetch_clusters() -> list:
 
 
 def _store(username: str):
-    return user_data.user_store(
-        "faces.json", dict, version=1, username=user_data.safe_username(username))
+    return user_data.user_store("faces.json", dict, version=1, username=user_data.safe_username(username))
 
 
 def load_named(username: str) -> list:
@@ -99,12 +100,14 @@ def load_named(username: str) -> list:
         members = [str(m) for m in (entry.get("members") or []) if isinstance(m, str)]
         if not name or not members:
             continue
-        out.append({
-            "name": name,
-            "members": members,
-            "representative": str(entry.get("representative") or ""),
-            "updated_at": _as_float(entry.get("updated_at")),
-        })
+        out.append(
+            {
+                "name": name,
+                "members": members,
+                "representative": str(entry.get("representative") or ""),
+                "updated_at": _as_float(entry.get("updated_at")),
+            }
+        )
     return out
 
 
@@ -122,10 +125,8 @@ def upsert_name(username: str, name: str, members: list, representative: str) ->
     """
     name = str(name or "").strip()[:NAME_MAX_LEN]
     member_set = {str(m) for m in members}
-    entry = {"name": name, "members": sorted(member_set),
-             "representative": representative, "updated_at": time.time()}
-    entries = [e for e in load_named(username)
-               if not (member_set & set(e["members"]))]
+    entry = {"name": name, "members": sorted(member_set), "representative": representative, "updated_at": time.time()}
+    entries = [e for e in load_named(username) if not (member_set & set(e["members"]))]
     entries.append(entry)
     save_named(username, entries)
     logger.info("Face cluster named %r (%d members)", name, len(member_set))
@@ -164,8 +165,10 @@ def match_name(members: list, named_entries: list) -> Optional[dict]:
             continue
         # more overlap wins; equal overlap → the more recently named entry
         if (score > best_score) or (
-                score == best_score and best is not None
-                and _as_float(entry.get("updated_at")) > _as_float(best.get("updated_at"))):
+            score == best_score
+            and best is not None
+            and _as_float(entry.get("updated_at")) > _as_float(best.get("updated_at"))
+        ):
             best = entry
             best_score = score
     return best

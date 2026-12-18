@@ -123,15 +123,24 @@ class _BadEngine(_StubEngine):
 def test_fetch_clusters():
     with _StubbedEngine():
         _CLUSTERS[:] = [
-            {"id": 1, "representative": "/home/u/a.jpg", "size": 2, "faces": 3,
-             "members": ["/home/u/a.jpg", "/home/u/b.jpg"]},
+            {
+                "id": 1,
+                "representative": "/home/u/a.jpg",
+                "size": 2,
+                "faces": 3,
+                "members": ["/home/u/a.jpg", "/home/u/b.jpg"],
+            },
             "not-a-dict",  # ignored
             {"id": 2, "representative": "/home/u/c.jpg", "members": None},
         ]
         clusters = photos_ml_service.fetch_clusters()
-        check("fetch: normalises engine payload", len(clusters) == 2
-              and clusters[0]["members"] == ["/home/u/a.jpg", "/home/u/b.jpg"]
-              and clusters[1]["members"] == [], str(clusters))
+        check(
+            "fetch: normalises engine payload",
+            len(clusters) == 2
+            and clusters[0]["members"] == ["/home/u/a.jpg", "/home/u/b.jpg"]
+            and clusters[1]["members"] == [],
+            str(clusters),
+        )
 
     # unusable payload → PackageCallError (router degrades, never crashes)
     with _StubbedEngine(_BadEngine):
@@ -159,18 +168,15 @@ USER = "photosml-tester"
 
 
 def test_name_persistence():
-    entry = photos_ml_service.upsert_name(USER, "Anna", ["/home/u/a.jpg", "/home/u/b.jpg"],
-                                          "/home/u/a.jpg")
+    entry = photos_ml_service.upsert_name(USER, "Anna", ["/home/u/a.jpg", "/home/u/b.jpg"], "/home/u/a.jpg")
     check("store: upsert returns entry", entry["name"] == "Anna" and len(entry["members"]) == 2)
     named = photos_ml_service.load_named(USER)
     check("store: name persisted", len(named) == 1 and named[0]["name"] == "Anna")
 
     # rename of the same person (overlapping members) replaces, never duplicates
-    photos_ml_service.upsert_name(USER, "Anna K.", ["/home/u/b.jpg", "/home/u/c.jpg"],
-                                  "/home/u/b.jpg")
+    photos_ml_service.upsert_name(USER, "Anna K.", ["/home/u/b.jpg", "/home/u/c.jpg"], "/home/u/b.jpg")
     named = photos_ml_service.load_named(USER)
-    check("store: rename replaces overlapping entry",
-          len(named) == 1 and named[0]["name"] == "Anna K.")
+    check("store: rename replaces overlapping entry", len(named) == 1 and named[0]["name"] == "Anna K.")
 
     # a different person stays separate
     photos_ml_service.upsert_name(USER, "Piotr", ["/home/u/d.jpg"], "/home/u/d.jpg")
@@ -179,10 +185,8 @@ def test_name_persistence():
     # clear removes exactly the matching entry
     removed = photos_ml_service.clear_name(USER, ["/home/u/d.jpg"])
     left = photos_ml_service.load_named(USER)
-    check("store: clear removes matching name",
-          removed and len(left) == 1 and left[0]["name"] == "Anna K.")
-    check("store: clear of unknown members is a no-op",
-          photos_ml_service.clear_name(USER, ["/home/u/zz.jpg"]) is False)
+    check("store: clear removes matching name", removed and len(left) == 1 and left[0]["name"] == "Anna K.")
+    check("store: clear of unknown members is a no-op", photos_ml_service.clear_name(USER, ["/home/u/zz.jpg"]) is False)
 
     # per-user isolation: another user sees nothing
     check("store: names are per-user", photos_ml_service.load_named("someone-else") == [])
@@ -194,17 +198,15 @@ def test_match_name():
     match = photos_ml_service.match_name(["/home/u/b.jpg", "/home/u/e.jpg"], named)
     check("match: shared member inherits name", bool(match) and match["name"] == "Anna K.")
     # no overlap → unnamed
-    check("match: no overlap stays unnamed",
-          photos_ml_service.match_name(["/home/u/x.jpg"], named) is None)
+    check("match: no overlap stays unnamed", photos_ml_service.match_name(["/home/u/x.jpg"], named) is None)
     # equal overlap → most recently named wins
     photos_ml_service.upsert_name(USER, "Stary", ["/home/u/b.jpg"], "/home/u/b.jpg")
     photos_ml_service.upsert_name(USER, "Nowy", ["/home/u/c.jpg"], "/home/u/c.jpg")
     import time as _t
+
     _t.sleep(0.01)
-    photos_ml_service.upsert_name(USER, "Najnowszy", ["/home/u/b.jpg", "/home/u/c.jpg"],
-                                  "/home/u/b.jpg")
-    match = photos_ml_service.match_name(["/home/u/b.jpg", "/home/u/c.jpg"],
-                                         photos_ml_service.load_named(USER))
+    photos_ml_service.upsert_name(USER, "Najnowszy", ["/home/u/b.jpg", "/home/u/c.jpg"], "/home/u/b.jpg")
+    match = photos_ml_service.match_name(["/home/u/b.jpg", "/home/u/c.jpg"], photos_ml_service.load_named(USER))
     check("match: tie broken by most recent", bool(match) and match["name"] == "Najnowszy")
 
 
@@ -221,11 +223,11 @@ def test_faces_visible():
     # _IndexState is per-identity (delegates to the caller's library), so the
     # fake index must be installed inside the same scope the filter runs in.
     members = [
-        os.path.join(home, "zdjecie.jpg"),          # in scope, visible
+        os.path.join(home, "zdjecie.jpg"),  # in scope, visible
         os.path.join(home, "tajne" + gallery_mod.ENC_SUFFIX),  # encrypted at rest
-        os.path.join(home, "privatna.jpg"),         # private flag in the index
-        "/etc/passwd",                              # outside the user's scope
-        "",                                         # empty path
+        os.path.join(home, "privatna.jpg"),  # private flag in the index
+        "/etc/passwd",  # outside the user's scope
+        "",  # empty path
     ]
     fake_items = [
         {"path": os.path.join(home, "privatna.jpg"), "private": True},
@@ -234,17 +236,23 @@ def test_faces_visible():
     with path_scope.identity_scope(username, "user"):
         gallery_mod._index_state["items"] = fake_items
         visible = gallery_mod._faces_visible(members)
-    check("visible: keeps only in-scope, non-private members",
-          visible == [os.path.join(home, "zdjecie.jpg")], str(visible))
+    check(
+        "visible: keeps only in-scope, non-private members",
+        visible == [os.path.join(home, "zdjecie.jpg")],
+        str(visible),
+    )
 
     # admin identity sees everything that is not private/encrypted
     with path_scope.identity_scope("root-test", "admin"):
         gallery_mod._index_state["items"] = fake_items
         visible_admin = gallery_mod._faces_visible(members)
-    check("visible: admin scope keeps non-private members",
-          "/etc/passwd" in visible_admin
-          and all(p.endswith(gallery_mod.ENC_SUFFIX) is False for p in visible_admin)
-          and os.path.join(home, "privatna.jpg") not in visible_admin, str(visible_admin))
+    check(
+        "visible: admin scope keeps non-private members",
+        "/etc/passwd" in visible_admin
+        and all(p.endswith(gallery_mod.ENC_SUFFIX) is False for p in visible_admin)
+        and os.path.join(home, "privatna.jpg") not in visible_admin,
+        str(visible_admin),
+    )
 
     with path_scope.identity_scope(username, "user"):
         gallery_mod._index_state["items"] = []

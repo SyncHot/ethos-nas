@@ -95,6 +95,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from backend.config import settings
 from backend.routers.files import _sanitize
 from backend.services.thumbnails import _extract_video_frame, _video_fallback_svg
+
 # JWT payload decoder (to bind Private sessions to the logged-in user)
 from backend.routers.auth import _verify_token
 from backend.services import gallery_private, package_client, photos_ml_service
@@ -113,23 +114,26 @@ MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 DEFAULT_CONFIG = {
     "folders": [],
     "options": {"sort": "date_desc", "include_videos": True, "grid_size": "medium"},
-    "private_pin": {},   # {salt, hash, enc_salt} — see Private PIN section below
+    "private_pin": {},  # {salt, hash, enc_salt} — see Private PIN section below
 }
 
 
 @dataclass
 class _Library:
     """One account's gallery: config, albums, index DB and in-memory state."""
+
     username: str
     config_store: json_store.Store
     albums_store: json_store.Store
     db_path: Path
-    state: dict = field(default_factory=lambda: {
-        "items": [],          # dicts: path,name,folder,size,modified,type,taken
-        "scanned_at": 0.0,    # epoch of last finished scan
-        "scanning": False,    # background walk in flight?
-        "progress": {"dirs": 0, "added": 0, "changed": 0, "removed": 0},
-    })
+    state: dict = field(
+        default_factory=lambda: {
+            "items": [],  # dicts: path,name,folder,size,modified,type,taken
+            "scanned_at": 0.0,  # epoch of last finished scan
+            "scanning": False,  # background walk in flight?
+            "progress": {"dirs": 0, "added": 0, "changed": 0, "removed": 0},
+        }
+    )
     loaded_config_signature: object | None = None
     last_auto_rescan_at: float = 0.0
 
@@ -146,10 +150,8 @@ def _library(username: str | None = None) -> _Library:
         if lib is None:
             lib = _Library(
                 username=name,
-                config_store=user_data.user_store(
-                    "gallery_config.json", dict, version=1, username=name),
-                albums_store=user_data.user_store(
-                    "albums.json", list, username=name),
+                config_store=user_data.user_store("gallery_config.json", dict, version=1, username=name),
+                albums_store=user_data.user_store("albums.json", list, username=name),
                 db_path=user_data.user_path("gallery_index.db", name),
             )
             _LIBRARIES[name] = lib
@@ -170,10 +172,13 @@ def _load_config_from(store: json_store.Store) -> dict:
         pin = data.get("private_pin") or {}
         return {
             "folders": [f for f in folders if isinstance(f, dict) and f.get("path")],
-            "options": {**DEFAULT_CONFIG["options"], **{k: v for k, v in options.items()
-                                                        if k in DEFAULT_CONFIG["options"]}},
-            "private_pin": {k: pin[k] for k in ("salt", "hash", "enc_salt")
-                            if isinstance(pin, dict) and isinstance(pin.get(k), str)},
+            "options": {
+                **DEFAULT_CONFIG["options"],
+                **{k: v for k, v in options.items() if k in DEFAULT_CONFIG["options"]},
+            },
+            "private_pin": {
+                k: pin[k] for k in ("salt", "hash", "enc_salt") if isinstance(pin, dict) and isinstance(pin.get(k), str)
+            },
         }
     except Exception as exc:
         logger.warning("Gallery config unusable (%s) — using defaults", exc)
@@ -250,8 +255,6 @@ def _request_user(request: Request) -> str:
     return payload["username"] if payload else ""
 
 
-
-
 def _resolve_priv_key(request: Request, pin: str, ps_token: str) -> tuple:
     """Get the AES key for a privacy operation.
 
@@ -275,16 +278,12 @@ def _resolve_priv_key(request: Request, pin: str, ps_token: str) -> tuple:
     return None, "no_session"
 
 
-
-
 def _require_priv_session(request: Request, ps_token: str) -> tuple[str, bytes]:
     user = _request_user(request)
     sess = _session_for(ps_token, user) if user else None
     if not sess:
         raise HTTPException(status_code=403, detail="pin_required")
     return user, sess["key"]
-
-
 
 
 def _private_item_path(path: str) -> str:
@@ -294,9 +293,6 @@ def _private_item_path(path: str) -> str:
         if it.get("private") and it["path"] == ap:
             return ap
     raise HTTPException(status_code=404, detail="Not a private item")
-
-
-
 
 
 # ── Index (in-memory, persist on rescan) ─────────────────────────────────────
@@ -380,32 +376,42 @@ def _load_library_index(lib: _Library) -> None:
                     "SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,"
                     "lat,lon,duration FROM media"
                 ).fetchall()
-                meta = conn.execute(
-                    "SELECT value FROM meta WHERE key='scanned_at'").fetchone()
+                meta = conn.execute("SELECT value FROM meta WHERE key='scanned_at'").fetchone()
             finally:
                 conn.close()
             lib.state["items"] = [
-                {"path": p, "name": n, "folder": f, "size": s,
-                 "modified": m, "type": t, "taken": ta, "private": bool(pv),
-                 "favorite": bool(fv), "camera": cam or "",
-                 "lat": lat, "lon": lon, "duration": dur}
+                {
+                    "path": p,
+                    "name": n,
+                    "folder": f,
+                    "size": s,
+                    "modified": m,
+                    "type": t,
+                    "taken": ta,
+                    "private": bool(pv),
+                    "favorite": bool(fv),
+                    "camera": cam or "",
+                    "lat": lat,
+                    "lon": lon,
+                    "duration": dur,
+                }
                 for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur) in rows
             ]
             if meta:
                 lib.state["scanned_at"] = float(meta[0])
     except Exception as exc:
-        logger.warning("Gallery index unreadable for %s (%s) — starting empty",
-                       lib.username, exc)
+        logger.warning("Gallery index unreadable for %s (%s) — starting empty", lib.username, exc)
     lib.loaded_config_signature = _config_signature(_load_config_from(lib.config_store))
 
 
 def _gps_decimal(gps_ifd):
     """GPS IFD → (lat, lon) in decimal degrees; None when absent/unreadable."""
+
     def _rat(v):
         """Fraction | tuple(n, d) | int/float → float."""
         if isinstance(v, (int, float)):
             return float(v)
-        if hasattr(v, 'numerator'):          # Fraction / IFDRational
+        if hasattr(v, "numerator"):  # Fraction / IFDRational
             return float(v)
         if isinstance(v, tuple) and len(v) == 2:
             return float(v[0]) / float(v[1]) if v[1] else 0.0
@@ -422,15 +428,17 @@ def _gps_decimal(gps_ifd):
 
     lat = lon = None
     try:
-        lv, lr = gps_ifd.get(2), str(gps_ifd.get(1) or 'N')
+        lv, lr = gps_ifd.get(2), str(gps_ifd.get(1) or "N")
         if lv is not None:
             v = conv(lv)
-            if v is not None and lr.upper().startswith('S'): v = -v
+            if v is not None and lr.upper().startswith("S"):
+                v = -v
             lat = v
-        vv, vr = gps_ifd.get(4), str(gps_ifd.get(3) or 'E')
+        vv, vr = gps_ifd.get(4), str(gps_ifd.get(3) or "E")
         if vv is not None:
             v = conv(vv)
-            if v is not None and vr.upper().startswith('W'): v = -v
+            if v is not None and vr.upper().startswith("W"):
+                v = -v
             lon = v
     except Exception:
         pass  # intentional: a failure here must not break the caller
@@ -531,10 +539,21 @@ def _probe_duration(path: str, mtime: float) -> Optional[float]:
     dur = None
     try:
         import subprocess
+
         out = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", path],
-            capture_output=True, text=True, timeout=15,
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
         )
         if out.returncode == 0 and out.stdout.strip():
             dur = round(float(out.stdout.strip()), 2)
@@ -559,8 +578,8 @@ def _scan_root(conn: sqlite3.Connection, root: str, progress: dict) -> set:
     existing = {}
     try:
         for path, size, mtime, priv in cur.execute(
-                "SELECT path,size,mtime,private FROM media WHERE path=? OR path LIKE ?",
-                (root, prefix + "%")):
+            "SELECT path,size,mtime,private FROM media WHERE path=? OR path LIKE ?", (root, prefix + "%")
+        ):
             existing[path] = (size, mtime, bool(priv))
     except sqlite3.Error as exc:
         logger.warning("Gallery index read failed for %s: %s", root, exc)
@@ -569,8 +588,9 @@ def _scan_root(conn: sqlite3.Connection, root: str, progress: dict) -> set:
     try:
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
             progress["dirs"] += 1
-            dirnames[:] = [d for d in dirnames
-                           if not d.startswith(".") and not os.path.islink(os.path.join(dirpath, d))]
+            dirnames[:] = [
+                d for d in dirnames if not d.startswith(".") and not os.path.islink(os.path.join(dirpath, d))
+            ]
             for fname in filenames:
                 if fname.startswith("."):
                     continue
@@ -599,9 +619,17 @@ def _scan_root(conn: sqlite3.Connection, root: str, progress: dict) -> set:
                         cur.execute(
                             """INSERT INTO media(path,name,folder,size,mtime,type,taken_at,camera,private)
                                VALUES(?,?,?,?,?,?,?, ?,1)""",
-                            (orig, base, dirpath, int(st.st_size),
-                             round(float(st.st_mtime), 3),
-                             "video" if bext in VIDEO_EXTS else "image", None, ""))
+                            (
+                                orig,
+                                base,
+                                dirpath,
+                                int(st.st_size),
+                                round(float(st.st_mtime), 3),
+                                "video" if bext in VIDEO_EXTS else "image",
+                                None,
+                                "",
+                            ),
+                        )
                         progress["added"] += 1
                     elif not entry[2]:
                         cur.execute("UPDATE media SET private=1 WHERE path=?", (orig,))
@@ -636,9 +664,20 @@ def _scan_root(conn: sqlite3.Connection, root: str, progress: dict) -> set:
                          type=excluded.type, taken_at=excluded.taken_at,
                          camera=excluded.camera, lat=excluded.lat,
                          lon=excluded.lon, duration=excluded.duration""",
-                    (full_path, fname, dirpath, size, mtime,
-                     "video" if ext in VIDEO_EXTS else "image", taken,
-                     camera or "", lat, lon, dur))
+                    (
+                        full_path,
+                        fname,
+                        dirpath,
+                        size,
+                        mtime,
+                        "video" if ext in VIDEO_EXTS else "image",
+                        taken,
+                        camera or "",
+                        lat,
+                        lon,
+                        dur,
+                    ),
+                )
                 progress["added" if full_path not in existing else "changed"] += 1
     except PermissionError as exc:
         logger.warning("Gallery scan permission denied on %s: %s", root, exc)
@@ -671,22 +710,21 @@ def _do_scan_scoped(cfg: dict) -> None:
         # that were actually walked this pass — a root that is missing from
         # disk this scan (e.g. transient NFS/USB glitch) must not cause every
         # row it previously contributed to be treated as deleted.
-        walked = [f["path"].rstrip("/") + "/" for f in cfg["folders"]
-                  if _is_allowed(f["path"]) and os.path.isdir(f["path"])]
+        walked = [
+            f["path"].rstrip("/") + "/" for f in cfg["folders"] if _is_allowed(f["path"]) and os.path.isdir(f["path"])
+        ]
         if walked:
             cur = conn.cursor()
             like = " OR ".join(["path LIKE ?"] * len(walked))
-            cand = cur.execute(
-                f"SELECT path FROM media WHERE {like}", walked).fetchall()
+            cand = cur.execute(f"SELECT path FROM media WHERE {like}", walked).fetchall()
             stale = [p for (p,) in cand if p not in seen_all]
             if stale:
-                cur.executemany("DELETE FROM media WHERE path=?",
-                                [(p,) for p in stale])
+                cur.executemany("DELETE FROM media WHERE path=?", [(p,) for p in stale])
                 progress["removed"] += len(stale)
         conn.execute(
-            "INSERT INTO meta(key,value) VALUES('scanned_at',?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (str(time.time()),))
+            "INSERT INTO meta(key,value) VALUES('scanned_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(time.time()),),
+        )
         conn.commit()
         # conn (not the `cur` cursor above) — `cur` is only created when at
         # least one folder was walked; a rescan with zero walkable folders
@@ -699,10 +737,21 @@ def _do_scan_scoped(cfg: dict) -> None:
     finally:
         conn.close()
     _index_state["items"] = [
-        {"path": p, "name": n, "folder": f, "size": s,
-         "modified": m, "type": t, "taken": ta, "private": bool(pv),
-         "favorite": bool(fv), "camera": cam or "",
-         "lat": lat, "lon": lon, "duration": dur}
+        {
+            "path": p,
+            "name": n,
+            "folder": f,
+            "size": s,
+            "modified": m,
+            "type": t,
+            "taken": ta,
+            "private": bool(pv),
+            "favorite": bool(fv),
+            "camera": cam or "",
+            "lat": lat,
+            "lon": lon,
+            "duration": dur,
+        }
         for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur) in rows
     ]
     _index_state["scanned_at"] = time.time()
@@ -747,8 +796,7 @@ def _ensure_fresh_index(force: bool = False) -> None:
     # An empty library would otherwise re-trigger a full walk on every /items
     # request — throttle auto-rescans to at most one per interval.
     now = time.time()
-    if not force and not config_changed \
-            and (now - lib.last_auto_rescan_at) < AUTO_RESCAN_MIN_INTERVAL:
+    if not force and not config_changed and (now - lib.last_auto_rescan_at) < AUTO_RESCAN_MIN_INTERVAL:
         return
     lib.last_auto_rescan_at = now
     # spawn() no-ops when there is no running loop (sync caller off-loop).
@@ -756,6 +804,7 @@ def _ensure_fresh_index(force: bool = False) -> None:
 
 
 # ── Items data API helpers ───────────────────────────────────────────────────
+
 
 def _norm_dir(path: str) -> str:
     """Absolute path without a trailing separator ('/' stays '/')."""
@@ -775,7 +824,7 @@ def _top_folders(items: List[dict], roots: List[str], base: str = "") -> List[di
     Single O(n × len(bases)) pass — keeps the endpoint fast on big libraries.
     """
     bases = [_norm_dir(base)] if base else [_norm_dir(r) for r in roots]
-    counts = {}   # (base_idx, child_lower) -> [count, display_name]
+    counts = {}  # (base_idx, child_lower) -> [count, display_name]
     for it in items:
         # Index paths are already absolute — avoid os.path.abspath per item on
         # 10k+ libraries (it dominated the endpoint's request time).
@@ -790,7 +839,7 @@ def _top_folders(items: List[dict], roots: List[str], base: str = "") -> List[di
                     continue
                 # Slice instead of os.path.relpath — relpath normalises the
                 # whole path on every call and dominated request time.
-                child = folder[len(prefix):].split(os.sep)[0]
+                child = folder[len(prefix) :].split(os.sep)[0]
             key = (i, child.lower())
             entry = counts.get(key)
             if entry is None:
@@ -809,6 +858,7 @@ def _top_folders(items: List[dict], roots: List[str], base: str = "") -> List[di
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
+
 
 def _public_config(cfg: dict) -> dict:
     """Config for API responses — never expose the PIN salt/hash to clients."""
@@ -880,8 +930,7 @@ async def gallery_save_config(payload: GalleryConfigRequest):
     # Folder set or media scope changed → force rescan so the index matches.
     # Fire-and-forget: a full walk can take minutes on big libraries and must
     # not hold this request open (_run_rescan is idempotent under its lock).
-    if (payload.folders is not None
-            or "include_videos" in (payload.options or {})):
+    if payload.folders is not None or "include_videos" in (payload.options or {}):
         task_registry.spawn(_run_rescan(), name="gallery-rescan")
     return {"ok": True, **_public_config(cfg)}
 
@@ -1046,16 +1095,14 @@ async def gallery_trash(body: GalleryTrashRequest, request: Request) -> dict:
         meta_original = ap + ENC_SUFFIX if src.endswith(ENC_SUFFIX) else ap
         try:
             # Photos/videos can be large and the recycle bin may live on another disk.
-            await asyncio.to_thread(
-                trash_service.move_to_trash, src, owner, meta_original)
+            await asyncio.to_thread(trash_service.move_to_trash, src, owner, meta_original)
         except (OSError, ValueError) as e:
             failed.append({"path": ap, "error": str(e)})
             continue
         removed.append(ap)
     if removed:
         rm = set(removed)
-        _index_state["items"] = [it for it in _index_state["items"]
-                                 if it["path"] not in rm]
+        _index_state["items"] = [it for it in _index_state["items"] if it["path"] not in rm]
         conn = sqlite3.connect(_db_path(), timeout=15.0)
         try:
             cur = conn.cursor()
@@ -1070,8 +1117,8 @@ async def gallery_trash(body: GalleryTrashRequest, request: Request) -> dict:
 class GalleryPrivateRequest(BaseModel):
     paths: list[str] = []
     private: bool = True
-    pin: str = ""     # the PIN itself (alternative to an active Private session)
-    ps: str = ""      # Private session token from /private-pin/verify
+    pin: str = ""  # the PIN itself (alternative to an active Private session)
+    ps: str = ""  # Private session token from /private-pin/verify
 
 
 class GalleryFavoriteRequest(BaseModel):
@@ -1099,9 +1146,9 @@ def _apply_privacy_files(paths: list, make_private: bool, key: bytes) -> tuple:
         try:
             if make_private:
                 if not os.path.isfile(enc):
-                    _encrypt_file(ap, key)   # already encrypted → flag only
+                    _encrypt_file(ap, key)  # already encrypted → flag only
             elif os.path.isfile(enc):
-                _decrypt_file(enc, key)      # legacy unencrypted private: nothing to do
+                _decrypt_file(enc, key)  # legacy unencrypted private: nothing to do
         except Exception as exc:
             failed.append({"path": ap, "error": str(exc)})
             continue
@@ -1146,16 +1193,17 @@ async def gallery_set_private(body: GalleryPrivateRequest, request: Request) -> 
         try:
             cur = conn.cursor()
             marks = ",".join("?" * len(wanted))
-            rows = {row[0]: row[1] for row in cur.execute(
-                f"SELECT path, private FROM media WHERE path IN ({marks})", tuple(wanted))}
+            rows = {
+                row[0]: row[1]
+                for row in cur.execute(f"SELECT path, private FROM media WHERE path IN ({marks})", tuple(wanted))
+            }
         finally:
             conn.close()
     indexed = set(rows)
 
     # Do we actually need the key? (encrypting new files / decrypting existing ones)
     if body.private:
-        need_key = any(os.path.isfile(p) and not os.path.isfile(p + ENC_SUFFIX)
-                       for p in indexed)
+        need_key = any(os.path.isfile(p) and not os.path.isfile(p + ENC_SUFFIX) for p in indexed)
     else:
         need_key = any(rows[p] and os.path.isfile(p + ENC_SUFFIX) for p in indexed)
 
@@ -1170,7 +1218,8 @@ async def gallery_set_private(body: GalleryPrivateRequest, request: Request) -> 
     if indexed:
         loop = asyncio.get_running_loop()
         done, ffailed = await loop.run_in_executor(
-            None, _apply_privacy_files, sorted(indexed), body.private, key or b"")
+            None, _apply_privacy_files, sorted(indexed), body.private, key or b""
+        )
         failed.extend(ffailed)
 
     if done:
@@ -1192,6 +1241,7 @@ async def gallery_set_private(body: GalleryPrivateRequest, request: Request) -> 
             it["private"] = flag
     return {"ok": True, "updated": len(done), "failed": failed}
 
+
 @router.post("/favorite")
 async def gallery_set_favorite(body: GalleryFavoriteRequest) -> dict:
     """Star/unstar items (Favorites view). Flag only — no file changes.
@@ -1210,12 +1260,11 @@ async def gallery_set_favorite(body: GalleryFavoriteRequest) -> dict:
         try:
             cur = conn.cursor()
             marks = ",".join("?" * len(wanted))
-            indexed = {row[0] for row in cur.execute(
-                f"SELECT path FROM media WHERE path IN ({marks})", tuple(wanted))}
+            indexed = {row[0] for row in cur.execute(f"SELECT path FROM media WHERE path IN ({marks})", tuple(wanted))}
             if indexed:
                 cur.executemany(
-                    "UPDATE media SET favorite=? WHERE path=?",
-                    [(1 if flag else 0, p) for p in sorted(indexed)])
+                    "UPDATE media SET favorite=? WHERE path=?", [(1 if flag else 0, p) for p in sorted(indexed)]
+                )
                 conn.commit()
             done = sorted(indexed)
         finally:
@@ -1230,8 +1279,9 @@ async def gallery_set_favorite(body: GalleryFavoriteRequest) -> dict:
 
 # ── Private PIN management + session-gated media endpoints ───────────────────
 
+
 class PinSetRequest(BaseModel):
-    action: str = "set"      # 'set' (first time) | 'change'
+    action: str = "set"  # 'set' (first time) | 'change'
     new_pin: str = ""
     old_pin: str = ""
 
@@ -1287,15 +1337,12 @@ async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict
         if pin_cfg.get("hash"):
             raise HTTPException(status_code=409, detail="pin_already_set")
         if len(body.new_pin) < PIN_MIN_LEN:
-            raise HTTPException(
-                status_code=400,
-                detail=f"PIN must be at least {PIN_MIN_LEN} characters")
+            raise HTTPException(status_code=400, detail=f"PIN must be at least {PIN_MIN_LEN} characters")
         salt = secrets.token_hex(16)
         enc_salt = secrets.token_hex(16)
         key = _enc_key(body.new_pin, enc_salt)
         # Persist the PIN first so it survives a crash mid-migration.
-        pin_cfg.update(salt=salt, hash=_pin_hash(body.new_pin, salt),
-                       enc_salt=enc_salt)
+        pin_cfg.update(salt=salt, hash=_pin_hash(body.new_pin, salt), enc_salt=enc_salt)
         cfg["private_pin"] = pin_cfg
         _save_config(cfg)
         migrated = 0
@@ -1324,20 +1371,15 @@ async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict
             for it in _index_state["items"]:
                 if it["path"] in set(failed_paths):
                     it["private"] = False
-        return {"ok": True, "ps_token": _issue_session(user, key),
-                "migrated": migrated,
-                "failed": failed_paths}
+        return {"ok": True, "ps_token": _issue_session(user, key), "migrated": migrated, "failed": failed_paths}
 
     if body.action == "change":
         if not pin_cfg.get("hash"):
             raise HTTPException(status_code=409, detail="pin_not_set")
-        if not hmac.compare_digest(_pin_hash(body.old_pin, pin_cfg["salt"]),
-                                  pin_cfg["hash"]):
+        if not hmac.compare_digest(_pin_hash(body.old_pin, pin_cfg["salt"]), pin_cfg["hash"]):
             raise HTTPException(status_code=403, detail="wrong_pin")
         if len(body.new_pin) < PIN_MIN_LEN:
-            raise HTTPException(
-                status_code=400,
-                detail=f"PIN must be at least {PIN_MIN_LEN} characters")
+            raise HTTPException(status_code=400, detail=f"PIN must be at least {PIN_MIN_LEN} characters")
         old_key = _enc_key(body.old_pin, pin_cfg["enc_salt"])
         new_key = _enc_key(body.new_pin, pin_cfg["enc_salt"])
         # Re-key every encrypted private file BEFORE updating the stored hash,
@@ -1371,24 +1413,21 @@ async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict
             raise HTTPException(
                 status_code=500,
                 detail=f"re-encryption failed for {len(failed_paths)} file(s): "
-                       f"{', '.join(os.path.basename(p) for p in failed_paths[:3])}")
+                f"{', '.join(os.path.basename(p) for p in failed_paths[:3])}",
+            )
         salt = secrets.token_hex(16)
         pin_cfg.update(salt=salt, hash=_pin_hash(body.new_pin, salt))
         cfg["private_pin"] = pin_cfg
         _save_config(cfg)
         # Old sessions still hold the old AES key — drop them all.
         _priv_sessions.clear()
-        return {"ok": True, "ps_token": _issue_session(user, new_key),
-                "reencrypted": reencrypted}
+        return {"ok": True, "ps_token": _issue_session(user, new_key), "reencrypted": reencrypted}
 
     raise HTTPException(status_code=400, detail="unknown action")
 
 
 @router.get("/private-media")
-async def gallery_private_media(
-        request: Request,
-        path: str = Query(...),
-        ps: str = Query(default="")):
+async def gallery_private_media(request: Request, path: str = Query(...), ps: str = Query(default="")):
     """Decrypted bytes of one private item (session-gated).
 
     Decrypts to a 0600 temp file so Range requests work for videos, then the
@@ -1406,16 +1445,13 @@ async def gallery_private_media(
     except (InvalidTag, ValueError) as exc:
         raise HTTPException(status_code=409, detail=f"decryption_failed: {exc}")
     media_type = mimetypes.guess_type(ap)[0] or "application/octet-stream"
-    return FileResponse(tmp, media_type=media_type,
-                        background=BackgroundTask(_rm_quiet, tmp))
+    return FileResponse(tmp, media_type=media_type, background=BackgroundTask(_rm_quiet, tmp))
 
 
 @router.get("/private-thumb")
 async def gallery_private_thumb(
-        request: Request,
-        path: str = Query(...),
-        size: int = Query(150, ge=32, le=640),
-        ps: str = Query(default="")):
+    request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640), ps: str = Query(default="")
+):
     """On-the-fly WebP thumbnail for a private item (session-gated).
 
     Cached in memory only — plaintext derivatives of private media are never
@@ -1436,28 +1472,24 @@ async def gallery_private_thumb(
     ext = os.path.splitext(ap)[1].lower()
     try:
         if ext in IMAGE_EXTS:
-            webp: Optional[bytes] = await loop.run_in_executor(
-                None, _private_image_thumb, enc, key, size)
+            webp: Optional[bytes] = await loop.run_in_executor(None, _private_image_thumb, enc, key, size)
         else:
             webp = await asyncio.wait_for(
-                loop.run_in_executor(None, _private_video_thumb, enc, key, ap, size),
-                timeout=90)
+                loop.run_in_executor(None, _private_video_thumb, enc, key, ap, size), timeout=90
+            )
     except (InvalidTag, ValueError) as exc:
         raise HTTPException(status_code=409, detail=f"decryption_failed: {exc}")
 
     if webp is None:
         return _video_fallback_svg(size)
     if len(_priv_thumb_cache) > 128:
-        _priv_thumb_cache.pop(next(iter(_priv_thumb_cache)))   # evict oldest
+        _priv_thumb_cache.pop(next(iter(_priv_thumb_cache)))  # evict oldest
     _priv_thumb_cache[ck] = (st.st_mtime, st.st_size, webp)
     return Response(content=webp, media_type="image/webp")
 
 
 @router.get("/private-download")
-async def gallery_private_download(
-        request: Request,
-        path: str = Query(...),
-        ps: str = Query(default="")):
+async def gallery_private_download(request: Request, path: str = Query(...), ps: str = Query(default="")):
     """Download a private item — serves the ENCRYPTED blob as an attachment.
 
     A copied/downloaded file is therefore useless without the PIN; in-app
@@ -1468,9 +1500,7 @@ async def gallery_private_download(
     enc = ap + ENC_SUFFIX
     if not os.path.isfile(enc):
         raise HTTPException(status_code=404, detail="Encrypted file missing")
-    return FileResponse(
-        enc, media_type="application/octet-stream",
-        filename=os.path.basename(ap) + ENC_SUFFIX)
+    return FileResponse(enc, media_type="application/octet-stream", filename=os.path.basename(ap) + ENC_SUFFIX)
 
 
 def _filter_items(items: List[dict], folder: str, q: str) -> List[dict]:
@@ -1484,16 +1514,14 @@ def _filter_items(items: List[dict], folder: str, q: str) -> List[dict]:
             f = it["folder"]
             if not (f == folder or f.startswith(folder_prefix)):
                 continue
-            if ql and not (ql in it["name"].lower()
-                           or ql in f.lower()
-                           or ql in (it.get("camera") or "").lower()):
+            if ql and not (ql in it["name"].lower() or ql in f.lower() or ql in (it.get("camera") or "").lower()):
                 continue
             out.append(it)
     else:
         for it in items:
-            if ql and not (ql in it["name"].lower()
-                           or ql in it["folder"].lower()
-                           or ql in (it.get("camera") or "").lower()):
+            if ql and not (
+                ql in it["name"].lower() or ql in it["folder"].lower() or ql in (it.get("camera") or "").lower()
+            ):
                 continue
             out.append(it)
     return out
@@ -1516,14 +1544,15 @@ def _eff_date(it: dict) -> float:
 def _sort_items(items: List[dict], sort: str) -> List[dict]:
     spec = {
         "date_desc": (lambda x: _eff_date(x), True),
-        "date_asc":  (lambda x: _eff_date(x), False),
-        "name_asc":  (lambda x: x["name"].lower(), False),
+        "date_asc": (lambda x: _eff_date(x), False),
+        "name_asc": (lambda x: x["name"].lower(), False),
         "size_desc": (lambda x: x["size"], True),
     }.get(sort, (lambda x: x["modified"], True))
     key, rev = spec
     # Stable two-pass: tie-break by name first so equal keys stay neat.
     items = sorted(items, key=lambda x: x["name"].lower())
     return sorted(items, key=key, reverse=rev)
+
 
 def _scoped_items(folder: str, view_private: bool, include_videos: bool) -> List[dict]:
     """Items visible under a given scope (before search) — shared by /items and /months.
@@ -1542,13 +1571,15 @@ def _scoped_items(folder: str, view_private: bool, include_videos: bool) -> List
         scoped = [it for it in scoped if it["type"] == "image"]
     return scoped
 
+
 def _month_key_local(epoch: float) -> str:
     """'YYYY-MM' of an epoch timestamp in *local* time (matches UI date labels)."""
     return datetime.fromtimestamp(epoch or 0.0).strftime("%Y-%m")
 
 
-def _apply_view_filters(items: List[dict], q: str = "", camera: str = "",
-                        fav: bool = False, album_id: str = "") -> List[dict]:
+def _apply_view_filters(
+    items: List[dict], q: str = "", camera: str = "", fav: bool = False, album_id: str = ""
+) -> List[dict]:
     """Search + camera + album + favourites filters shared by the data endpoints.
 
     Camera is an exact, case-insensitive match on the indexed EXIF make/model
@@ -1654,13 +1685,15 @@ async def gallery_list_albums(owner: str = Query(default="")) -> dict:
     """
     caller = user_data.current_username()
     if owner and owner != caller:
-        grants = [g for g in sharing_service.list_incoming(caller)
-                  if g.get("kind") == "album" and g.get("owner") == owner]
+        grants = [
+            g for g in sharing_service.list_incoming(caller) if g.get("kind") == "album" and g.get("owner") == owner
+        ]
         if not grants:
             raise HTTPException(status_code=403, detail="No albums shared by this user")
         granted = {str(g.get("resource") or "") for g in grants}
         indexed = {
-            it["path"] for it in (_library(owner).state["items"] or [])
+            it["path"]
+            for it in (_library(owner).state["items"] or [])
             if not it.get("private") and not str(it.get("path") or "").endswith(ENC_SUFFIX)
         }
         out = []
@@ -1668,19 +1701,30 @@ async def gallery_list_albums(owner: str = Query(default="")) -> dict:
             if album["id"] not in granted:
                 continue
             paths = [p for p in album.get("paths", []) if isinstance(p, str)]
-            out.append({"id": album["id"], "name": album.get("name", ""),
-                        "count": sum(1 for p in paths if p in indexed),
-                        "created": float(album.get("created") or 0),
-                        "owner": owner, "shared": True})
+            out.append(
+                {
+                    "id": album["id"],
+                    "name": album.get("name", ""),
+                    "count": sum(1 for p in paths if p in indexed),
+                    "created": float(album.get("created") or 0),
+                    "owner": owner,
+                    "shared": True,
+                }
+            )
         return {"albums": out, "owner": owner}
 
     indexed = {it["path"] for it in (_index_state["items"] or [])}
     out = []
     for a in _load_albums():
         paths = [p for p in a.get("paths", []) if isinstance(p, str)]
-        out.append({"id": a["id"], "name": a.get("name", ""),
-                    "count": sum(1 for p in paths if p in indexed),
-                    "created": float(a.get("created") or 0)})
+        out.append(
+            {
+                "id": a["id"],
+                "name": a.get("name", ""),
+                "count": sum(1 for p in paths if p in indexed),
+                "created": float(a.get("created") or 0),
+            }
+        )
     return {"albums": out}
 
 
@@ -1693,12 +1737,10 @@ async def gallery_create_album(body: AlbumCreateRequest) -> dict:
         albums = _load_albums()
         if any((a.get("name") or "").lower() == name.lower() for a in albums):
             raise HTTPException(status_code=409, detail="an album with this name exists")
-        album = {"id": secrets.token_hex(6), "name": name, "paths": [],
-                 "created": time.time()}
+        album = {"id": secrets.token_hex(6), "name": name, "paths": [], "created": time.time()}
         albums.append(album)
         _save_albums(albums)
-    return {"ok": True, "album": {"id": album["id"], "name": album["name"],
-                                  "count": 0, "created": album["created"]}}
+    return {"ok": True, "album": {"id": album["id"], "name": album["name"], "count": 0, "created": album["created"]}}
 
 
 @router.delete("/albums/{album_id}")
@@ -1747,8 +1789,7 @@ async def gallery_album_remove(album_id: str, body: AlbumPathsRequest) -> dict:
         album = next((a for a in albums if a.get("id") == album_id), None)
         if album is None:
             raise HTTPException(status_code=404, detail="unknown album")
-        drop = {os.path.abspath(os.path.expanduser(p)) for p in body.paths[:500]
-                if isinstance(p, str) and p}
+        drop = {os.path.abspath(os.path.expanduser(p)) for p in body.paths[:500] if isinstance(p, str) and p}
         before = len(album.get("paths", []))
         album["paths"] = [p for p in album.get("paths", []) if p not in drop]
         _save_albums(albums)
@@ -1780,9 +1821,18 @@ async def gallery_items(
     q: str = Query(default="", description="Case-insensitive filename/folder/camera search."),
     camera: str = Query(default="", description="Exact camera make/model (composes with q, unlike a merged q string)"),
     view: str = Query(default="", description="''=normal views (private items hidden) | 'private'=only private items"),
-    day: str = Query(default="", description="'YYYY-MM-DD' — restrict to one local calendar day (effective date). Index-backed scopes only."),
-    fav: str = Query(default="", description="'1' — only favorited items (within the current scope; private items still hidden without a session)"),
-    album: str = Query(default="", description="Album id — restrict to that album's items (private members stay hidden without a Private session)"),
+    day: str = Query(
+        default="",
+        description="'YYYY-MM-DD' — restrict to one local calendar day (effective date). Index-backed scopes only.",
+    ),
+    fav: str = Query(
+        default="",
+        description="'1' — only favorited items (within the current scope; private items still hidden without a session)",
+    ),
+    album: str = Query(
+        default="",
+        description="Album id — restrict to that album's items (private members stay hidden without a Private session)",
+    ),
     owner: str = Query(default="", description="Read-only shared album: the album owner's username"),
 ):
     """Paginated media items straight from the index.
@@ -1808,10 +1858,9 @@ async def gallery_items(
             raise HTTPException(status_code=404, detail="unknown album")
         aset = _album_path_set_for(owner, album)
         items = [
-            it for it in (_library(owner).state["items"] or [])
-            if it.get("path") in aset
-            and not it.get("private")
-            and not str(it.get("path") or "").endswith(ENC_SUFFIX)
+            it
+            for it in (_library(owner).state["items"] or [])
+            if it.get("path") in aset and not it.get("private") and not str(it.get("path") or "").endswith(ENC_SUFFIX)
         ]
         items = _filter_items(items, "", q)
         cam = (camera or "").strip().lower()
@@ -1824,7 +1873,7 @@ async def gallery_items(
             items = [it for it in items if dstart <= _eff_date(it) < dend]
         total = len(items)
         ordered = _sort_items(items, sort or "date_desc")
-        page = ordered[offset:offset + limit]
+        page = ordered[offset : offset + limit]
         return {
             "total": total,
             "offset": offset,
@@ -1858,17 +1907,15 @@ async def gallery_items(
         under_root = any(abs_folder == r or abs_folder.startswith(r + os.sep) for r in roots)
         if not under_root and _is_allowed_read(abs_folder):
             loop = asyncio.get_running_loop()
-            found = await loop.run_in_executor(
-                None, _walk_folder_sync, abs_folder, include_videos)
+            found = await loop.run_in_executor(None, _walk_folder_sync, abs_folder, include_videos)
             if not include_videos:
                 found = [f for f in found if f["file_type"] != "video"]
             if q:
                 ql = q.lower()
                 found = [f for f in found if ql in f["name"].lower()]
             total = len(found)
-            ordered = _sort_items(
-                [{**f, "type": f["file_type"]} for f in found], sort)
-            page = ordered[offset:offset + limit]
+            ordered = _sort_items([{**f, "type": f["file_type"]} for f in found], sort)
+            page = ordered[offset : offset + limit]
             return {
                 "total": total,
                 "offset": offset,
@@ -1885,14 +1932,13 @@ async def gallery_items(
     # Privacy scope: private items are hidden from normal views and only
     # visible in the dedicated Private section (view=private).
     scoped = _scoped_items(folder, view == "private", include_videos)
-    filtered = _apply_view_filters(scoped, q=q, camera=camera,
-                                   fav=(fav == "1"), album_id=album)
+    filtered = _apply_view_filters(scoped, q=q, camera=camera, fav=(fav == "1"), album_id=album)
     dstart, dend = _day_range_local(day)
     if dstart is not None and dend is not None:
         filtered = [it for it in filtered if dstart <= _eff_date(it) < dend]
     total = len(filtered)
     ordered = _sort_items(filtered, sort)
-    page = ordered[offset:offset + limit]
+    page = ordered[offset : offset + limit]
 
     return {
         "total": total,
@@ -1929,8 +1975,9 @@ async def gallery_months(
 
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(_scoped_items(folder, view == "private", include_videos),
-                                 q=q, camera=camera, fav=(fav == "1"), album_id=album)
+    scoped = _apply_view_filters(
+        _scoped_items(folder, view == "private", include_videos), q=q, camera=camera, fav=(fav == "1"), album_id=album
+    )
 
     buckets: dict[str, list] = {}
     for it in scoped:
@@ -1948,8 +1995,7 @@ async def gallery_months(
         count, videos = buckets[key]
         y, m = key.split("-")
         label = datetime(int(y), int(m), 1).strftime("%B %Y")
-        months.append({"month": key, "label": label, "count": count,
-                       "videos": videos, "images": count - videos})
+        months.append({"month": key, "label": label, "count": count, "videos": videos, "images": count - videos})
     return {"months": months}
 
 
@@ -1960,8 +2006,9 @@ GEO_MAX_LIMIT = 2000
 @router.get("/geo")
 async def gallery_geo(
     folder: str = Query(default="", description="Restrict to this folder (recursive). Empty = whole library."),
-    limit: int = Query(default=GEO_DEFAULT_LIMIT, ge=1, le=GEO_MAX_LIMIT,
-                       description=f"Max items returned (1–{GEO_MAX_LIMIT})."),
+    limit: int = Query(
+        default=GEO_DEFAULT_LIMIT, ge=1, le=GEO_MAX_LIMIT, description=f"Max items returned (1–{GEO_MAX_LIMIT})."
+    ),
 ):
     """Geo-tagged items for the map view — straight from the index, bounded.
 
@@ -1977,9 +2024,13 @@ async def gallery_geo(
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
     scoped = _scoped_items(folder, view_private=False, include_videos=include_videos)
-    geo = [it for it in scoped
-           if it.get("lat") is not None and it.get("lon") is not None
-           and not str(it.get("path") or "").endswith(ENC_SUFFIX)]
+    geo = [
+        it
+        for it in scoped
+        if it.get("lat") is not None
+        and it.get("lon") is not None
+        and not str(it.get("path") or "").endswith(ENC_SUFFIX)
+    ]
     total = len(geo)
     ordered = _sort_items(geo, "date_desc")
     page = ordered[:limit]
@@ -1987,16 +2038,20 @@ async def gallery_geo(
         "total": total,
         "limit": limit,
         "stale": bool(_index_state["scanning"]),
-        "items": [{
-            "path": it["path"],
-            "name": it["name"],
-            "folder": it["folder"],
-            "taken": it.get("taken"),
-            "lat": it["lat"],
-            "lon": it["lon"],
-            "thumb": (f"/api/files/thumbnail?path={quote(it['path'], safe='')}"
-                      f"&size=150&v={int(it.get('modified') or 0)}"),
-        } for it in page],
+        "items": [
+            {
+                "path": it["path"],
+                "name": it["name"],
+                "folder": it["folder"],
+                "taken": it.get("taken"),
+                "lat": it["lat"],
+                "lon": it["lon"],
+                "thumb": (
+                    f"/api/files/thumbnail?path={quote(it['path'], safe='')}&size=150&v={int(it.get('modified') or 0)}"
+                ),
+            }
+            for it in page
+        ],
     }
 
 
@@ -2020,8 +2075,9 @@ async def gallery_cameras(
 
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(_scoped_items(folder, view == "private", include_videos),
-                                 q=q, fav=(fav == "1"), album_id=album)
+    scoped = _apply_view_filters(
+        _scoped_items(folder, view == "private", include_videos), q=q, fav=(fav == "1"), album_id=album
+    )
 
     counts: dict[str, int] = {}
     for it in scoped:
@@ -2067,8 +2123,9 @@ async def gallery_calendar(
 
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(_scoped_items(folder, view == "private", include_videos),
-                                 q=q, camera=camera, fav=(fav == "1"), album_id=album)
+    scoped = _apply_view_filters(
+        _scoped_items(folder, view == "private", include_videos), q=q, camera=camera, fav=(fav == "1"), album_id=album
+    )
 
     days: dict[str, list] = {}
     for it in scoped:
@@ -2086,13 +2143,18 @@ async def gallery_calendar(
     for key in sorted(days):
         items = sorted(days[key], key=_eff_date)
         videos = sum(1 for it in items if it["type"] == "video")
-        samples = [{"path": it["path"], "name": it["name"], "type": it["type"],
-                    "private": bool(it.get("private"))} for it in items[:3]]
-        out_days.append({"date": key, "count": len(items), "videos": videos,
-                         "images": len(items) - videos, "samples": samples})
+        samples = [
+            {"path": it["path"], "name": it["name"], "type": it["type"], "private": bool(it.get("private"))}
+            for it in items[:3]
+        ]
+        out_days.append(
+            {"date": key, "count": len(items), "videos": videos, "images": len(items) - videos, "samples": samples}
+        )
     return {"month": month, "days": out_days}
 
+
 # ── Per-file metadata (EXIF) — on demand, not indexed ───────────────────────
+
 
 def _read_meta(src: str, orig: str) -> dict:
     """File + EXIF metadata for one media file (best-effort; never raises).
@@ -2109,7 +2171,7 @@ def _read_meta(src: str, orig: str) -> dict:
         pass  # probe failure means 'not present'
     mime = mimetypes.guess_type(orig)[0] or ""
     if not mime.startswith("image/"):
-        return meta   # videos: basic file info only
+        return meta  # videos: basic file info only
     try:
         with Image.open(src) as img:
             w, h = img.size
@@ -2122,19 +2184,21 @@ def _read_meta(src: str, orig: str) -> dict:
                 return str(v).strip() if v is not None else None
 
             try:
-                eifd = exif.get_ifd(0x8769)   # ExifIFD
+                eifd = exif.get_ifd(0x8769)  # ExifIFD
             except Exception:
                 eifd = None
 
             def es(tag):
-                if eifd is None: return None
+                if eifd is None:
+                    return None
                 v = eifd.get(tag)
                 return str(v).strip() if v is not None else None
 
             def num(tag, where=0):
                 try:
                     src_ifd = exif if where == 0 else eifd
-                    if src_ifd is None: return None
+                    if src_ifd is None:
+                        return None
                     v = src_ifd.get(tag)
                     return float(v) if v is not None else None
                 except Exception:
@@ -2142,23 +2206,30 @@ def _read_meta(src: str, orig: str) -> dict:
 
             make, model, software = s(0x010F), s(0x0110), s(0x0131)
             lens_make, lens_model = es(0xA432), es(0xA433)
-            if make: meta["make"] = make
-            if model: meta["model"] = model
+            if make:
+                meta["make"] = make
+            if model:
+                meta["model"] = model
             if software and (not make or software.lower() != make.lower()):
                 meta["software"] = software
             lens = " ".join(x for x in (lens_make, lens_model) if x).strip()
-            if lens: meta["lens"] = lens
-            aperture = num(0x829D, 1)   # FNumber
-            shutter = num(0x829A, 1)    # ExposureTime (s)
-            iso = num(0x8827, 1)        # ISOSpeedRatings
-            focal = num(0x920A, 1)      # FocalLength (mm)
-            if aperture: meta["aperture"] = round(aperture, 2)
-            if shutter and shutter > 0: meta["shutter_s"] = float(shutter)
-            if iso: meta["iso"] = int(iso)
-            if focal: meta["focal_length_mm"] = round(focal, 1)
+            if lens:
+                meta["lens"] = lens
+            aperture = num(0x829D, 1)  # FNumber
+            shutter = num(0x829A, 1)  # ExposureTime (s)
+            iso = num(0x8827, 1)  # ISOSpeedRatings
+            focal = num(0x920A, 1)  # FocalLength (mm)
+            if aperture:
+                meta["aperture"] = round(aperture, 2)
+            if shutter and shutter > 0:
+                meta["shutter_s"] = float(shutter)
+            if iso:
+                meta["iso"] = int(iso)
+            if focal:
+                meta["focal_length_mm"] = round(focal, 1)
 
             try:
-                gps_ifd = exif.get_ifd(0x8825)   # GPSInfo
+                gps_ifd = exif.get_ifd(0x8825)  # GPSInfo
                 if gps_ifd is not None:
                     lat, lon = _gps_decimal(gps_ifd)
                     if lat is not None and lon is not None:
@@ -2167,14 +2238,12 @@ def _read_meta(src: str, orig: str) -> dict:
             except Exception:
                 pass  # intentional: a failure here must not break the caller
     except Exception:
-        pass   # unreadable/corrupt image → basic file info only
+        pass  # unreadable/corrupt image → basic file info only
     return meta
 
+
 @router.get("/meta")
-async def gallery_meta(
-        request: Request,
-        path: str = Query(...),
-        ps: str = Query(default="")):
+async def gallery_meta(request: Request, path: str = Query(...), ps: str = Query(default="")):
     """File + EXIF metadata for one item (public, or session-gated private).
 
     Private items are decrypted to a 0600 temp file just long enough to read
@@ -2201,6 +2270,7 @@ async def gallery_meta(
     finally:
         if tmp:
             _rm_quiet(tmp)
+
 
 @router.get("/scan")
 async def gallery_scan(
@@ -2242,8 +2312,9 @@ def _walk_folder_sync(base_path: str, include_videos: bool) -> List[dict]:
         return results
     try:
         for dirpath, dirnames, filenames in os.walk(abs_path, followlinks=False):
-            dirnames[:] = [d for d in dirnames
-                           if not d.startswith(".") and not os.path.islink(os.path.join(dirpath, d))]
+            dirnames[:] = [
+                d for d in dirnames if not d.startswith(".") and not os.path.islink(os.path.join(dirpath, d))
+            ]
             for fname in filenames:
                 if fname.startswith("."):
                     continue
@@ -2255,15 +2326,17 @@ def _walk_folder_sync(base_path: str, include_videos: bool) -> List[dict]:
                     st = os.stat(full_path)
                 except OSError:
                     continue
-                results.append({
-                    "name": fname,
-                    "path": full_path,
-                    "size": int(st.st_size),
-                    "modified": round(float(st.st_mtime), 3),
-                    "is_dir": False,
-                    "file_type": "image" if ext in IMAGE_EXTS else "video",
-                    "folder": dirpath,
-                })
+                results.append(
+                    {
+                        "name": fname,
+                        "path": full_path,
+                        "size": int(st.st_size),
+                        "modified": round(float(st.st_mtime), 3),
+                        "is_dir": False,
+                        "file_type": "image" if ext in IMAGE_EXTS else "video",
+                        "folder": dirpath,
+                    }
+                )
     except PermissionError:
         pass  # probe failure means 'not present'
     return results
@@ -2297,14 +2370,14 @@ def _faces_visible(members: List[str]) -> List[str]:
 def _faces_thumb(path: str, items_by_path: dict) -> str:
     """Thumbnail URL for a member, cache-busted by index mtime (same as /geo)."""
     modified = int((items_by_path.get(path) or {}).get("modified") or 0)
-    return (f"/api/files/thumbnail?path={quote(path, safe='')}"
-            f"&size=150&v={modified}")
+    return f"/api/files/thumbnail?path={quote(path, safe='')}&size=150&v={modified}"
 
 
 class GalleryFaceNameRequest(BaseModel):
     cluster_id: int = Field(description="Engine cluster id from GET /faces")
-    name: str = Field(default="", max_length=photos_ml_service.NAME_MAX_LEN,
-                      description="Person name; empty string removes the name")
+    name: str = Field(
+        default="", max_length=photos_ml_service.NAME_MAX_LEN, description="Person name; empty string removes the name"
+    )
 
 
 @router.get("/faces")
@@ -2323,8 +2396,7 @@ async def gallery_faces() -> dict:
         clusters = await asyncio.to_thread(photos_ml_service.fetch_clusters)
     except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
         # Graceful degradation: the Photos app shows no faces, nothing crashes.
-        logger.error("Photos ML engine unavailable — returning no faces: %s", exc,
-                     exc_info=True)
+        logger.error("Photos ML engine unavailable — returning no faces: %s", exc, exc_info=True)
         return {"engine": {"available": False}, "clusters": []}
     named = await asyncio.to_thread(photos_ml_service.load_named, username)
     items_by_path = {it.get("path"): it for it in (_index_state["items"] or [])}
@@ -2333,19 +2405,20 @@ async def gallery_faces() -> dict:
         members = _faces_visible(cluster["members"])
         if not members:
             continue  # every member private/out-of-scope — never expose the cluster
-        representative = (cluster["representative"]
-                          if cluster["representative"] in members else members[0])
+        representative = cluster["representative"] if cluster["representative"] in members else members[0]
         match = photos_ml_service.match_name(members, named)
-        out.append({
-            "id": cluster["id"],
-            "name": (match or {}).get("name", ""),
-            "named": bool(match),
-            "representative": representative,
-            "size": len(members),
-            "faces": cluster["faces"],
-            "members": members,
-            "thumb": _faces_thumb(representative, items_by_path),
-        })
+        out.append(
+            {
+                "id": cluster["id"],
+                "name": (match or {}).get("name", ""),
+                "named": bool(match),
+                "representative": representative,
+                "size": len(members),
+                "faces": cluster["faces"],
+                "members": members,
+                "thumb": _faces_thumb(representative, items_by_path),
+            }
+        )
     out.sort(key=lambda c: (-c["size"], str(c["representative"])))
     return {"engine": {"available": True}, "clusters": out}
 
@@ -2373,12 +2446,10 @@ async def gallery_faces_name(body: GalleryFaceNameRequest) -> dict:
     if not members:
         # Fully private/out-of-scope: behave as unknown rather than leak existence.
         raise HTTPException(status_code=404, detail="cluster_not_visible")
-    name = body.name.strip()[:photos_ml_service.NAME_MAX_LEN]
+    name = body.name.strip()[: photos_ml_service.NAME_MAX_LEN]
     if not name:
         removed = await asyncio.to_thread(photos_ml_service.clear_name, username, members)
         return {"ok": True, "name": "", "removed": removed}
-    representative = (cluster["representative"]
-                      if cluster["representative"] in members else members[0])
-    entry = await asyncio.to_thread(
-        photos_ml_service.upsert_name, username, name, members, representative)
+    representative = cluster["representative"] if cluster["representative"] in members else members[0]
+    entry = await asyncio.to_thread(photos_ml_service.upsert_name, username, name, members, representative)
     return {"ok": True, "cluster_id": body.cluster_id, "name": entry["name"]}
