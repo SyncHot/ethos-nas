@@ -498,12 +498,111 @@ def _validate_host_folder(raw: str, field: str = "Data folder") -> Path:
     return resolved
 
 
-def validate_data_dir(pkg_id: str, value) -> Path:
+# Ownership marker inside a package data folder. Its content is the package id;
+# `uninstall(remove_data=1)` only deletes folders carrying this package's marker
+# (or empty ones / the EthOS-managed default tree). Introduced after the
+# 2026-12-18 incident where removing a package swept away an admin's whole
+# /mnt/SharedDrive/Drive because the record pointed at it (#173).
+DATA_MARKER_NAME = ".ethos-package-data"
+
+
+def _read_data_marker(path: Path) -> Optional[str]:
+    """The package id stamped in a data folder's ownership marker, or None."""
+    try:
+        text = (path / DATA_MARKER_NAME).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    text = text.strip()
+    return text or None
+
+
+def _write_data_marker(path: Path, pkg_id: str) -> None:
+    """Stamp folder ownership so a later uninstall may delete it.
+
+    Adoption is deliberate: folders recorded for a package before markers
+    existed get the marker on first use (update/repair/start). A marker
+    belonging to another package is never overwritten.
+    """
+    marker = path / DATA_MARKER_NAME
+    try:
+        if marker.exists():
+            if _read_data_marker(path) != pkg_id:
+                logger.warning(
+                    "Data folder %s already belongs to another package; keeping its marker", path
+                )
+            return
+        marker.write_text(f"{pkg_id}\n", encoding="utf-8")
+    except OSError:
+        logger.warning("Could not write the data ownership marker in %s", path, exc_info=True)
+
+
+def _check_folder_available(path: Path, pkg_id: str) -> None:
+    """Refuse a data folder that holds files EthOS packages did not create.
+
+    A freshly picked folder may only be adopted when it does not exist, is
+    empty, or already carries this package's marker. Anything else — including
+    a folder another package owns — is rejected with the exact path in the
+    message so the admin can see what was protected.
+    """
+    if not path.exists():
+        return
+    owner = _read_data_marker(path)
+    if owner == pkg_id:
+        return
+    if owner is not None:
+        raise PackageError(f"The data folder {path} already belongs to package {owner!r}", 400)
+    try:
+        entries = [entry for entry in path.iterdir() if entry.name != DATA_MARKER_NAME]
+    except OSError as exc:
+        raise PackageError(
+            f"Cannot verify whether the data folder {path} is empty: {exc.strerror or exc}", 400
+        ) from exc
+    if entries:
+        raise PackageError(
+            f"The data folder {path} already contains files that no EthOS package created. "
+            "Choose an empty folder or the default one — deleting package data must never "
+            "sweep away your own files.",
+            400,
+        )
+
+
+def _data_folder_deletable(path: Path, pkg_id: str) -> bool:
+    """True when `uninstall` may delete `path`: this package's marker, empty,
+    or the EthOS-managed default folder for this package.
+
+    A folder carrying another package's marker is never deletable, and an
+    unmarked non-empty folder outside the default tree is kept (the incident
+    case). Unreadable folders are kept too — when ownership cannot be proven,
+    the files stay.
+    """
+    if not path.exists():
+        return True
+    owner = _read_data_marker(path)
+    if owner is not None:
+        return owner == pkg_id
+    if path == default_data_dir(pkg_id):
+        return True
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        logger.warning("Cannot list the data folder %s; keeping it", path, exc_info=True)
+        return False
+    return not entries
+
+
+def validate_data_dir(pkg_id: str, value, recorded: bool = False) -> Path:
     """Resolve the host folder a package may keep its data in.
 
     Admins may pick any folder under /home, /mnt, /media or the EthOS data root,
     but never a root itself, the package installation area or a path outside
     those trees. An empty value means the package's default folder.
+
+    A freshly picked folder must also pass the ownership check: an existing
+    non-empty folder without this package's marker is refused (#173). Pass
+    ``recorded=True`` for folders already stored in the package record
+    (update/repair/start/inventory/uninstall) — those keep the path safety
+    checks but skip the ownership gate, so legacy installs keep working and
+    `ensure_data_dir` can adopt their folder on next use.
     """
     default = default_data_dir(pkg_id)
     if value is None:
@@ -512,7 +611,10 @@ def validate_data_dir(pkg_id: str, value) -> Path:
         raise PackageError("Data folder must be a path", 400)
     if not value.strip():
         return default
-    return _validate_host_folder(value, "Data folder")
+    resolved = _validate_host_folder(value, "Data folder")
+    if not recorded:
+        _check_folder_available(resolved, pkg_id)
+    return resolved
 
 
 def validate_data_root(value) -> str:
@@ -526,7 +628,7 @@ def validate_data_root(value) -> str:
     return str(_validate_host_folder(value, "Default data folder"))
 
 
-def ensure_data_dir(path: Path, data: Optional[dict] = None) -> None:
+def ensure_data_dir(path: Path, data: Optional[dict] = None, pkg_id: Optional[str] = None) -> None:
     """Create the data folder and let the container user write to it.
 
     Some images run as a fixed non-root uid (Grafana 13 is uid 472) and never
@@ -549,6 +651,10 @@ def ensure_data_dir(path: Path, data: Optional[dict] = None) -> None:
             path.chmod(0o775)
         except OSError:
             logger.warning("Could not set permissions on the data folder %s", path, exc_info=True)
+    if pkg_id:
+        # Stamp ownership (and adopt folders recorded before markers existed)
+        # so `uninstall(remove_data=1)` can prove the files are the package's.
+        _write_data_marker(path, str(pkg_id))
     uid = (data or {}).get("uid")
     gid = (data or {}).get("gid")
     if uid is None and gid is None:
@@ -789,8 +895,10 @@ async def repair_ports(pkg_id: str) -> dict:
         updated = {**updated, "gpu": gpu_state}
         packages_store.replace_package(updated)
     if record.get("data"):
-        folder = validate_data_dir(pkg_id, record.get("data_dir"))
-        await asyncio.to_thread(ensure_data_dir, folder, record.get("data"))
+        # The folder is already recorded for this package; ownership is proven
+        # by the marker (adopted here if missing), not by re-asking the admin.
+        folder = validate_data_dir(pkg_id, record.get("data_dir"), recorded=True)
+        await asyncio.to_thread(ensure_data_dir, folder, record.get("data"), pkg_id)
     path = compose_file(pkg_id)
     if path is None:  # pragma: no cover - guarded above
         raise PackageError("Only compose packages publish a host port", 400)
@@ -838,8 +946,9 @@ async def compose_action(pkg_id: str, action: str) -> dict:
     if action in {"start", "restart"} and record and record.get("data"):
         # Re-assert the folder ACL: an existing install may predate the uid/gid
         # in the manifest, and a start is the natural moment to repair it.
-        folder = validate_data_dir(pkg_id, record.get("data_dir"))
-        await asyncio.to_thread(ensure_data_dir, folder, record.get("data"))
+        # Recorded folder — skip the ownership gate, adopt the marker here.
+        folder = validate_data_dir(pkg_id, record.get("data_dir"), recorded=True)
+        await asyncio.to_thread(ensure_data_dir, folder, record.get("data"), pkg_id)
     if action in {"start", "restart"} and record and package_gpu.requested(record):
         # A GPU or driver can appear after the install; keep the record in sync
         # and let `up -d` recreate the container when the devices changed.
@@ -878,7 +987,10 @@ async def apply_settings(pkg_id: str, provided: Optional[dict], data_dir: Option
     current_dir = str(record.get("data_dir") or "") if record.get("data") else ""
     new_dir = current_dir
     if record.get("data") and data_dir is not None:
-        new_dir = str(validate_data_dir(pkg_id, data_dir))
+        # Re-submitting the folder the package already uses is not a new
+        # choice; any other value must pass the ownership check (#173).
+        unchanged = bool(current_dir) and str(data_dir or "").strip() == current_dir.strip()
+        new_dir = str(validate_data_dir(pkg_id, data_dir, recorded=unchanged))
     if values == (record.get("settings_values") or {}) and new_dir == current_dir:
         return {"ok": True, "package": pkg_id, "changed": False, "recreated": False, "data_dir": new_dir or None}
     updated = {
@@ -890,7 +1002,7 @@ async def apply_settings(pkg_id: str, provided: Optional[dict], data_dir: Option
         updated["data_dir"] = new_dir
     packages_store.replace_package(updated)
     if record.get("data"):
-        await asyncio.to_thread(ensure_data_dir, Path(new_dir), record.get("data"))
+        await asyncio.to_thread(ensure_data_dir, Path(new_dir), record.get("data"), pkg_id)
     recreated = False
     path = compose_file(pkg_id)
     if _runtime(record) == "compose" and path is not None:
@@ -1120,7 +1232,7 @@ async def install(
         if gpu_state:
             record["gpu"] = gpu_state
     if data_folder is not None:
-        await asyncio.to_thread(ensure_data_dir, data_folder, manifest.get("data"))
+        await asyncio.to_thread(ensure_data_dir, data_folder, manifest.get("data"), pkg_id)
         package_jobs.log(job_id, f"data folder ready: {data_folder}")
     packages_store.add_package(record)
     package_jobs.log(job_id, "files deployed")
@@ -1211,7 +1323,9 @@ async def update(pkg_id: str, job_id: str) -> None:
         # A folder chosen before the update stays in use; a stored path that is
         # no longer allowed falls back to the default instead of failing.
         try:
-            data_folder = validate_data_dir(pkg_id, old.get("data_dir"))
+            # Recorded folder: keep the path safety checks, skip the ownership
+            # gate so a legacy install updates instead of failing (#173).
+            data_folder = validate_data_dir(pkg_id, old.get("data_dir"), recorded=True)
         except PackageError:
             logger.warning(
                 "Stored data folder for %s is not allowed any more; using the default", pkg_id, exc_info=True
@@ -1233,7 +1347,7 @@ async def update(pkg_id: str, job_id: str) -> None:
         if gpu_state:
             record["gpu"] = gpu_state
     if data_folder is not None:
-        await asyncio.to_thread(ensure_data_dir, data_folder, manifest.get("data"))
+        await asyncio.to_thread(ensure_data_dir, data_folder, manifest.get("data"), pkg_id)
         package_jobs.log(job_id, f"data folder ready: {data_folder}")
     packages_store.replace_package(record)
     package_jobs.log(job_id, f"deployed v{manifest['version']}")
@@ -1337,18 +1451,34 @@ async def uninstall(
         if record.get("data") and record.get("data_dir"):
             # A package can keep its data outside the default tree; re-validate
             # before deleting anything so a corrupt record cannot point at /
-            # or a shared root.
+            # or a shared root. A recorded path is NOT proof the files belong
+            # to the package — ownership is checked below (#173).
             try:
-                state_dir = validate_data_dir(pkg_id, str(record["data_dir"]))
+                state_dir = validate_data_dir(pkg_id, str(record["data_dir"]), recorded=True)
             except PackageError:
                 logger.warning("Kept data folder %s for %s: path is no longer allowed", record.get("data_dir"), pkg_id)
-        freed = packages_store.dir_size(state_dir)
-        shutil.rmtree(state_dir, ignore_errors=True)
-        if state_dir.exists():
-            package_jobs.log(job_id, f"warning: could not delete every file in {state_dir}")
-            logger.warning("Package data for %s was only partly deleted: %s", pkg_id, state_dir)
+        if not _data_folder_deletable(state_dir, pkg_id):
+            # The 2026-12-18 DLNA incident: this branch is the fix. A folder
+            # without this package's marker (and not empty / not the EthOS
+            # default tree) may hold the admin's own files — keep it and say so.
+            owner = _read_data_marker(state_dir)
+            detail = (
+                f"it belongs to package {owner!r}, not this one"
+                if owner
+                else "it contains files that no EthOS package created"
+            )
+            package_jobs.log(job_id, f"warning: kept data folder {state_dir} — {detail}")
+            logger.warning(
+                "Kept data folder %s for %s: no ownership marker (%s)", state_dir, pkg_id, detail
+            )
         else:
-            package_jobs.log(job_id, f"deleted {freed} bytes of package data")
+            freed = packages_store.dir_size(state_dir)
+            shutil.rmtree(state_dir, ignore_errors=True)
+            if state_dir.exists():
+                package_jobs.log(job_id, f"warning: could not delete every file in {state_dir}")
+                logger.warning("Package data for %s was only partly deleted: %s", pkg_id, state_dir)
+            else:
+                package_jobs.log(job_id, f"deleted {freed} bytes of package data")
         # A UI-only package (Cameras) keeps its configuration in the core, not
         # under packages/data/<id>; without this the engine kept restarting
         # pipelines for a package that no longer exists.

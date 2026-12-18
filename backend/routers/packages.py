@@ -391,7 +391,10 @@ def _data_inventory(pkg_id: str) -> dict:
     record = packages_store.get_package(pkg_id) or {}
     if record.get("data") and record.get("data_dir"):
         try:
-            path = package_installer.validate_data_dir(pkg_id, str(record["data_dir"]))
+            # Recorded folder: report its exact path in the uninstall preview.
+            # The ownership gate lives in uninstall() itself (#173) — a legacy
+            # folder must still show up here so the admin sees what would go.
+            path = package_installer.validate_data_dir(pkg_id, str(record["data_dir"]), recorded=True)
         except PackageError:
             logger.warning("Ignoring an invalid data folder for %s: %s", pkg_id, record.get("data_dir"))
     package_exists = path.exists()
