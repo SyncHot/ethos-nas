@@ -59,6 +59,7 @@ class _FakeEngine:
 def _install_fakes(sample: Path) -> None:
     """Replace probe/engine/ffmpeg-builder so /transcode resolves quality
     without running ffmpeg; the fake builder records the resolved preset."""
+
     async def fake_probe(_path: str) -> dict:
         return {"duration": 60.0, "video_codec": "hevc", "audio_codec": "ac3", "width": 1920, "height": 1080}
 
@@ -98,7 +99,9 @@ def main() -> int:
     with path_scope.system_scope("quality-alice", "admin"):
         # Fresh account: no stored preference → balanced.
         check("missing preset resolves to balanced", vs._resolve_playback_quality(None) == "balanced")
-        check("invalid explicit q falls back to the stored default", vs._resolve_playback_quality("ultra") == "balanced")
+        check(
+            "invalid explicit q falls back to the stored default", vs._resolve_playback_quality("ultra") == "balanced"
+        )
 
         cfg = json.loads(json.dumps(vs.DEFAULT_CONFIG))
         cfg["options"]["quality"] = "high"
@@ -110,7 +113,10 @@ def main() -> int:
 
         store_path = vs._config_store()._path
         on_disk = json.loads(store_path.read_text(encoding="utf-8"))
-        check("store file carries schema + quality", on_disk.get("schema") == vs.CONFIG_SCHEMA and on_disk["options"]["quality"] == "high")
+        check(
+            "store file carries schema + quality",
+            on_disk.get("schema") == vs.CONFIG_SCHEMA and on_disk["options"]["quality"] == "high",
+        )
 
         # Corrupt/invalid stored value → balanced (load-time sanitisation).
         vs._config_store().save({"schema": vs.CONFIG_SCHEMA, "options": {"quality": "ultra"}})
@@ -144,19 +150,27 @@ def main() -> int:
             resp = await vs.transcode(path=str(sample), t=0.0, a=0, q="ultra", acodec="aac")
             async for _ in resp.body_iterator:
                 pass
-            check("/transcode invalid q falls back to the saved preset", captured.get("quality") == "high", str(captured))
+            check(
+                "/transcode invalid q falls back to the saved preset", captured.get("quality") == "high", str(captured)
+            )
 
         with path_scope.system_scope("quality-bob", "admin"):
             captured.clear()
             resp = await vs.transcode(path=str(sample), t=0.0, a=0, q=None, acodec="aac")
             async for _ in resp.body_iterator:
                 pass
-            check("/transcode without stored preset uses balanced", captured.get("quality") == "balanced", str(captured))
+            check(
+                "/transcode without stored preset uses balanced", captured.get("quality") == "balanced", str(captured)
+            )
 
         # /info reports the effective preset for clients building URLs.
         with path_scope.system_scope("quality-alice", "admin"):
             result = await vs.info(path=str(sample))
-            check("/info returns the effective quality preset", result["info"].get("quality") == "high", str(result.get("info", {}).get("quality")))
+            check(
+                "/info returns the effective quality preset",
+                result["info"].get("quality") == "high",
+                str(result.get("info", {}).get("quality")),
+            )
 
         # HlsRequest model: q is optional and defaults to None (server-resolved).
         payload = vs.HlsRequest(path=str(sample))
@@ -164,7 +178,7 @@ def main() -> int:
 
     asyncio.run(run())
 
-    print(f"\n{ _passed } passed, {_failed} failed")
+    print(f"\n{_passed} passed, {_failed} failed")
     return 1 if _failed else 0
 
 
