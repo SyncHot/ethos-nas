@@ -86,6 +86,7 @@ def call(
 
 # ── in-process service layer (network stubbed) ───────────────────────────────
 
+
 class _LogCapture(logging.Handler):
     def __init__(self) -> None:
         super().__init__()
@@ -132,24 +133,31 @@ def service_checks() -> None:
             subtitle_service._request = original
 
         # fetch(): stubbed download → SRT converted to VTT and cached on disk.
-        srt_body = (
-            "1\n00:00:01,000 --> 00:00:04,000\nHello\n\n"
-            "2\n00:00:05,000 --> 00:00:08,000\nWorld\n"
-        )
+        srt_body = "1\n00:00:01,000 --> 00:00:04,000\nHello\n\n2\n00:00:05,000 --> 00:00:08,000\nWorld\n"
 
         def _fake_request(url, *, headers=None, method="GET", data=None):
             if url.endswith("/download"):
-                return 200, json.dumps({"link": "https://api.opensubtitles.com/api/v1/download/fake.srt",
-                                        "file_name": "movie.en.srt"}).encode(), {}
+                return (
+                    200,
+                    json.dumps(
+                        {"link": "https://api.opensubtitles.com/api/v1/download/fake.srt", "file_name": "movie.en.srt"}
+                    ).encode(),
+                    {},
+                )
             return 200, srt_body.encode(), {"Content-Language": "en"}
 
         subtitle_service._request = _fake_request
         try:
             result = subtitle_service.fetch("12345")
-            check("fetch converts SRT to VTT", result["text"].startswith("WEBVTT") and "00:00:01.000" in result["text"],
-                  result["text"][:60])
+            check(
+                "fetch converts SRT to VTT",
+                result["text"].startswith("WEBVTT") and "00:00:01.000" in result["text"],
+                result["text"][:60],
+            )
             cached = subtitle_service._cache_path("12345")
-            check("fetch caches the subtitle under DATA_DIR", cached.is_file() and cached.read_text().startswith("WEBVTT"))
+            check(
+                "fetch caches the subtitle under DATA_DIR", cached.is_file() and cached.read_text().startswith("WEBVTT")
+            )
             # Second fetch is served from cache (no network call needed).
             again = subtitle_service.fetch("12345")
             check("cached fetch works offline", again.get("cached") is True and again["text"] == result["text"])
@@ -172,6 +180,7 @@ def service_checks() -> None:
 
 
 # ── isolated-server HTTP contract ─────────────────────────────────────────────
+
 
 def server_checks() -> None:
     tmp = Path(tempfile.mkdtemp(prefix="ethos-subtitles-"))
@@ -222,13 +231,9 @@ def server_checks() -> None:
         check("fetch requires auth", code == 401, str(code))
 
         # Path scope: a user may not reach outside their own scope.
-        code, body = call(
-            base, "GET", "/api/videos/subtitles/search?path=" + urllib.parse.quote("/etc/passwd"), user
-        )
+        code, body = call(base, "GET", "/api/videos/subtitles/search?path=" + urllib.parse.quote("/etc/passwd"), user)
         check("search enforces path scope", code == 403, f"{code} {body[:120]}")
-        code, body = call(
-            base, "POST", "/api/videos/subtitles/fetch", user, {"path": "/etc/passwd", "id": "1"}
-        )
+        code, body = call(base, "POST", "/api/videos/subtitles/fetch", user, {"path": "/etc/passwd", "id": "1"})
         check("fetch enforces path scope", code == 403, f"{code} {body[:120]}")
 
         # Unknown file → 404 (before any provider call).
@@ -237,36 +242,37 @@ def server_checks() -> None:
         )
         check("search 404s a missing file", code == 404, str(code))
         code, _ = call(
-            base, "POST", "/api/videos/subtitles/fetch", admin,
+            base,
+            "POST",
+            "/api/videos/subtitles/fetch",
+            admin,
             {"path": str(media / "nope.mkv"), "id": "1"},
         )
         check("fetch 404s a missing file", code == 404, str(code))
 
         # No API key configured → 503 with a human-readable detail.
-        code, body = call(
-            base, "GET", "/api/videos/subtitles/search?path=" + urllib.parse.quote(str(video)), admin
-        )
+        code, body = call(base, "GET", "/api/videos/subtitles/search?path=" + urllib.parse.quote(str(video)), admin)
         detail = ""
         if code == 503:
             try:
                 detail = json.loads(body).get("detail", "")
             except ValueError:
                 pass
-        check("search 503s without an API key", code == 503 and "ETHOS_SUBTITLE_API_KEY" in detail,
-              f"{code} {body[:160]}")
-        code, body = call(
-            base, "POST", "/api/videos/subtitles/fetch", admin, {"path": str(video), "id": "1"}
+        check(
+            "search 503s without an API key", code == 503 and "ETHOS_SUBTITLE_API_KEY" in detail, f"{code} {body[:160]}"
         )
+        code, body = call(base, "POST", "/api/videos/subtitles/fetch", admin, {"path": str(video), "id": "1"})
         check("fetch 503s without an API key", code == 503, f"{code} {body[:160]}")
 
         # The sibling-subtitle endpoint keeps working untouched.
         (media / "Movie.2024.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", encoding="utf-8")
-        code, body = call(
-            base, "GET", "/api/videos/subtitles?path=" + urllib.parse.quote(str(video)), admin
-        )
+        code, body = call(base, "GET", "/api/videos/subtitles?path=" + urllib.parse.quote(str(video)), admin)
         subs = json.loads(body).get("subtitles", []) if code == 200 else []
-        check("sibling subtitles still served", code == 200 and any(s.get("preferred") for s in subs),
-              f"{code} {body[:160]}")
+        check(
+            "sibling subtitles still served",
+            code == 200 and any(s.get("preferred") for s in subs),
+            f"{code} {body[:160]}",
+        )
     finally:
         proc.terminate()
         try:

@@ -74,6 +74,7 @@ def status() -> dict:
 
 # ── query derivation ─────────────────────────────────────────────────────────
 
+
 def search_query(video_path: str) -> tuple[str, int | None]:
     """(title, year) guessed from a video file name — reuse the metadata parser."""
     from backend.services.video_metadata import parse_video_name
@@ -103,14 +104,16 @@ def _clean_query(title: str) -> str:
 
 # ── HTTP (HTTPS-only, host allowlist, no secrets in errors) ──────────────────
 
+
 def _check_url(url: str) -> None:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
         raise SubtitleError(f"{PROVIDER_NAME}: unexpected endpoint")
 
 
-def _request(url: str, *, headers: dict | None = None, method: str = "GET",
-             data: bytes | None = None) -> tuple[int, bytes, dict]:
+def _request(
+    url: str, *, headers: dict | None = None, method: str = "GET", data: bytes | None = None
+) -> tuple[int, bytes, dict]:
     _check_url(url)
     req = urllib.request.Request(url, data=data, method=method)
     req.add_header("User-Agent", USER_AGENT)
@@ -142,6 +145,7 @@ def _get_json(url: str):
 
 # ── search ───────────────────────────────────────────────────────────────────
 
+
 def search(video_path: str, language: str | None = None) -> list[dict]:
     """Candidate subtitles for one video file (provider results, normalized)."""
     if not configured():
@@ -162,17 +166,20 @@ def search(video_path: str, language: str | None = None) -> list[dict]:
         sub_id = str(attrs.get("id") or "").strip()
         if not sub_id:
             continue
-        out.append({
-            "id": sub_id,
-            "name": str(attrs.get("name") or attrs.get("file_name") or f"subtitle {sub_id}")[:200],
-            "language": str((attrs.get("language") or "").strip().lower())[:8] or lang,
-            "provider": PROVIDER_NAME,
-        })
+        out.append(
+            {
+                "id": sub_id,
+                "name": str(attrs.get("name") or attrs.get("file_name") or f"subtitle {sub_id}")[:200],
+                "language": str((attrs.get("language") or "").strip().lower())[:8] or lang,
+                "provider": PROVIDER_NAME,
+            }
+        )
     logger.info("Subtitle search for %r: %s candidate(s)", title, len(out))
     return out
 
 
 # ── download + cache ─────────────────────────────────────────────────────────
+
 
 def _srt_to_vtt(srt: str) -> str:
     """Minimal SRT → WebVTT conversion (mirrors offline.js `srtToVtt`)."""
@@ -189,7 +196,7 @@ def _srt_to_vtt(srt: str) -> str:
             continue
         timing = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", lines[i])
         out.append(timing)
-        out.extend(lines[i + 1:])
+        out.extend(lines[i + 1 :])
         out.append("")
     return "\n".join(out)
 
@@ -205,7 +212,7 @@ def _sweep_cache() -> None:
         files = sorted(CACHE_DIR.glob("*.srt"), key=lambda p: p.stat().st_mtime, reverse=True)
     except OSError:
         return
-    for stale in files[settings.SUBTITLE_CACHE_MAX_FILES:]:
+    for stale in files[settings.SUBTITLE_CACHE_MAX_FILES :]:
         try:
             stale.unlink()
         except OSError:
@@ -240,7 +247,9 @@ def fetch(sub_id: str) -> dict:
     # The download-link endpoint expects a JSON body with the file id.
     payload = json.dumps({"file_id": int(sub_id) if sub_id.isdigit() else sub_id}).encode()
     _status, body, _headers = _request(
-        f"{API_BASE}/download", method="POST", data=payload,
+        f"{API_BASE}/download",
+        method="POST",
+        data=payload,
         headers={"Content-Type": "application/json"},
     )
     try:

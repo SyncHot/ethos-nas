@@ -72,7 +72,13 @@ from pydantic import BaseModel, Field
 from backend.config import settings
 from backend.routers.files import _sanitize, _sanitize_read
 from backend.services import (
-    child_limits, path_scope, shutdown_state, task_registry, user_data, video_engine, video_hls,
+    child_limits,
+    path_scope,
+    shutdown_state,
+    task_registry,
+    user_data,
+    video_engine,
+    video_hls,
     video_render,
 )
 from backend.services import subtitle_service
@@ -86,6 +92,7 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 
 # ── Request models (TODO.md P1-09) ──────────────────────────────────────────
+
 
 class VideoConfigRequest(BaseModel):
     """Library config. Roots/options/tmdb are sanitised by the handler — unknown
@@ -113,8 +120,8 @@ class MetadataRefreshRequest(BaseModel):
     path: str | None = Field(default=None, max_length=4096)
     force: bool = False
 
-VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".webm", ".flv",
-              ".wmv", ".mpg", ".mpeg", ".ts", ".mts", ".3gp"}
+
+VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".webm", ".flv", ".wmv", ".mpg", ".mpeg", ".ts", ".mts", ".3gp"}
 SUBTITLE_EXTS = {".srt", ".vtt"}
 # Directories that never contain user video — skip them entirely so dev trees
 # (node_modules, venvs) don't slow scans or pollute the library.
@@ -172,8 +179,7 @@ DEFAULT_CONFIG = {
     # `provider` can be keyless (Cinemeta/TVmaze), auto, TMDB or off. api_key is
     # masked in GET /config; an empty value on POST keeps the stored key and
     # `clear_key` removes it explicitly.
-    "tmdb": {"api_key": "", "auto_fetch": True, "language": "pl-PL",
-             "provider": "auto"},
+    "tmdb": {"api_key": "", "auto_fetch": True, "language": "pl-PL", "provider": "auto"},
 }
 
 QUALITY_PRESETS = video_engine.QUALITY_PRESETS
@@ -203,6 +209,7 @@ def _safe_int(value) -> int:
     except (TypeError, ValueError):
         return 0
 
+
 FFMPEG_BIN = shutil.which("ffmpeg")
 # Audio codecs browsers decode natively inside <video>. Anything else (AC3/EAC3/
 # DTS/TrueHD — common in movie rips) must be transcoded to AAC.
@@ -217,13 +224,18 @@ STREAMABLE_EXTS = video_engine.STREAMABLE_EXTS
 def _playback_mode(info: dict, abs_path: str) -> str:
     """How the browser should get this file (see services/video_engine.py)."""
     return video_engine.select_playback_mode(
-        info, abs_path, ffmpeg_available=bool(FFMPEG_BIN),
+        info,
+        abs_path,
+        ffmpeg_available=bool(FFMPEG_BIN),
     )
+
 
 def _needs_transcode(info: dict, abs_path: str) -> bool:
     """Kept for API compatibility (Android app): True when the file must go
     through /transcode instead of raw /stream."""
     return _playback_mode(info, abs_path) != "direct"
+
+
 FFPROBE_BIN = shutil.which("ffprobe")
 
 _ENGINE = video_engine.HardwareProbe(FFMPEG_BIN, FFPROBE_BIN)
@@ -240,9 +252,11 @@ def _sanitize_tmdb(tmdb_cfg, prev=None) -> dict:
     """Validate the metadata section; partial patches keep previous values."""
     return metadata_service.sanitize_config(tmdb_cfg, prev)
 
+
 def _mask_tmdb(tmdb_cfg: dict) -> dict:
     """Config-safe view of the metadata section (raw key never leaves the server)."""
     return metadata_service.mask_config(tmdb_cfg)
+
 
 def _sanitize_options(options: dict) -> dict:
     """Merge unknown/invalid values back to defaults; whitelist-validate the rest."""
@@ -252,9 +266,11 @@ def _sanitize_options(options: dict) -> dict:
             v = options.get(k)
             if v is None:
                 continue
-            if (k == "quality" and v in QUALITY_PRESETS) or \
-                    (k == "audio_bitrate" and v in AUDIO_BITRATES) or \
-                    (k == "download_quality" and v in EXPORT_QUALITIES):
+            if (
+                (k == "quality" and v in QUALITY_PRESETS)
+                or (k == "audio_bitrate" and v in AUDIO_BITRATES)
+                or (k == "download_quality" and v in EXPORT_QUALITIES)
+            ):
                 base[k] = v
             elif k in ("sort", "view") and isinstance(v, str) and v:
                 base[k] = v[:32]
@@ -264,13 +280,17 @@ def _sanitize_options(options: dict) -> dict:
                 base[k] = bool(v)
     return base
 
+
 def _load_config() -> dict:
     data = _config_store().load()
     if not isinstance(data, dict) or not data:
         return json.loads(json.dumps(DEFAULT_CONFIG))
     roots = [r for r in (data.get("roots") or []) if isinstance(r, str) and _is_allowed(r)]
-    cfg = {"roots": roots, "options": _sanitize_options(data.get("options") or {}),
-           "tmdb": _sanitize_tmdb(data.get("tmdb"))}
+    cfg = {
+        "roots": roots,
+        "options": _sanitize_options(data.get("options") or {}),
+        "tmdb": _sanitize_tmdb(data.get("tmdb")),
+    }
     # One-time: the old shipped download default was 480p. "auto" is strictly
     # faster (a copy when the phone can play the file), so the default moves
     # once; an explicit choice made after this migration is never touched.
@@ -302,6 +322,7 @@ def _is_allowed_read(abs_path: str) -> bool:
     except HTTPException:
         return False
 
+
 def _looks_like_transport_stream(path: str) -> bool:
     """True when a .ts/.mts file actually looks like an MPEG-2 transport
     stream. The .ts extension is shared with TypeScript source, which shows
@@ -315,6 +336,7 @@ def _looks_like_transport_stream(path: str) -> bool:
     if len(head) < 188 * 3:
         return False
     return all(head[i] == 0x47 for i in (0, 188, 376))
+
 
 def _is_video_file(name: str, path: str) -> bool:
     """Extension check + content sniff for the ambiguous .ts/.mts extensions."""
@@ -354,8 +376,11 @@ def _list_dir(path: str, query: str = "") -> dict:
             if entry.is_dir(follow_symlinks=False) and _dir_has_videos(entry.path, max_files=200):
                 # Only show folders that actually contain video content below.
                 folders.append({"name": name, "path": os.path.join(abs_path, name)})
-            elif (entry.is_file(follow_symlinks=True)
-                    and _is_video_file(name, entry.path) and (not q or q in name.lower())):
+            elif (
+                entry.is_file(follow_symlinks=True)
+                and _is_video_file(name, entry.path)
+                and (not q or q in name.lower())
+            ):
                 st = entry.stat()
                 item = {
                     "name": name,
@@ -423,12 +448,17 @@ def _walk_all(roots: list[str], query: str = "") -> dict:
                 if name.startswith(".") or name in NON_MEDIA_DIRS:
                     continue
                 try:
-                    if (entry.is_dir(follow_symlinks=False)
-                            and depth + 1 < ALL_VIDEOS_MAX_DEPTH
-                            and len(videos) < ALL_VIDEOS_MAX_FILES):
+                    if (
+                        entry.is_dir(follow_symlinks=False)
+                        and depth + 1 < ALL_VIDEOS_MAX_DEPTH
+                        and len(videos) < ALL_VIDEOS_MAX_FILES
+                    ):
                         stack.append((entry.path, depth + 1))
-                    elif (entry.is_file(follow_symlinks=True)
-                            and _is_video_file(name, entry.path) and (not q or q in name.lower())):
+                    elif (
+                        entry.is_file(follow_symlinks=True)
+                        and _is_video_file(name, entry.path)
+                        and (not q or q in name.lower())
+                    ):
                         st = entry.stat()
                         item = {
                             "name": name,
@@ -450,16 +480,24 @@ def _walk_all(roots: list[str], query: str = "") -> dict:
         try:
             with os.scandir(root) as it:
                 for entry in sorted(it, key=lambda e: e.name.lower()):
-                    if (entry.is_dir(follow_symlinks=False) and not entry.name.startswith(".")
-                            and entry.name not in NON_MEDIA_DIRS
-                            and _dir_has_videos(entry.path)):
+                    if (
+                        entry.is_dir(follow_symlinks=False)
+                        and not entry.name.startswith(".")
+                        and entry.name not in NON_MEDIA_DIRS
+                        and _dir_has_videos(entry.path)
+                    ):
                         top_folders.append({"name": entry.name, "path": entry.path})
         except OSError:
             continue
 
     _attach_metadata(videos)
-    return {"path": None, "parent": None, "folders": top_folders, "videos": videos,
-            "truncated": len(videos) >= ALL_VIDEOS_MAX_FILES}
+    return {
+        "path": None,
+        "parent": None,
+        "folders": top_folders,
+        "videos": videos,
+        "truncated": len(videos) >= ALL_VIDEOS_MAX_FILES,
+    }
 
 
 # ── Library cache (one walk shared by /home, /library, /bootstrap) ────────────
@@ -474,15 +512,23 @@ async def _walk_all_cached(roots: list[str], query: str = "", *, refresh: bool =
     key = tuple(roots)
     cached = _LIB_CACHE.get("listing")
     now = time.monotonic()
-    if (not refresh and cached is not None and _LIB_CACHE.get("key") == key
-            and now - float(_LIB_CACHE.get("ts") or 0) < _LIB_CACHE_TTL):
+    if (
+        not refresh
+        and cached is not None
+        and _LIB_CACHE.get("key") == key
+        and now - float(_LIB_CACHE.get("ts") or 0) < _LIB_CACHE_TTL
+    ):
         listing = cached
     else:
         async with _lib_cache_lock:
             cached = _LIB_CACHE.get("listing")
             now = time.monotonic()
-            if (not refresh and cached is not None and _LIB_CACHE.get("key") == key
-                    and now - float(_LIB_CACHE.get("ts") or 0) < _LIB_CACHE_TTL):
+            if (
+                not refresh
+                and cached is not None
+                and _LIB_CACHE.get("key") == key
+                and now - float(_LIB_CACHE.get("ts") or 0) < _LIB_CACHE_TTL
+            ):
                 listing = cached
             else:
                 listing = await asyncio.to_thread(_walk_all, roots, "")
@@ -552,15 +598,14 @@ def _save_info_cache(cache: dict) -> None:
     # Keep the cache bounded before persisting.
     if len(cache) > 500:
         items = sorted(cache.items(), key=lambda kv: kv[1].get("checked_at", 0))
-        for k, _ in items[:len(cache) - 400]:
+        for k, _ in items[: len(cache) - 400]:
             cache.pop(k, None)
     _INFO_STORE.save(cache)
 
 
 def _ffprobe_sync(abs_path: str) -> dict:
     """Run ffprobe and reduce to the fields the UI needs."""
-    cmd = [FFPROBE_BIN, "-v", "error", "-print_format", "json",
-           "-show_format", "-show_streams", abs_path]
+    cmd = [FFPROBE_BIN, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", abs_path]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     if proc.returncode != 0:
         raise RuntimeError(f"ffprobe failed: {proc.stderr.strip()[:300]}")
@@ -588,8 +633,7 @@ def _ffprobe_sync(abs_path: str) -> dict:
         "duration": _int(fmt.get("duration")),
         "width": _int((vstream or {}).get("width")),
         "height": _int((vstream or {}).get("height")),
-        "fps": _rate((vstream or {}).get("avg_frame_rate")
-                     or (vstream or {}).get("r_frame_rate")),
+        "fps": _rate((vstream or {}).get("avg_frame_rate") or (vstream or {}).get("r_frame_rate")),
         "video_codec": (vstream or {}).get("codec_name"),
         "pix_fmt": (vstream or {}).get("pix_fmt"),
         # HDR needs tone mapping before 8-bit H.264; interpolated transfer
@@ -635,8 +679,7 @@ async def _probe(abs_path: str) -> dict:
         hit = cache.get(key)
         # schema 3 added pix_fmt, schema 4 channel_layout, schema 5 fps/HDR
         # metadata; older entries are treated as misses.
-        if (hit and hit.get("schema") == 5 and hit.get("mtime") == st.st_mtime
-                and hit.get("size") == st.st_size):
+        if hit and hit.get("schema") == 5 and hit.get("mtime") == st.st_mtime and hit.get("size") == st.st_size:
             return {k: v for k, v in hit.items() if k not in ("mtime", "size", "schema")}
 
     try:
@@ -649,8 +692,13 @@ async def _probe(abs_path: str) -> dict:
 
     async with _info_cache_lock:
         cache = _load_info_cache()
-        cache[key] = {"schema": 5, "mtime": st.st_mtime, "size": st.st_size,
-                      "checked_at": __import__("time").time(), **info}
+        cache[key] = {
+            "schema": 5,
+            "mtime": st.st_mtime,
+            "size": st.st_size,
+            "checked_at": __import__("time").time(),
+            **info,
+        }
         try:
             _save_info_cache(cache)
         except Exception as exc:
@@ -680,9 +728,25 @@ def _make_thumb_sync(
     # -f image2 is mandatory: the temp filename ends in .tmp, which ffmpeg
     # cannot use to infer the output format ("Unable to choose an output
     # format" → exit 234 before any frame is written).
-    cmd = [FFMPEG_BIN, "-y", "-v", "error", "-ss", f"{seek:.2f}", "-i", abs_path,
-           "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "5",
-           "-f", "image2", str(out_file)]
+    cmd = [
+        FFMPEG_BIN,
+        "-y",
+        "-v",
+        "error",
+        "-ss",
+        f"{seek:.2f}",
+        "-i",
+        abs_path,
+        "-frames:v",
+        "1",
+        "-vf",
+        f"scale={width}:-2",
+        "-q:v",
+        "5",
+        "-f",
+        "image2",
+        str(out_file),
+    ]
     subprocess.run(cmd, capture_output=True, timeout=40)
 
 
@@ -698,8 +762,11 @@ async def get_config() -> dict:
         home = path_scope.home_dir(username)
         if home and _is_allowed(home):
             cfg["roots"] = [home]
-    return {**cfg, "allowed_roots": list(path_scope.allowed_roots(username, role)),
-            "tmdb": _mask_tmdb(cfg.get("tmdb") or {})}
+    return {
+        **cfg,
+        "allowed_roots": list(path_scope.allowed_roots(username, role)),
+        "tmdb": _mask_tmdb(cfg.get("tmdb") or {}),
+    }
 
 
 @router.post("/config")
@@ -720,16 +787,20 @@ async def set_config(payload: VideoConfigRequest) -> dict:
     # Partial patches keep the other settings: a client that only changes `sort`
     # must not silently reset the download version or hardware decode.
     merged_options = {**(prev.get("options") or {}), **(options_in or {})}
-    cfg = {"roots": roots, "options": _sanitize_options(merged_options),
-           "tmdb": _sanitize_tmdb(payload.tmdb, prev.get("tmdb"))}
+    cfg = {
+        "roots": roots,
+        "options": _sanitize_options(merged_options),
+        "tmdb": _sanitize_tmdb(payload.tmdb, prev.get("tmdb")),
+    }
     _save_config(cfg)
     return {**cfg, "tmdb": _mask_tmdb(cfg["tmdb"])}
+
 
 def _engine_status_payload(hw: dict) -> dict:
     return {
         "ffmpeg": bool(FFMPEG_BIN),
         "ffprobe": bool(FFPROBE_BIN),
-        "qsv": hw.get("encoder") == "qsv",      # kept for older clients
+        "qsv": hw.get("encoder") == "qsv",  # kept for older clients
         "vaapi": hw.get("encoder") == "vaapi",
         "encoder": hw.get("encoder"),
         "hw": hw,
@@ -763,9 +834,14 @@ async def browse(path: str | None = Query(default=None)) -> dict:
                 if not os.path.isdir(r):
                     continue
                 try:
-                    entries = sorted((e.name for e in os.scandir(r)
-                                      if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")),
-                                     key=str.lower)
+                    entries = sorted(
+                        (
+                            e.name
+                            for e in os.scandir(r)
+                            if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
+                        ),
+                        key=str.lower,
+                    )
                 except OSError:
                     continue
                 out.append({"path": r, "name": os.path.basename(r) or r, "folders": entries})
@@ -779,9 +855,10 @@ async def browse(path: str | None = Query(default=None)) -> dict:
         raise HTTPException(status_code=404, detail="Folder not found")
     try:
         folders = await asyncio.to_thread(
-            lambda: sorted((e.name for e in os.scandir(base)
-                            if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")),
-                           key=str.lower),
+            lambda: sorted(
+                (e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")),
+                key=str.lower,
+            ),
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="Permission denied") from exc
@@ -819,8 +896,11 @@ async def bootstrap(limit: int = Query(default=12, ge=1, le=50)) -> dict:
     username, role = path_scope.current_identity()
     _schedule_auto_metadata(username, cfg, listing.get("videos", []))
     return {
-        "config": {**cfg, "tmdb": _mask_tmdb(cfg.get("tmdb") or {}),
-                   "allowed_roots": list(path_scope.allowed_roots(username, role))},
+        "config": {
+            **cfg,
+            "tmdb": _mask_tmdb(cfg.get("tmdb") or {}),
+            "allowed_roots": list(path_scope.allowed_roots(username, role)),
+        },
         "status": _engine_status_payload(hw),
         "home": _home_payload(listing.get("videos", []), resumes, limit),
         "roots": cfg.get("roots", []),
@@ -830,6 +910,7 @@ async def bootstrap(limit: int = Query(default=12, ge=1, le=50)) -> dict:
         "resume": resumes,
         "list": _load_list_paths(),
     }
+
 
 @router.get("/stream")
 async def stream(path: str = Query(...)) -> FileResponse:
@@ -844,10 +925,19 @@ async def stream(path: str = Query(...)) -> FileResponse:
         raise HTTPException(status_code=404, detail="File not found")
     ext = os.path.splitext(abs_path)[1].lower()
     media_type = {
-        ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm",
-        ".mkv": "video/x-matroska", ".mov": "video/quicktime", ".avi": "video/x-msvideo",
-        ".flv": "video/x-flv", ".wmv": "video/x-ms-wmv", ".mpg": "video/mpeg",
-        ".mpeg": "video/mpeg", ".ts": "video/mp2t", ".mts": "video/mp2t", ".3gp": "video/3gpp",
+        ".mp4": "video/mp4",
+        ".m4v": "video/mp4",
+        ".webm": "video/webm",
+        ".mkv": "video/x-matroska",
+        ".mov": "video/quicktime",
+        ".avi": "video/x-msvideo",
+        ".flv": "video/x-flv",
+        ".wmv": "video/x-ms-wmv",
+        ".mpg": "video/mpeg",
+        ".mpeg": "video/mpeg",
+        ".ts": "video/mp2t",
+        ".mts": "video/mp2t",
+        ".3gp": "video/3gpp",
     }.get(ext, "application/octet-stream")
     return FileResponse(abs_path, media_type=media_type)
 
@@ -855,22 +945,39 @@ async def stream(path: str = Query(...)) -> FileResponse:
 async def _hw_encoder() -> dict:
     """Compatibility wrapper around the cached engine probe."""
     st = await _ENGINE.status()
-    return {"encoder": st.get("encoder"), "device": st.get("device"),
-            "reason": st.get("reason", "")}
+    return {"encoder": st.get("encoder"), "device": st.get("device"), "reason": st.get("reason", "")}
 
 
 def _transcode_bitrate(width: int, height: int) -> str:
     return video_engine.bitrate_for(width, height)
 
 
-def _build_transcode_cmd(abs_path: str, info: dict, start: float, hw: str | None,
-                         mode: str, track_idx: int, quality: str,
-                         audio_bitrate: str, *, decode_hw: bool = False,
-                         device: str | None = None) -> list[str]:
+def _build_transcode_cmd(
+    abs_path: str,
+    info: dict,
+    start: float,
+    hw: str | None,
+    mode: str,
+    track_idx: int,
+    quality: str,
+    audio_bitrate: str,
+    *,
+    decode_hw: bool = False,
+    device: str | None = None,
+) -> list[str]:
     """Compatibility wrapper — the real builder lives in services/video_engine.py."""
     return video_engine.build_transcode_cmd(
-        FFMPEG_BIN or "ffmpeg", abs_path, info, start, hw, mode, track_idx,
-        quality, audio_bitrate, decode_hw=decode_hw, device=device,
+        FFMPEG_BIN or "ffmpeg",
+        abs_path,
+        info,
+        start,
+        hw,
+        mode,
+        track_idx,
+        quality,
+        audio_bitrate,
+        decode_hw=decode_hw,
+        device=device,
         loglevel=settings.FFMPEG_LOGLEVEL,
     )
 
@@ -926,26 +1033,52 @@ async def transcode(
     decode_hw = False
     if mode == "transcode" and encoder and cfg_options.get("hardware_decode", True):
         decode_hw, _decode_reason = await _ENGINE.can_decode_hw(
-            abs_path, info, encoder, engine_status.get("device"),
+            abs_path,
+            info,
+            encoder,
+            engine_status.get("device"),
         )
     cmd = video_engine.build_transcode_cmd(
-        FFMPEG_BIN, abs_path, info, start, encoder, mode, a, quality,
-        audio_bitrate, decode_hw=decode_hw, device=engine_status.get("device"),
-        loglevel=settings.FFMPEG_LOGLEVEL, acodec=acodec,
+        FFMPEG_BIN,
+        abs_path,
+        info,
+        start,
+        encoder,
+        mode,
+        a,
+        quality,
+        audio_bitrate,
+        decode_hw=decode_hw,
+        device=engine_status.get("device"),
+        loglevel=settings.FFMPEG_LOGLEVEL,
+        acodec=acodec,
     )
     hw_tag = encoder or "none"
     decode_tag = "hw" if decode_hw else "sw"
-    logger.info("Transcode start | mode=%s hw=%s decode=%s track=%d q=%s acodec=%s input=%s t=%.2f\ncmd: %s",
-                mode, hw_tag, decode_tag, a, quality, acodec, abs_path, start, shlex.join(cmd))
+    logger.info(
+        "Transcode start | mode=%s hw=%s decode=%s track=%d q=%s acodec=%s input=%s t=%.2f\ncmd: %s",
+        mode,
+        hw_tag,
+        decode_tag,
+        a,
+        quality,
+        acodec,
+        abs_path,
+        start,
+        shlex.join(cmd),
+    )
 
     if not await video_engine.LIMITER.acquire(timeout=5.0):
-        raise HTTPException(status_code=429, detail="Transcoder is busy — try again in a moment",
-                            headers={"Retry-After": "5"})
+        raise HTTPException(
+            status_code=429, detail="Transcoder is busy — try again in a moment", headers={"Retry-After": "5"}
+        )
 
     try:
         proc = await asyncio.create_subprocess_exec(
             *child_limits.wrap(cmd, mem_mb=settings.CHILD_RENDER_MEM_LIMIT_MB),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
     except Exception as exc:
         await video_engine.LIMITER.release()
         logger.error("Transcode spawn failed | input=%s: %s", abs_path, exc)
@@ -978,23 +1111,46 @@ async def transcode(
             tail = b"".join(err_tail).decode("utf-8", "replace")[-2000:]
             elapsed = time.monotonic() - t0
             if proc.returncode == 0:
-                logger.info("Transcode done | mode=%s hw=%s decode=%s input=%s elapsed=%.1fs",
-                            mode, hw_tag, decode_tag, abs_path, elapsed)
+                logger.info(
+                    "Transcode done | mode=%s hw=%s decode=%s input=%s elapsed=%.1fs",
+                    mode,
+                    hw_tag,
+                    decode_tag,
+                    abs_path,
+                    elapsed,
+                )
             elif proc.returncode is None or proc.returncode < 0:
                 # Killed by us — the client disconnected (seek/close). Normal.
-                logger.info("Transcode stopped (client gone) | mode=%s hw=%s decode=%s input=%s "
-                            "elapsed=%.1fs", mode, hw_tag, decode_tag, abs_path, elapsed)
+                logger.info(
+                    "Transcode stopped (client gone) | mode=%s hw=%s decode=%s input=%s elapsed=%.1fs",
+                    mode,
+                    hw_tag,
+                    decode_tag,
+                    abs_path,
+                    elapsed,
+                )
             else:
                 logger.error(
-                    "Transcode FAILED | mode=%s hw=%s decode=%s input=%s rc=%s elapsed=%.1f\n"
-                    "--- stderr ---\n%s", mode, hw_tag, decode_tag, abs_path, proc.returncode,
-                    elapsed, tail or "(empty)")
+                    "Transcode FAILED | mode=%s hw=%s decode=%s input=%s rc=%s elapsed=%.1f\n--- stderr ---\n%s",
+                    mode,
+                    hw_tag,
+                    decode_tag,
+                    abs_path,
+                    proc.returncode,
+                    elapsed,
+                    tail or "(empty)",
+                )
 
-    return StreamingResponse(_stream(), media_type="video/mp4",
-                             headers={"Cache-Control": "no-store",
-                                      "X-Ethos-Mode": mode,
-                                      "X-Ethos-Encoder": hw_tag,
-                                      "X-Ethos-Decode": decode_tag})
+    return StreamingResponse(
+        _stream(),
+        media_type="video/mp4",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Ethos-Mode": mode,
+            "X-Ethos-Encoder": hw_tag,
+            "X-Ethos-Decode": decode_tag,
+        },
+    )
 
 
 class HlsRequest(BaseModel):
@@ -1038,63 +1194,99 @@ async def start_hls(payload: HlsRequest) -> dict:
     decode_hw = False
     if mode == "transcode" and encoder and cfg_options.get("hardware_decode", True):
         decode_hw, _reason = await _ENGINE.can_decode_hw(
-            abs_path, info, encoder, engine_status.get("device"),
+            abs_path,
+            info,
+            encoder,
+            engine_status.get("device"),
         )
 
     # Po sprawdzeniu `if not FFMPEG_BIN` powyżej typ jest już zawężony, ale
     # domknięcie traci to zawężenie — bierzemy lokalną kopię.
     ffmpeg_bin = FFMPEG_BIN
 
-    def _factory(out_dir: str, use_encoder: str | None = encoder,
-                 use_decode_hw: bool = decode_hw) -> list[str]:
+    def _factory(out_dir: str, use_encoder: str | None = encoder, use_decode_hw: bool = decode_hw) -> list[str]:
         return video_engine.build_hls_cmd(
-            ffmpeg_bin, abs_path, info, start, use_encoder, mode, payload.a, quality,
-            audio_bitrate, out_dir, decode_hw=use_decode_hw,
-            device=engine_status.get("device"), loglevel=settings.FFMPEG_LOGLEVEL,
+            ffmpeg_bin,
+            abs_path,
+            info,
+            start,
+            use_encoder,
+            mode,
+            payload.a,
+            quality,
+            audio_bitrate,
+            out_dir,
+            decode_hw=use_decode_hw,
+            device=engine_status.get("device"),
+            loglevel=settings.FFMPEG_LOGLEVEL,
             acodec=acodec,
         )
 
     try:
         session = await _HLS.start(
-            user_data.current_username(), abs_path, _factory,
-            mode=mode, encoder=encoder, decode_hw=decode_hw,
+            user_data.current_username(),
+            abs_path,
+            _factory,
+            mode=mode,
+            encoder=encoder,
+            decode_hw=decode_hw,
         )
     except video_hls.HlsLimitError as exc:
-        raise HTTPException(status_code=429, detail=str(exc),
-                            headers={"Retry-After": "5"}) from exc
+        raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": "5"}) from exc
     except video_hls.HlsStartError as exc:
         # A hardware probe can pass globally while a specific file fails (e.g.
         # 10-bit HEVC on h264_vaapi). Retry once with software so the browser
         # gets a stream instead of a dead player.
         msg = str(exc).lower()
-        hw_failure = encoder in ("vaapi", "qsv") and any(marker in msg for marker in (
-            "no usable encoding profile", "error while opening encoder",
-            "function not implemented", "hwupload", "device creation failed",
-        ))
+        hw_failure = encoder in ("vaapi", "qsv") and any(
+            marker in msg
+            for marker in (
+                "no usable encoding profile",
+                "error while opening encoder",
+                "function not implemented",
+                "hwupload",
+                "device creation failed",
+            )
+        )
         if hw_failure:
             logger.warning(
                 "Hardware encode failed | owner=%s encoder=%s input=%s — retrying with libx264: %s",
-                user_data.current_username(), encoder, abs_path, exc,
+                user_data.current_username(),
+                encoder,
+                abs_path,
+                exc,
             )
             encoder = "libx264"
             decode_hw = False
             try:
                 session = await _HLS.start(
-                    user_data.current_username(), abs_path,
+                    user_data.current_username(),
+                    abs_path,
                     lambda out_dir: _factory(out_dir, "libx264", False),
-                    mode=mode, encoder="libx264", decode_hw=False,
+                    mode=mode,
+                    encoder="libx264",
+                    decode_hw=False,
                 )
             except video_hls.HlsLimitError as retry_exc:
-                raise HTTPException(status_code=429, detail=str(retry_exc),
-                                    headers={"Retry-After": "5"}) from retry_exc
+                raise HTTPException(status_code=429, detail=str(retry_exc), headers={"Retry-After": "5"}) from retry_exc
             except video_hls.HlsStartError as retry_exc:
-                logger.error("HLS software fallback failed | owner=%s input=%s: %s",
-                             user_data.current_username(), abs_path, retry_exc)
+                logger.error(
+                    "HLS software fallback failed | owner=%s input=%s: %s",
+                    user_data.current_username(),
+                    abs_path,
+                    retry_exc,
+                )
                 raise HTTPException(status_code=502, detail=str(retry_exc)) from retry_exc
         else:
-            logger.error("HLS start failed | owner=%s mode=%s encoder=%s decode=%s "
-                         "input=%s: %s", user_data.current_username(), mode, encoder or "none",
-                         "hw" if decode_hw else "sw", abs_path, exc)
+            logger.error(
+                "HLS start failed | owner=%s mode=%s encoder=%s decode=%s input=%s: %s",
+                user_data.current_username(),
+                mode,
+                encoder or "none",
+                "hw" if decode_hw else "sw",
+                abs_path,
+                exc,
+            )
             raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {
         "session": session.sid,
@@ -1119,8 +1311,7 @@ async def hls_playlist(sid: str, request: Request) -> Response:
     except OSError as exc:
         raise HTTPException(status_code=404, detail="Playlist is not ready") from exc
     body = video_hls.rewrite_playlist(text, request.query_params.get("token"))
-    return Response(content=body, media_type="application/vnd.apple.mpegurl",
-                    headers={"Cache-Control": "no-store"})
+    return Response(content=body, media_type="application/vnd.apple.mpegurl", headers={"Cache-Control": "no-store"})
 
 
 @router.api_route("/hls/{sid}/stop", methods=["POST", "DELETE"])
@@ -1142,8 +1333,7 @@ async def hls_segment(sid: str, name: str) -> FileResponse:
     target = video_hls.segment_path(session, name)
     if target is None:
         raise HTTPException(status_code=404, detail="Segment not found")
-    return FileResponse(str(target), media_type="video/mp4",
-                        headers={"Cache-Control": "no-store"})
+    return FileResponse(str(target), media_type="video/mp4", headers={"Cache-Control": "no-store"})
 
 
 # ── Offline downloads: finite MP4 render ────────────────────────────────────
@@ -1151,7 +1341,7 @@ async def hls_segment(sid: str, name: str) -> FileResponse:
 
 class RenderRequest(BaseModel):
     path: str
-    q: str | None = None   # fast | balanced | original; omitted = the account default
+    q: str | None = None  # fast | balanced | original; omitted = the account default
     a: int = 0
     # The phone declares HEVC support (iPhone/Safari): "original" may then copy
     # the stream instead of re-encoding it for hours on the CPU.
@@ -1213,11 +1403,10 @@ async def set_download_settings(payload: DownloadSettings) -> dict:
         return data["options"]
 
     options = _config_store().update(_apply)
-    logger.info("Download settings saved | quality=%s user=%s",
-                options["download_quality"], user_data.current_username())
-    return {"quality": options["download_quality"],
-            "qualities": list(EXPORT_QUALITY_CHOICES),
-            "bps": _quality_bps()}
+    logger.info(
+        "Download settings saved | quality=%s user=%s", options["download_quality"], user_data.current_username()
+    )
+    return {"quality": options["download_quality"], "qualities": list(EXPORT_QUALITY_CHOICES), "bps": _quality_bps()}
 
 
 @router.post("/exports", status_code=202)
@@ -1244,8 +1433,7 @@ async def create_export(payload: RenderRequest) -> dict:
     # "auto" collapses to a concrete preset before anything is queued, so the
     # job (and its size estimate) is honest about what will be produced.
     quality = video_engine.resolve_quality(info, requested, allow_hevc=payload.hevc)
-    mode, note = video_engine.download_mode(
-        info, quality, os.path.splitext(abs_path)[1], payload.a, payload.hevc)
+    mode, note = video_engine.download_mode(info, quality, os.path.splitext(abs_path)[1], payload.a, payload.hevc)
     # An explicit "Original" on a source that cannot be copied is honestly
     # reported as a 1080p encode ("auto" never lands here: it picks 480/720p).
     if requested == "original" and mode == "transcode":
@@ -1256,7 +1444,10 @@ async def create_export(payload: RenderRequest) -> dict:
     decode_hw = False
     if mode == "transcode" and encoder and cfg_options.get("hardware_decode", True):
         decode_hw, _reason = await _ENGINE.can_decode_hw(
-            abs_path, info, encoder, engine_status.get("device"),
+            abs_path,
+            info,
+            encoder,
+            engine_status.get("device"),
         )
 
     ffmpeg_bin = FFMPEG_BIN  # narrowed by the guard above; closures lose narrowing
@@ -1265,24 +1456,38 @@ async def create_export(payload: RenderRequest) -> dict:
         if mode == "passthrough":
             return []  # the original file is served as is — ffmpeg never runs
         return video_engine.build_render_cmd(
-            ffmpeg_bin, abs_path, info, encoder, payload.a, quality,
-            audio_bitrate, out_path, decode_hw=decode_hw,
-            device=engine_status.get("device"), loglevel=settings.FFMPEG_LOGLEVEL,
+            ffmpeg_bin,
+            abs_path,
+            info,
+            encoder,
+            payload.a,
+            quality,
+            audio_bitrate,
+            out_path,
+            decode_hw=decode_hw,
+            device=engine_status.get("device"),
+            loglevel=settings.FFMPEG_LOGLEVEL,
             mode=mode,
         )
 
     try:
         st = os.stat(abs_path)
-        source_key = (f"{abs_path}|{st.st_size}|{int(st.st_mtime)}|{quality}|"
-                      f"{payload.a}|{mode}|{1 if payload.hevc else 0}")
+        source_key = (
+            f"{abs_path}|{st.st_size}|{int(st.st_mtime)}|{quality}|{payload.a}|{mode}|{1 if payload.hevc else 0}"
+        )
         job = await _RENDER.start(
-            owner=user_data.current_username(), abs_path=abs_path, info=info,
-            quality=quality, audio_idx=payload.a, source_key=source_key,
-            cmd_factory=_factory, mode=mode, note=note,
+            owner=user_data.current_username(),
+            abs_path=abs_path,
+            info=info,
+            quality=quality,
+            audio_idx=payload.a,
+            source_key=source_key,
+            cmd_factory=_factory,
+            mode=mode,
+            note=note,
         )
     except video_render.RenderBusy as exc:
-        raise HTTPException(status_code=429, detail=str(exc),
-                            headers={"Retry-After": "10"}) from exc
+        raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": "10"}) from exc
     except video_render.RenderLimit as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except video_render.RenderDiskError as exc:
@@ -1352,7 +1557,8 @@ async def download_export(job_id: str) -> FileResponse:
     stem = os.path.splitext(os.path.basename(job.path))[0][:120] or "video"
     label = video_render.QUALITY_LABELS.get(job.quality, job.quality)
     return FileResponse(
-        str(path), media_type="video/mp4",
+        str(path),
+        media_type="video/mp4",
         filename=f"{stem} ({label}).mp4",
         headers={"Cache-Control": "no-store"},
     )
@@ -1375,12 +1581,14 @@ async def subtitles(path: str = Query(...)) -> dict:
                     continue
                 ext = os.path.splitext(entry.name)[1].lower()
                 if ext in SUBTITLE_EXTS and not entry.name.startswith("."):
-                    out.append({
-                        "name": entry.name,
-                        "path": entry.path,
-                        # Preferred match: same stem as the video.
-                        "preferred": os.path.splitext(entry.name)[0] == stem,
-                    })
+                    out.append(
+                        {
+                            "name": entry.name,
+                            "path": entry.path,
+                            # Preferred match: same stem as the video.
+                            "preferred": os.path.splitext(entry.name)[0] == stem,
+                        }
+                    )
         except OSError:
             pass  # intentional: a failure here must not break the caller
         return out
@@ -1470,8 +1678,11 @@ async def set_resume(payload: ResumeRequest) -> dict:
         if time_ < 5 or (duration and time_ >= duration * 0.97):
             m.pop(abs_path, None)
         else:
-            m[abs_path] = {"time": round(time_, 2), "duration": round(duration, 2),
-                           "updated_at": __import__("time").time()}
+            m[abs_path] = {
+                "time": round(time_, 2),
+                "duration": round(duration, 2),
+                "updated_at": __import__("time").time(),
+            }
         _save_resume_map(m)
     return {"ok": True}
 
@@ -1562,8 +1773,7 @@ async def thumbnail(
         bucket = int(t // 5) * 5
         out_file = out_file.with_name(out_file.stem + f"_t{bucket}.jpg")
     if out_file.exists() and out_file.stat().st_size > 0:
-        return FileResponse(str(out_file), media_type="image/jpeg",
-                            headers={"Cache-Control": "max-age=86400"})
+        return FileResponse(str(out_file), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
     THUMB_DIR.mkdir(parents=True, exist_ok=True)
     duration = None
@@ -1591,8 +1801,7 @@ async def thumbnail(
         tmp_file.unlink(missing_ok=True)
         raise HTTPException(status_code=404, detail="Could not generate thumbnail") from exc
 
-    return FileResponse(str(out_file), media_type="image/jpeg",
-                        headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(str(out_file), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
 
 @router.get("/info")
@@ -1617,8 +1826,9 @@ async def info(path: str = Query(...)) -> dict:
     }
     return {"info": result}
 
+
 # ── Metadata + local artwork (Phase 9) ───────────────────────────────────────
-_metadata_refresh_guard = asyncio.Lock()   # one refresh run at a time
+_metadata_refresh_guard = asyncio.Lock()  # one refresh run at a time
 _metadata_auto_last: dict[str, float] = {}
 _AUTO_FETCH_TTL = 6 * 3600
 _AUTO_FETCH_MAX_GROUPS = 20
@@ -1650,11 +1860,13 @@ async def _auto_metadata_fetch(groups: list, config: dict) -> None:
     async with _metadata_refresh_guard:
         try:
             stats = await asyncio.to_thread(
-                metadata_service.refresh, groups, config,
+                metadata_service.refresh,
+                groups,
+                config,
                 max_groups=_AUTO_FETCH_MAX_GROUPS,
             )
             logger.info("Metadata auto-fetch finished: %s", stats)
-        except Exception as exc:   # background work must never crash the app
+        except Exception as exc:  # background work must never crash the app
             logger.warning("Metadata auto-fetch failed: %s", exc)
 
 
@@ -1672,7 +1884,10 @@ def _schedule_auto_metadata(username: str, cfg: dict, videos: list[dict]) -> Non
         return
     matches = metadata_service.load_matches()
     groups = metadata_service.build_groups(
-        videos, matches, max_groups=_AUTO_FETCH_MAX_GROUPS, only_missing=True,
+        videos,
+        matches,
+        max_groups=_AUTO_FETCH_MAX_GROUPS,
+        only_missing=True,
     )
     if not groups or _metadata_refresh_guard.locked():
         return
@@ -1696,7 +1911,8 @@ async def metadata_test() -> dict:
     """Check every configured source; keyless works without any API key."""
     cfg = _load_config()
     return await asyncio.to_thread(
-        metadata_service.test_providers, _metadata_config(cfg),
+        metadata_service.test_providers,
+        _metadata_config(cfg),
     )
 
 
@@ -1711,7 +1927,8 @@ async def tmdb_test_legacy() -> dict:
             detail="TMDB API key not configured — use a keyless source or add a key",
         )
     result = await asyncio.to_thread(
-        metadata_service.test_providers, {**_metadata_config(cfg), "provider": "tmdb"},
+        metadata_service.test_providers,
+        {**_metadata_config(cfg), "provider": "tmdb"},
     )
     return result
 
@@ -1739,15 +1956,22 @@ async def metadata_refresh(payload: MetadataRefreshRequest | None = Body(default
             if single:
                 abs_path = _sanitize(single)
                 result = await asyncio.to_thread(
-                    metadata_service.refresh_single, abs_path, meta_cfg, force=force,
+                    metadata_service.refresh_single,
+                    abs_path,
+                    meta_cfg,
+                    force=force,
                 )
             else:
                 listing = await asyncio.to_thread(_walk_all, cfg["roots"], "")
                 groups = metadata_service.build_groups(
-                    listing.get("videos", []), only_missing=not force,
+                    listing.get("videos", []),
+                    only_missing=not force,
                 )
                 result = await asyncio.to_thread(
-                    metadata_service.refresh, groups, meta_cfg, force=force,
+                    metadata_service.refresh,
+                    groups,
+                    meta_cfg,
+                    force=force,
                 )
         except MetadataConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
