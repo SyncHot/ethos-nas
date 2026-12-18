@@ -32,11 +32,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-books-pwa-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "books-pwa-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "books-pwa-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -50,14 +52,26 @@ results: list[tuple[str, bool, str]] = []
 # <audio> error out and fall back to the network, which is what the offline
 # assertion is about.
 _SAMPLES = 800
-WAV = (b"RIFF" + (36 + _SAMPLES).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
-       + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + (8000).to_bytes(4, "little")
-       + (8000).to_bytes(4, "little") + (1).to_bytes(2, "little") + (8).to_bytes(2, "little")
-       + b"data" + _SAMPLES.to_bytes(4, "little") + bytes([128]) * _SAMPLES)
+WAV = (
+    b"RIFF"
+    + (36 + _SAMPLES).to_bytes(4, "little")
+    + b"WAVEfmt "
+    + (16).to_bytes(4, "little")
+    + (1).to_bytes(2, "little")
+    + (1).to_bytes(2, "little")
+    + (8000).to_bytes(4, "little")
+    + (8000).to_bytes(4, "little")
+    + (1).to_bytes(2, "little")
+    + (8).to_bytes(2, "little")
+    + b"data"
+    + _SAMPLES.to_bytes(4, "little")
+    + bytes([128]) * _SAMPLES
+)
 
 # A 1×1 PNG so a cover download actually returns image bytes.
 COVER_PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 AUDIOBOOK = {
@@ -79,10 +93,20 @@ AUDIOBOOK = {
     "added_at": "2026-11-20T10:00:00+00:00",
     "updated_at": "2026-11-20T10:00:00+00:00",
     "tracks": [
-        {"path": "/mnt/books/Test Book/01.mp3", "title": "Rozdział 1", "size": len(WAV),
-         "duration": 4.0, "modified": 0},
-        {"path": "/mnt/books/Test Book/02.mp3", "title": "Rozdział 2", "size": len(WAV),
-         "duration": 4.0, "modified": 0},
+        {
+            "path": "/mnt/books/Test Book/01.mp3",
+            "title": "Rozdział 1",
+            "size": len(WAV),
+            "duration": 4.0,
+            "modified": 0,
+        },
+        {
+            "path": "/mnt/books/Test Book/02.mp3",
+            "title": "Rozdział 2",
+            "size": len(WAV),
+            "duration": 4.0,
+            "modified": 0,
+        },
     ],
 }
 
@@ -144,9 +168,9 @@ def make_epub() -> bytes:
             '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
             '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
             '<dc:identifier id="id">urn:uuid:bk-test</dc:identifier>'
-            '<dc:title>Test</dc:title><dc:language>pl</dc:language>'
+            "<dc:title>Test</dc:title><dc:language>pl</dc:language>"
             '<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata>'
-            '<manifest>'
+            "<manifest>"
             '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
             '<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>'
             '</manifest><spine><itemref idref="ch1"/></spine></package>',
@@ -164,7 +188,7 @@ def make_epub() -> bytes:
             "OEBPS/ch1.xhtml",
             '<?xml version="1.0" encoding="utf-8"?>'
             '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>R1</title></head>'
-            '<body><h1>Rozdział testowy</h1><p>Treść książki testowej.</p></body></html>',
+            "<body><h1>Rozdział testowy</h1><p>Treść książki testowej.</p></body></html>",
             compress_type=zipfile.ZIP_DEFLATED,
         )
     return buffer.getvalue()
@@ -179,8 +203,7 @@ def make_pdf(text: str = "Hello PDF") -> bytes:
         b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
     ]
     stream = b"BT /F1 24 Tf 40 300 Td (" + text.encode() + b") Tj ET"
-    objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n"
-                   + stream + b"\nendstream")
+    objects.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
     objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     out = bytearray(b"%PDF-1.4\n")
     offsets = []
@@ -191,8 +214,10 @@ def make_pdf(text: str = "Hello PDF") -> bytes:
     out += f"xref\n0 {len(objects) + 1}\n".encode() + b"0000000000 65535 f \n"
     for offset in offsets:
         out += f"{offset:010d} 00000 n \n".encode()
-    out += (b"trailer\n<< /Size " + str(len(objects) + 1).encode() + b" /Root 1 0 R >>\n"
-            b"startxref\n" + str(xref).encode() + b"\n%%EOF\n")
+    out += (
+        b"trailer\n<< /Size " + str(len(objects) + 1).encode() + b" /Root 1 0 R >>\n"
+        b"startxref\n" + str(xref).encode() + b"\n%%EOF\n"
+    )
     return bytes(out)
 
 
@@ -202,21 +227,37 @@ EPUB["size"] = len(EPUB_BYTES)
 PDF_BOOK["size"] = len(PDF_BYTES)
 
 LIBRARY = {
-    "folders": [{"path": "/mnt/books", "added_at": "2026-11-20T10:00:00+00:00",
-                 "last_scan": "2026-11-21T10:00:00+00:00", "count": 2}],
+    "folders": [
+        {
+            "path": "/mnt/books",
+            "added_at": "2026-11-20T10:00:00+00:00",
+            "last_scan": "2026-11-21T10:00:00+00:00",
+            "count": 2,
+        }
+    ],
     "books": [AUDIOBOOK, EPUB, PDF_BOOK],
     "shared_books": [],
     "progress": {
-        "bk_audio00001": {"percent": 0.42, "locator": "0", "position_s": 12,
-                          "finished": False, "updated_at": "2026-11-21T10:00:00+00:00"},
+        "bk_audio00001": {
+            "percent": 0.42,
+            "locator": "0",
+            "position_s": 12,
+            "finished": False,
+            "updated_at": "2026-11-21T10:00:00+00:00",
+        },
     },
     "settings": {
-        "theme": "system", "font_family": "serif", "font_size": 100, "margin": 2,
-        "line_height": 1.6, "flow": "paginated", "skip_seconds": 30, "speed": 1.0,
+        "theme": "system",
+        "font_family": "serif",
+        "font_size": 100,
+        "margin": 2,
+        "line_height": 1.6,
+        "flow": "paginated",
+        "skip_seconds": 30,
+        "speed": 1.0,
         "extensions": ["epub", "pdf", "m4b", "mp3"],
     },
-    "stats": {"books": 2, "audiobooks": 1, "finished": 0,
-              "bytes": 2 * len(WAV) + len(EPUB_BYTES) + len(PDF_BYTES)},
+    "stats": {"books": 2, "audiobooks": 1, "finished": 0, "bytes": 2 * len(WAV) + len(EPUB_BYTES) + len(PDF_BYTES)},
 }
 
 
@@ -254,9 +295,12 @@ def main() -> int:
     port = free_port()
     env = {**os.environ, "ETHOS_PORT": str(port)}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{port}"
     token = _create_token("books-pwa", "books-pwa", "admin")
@@ -275,8 +319,7 @@ def main() -> int:
             return
 
         def reply(payload, status=200):
-            route.fulfill(status=status, content_type="application/json",
-                          body=json.dumps(payload))
+            route.fulfill(status=status, content_type="application/json", body=json.dumps(payload))
 
         proxy = "/api/packages/ethos-books/proxy"
         if path == f"{proxy}/library" and method == "GET":
@@ -299,14 +342,14 @@ def main() -> int:
             route.fulfill(status=200, content_type="image/png", body=COVER_PNG)
             return
         if path == "/api/files/raw":
-            source = (urllib.parse.parse_qs(urllib.parse.urlparse(request.url).query)
-                      .get("path", [""])[0])
+            source = urllib.parse.parse_qs(urllib.parse.urlparse(request.url).query).get("path", [""])[0]
             if source.endswith(".mp3") and mode["failRaw"] > 0:
                 # A permanent 4xx failure: the UI must offer "Retry". (A 5xx or
                 # a network error is a NAS restart and retries automatically.)
                 mode["failRaw"] -= 1
-                route.fulfill(status=404, content_type="application/json",
-                              body=json.dumps({"detail": "simulated missing file"}))
+                route.fulfill(
+                    status=404, content_type="application/json", body=json.dumps({"detail": "simulated missing file"})
+                )
                 return
             if source.endswith(".epub"):
                 route.fulfill(status=200, content_type="application/epub+zip", body=EPUB_BYTES)
@@ -334,20 +377,22 @@ def main() -> int:
 
             # 1. public page + login gate
             response = page.goto(f"{base}/books", wait_until="domcontentloaded")
-            check("/books is served without a token",
-                  response is not None and response.status == 200,
-                  str(response.status if response else "no response"))
+            check(
+                "/books is served without a token",
+                response is not None and response.status == 200,
+                str(response.status if response else "no response"),
+            )
             page.wait_for_selector('[data-testid="books-login"]', state="visible", timeout=8000)
-            check("login card is shown without a token",
-                  page.is_visible('[data-testid="books-login"]'))
-            check("manifest is linked",
-                  page.get_attribute('link[rel="manifest"]', "href")
-                  == "/manifest-books.webmanifest")
+            check("login card is shown without a token", page.is_visible('[data-testid="books-login"]'))
+            check(
+                "manifest is linked",
+                page.get_attribute('link[rel="manifest"]', "href") == "/manifest-books.webmanifest",
+            )
 
             # 2. signed-in session (JWT injected like an existing desktop session)
             page.add_init_script(
-                f"if (!localStorage.getItem('__booksNoToken')) "
-                f"localStorage.setItem('token', {json.dumps(token)});")
+                f"if (!localStorage.getItem('__booksNoToken')) localStorage.setItem('token', {json.dumps(token)});"
+            )
             page.add_init_script("""
                 window.__psCalls = 0;
                 try {
@@ -366,23 +411,24 @@ def main() -> int:
             page.goto(f"{base}/books", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-app"]', state="visible", timeout=10000)
             page.wait_for_selector('[data-testid="books-hero"]', timeout=8000)
-            check("library renders for a signed-in account",
-                  "Testowy audiobook" in page.inner_text("#bk-content"))
-            check("the continue row is built from shared progress",
-                  page.locator('[data-testid="books-item"]').count() >= 1)
-            check("the EPUB title is listed too",
-                  "Testowa książka" in page.inner_text("#bk-content"))
+            check("library renders for a signed-in account", "Testowy audiobook" in page.inner_text("#bk-content"))
+            check(
+                "the continue row is built from shared progress",
+                page.locator('[data-testid="books-item"]').count() >= 1,
+            )
+            check("the EPUB title is listed too", "Testowa książka" in page.inner_text("#bk-content"))
 
             # 1b. covers are painted online and stored for offline use
-            page.wait_for_selector('[data-cover] img', timeout=8000)
-            check("covers render from the package proxy",
-                  page.locator('[data-cover] img').count() >= 2,
-                  str(page.locator('[data-cover] img').count()))
+            page.wait_for_selector("[data-cover] img", timeout=8000)
+            check(
+                "covers render from the package proxy",
+                page.locator("[data-cover] img").count() >= 2,
+                str(page.locator("[data-cover] img").count()),
+            )
             deadline = time.time() + 10
             runs = 0
             while time.time() < deadline:
-                runs = page.evaluate(
-                    "async () => (await import('/static/books/offline.js')).autoCacheRuns()")
+                runs = page.evaluate("async () => (await import('/static/books/offline.js')).autoCacheRuns()")
                 if runs:
                     break
                 page.wait_for_timeout(200)
@@ -413,7 +459,9 @@ def main() -> int:
             page.goto(f"{base}/books?view=settings", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-cache-covers"]', timeout=10000)
             page.click('[data-testid="books-cache-covers"]')
-            wait_for_js(page, "(document.getElementById('bk-cover-stat')?.textContent || '').trim() === '2 of 2'", timeout=15000)
+            wait_for_js(
+                page, "(document.getElementById('bk-cover-stat')?.textContent || '').trim() === '2 of 2'", timeout=15000
+            )
             check("Settings caches every cover offline", True)
             page.goto(f"{base}/books", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-hero"]', timeout=8000)
@@ -435,24 +483,26 @@ def main() -> int:
             check("the EPUB reader renders the chapter", "Rozdział testowy" in epub_text, epub_text[:80])
             page.go_back()
             page.wait_for_timeout(400)
-            check("Android Back closes the reader instead of the app",
-                  page.is_hidden('[data-testid="books-reader"]')
-                  and page.is_visible('[data-testid="books-app"]'))
+            check(
+                "Android Back closes the reader instead of the app",
+                page.is_hidden('[data-testid="books-reader"]') and page.is_visible('[data-testid="books-app"]'),
+            )
 
             page.locator(".bk-card", has_text="Testowy PDF").click()
             page.wait_for_selector('[data-act="open"]', timeout=6000)
             page.click('[data-act="open"]')
             page.wait_for_selector('canvas[data-testid="books-pdf-canvas"]', timeout=15000)
-            check("the PDF reader renders the first page",
-                  page.locator('canvas[data-testid="books-pdf-canvas"]').count() == 1)
+            check(
+                "the PDF reader renders the first page",
+                page.locator('canvas[data-testid="books-pdf-canvas"]').count() == 1,
+            )
             page.click("#bk-reader-back")
             page.wait_for_timeout(300)
 
             # 3. download the audiobook from its detail sheet
             page.locator('[data-testid="books-item"]', has_text="Testowy audiobook").first.click()
             page.wait_for_selector('[data-act="download"]', timeout=6000)
-            check("the detail sheet offers a device download",
-                  page.is_visible('[data-act="download"]'))
+            check("the detail sheet offers a device download", page.is_visible('[data-act="download"]'))
             page.click('[data-act="download"]')
             page.wait_for_selector('[data-testid="books-download-row"]', timeout=8000)
 
@@ -479,41 +529,50 @@ def main() -> int:
                 if rows and all(row["status"] == "done" for row in rows):
                     break
                 page.wait_for_timeout(250)
-            check("every track of the audiobook is downloaded",
-                  len(rows) == 2 and all(row["status"] == "done" for row in rows), str(rows))
+            check(
+                "every track of the audiobook is downloaded",
+                len(rows) == 2 and all(row["status"] == "done" for row in rows),
+                str(rows),
+            )
 
             cache_keys = page.evaluate("""async () => {
                 const cache = await caches.open('ethos-books-v1');
                 const keys = await cache.keys();
                 return keys.map((key) => new URL(key.url).pathname);
             }""")
-            check("the tracks are stored in the books cache",
-                  "/__books/bk_audio00001/t0" in cache_keys
-                  and "/__books/bk_audio00001/t1" in cache_keys, str(cache_keys))
+            check(
+                "the tracks are stored in the books cache",
+                "/__books/bk_audio00001/t0" in cache_keys and "/__books/bk_audio00001/t1" in cache_keys,
+                str(cache_keys),
+            )
 
             # 4. play it once online: the position is written back to the package
             page.click('[data-act="open-download"]')
             page.wait_for_selector('[data-act="open"]', timeout=6000)
             page.click('[data-act="open"]')
             page.wait_for_selector('[data-testid="books-player"]', state="visible", timeout=8000)
-            check("the player opens for the downloaded audiobook",
-                  page.is_visible('[data-testid="books-player"]'))
-            check("the player shows the book title",
-                  "Testowy audiobook" in page.inner_text('[data-testid="books-player"]'))
+            check("the player opens for the downloaded audiobook", page.is_visible('[data-testid="books-player"]'))
+            check(
+                "the player shows the book title",
+                "Testowy audiobook" in page.inner_text('[data-testid="books-player"]'),
+            )
             page.wait_for_timeout(1500)
-            check("the lock-screen position is updated while playing",
-                  page.evaluate("window.__psCalls > 0"),
-                  str(page.evaluate("window.__psCalls")))
+            check(
+                "the lock-screen position is updated while playing",
+                page.evaluate("window.__psCalls > 0"),
+                str(page.evaluate("window.__psCalls")),
+            )
             page.evaluate("window.dispatchEvent(new Event('pagehide'))")
             for _ in range(30):
                 if progress:
                     break
                 page.wait_for_timeout(250)
-            check("playback progress is PUT to the package",
-                  bool(progress), str(progress[:1]))
-            check("progress keeps the package locator format (track index)",
-                  bool(progress) and str(progress[-1].get("locator")) in ("0", "1"),
-                  str(progress[-1:] if progress else []))
+            check("playback progress is PUT to the package", bool(progress), str(progress[:1]))
+            check(
+                "progress keeps the package locator format (track index)",
+                bool(progress) and str(progress[-1].get("locator")) in ("0", "1"),
+                str(progress[-1:] if progress else []),
+            )
 
             # 5. offline reload: shell + snapshot from the device
             mode["offline"] = True
@@ -521,18 +580,18 @@ def main() -> int:
             page.goto(f"{base}/books?view=downloads", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-app"]', state="visible", timeout=15000)
             page.wait_for_selector('[data-testid="books-download-row"]', timeout=8000)
-            check("the download is listed offline",
-                  "Testowy audiobook" in page.inner_text("#bk-content"))
-            check("the offline pill is shown",
-                  page.evaluate("!document.getElementById('bk-net').hidden"))
+            check("the download is listed offline", "Testowy audiobook" in page.inner_text("#bk-content"))
+            check("the offline pill is shown", page.evaluate("!document.getElementById('bk-net').hidden"))
 
             # 5b. covers already on the device still paint without the network
             page.goto(f"{base}/books", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-app"]', state="visible", timeout=15000)
-            page.wait_for_selector('[data-cover] img', timeout=8000)
-            check("cached covers render while offline",
-                  page.locator('[data-cover] img').count() >= 2,
-                  str(page.locator('[data-cover] img').count()))
+            page.wait_for_selector("[data-cover] img", timeout=8000)
+            check(
+                "cached covers render while offline",
+                page.locator("[data-cover] img").count() >= 2,
+                str(page.locator("[data-cover] img").count()),
+            )
             page.goto(f"{base}/books?view=downloads", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-download-row"]', timeout=8000)
 
@@ -544,11 +603,12 @@ def main() -> int:
             page.wait_for_selector('[data-testid="books-player"]', state="visible", timeout=8000)
             page.wait_for_timeout(1500)
             file_calls_after = sum(1 for _m, path in calls if path == "/api/files/raw")
-            check("offline playback does not stream from the NAS",
-                  file_calls_after == file_calls_before,
-                  f"{file_calls_before} -> {file_calls_after}")
-            check("the player is usable while offline",
-                  page.is_visible("#bk-play") and page.is_visible("#bk-seek"))
+            check(
+                "offline playback does not stream from the NAS",
+                file_calls_after == file_calls_before,
+                f"{file_calls_before} -> {file_calls_after}",
+            )
+            check("the player is usable while offline", page.is_visible("#bk-play") and page.is_visible("#bk-seek"))
 
             # 7. an evicted cache entry is reported, not silently used
             gone = page.evaluate("""async () => {
@@ -558,26 +618,32 @@ def main() -> int:
                 const missing = await module.reconcileDownloads();
                 return { missing, row: module.rowFor('bk_audio00001', 1) };
             }""")
-            check("an evicted file is marked missing",
-                  gone.get("missing") == 1 and gone.get("row", {}).get("status") == "missing",
-                  str(gone))
-            check("the download badge disappears for a missing file",
-                  bool(page.evaluate("""async () => {
+            check(
+                "an evicted file is marked missing",
+                gone.get("missing") == 1 and gone.get("row", {}).get("status") == "missing",
+                str(gone),
+            )
+            check(
+                "the download badge disappears for a missing file",
+                bool(
+                    page.evaluate("""async () => {
                       const module = await import('/static/books/offline.js');
                       return !module.isDownloaded({ id: 'bk_audio00001', kind: 'audiobook',
                           tracks: [{ path: 'a' }, { path: 'b' }] });
-                  }""")))
+                  }""")
+                ),
+            )
 
             # 8. expired token + no network: the downloaded library stays usable
             page.evaluate("localStorage.setItem('__booksNoToken', '1'); localStorage.removeItem('token')")
             page.goto(f"{base}/books?view=downloads", wait_until="domcontentloaded")
             page.wait_for_selector('[data-testid="books-app"]', state="visible", timeout=15000)
             page.wait_for_selector('[data-testid="books-download-row"]', timeout=8000)
-            check("downloaded titles open without a valid token while offline",
-                  page.is_hidden('[data-testid="books-login"]')
-                  and "Testowy audiobook" in page.inner_text("#bk-content"))
-            check("the offline-only pill explains the mode",
-                  page.is_visible("#bk-net"))
+            check(
+                "downloaded titles open without a valid token while offline",
+                page.is_hidden('[data-testid="books-login"]') and "Testowy audiobook" in page.inner_text("#bk-content"),
+            )
+            check("the offline-only pill explains the mode", page.is_visible("#bk-net"))
 
             check("no uncaught page errors", not errors, "; ".join(errors))
             browser.close()
