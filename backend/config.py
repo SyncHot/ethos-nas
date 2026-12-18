@@ -423,6 +423,17 @@ class Settings:
     # eating the box while still draining a folder in the background.
     VIDEO_THUMB_CONCURRENCY: int = _env_int("ETHOS_VIDEO_THUMB_CONCURRENCY", 2)
 
+    # ── Subtitle auto-fetch (services/subtitle_service.py, issue #160) ──────
+    # Provider: OpenSubtitles.com REST API v5. The API key is optional — without
+    # it the search/fetch endpoints answer 503 with a human-readable detail and
+    # sibling subtitles keep working as before. The key is read here only, never
+    # logged and never returned by any endpoint.
+    SUBTITLE_API_KEY: str = os.getenv("ETHOS_SUBTITLE_API_KEY", "").strip()
+    # Language preference for subtitle search (passed to the provider as-is).
+    SUBTITLE_LANGUAGE: str = os.getenv("ETHOS_SUBTITLE_LANGUAGE", "en").strip().lower() or "en"
+    # Cap on cached fetched subtitles (files under <DATA_DIR>/subtitles/).
+    SUBTITLE_CACHE_MAX_FILES: int = _env_int("ETHOS_SUBTITLE_CACHE_MAX_FILES", 200, minimum=1)
+
     # ── Unified log store (services/log_service.py, docs/logs.md) ────────────
     # In-memory ring size (entries), per-file size cap and generation count.
     # 5000 × 1 MiB × 5 keeps the viewer useful while capping the disk at ~5 MiB.

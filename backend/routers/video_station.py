@@ -24,6 +24,8 @@ REST:
     transcode — full re-encode (VA-API/QSV when available, libx264 otherwise) +
                 hardware decode when the per-file probe accepts it + AAC audio.
 - GET  /api/videos/subtitles?path=.. — sibling .srt/.vtt files for a video
+- GET  /api/videos/subtitles/search?path=.. — OpenSubtitles candidates (#160)
+- POST /api/videos/subtitles/fetch — download+cache one searched subtitle
 - GET  /api/videos/download-settings — default offline-download version (per user)
 - POST /api/videos/download-settings — save the default version
 - POST /api/videos/exports           — queue an offline MP4 render (many allowed)
@@ -73,6 +75,7 @@ from backend.services import (
     child_limits, path_scope, shutdown_state, task_registry, user_data, video_engine, video_hls,
     video_render,
 )
+from backend.services import subtitle_service
 from backend.services.metadata import service as metadata_service
 from backend.services.metadata.base import MetadataConfigError
 from backend.services.video_metadata import parse_video_name
@@ -1383,6 +1386,60 @@ async def subtitles(path: str = Query(...)) -> dict:
         return out
 
     return {"subtitles": await asyncio.to_thread(_find_subs)}
+
+
+class SubtitleFetchRequest(BaseModel):
+    """One provider result to download for a video (issue #160)."""
+
+    model_config = {"extra": "forbid"}
+    path: str = Field(min_length=1, max_length=4096)
+    id: str = Field(min_length=1, max_length=64)
+
+
+@router.get("/subtitles/search")
+async def subtitles_search(path: str = Query(...)) -> dict:
+    """Search OpenSubtitles for a video without a sibling subtitle file.
+
+    503 when no API key is configured (`ETHOS_SUBTITLE_API_KEY`); the key is
+    never returned or logged.
+    """
+    abs_path = _sanitize_read(path)
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        results = await asyncio.to_thread(subtitle_service.search, abs_path)
+    except subtitle_service.SubtitleNotConfigured:
+        raise HTTPException(
+            status_code=503,
+            detail="Subtitle provider is not configured — set ETHOS_SUBTITLE_API_KEY",
+        ) from None
+    except subtitle_service.SubtitleError as exc:
+        logger.error("Subtitle search failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"results": results, "provider": subtitle_service.PROVIDER_NAME}
+
+
+@router.post("/subtitles/fetch")
+async def subtitles_fetch(payload: SubtitleFetchRequest) -> dict:
+    """Download one searched subtitle, cache it under DATA_DIR and return VTT.
+
+    The player renders the returned text directly and stores it with its
+    existing offline subtitle cache (offline.js).
+    """
+    abs_path = _sanitize_read(payload.path)
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        result = await asyncio.to_thread(subtitle_service.fetch, payload.id)
+    except subtitle_service.SubtitleNotConfigured:
+        raise HTTPException(
+            status_code=503,
+            detail="Subtitle provider is not configured — set ETHOS_SUBTITLE_API_KEY",
+        ) from None
+    except subtitle_service.SubtitleError as exc:
+        logger.error("Subtitle fetch failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return {"ok": True, **result}
 
 
 @router.get("/resume")

@@ -20,7 +20,7 @@ import {
     cancelDownload, retryDownload, deleteDownload, localMediaUrl, storageInfo,
     refreshStorage, localSubtitle, srtToVtt, saveLocalResume, clearLocalResume,
     allLocalResumes, resumeServerErrors, serverExports, adoptExport, hevcSupported,
-    autoResumeDownloads,
+    autoResumeDownloads, saveFetchedSubtitle,
 } from './offline.js';
 
 setLogContext({ app: 'videos' });
@@ -1584,6 +1584,9 @@ function localStartFor(item) {
 // ── subtitles ─────────────────────────────────────────────────────────────
 
 const _subCache = new Map();
+// Sentinel values of the subtitle <select>: a real index selects a track,
+// SUB_FETCH_VALUE starts an online search, `f:<n>` picks a search candidate.
+const SUB_FETCH_VALUE = '-2';
 
 function clearSubtitleTrack(player = state.player) {
     if (player?.subtitleUrl) {
@@ -1621,17 +1624,83 @@ async function setupSubtitles(player) {
     }
     if (state.player !== player) return;
     player.subs = subs;
-    if (!subs.length) return;
+    if (!subs.length) {
+        // No sibling subtitle: offer an online fetch (streaming only — an
+        // offline item has no network to search from).
+        if (!player.local) renderSubSelect(player);
+        return;
+    }
     const saved = localStorage.getItem('vd-sub') || '';
     const auto = state.config?.options?.auto_subtitles !== false;
     let index = -1;
     if (saved === 'off') index = -1;
     else if (saved && subs.some((sub) => sub.name === saved)) index = subs.findIndex((sub) => sub.name === saved);
     else if (auto) index = Math.max(0, subs.findIndex((sub) => sub.preferred));
+    renderSubSelect(player, index);
+    if (index >= 0) await selectSubtitle(player, index);
+}
+
+function renderSubSelect(player, selectedIndex = -1) {
+    const subs = player.subs || [];
     els.sub.hidden = false;
     setMarkup(els.sub, '<option value="-1">Subtitles off</option>' + subs.map((sub, i) =>
-        `<option value="${i}" ${i === index ? 'selected' : ''}>${esc(sub.name)}</option>`).join(''));
-    if (index >= 0) await selectSubtitle(player, index);
+        `<option value="${i}" ${i === selectedIndex ? 'selected' : ''}>${esc(sub.name)}</option>`).join()
+        + (player.local ? '' : `<option value="${SUB_FETCH_VALUE}">⬇ Fetch subtitles…</option>`));
+}
+
+async function fetchSubtitles(player) {
+    els.sub.disabled = true;
+    toast('Searching for subtitles…');
+    try {
+        const data = await apiJson(`/api/videos/subtitles/search?path=${encodeURIComponent(player.item.path)}`);
+        if (state.player !== player) return;
+        const results = data.results || [];
+        if (!results.length) {
+            toast('No subtitles found online', 'warning');
+            renderSubSelect(player);
+            return;
+        }
+        if (results.length === 1) {
+            await downloadFetchedSubtitle(player, results[0]);
+            return;
+        }
+        // Several candidates: let the user pick one.
+        player.fetchedSubs = results;
+        els.sub.hidden = false;
+        setMarkup(els.sub, '<option value="-1">Subtitles off</option>' + results.map((sub, i) =>
+            `<option value="f:${i}">${esc(sub.name)} · ${esc(sub.language || '?')}</option>`).join(''));
+    } catch (error) {
+        if (state.player !== player) return;
+        toast(apiError(error), 'error');
+        renderSubSelect(player);
+    } finally {
+        els.sub.disabled = false;
+    }
+}
+
+async function downloadFetchedSubtitle(player, result) {
+    els.sub.disabled = true;
+    toast('Downloading subtitle…');
+    try {
+        const data = await apiPost('/api/videos/subtitles/fetch', { path: player.item.path, id: result.id });
+        if (state.player !== player) return;
+        const text = String(data.text || '');
+        if (!text) throw new Error('Empty subtitle');
+        const name = data.name || result.name || 'Fetched subtitle';
+        // Cache for offline playback through the existing download-row store.
+        try { await saveFetchedSubtitle(player.item.path, name, text); } catch { /* optional */ }
+        player.subs = [...(player.subs || []), { name, text }];
+        const index = player.subs.length - 1;
+        renderSubSelect(player, index);
+        await selectSubtitle(player, index);
+        toast('Subtitle added', 'success');
+    } catch (error) {
+        if (state.player !== player) return;
+        toast(apiError(error), 'error');
+        renderSubSelect(player);
+    } finally {
+        els.sub.disabled = false;
+    }
 }
 
 async function selectSubtitle(player, index) {
@@ -2204,9 +2273,16 @@ function bindEvents() {
         player.audioIdx = Number(els.audio.value) || 0;
         stopHlsSession(player).then(() => startHls(player, absTime(player), player.audioIdx));
     });
-    els.sub.addEventListener('change', () => {
+    els.sub.addEventListener('change', async () => {
         const player = state.player;
-        if (player) selectSubtitle(player, Number(els.sub.value));
+        if (!player) return;
+        if (els.sub.value === SUB_FETCH_VALUE) { await fetchSubtitles(player); return; }
+        if (els.sub.value.startsWith('f:')) {
+            const candidate = player.fetchedSubs?.[Number(els.sub.value.slice(2))];
+            if (candidate) await downloadFetchedSubtitle(player, candidate);
+            return;
+        }
+        await selectSubtitle(player, Number(els.sub.value));
     });
     els.speed.addEventListener('change', () => {
         const rate = Number(els.speed.value) || 1;

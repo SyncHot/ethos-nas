@@ -1235,6 +1235,17 @@ async function storeSubtitle(entry) {
     } catch { /* subtitles are optional */ }
 }
 
+// Cache a subtitle fetched online (issue #160) into the download row, so an
+// offline playback of the same video renders it without the NAS. No-op when
+// the video is not downloaded — the NAS-side cache still serves re-fetches.
+export async function saveFetchedSubtitle(path, name, text) {
+    const row = _downloads.find((entry) => entry.path === path && entry.status === 'done');
+    if (!row) return false;
+    upsert({ ...row, subtitle: { name, text } });
+    await dbPut(withoutRuntime(_downloads.find((item) => item.id === row.id)));
+    return true;
+}
+
 export function srtToVtt(srt) {
     const body = String(srt).replace(/\r/g, '').replace(/^\uFEFF/, '');
     const out = ['WEBVTT', ''];
