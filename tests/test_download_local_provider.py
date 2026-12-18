@@ -116,8 +116,14 @@ class _StubEngine(http.server.BaseHTTPRequestHandler):
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
         if path == "/health":
-            self._send({"ok": True, "version": "1.0.0", "aria2": "1.37.0",
-                        "torrents": {"active": 0, "waiting": 0, "stopped": 0}})
+            self._send(
+                {
+                    "ok": True,
+                    "version": "1.0.0",
+                    "aria2": "1.37.0",
+                    "torrents": {"active": 0, "waiting": 0, "stopped": 0},
+                }
+            )
         elif path == "/status":
             if self.state.status_500:
                 self._send({"error": self.state.status_500}, status=500)
@@ -241,8 +247,7 @@ def _files_payload(completed: int = 1000) -> dict:
     return {
         "gid": GID,
         "files": [
-            {"index": 1, "path": "Ubuntu.iso", "length": 1000,
-             "completed_length": completed, "selected": True},
+            {"index": 1, "path": "Ubuntu.iso", "length": 1000, "completed_length": completed, "selected": True},
         ],
     }
 
@@ -250,23 +255,25 @@ def _files_payload(completed: int = 1000) -> dict:
 def main() -> int:
     download_dir = tempfile.mkdtemp(prefix="ethos-local169-dl-")
     with path_scope.system_scope():
-        download_config.save_config(
-            {"download_dir": download_dir, "debrid": {"provider": "local"}}
-        )
+        download_config.save_config({"download_dir": download_dir, "debrid": {"provider": "local"}})
 
     # ── A. Registry decisions (pure) ────────────────────────────────────────
     print("A. Registry: the local slot (pure)")
     spec = providers.get("local")
     check("local is registered", spec is not None)
     check("local is an engine provider", spec is not None and spec.kind == "engine")
-    check("local claims torrents only",
-          spec is not None and spec.capabilities == frozenset({providers.CAP_TORRENTS})
-          and providers.eligible_slots("local") == ["torrent"])
+    check(
+        "local claims torrents only",
+        spec is not None
+        and spec.capabilities == frozenset({providers.CAP_TORRENTS})
+        and providers.eligible_slots("local") == ["torrent"],
+    )
     check("local declares no credentials", spec is not None and not spec.credentials)
     check("credential-less engine provider is complete", providers.credentials_complete("local", {}))
     check("debrid providers still need their key", not providers.credentials_complete("realdebrid", {}))
-    check("needs_secret distinguishes them",
-          not providers.needs_secret("local") and providers.needs_secret("realdebrid"))
+    check(
+        "needs_secret distinguishes them", not providers.needs_secret("local") and providers.needs_secret("realdebrid")
+    )
     chosen, creds = providers.select_torrent_provider({"debrid": {"provider": "local"}})
     check("torrent slot resolves to local without credentials", chosen == "local" and creds == {})
     check("parse_source accepts local", providers.parse_source("local") == "local")
@@ -279,9 +286,11 @@ def main() -> int:
         res = torrent_engine.add(uri=MAGNET, directory=download_dir, out="Ubuntu.iso")
         check("add returns the engine gid", res.get("gid") == GID)
         call = stub.state.add_calls[-1]
-        check("add forwards uri/dir/out",
-              call.get("uri") == MAGNET and call.get("dir") == download_dir and call.get("out") == "Ubuntu.iso",
-              str(call))
+        check(
+            "add forwards uri/dir/out",
+            call.get("uri") == MAGNET and call.get("dir") == download_dir and call.get("out") == "Ubuntu.iso",
+            str(call),
+        )
         try:
             torrent_engine.add(directory=download_dir)
             check("add without uri/torrent_b64 → TorrentEngineError", False)
@@ -297,9 +306,10 @@ def main() -> int:
         torrent_engine.pause(GID)
         torrent_engine.resume(GID)
         torrent_engine.cancel(GID)
-        check("pause/resume/cancel reach the engine",
-              stub.state.pause_calls == [GID] and stub.state.resume_calls == [GID]
-              and stub.state.cancel_calls == [GID])
+        check(
+            "pause/resume/cancel reach the engine",
+            stub.state.pause_calls == [GID] and stub.state.resume_calls == [GID] and stub.state.cancel_calls == [GID],
+        )
 
         # Package not installed → TorrentEngineMissing (the 503 install-hint source).
         package_client.is_available = lambda pkg_id: False
@@ -340,20 +350,35 @@ def main() -> int:
                 downloads._torrent_local_worker(task, stop)
             check("worker added the magnet once", len(stub.state.add_calls) == 1, str(stub.state.add_calls))
             check("gid persisted on the task", task.get("_torrent_gid") == GID)
-            check("progress mapped from /status",
-                  task["downloaded"] == 1000 and task["size"] == 1000
-                  and task["_debrid_progress"] == 100 and task["speed"] == 0,
-                  f"{task['downloaded']}/{task['size']} {task['_debrid_progress']}%")
-            check("files mapped from /files",
-                  len(task.get("_files") or []) == 1
-                  and task["_files"][0]["name"] == "Ubuntu.iso"
-                  and task["_files"][0]["downloaded"] is True,
-                  str(task.get("_files")))
+            check(
+                "progress mapped from /status",
+                task["downloaded"] == 1000
+                and task["size"] == 1000
+                and task["_debrid_progress"] == 100
+                and task["speed"] == 0,
+                f"{task['downloaded']}/{task['size']} {task['_debrid_progress']}%",
+            )
+            check(
+                "files mapped from /files",
+                len(task.get("_files") or []) == 1
+                and task["_files"][0]["name"] == "Ubuntu.iso"
+                and task["_files"][0]["downloaded"] is True,
+                str(task.get("_files")),
+            )
 
             # Error state → RuntimeError carrying the engine's message.
             stub.state.status_script = [
-                [{"gid": GID, "status": "error", "progress": 10.0, "completed_length": 100,
-                  "total_length": 1000, "download_speed": 0, "error_message": "tracker died"}],
+                [
+                    {
+                        "gid": GID,
+                        "status": "error",
+                        "progress": 10.0,
+                        "completed_length": 100,
+                        "total_length": 1000,
+                        "download_speed": 0,
+                        "error_message": "tracker died",
+                    }
+                ],
             ]
             task_err = _local_task(download_dir)
             task_err["id"] = "task_local_2"
@@ -377,8 +402,7 @@ def main() -> int:
             stub.state.pause_calls.clear()
             with path_scope.system_scope():
                 downloads._torrent_local_worker(task_pause, stop_paused)
-            check("stop_event pauses the engine download", stub.state.pause_calls == [GID],
-                  str(stub.state.pause_calls))
+            check("stop_event pauses the engine download", stub.state.pause_calls == [GID], str(stub.state.pause_calls))
 
             # ── D. Router end-to-end ────────────────────────────────────────
             print("\nD. Router: POST /tasks magnet → local engine")
@@ -408,14 +432,18 @@ def main() -> int:
             stub.state.add_calls.clear()
             stub.state.status_script = [[_active_entry(420)], [_complete_entry()]]
             stub.state.files_payload = _files_payload(1000)
-            out, final = asyncio.run(
-                _run_add_wait(downloads.AddTaskRequest(url=MAGNET, name="Ubuntu.iso"))
-            )
+            out, final = asyncio.run(_run_add_wait(downloads.AddTaskRequest(url=MAGNET, name="Ubuntu.iso")))
             check("task created with provider=local", out.get("provider") == "local", str(out.get("provider")))
-            check("task completed via the engine", final.get("status") == "completed",
-                  f"{final.get('status')} {final.get('error')}")
-            check("engine received the magnet", len(stub.state.add_calls) == 1
-                  and stub.state.add_calls[0].get("uri") == MAGNET, str(stub.state.add_calls))
+            check(
+                "task completed via the engine",
+                final.get("status") == "completed",
+                f"{final.get('status')} {final.get('error')}",
+            )
+            check(
+                "engine received the magnet",
+                len(stub.state.add_calls) == 1 and stub.state.add_calls[0].get("uri") == MAGNET,
+                str(stub.state.add_calls),
+            )
 
             # Cancel → the engine /cancel is called for the task's gid.
             stub.state.status_script = [[_active_entry(100)]]
@@ -446,9 +474,7 @@ def main() -> int:
             # Missing package → 503 with the install hint.
             package_client.is_available = lambda pkg_id: False
             try:
-                asyncio.run(
-                    _run_add_wait(downloads.AddTaskRequest(url=MAGNET, name="Ubuntu.iso"), terminal=False)
-                )
+                asyncio.run(_run_add_wait(downloads.AddTaskRequest(url=MAGNET, name="Ubuntu.iso"), terminal=False))
                 check("missing package → HTTPException 503", False)
             except downloads.HTTPException as exc:
                 check("missing package → HTTPException 503", exc.status_code == 503, str(exc.status_code))
@@ -475,11 +501,16 @@ def main() -> int:
             by_id = {p.get("id"): p for p in body.get("providers") or []}
             local_item = by_id.get("local") or {}
             check("/providers includes local", bool(local_item))
-            check("local is kind=engine without credentials",
-                  local_item.get("kind") == "engine" and local_item.get("credentials") == [])
+            check(
+                "local is kind=engine without credentials",
+                local_item.get("kind") == "engine" and local_item.get("credentials") == [],
+            )
             check("torrent slot lists local", "local" in ((body.get("slots") or {}).get("torrent") or []))
-            check("active torrent slot is local",
-                  (body.get("active") or {}).get("torrent") == "local", str(body.get("active")))
+            check(
+                "active torrent slot is local",
+                (body.get("active") or {}).get("torrent") == "local",
+                str(body.get("active")),
+            )
         finally:
             downloads.TORRENT_POLL_INTERVAL = orig_interval
 

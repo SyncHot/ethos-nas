@@ -129,9 +129,7 @@ class _Tb7Fixture(http.server.BaseHTTPRequestHandler):
                 )
                 return
             if form.get("step") == ["2"]:
-                self._send(
-                    f'<a href="http://localhost:{self.port}/file.bin" target="_blank">Pobierz</a>'
-                )
+                self._send(f'<a href="http://localhost:{self.port}/file.bin" target="_blank">Pobierz</a>')
                 return
         self._send("not found", status=404)
 
@@ -172,16 +170,22 @@ def main() -> int:
         specs = providers.all_specs()
         check("five providers are registered", len(specs) == 5, str([s.id for s in specs]))
         local_spec = providers.get("local")
-        check("local is a credential-less engine provider",
-              local_spec is not None and local_spec.kind == "engine"
-              and providers.supports("local", providers.CAP_TORRENTS)
-              and providers.eligible_slots("local") == ["torrent"]
-              and not local_spec.credentials
-              and providers.credentials_complete("local", {}))
+        check(
+            "local is a credential-less engine provider",
+            local_spec is not None
+            and local_spec.kind == "engine"
+            and providers.supports("local", providers.CAP_TORRENTS)
+            and providers.eligible_slots("local") == ["torrent"]
+            and not local_spec.credentials
+            and providers.credentials_complete("local", {}),
+        )
         tb7_spec = providers.get("tb7")
-        check("tb7 is a multihoster with link unlock",
-              tb7_spec is not None and tb7_spec.kind == "multihoster"
-              and providers.supports("tb7", providers.CAP_LINK_UNLOCK))
+        check(
+            "tb7 is a multihoster with link unlock",
+            tb7_spec is not None
+            and tb7_spec.kind == "multihoster"
+            and providers.supports("tb7", providers.CAP_LINK_UNLOCK),
+        )
         check("tb7 does not claim torrent support", not providers.is_torrent_provider("tb7"))
         check("AllDebrid supports both slots", providers.eligible_slots("alldebrid") == ["torrent", "link"])
         check("Real-Debrid is torrent-only", providers.eligible_slots("realdebrid") == ["torrent"])
@@ -189,9 +193,11 @@ def main() -> int:
 
         print("\nCredentials")
         db = {
-            "provider": "torbox", "link_provider": "tb7",
+            "provider": "torbox",
+            "link_provider": "tb7",
             "torbox_api_key": "AAAAAAAAAAAAAAAAAAAA",
-            "tb7_username": USERNAME, "tb7_password": PASSWORD,
+            "tb7_username": USERNAME,
+            "tb7_password": PASSWORD,
         }
         cfg = {"debrid": db}
         torrent_name, torrent_creds = providers.torrent_provider(cfg)
@@ -199,11 +205,9 @@ def main() -> int:
         check("torrent slot resolves TorBox", torrent_name == "torbox")
         check("link slot resolves tb7", link_name == "tb7")
         check("tb7 credentials are complete", providers.credentials_complete("tb7", link_creds))
-        check("primary secret is the password",
-              providers.primary_secret("tb7", link_creds) == PASSWORD)
+        check("primary secret is the password", providers.primary_secret("tb7", link_creds) == PASSWORD)
         masked = providers.mask_credentials(db)
-        check("password is masked", masked["tb7_password"] == "****" + PASSWORD[-4:],
-              masked["tb7_password"])
+        check("password is masked", masked["tb7_password"] == "****" + PASSWORD[-4:], masked["tb7_password"])
         check("username stays visible", masked["tb7_username"] == USERNAME)
         check("torrent key is masked", masked["torbox_api_key"].startswith("****"))
         check("masking does not mutate the source", db["tb7_password"] == PASSWORD)
@@ -217,34 +221,60 @@ def main() -> int:
         check("tb7 matches a subdomain", providers.host_matches("tb7", "https://cdn.rapidgator.net/file/x"))
         check("tb7 rejects an unlisted host", not providers.host_matches("tb7", "https://example.com/f"))
         check("AllDebrid accepts any host", providers.host_matches("alldebrid", "https://example.com/f"))
-        check("Real-Debrid does not unlock links",
-              not providers.host_matches("realdebrid", "https://rapidgator.net/file/x"))
+        check(
+            "Real-Debrid does not unlock links",
+            not providers.host_matches("realdebrid", "https://rapidgator.net/file/x"),
+        )
         hosts = providers.hosters("tb7")
-        check("hoster list is normalised and deduplicated",
-              hosts == ["rapidgator.net", "k2s.cc", "nitroflare.com"], str(hosts))
+        check(
+            "hoster list is normalised and deduplicated",
+            hosts == ["rapidgator.net", "k2s.cc", "nitroflare.com"],
+            str(hosts),
+        )
 
         print("\nLink provider fallback order")
-        both = {"debrid": {"provider": "alldebrid", "link_provider": "tb7",
-                           "alldebrid_api_key": "ADKEY1234567890",
-                           "tb7_username": USERNAME, "tb7_password": PASSWORD}}
+        both = {
+            "debrid": {
+                "provider": "alldebrid",
+                "link_provider": "tb7",
+                "alldebrid_api_key": "ADKEY1234567890",
+                "tb7_username": USERNAME,
+                "tb7_password": PASSWORD,
+            }
+        }
         order = [pid for pid, _c in providers.link_candidates(both, "https://rapidgator.net/file/x")]
         check("the configured slot is tried first", order == ["tb7", "alldebrid"], str(order))
-        check("every configured link provider is a candidate",
-              [pid for pid, _c in providers.configured_link_providers(both)] == ["tb7", "alldebrid"])
+        check(
+            "every configured link provider is a candidate",
+            [pid for pid, _c in providers.configured_link_providers(both)] == ["tb7", "alldebrid"],
+        )
         ad_only = [pid for pid, _c in providers.link_candidates(both, "https://example.com/f.zip")]
         check("an unlisted host still resolves via AllDebrid", ad_only == ["alldebrid"], str(ad_only))
-        ad_primary = {"debrid": {"link_provider": "alldebrid", "alldebrid_api_key": "ADKEY1234567890",
-                                 "tb7_username": USERNAME, "tb7_password": PASSWORD}}
-        check("switching the slot reorders the candidates",
-              [pid for pid, _c in providers.link_candidates(ad_primary, "https://rapidgator.net/f")]
-              == ["alldebrid", "tb7"])
+        ad_primary = {
+            "debrid": {
+                "link_provider": "alldebrid",
+                "alldebrid_api_key": "ADKEY1234567890",
+                "tb7_username": USERNAME,
+                "tb7_password": PASSWORD,
+            }
+        }
+        check(
+            "switching the slot reorders the candidates",
+            [pid for pid, _c in providers.link_candidates(ad_primary, "https://rapidgator.net/f")]
+            == ["alldebrid", "tb7"],
+        )
         incomplete = {"debrid": {"link_provider": "tb7", "tb7_username": USERNAME}}
-        check("a provider without credentials is not a candidate",
-              providers.link_candidates(incomplete, "https://rapidgator.net/f") == [])
-        check("a RapidGator page is a known hoster",
-              providers.is_known_hoster("https://rapidgator.net/file/x/Perfect.Liars.mkv.html"))
-        check("a direct file URL is not a known hoster",
-              not providers.is_known_hoster("https://example.com/archive.zip"))
+        check(
+            "a provider without credentials is not a candidate",
+            providers.link_candidates(incomplete, "https://rapidgator.net/f") == [],
+        )
+        check(
+            "a RapidGator page is a known hoster",
+            providers.is_known_hoster("https://rapidgator.net/file/x/Perfect.Liars.mkv.html"),
+        )
+        check(
+            "a direct file URL is not a known hoster", not providers.is_known_hoster("https://example.com/archive.zip")
+        )
 
         print("\nPer-task source selection")
         check("empty source normalises to auto", providers.parse_source("") == "auto")
@@ -256,38 +286,49 @@ def main() -> int:
         except providers.SourceError as exc:
             check("unknown source raises SourceError", "Unknown download source" in str(exc), str(exc))
         route = providers.select_link_route(both, "https://rapidgator.net/file/x")
-        check("auto on a listed hoster → hoster route",
-              route[0] == "hoster" and route[1] == "tb7" and "tb7_password" in route[2], str(route))
+        check(
+            "auto on a listed hoster → hoster route",
+            route[0] == "hoster" and route[1] == "tb7" and "tb7_password" in route[2],
+            str(route),
+        )
         try:
             providers.select_link_route(incomplete, "https://rapidgator.net/file/x")
             check("auto on a hoster without any configured provider → error", False)
         except providers.SourceError as exc:
-            check("auto on a hoster without any configured provider → error",
-                  "link provider" in str(exc), str(exc))
-        check("direct forces the HTTP engine even for a known hoster",
-              providers.select_link_route(both, "https://rapidgator.net/file/x", "direct") == ("direct", "", {}))
-        check("auto on an unlisted host goes direct",
-              providers.select_link_route(cfg, "https://example.com/f.bin")[0] == "direct")
+            check("auto on a hoster without any configured provider → error", "link provider" in str(exc), str(exc))
+        check(
+            "direct forces the HTTP engine even for a known hoster",
+            providers.select_link_route(both, "https://rapidgator.net/file/x", "direct") == ("direct", "", {}),
+        )
+        check(
+            "auto on an unlisted host goes direct",
+            providers.select_link_route(cfg, "https://example.com/f.bin")[0] == "direct",
+        )
         route = providers.select_link_route(both, "https://rapidgator.net/file/x", "tb7")
         check("pinning a provider keeps its credentials", route[0] == "hoster" and route[1] == "tb7")
         try:
             providers.select_link_route(both, "https://example.com/f.bin", "tb7")
             check("pinning a provider outside its hoster list → error", False)
         except providers.SourceError as exc:
-            check("pinning a provider outside its hoster list → error",
-                  "does not support example.com" in str(exc), str(exc))
+            check(
+                "pinning a provider outside its hoster list → error",
+                "does not support example.com" in str(exc),
+                str(exc),
+            )
         try:
             providers.select_link_route(cfg, "https://rapidgator.net/file/x", "alldebrid")
             check("pinning an unconfigured provider → error", False)
         except providers.SourceError as exc:
-            check("pinning an unconfigured provider → error",
-                  "not configured" in str(exc), str(exc))
+            check("pinning an unconfigured provider → error", "not configured" in str(exc), str(exc))
         try:
             providers.select_link_route(both, "https://rapidgator.net/file/x", "realdebrid")
             check("pinning a torrent-only provider for a link → error", False)
         except providers.SourceError as exc:
-            check("pinning a torrent-only provider for a link → error",
-                  "does not unlock hoster links" in str(exc), str(exc))
+            check(
+                "pinning a torrent-only provider for a link → error",
+                "does not unlock hoster links" in str(exc),
+                str(exc),
+            )
         tp = providers.select_torrent_provider(both, "alldebrid")
         check("pinning a torrent provider for a magnet works", tp[0] == "alldebrid", str(tp[1]))
         try:
@@ -299,20 +340,24 @@ def main() -> int:
             providers.select_torrent_provider(both, "tb7")
             check("pinning tb7 for a magnet → error", False)
         except providers.SourceError as exc:
-            check("pinning tb7 for a magnet → error",
-                  "does not handle torrents" in str(exc), str(exc))
-        check("auto with no torrent slot but a link slot → error instead of tb7",
-              _source_torrent_error({"debrid": {"link_provider": "tb7",
-                                                   "tb7_username": USERNAME, "tb7_password": PASSWORD}}))
+            check("pinning tb7 for a magnet → error", "does not handle torrents" in str(exc), str(exc))
+        check(
+            "auto with no torrent slot but a link slot → error instead of tb7",
+            _source_torrent_error(
+                {"debrid": {"link_provider": "tb7", "tb7_username": USERNAME, "tb7_password": PASSWORD}}
+            ),
+        )
 
         print("\ntb7 unlock flow")
         result = tb7.resolve_link(creds, "https://rapidgator.net/file/abc")
-        check("unlock returns a direct link", result["url"] == f"http://localhost:{server.server_address[1]}/file.bin",
-              result.get("url", ""))
+        check(
+            "unlock returns a direct link",
+            result["url"] == f"http://localhost:{server.server_address[1]}/file.bin",
+            result.get("url", ""),
+        )
         check("unlock returns the file name", result["name"] == "Example.File.part1.rar", result.get("name", ""))
-        check("unlock returns the size", result["size"] == int(1.5 * 1000 ** 3), str(result.get("size")))
-        check("external link has no session cookie", "Cookie" not in result["headers"],
-              str(result.get("headers")))
+        check("unlock returns the size", result["size"] == int(1.5 * 1000**3), str(result.get("size")))
+        check("external link has no session cookie", "Cookie" not in result["headers"], str(result.get("headers")))
         check("external link carries a Referer", "Referer" in result["headers"])
 
         try:
@@ -331,10 +376,12 @@ def main() -> int:
 
         print("\ntb7 login and account")
         account = tb7.account_info(creds)
-        check("premium validity is parsed", account.get("premium_until") == "01.12.2026 / 12:00",
-              str(account))
-        check("remaining transfer is parsed", account.get("traffic_left_bytes") == int(8.5 * 1000 ** 3),
-              str(account.get("traffic_left_bytes")))
+        check("premium validity is parsed", account.get("premium_until") == "01.12.2026 / 12:00", str(account))
+        check(
+            "remaining transfer is parsed",
+            account.get("traffic_left_bytes") == int(8.5 * 1000**3),
+            str(account.get("traffic_left_bytes")),
+        )
         check("cached account is available", tb7.cached_account(creds).get("premium") is True)
 
         bad = {"tb7_username": USERNAME, "tb7_password": "wrong"}
@@ -349,6 +396,7 @@ def main() -> int:
         print("\nStop handling")
         tb7.forget_sessions()
         import threading as _threading
+
         stopped = _threading.Event()
         stopped.set()
         partial = tb7.resolve_link(creds, "https://rapidgator.net/file/abc", stopped)
@@ -357,10 +405,13 @@ def main() -> int:
 
         print("\nTransient secrets are not persisted")
         task = {
-            "id": "dl_x", "url": "https://rapidgator.net/file/abc", "status": "completed",
+            "id": "dl_x",
+            "url": "https://rapidgator.net/file/abc",
+            "status": "completed",
             "_debrid_key": PASSWORD,
-            "_files": [{"id": 1, "name": "a.bin", "_link_url": "https://x/y",
-                        "_link_url_headers": {"Cookie": "sid=ok"}}],
+            "_files": [
+                {"id": 1, "name": "a.bin", "_link_url": "https://x/y", "_link_url_headers": {"Cookie": "sid=ok"}}
+            ],
         }
         store = _CaptureStore()
         download_tasks.write([task], store)
@@ -370,10 +421,8 @@ def main() -> int:
         check("_debrid_key is stripped", "_debrid_key" not in task_saved)
         saved_files = task_saved.get("_files") or [{}]
         check("per-file headers are stripped", "_link_url_headers" not in saved_files[0])
-        check("in-memory task keeps its headers",
-              task["_files"][0]["_link_url_headers"] == {"Cookie": "sid=ok"})
-        check("download links are still persisted",
-              saved_files[0].get("_link_url") == "https://x/y")
+        check("in-memory task keeps its headers", task["_files"][0]["_link_url_headers"] == {"Cookie": "sid=ok"})
+        check("download links are still persisted", saved_files[0].get("_link_url") == "https://x/y")
     finally:
         tb7.BASE_URL = original_base
         tb7.forget_sessions()

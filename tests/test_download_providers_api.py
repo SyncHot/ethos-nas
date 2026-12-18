@@ -58,10 +58,17 @@ def _b64(data: bytes) -> str:
 
 def _token(role: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": f"prov-{role}", "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": f"prov-{role}",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -198,9 +205,11 @@ def main() -> int:
     }
     log = open(log_path, "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     admin = _token("admin")
     user = _token("user")
@@ -217,37 +226,53 @@ def main() -> int:
         by_id = {p.get("id"): p for p in catalogue}
         check("GET /providers → 200", status == 200, f"HTTP {status}")
         check("five providers are listed", len(catalogue) == 5, str([p.get("id") for p in catalogue]))
-        check("local is an engine provider without credentials",
-              by_id.get("local", {}).get("kind") == "engine"
-              and by_id.get("local", {}).get("credentials") == [])
+        check(
+            "local is an engine provider without credentials",
+            by_id.get("local", {}).get("kind") == "engine" and by_id.get("local", {}).get("credentials") == [],
+        )
         check("tb7 is a multihoster", by_id.get("tb7", {}).get("kind") == "multihoster")
-        check("tb7 lists its hosters",
-              by_id.get("tb7", {}).get("hosters") == ["rapidgator.net", "k2s.cc", "nitroflare.com"],
-              str(by_id.get("tb7", {}).get("hosters")))
-        check("slots are derived from capabilities",
-              set((body or {}).get("slots", {}).get("torrent") or [])
-              == {"realdebrid", "alldebrid", "torbox", "local"}
-              and set((body or {}).get("slots", {}).get("link") or []) == {"alldebrid", "tb7"})
+        check(
+            "tb7 lists its hosters",
+            by_id.get("tb7", {}).get("hosters") == ["rapidgator.net", "k2s.cc", "nitroflare.com"],
+            str(by_id.get("tb7", {}).get("hosters")),
+        )
+        check(
+            "slots are derived from capabilities",
+            set((body or {}).get("slots", {}).get("torrent") or []) == {"realdebrid", "alldebrid", "torbox", "local"}
+            and set((body or {}).get("slots", {}).get("link") or []) == {"alldebrid", "tb7"},
+        )
         check("no provider is active yet", (body or {}).get("active") == {"torrent": "", "link": ""})
 
         print("\nHoster link without a provider")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin, {
-            "url": "https://rapidgator.net/file/01c2f90394aaa63e0d40aa05e7d1a71b/Example.mkv.html",
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/tasks",
+            admin,
+            {
+                "url": "https://rapidgator.net/file/01c2f90394aaa63e0d40aa05e7d1a71b/Example.mkv.html",
+            },
+        )
         detail = str((body or {}).get("detail") or "") if isinstance(body, dict) else ""
         check("a hoster page without a link provider → 400", status == 400, f"HTTP {status}: {body}")
         check("the error asks for a link provider", "link provider" in detail, detail)
         check("the error names AllDebrid as the any-host option", "AllDebrid" in detail, detail)
 
         print("\nSave credentials")
-        status, cfg = _call(base, "POST", "/api/downloads/config", admin, {
-            "download_dir": str(download_dir),
-            "debrid": {
-                "link_provider": "tb7",
-                "tb7_username": USERNAME,
-                "tb7_password": PASSWORD,
+        status, cfg = _call(
+            base,
+            "POST",
+            "/api/downloads/config",
+            admin,
+            {
+                "download_dir": str(download_dir),
+                "debrid": {
+                    "link_provider": "tb7",
+                    "tb7_username": USERNAME,
+                    "tb7_password": PASSWORD,
+                },
             },
-        })
+        )
         db = (cfg or {}).get("debrid") or {}
         check("config save → 200", status == 200, f"HTTP {status}")
         check("link slot is set", db.get("link_provider") == "tb7", str(db))
@@ -256,45 +281,62 @@ def main() -> int:
         check("masked password differs from the real one", PASSWORD not in json.dumps(cfg))
 
         status, ucfg = _call(base, "GET", "/api/downloads/config", user)
-        check("user config masks the password too",
-              ((ucfg or {}).get("debrid") or {}).get("tb7_password") == "****" + PASSWORD[-4:]
-              and PASSWORD not in json.dumps(ucfg))
+        check(
+            "user config masks the password too",
+            ((ucfg or {}).get("debrid") or {}).get("tb7_password") == "****" + PASSWORD[-4:]
+            and PASSWORD not in json.dumps(ucfg),
+        )
 
         status, body = _call(base, "GET", "/api/downloads/providers", admin)
         check("GET /providers never returns the password", PASSWORD not in json.dumps(body))
         tb7_entry = next((p for p in (body or {}).get("providers") or [] if p.get("id") == "tb7"), {})
         tb7_fields = {f.get("name"): f for f in tb7_entry.get("credentials") or []}
-        check("tb7 declares username + password",
-              set(tb7_fields) == {"tb7_username", "tb7_password"}, str(tb7_fields))
+        check("tb7 declares username + password", set(tb7_fields) == {"tb7_username", "tb7_password"}, str(tb7_fields))
         check("password field is marked as set", tb7_fields.get("tb7_password", {}).get("set") is True)
         check("username field is not secret", tb7_fields.get("tb7_username", {}).get("secret") is False)
 
         print("\nVerify")
-        status, body = _call(base, "POST", "/api/downloads/verify", admin, {
-            "provider": "tb7",
-            "credentials": {"tb7_username": USERNAME, "tb7_password": "****" + PASSWORD[-4:]},
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/verify",
+            admin,
+            {
+                "provider": "tb7",
+                "credentials": {"tb7_username": USERNAME, "tb7_password": "****" + PASSWORD[-4:]},
+            },
+        )
         account = (body or {}).get("account") or {}
         check("masked password verifies with the stored one", status == 200, f"HTTP {status}: {body}")
-        check("account summary is returned",
-              account.get("premium_until") == "01.12.2026 / 12:00"
-              and account.get("traffic_left_bytes") == int(8.5 * 1000 ** 3), str(account))
-        status, body = _call(base, "POST", "/api/downloads/verify", admin, {
-            "provider": "tb7",
-            "credentials": {"tb7_username": USERNAME, "tb7_password": "wrong-password"},
-        })
+        check(
+            "account summary is returned",
+            account.get("premium_until") == "01.12.2026 / 12:00"
+            and account.get("traffic_left_bytes") == int(8.5 * 1000**3),
+            str(account),
+        )
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/verify",
+            admin,
+            {
+                "provider": "tb7",
+                "credentials": {"tb7_username": USERNAME, "tb7_password": "wrong-password"},
+            },
+        )
         check("wrong password → 401", status == 401, f"HTTP {status}: {body}")
         status, body = _call(base, "POST", "/api/downloads/verify", admin, {"provider": "nope"})
         check("unknown provider → 400", status == 400, f"HTTP {status}")
-        check("user cannot verify", _call(base, "POST", "/api/downloads/verify", user,
-                                          {"provider": "tb7"})[0] == 403)
+        check("user cannot verify", _call(base, "POST", "/api/downloads/verify", user, {"provider": "tb7"})[0] == 403)
 
         print("\nRouting")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://rapidgator.net/file/abc"})
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin, {"url": "https://rapidgator.net/file/abc"})
         task_id = (body or {}).get("id") if isinstance(body, dict) else None
-        check("listed hoster URL → debrid_link task", status == 200 and (body or {}).get("kind") == "debrid_link",
-              f"HTTP {status}: {body}")
+        check(
+            "listed hoster URL → debrid_link task",
+            status == 200 and (body or {}).get("kind") == "debrid_link",
+            f"HTTP {status}: {body}",
+        )
         check("task records the tb7 provider", (body or {}).get("provider") == "tb7", str((body or {}).get("provider")))
 
         deadline = time.time() + 30
@@ -304,73 +346,116 @@ def main() -> int:
             if (final or {}).get("status") in ("completed", "error", "canceled"):
                 break
             time.sleep(0.4)
-        check("tb7 link download completes", (final or {}).get("status") == "completed",
-              f"status={((final or {}).get('status'))} error={((final or {}).get('error'))}")
+        check(
+            "tb7 link download completes",
+            (final or {}).get("status") == "completed",
+            f"status={((final or {}).get('status'))} error={((final or {}).get('error'))}",
+        )
         dest = download_dir / "Example.File.part1.rar"
         check("file is written with the provider name", dest.is_file(), str(dest))
         if dest.is_file():
             check("file content matches", dest.read_bytes() == FILE_BYTES, str(dest.stat().st_size))
 
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "magnet:?xt=urn:btih:" + "a" * 40})
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin, {"url": "magnet:?xt=urn:btih:" + "a" * 40})
         check("magnet without a torrent provider → 400", status == 400, f"HTTP {status}: {body}")
         detail = str((body or {}).get("detail") or "")
         check("magnet error explains the tb7 limitation", "tb7" in detail and "torrent" in detail.lower(), detail)
 
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://example.com/plain-file.bin"})
-        check("an unlisted host falls back to the HTTP engine",
-              status == 200 and (body or {}).get("kind") == "http", f"HTTP {status}: {body}")
+        status, body = _call(base, "POST", "/api/downloads/tasks", admin, {"url": "https://example.com/plain-file.bin"})
+        check(
+            "an unlisted host falls back to the HTTP engine",
+            status == 200 and (body or {}).get("kind") == "http",
+            f"HTTP {status}: {body}",
+        )
 
         print("\nSource selection")
         status, body = _call(base, "GET", f"/api/downloads/tasks/{task_id}", admin)
-        check("legacy/auto task reports source=auto",
-              (body or {}).get("source") == "auto", str((body or {}).get("source")))
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://example.com/a.bin", "source": "bogus"})
+        check(
+            "legacy/auto task reports source=auto",
+            (body or {}).get("source") == "auto",
+            str((body or {}).get("source")),
+        )
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "https://example.com/a.bin", "source": "bogus"}
+        )
         detail = str((body or {}).get("detail") or "")
-        check("unknown source → 400", status == 400 and "Unknown download source" in detail,
-              f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://rapidgator.net/file/abc", "source": "direct"})
-        check("source=direct forces the HTTP engine for a known hoster",
-              status == 200 and (body or {}).get("kind") == "http"
-              and (body or {}).get("source") == "direct", f"HTTP {status}: {body}")
+        check("unknown source → 400", status == 400 and "Unknown download source" in detail, f"HTTP {status}: {detail}")
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "https://rapidgator.net/file/abc", "source": "direct"}
+        )
+        check(
+            "source=direct forces the HTTP engine for a known hoster",
+            status == 200 and (body or {}).get("kind") == "http" and (body or {}).get("source") == "direct",
+            f"HTTP {status}: {body}",
+        )
         direct_id = (body or {}).get("id") if isinstance(body, dict) else None
         if direct_id:
             _call(base, "POST", f"/api/downloads/tasks/{direct_id}/cancel", admin)
             _call(base, "DELETE", f"/api/downloads/tasks/{direct_id}", admin)
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://example.com/a.bin", "source": "tb7"})
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "https://example.com/a.bin", "source": "tb7"}
+        )
         detail = str((body or {}).get("detail") or "")
-        check("source=tb7 on an unlisted host → 400", status == 400 and "does not support" in detail,
-              f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://rapidgator.net/file/abc", "source": "realdebrid"})
+        check(
+            "source=tb7 on an unlisted host → 400",
+            status == 400 and "does not support" in detail,
+            f"HTTP {status}: {detail}",
+        )
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/tasks",
+            admin,
+            {"url": "https://rapidgator.net/file/abc", "source": "realdebrid"},
+        )
         detail = str((body or {}).get("detail") or "")
-        check("source=realdebrid on a link → 400 capability error",
-              status == 400 and "does not unlock hoster links" in detail, f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://rapidgator.net/file/abc", "source": "alldebrid"})
+        check(
+            "source=realdebrid on a link → 400 capability error",
+            status == 400 and "does not unlock hoster links" in detail,
+            f"HTTP {status}: {detail}",
+        )
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/tasks",
+            admin,
+            {"url": "https://rapidgator.net/file/abc", "source": "alldebrid"},
+        )
         detail = str((body or {}).get("detail") or "")
-        check("source=<unconfigured provider> → 400", status == 400 and "not configured" in detail,
-              f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "direct"})
+        check(
+            "source=<unconfigured provider> → 400",
+            status == 400 and "not configured" in detail,
+            f"HTTP {status}: {detail}",
+        )
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "direct"}
+        )
         detail = str((body or {}).get("detail") or "")
-        check("source=direct on a magnet → 400", status == 400 and "torrent provider" in detail,
-              f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "tb7"})
+        check(
+            "source=direct on a magnet → 400",
+            status == 400 and "torrent provider" in detail,
+            f"HTTP {status}: {detail}",
+        )
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "magnet:?xt=urn:btih:" + "a" * 40, "source": "tb7"}
+        )
         detail = str((body or {}).get("detail") or "")
-        check("source=tb7 on a magnet → 400 torrent capability error",
-              status == 400 and "does not handle torrents" in detail, f"HTTP {status}: {detail}")
-        status, body = _call(base, "POST", "/api/downloads/tasks", admin,
-                             {"url": "https://rapidgator.net/file/abc", "source": "tb7"})
-        check("source=tb7 pins the provider for a supported hoster",
-              status == 200 and (body or {}).get("kind") == "debrid_link"
-              and (body or {}).get("provider") == "tb7"
-              and (body or {}).get("source") == "tb7", f"HTTP {status}: {body}")
+        check(
+            "source=tb7 on a magnet → 400 torrent capability error",
+            status == 400 and "does not handle torrents" in detail,
+            f"HTTP {status}: {detail}",
+        )
+        status, body = _call(
+            base, "POST", "/api/downloads/tasks", admin, {"url": "https://rapidgator.net/file/abc", "source": "tb7"}
+        )
+        check(
+            "source=tb7 pins the provider for a supported hoster",
+            status == 200
+            and (body or {}).get("kind") == "debrid_link"
+            and (body or {}).get("provider") == "tb7"
+            and (body or {}).get("source") == "tb7",
+            f"HTTP {status}: {body}",
+        )
         pinned_id = (body or {}).get("id") if isinstance(body, dict) else None
         if pinned_id:
             deadline = time.time() + 30
@@ -382,20 +467,38 @@ def main() -> int:
 
         print("\nSlot validation")
         status, cfg = _call(base, "POST", "/api/downloads/config", admin, {"debrid": {"provider": "tb7"}})
-        check("tb7 cannot become the torrent provider",
-              ((cfg or {}).get("debrid") or {}).get("provider") == ""
-              and ((cfg or {}).get("debrid") or {}).get("link_provider") == "tb7", str((cfg or {}).get("debrid")))
-        status, cfg = _call(base, "POST", "/api/downloads/config", admin,
-                            {"debrid": {"provider": "realdebrid", "link_provider": "torbox"}})
-        check("torbox cannot become the link provider",
-              ((cfg or {}).get("debrid") or {}).get("link_provider") == ""
-              and ((cfg or {}).get("debrid") or {}).get("provider") == "realdebrid", str((cfg or {}).get("debrid")))
-        status, cfg = _call(base, "POST", "/api/downloads/config", user,
-                            {"debrid": {"link_provider": "", "tb7_password": "user-overwrite"}})
-        check("a non-admin cannot change provider credentials",
-              ((cfg or {}).get("debrid") or {}).get("link_provider") == ""
-              and ((cfg or {}).get("debrid") or {}).get("tb7_password") == "****" + PASSWORD[-4:],
-              str((cfg or {}).get("debrid")))
+        check(
+            "tb7 cannot become the torrent provider",
+            ((cfg or {}).get("debrid") or {}).get("provider") == ""
+            and ((cfg or {}).get("debrid") or {}).get("link_provider") == "tb7",
+            str((cfg or {}).get("debrid")),
+        )
+        status, cfg = _call(
+            base,
+            "POST",
+            "/api/downloads/config",
+            admin,
+            {"debrid": {"provider": "realdebrid", "link_provider": "torbox"}},
+        )
+        check(
+            "torbox cannot become the link provider",
+            ((cfg or {}).get("debrid") or {}).get("link_provider") == ""
+            and ((cfg or {}).get("debrid") or {}).get("provider") == "realdebrid",
+            str((cfg or {}).get("debrid")),
+        )
+        status, cfg = _call(
+            base,
+            "POST",
+            "/api/downloads/config",
+            user,
+            {"debrid": {"link_provider": "", "tb7_password": "user-overwrite"}},
+        )
+        check(
+            "a non-admin cannot change provider credentials",
+            ((cfg or {}).get("debrid") or {}).get("link_provider") == ""
+            and ((cfg or {}).get("debrid") or {}).get("tb7_password") == "****" + PASSWORD[-4:],
+            str((cfg or {}).get("debrid")),
+        )
 
         print("\nPersistence")
         tasks_file = data_dir / "downloads_tasks.json"
@@ -412,8 +515,10 @@ def main() -> int:
         fixture.shutdown()
         fixture.server_close()
 
-    print(f"\n{'FAIL' if any(not ok for _n, ok, _d in RESULTS) else 'OK'} — "
-          f"{sum(1 for _n, ok, _d in RESULTS if not ok)} failure(s)")
+    print(
+        f"\n{'FAIL' if any(not ok for _n, ok, _d in RESULTS) else 'OK'} — "
+        f"{sum(1 for _n, ok, _d in RESULTS if not ok)} failure(s)"
+    )
     return 1 if any(not ok for _n, ok, _d in RESULTS) else 0
 
 

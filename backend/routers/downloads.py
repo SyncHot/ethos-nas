@@ -851,7 +851,8 @@ def _torrent_local_worker(task: dict, stop_event: threading.Event) -> None:
                         {
                             **prev,
                             "id": idx,
-                            "name": os.path.basename(str(f.get("path") or "").replace("\\", "/")) or prev.get("name", ""),
+                            "name": os.path.basename(str(f.get("path") or "").replace("\\", "/"))
+                            or prev.get("name", ""),
                             "size": length,
                             "path": str(f.get("path") or ""),
                             "is_selected": bool(f.get("selected", True)),
