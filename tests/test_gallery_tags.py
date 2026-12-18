@@ -195,13 +195,18 @@ def test_tag_store():
     seed_user = "tags-cap"
     store = photos_ml_service._tag_store(seed_user)
     now = time.time()
-    seeded = {f"/seed/{i}.jpg": {"tags": ["x"], "computed_at": now - (photos_ml_service.TAG_CACHE_MAX - i), "key": ""} for i in range(photos_ml_service.TAG_CACHE_MAX + 10)}
+    seeded = {
+        f"/seed/{i}.jpg": {"tags": ["x"], "computed_at": now - (photos_ml_service.TAG_CACHE_MAX - i), "key": ""}
+        for i in range(photos_ml_service.TAG_CACHE_MAX + 10)
+    }
     store.save({"version": 1, "paths": seeded})
     photos_ml_service.cache_tags(seed_user, "/seed/new.jpg", ["x"], now, "")
     trimmed = photos_ml_service.load_tag_cache(seed_user)
     check(
         "store: bounded eviction keeps TAG_CACHE_MAX entries (newest first)",
-        len(trimmed) == photos_ml_service.TAG_CACHE_MAX and os.path.join(HOME, "a.jpg") not in trimmed and "/seed/new.jpg" in trimmed,
+        len(trimmed) == photos_ml_service.TAG_CACHE_MAX
+        and os.path.join(HOME, "a.jpg") not in trimmed
+        and "/seed/new.jpg" in trimmed,
         f"len={len(trimmed)}",
     )
 
@@ -223,7 +228,15 @@ def test_items_tag_filter():
         [
             {"path": a_path, "name": "a.jpg", "folder": HOME, "size": 1, "modified": 1.0, "type": "image"},
             {"path": b_path, "name": "b.jpg", "folder": HOME, "size": 1, "modified": 2.0, "type": "image"},
-            {"path": secret_path, "name": "secret.jpg", "folder": HOME, "size": 1, "modified": 3.0, "type": "image", "private": True},
+            {
+                "path": secret_path,
+                "name": "secret.jpg",
+                "folder": HOME,
+                "size": 1,
+                "modified": 3.0,
+                "type": "image",
+                "private": True,
+            },
         ],
     )
     photos_ml_service.cache_tags(USER, a_path, ["dog"], 100.0, "")
@@ -239,16 +252,30 @@ def test_items_tag_filter():
     )
 
     r = client.get("/api/gallery/items", params={"tag": "Dog"}, headers=hdrs(USER))
-    check("items?tag=Dog: case-insensitive", r.status_code == 200 and r.json().get("total") == 1, f"HTTP {r.status_code}")
+    check(
+        "items?tag=Dog: case-insensitive", r.status_code == 200 and r.json().get("total") == 1, f"HTTP {r.status_code}"
+    )
 
     r = client.get("/api/gallery/items", params={"tag": "cat"}, headers=hdrs(USER))
-    check("items?tag=cat: unknown tag → empty", r.status_code == 200 and r.json().get("total") == 0, f"HTTP {r.status_code}")
+    check(
+        "items?tag=cat: unknown tag → empty",
+        r.status_code == 200 and r.json().get("total") == 0,
+        f"HTTP {r.status_code}",
+    )
 
     r = client.get("/api/gallery/items", params={"q": "b", "tag": "dog"}, headers=hdrs(USER))
-    check("items?q=b&tag=dog: composes with free-text search", r.status_code == 200 and r.json().get("total") == 0, f"HTTP {r.status_code}")
+    check(
+        "items?q=b&tag=dog: composes with free-text search",
+        r.status_code == 200 and r.json().get("total") == 0,
+        f"HTTP {r.status_code}",
+    )
 
     r = client.get("/api/gallery/items", params={"tag": "dog"}, headers=hdrs(OTHER))
-    check("items?tag=dog: another account sees nothing (isolation)", r.status_code == 200 and r.json().get("total") == 0, f"HTTP {r.status_code}")
+    check(
+        "items?tag=dog: another account sees nothing (isolation)",
+        r.status_code == 200 and r.json().get("total") == 0,
+        f"HTTP {r.status_code}",
+    )
 
     r = client.get("/api/gallery/items", params={"tag": "dog"})
     check("items?tag=dog without JWT → 401", r.status_code == 401, f"HTTP {r.status_code}")
@@ -275,7 +302,11 @@ def test_tags_endpoint():
             f"HTTP {r.status_code} {body}",
         )
     entry = photos_ml_service.load_tag_cache(ADMIN).get(str(photo)) or {}
-    check("tags: suggestion persisted in the per-user store", entry.get("tags") == ["dog", "park"] and bool(entry.get("key")), str(entry))
+    check(
+        "tags: suggestion persisted in the per-user store",
+        entry.get("tags") == ["dog", "park"] and bool(entry.get("key")),
+        str(entry),
+    )
 
     # cache-first: engine down, but the store still answers (AC1 persistence)
     package_client.is_available = lambda pkg_id: False
@@ -290,7 +321,11 @@ def test_tags_endpoint():
 
         # nothing cached + engine down → 503, never a crash
         r = client.get("/api/gallery/tags", params={"path": str(other)}, headers=hdrs(ADMIN, "admin"))
-        check("tags: engine unreachable + no cache → 503 engine_unavailable", r.status_code == 503 and r.json().get("detail") == "engine_unavailable", f"HTTP {r.status_code}")
+        check(
+            "tags: engine unreachable + no cache → 503 engine_unavailable",
+            r.status_code == 503 and r.json().get("detail") == "engine_unavailable",
+            f"HTTP {r.status_code}",
+        )
     finally:
         package_client.is_available = _ORIG_AVAILABLE
         package_client.service_port = _ORIG_PORT
@@ -299,7 +334,20 @@ def test_tags_endpoint():
     r = client.get("/api/gallery/tags", params={"path": str(photo) + g.ENC_SUFFIX}, headers=hdrs(ADMIN, "admin"))
     check("tags: .ethos.enc path → 404", r.status_code == 404, f"HTTP {r.status_code}")
 
-    _seed_index(ADMIN, [{"path": str(photo), "name": "photo.jpg", "folder": str(DATA), "size": 1, "modified": 1.0, "type": "image", "private": True}])
+    _seed_index(
+        ADMIN,
+        [
+            {
+                "path": str(photo),
+                "name": "photo.jpg",
+                "folder": str(DATA),
+                "size": 1,
+                "modified": 1.0,
+                "type": "image",
+                "private": True,
+            }
+        ],
+    )
     try:
         r = client.get("/api/gallery/tags", params={"path": str(photo)}, headers=hdrs(ADMIN, "admin"))
         check("tags: private-flagged item → 404 (never exposed)", r.status_code == 404, f"HTTP {r.status_code}")

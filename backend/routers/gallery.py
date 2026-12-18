@@ -2535,5 +2535,7 @@ async def gallery_tags(path: str = Query(..., description="Absolute path of the 
         # Graceful degradation: the Photos app hides the tag chips, nothing crashes.
         logger.error("Photos ML engine unavailable for tags: %s", exc, exc_info=True)
         raise HTTPException(status_code=503, detail="engine_unavailable") from None
-    await asyncio.to_thread(photos_ml_service.cache_tags, username, abs_path, result["tags"], result["computed_at"], key)
+    await asyncio.to_thread(
+        photos_ml_service.cache_tags, username, abs_path, result["tags"], result["computed_at"], key
+    )
     return {"path": abs_path, "tags": result["tags"], "cached": result["cached"], "computed_at": result["computed_at"]}
