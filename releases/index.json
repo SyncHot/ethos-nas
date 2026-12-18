@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-18T03:18:55+00:00",
+  "generated_at": "2026-12-18T03:52:01+00:00",
   "latest": {
-    "version": "2.56.57",
-    "git_sha": "0f9be68",
-    "git_sha_full": "0f9be68d5ddc61d30b586626773e46928cd0a978",
-    "build": 674,
-    "released_at": "2026-12-18T03:18:55+00:00",
-    "notes": "Photos: face clusters API (GET /api/gallery/faces) with per-user cluster naming that survives rescans; private items never exposed, graceful degradation when the ML engine is absent (#157)"
+    "version": "2.56.58",
+    "git_sha": "7c294ba",
+    "git_sha_full": "7c294ba6829f6261c01043c8017f2fb97678efdc",
+    "build": 678,
+    "released_at": "2026-12-18T03:52:01+00:00",
+    "notes": "Photos: AI tag suggestions (GET /api/gallery/tags) and searchable tag filter on the library (GET /api/gallery/items?tag=...)"
   },
   "releases": [
+    {
+      "version": "2.56.58",
+      "git_sha": "7c294ba",
+      "git_sha_full": "7c294ba6829f6261c01043c8017f2fb97678efdc",
+      "build": 678,
+      "released_at": "2026-12-18T03:52:01+00:00",
+      "notes": "Photos: AI tag suggestions (GET /api/gallery/tags) and searchable tag filter on the library (GET /api/gallery/items?tag=...)"
+    },
     {
       "version": "2.56.57",
       "git_sha": "0f9be68",
@@ -200,14 +208,6 @@
       "git_sha_full": "fa757bae59e5fa6abb2675076c71b61e1413d77d",
       "build": 590,
       "released_at": "2026-12-15T02:57:00+00:00",
-      "notes": ""
-    },
-    {
-      "version": "2.56.33",
-      "git_sha": "b4c1d25",
-      "git_sha_full": "b4c1d25f19c552e76676b9694ed1159e98370f9d",
-      "build": 587,
-      "released_at": "2026-12-15T02:52:44+00:00",
       "notes": ""
     }
   ]
