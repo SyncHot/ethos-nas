@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.61] - 2026-12-18
+
+### Added
+
+- Downloads: each task can choose its source — `auto` (default), `direct` (plain URL download), or a
+  pinned link/torrent provider from Settings — with clear errors for unknown, unconfigured or
+  incompatible providers (#165).
+
+### Fixed
+
+- PWA: standalone apps (Notes, Videos, Music, Books, Terminal) now precache their full module graph
+  for offline boot — missing `shell-variant.js` and `terminal-paste-image.js` left Books stuck before
+  it rendered. A new asset guard checks every standalone PWA entry point stays precached (#163).
+
 ## [2.56.60] - 2026-12-18
 
 ### Added
