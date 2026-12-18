@@ -24,6 +24,9 @@ REST:
 - GET  /api/gallery/items           — paginated media items (the main data API;
                                        private items hidden unless view=private,
                                        which requires a valid Private session)
+- GET  /api/gallery/geo             — bounded list of geo-tagged items for the
+                                       map view (index-backed; private items
+                                       never included)
 - POST /api/gallery/private         — flag items private/public; making private
                                        encrypts the file at rest, making public
                                        decrypts and restores it
@@ -65,6 +68,7 @@ import sqlite3
 import stat
 import threading
 import time
+from urllib.parse import quote
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1940,6 +1944,54 @@ async def gallery_months(
         months.append({"month": key, "label": label, "count": count,
                        "videos": videos, "images": count - videos})
     return {"months": months}
+
+
+GEO_DEFAULT_LIMIT = 500
+GEO_MAX_LIMIT = 2000
+
+
+@router.get("/geo")
+async def gallery_geo(
+    folder: str = Query(default="", description="Restrict to this folder (recursive). Empty = whole library."),
+    limit: int = Query(default=GEO_DEFAULT_LIMIT, ge=1, le=GEO_MAX_LIMIT,
+                       description=f"Max items returned (1–{GEO_MAX_LIMIT})."),
+):
+    """Geo-tagged items for the map view — straight from the index, bounded.
+
+    Same scoping as the normal /items views: the caller's configured library
+    only (router-level path scope + per-identity index), private and
+    encrypted items are never returned. No new scanning — reuses the EXIF
+    GPS already extracted at scan time (`media.lat`/`media.lon`).
+
+    Returns {total, limit, stale, items:[{path,name,folder,taken,lat,lon,
+    thumb}]} newest-first; `thumb` is a ready-to-use thumbnail URL.
+    """
+    _ensure_fresh_index()
+    cfg = _load_config()
+    include_videos = bool(cfg["options"].get("include_videos", True))
+    scoped = _scoped_items(folder, view_private=False, include_videos=include_videos)
+    geo = [it for it in scoped
+           if it.get("lat") is not None and it.get("lon") is not None
+           and not str(it.get("path") or "").endswith(ENC_SUFFIX)]
+    total = len(geo)
+    ordered = _sort_items(geo, "date_desc")
+    page = ordered[:limit]
+    return {
+        "total": total,
+        "limit": limit,
+        "stale": bool(_index_state["scanning"]),
+        "items": [{
+            "path": it["path"],
+            "name": it["name"],
+            "folder": it["folder"],
+            "taken": it.get("taken"),
+            "lat": it["lat"],
+            "lon": it["lon"],
+            "thumb": (f"/api/files/thumbnail?path={quote(it['path'], safe='')}"
+                      f"&size=150&v={int(it.get('modified') or 0)}"),
+        } for it in page],
+    }
+
 
 @router.get("/cameras")
 async def gallery_cameras(

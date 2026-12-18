@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.56] - 2026-12-18
+
+### Added
+
+- Photos: `GET /api/gallery/geo` — bounded list of geo-tagged items (path, thumbnail URL,
+  taken date, lat/lon) for the map view, straight from the existing index; private and
+  encrypted items are never included (#158).
+
 ## [2.56.55] - 2026-12-18
 
 ### Added
