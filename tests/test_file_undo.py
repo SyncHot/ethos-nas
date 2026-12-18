@@ -122,6 +122,15 @@ def main() -> int:
     y_bin = os.path.join(data_dir, "y.bin")
 
     try:
+        print("Step 0: drain leftover undo entries from earlier tests/runs")
+        for _ in range(10):
+            status, body = api("POST", "/api/files/undo", token)
+            if status == 404:
+                break
+            if status == 200:
+                # An earlier test left an undoable live entry behind; drain it so
+                # the stack assertions below start from a known-empty state.
+                print(f"  [warn] drained leftover undo entry: {body}")
         FX.mkdir_p(data_dir)
         FX.mkdir_p(dest_dir)
         check(

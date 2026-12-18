@@ -39,6 +39,7 @@ os.environ.update({
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
+from ui_wait import wait_for_js  # noqa: E402
 
 RESULTS: list[tuple[str, bool, str]] = []
 
@@ -230,9 +231,26 @@ def main() -> int:
                 "() => document.getElementById('vd-video').duration > 1", timeout=20000)
             page.evaluate(
                 "() => { const v = document.getElementById('vd-video'); v.pause(); v.currentTime = 6; }")
-            page.wait_for_timeout(1200)
+            wait_for_js(
+                page,
+                "() => { const v = document.getElementById('vd-video');"
+                " return !v.seeking && v.readyState >= 1 && v.currentTime >= 5.5; }",
+                timeout=15000,
+            )
             page.click("#vd-player-back")
-            page.wait_for_timeout(800)
+            saved = False
+            for _ in range(40):
+                saved = page.evaluate(
+                    "async (path) => { const m = await import('/static/videos/offline.js');"
+                    " const row = (await m.allLocalResumes()).find((r) => r.path === path);"
+                    " return !!row && row.time >= 5.5; }",
+                    watched,
+                )
+                if saved:
+                    break
+                page.wait_for_timeout(250)
+            check("local resume position was saved before leaving", saved)
+            page.wait_for_timeout(100)
 
             # ── Resumable transfer: a cut stream continues with Range ──────
             # A fake job whose first response closes after 100 of 300 bytes.

@@ -236,6 +236,10 @@ def main() -> int:
             # Authenticated session + open Files directly in the fixture dir.
             ctx.add_init_script(
                 f"localStorage.setItem('token', {json.dumps(token)});"
+                # #152 makes the card-grid shell the default on phone viewports;
+                # this test covers the #35 classic phone window layout, which is
+                # still selectable via the 'windows' variant (cards: test_card_shell).
+                "localStorage.setItem('ethos-shell-variant', 'windows');"
                 # The app persists last-path RAW (_fmSavePref('ethos-fm-last-path',
                 # state.path)) and _fmPref reads it back without JSON.parse — only
                 # ethos-fm-sort is JSON-encoded. Seeding a double-encoded value puts

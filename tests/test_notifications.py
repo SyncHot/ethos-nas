@@ -343,13 +343,11 @@ def part_b(token) -> int:
         page.reload(wait_until="networkidle")
         page.fill('[data-testid="login-username"]', USER)
         page.fill('[data-testid="login-password"]', PASS)
-        page.click('[data-testid="login-submit"]')
-        page.wait_for_function(
-            "() => { const o = document.getElementById('loginOverlay'); return !o || o.style.display === 'none'; }",
-            timeout=20_000,
-        )
-
-        # Bell present on the taskbar.
+        # Login triggers window.location.reload(); wait for that navigation and
+        # for the new document's shell before touching the badge/drawer.
+        with page.expect_navigation(wait_until="networkidle", timeout=30_000):
+            page.click('[data-testid="login-submit"]')
+        page.wait_for_selector('[data-testid="notification-trigger"]', state="visible", timeout=20_000)
         # The taskbar renders after the shell boots — wait for the bell instead
         # of sampling it the instant the login overlay disappears (slow-VM timing).
         try:
@@ -366,7 +364,7 @@ def part_b(token) -> int:
         badge = page.locator("#notificationCount")
         try:
             page.evaluate("window.pollUnreadCount && window.pollUnreadCount()")
-            page.wait_for_timeout(300)
+            page.wait_for_selector("#notificationCount:not(:empty)", timeout=10_000)
         except Exception:
             pass
         badge_text = (badge.inner_text().strip()) if badge.count() else ""
@@ -375,7 +373,7 @@ def part_b(token) -> int:
 
         # Click bell → drawer opens with our event row.
         page.locator('[data-testid="notification-trigger"]').click()
-        page.wait_for_selector("#notificationDrawer.open", timeout=5_000)
+        page.wait_for_selector("#notificationDrawer.open", timeout=8_000)
         if not check("drawer opened", page.locator("#notificationDrawer.open").count() == 1):
             failures += 1
         try:

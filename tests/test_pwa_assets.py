@@ -37,6 +37,40 @@ def png_size(path: Path) -> tuple[int, int] | None:
     return struct.unpack(">II", data[16:24])
 
 
+def pwa_precache_missing_assets(sw_js: str, entries: tuple[str, ...]) -> list[str]:
+    """Static PWA entry modules whose transitive JS imports are not precached.
+
+    A standalone page opened offline serves its HTML from the SW cache; if any
+    module in its graph is missing from the precache list the browser cannot
+    execute the page and the app stays blank (#163 / #152 regression).
+    """
+    precached = set(re.findall(r"'(/[^']+)'", sw_js))
+    import_pattern = re.compile(r"(?:from|import)\s*\(?\s*['\"]([^'\"]+\.js)['\"]")
+    missing: set[str] = set()
+    for entry in entries:
+        start = FRONTEND / entry.lstrip("/")
+        if not start.is_file():
+            missing.add(f"missing entry: {entry}")
+            continue
+        seen: set[Path] = set()
+        stack = [start]
+        while stack:
+            module = stack.pop()
+            if module in seen:
+                continue
+            seen.add(module)
+            url = "/" + module.relative_to(FRONTEND).as_posix()
+            if url.startswith("/static/") and url not in precached:
+                missing.add(url)
+            for spec in import_pattern.findall(module.read_text()):
+                if not spec.startswith("."):
+                    continue
+                target = (module.parent / spec).resolve()
+                if target.is_file():
+                    stack.append(target)
+    return sorted(missing)
+
+
 def main() -> int:
     manifest_path = FRONTEND / "manifest.webmanifest"
     check("manifest exists", manifest_path.is_file())
@@ -625,6 +659,21 @@ def main() -> int:
     check(
         "Settings links the /terminal phone app",
         "terminal-pwa-link" in settings_js and 'href="/terminal"' in settings_js,
+    )
+
+    sw_js = (FRONTEND / "sw.js").read_text()
+    pwa_entries = (
+        "/static/notes/notes.js",
+        "/static/videos/videos.js",
+        "/static/music/music.js",
+        "/static/books/books.js",
+        "/static/terminal/terminal.js",
+    )
+    missing_precache = pwa_precache_missing_assets(sw_js, pwa_entries)
+    check(
+        "every module in each standalone PWA graph is precached for offline boot",
+        not missing_precache,
+        ", ".join(missing_precache),
     )
 
     failed = [r for r in _results if not r[1]]
