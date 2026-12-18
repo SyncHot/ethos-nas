@@ -4,9 +4,9 @@ The engine (face clustering + tag suggestions) is a ``runtime: venv`` package;
 the core never imports it — it talks HTTP to its loopback port through
 ``services/package_client.py`` (issue #157). This module owns:
 
-- the raw cluster fetch (``GET /clusters``),
-- per-user persistence of user-given cluster names (``faces.json``,
-  ``json_store`` v1 in the caller's user directory),
+- the raw cluster fetch (``GET /clusters``) and AI tag suggestions (``GET /tags``),
+- per-user persistence of tag suggestions (``tags.json``) and user-given
+  cluster names (``faces.json``) — ``json_store`` v1 in the caller's user dir,
 - core-side name matching: engine cluster ids are positional per scan and NOT
   stable across rescans, so a name is bound to the cluster's **member set** —
   a future detection group that shares at least one photo with a named cluster
@@ -20,6 +20,7 @@ is persisted here either.
 
 import logging
 import time
+import urllib.parse
 from typing import Any, Optional
 
 from backend.services import package_client, user_data
@@ -74,6 +75,89 @@ def fetch_clusters() -> list:
             }
         )
     return out
+
+
+# ── AI tag suggestions (engine /tags + per-user tags.json cache) — #159 ─────
+
+TAG_MAX = 12  # suggestions kept per photo (the engine already caps its top-K)
+TAG_CACHE_MAX = 5000  # per-user cache entries — the store is bounded, never unbounded
+
+
+def fetch_tags(path: str) -> dict:
+    """AI tag suggestions for one photo from the engine.
+
+    Returns ``{path, tags, cached, computed_at}``. Raises
+    ``package_client.PackageUnavailable`` / ``PackageCallError`` — callers
+    degrade gracefully (503), never crash.
+    """
+    # NB: the query param is `path`, so it cannot go through get_json(**query)
+    # without colliding with that function's own positional `path` argument.
+    query = urllib.parse.urlencode({"path": path})
+    data = package_client.get_json(PKG_ID, f"/tags?{query}", timeout=ENGINE_TIMEOUT)
+    if not isinstance(data, dict) or not isinstance(data.get("tags"), list):
+        raise package_client.PackageCallError("Engine /tags returned an unusable payload")
+    tags = [str(t).strip().lower() for t in data["tags"] if isinstance(t, str)]
+    tags = [t for t in tags if t][:TAG_MAX]
+    return {
+        "path": str(data.get("path") or path),
+        "tags": tags,
+        "cached": bool(data.get("cached")),
+        "computed_at": _as_float(data.get("computed_at")),
+    }
+
+
+def _tag_store(username: str):
+    return user_data.user_store("tags.json", dict, version=1, username=user_data.safe_username(username))
+
+
+def load_tag_cache(username: str) -> dict:
+    """Cached suggestions per photo: ``{path: {tags, computed_at, key}}``.
+
+    A corrupt/unreadable store yields ``{}`` (json_store quarantines and logs).
+    """
+    data = _tag_store(username).load()
+    entries = data.get("paths") if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        return {}
+    out = {}
+    for path, entry in entries.items():
+        if not isinstance(path, str) or not path or not isinstance(entry, dict):
+            continue
+        tags = [str(t).strip().lower() for t in (entry.get("tags") or []) if isinstance(t, str) and t.strip()]
+        out[path] = {
+            "tags": tags[:TAG_MAX],
+            "computed_at": _as_float(entry.get("computed_at")),
+            "key": str(entry.get("key") or ""),
+        }
+    return out
+
+
+def cache_tags(username: str, path: str, tags: list, computed_at: Optional[float] = None, key: str = "") -> None:
+    """Persist one photo's suggestions; evict oldest entries beyond TAG_CACHE_MAX.
+
+    `key` is the file fingerprint (size:mtime) the caller stamped the result
+    with — a changed file invalidates the entry instead of serving stale tags.
+    """
+    store = _tag_store(username)
+    data = store.load()
+    entries = data.get("paths") if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        entries = {}
+    clean = [str(t).strip().lower() for t in (tags or []) if isinstance(t, str) and str(t).strip()][:TAG_MAX]
+    entries[str(path)] = {"tags": clean, "computed_at": computed_at or time.time(), "key": str(key or "")}
+    if len(entries) > TAG_CACHE_MAX:
+        # bounded store: drop the least recently computed entries first
+        ordered = sorted(entries.items(), key=lambda kv: _as_float(kv[1].get("computed_at")), reverse=True)
+        entries = dict(ordered[:TAG_CACHE_MAX])
+    store.save({"version": 1, "paths": entries})
+
+
+def tagged_paths(username: str, tag: str) -> set:
+    """Paths whose cached suggestions contain `tag` (case-insensitive exact match)."""
+    needle = str(tag or "").strip().lower()
+    if not needle:
+        return set()
+    return {path for path, entry in load_tag_cache(username).items() if needle in entry["tags"]}
 
 
 # ── per-user name store (faces.json) ────────────────────────────────────────

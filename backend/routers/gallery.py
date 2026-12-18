@@ -33,6 +33,13 @@ REST:
                                        empty list when the engine is unreachable)
 - POST /api/gallery/faces/name      — name/rename a cluster (empty name removes
                                        it); per-user faces.json via json_store
+- GET  /api/gallery/tags?path=...   — AI tag suggestions for one photo (Photos
+                                       ML engine over loopback, cache-first via
+                                       per-user tags.json; private/encrypted
+                                       items never exposed; 503 when the engine
+                                       is unreachable and nothing is cached)
+- GET  /api/gallery/items?tag=...   — `tag` restricts to items whose cached
+                                       AI suggestions contain that tag
 - POST /api/gallery/private         — flag items private/public; making private
                                        encrypts the file at rest, making public
                                        decrypts and restores it
@@ -61,6 +68,7 @@ Private section security (PIN + at-rest encryption):
 # Private PIN          unlock/lock + session-gated media
 # Albums               albums.json named path collections
 # Faces                Photos ML engine loopback + faces.json name store (#157)
+# Tags                 Photos ML engine /tags proxy + tags.json cache (#159)
 # Per-file metadata    on-demand EXIF for the details panel
 
 import asyncio
@@ -1601,6 +1609,20 @@ def _apply_view_filters(
     return out
 
 
+def _tag_filter(items: List[dict], username: str, tag: str) -> List[dict]:
+    """Keep only items whose per-user cached AI suggestions contain `tag` (#159).
+
+    The tag set comes from the caller's own tags.json store — an empty/unknown
+    tag yields nothing. Private/out-of-scope items are already excluded by the
+    scoping applied before this filter, so a tagged private item can never
+    surface through it.
+    """
+    if not (tag or "").strip():
+        return items
+    paths = photos_ml_service.tagged_paths(username, tag)
+    return [it for it in items if it.get("path") in paths]
+
+
 # ── Albums (P0.8) — JSON store of named path collections ─────────────────────
 # Shape: [{"id": "a1b2c3d4e5f6", "name": "Wedding", "paths": [abs paths], "created": epoch}]
 
@@ -1834,6 +1856,10 @@ async def gallery_items(
         description="Album id — restrict to that album's items (private members stay hidden without a Private session)",
     ),
     owner: str = Query(default="", description="Read-only shared album: the album owner's username"),
+    tag: str = Query(
+        default="",
+        description="Exact AI tag (case-insensitive) — only items whose cached suggestions contain it.",
+    ),
 ):
     """Paginated media items straight from the index.
 
@@ -1868,6 +1894,7 @@ async def gallery_items(
             items = [it for it in items if (it.get("camera") or "").strip().lower() == cam]
         if fav == "1":
             items = [it for it in items if it.get("favorite")]
+        items = _tag_filter(items, caller, tag)
         dstart, dend = _day_range_local(day)
         if dstart is not None and dend is not None:
             items = [it for it in items if dstart <= _eff_date(it) < dend]
@@ -1933,6 +1960,7 @@ async def gallery_items(
     # visible in the dedicated Private section (view=private).
     scoped = _scoped_items(folder, view == "private", include_videos)
     filtered = _apply_view_filters(scoped, q=q, camera=camera, fav=(fav == "1"), album_id=album)
+    filtered = _tag_filter(filtered, caller, tag)
     dstart, dend = _day_range_local(day)
     if dstart is not None and dend is not None:
         filtered = [it for it in filtered if dstart <= _eff_date(it) < dend]
@@ -2453,3 +2481,59 @@ async def gallery_faces_name(body: GalleryFaceNameRequest) -> dict:
     representative = cluster["representative"] if cluster["representative"] in members else members[0]
     entry = await asyncio.to_thread(photos_ml_service.upsert_name, username, name, members, representative)
     return {"ok": True, "cluster_id": body.cluster_id, "name": entry["name"]}
+
+
+# ── Tags — Photos ML engine /tags proxy + per-user tags.json cache (#159) ────
+# The engine computes suggested tags (mobilenetv2 / imagenet-1k) for one photo
+# and caches them by content key; the core adds a per-user cache so the `?tag=`
+# filter on /items works without querying the engine per item. Privacy mirrors
+# /faces: private-flagged and .ethos.enc items are never exposed, out-of-scope
+# paths are rejected by path_scope, and the engine only ever sees explicit
+# paths that already passed both gates.
+
+
+def _file_key(abs_path: str) -> str:
+    """Content fingerprint (size:mtime) stamping a cached tag entry."""
+    try:
+        st = os.stat(abs_path)
+    except OSError:
+        return ""
+    return f"{st.st_size}:{int(st.st_mtime)}"
+
+
+@router.get("/tags")
+async def gallery_tags(path: str = Query(..., description="Absolute path of the photo to tag")) -> dict:
+    """AI tag suggestions for one photo — cache-first, engine on miss.
+
+    Returns {path, tags, cached, computed_at}. The per-user tags.json store
+    answers when its content key still matches the file; a miss (or a changed
+    file) proxies the engine over loopback and persists the result. Private-
+    flagged and .ethos.enc items are never exposed (404 — same rule as /faces);
+    out-of-scope paths are rejected by path_scope. 503 engine_unavailable when
+    the engine is unreachable and nothing valid is cached.
+    """
+    username = user_data.current_username()
+    abs_path = os.path.abspath(os.path.expanduser(path or ""))
+    if not abs_path or abs_path.endswith(ENC_SUFFIX):
+        raise HTTPException(status_code=404, detail="not_found")
+    private_paths = {it.get("path") for it in (_index_state["items"] or []) if it.get("private")}
+    if abs_path in private_paths:
+        raise HTTPException(status_code=404, detail="not_found")
+    try:
+        path_scope.sanitize(abs_path)
+    except HTTPException:
+        raise HTTPException(status_code=404, detail="not_found") from None
+
+    key = _file_key(abs_path)
+    cached = (await asyncio.to_thread(photos_ml_service.load_tag_cache, username)).get(abs_path)
+    if cached and cached.get("tags") and (not key or cached.get("key") == key):
+        return {"path": abs_path, "tags": cached["tags"], "cached": True, "computed_at": cached.get("computed_at")}
+
+    try:
+        result = await asyncio.to_thread(photos_ml_service.fetch_tags, abs_path)
+    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
+        # Graceful degradation: the Photos app hides the tag chips, nothing crashes.
+        logger.error("Photos ML engine unavailable for tags: %s", exc, exc_info=True)
+        raise HTTPException(status_code=503, detail="engine_unavailable") from None
+    await asyncio.to_thread(photos_ml_service.cache_tags, username, abs_path, result["tags"], result["computed_at"], key)
+    return {"path": abs_path, "tags": result["tags"], "cached": result["cached"], "computed_at": result["computed_at"]}
