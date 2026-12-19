@@ -2187,6 +2187,16 @@
                             onmouseenter="this.style.color = 'var(--text-2)'" onmouseleave="this.style.color = 'var(--text-3)'">👁️</button>
                     </div>
                 </div>
+                <!-- Second factor (#188): revealed when the server answers a
+                     correct password with totp_required — hidden otherwise. -->
+                <div id="loginTotpRow" data-testid="login-totp-row" style="margin-bottom:22px;display:none;">
+                    <label for="loginTotp" style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Two-factor code</label>
+                    <div style="position:relative;">
+                        <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color: var(--text-3);font-size:16px;pointer-events:none;">🛡️</span>
+                        <input id="loginTotp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code or recovery code" data-testid="login-totp"
+                            style="width:100%;padding:12px 16px 12px 42px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+                    </div>
+                </div>
                 <button id="loginSubmitBtn" data-testid="login-submit" type="submit" 
                     style="width:100%;padding:13px;border-radius:12px;border:none;background:linear-gradient(135deg,#3584e4,#2563eb);color:var(--login-submit-text);font-size:15px;font-weight:700;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px;">
                     <span id="loginBtnText">Sign in</span>
@@ -2412,6 +2422,7 @@
             function submitLogin() {
                 var usernameEl = document.getElementById('loginUsername');
                 var passwordEl = document.getElementById('loginPassword');
+                var totpEl = document.getElementById('loginTotp');
                 var errorEl = document.getElementById('loginError');
                 var btn = document.getElementById('loginSubmitBtn');
                 var btnText = document.getElementById('loginBtnText');
@@ -2425,7 +2436,7 @@
                 fetch('/api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username: usernameEl.value.trim(), password: passwordEl.value })
+                    body: JSON.stringify({ username: usernameEl.value.trim(), password: passwordEl.value, totp: totpEl ? totpEl.value.trim() : '' })
                 }).then(function(res) { return res.json().then(function(d) { return { status: res.status, data: d }; }); })
                 .then(function(result) {
                     if (result.status === 200) {
@@ -2435,7 +2446,15 @@
                     } else {
                         var msg = result.data.detail || 'Invalid credentials';
                         if (errorEl) { errorEl.textContent = '❌ ' + msg; void errorEl.offsetWidth; errorEl.classList.add('login-error-shake'); }
-                        if (passwordEl) { passwordEl.value = ''; passwordEl.focus(); }
+                        // #188: password accepted, second factor missing — reveal
+                        // the TOTP field and keep the credentials in place.
+                        if (result.data && result.data.totp_required) {
+                            var totpRow = document.getElementById('loginTotpRow');
+                            if (totpRow) totpRow.style.display = 'block';
+                            if (totpEl) { totpEl.value = ''; totpEl.focus(); }
+                        } else {
+                            if (passwordEl) { passwordEl.value = ''; passwordEl.focus(); }
+                        }
                     }
                 }).catch(function(err) {
                     if (errorEl) { errorEl.textContent = '⚠️ Connection failed. Is the server running?'; }

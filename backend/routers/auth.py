@@ -31,7 +31,7 @@ from backend.routers.auth_pam import (
     find_user_by_api_key,
     regenerate_api_key,
 )
-from backend.services import api_keys_service, audit_service, user_accounts, users_store
+from backend.services import api_keys_service, audit_service, totp_service, user_accounts, users_store
 
 logger = logging.getLogger("ethos-nas.routers.auth")
 router = APIRouter()
@@ -191,6 +191,7 @@ class _LoginRequest(BaseModel):
     username: str = ""
     password: str = ""
     api_key: str = ""  # alternative to username/password (EthOS Photos app)
+    totp: str = ""  # second factor: 6-digit TOTP code or a recovery code (#188)
     model_config = {"extra": "forbid"}
 
 
@@ -214,6 +215,33 @@ def _auth_response(token: str, user_info: dict) -> JSONResponse:
         path="/",
     )
     return response
+
+
+def _totp_gate(client_ip: str, username: str, code: str) -> Optional[JSONResponse]:
+    """Second factor for password logins (#188).
+
+    Returns ``None`` when the account has no TOTP enabled or the supplied code
+    verifies (TOTP or an unused recovery code). Otherwise raises 401 — with
+    ``totp_required`` in the body when no code was supplied yet, so the login
+    overlay can reveal the second-factor field. Wrong codes count against the
+    login throttle; secrets/codes are never logged.
+    """
+    if not totp_service.status(username).get("enabled"):
+        return None
+    ok, _how = totp_service.check_login_factor(username, code)
+    if ok:
+        return None
+    if str(code or "").strip():
+        # Wrong/expired code — count it against the login throttle.
+        _login_record_failure(client_ip, username)
+        logger.warning("TOTP verification failed for user %s", username)
+        audit_service.record("login_failed", user=username, target="session", detail="invalid totp", ip=client_ip)
+        raise HTTPException(status_code=401, detail="Invalid two-factor code")
+    # Password was correct but no code supplied yet — ask for it.
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "Two-factor code required", "totp_required": True},
+    )
 
 
 @router.post("/login")
@@ -276,7 +304,9 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
             "login_failed", user=req.username, target="session", detail="invalid password", ip=client_ip
         )
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    _login_clear(client_ip, req.username)
+    # NOTE: the throttle buckets are cleared only after the *full* login
+    # succeeds (below, after the TOTP gate) — clearing here would let wrong
+    # second-factor codes reset the counter on every attempt (#188).
 
     # Check existing registration in the account store.
     users_data = users_store.load()
@@ -291,11 +321,21 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     else:
         logger.info("User %s already registered", req.username)
 
+    # Second factor (#188): when the account has TOTP enabled, a valid current
+    # code (or an unused recovery code) is required on top of the PAM password.
+    # API-key logins are unaffected — the key is itself a high-entropy secret.
+    gate = _totp_gate(client_ip, req.username, req.totp)
+    if gate is not None:
+        return gate
+    # Full login succeeded (password + second factor when enabled) — clear the
+    # brute-force buckets for this identity (audit S1).
+    _login_clear(client_ip, req.username)
+    audit_service.record("login", user=req.username, target="session", detail="password", ip=client_ip)
+
     update_last_login(req.username)
     # Make sure the per-user API key exists so it can be copied from Settings.
     ensure_api_key(req.username)
     token = _create_token(user["id"], user["username"], user["role"], users_store.token_epoch_of(user))
-    audit_service.record("login", user=req.username, target="session", detail="password", ip=client_ip)
     return _auth_response(
         token,
         {
@@ -492,5 +532,104 @@ def logout() -> JSONResponse:
     password change or API-key regeneration to revoke those (audit S8/S9).
     """
     response = JSONResponse({"ok": True})
-    response.delete_cookie(AUTH_COOKIE, path="/")
+    response.delete_cookie(AUTH_COOKIE, path="/)")
     return response
+
+
+# ── TOTP two-factor enrollment (#188) ────────────────────────────────────────
+
+
+class _TotpEnableRequest(BaseModel):
+    code: str = ""
+    model_config = {"extra": "forbid"}
+
+
+class _TotpDisableRequest(BaseModel):
+    password: str = ""
+    model_config = {"extra": "forbid"}
+
+
+@router.get("/totp/status")
+async def totp_status(authorization: str = Header(default="")) -> dict:
+    """Enrollment state of the caller — enabled flag + recovery codes left."""
+    username = _current_username(authorization)
+    return {"username": username, **totp_service.status(username)}
+
+
+@router.post("/totp/enroll")
+async def totp_enroll(request: Request, authorization: str = Header(default="")) -> dict:
+    """Start enrollment: fresh pending secret + otpauth URI + QR (SVG).
+
+    The account is not enabled yet — POST /api/auth/totp/enable confirms with
+    a code from the authenticator app. Re-enrolling replaces the pending
+    secret; an already-enabled account keeps working until it confirms a new
+    enrollment or disables TOTP.
+    """
+    username = _current_username(authorization)
+    material = totp_service.begin_enrollment(username)
+    if material is None:
+        raise HTTPException(status_code=404, detail="Unknown account")
+    audit_service.record(
+        "totp_enroll",
+        user=username,
+        target="session",
+        detail="started",
+        ip=request.client.host if request.client else "unknown",
+    )
+    return material
+
+
+@router.post("/totp/enable")
+async def totp_enable(req: _TotpEnableRequest, request: Request, authorization: str = Header(default="")) -> dict:
+    """Confirm enrollment with the first authenticator code.
+
+    On success TOTP is enabled and a fresh set of single-use recovery codes is
+    returned **exactly once** (only SHA-256 hashes are stored).
+    """
+    username = _current_username(authorization)
+    confirmed = totp_service.confirm_enrollment(username, req.code)
+    if confirmed is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired code — scan the QR again and retry")
+    audit_service.record(
+        "totp_enable",
+        user=username,
+        target="session",
+        detail="enabled",
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"enabled": True, "recovery_codes": confirmed["recovery_codes"]}
+
+
+@router.post("/totp/disable")
+async def totp_disable(req: _TotpDisableRequest, request: Request, authorization: str = Header(default="")) -> dict:
+    """Turn TOTP off after re-verifying the account password against PAM.
+
+    Shares the password-failure throttle with /api/auth/password so a guessed
+    password cannot be used to strip the second factor either.
+    """
+    username = _current_username(authorization)
+
+    now = time.time()
+    with _PASSWORD_LOCK:
+        attempts = [t for t in _PASSWORD_FAILURES.get(username, []) if now - t < _PASSWORD_WINDOW_SECONDS]
+        _PASSWORD_FAILURES[username] = attempts
+        if len(attempts) >= _PASSWORD_MAX_FAILURES:
+            raise HTTPException(status_code=429, detail="Too many attempts; try again in a few minutes")
+
+    if not await asyncio.to_thread(pam_authenticate, username, req.password):
+        with _PASSWORD_LOCK:
+            _PASSWORD_FAILURES.setdefault(username, []).append(now)
+        logger.warning("TOTP disable rejected for %s: wrong password", username)
+        raise HTTPException(status_code=401, detail="Password is incorrect")
+
+    totp_service.disable(username)
+    with _PASSWORD_LOCK:
+        _PASSWORD_FAILURES.pop(username, None)
+    audit_service.record(
+        "totp_disable",
+        user=username,
+        target="session",
+        detail="disabled",
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"enabled": False}

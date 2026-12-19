@@ -1983,6 +1983,13 @@ async function renderSecurity(isCurrent) {
                     <p class="ui-muted">Loading…</p>
                 </div>
             </section>
+
+            <section class="ui-panel">
+                <h2>${uiIcon('lock', 13)} Two-factor authentication</h2>
+                <div class="ui-panel-body" data-testid="totp-card">
+                    <p class="ui-muted">Loading…</p>
+                </div>
+            </section>
         </div>
 
         <section class="ui-panel">
@@ -1996,7 +2003,140 @@ async function renderSecurity(isCurrent) {
         </section>`;
 
     await _fillApiKey(isCurrent);
+    await _fillTotp(isCurrent);
     shell.setStatus(`Signed in as ${session.username}`, session.valid ? 'ok' : 'warn');
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// TOTP two-factor enrollment (issue 188)
+// ════════════════════════════════════════════════════════════════════════════
+
+async function _fillTotp(isCurrent) {
+    const card = shell.view.querySelector('[data-testid="totp-card"]');
+    if (!card) return;
+
+    let data;
+    try {
+        data = await apiRequest('/api/auth/totp/status');
+    } catch (err) {
+        logError('Settings: TOTP status unavailable', err?.detail || err?.message);
+        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load the 2FA state — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const enabled = Boolean(data.enabled);
+    card.innerHTML = `
+        <p class="ui-muted">TOTP second factor (RFC 6238) for password sign-in.
+            With it enabled, <code class="ui-code">POST /api/auth/login</code> also requires a current
+            code from your authenticator app — or one of the single-use recovery codes.</p>
+        <div class="ui-list-row" data-testid="totp-status-row">
+            <span class="ui-tag ${enabled ? 'is-ok' : 'is-bad'}">${enabled ? 'Enabled' : 'Disabled'}</span>
+            <span class="ui-list-row-main">${enabled ? `${Number(data.recovery_remaining) || 0} recovery code(s) left` : 'No second factor configured'}</span>
+            ${enabled
+                ? `<button class="ui-btn small danger" data-action="totp-disable">${uiIcon('trash', 12)} Disable…</button>`
+                : `<button class="ui-btn small" data-action="totp-start">${uiIcon('plus', 12)} Enable…</button>`}
+        </div>
+        <div data-testid="totp-enroll"></div>`;
+
+    card.querySelector('[data-action="totp-start"]')?.addEventListener('click', () => _totpEnrollFlow(card));
+    card.querySelector('[data-action="totp-disable"]')?.addEventListener('click', () => _totpDisableFlow());
+}
+
+async function _totpEnrollFlow(card) {
+    const box = card.querySelector('[data-testid="totp-enroll"]');
+    if (!box) return;
+    let material;
+    try {
+        material = await apiRequest('/api/auth/totp/enroll', { method: 'POST' });
+    } catch (err) {
+        logError('Settings: TOTP enrollment start failed', err?.detail || err?.message);
+        showAlert('Enable 2FA failed', err?.detail || err?.message || 'Unknown error');
+        return;
+    }
+    box.innerHTML = `
+        <div class="ui-qr-box" data-testid="totp-qr">${material.qr_svg || ''}</div>
+        <p class="ui-muted">Scan with any authenticator app, or enter the secret manually:
+            <span class="ui-code mono" data-testid="totp-secret">${escapeHtml(material.secret || '')}</span></p>
+        <div class="ui-row ui-panel-body">
+            <input class="ui-input" data-testid="totp-code" inputmode="numeric" maxlength="6" placeholder="6-digit code from the app" aria-label="TOTP code">
+            <button class="ui-btn small" data-action="totp-confirm">${uiIcon('lock', 12)} Confirm &amp; enable</button>
+        </div>
+        <p class="ui-muted" data-testid="totp-enroll-error"></p>`;
+
+    const codeInput = box.querySelector('[data-testid="totp-code"]');
+    const errEl = box.querySelector('[data-testid="totp-enroll-error"]');
+    const confirm = async () => {
+        const code = (codeInput?.value || '').trim();
+        if (!code) { if (errEl) errEl.textContent = 'Enter the 6-digit code from your authenticator app.'; return; }
+        try {
+            const result = await apiRequest('/api/auth/totp/enable', { method: 'POST', body: { code } });
+            notify({ kind: 'success', title: 'Two-factor enabled', message: 'Save the recovery codes — each works exactly once' });
+            _totpRecoveryPanel(box, result);
+        } catch (err) {
+            logError('Settings: TOTP confirmation failed', err?.detail || err?.message);
+            if (errEl) errEl.textContent = err?.detail || err?.message || 'Confirmation failed';
+        }
+    };
+    box.querySelector('[data-action="totp-confirm"]')?.addEventListener('click', confirm);
+    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } });
+    codeInput?.focus();
+}
+
+function _totpRecoveryPanel(box, result) {
+    const codes = Array.isArray(result.recovery_codes) ? result.recovery_codes : [];
+    box.innerHTML = `
+        <p class="ui-muted"><strong>Recovery codes</strong> — shown once, each usable exactly once
+            (e.g. when your phone is lost):</p>
+        <div class="ui-list" data-testid="totp-recovery">
+            ${codes.map((c) => `<div class="ui-list-row"><span class="ui-list-row-main mono">${escapeHtml(c)}</span></div>`).join('')}
+        </div>
+        <div class="ui-row ui-panel-body">
+            <button class="ui-btn small" data-action="totp-copy-recovery">${uiIcon('edit', 12)} Copy all</button>
+        </div>`;
+    box.querySelector('[data-action="totp-copy-recovery"]')?.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(codes.join('\n'));
+            notify({ kind: 'success', message: 'Recovery codes copied to the clipboard' });
+        } catch (err) {
+            logError('Settings: clipboard copy failed', err?.message || String(err));
+            showAlert('Could not copy', 'Select the codes and copy them manually.');
+        }
+    });
+    // Flip the status row in place — a full renderSection() here would destroy
+    // the once-panel before the user can copy the recovery codes.
+    const card = box.closest('[data-testid="totp-card"]');
+    const statusRow = card?.querySelector('[data-testid="totp-status-row"]');
+    if (statusRow) {
+        statusRow.innerHTML = `<span class="ui-tag is-ok">Enabled</span>
+            <span class="ui-list-row-main">${codes.length} recovery code(s) left — save them now</span>`;
+    }
+}
+
+async function _totpDisableFlow() {
+    await showFormModal({
+        title: 'Disable two-factor authentication',
+        confirmLabel: 'Disable 2FA',
+        danger: true,
+        bodyHtml: `
+            <p class="ui-muted">Confirm your password to remove the TOTP secret and all recovery
+                codes. Password sign-in will work without a second factor again.</p>
+            <div class="ui-fields"><div class="ui-field full"><label>Password</label>
+                <input class="ui-input" type="password" name="password" autocomplete="current-password" aria-label="Password"></div></div>`,
+        validate(values) { return values.password ? '' : 'Enter your password'; },
+        async onSubmit(values, { setError }) {
+            try {
+                await apiRequest('/api/auth/totp/disable', { method: 'POST', body: { password: values.password } });
+                notify({ kind: 'success', title: 'Two-factor', message: 'TOTP disabled' });
+                renderSection('security');
+            } catch (err) {
+                logError('Settings: TOTP disable failed', err?.detail || err?.message);
+                setError(err?.detail || err?.message || 'Unknown error');
+                return false;
+            }
+            return true;
+        },
+    });
 }
 
 function _apiKeyRow(key) {

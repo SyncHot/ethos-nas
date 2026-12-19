@@ -1055,3 +1055,13 @@
     .shell-card { transition: none; }
     .shell-card.opening { animation: none; }
 }
+
+/* TOTP enrollment QR (issue 188): authenticator QR codes must stay
+   dark-on-light for scanners even in the dark theme — fixed white plate. */
+.ui-qr-box {
+    display: flex;
+    justify-content: center;
+    padding: 10px;
+    background: #fff;
+    border-radius: 10px;
+}

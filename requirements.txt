@@ -27,6 +27,10 @@ docker>=7.1.0,<8
 # Unmaintained upstream — capped so a surprise major bump cannot break login.
 pamela>=1.2.0,<2
 
+# QR rendering for TOTP two-factor enrollment (pure python, SVG output needs
+# no Pillow). Small, stable; the TOTP algorithm itself is stdlib-only.
+qrcode>=7.4,<8
+
 # AES-256-GCM at-rest encryption for the PhotoStation Private section
 # (PIN-derived key, files stored as <name>.ethos.enc) + Ed25519 package
 # repository signatures (scripts/ethos-pack, services/package_repo.py).
