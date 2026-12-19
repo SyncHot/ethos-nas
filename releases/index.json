@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T16:13:24+00:00",
+  "generated_at": "2026-12-19T16:34:20+00:00",
   "latest": {
-    "version": "2.56.68",
-    "git_sha": "d95fbf8",
-    "git_sha_full": "d95fbf8ab670639e44745e1e57deb51ef49e8f55",
-    "build": 713,
-    "released_at": "2026-12-19T16:13:24+00:00",
-    "notes": "Downloads: dynamic hoster list — AllDebrid/tb7 domains plus admin custom_hosters feed routing (6h cache); unknown premium hosters no longer mistaken for direct files"
+    "version": "2.56.69",
+    "git_sha": "d4f16a7",
+    "git_sha_full": "d4f16a7229e0670ab5b2a8d1636779ae1792de95",
+    "build": 715,
+    "released_at": "2026-12-19T16:34:20+00:00",
+    "notes": "Downloads: per-task request headers (Referer/Cookie/Authorization/User-Agent), redirect SSRF guard on every hop, RFC 5987 filename* decoding (#167)"
   },
   "releases": [
+    {
+      "version": "2.56.69",
+      "git_sha": "d4f16a7",
+      "git_sha_full": "d4f16a7229e0670ab5b2a8d1636779ae1792de95",
+      "build": 715,
+      "released_at": "2026-12-19T16:34:20+00:00",
+      "notes": "Downloads: per-task request headers (Referer/Cookie/Authorization/User-Agent), redirect SSRF guard on every hop, RFC 5987 filename* decoding (#167)"
+    },
     {
       "version": "2.56.68",
       "git_sha": "d95fbf8",
@@ -201,14 +209,6 @@
       "build": 635,
       "released_at": "2026-12-17T10:08:59+00:00",
       "notes": "Logs: container log stream no longer exhausts the worker pool; restart cleanup bounded (#128)"
-    },
-    {
-      "version": "2.56.44",
-      "git_sha": "873e855",
-      "git_sha_full": "873e855abb72f4fde4d8a5b198fc913471d508eb",
-      "build": 633,
-      "released_at": "2026-12-17T07:49:06+00:00",
-      "notes": "Terminal: drag & drop image uploads, multi-image pastes become several quoted paths, phone PWA gains a Paste image button; pasted files are cleaned up after 24 h (#74)"
     }
   ]
 }
