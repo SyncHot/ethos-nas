@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.79] - 2026-12-19
+
+### Fixed
+- **Accessibility: named controls** — the Storage snapshot volume select and the WoL schedule "Enabled"
+  checkbox now carry accessible names, so screen readers announce them (#186).
+
 ## [2.56.78] - 2026-12-19
 
 ### Fixed
