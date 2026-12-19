@@ -15,6 +15,7 @@ import json
 import logging
 import threading
 import time
+import uuid
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Header, Request
@@ -31,7 +32,7 @@ from backend.routers.auth_pam import (
     find_user_by_api_key,
     regenerate_api_key,
 )
-from backend.services import api_keys_service, audit_service, totp_service, user_accounts, users_store
+from backend.services import api_keys_service, audit_service, session_service, totp_service, user_accounts, users_store
 
 logger = logging.getLogger("ethos-nas.routers.auth")
 router = APIRouter()
@@ -131,7 +132,7 @@ def _b64url(data: bytes) -> str:
     return _b64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def _create_token(user_id: str, username: str, role: str, epoch: int = 0) -> str:
+def _create_token(user_id: str, username: str, role: str, epoch: int = 0, jti: Optional[str] = None) -> str:
     header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     payload = _b64url(
         json.dumps(
@@ -145,6 +146,10 @@ def _create_token(user_id: str, username: str, role: str, epoch: int = 0) -> str
                 # revoke-sessions a real invalidation path without a session
                 # store. Tokens issued before this claim existed carry 0.
                 "e": int(epoch or 0),
+                # Stable session id (#187): the per-session revocation layer
+                # keys its registry on this claim. Login paths mint it via
+                # _mint_session_token so the record and the token agree.
+                "jti": jti or uuid.uuid4().hex,
                 "exp": int(time.time()) + settings.JWT_EXPIRY_HOURS * 3600,
                 "iat": int(time.time()),
             }
@@ -158,6 +163,31 @@ def _create_token(user_id: str, username: str, role: str, epoch: int = 0) -> str
         ).digest()
     )
     return f"{header}.{payload}.{sig}"
+
+
+def _mint_session_token(user: dict, request: Request) -> str:
+    """Mint a JWT for *user* and record it as an active session (#187).
+
+    Every login path goes through here so the registry and the token always
+    agree on the ``jti``. Device metadata is the truncated User-Agent; the IP
+    comes from the connection. Never logs token material.
+    """
+    jti = uuid.uuid4().hex
+    token = _create_token(
+        user["id"],
+        user["username"],
+        user.get("role", "user"),
+        users_store.token_epoch_of(user),
+        jti=jti,
+    )
+    session_service.register(
+        jti,
+        str(user.get("id") or ""),
+        str(user["username"]),
+        device=request.headers.get("user-agent", "")[:160],
+        ip=request.client.host if request.client else "",
+    )
+    return token
 
 
 def _verify_token(token: str) -> Optional[dict]:
@@ -262,7 +292,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
         if not users_store.is_active(user):
             logger.warning("Login refused for %s: account is %s", user.get("username"), users_store.status_of(user))
             raise HTTPException(status_code=403, detail="Account is disabled")
-        token = _create_token(user["id"], user["username"], user.get("role", "user"), users_store.token_epoch_of(user))
+        token = _mint_session_token(user, request)
         logger.info("User %s logged in via API key", user["username"])
         audit_service.record(
             "login",
@@ -335,7 +365,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     update_last_login(req.username)
     # Make sure the per-user API key exists so it can be copied from Settings.
     ensure_api_key(req.username)
-    token = _create_token(user["id"], user["username"], user["role"], users_store.token_epoch_of(user))
+    token = _mint_session_token(user, request)
     return _auth_response(
         token,
         {
@@ -534,6 +564,56 @@ def logout() -> JSONResponse:
     response = JSONResponse({"ok": True})
     response.delete_cookie(AUTH_COOKIE, path="/)")
     return response
+
+
+# ── Active sessions (#187) ────────────────────────────────────────────────
+
+
+def _current_payload(authorization: str) -> dict:
+    """Full JWT payload of the caller, or 401 when the token is invalid."""
+    payload = _verify_token(authorization.removeprefix("Bearer ").strip())
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return payload
+
+
+@router.get("/sessions")
+async def list_sessions(authorization: str = Header(default="")) -> dict:
+    """List the caller's active sessions with device + last-seen (#187).
+
+    The caller's own session is flagged ``current`` so Settings can label it.
+    Only metadata is exposed — never any token material.
+    """
+    payload = _current_payload(authorization)
+    current_jti = str(payload.get("jti") or "")
+    sessions = [
+        dict(entry, current=(entry["id"] == current_jti))
+        for entry in session_service.list_for_user(str(payload["username"]))
+    ]
+    return {"sessions": sessions}
+
+
+@router.delete("/sessions/{session_id}")
+async def revoke_session(session_id: str, request: Request, authorization: str = Header(default="")) -> dict:
+    """Revoke one session immediately (#187).
+
+    The JWT behind it is rejected by the auth middleware from the next request
+    on (401). Only the owner may revoke: an id belonging to another account —
+    or an unknown id — answers 404, so the endpoint cannot probe other users'
+    sessions.
+    """
+    payload = _current_payload(authorization)
+    username = str(payload["username"])
+    if not session_service.revoke(session_id, username):
+        raise HTTPException(status_code=404, detail="Session not found")
+    audit_service.record(
+        "session_revoke",
+        user=username,
+        target="session",
+        detail=str(session_id)[:16],
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"ok": True, "id": session_id}
 
 
 # ── TOTP two-factor enrollment (#188) ────────────────────────────────────────

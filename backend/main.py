@@ -609,6 +609,26 @@ async def auth_middleware(request: Request, call_next):
         payload["role"] = str(record.get("role") or "user")
         payload["sub"] = str(record.get("id") or payload.get("sub") or "")
 
+    # Per-session revocation (#187): the fine layer next to the account-wide
+    # token epoch above. A jti present in the session registry with a
+    # revoked_at is rejected immediately; an unknown jti (tokens minted before
+    # the registry existed) passes — the epoch layer still covers those.
+    from backend.services import session_service
+
+    jti = str(payload.get("jti") or "")
+    if jti:
+        if session_service.is_revoked(jti):
+            logger.info(
+                "Rejected revoked session %s… for %s",
+                jti[:8],
+                payload.get("username"),
+            )
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Session revoked — please log in again"},
+            )
+        session_service.touch(jti)
+
     # Attach user info to request state for downstream use
     request.state.current_user = payload
     return await call_next(request)

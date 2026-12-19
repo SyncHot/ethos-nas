@@ -5,7 +5,7 @@
 // shared `core/ui-shell.js` view; no inline styles, no window globals, no raw fetch.
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { uiIcon } from '../core/icons.js';
-import { apiRequest } from '../core/api.js';
+import { apiRequest, notifySessionEnd } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from '../core/modal.js';
 import { showRestartOverlay } from '../core/window-manager.js';
@@ -1990,6 +1990,13 @@ async function renderSecurity(isCurrent) {
                     <p class="ui-muted">Loading…</p>
                 </div>
             </section>
+
+            <section class="ui-panel">
+                <h2>${uiIcon('users', 13)} Active sessions</h2>
+                <div class="ui-panel-body" data-testid="sessions-card">
+                    <p class="ui-muted">Loading…</p>
+                </div>
+            </section>
         </div>
 
         <section class="ui-panel">
@@ -2004,7 +2011,108 @@ async function renderSecurity(isCurrent) {
 
     await _fillApiKey(isCurrent);
     await _fillTotp(isCurrent);
+    await _fillSessions(isCurrent);
     shell.setStatus(`Signed in as ${session.username}`, session.valid ? 'ok' : 'warn');
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Active sessions (issue 187)
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Short human label for a stored User-Agent ("Firefox · Linux"). */
+function _deviceLabel(ua) {
+    const s = String(ua || '');
+    if (!s) return 'Unknown device';
+    let browser = '';
+    if (/Edg\//.test(s)) browser = 'Edge';
+    else if (/OPR\//.test(s)) browser = 'Opera';
+    else if (/Firefox\//.test(s)) browser = 'Firefox';
+    else if (/Chrome\//.test(s)) browser = 'Chrome';
+    else if (/Safari\//.test(s) && /Version\//.test(s)) browser = 'Safari';
+    let os = '';
+    if (/Windows/.test(s)) os = 'Windows';
+    else if (/Android/.test(s)) os = 'Android';
+    else if (/iPhone|iPad|iPod/.test(s)) os = 'iOS';
+    else if (/Mac OS X|Macintosh/.test(s)) os = 'macOS';
+    else if (/Linux/.test(s)) os = 'Linux';
+    return [browser, os].filter(Boolean).join(' · ') || s.slice(0, 40);
+}
+
+/** Relative "last seen" text for an ISO timestamp. */
+function _formatSeen(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 90) return 'just now';
+    if (diff < 3600) return `${Math.max(1, Math.round(diff / 60))} min ago`;
+    if (diff < 86400) return `${Math.round(diff / 3600)} h ago`;
+    return d.toLocaleDateString();
+}
+
+function _sessionRow(s) {
+    const label = _deviceLabel(s.device);
+    const seen = _formatSeen(s.last_seen || s.created_at);
+    const action = `<button class="ui-btn small danger" data-action="session-revoke" data-session-id="${escapeAttr(s.id || '')}" data-current="${s.current ? '1' : ''}">${uiIcon('trash', 12)} Revoke</button>`;
+    return `<div class="ui-list-row" data-testid="session-row">
+        <span class="ui-tag ${s.current ? 'is-ok' : 'is-info'}">${s.current ? 'This device' : 'Session'}</span>
+        <span class="ui-list-row-main">${escapeHtml(label)}${seen ? ` <span class="ui-muted">· last seen ${escapeHtml(seen)}</span>` : ''}${s.ip ? ` <span class="ui-muted mono">${escapeHtml(s.ip)}</span>` : ''}</span>
+        ${action}
+    </div>`;
+}
+
+async function _fillSessions(isCurrent) {
+    const card = shell.view.querySelector('[data-testid="sessions-card"]');
+    if (!card) return;
+
+    let data;
+    try {
+        data = await apiRequest('/api/auth/sessions');
+    } catch (err) {
+        logError('Settings: sessions unavailable', err?.detail || err?.message);
+        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load the sessions — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    card.innerHTML = `
+        <p class="ui-muted">Devices signed in with your account. Revoking a session ends it immediately —
+            that device must sign in again. Changing your password or rotating the API key still revokes
+            everything at once.</p>
+        <div class="ui-list" data-testid="sessions-list">
+            ${sessions.length ? sessions.map(_sessionRow).join('') : '<p class="ui-muted">No active sessions recorded.</p>'}
+        </div>`;
+
+    card.querySelectorAll('[data-action="session-revoke"]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-session-id') || '';
+            const wasCurrent = btn.getAttribute('data-current') === '1';
+            const ok = await showConfirm('Revoke session',
+                wasCurrent
+                    ? 'This is the session you are using right now. It ends immediately and you will be signed out.'
+                    : 'That device stops working immediately and must sign in again.',
+                { danger: true });
+            if (!ok) return;
+            try {
+                await apiRequest(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                notify({ kind: 'success', title: 'Sessions', message: 'Session revoked' });
+                if (wasCurrent) {
+                    // Our own JWT is dead server-side — sign out like the topbar logout does.
+                    notifySessionEnd();
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    const overlay = document.getElementById('loginOverlay');
+                    if (overlay) overlay.style.display = 'flex';
+                    return;
+                }
+                renderSection('security');
+            } catch (err) {
+                logError('Settings: session revocation failed', err?.detail || err?.message);
+                showAlert('Revoke failed', err?.detail || err?.message || 'Unknown error');
+            }
+        });
+    });
 }
 
 // ════════════════════════════════════════════════════════════════════════════
