@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.80] - 2026-12-19
+
+### Added
+- **Power: low-power auto-shutdown policy** — Settings → Power now lets an admin configure a UPS-driven
+  graceful shutdown (battery/load thresholds, grace delay, shutdown or reboot action) with a safe
+  dry-run mode that evaluates and reports the decision without powering off; a background checker
+  consumes the read-only NUT status from the UPS card (#181).
+
 ## [2.56.79] - 2026-12-19
 
 ### Fixed
