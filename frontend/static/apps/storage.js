@@ -6,12 +6,14 @@ import { showConfirm, showFormModal } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError } from '../core/logger.js';
 import { notify } from '../core/notification-center.js';
+import { startTask } from '../core/progress.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 
 const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
     { id: 'partitions', label: 'Partitions', title: 'Mounted Partitions', subtitle: 'Mounted filesystems and their usage.', testId: 'storage-tab-partitions' },
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
+    { id: 'snapshots', label: 'Snapshots', title: 'Snapshots (btrfs/zfs)', subtitle: 'Browse, restore and roll back filesystem snapshots.', testId: 'storage-tab-snapshots' },
     { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
 ];
 
@@ -298,6 +300,7 @@ const LOADERS = {
     disks: loadDisksTab,
     partitions: loadPartitionsTab,
     usb: loadUsbTab,
+    snapshots: loadSnapshotsTab,
     users: loadUsersTab,
 };
 
@@ -562,4 +565,252 @@ async function usbUnmountAction(btn) {
         return;
     }
     _runSection('usb');
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// Snapshots (btrfs/zfs) — #144
+// ════════════════════════════════════════════════════════════════════════
+
+function _snapDate(epochSeconds) {
+    if (!epochSeconds) return '—';
+    const d = new Date(epochSeconds * 1000);
+    return Number.isNaN(d.getTime()) ? String(epochSeconds) : d.toLocaleString();
+}
+
+async function loadSnapshotsTab(isCurrent) {
+    const content = shell.view;
+    content.innerHTML = skeletonRows(4);
+    shell.setStatus('Loading snapshots…');
+    try {
+        const data = await apiRequest('/api/storage/snapshots');
+        if (!isCurrent()) return;
+        const volumes = data.volumes || [];
+        if (!volumes.length) {
+            content.innerHTML = emptyState({
+                icon: 'camera',
+                title: 'No btrfs/zfs volumes detected',
+                hint: 'Snapshots need a mounted btrfs or zfs filesystem. Mount one (or attach the pool) and reopen this tab.',
+            });
+            shell.setStatus('');
+            return;
+        }
+        const options = volumes.map((v) =>
+            `<option value="${escapeAttr(v.mountpoint)}">${escapeHtml(v.mountpoint)} — ${escapeHtml(v.fstype)} (${escapeHtml(v.source)})</option>`,
+        ).join('');
+        content.innerHTML = `
+            <div class="ui-panel" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <label for="storage-snap-volume" style="font-size:12px;color:var(--text-2);">Volume</label>
+                <select id="storage-snap-volume" class="ethos-modal-input" data-testid="storage-snap-volume" style="min-width:320px;">${options}</select>
+                <button class="ui-btn small" data-class="snap-refresh" data-testid="storage-snap-refresh">Refresh</button>
+            </div>
+            <div id="storage-snap-list" data-testid="storage-snap-list"></div>`;
+        const select = content.querySelector('#storage-snap-volume');
+        const loadList = async () => {
+            const listEl = content.querySelector('#storage-snap-list');
+            if (!listEl) return;
+            listEl.innerHTML = skeletonRows(3);
+            try {
+                const items = await apiRequest(`/api/storage/snapshots/items?${new URLSearchParams({ mountpoint: select.value })}`);
+                if (!isCurrent()) return;
+                _renderSnapshotList(listEl, items.snapshots || [], select.value);
+            } catch (err) {
+                if (!isCurrent()) return;
+                listEl.innerHTML = errorState({ detail: err?.detail || err?.message || 'Failed to list snapshots' });
+                wireStateActions(listEl, { retry: loadList });
+            }
+        };
+        select.addEventListener('change', loadList);
+        content.querySelector('[data-class="snap-refresh"]').addEventListener('click', loadList);
+        await loadList();
+        shell.setStatus('');
+    } catch (err) {
+        if (!isCurrent()) return;
+        content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Failed to load snapshots' });
+        wireStateActions(content, { retry: () => _runSection('snapshots') });
+        shell.setStatus('');
+    }
+}
+
+function _renderSnapshotList(listEl, snapshots, mountpoint) {
+    if (!snapshots.length) {
+        listEl.innerHTML = emptyState({ icon: 'camera', title: 'No snapshots on this volume', hint: 'Create one with your snapshot tool (snapper/timeshift/zfs auto-snap) — it will show up here.' });
+        return;
+    }
+    const rows = snapshots.map((snap) => `
+        <tr data-testid="storage-snap-row-${escapeAttr(snap.name)}">
+            <td style="font-weight:600;">${escapeHtml(snap.name)}</td>
+            <td><span class="ui-tag ${snap.type === 'snapshot' ? 'is-info' : ''}">${escapeHtml(snap.type)}</span></td>
+            <td>${escapeHtml(_snapDate(snap.created))}</td>
+            <td>${snap.size_bytes != null ? escapeHtml(formatBytes(snap.size_bytes)) : '—'}</td>
+            <td style="text-align:right;white-space:nowrap;">
+                <button class="ui-btn small" data-class="snap-browse" data-mount="${escapeAttr(mountpoint)}" data-snap="${escapeAttr(snap.name)}" data-testid="storage-snap-browse-${escapeAttr(snap.name)}">Browse &amp; restore</button>
+                <button class="ui-btn small" data-class="snap-rollback" data-mount="${escapeAttr(mountpoint)}" data-snap="${escapeAttr(snap.name)}" data-testid="storage-snap-rollback-${escapeAttr(snap.name)}">Rollback</button>
+            </td>
+        </tr>`).join('');
+    listEl.innerHTML = `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
+        <thead><tr><th>Name</th><th>Type</th><th>Created</th><th>Size</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+    </table></div></div>`;
+    listEl.querySelectorAll('[data-class="snap-browse"]').forEach((btn) => {
+        btn.addEventListener('click', () => openSnapshotBrowseDialog(btn.dataset.mount, { name: btn.dataset.snap }));
+    });
+    listEl.querySelectorAll('[data-class="snap-rollback"]').forEach((btn) => {
+        btn.addEventListener('click', () => snapshotRollbackAction(btn.dataset.mount, btn.dataset.snap));
+    });
+}
+
+function _snapBrowseHtml(data, mountpoint, snapName, curPath) {
+    const rows = data.entries.map((entry) => {
+        const rel = curPath ? `${curPath}/${entry.name}` : entry.name;
+        const check = `<input type="checkbox" name="sel" value="${escapeAttr(rel)}" data-testid="snap-sel-${escapeAttr(rel)}">`;
+        const nameCell = entry.is_dir
+            ? `<a href="#" class="snap-dir-link" data-rel="${escapeAttr(rel)}" style="color:var(--text-1);font-weight:600;">📁 ${escapeHtml(entry.name)}/</a>`
+            : `📄 ${escapeHtml(entry.name)}`;
+        return `<tr>
+            <td style="width:28px;">${check}</td>
+            <td>${nameCell}</td>
+            <td>${entry.is_dir ? '—' : escapeHtml(formatBytes(entry.size_bytes || 0))}</td>
+            <td>${escapeHtml(_snapDate(entry.modified))}</td>
+        </tr>`;
+    }).join('');
+    const parent = curPath.includes('/') ? curPath.slice(0, curPath.lastIndexOf('/')) : '';
+    return `
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">
+            <button class="ui-btn small" data-class="snap-up" data-parent="${escapeAttr(parent)}" ${curPath ? '' : 'disabled'}>↑ Up</button>
+            <span class="ui-tag is-info">${escapeHtml(mountpoint)}@${escapeHtml(snapName)}</span>
+            <span data-class="snap-path" style="font-size:12px;color:var(--text-2);">/${escapeHtml(curPath || '')}</span>
+        </div>
+        <div data-class="snap-entries" class="ui-table-wrap" style="max-height:300px;overflow:auto;">
+            ${data.entries.length ? `<table class="ui-table">
+                <thead><tr><th></th><th>Name</th><th>Size</th><th>Modified</th></tr></thead>
+                <tbody>${rows}</tbody></table>`
+                : '<p class="ui-callout">Empty directory.</p>'}
+        </div>
+        ${data.truncated ? '<p class="ui-callout">Listing truncated — narrow the folder and browse again.</p>' : ''}
+        <label for="snap-dest" style="display:block;margin-top:12px;font-size:12px;color:var(--text-2);">Restore selected items into</label>
+        <input id="snap-dest" class="ethos-modal-input" name="dest" value="${escapeAttr(mountpoint)}" data-testid="snap-dest" style="width:100%;margin-top:4px;">
+        <p style="margin:8px 0 0;font-size:12px;color:var(--text-2);line-height:1.5;">Files are copied back into the live volume — the snapshot itself is never modified.</p>`;
+}
+
+async function openSnapshotBrowseDialog(mountpoint, snap) {
+    const fetchDir = (path) => apiRequest(`/api/storage/snapshots/browse?${new URLSearchParams({ mountpoint, snapshot: snap.name, path })}`);
+    let first;
+    try {
+        first = await fetchDir('');
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Cannot open snapshot' });
+        return;
+    }
+    let modalBody = null;
+    const wireBody = (body) => {
+        modalBody = body;
+        const navigate = async (path) => {
+            try {
+                const data = await fetchDir(path);
+                if (!body.isConnected) return;
+                const fresh = document.createElement('div');
+                fresh.innerHTML = _snapBrowseHtml(data, mountpoint, snap.name, path);
+                const oldEntries = body.querySelector('[data-class="snap-entries"]');
+                const oldUp = body.querySelector('[data-class="snap-up"]');
+                const oldPath = body.querySelector('[data-class="snap-path"]');
+                if (oldEntries) oldEntries.replaceWith(fresh.querySelector('[data-class="snap-entries"]'));
+                if (oldUp) oldUp.replaceWith(fresh.querySelector('[data-class="snap-up"]'));
+                if (oldPath) oldPath.replaceWith(fresh.querySelector('[data-class="snap-path"]'));
+                wireBody(body);
+            } catch (err) {
+                notify({ kind: 'error', message: err?.detail || err?.message || 'Cannot list directory' });
+            }
+        };
+        body.querySelectorAll('.snap-dir-link').forEach((link) => {
+            link.addEventListener('click', (e) => { e.preventDefault(); navigate(link.dataset.rel); });
+        });
+        const upBtn = body.querySelector('[data-class="snap-up"]');
+        if (upBtn && !upBtn.dataset.wired) {
+            upBtn.dataset.wired = '1';
+            upBtn.addEventListener('click', () => navigate(upBtn.dataset.parent || ''));
+        }
+    };
+    showFormModal({
+        title: `Restore from ${snap.name}`,
+        width: '640px',
+        confirmLabel: 'Restore selected',
+        bodyHtml: _snapBrowseHtml(first, mountpoint, snap.name, ''),
+        onReady: (body) => wireBody(body),
+        onSubmit: async (_values, { setError, close }) => {
+            if (!modalBody) return;
+            const checked = [...modalBody.querySelectorAll('input[name="sel"]:checked')].map((el) => el.value);
+            if (!checked.length) { setError('Select at least one file or folder.'); return; }
+            const dest = (modalBody.querySelector('input[name="dest"]')?.value || '').trim();
+            if (!dest) { setError('Enter a destination directory.'); return; }
+            try {
+                const res = await apiRequest('/api/storage/snapshots/restore', {
+                    method: 'POST',
+                    body: { mountpoint, snapshot: snap.name, paths: checked, dest },
+                });
+                close();
+                notify({ kind: 'success', message: `Restoring ${checked.length} item${checked.length === 1 ? '' : 's'} from ${snap.name}…` });
+                await _trackSnapshotOp(res.op_id, checked.length);
+            } catch (err) {
+                setError(err?.detail || err?.message || 'Restore failed');
+            }
+        },
+    });
+}
+
+async function _trackSnapshotOp(opId, itemCount) {
+    const task = startTask({
+        appId: 'storage',
+        title: `Restoring ${itemCount} item${itemCount === 1 ? '' : 's'}…`,
+        total: itemCount,
+        testIdPrefix: 'snap-op',
+    });
+    try {
+        let delayMs = 400;
+        for (;;) {
+            await new Promise((r) => setTimeout(r, delayMs));
+            delayMs = 1000;
+            const snap = await apiRequest(`/api/storage/snapshots/ops/${opId}`);
+            if (snap.status !== 'running') {
+                task.finish(snap.failed > 0 ? 'failed' : 'done', {
+                    percent: 100,
+                    detail: snap.failed > 0
+                        ? `${snap.failed} of ${snap.total} items failed`
+                        : `Restored ${snap.succeeded} item${snap.succeeded === 1 ? '' : 's'}`,
+                });
+                if (snap.failed > 0) notify({ kind: 'error', message: `Snapshot restore: ${snap.failed} item(s) failed` });
+                return snap;
+            }
+            task.update({
+                percent: snap.percent,
+                index: snap.index,
+                total: snap.total,
+                detail: snap.current || 'Restoring…',
+                bytesDone: snap.bytes_done,
+                bytesTotal: snap.bytes_total,
+            });
+        }
+    } catch (err) {
+        task.finish('failed', { detail: err?.detail || err?.message || 'Restore tracking failed' });
+        logError('Storage: snapshot restore tracking failed', err?.detail || err?.message);
+    }
+}
+
+async function snapshotRollbackAction(mountpoint, snapName) {
+    const ok = await showConfirm(
+        'Roll back volume',
+        `Roll ${mountpoint} back to snapshot '${snapName}'? Everything written after this snapshot is discarded on the live volume. A safety snapshot of the current state is taken first when possible. This cannot be undone from the UI.`,
+    );
+    if (!ok) return;
+    try {
+        await apiRequest('/api/storage/snapshots/rollback', {
+            method: 'POST',
+            body: { mountpoint, snapshot: snapName, confirm: true },
+        });
+        notify({ kind: 'success', message: `Rolled ${mountpoint} back to '${snapName}'` });
+    } catch (err) {
+        logError('Storage: snapshot rollback failed', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Rollback failed' });
+        return;
+    }
+    _runSection('snapshots');
 }

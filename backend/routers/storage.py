@@ -22,10 +22,11 @@ import subprocess
 from typing import Optional
 
 import psutil
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.routers.auth import require_admin
+from backend.services import path_scope, snapshot_service
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -53,8 +54,9 @@ def _run(cmd: list[str], timeout: int = 8) -> Optional[str]:
 
 def _lsblk() -> list[dict]:
     """Parse lsblk --json output into a list of disk dicts."""
-    out = _run(["lsblk", "--json", "--bytes", "--output",
-                "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,LABEL,MODEL,VENDOR,TRAN,ROTA"])
+    out = _run(
+        ["lsblk", "--json", "--bytes", "--output", "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,LABEL,MODEL,VENDOR,TRAN,ROTA"]
+    )
     if not out:
         return []
     try:
@@ -76,26 +78,27 @@ def _lsblk() -> list[dict]:
                 fstype = kid.get("fstype") or ""
                 mount = kid.get("mountpoint") or ""
                 label = kid.get("label") or ""
-            disks.append({
-                "name": f"/dev/{dev['name']}",
-                "model": (dev.get("model") or dev.get("vendor") or "").strip(),
-                "size_bytes": size,
-                "size_human": _fmt_bytes(size),
-                "transport": dev.get("tran") or "unknown",
-                # USB-SATA bridges report rota=0 even for spinning disks, which
-                # made 5 TB HDDs show up as "SSD". ROTA is only trustworthy on
-                # direct links; over USB the answer is "unknown" (null).
-                "rotational": (str(dev.get("rota", "1")) == "1")
-                              if (dev.get("tran") or "") != "usb" else None,
-                "filesystem": fstype,
-                "mountpoint": mount,
-                "label": label,
-                "partitions": len(kids),
-                # No health claim here: SMART needs root/smartctl and lives in
-                # the SMART Health app. Reporting a hard-coded True painted a
-                # green "Healthy" badge on every disk, including failing ones.
-                "smart": None,
-            })
+            disks.append(
+                {
+                    "name": f"/dev/{dev['name']}",
+                    "model": (dev.get("model") or dev.get("vendor") or "").strip(),
+                    "size_bytes": size,
+                    "size_human": _fmt_bytes(size),
+                    "transport": dev.get("tran") or "unknown",
+                    # USB-SATA bridges report rota=0 even for spinning disks, which
+                    # made 5 TB HDDs show up as "SSD". ROTA is only trustworthy on
+                    # direct links; over USB the answer is "unknown" (null).
+                    "rotational": (str(dev.get("rota", "1")) == "1") if (dev.get("tran") or "") != "usb" else None,
+                    "filesystem": fstype,
+                    "mountpoint": mount,
+                    "label": label,
+                    "partitions": len(kids),
+                    # No health claim here: SMART needs root/smartctl and lives in
+                    # the SMART Health app. Reporting a hard-coded True painted a
+                    # green "Healthy" badge on every disk, including failing ones.
+                    "smart": None,
+                }
+            )
         return disks
     except (json.JSONDecodeError, KeyError):
         return []
@@ -114,15 +117,17 @@ def _usb_devices() -> list[dict]:
         partitions = dev["partitions"]
         # Disk-level convenience field: first mounted partition's mountpoint.
         mp = next((p["mountpoint"] for p in partitions if p["mounted"]), "")
-        devices.append({
-            "name": dev["device"],
-            "model": dev["model"],
-            "label": dev["label"],
-            "size_bytes": dev["size_bytes"],
-            "size_human": _fmt_bytes(dev["size_bytes"]),
-            "mountpoint": mp,
-            "partitions": partitions,
-        })
+        devices.append(
+            {
+                "name": dev["device"],
+                "model": dev["model"],
+                "label": dev["label"],
+                "size_bytes": dev["size_bytes"],
+                "size_human": _fmt_bytes(dev["size_bytes"]),
+                "mountpoint": mp,
+                "partitions": partitions,
+            }
+        )
     return devices
 
 
@@ -144,18 +149,20 @@ def _partitions_sync() -> list[dict]:
     for p in psutil.disk_partitions(all=False):
         try:
             usage = psutil.disk_usage(p.mountpoint)
-            parts.append({
-                "device": p.device,
-                "mountpoint": p.mountpoint,
-                "fstype": p.fstype,
-                "total": usage.total,
-                "used": usage.used,
-                "free": usage.free,
-                "percent": usage.percent,
-                "total_human": _fmt_bytes(usage.total),
-                "used_human": _fmt_bytes(usage.used),
-                "free_human": _fmt_bytes(usage.free),
-            })
+            parts.append(
+                {
+                    "device": p.device,
+                    "mountpoint": p.mountpoint,
+                    "fstype": p.fstype,
+                    "total": usage.total,
+                    "used": usage.used,
+                    "free": usage.free,
+                    "percent": usage.percent,
+                    "total_human": _fmt_bytes(usage.total),
+                    "used_human": _fmt_bytes(usage.used),
+                    "free_human": _fmt_bytes(usage.free),
+                }
+            )
         except (PermissionError, OSError):
             pass  # intentional: a failure here must not break the caller
     return parts
@@ -203,12 +210,12 @@ async def mount_usb_device(req: UsbMountRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:  # noqa: BLE001
         logger.exception("USB mount failed for %s", req.device)
-        emit_event("error", "USB mount failed",
-                   f"{req.device}: {exc}", source="storage")
+        emit_event("error", "USB mount failed", f"{req.device}: {exc}", source="storage")
         raise HTTPException(status_code=500, detail=f"Mount failed: {exc}")
 
     emit_event(
-        "success", "USB drive mounted",
+        "success",
+        "USB drive mounted",
         f"{result['device']} → {result['mountpoint']} (persistent, nofail)",
         source="storage",
     )
@@ -230,8 +237,7 @@ async def unmount_usb_device(req: UsbMountRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:  # noqa: BLE001
         logger.exception("USB unmount failed for %s", req.device)
-        emit_event("error", "USB unmount failed",
-                   f"{req.device}: {exc}", source="storage")
+        emit_event("error", "USB unmount failed", f"{req.device}: {exc}", source="storage")
         raise HTTPException(status_code=500, detail=f"Unmount failed: {exc}")
 
     msg = result["device"]
@@ -240,14 +246,15 @@ async def unmount_usb_device(req: UsbMountRequest) -> dict:
     removed = result["fstab_entries_removed"]
     if removed:
         msg += f", removed {removed} fstab entr{'y' if removed == 1 else 'ies'}"
-    emit_event("success", "USB drive unmounted",
-               f"{msg} — will not auto-mount on reboot", source="storage")
+    emit_event("success", "USB drive unmounted", f"{msg} — will not auto-mount on reboot", source="storage")
     return result
+
 
 class UsbFormatRequest(BaseModel):
     device: str
     fstype: str = "ext4"
     label: str = ""
+
 
 class UsbPartitionRequest(BaseModel):
     device: str  # the whole disk, e.g. /dev/sdb
@@ -256,8 +263,10 @@ class UsbPartitionRequest(BaseModel):
     label: str = ""
     auto_mount: bool = True
 
+
 class UsbDeviceRequest(BaseModel):
     device: str
+
 
 def _usb_partition_error(kind: str, req_device: str, exc: Exception) -> HTTPException:
     from backend.services import usb_partition_service
@@ -266,9 +275,10 @@ def _usb_partition_error(kind: str, req_device: str, exc: Exception) -> HTTPExce
         return HTTPException(status_code=400, detail=str(exc))
     logger.exception("USB %s failed for %s", kind, req_device)
     from backend.services.notifications_service import emit_event
-    emit_event("error", f"USB {kind} failed",
-               f"{req_device}: {exc}", source="storage")
+
+    emit_event("error", f"USB {kind} failed", f"{req_device}: {exc}", source="storage")
     return HTTPException(status_code=500, detail=f"{kind.capitalize()} failed: {exc}")
+
 
 @router.post("/usb/format", dependencies=[Depends(require_admin)])
 async def format_usb_device(req: UsbFormatRequest) -> dict:
@@ -282,7 +292,10 @@ async def format_usb_device(req: UsbFormatRequest) -> dict:
 
     try:
         result = await asyncio.to_thread(
-            usb_partition_service.format_usb, req.device, req.fstype, req.label,
+            usb_partition_service.format_usb,
+            req.device,
+            req.fstype,
+            req.label,
         )
     except Exception as exc:  # noqa: BLE001
         raise _usb_partition_error("format", req.device, exc)
@@ -295,9 +308,11 @@ async def format_usb_device(req: UsbFormatRequest) -> dict:
     emit_event("success", "USB drive formatted", msg, source="storage")
     return result
 
+
 class UsbRelabelRequest(BaseModel):
     device: str
     label: str = ""
+
 
 @router.post("/usb/relabel", dependencies=[Depends(require_admin)])
 async def relabel_usb_device(req: UsbRelabelRequest) -> dict:
@@ -319,6 +334,7 @@ async def relabel_usb_device(req: UsbRelabelRequest) -> dict:
     emit_event("success", "USB drive renamed", msg, source="storage")
     return result
 
+
 @router.post("/usb/partition", dependencies=[Depends(require_admin)])
 async def create_usb_partition(req: UsbPartitionRequest) -> dict:
     """Create a new partition in the trailing free space of a USB disk.
@@ -333,7 +349,11 @@ async def create_usb_partition(req: UsbPartitionRequest) -> dict:
     try:
         result = await asyncio.to_thread(
             usb_partition_service.create_partition,
-            req.device, req.size_gb, req.fstype, req.label, req.auto_mount,
+            req.device,
+            req.size_gb,
+            req.fstype,
+            req.label,
+            req.auto_mount,
         )
     except Exception as exc:  # noqa: BLE001
         raise _usb_partition_error("partition", req.device, exc)
@@ -344,6 +364,7 @@ async def create_usb_partition(req: UsbPartitionRequest) -> dict:
     emit_event("success", "USB partition created", msg, source="storage")
     return result
 
+
 @router.post("/usb/delete-partition", dependencies=[Depends(require_admin)])
 async def delete_usb_partition(req: UsbDeviceRequest) -> dict:
     """Delete a USB partition (unmounts it and removes its fstab entries)."""
@@ -352,14 +373,17 @@ async def delete_usb_partition(req: UsbDeviceRequest) -> dict:
 
     try:
         result = await asyncio.to_thread(
-            usb_partition_service.delete_partition, req.device,
+            usb_partition_service.delete_partition,
+            req.device,
         )
     except Exception as exc:  # noqa: BLE001
         raise _usb_partition_error("delete-partition", req.device, exc)
 
-    emit_event("success", "USB partition deleted",
-               f"{result['device']} removed from {result['disk']}", source="storage")
+    emit_event(
+        "success", "USB partition deleted", f"{result['device']} removed from {result['disk']}", source="storage"
+    )
     return result
+
 
 @router.post("/usb/init", dependencies=[Depends(require_admin)])
 async def initialize_usb_disk(req: UsbPartitionRequest) -> dict:
@@ -375,7 +399,10 @@ async def initialize_usb_disk(req: UsbPartitionRequest) -> dict:
     try:
         result = await asyncio.to_thread(
             usb_partition_service.initialize_disk,
-            req.device, req.fstype, req.label, req.auto_mount,
+            req.device,
+            req.fstype,
+            req.label,
+            req.auto_mount,
         )
     except Exception as exc:  # noqa: BLE001
         raise _usb_partition_error("init", req.device, exc)
@@ -384,4 +411,104 @@ async def initialize_usb_disk(req: UsbPartitionRequest) -> dict:
     if result.get("mountpoint"):
         msg += f", mounted at {result['mountpoint']} (persistent)"
     emit_event("success", "USB disk initialized", msg, source="storage")
+    return result
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Snapshots (btrfs/zfs) — #144. Admin-only; the service refuses anything that
+# is not a mounted btrfs/zfs volume (AC #3).
+# ════════════════════════════════════════════════════════════════════════════
+
+
+class SnapshotRestoreRequest(BaseModel):
+    mountpoint: str
+    snapshot: str
+    paths: list[str]
+    dest: str
+
+
+class SnapshotRollbackRequest(BaseModel):
+    mountpoint: str
+    snapshot: str
+    confirm: bool = False
+
+
+def _snapshot_http_error(exc: snapshot_service.SnapshotError) -> HTTPException:
+    logger.error("Snapshot operation failed: %s", exc.message)
+    return HTTPException(status_code=exc.status, detail=exc.message)
+
+
+@router.get("/snapshots", dependencies=[Depends(require_admin)])
+async def list_snapshot_volumes() -> dict:
+    """Mounted btrfs/zfs volumes that can be snapshotted (#144)."""
+    return {"volumes": await asyncio.to_thread(snapshot_service.list_volumes)}
+
+
+@router.get("/snapshots/items", dependencies=[Depends(require_admin)])
+async def list_snapshot_items(mountpoint: str) -> dict:
+    """Snapshots/subvolumes of one mounted btrfs/zfs volume."""
+    try:
+        items = await asyncio.to_thread(snapshot_service.list_snapshots, mountpoint)
+    except snapshot_service.SnapshotError as exc:
+        raise _snapshot_http_error(exc) from None
+    return {"snapshots": items}
+
+
+@router.get("/snapshots/browse", dependencies=[Depends(require_admin)])
+async def browse_snapshot_items(mountpoint: str, snapshot: str, path: str = "") -> dict:
+    """Read-only file listing inside a snapshot (restore preview)."""
+    try:
+        result = await asyncio.to_thread(snapshot_service.browse_snapshot, mountpoint, snapshot, path)
+    except snapshot_service.SnapshotError as exc:
+        raise _snapshot_http_error(exc) from None
+    return result
+
+
+@router.post("/snapshots/restore", dependencies=[Depends(require_admin)])
+async def restore_from_snapshot(req: SnapshotRestoreRequest, request: Request) -> dict:
+    """Start a background file-level restore from a snapshot (#144 AC #2).
+
+    Returns {op_id} — poll GET /api/storage/snapshots/ops/{op_id} for progress
+    (the UI drives core/progress.js with it).
+    """
+    dest = path_scope.sanitize(req.dest)  # admin scope check before the worker starts
+    try:
+        op_id = await snapshot_service.start_restore(req.mountpoint, req.snapshot, req.paths, dest)
+    except snapshot_service.SnapshotError as exc:
+        raise _snapshot_http_error(exc) from None
+    actor = getattr(request.state, "current_user", {}) or {}
+    logger.info(
+        "Snapshot restore requested by %s: %s@%s → %s (%d paths)",
+        actor.get("username", "?"),
+        req.mountpoint,
+        req.snapshot,
+        dest,
+        len(req.paths),
+    )
+    return {"op_id": op_id}
+
+
+@router.get("/snapshots/ops/{op_id}", dependencies=[Depends(require_admin)])
+async def get_snapshot_restore_op(op_id: str) -> dict:
+    """Progress snapshot of a snapshot restore (same shape as file ops)."""
+    op = snapshot_service.get_restore_op(op_id)
+    if not op:
+        raise HTTPException(status_code=404, detail="Unknown operation")
+    return op
+
+
+@router.post("/snapshots/rollback", dependencies=[Depends(require_admin)])
+async def rollback_to_snapshot(req: SnapshotRollbackRequest, request: Request) -> dict:
+    """Roll a btrfs/zfs volume back to a snapshot — confirm required, audited."""
+    actor = getattr(request.state, "current_user", {}) or {}
+    try:
+        result = await asyncio.to_thread(
+            snapshot_service.rollback,
+            req.mountpoint,
+            req.snapshot,
+            req.confirm,
+            actor.get("username", ""),
+        )
+    except snapshot_service.SnapshotError as exc:
+        raise _snapshot_http_error(exc) from None
     return result
