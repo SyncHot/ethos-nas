@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.73] - 2026-12-19
+
+### Added
+
+- **UPS status card** (System Overview, admin-only): read-only NUT visibility — battery %, load,
+  runtime and a human status label (On line / Charging / On battery / …) from `GET /api/system/ups`.
+  When no NUT device is configured (or the client is not installed) the card shows a clean empty
+  state instead of an error. EthOS detects the UPS; it never installs or configures NUT. (#179)
+
 ## [2.56.72] - 2026-12-19
 
 ### Added
