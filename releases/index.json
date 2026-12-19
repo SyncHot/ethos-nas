@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T19:27:50+00:00",
+  "generated_at": "2026-12-19T21:51:40+00:00",
   "latest": {
-    "version": "2.56.75",
-    "git_sha": "b57a37b",
-    "git_sha_full": "b57a37bf9b42e5e2a5a4908e8054a43aa22be5f8",
-    "build": 735,
-    "released_at": "2026-12-19T19:27:50+00:00",
-    "notes": "SMART app: RAID status panel — mdadm array state, degraded detection and per-member roles from /proc/mdstat (#143)"
+    "version": "2.56.76",
+    "git_sha": "77df224",
+    "git_sha_full": "77df2249c2c43386388e61d6198d5a04b902fbeb",
+    "build": 739,
+    "released_at": "2026-12-19T21:51:40+00:00",
+    "notes": "Users: admins can manage Linux groups and memberships via /api/groups"
   },
   "releases": [
+    {
+      "version": "2.56.76",
+      "git_sha": "77df224",
+      "git_sha_full": "77df2249c2c43386388e61d6198d5a04b902fbeb",
+      "build": 739,
+      "released_at": "2026-12-19T21:51:40+00:00",
+      "notes": "Users: admins can manage Linux groups and memberships via /api/groups"
+    },
     {
       "version": "2.56.75",
       "git_sha": "b57a37b",
@@ -201,14 +209,6 @@
       "build": 657,
       "released_at": "2026-12-17T18:50:06+00:00",
       "notes": "Shell: below 768 px (or when forced in Settings → Appearance) apps open as a card grid instead of floating windows; the choice persists per device (#152)"
-    },
-    {
-      "version": "2.56.51",
-      "git_sha": "fc2a135",
-      "git_sha_full": "fc2a13523a68fc1243d72a72201dd68b755f6a37",
-      "build": 654,
-      "released_at": "2026-12-17T18:13:35+00:00",
-      "notes": "Package repositories: key rotation (ethos-pack rotate) with immediate revocation of the old key"
     }
   ]
 }
