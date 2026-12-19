@@ -600,7 +600,7 @@ async function loadSnapshotsTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-panel" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                 <label for="storage-snap-volume" style="font-size:12px;color:var(--text-2);">Volume</label>
-                <select id="storage-snap-volume" class="ethos-modal-input" data-testid="storage-snap-volume" style="min-width:320px;">${options}</select>
+                <select id="storage-snap-volume" class="ethos-modal-input" aria-label="Volume" data-testid="storage-snap-volume" style="min-width:320px;">${options}</select>
                 <button class="ui-btn small" data-class="snap-refresh" data-testid="storage-snap-refresh">Refresh</button>
             </div>
             <div id="storage-snap-list" data-testid="storage-snap-list"></div>`;

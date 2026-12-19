@@ -1368,7 +1368,7 @@ async function _openPowerEditor(entry) {
                 <input class="ui-input" type="text" name="schedule" maxlength="5" value="${escapeAttr(entry?.schedule || '')}" placeholder="07:30" aria-label="Scheduled time, optional" data-testid="settings-power-schedule-input">
             </div>
             <div class="ui-field">
-                <label><input type="checkbox" name="enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
+                <label><input type="checkbox" name="enabled" aria-label="Enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
             </div>
             <p class="ui-muted">The schedule is stored for a future trigger; "Send now" always fires immediately. WoL packets are UDP broadcasts, so delivery cannot be confirmed.</p>`,
         validate(values) {
