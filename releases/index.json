@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T19:21:20+00:00",
+  "generated_at": "2026-12-19T19:27:50+00:00",
   "latest": {
-    "version": "2.56.74",
-    "git_sha": "cb4c5fc",
-    "git_sha_full": "cb4c5fc187033d82327654dc36b90fd0f973bd8c",
-    "build": 732,
-    "released_at": "2026-12-19T19:21:20+00:00",
-    "notes": "Storage: browse, file-level restore and rollback of btrfs/zfs snapshots"
+    "version": "2.56.75",
+    "git_sha": "b57a37b",
+    "git_sha_full": "b57a37bf9b42e5e2a5a4908e8054a43aa22be5f8",
+    "build": 735,
+    "released_at": "2026-12-19T19:27:50+00:00",
+    "notes": "SMART app: RAID status panel — mdadm array state, degraded detection and per-member roles from /proc/mdstat (#143)"
   },
   "releases": [
+    {
+      "version": "2.56.75",
+      "git_sha": "b57a37b",
+      "git_sha_full": "b57a37bf9b42e5e2a5a4908e8054a43aa22be5f8",
+      "build": 735,
+      "released_at": "2026-12-19T19:27:50+00:00",
+      "notes": "SMART app: RAID status panel — mdadm array state, degraded detection and per-member roles from /proc/mdstat (#143)"
+    },
     {
       "version": "2.56.74",
       "git_sha": "cb4c5fc",
@@ -201,14 +209,6 @@
       "build": 654,
       "released_at": "2026-12-17T18:13:35+00:00",
       "notes": "Package repositories: key rotation (ethos-pack rotate) with immediate revocation of the old key"
-    },
-    {
-      "version": "2.56.50",
-      "git_sha": "9f1da1e",
-      "git_sha_full": "9f1da1e28dee2f24c09fadf3b3b4317e7363aa33",
-      "build": 652,
-      "released_at": "2026-12-17T17:38:09+00:00",
-      "notes": "Books: /books PWA UI copy is now English (login, library, player, reader, downloads, settings)"
     }
   ]
 }
