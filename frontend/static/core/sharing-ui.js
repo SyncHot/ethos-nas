@@ -49,6 +49,46 @@ export async function fetchOutgoing(kind = '') {
     return data?.grants || [];
 }
 
+/** Live effective-permissions report for one outgoing grant (owner only). */
+export async function fetchEffective(grantId) {
+    const data = await apiRequest(`/api/sharing/grants/${encodeURIComponent(grantId)}/effective`);
+    return data || {};
+}
+
+const ACCESS_META = {
+    owner: { tag: 'is-info', label: 'Owner' },
+    read: { tag: 'is-ok', label: 'View only' },
+    none: { tag: 'is-bad', label: 'No access' },
+};
+
+/** Effective per-user permission table for the share ACL editor modal. */
+export function effectiveTableHtml(report) {
+    const rows = report?.rows || [];
+    if (!rows.length) {
+        return emptyState({
+            icon: 'files',
+            title: 'No access rows',
+            hint: 'This share does not address any account yet.',
+        });
+    }
+    const body = rows.map((row) => {
+        const meta = ACCESS_META[row.access] || ACCESS_META.none;
+        const role = row.role === 'admin' ? ' <span class="ui-tag">admin</span>' : '';
+        return `<tr>
+            <td><div class="ui-list-row-main">${escapeHtml(row.username)}${role}</div></td>
+            <td><span class="ui-tag ${meta.tag}">${meta.label}</span></td>
+            <td class="ui-muted">${escapeHtml(row.detail || '')}</td>
+        </tr>`;
+    }).join('');
+    const warning = report?.resource_ok === false
+        ? '<div class="ui-callout" data-testid="sharing-effective-broken">The resource is unavailable — the owner or the path changed, so nobody but the owner can reach it right now.</div>'
+        : '';
+    return `${warning}<div class="ui-table-wrap"><table class="ui-table" data-testid="sharing-effective-table">
+        <thead><tr><th>Account</th><th>Access</th><th>Detail</th></tr></thead>
+        <tbody>${body}</tbody></table></div>
+        <p class="ui-muted">Recipients can view and stream shared items — never edit or re-share them.</p>`;
+}
+
 export function incomingTableHtml(grants) {
     if (!grants.length) {
         return emptyState({
@@ -96,6 +136,8 @@ export function outgoingTableHtml(grants) {
             <td>${audienceLabel(grant)}</td>
             <td>${escapeHtml(formatWhen(grant.updated_at || grant.created_at))}</td>
             <td class="actions">
+                <button class="ui-btn small" data-share-access="${escapeAttr(grant.id)}"
+                        data-testid="sharing-access-${escapeAttr(grant.id)}">Access</button>
                 <button class="ui-btn small" data-share-edit="${escapeAttr(grant.id)}"
                         data-testid="sharing-edit-${escapeAttr(grant.id)}">Edit</button>
                 <button class="ui-btn small danger" data-share-revoke="${escapeAttr(grant.id)}"
@@ -108,12 +150,14 @@ export function outgoingTableHtml(grants) {
         <tbody>${rows}</tbody></table></div>`;
 }
 
-export function wireSharingActions(root, { grants = [], onOpen, onEdit, onRevoke } = {}) {
+export function wireSharingActions(root, { grants = [], onOpen, onEdit, onRevoke, onAccess } = {}) {
     if (!root) return;
     const byId = new Map(grants.map((grant) => [grant.id, grant]));
     root.addEventListener('click', (event) => {
         const open = event.target.closest('[data-share-open]');
         if (open && onOpen) return onOpen(byId.get(open.dataset.shareOpen) || null);
+        const access = event.target.closest('[data-share-access]');
+        if (access && onAccess) return onAccess(byId.get(access.dataset.shareAccess) || null);
         const edit = event.target.closest('[data-share-edit]');
         if (edit && onEdit) return onEdit(byId.get(edit.dataset.shareEdit) || null);
         const revoke = event.target.closest('[data-share-revoke]');

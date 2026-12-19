@@ -5,7 +5,7 @@
 // and Files context menu reuse the same backend and dialog.
 
 import { apiRequest } from '../core/api.js';
-import { showConfirm } from '../core/modal.js';
+import { showConfirm, showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { skeletonRows, errorState } from '../core/states.js';
 import { mountShell } from '../core/ui-shell.js';
@@ -15,7 +15,7 @@ import { pickFile, pickFolder } from '../core/file-picker.js';
 import { openShareDialog } from '../core/share-dialog.js';
 import {
     fetchIncoming, fetchOutgoing, incomingTableHtml, outgoingTableHtml,
-    wireSharingActions, openGrantApp,
+    wireSharingActions, openGrantApp, fetchEffective, effectiveTableHtml,
 } from '../core/sharing-ui.js';
 
 const SECTIONS = [
@@ -118,6 +118,7 @@ async function renderOutgoing(isCurrent) {
             await openShareDialog({ kind: grant.kind, resource: grant.resource, label: grant.label });
             await renderSection('outgoing');
         },
+        onAccess: openAccessModal,
         onRevoke: async (grant) => {
             if (!grant) return;
             const ok = await showConfirm(
@@ -142,6 +143,26 @@ async function renderOutgoing(isCurrent) {
     panel?.querySelectorAll('[data-new-share]').forEach((button) => {
         button.addEventListener('click', () => startShare(button.dataset.newShare));
     });
+}
+
+/** Show the live effective-permissions report for one outgoing grant. */
+async function openAccessModal(grant) {
+    if (!grant) return;
+    try {
+        const report = await fetchEffective(grant.id);
+        await showFormModal({
+            title: `Access — ${grant.label || grant.resource}`,
+            bodyHtml: effectiveTableHtml(report),
+            confirmLabel: 'Close',
+            width: '560px',
+            onSubmit: () => true,
+        });
+    } catch (err) {
+        notify({
+            kind: 'error', title: 'Could not load access report',
+            message: err?.detail || err?.message || 'Unknown error',
+        });
+    }
 }
 
 /** Pick a folder or file, then reuse the one shared dialog (Files/Photos/Music use it too). */

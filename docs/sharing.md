@@ -86,6 +86,7 @@ Mounted at `/api/sharing` (`backend/routers/sharing.py`), every route needs a JW
 | GET | `/incoming` | Grants where the caller is a recipient (or `all`). Optional `?kind=`. |
 | GET | `/outgoing` | Grants created by the caller. |
 | GET | `/resource?kind=&resource=` | Current grant for one of the caller's resources (dialog prefill). |
+| GET | `/grants/{id}/effective` | Live effective per-user permissions for one grant (owner only): owner + recipients (or all active accounts) with `owner`/`read`/`none` and a reason. Never implies write access. |
 | POST | `/grants` | `{kind, resource, recipients, all, label?}`; validates ownership. |
 | PATCH | `/grants/{id}` | Update recipients/all (owner only). |
 | DELETE | `/grants/{id}` | Revoke (owner only). |
@@ -105,7 +106,8 @@ new recipients in `users`; `all` uses a broadcast event.
 
 UI surfaces:
 
-- **Sharing** desktop app (core): “Shared with me” / “Shared by me”.
+- **Sharing** desktop app (core): “Shared with me” / “Shared by me”; outgoing rows carry an
+  **Access** button opening the effective-permissions report (share ACL editor view, #182).
 - **Settings → Sharing** (core): the same tables for every account.
 - **Files**: “Share with users…” context action, “Shared with me” sidebar section.
 - **Photos/Video/Music/Books**: share actions in their own settings/rows and a

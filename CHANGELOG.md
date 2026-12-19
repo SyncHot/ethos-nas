@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.77] - 2026-12-19
+
+### Added
+- **Sharing: effective per-user permissions** — every outgoing share now has an **Access** button that
+  opens a live report of who can actually reach the resource (owner, recipients or all accounts) with a
+  read-only/none state and reason; recipient changes keep taking effect immediately (#182).
+
 ## [2.56.76] - 2026-12-19
 
 ### Added

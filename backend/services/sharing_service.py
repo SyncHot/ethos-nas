@@ -241,7 +241,7 @@ def upsert_grant(
     def _mutate(store: dict) -> dict:
         nonlocal added, was_created
         grants = store.setdefault("grants", [])
-        existing = next(
+        found: dict[str, Any] | None = next(
             (
                 g
                 for g in grants
@@ -251,10 +251,10 @@ def upsert_grant(
             ),
             None,
         )
-        if existing is None:
+        if found is None:
             if len(grants) >= MAX_GRANTS:
                 raise ValueError("too many sharing grants")
-            existing = {
+            existing: dict[str, Any] = {
                 "id": f"shr_{os.urandom(6).hex()}",
                 "owner": owner,
                 "kind": kind,
@@ -265,6 +265,7 @@ def upsert_grant(
             before: list[str] = []
             was_created = True
         else:
+            existing = found
             before = list(existing.get("recipients") or [])
         existing["label"] = clean_label or sharing_resources.label(owner, kind, resource)
         existing["recipients"] = [] if share_all else clean_recipients
@@ -309,6 +310,63 @@ def delete_grant(grant_id: str, owner: str) -> bool:
             target=f"{revoked.get('kind', '?')}:{revoked.get('resource', '?')}",
         )
     return removed
+
+
+def effective_permissions(grant_id: str, owner: str) -> dict | None:
+    """Live per-user access report for one grant (the share ACL editor view).
+
+    Returns ``{"grant", "resource_ok", "rows"}`` or ``None`` when the grant
+    does not exist or is not owned by `owner`. Rows cover the owner plus every
+    account the grant currently addresses (its recipients, or all active
+    accounts for an ``all`` grant). Recipient access is always ``read`` — this
+    view never implies write permissions, and a stale recipient (disabled
+    account) or a broken resource (deleted path, demoted owner) downgrades to
+    ``none`` instead of being listed as granted.
+    """
+    grant = get_grant_by_id(grant_id, owner)
+    if grant is None:
+        return None
+    resource_ok = _owner_ok(grant)
+    rows: list[dict] = [
+        {
+            "username": owner,
+            "role": _owner_role(owner),
+            "access": "owner",
+            "detail": "Full access (owner)" if resource_ok else "Resource unavailable — the share no longer serves",
+        }
+    ]
+    if grant.get("all"):
+        targets = [
+            str(record.get("username") or "")
+            for record in users_store.load_cached()
+            if users_store.is_active(record) and _clean_name(record.get("username")) != owner
+        ]
+    else:
+        targets = list(grant.get("recipients") or [])
+    kind = _clean_name(grant.get("kind"))
+    resource = _clean_name(grant.get("resource"))
+    for name in targets:
+        if not name or name == owner:
+            continue
+        record = users_store.find_username(name)
+        active = record is None or users_store.is_active(record)
+        if not resource_ok:
+            access, detail = "none", "Resource unavailable — owner or path changed"
+        elif not active:
+            access, detail = "none", "Account is disabled"
+        elif allows_resource(name, owner, kind, resource):
+            access, detail = "read", "View only (list, stream, download)"
+        else:
+            access, detail = "none", "No longer covered by this grant"
+        rows.append(
+            {
+                "username": name,
+                "role": str((record or {}).get("role") or "user"),
+                "access": access,
+                "detail": detail,
+            }
+        )
+    return {"grant": grant, "resource_ok": resource_ok, "rows": rows}
 
 
 def _incoming_grants(username: str) -> list[dict]:

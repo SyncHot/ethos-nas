@@ -148,15 +148,41 @@ def create_grant(body: GrantRequest, request: Request) -> dict:
         raise HTTPException(status_code=400, detail="Select at least one user")
     try:
         grant, added = sharing_service.upsert_grant(
-            owner, body.kind, resource,
-            recipients=recipients, share_all=body.all, label=body.label,
+            owner,
+            body.kind,
+            resource,
+            recipients=recipients,
+            share_all=body.all,
+            label=body.label,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     sharing_service.notify_share(owner, grant, added)
-    logger.info("Share %s: %s shared %s %s with %s", grant["id"], owner, body.kind,
-                resource, "all users" if body.all else recipients)
+    logger.info(
+        "Share %s: %s shared %s %s with %s",
+        grant["id"],
+        owner,
+        body.kind,
+        resource,
+        "all users" if body.all else recipients,
+    )
     return {"ok": True, "grant": grant}
+
+
+@router.get("/grants/{grant_id}/effective")
+def effective_grant(grant_id: str, request: Request) -> dict:
+    """Effective per-user permissions for one of the caller's grants.
+
+    Owner-only (404 for anyone else, same as PATCH/DELETE). The report is
+    computed live from the store — it never implies write access and reflects
+    disabled accounts or a broken resource immediately.
+    """
+    owner, _role = _caller(request)
+    result = sharing_service.effective_permissions(grant_id, owner)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Share not found")
+    logger.info("Effective permissions viewed for share %s by %s", grant_id, owner)
+    return {"ok": True, **result}
 
 
 @router.patch("/grants/{grant_id}")
@@ -169,12 +195,15 @@ def update_grant(grant_id: str, body: GrantUpdate, request: Request) -> dict:
     if not share_all and not recipients:
         raise HTTPException(status_code=400, detail="Select at least one user")
     grant, added = sharing_service.upsert_grant(
-        owner, current["kind"], current["resource"],
-        recipients=recipients, share_all=share_all, label=current["label"],
+        owner,
+        current["kind"],
+        current["resource"],
+        recipients=recipients,
+        share_all=share_all,
+        label=current["label"],
     )
     sharing_service.notify_share(owner, grant, added)
-    logger.info("Share %s updated: %s → %s", grant_id, owner,
-                "all users" if share_all else recipients)
+    logger.info("Share %s updated: %s → %s", grant_id, owner, "all users" if share_all else recipients)
     return {"ok": True, "grant": grant}
 
 
