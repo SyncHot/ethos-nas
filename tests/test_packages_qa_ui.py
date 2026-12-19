@@ -26,6 +26,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -218,6 +219,24 @@ def main() -> int:
         stderr=subprocess.PIPE,
         text=True,
     )
+    # Drain stderr while the sweep runs (#178). The server logs every request
+    # there; a full 64 KiB pipe buffer blocks its logging write, which freezes
+    # the uvicorn event loop and times out every remaining window — the first
+    # failure point then depends on log volume (non-deterministic cascade).
+    # Keep only the recent tail for the startup-failure report below.
+    err_tail: list[str] = []
+
+    def _drain_stderr() -> None:
+        try:
+            for line in proc.stderr:  # type: ignore[union-attr]
+                err_tail.append(line)
+                if len(err_tail) > 400:
+                    del err_tail[: len(err_tail) - 400]
+        except (OSError, ValueError):
+            pass  # pipe closed when the server exits
+
+    err_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    err_thread.start()
     base = f"http://127.0.0.1:{app_port}"
     token = _create_token("qa-sweep", "qa-sweep", "admin")
     findings: list[dict] = []
@@ -235,7 +254,8 @@ def main() -> int:
             except OSError:
                 time.sleep(0.3)
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:] if proc.stderr else "", file=sys.stderr)
+            err_thread.join(timeout=2)  # the pipe hits EOF once the server is gone
+            print("".join(err_tail)[-2000:], file=sys.stderr)
             return 1
 
         from playwright.sync_api import sync_playwright
