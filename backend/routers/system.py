@@ -170,6 +170,24 @@ async def get_system_status() -> dict:
     return data
 
 
+@router.get("/ups", dependencies=[Depends(require_admin)])
+async def get_ups_status() -> dict:
+    """Read-only UPS status via NUT's `upsc` (#179).
+
+    Admin-only surface (the Overview card is admin-gated too). A missing or
+    unconfigured NUT answers a clean `{"available": false, "reason": ...}` —
+    never a 500; the probe itself already swallows its failures, this guard is
+    the last line so a status card can never take the dashboard down.
+    """
+    from backend.services import ups_service
+
+    try:
+        return await asyncio.to_thread(ups_service.probe)
+    except Exception:  # noqa: BLE001 — the UPS card must never break Overview
+        logger.error("UPS probe failed", exc_info=True)
+        return {"available": False, "reason": "probe-failed"}
+
+
 @stats_ws_router.websocket("/ws/stats")
 async def ws_stats(websocket: WebSocket) -> None:
     """Stream system metrics as JSON every STATS_INTERVAL seconds."""

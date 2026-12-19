@@ -5,7 +5,7 @@
 // and the timers self-terminate when the window is closed (isConnected guard)
 // — there is no app-close lifecycle hook in this codebase.
 
-import { apiFetch } from '../core/api.js';
+import { apiFetch, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { connectWs } from '../core/ws.js';
 import { onAppClose } from '../core/window-manager.js';
@@ -97,6 +97,13 @@ export async function renderOverviewPage(body) {
                     </div>
                 </div>
             </section>
+            ${isAdmin() ? `
+            <section class="ui-panel" id="ovCardUps" data-testid="overview-ups-card">
+                <h2>UPS <span class="ui-tag is-info" id="ovUpsStatus" data-testid="overview-ups-status" hidden>—</span></h2>
+                <div class="ui-panel-body" id="ovUpsBody" data-testid="overview-ups-body">
+                    <p class="ui-muted">Checking UPS…</p>
+                </div>
+            </section>` : ''}
         </div>`;
 
     applyBarWidths(shell.view);
@@ -124,6 +131,65 @@ export async function renderOverviewPage(body) {
 function _setBar(el, pct) {
     const fill = el?.querySelector('[data-barfill]');
     if (fill) fill.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0))}%`;
+}
+// ── UPS card (#179) ────────────────────────────────────────────────────────
+// Read-only NUT visibility: GET /api/system/ups answers a clean
+// {available:false} when upsc is missing or reports no device, so the card
+// degrades to an empty state instead of an error. Admin-only (the endpoint
+// requires admin) — non-admins never see or fetch it.
+function _upsBar(pct, invert) {
+    const value = Math.max(0, Math.min(100, Number(pct) || 0));
+    // Battery: low is bad. Load: high is bad (the shared _tone convention).
+    const tone = invert
+        ? (value < 20 ? 'bad' : value < 50 ? 'warn' : 'ok')
+        : _tone(value);
+    return `<div class="ui-bar"><div class="ui-bar-fill ${tone}" data-barfill data-width="${value}"></div></div>`;
+}
+function _upsTone(d) {
+    const label = String(d.status_label || '').toLowerCase();
+    if (/battery|discharg|fault|shutdown/.test(label)) return 'bad';
+    if (/bypass/.test(label)) return 'warn';
+    if (/line|charg/.test(label)) return 'ok';
+    return 'info';
+}
+function _paintUps(d) {
+    const body = document.getElementById('ovUpsBody');
+    const tag = document.getElementById('ovUpsStatus');
+    if (!body || !tag) return;
+    if (!d || d.available !== true) {
+        tag.hidden = true;
+        const reason = d?.reason;
+        let text = 'UPS status unavailable.';
+        if (reason === 'nut-not-installed') text = 'No UPS detected — NUT client (upsc) is not installed.';
+        else if (reason === 'no-device') text = 'No UPS detected — NUT reports no configured device.';
+        body.innerHTML = `<p class="ui-muted">${escapeHtml(text)}</p>`;
+        return;
+    }
+    tag.hidden = false;
+    tag.className = `ui-tag is-${_upsTone(d)}`;
+    tag.textContent = d.status_label || d.status || '—';
+    const battery = d.battery_percent != null ? `${Math.round(d.battery_percent)}%` : '—';
+    const load = d.load_percent != null ? `${Math.round(d.load_percent)}%` : '—';
+    const runtime = d.runtime_seconds != null ? ` · runtime ${formatUptime(d.runtime_seconds)}` : '';
+    body.innerHTML = `
+        <div class="ui-row" style="align-items:center;">
+            <span class="ui-summary-value" data-testid="overview-ups-battery">${escapeHtml(battery)}</span>
+            <span class="ui-muted">battery</span>
+        </div>
+        ${_upsBar(d.battery_percent, true)}
+        <p class="ui-muted" style="margin-top:10px;" data-testid="overview-ups-load">Load ${escapeHtml(load)}${escapeHtml(runtime)} · ${escapeHtml(String(d.device || ''))}</p>`;
+    applyBarWidths(body);
+}
+async function _loadUps() {
+    if (!_rootAlive() || !isAdmin()) return;
+    try {
+        const res = await apiFetch('/api/system/ups');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        _paintUps(await res.json());
+    } catch (err) {
+        // #100: UPS is optional — log, never break the dashboard.
+        logError('Overview: UPS status fetch failed', err?.message || String(err));
+    }
 }
 
 async function _tick() {
@@ -345,6 +411,7 @@ function _startOverview() {
     _tick();
     _loadContainers();
     _loadHealth();
+    _loadUps();
     _openStatsWs();
     // Shared visibility-aware pollers (core/poller.js): they pause while the tab
     // is hidden and stop when the window closes, so no timer outlives the app.
@@ -353,6 +420,7 @@ function _startOverview() {
         poll(_tick, 10_000, { appId: 'overview', immediate: false, name: 'overview-stats-fallback' }),
         poll(_loadContainers, 15_000, { appId: 'overview', immediate: false, name: 'overview-containers' }),
         poll(_loadHealth, 60_000, { appId: 'overview', immediate: false, name: 'overview-health' }),
+        poll(_loadUps, 60_000, { appId: 'overview', immediate: false, name: 'overview-ups' }),
     ];
     document.addEventListener('visibilitychange', _onVisibility);
 }

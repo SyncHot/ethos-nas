@@ -453,5 +453,12 @@ class Settings:
     CONFIG_SNAPSHOT_INTERVAL: int = _env_int("ETHOS_CONFIG_SNAPSHOT_INTERVAL", 86400, minimum=1)
     CONFIG_SNAPSHOT_KEEP: int = _env_int("ETHOS_CONFIG_SNAPSHOT_KEEP", 7)
 
+    # ── UPS / NUT status (services/ups_service.py, #179) ─────────────────────
+    # Path to the NUT client binary probed read-only by GET /api/system/ups.
+    # EthOS never installs or configures NUT — it only reports what `upsc` says.
+    # Tests point this at a fake `upsc` script (ETHOS_UPSC_BIN) to cover both
+    # the present and absent states without NUT on the test host.
+    UPS_UPSC_BIN: str = os.getenv("ETHOS_UPSC_BIN", "upsc")
+
 
 settings = Settings()
