@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.74] - 2026-12-19
+
+### Added
+
+- **Snapshot browser (btrfs/zfs)** — new Storage → Snapshots tab: lists snapshots of every mounted
+  btrfs/zfs volume with create time and type, file-level restore preview with byte-progress through
+  the shared task center, and rollback behind an explicit confirmation. Rollbacks are audited in the
+  audit log and refused on anything that is not a mounted btrfs/zfs volume (#144).
+
 ## [2.56.73] - 2026-12-19
 
 ### Added
