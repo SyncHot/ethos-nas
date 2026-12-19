@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T22:32:22+00:00",
+  "generated_at": "2026-12-19T22:46:33+00:00",
   "latest": {
-    "version": "2.56.81",
-    "git_sha": "0ced45e",
-    "git_sha_full": "0ced45e8e1016e544696b2b55b45c690492a5086",
-    "build": 754,
-    "released_at": "2026-12-19T22:32:22+00:00",
-    "notes": "Settings: admins can manage Linux groups and membership from a new Groups section"
+    "version": "2.56.82",
+    "git_sha": "990885a",
+    "git_sha_full": "990885af02b02ffec65985bb1d2e519a0a495807",
+    "build": 757,
+    "released_at": "2026-12-19T22:46:33+00:00",
+    "notes": "Settings: manage named API keys — create (shown once), list, revoke; revoked keys get 401 immediately; legacy single-key clients keep working"
   },
   "releases": [
+    {
+      "version": "2.56.82",
+      "git_sha": "990885a",
+      "git_sha_full": "990885af02b02ffec65985bb1d2e519a0a495807",
+      "build": 757,
+      "released_at": "2026-12-19T22:46:33+00:00",
+      "notes": "Settings: manage named API keys — create (shown once), list, revoke; revoked keys get 401 immediately; legacy single-key clients keep working"
+    },
     {
       "version": "2.56.81",
       "git_sha": "0ced45e",
@@ -201,14 +209,6 @@
       "build": 678,
       "released_at": "2026-12-18T03:52:01+00:00",
       "notes": "Photos: AI tag suggestions (GET /api/gallery/tags) and searchable tag filter on the library (GET /api/gallery/items?tag=...)"
-    },
-    {
-      "version": "2.56.57",
-      "git_sha": "0f9be68",
-      "git_sha_full": "0f9be68d5ddc61d30b586626773e46928cd0a978",
-      "build": 674,
-      "released_at": "2026-12-18T03:18:55+00:00",
-      "notes": "Photos: face clusters API (GET /api/gallery/faces) with per-user cluster naming that survives rescans; private items never exposed, graceful degradation when the ML engine is absent (#157)"
     }
   ]
 }
