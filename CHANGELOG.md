@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.76] - 2026-12-19
+
+### Added
+
+- **Linux group management (API)** — admins can create/delete groups and add/remove members through
+  the new `/api/groups` endpoints; changes go through the root helper and land in `/etc/group`
+  immediately. Reserved/system groups (gid < 1000) are refused for mutation (#183).
+
 ## [2.56.75] - 2026-12-19
 
 ### Added
