@@ -60,6 +60,7 @@ DEFAULT_CONFIG = {
         "per_task_bps": 0,
     },
     "package_limits": {},  # {package_key: bps} — a shared cap for one multi-part package
+    "custom_hosters": [],  # extra hoster domains the registry treats as file hosts (admin; #175)
     "categories": [],  # [{name, save_path}] — "" = <download_dir>/<name>
     "rss_feeds": [],  # [{id,url,enabled,pattern,exclude,category,destination,interval_minutes}]
     "debrid": {
@@ -131,6 +132,7 @@ ENGINE_FIELDS = (
     "schedule",
     "speed_limit",
     "package_limits",
+    "custom_hosters",
     "debrid",
     "qb_api_key",
 )
@@ -341,6 +343,30 @@ def norm_watch_folders(cfg: dict) -> None:
     cfg["watch_folders"] = (entries or [{"name": "Default", "folder": "", "destination": ""}])[:8]
 
 
+CUSTOM_HOSTERS_MAX = 200
+
+
+def norm_custom_hosters(raw) -> list:
+    """Normalize `custom_hosters`: unique, validated domains, bounded length (#175).
+
+    An admin-added hoster domain complements the dynamic provider registry; a
+    malformed entry is dropped rather than stored so it can never poison routing.
+    """
+    out: list = []
+    seen: set = set()
+    for item in raw if isinstance(raw, list) else []:
+        host = str(item or "").strip().lower().lstrip(".")
+        if not host or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", host):
+            continue
+        if host in seen:
+            continue
+        seen.add(host)
+        out.append(host)
+        if len(out) >= CUSTOM_HOSTERS_MAX:
+            break
+    return out
+
+
 PACKAGE_LIMIT_MAX = 10 * 1000 * 1000 * 1000  # 10 Gbit/s is "effectively unlimited"
 PACKAGE_LIMIT_ENTRIES = 50
 
@@ -454,6 +480,7 @@ def _load_config() -> dict:
             except (TypeError, ValueError):
                 limit[edge] = 0
         merged["categories"] = norm_categories(merged.get("categories"))
+        merged["custom_hosters"] = norm_custom_hosters(merged.get("custom_hosters"))
         merged["rss_feeds"] = norm_rss_feeds(merged.get("rss_feeds"))
         merged["package_limits"] = norm_package_limits(merged.get("package_limits"))
         db = default_debrid()
@@ -469,6 +496,26 @@ def _load_config() -> dict:
     except (FileNotFoundError, ValueError, TypeError, OSError) as exc:
         logger.warning("Download config unreadable (%s) — using defaults", exc)
         return json.loads(json.dumps(DEFAULT_CONFIG))
+
+
+def global_config() -> dict:
+    """The raw global (NAS-wide) download config document.
+
+    Lightweight reader for services that only need engine-level values (debrid
+    credentials, ``custom_hosters``) without the per-user merge or the migration
+    side effects of :func:`load_config`. Returns {} when unreadable.
+    """
+    try:
+        data = _CONFIG_STORE.load()
+    except Exception:  # noqa: BLE001 — an unreadable config simply reads as empty
+        logger.error("Could not read the global download config", exc_info=True)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def custom_hosters() -> list:
+    """Admin-configured extra hoster domains (global engine field; #175)."""
+    return norm_custom_hosters(global_config().get("custom_hosters"))
 
 
 def qb_get_api_key() -> str:

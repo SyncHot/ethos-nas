@@ -84,6 +84,7 @@ from backend.services.download_config import (
     default_debrid as _default_debrid,
     load_config as _load_config,
     norm_categories as _norm_categories,
+    norm_custom_hosters as _norm_custom_hosters,
     norm_rss_feeds as _norm_rss_feeds,
     norm_watch_entry as _norm_watch_entry,
     parse_hhmm as _parse_hhmm,
@@ -92,6 +93,7 @@ from backend.services.download_config import (
     save_config as _save_config,
     upsert_category as _upsert_category,
 )
+from backend.services import download_hosters
 from backend.services import download_providers as _providers
 from backend.services import download_engine
 from backend.services import download_engine_client as _stream_engine
@@ -237,6 +239,11 @@ class SaveConfigRequest(BaseModel):
     speed_limit: dict | None = None
     categories: list | None = None
     rss_feeds: list | None = None
+    custom_hosters: list | None = Field(
+        default=None,
+        max_length=200,
+        description="Extra hoster domains the registry treats as file hosts (admin; #175)",
+    )
     debrid: dict | None = None
 
 
@@ -258,6 +265,30 @@ _save_lock = threading.Lock()  # guard JSON persistence (threads + loop)
 # executor is small (cpu+4) and shared with asyncio.to_thread — debrid tasks
 # hold a thread for hours while polling, which would starve short calls.
 _worker_pool = concurrent.futures.ThreadPoolExecutor(max_workers=16, thread_name_prefix="dl-worker")
+
+# Strong refs to in-flight hoster-registry warm-ups so create_task() results are
+# not garbage-collected mid-flight (#175).
+_hoster_warmup_tasks: set = set()
+
+
+def _warm_hosters_registry() -> None:
+    """Fire-and-forget: refresh the dynamic hoster registry cache (#175).
+
+    Never blocks the request and never raises — routing reads the cache only and
+    falls back to the frozen lists until this warms it. ``download_hosters.refresh``
+    is gated per provider (AllDebrid needs an API key, tb7 a username), so this is
+    a no-op network-wise when no link provider is configured.
+    """
+
+    async def _run() -> None:
+        try:
+            await asyncio.to_thread(download_hosters.refresh)
+        except Exception:  # noqa: BLE001 — warm-up is best-effort; routing has a fallback
+            logger.warning("Hoster registry warm-up failed", exc_info=True)
+
+    task = asyncio.create_task(_run())
+    _hoster_warmup_tasks.add(task)
+    task.add_done_callback(_hoster_warmup_tasks.discard)
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
@@ -3294,6 +3325,10 @@ async def save_config(request: Request, req: SaveConfigRequest):
             else:
                 feed["destination"] = path_scope.sanitize(os.path.join(cfg["download_dir"], dest))
         cfg["rss_feeds"] = feeds
+    if is_admin and isinstance(payload.get("custom_hosters"), list):
+        # Admin-only engine field: extra hoster domains complement the dynamic
+        # registry (#175). Malformed entries are dropped by the normalizer.
+        cfg["custom_hosters"] = _norm_custom_hosters(payload.get("custom_hosters"))
     db_in = payload.get("debrid")
     if is_admin and isinstance(db_in, dict):
         # Merge over the CURRENT config so fields not sent by the UI (e.g. an
@@ -3378,6 +3413,9 @@ async def verify_debrid(payload: VerifyDebridRequest):
         raise HTTPException(status_code=502, detail=f"Could not reach {spec.label}: {exc}") from exc
     if not result.get("ok"):
         raise HTTPException(status_code=401, detail=f"{spec.label} did not accept the credentials")
+    # Credentials just proved valid — warm the dynamic hoster registry so the
+    # new provider's hoster list feeds routing (#175). Best-effort, non-blocking.
+    _warm_hosters_registry()
     out = {"ok": True, "provider": provider}
     if result.get("account"):
         out["account"] = result["account"]
@@ -3387,6 +3425,9 @@ async def verify_debrid(payload: VerifyDebridRequest):
 @router.get("/providers")
 async def list_providers(request: Request):
     """Provider catalogue for the package UI — never returns a secret."""
+    # Opening the catalogue is a natural moment to refresh the dynamic hoster
+    # registry (#175); non-blocking, gated per provider inside refresh().
+    _warm_hosters_registry()
     cfg = _load_config()
     admin = _is_admin(request)
     torrent_name, _tc = _providers.torrent_provider(cfg)

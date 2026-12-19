@@ -16,6 +16,8 @@ import os
 import re
 import urllib.parse
 
+from backend.services import download_hosters
+
 logger = logging.getLogger("ethos-nas.services.download_urls")
 
 #: Plain web links and FTP may enter the engine (ftp/ftps run the built-in
@@ -52,13 +54,20 @@ FILE_HOSTERS = {
 
 
 def is_file_host(url: str) -> bool:
-    """True when the URL's host is a known premium file hoster."""
+    """True when the URL's host is a known premium file hoster.
+
+    The dynamic registry (provider lists + admin ``custom_hosters``,
+    ethos-nas#175) is consulted first; the frozen ``FILE_HOSTERS`` list stays as
+    the offline baseline so routing keeps working without network or credentials.
+    """
     try:
         host = urllib.parse.urlparse(url).netloc.lower().split(":")[0]
     except Exception:  # noqa: BLE001 — malformed URL is simply "not a hoster"
         return False
     if not host:
         return False
+    if download_hosters.host_is_known(host):
+        return True
     return any(host == known or host.endswith("." + known) for known in FILE_HOSTERS)
 
 

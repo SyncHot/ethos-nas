@@ -86,8 +86,9 @@ def _throttle_provider(url: str) -> None:
         time.sleep(wait)
 
 
-def _http_json(url: str, method: str = "GET", headers: dict = None, data: bytes = None,
-               timeout: int = 30, retries: int = 3):
+def _http_json(
+    url: str, method: str = "GET", headers: dict = None, data: bytes = None, timeout: int = 30, retries: int = 3
+):
     """Small stdlib HTTP JSON helper for debrid provider APIs (runs in worker threads).
 
     Retries 429/5xx with exponential backoff (honouring `Retry-After`) instead of
@@ -112,19 +113,19 @@ def _http_json(url: str, method: str = "GET", headers: dict = None, data: bytes 
             if e.code in (429, 500, 502, 503, 504) and attempt < retries:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 try:
-                    delay = min(30.0, max(1.0, float(retry_after))) if retry_after else min(30.0, 2.0 ** attempt)
+                    delay = min(30.0, max(1.0, float(retry_after))) if retry_after else min(30.0, 2.0**attempt)
                 except (TypeError, ValueError):
-                    delay = min(30.0, 2.0 ** attempt)
-                logger.warning("Provider HTTP %s — retrying in %.1fs (%d/%d)",
-                               e.code, delay, attempt + 1, retries)
+                    delay = min(30.0, 2.0**attempt)
+                logger.warning("Provider HTTP %s — retrying in %.1fs (%d/%d)", e.code, delay, attempt + 1, retries)
                 time.sleep(delay)
                 continue
             raise ProviderHTTPError(e.code, _provider_error_detail(detail)) from e
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             if attempt < retries:
-                delay = min(30.0, 2.0 ** attempt)
-                logger.warning("Provider network error (%s) — retrying in %.1fs (%d/%d)",
-                               e, delay, attempt + 1, retries)
+                delay = min(30.0, 2.0**attempt)
+                logger.warning(
+                    "Provider network error (%s) — retrying in %.1fs (%d/%d)", e, delay, attempt + 1, retries
+                )
                 time.sleep(delay)
                 continue
             raise RuntimeError(f"Provider is unreachable: {e}") from e
@@ -132,6 +133,7 @@ def _http_json(url: str, method: str = "GET", headers: dict = None, data: bytes 
 
 
 # ── Real-Debrid (https://api.real-debrid.com/rest/1.0) ───────────────────────
+
 
 def _rd_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}", "User-Agent": "EthOS-NAS-DownloadStation/2.0"}
@@ -151,15 +153,17 @@ def _rd_torrent_status(token: str, tid: int) -> dict:
     """
     res = _http_json(f"https://api.real-debrid.com/rest/1.0/torrents/info/{tid}", "GET", _rd_headers(token))
     files = []
-    for f in (res.get("files") or []):
+    for f in res.get("files") or []:
         try:
-            files.append({
-                "id": int(f["id"]),
-                "name": f.get("filename") or os.path.basename(f.get("path", "")),
-                "size": int(f.get("bytes") or 0),
-                "path": f.get("path", ""),
-                "is_selected": bool(f.get("selected")),
-            })
+            files.append(
+                {
+                    "id": int(f["id"]),
+                    "name": f.get("filename") or os.path.basename(f.get("path", "")),
+                    "size": int(f.get("bytes") or 0),
+                    "path": f.get("path", ""),
+                    "is_selected": bool(f.get("selected")),
+                }
+            )
         except (KeyError, TypeError, ValueError):
             continue
     # `/torrents/info` is the only source of download URLs: `links[]` holds one
@@ -201,6 +205,7 @@ def _rd_verify_token(token: str) -> bool:
 
 
 # ── AllDebrid (https://api.alldebrid.com/v4) ─────────────────────────────────
+
 
 def _ad_headers(key: str) -> dict:
     return {"Authorization": f"Bearer {key}", "User-Agent": "EthOS-NAS-DownloadStation/2.0"}
@@ -310,15 +315,17 @@ def _ad_magnet_files(key: str, mid: int) -> list:
             rel = f"{prefix}/{name}" if prefix else name
             if isinstance(n.get("e"), list):  # folder node
                 _walk(n["e"], rel)
-            elif n.get("l"):                 # file node with a link
-                out.append({
-                    "id": int(hashlib.md5(rel.encode("utf-8")).hexdigest()[:12], 16),
-                    "name": os.path.basename(rel) or "file.bin",
-                    "size": int(n.get("s") or 0),
-                    "path": rel,
-                    "is_selected": True,
-                    "_link_url": str(n["l"]),
-                })
+            elif n.get("l"):  # file node with a link
+                out.append(
+                    {
+                        "id": int(hashlib.md5(rel.encode("utf-8")).hexdigest()[:12], 16),
+                        "name": os.path.basename(rel) or "file.bin",
+                        "size": int(n.get("s") or 0),
+                        "path": rel,
+                        "is_selected": True,
+                        "_link_url": str(n["l"]),
+                    }
+                )
 
     _walk(entry.get("files"), "")
     return out
@@ -388,8 +395,12 @@ def _ad_unlock(key: str, url: str, stop=None) -> dict:
             time.sleep(3)
             if stop is not None and stop.is_set():
                 return {"url": "", "name": name, "size": size}
-            dd_res = _http_json("https://api.alldebrid.com/v4/link/delayed", "POST",
-                                _ad_headers(key), urllib.parse.urlencode({"id": did}).encode())
+            dd_res = _http_json(
+                "https://api.alldebrid.com/v4/link/delayed",
+                "POST",
+                _ad_headers(key),
+                urllib.parse.urlencode({"id": did}).encode(),
+            )
             dd = dd_res.get("data") or {}
             st = int(dd.get("status") or 0)
             if st == 2:
@@ -405,6 +416,7 @@ def _ad_unlock(key: str, url: str, stop=None) -> dict:
 
 
 # ── TorBox (https://api.torbox.app/v1/api) ───────────────────────────────────
+
 
 def _tb_headers(key: str) -> dict:
     return {"Authorization": f"Bearer {key}", "User-Agent": "EthOS-NAS-DownloadStation/2.0"}
@@ -436,15 +448,17 @@ def _tb_torrent_status(key: str, tid: int) -> dict:
     else:
         t = {}
     files = []
-    for f in (t.get("files") or []):
+    for f in t.get("files") or []:
         try:
-            files.append({
-                "id": int(f["id"]),
-                "name": f.get("name") or os.path.basename(str(f.get("path", ""))),
-                "size": int(f.get("size") or 0),
-                "path": str(f.get("path", "")),
-                "is_selected": True,  # TorBox always downloads everything
-            })
+            files.append(
+                {
+                    "id": int(f["id"]),
+                    "name": f.get("name") or os.path.basename(str(f.get("path", ""))),
+                    "size": int(f.get("size") or 0),
+                    "path": str(f.get("path", "")),
+                    "is_selected": True,  # TorBox always downloads everything
+                }
+            )
         except (KeyError, TypeError, ValueError):
             continue
     prog = t.get("progress")
@@ -489,6 +503,7 @@ def _tb_verify_token(key: str) -> bool:
 
 
 # ── Provider-agnostic dispatch ───────────────────────────────────────────────
+
 
 def add_magnet(provider: str, key: str, magnet: str) -> int:
     if provider == "realdebrid":
@@ -558,3 +573,30 @@ def ad_unlock(key: str, url: str, stop=None) -> dict:
 
 def ad_magnet_files(key: str, mid: int) -> list:
     return _ad_magnet_files(key, mid)
+
+
+def ad_hosts(key: str) -> list:
+    """Supported hoster domains from AllDebrid ``GET /v4/hosts/domains`` (#175).
+
+    Returns the union of ``hosts`` and ``redirectors`` — both are premium
+    file-host landing pages that can only be unlocked through a debrid provider.
+    Streaming domains (youtube/twitch/…) are excluded: they belong to the
+    streaming engine, not the hoster registry. Raises on any failure; the caller
+    (:mod:`backend.services.download_hosters`) treats an exception as "keep the
+    cached list".
+    """
+    url = "https://api.alldebrid.com/v4/hosts/domains?apikey=" + urllib.parse.quote(str(key or ""), safe="")
+    data = _http_json(url)
+    if not isinstance(data, dict) or str(data.get("status")) != "success":
+        raise RuntimeError(f"AllDebrid hosts request failed: {str(data)[:120]}")
+    payload = data.get("data")
+    payload = payload if isinstance(payload, dict) else {}
+    out: list = []
+    seen: set = set()
+    for field in ("hosts", "redirectors"):
+        for item in payload.get(field) or []:
+            host = str(item or "").strip().lower()
+            if host and host not in seen:
+                seen.add(host)
+                out.append(host)
+    return out

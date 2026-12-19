@@ -29,7 +29,7 @@ import dataclasses
 import logging
 import urllib.parse
 
-from backend.services import debrid, download_urls, tb7
+from backend.services import debrid, download_hosters, download_urls, tb7
 
 logger = logging.getLogger("ethos-nas.services.download_providers")
 
@@ -338,20 +338,27 @@ def hosters(provider: str) -> list:
 
 
 def is_known_hoster(url: str) -> bool:
-    """True for a premium file-host landing page (never a direct file URL)."""
+    """True for a premium file-host landing page (never a direct file URL).
+
+    The dynamic registry (provider lists + admin ``custom_hosters``,
+    ethos-nas#175) is consulted first; the frozen ``KNOWN_HOSTERS`` list stays as
+    the offline fallback.
+    """
     host = _url_host(url)
     if not host:
         return False
+    if download_hosters.host_is_known(host):
+        return True
     return any(host == known or host.endswith("." + known) for known in KNOWN_HOSTERS)
 
 
 def is_premium_hoster(url: str) -> bool:
-    """True for any known premium file hoster (union of the static lists).
+    """True for any known premium file hoster (dynamic registry + static lists).
 
-    Single decision point for "is this a premium hoster link" — today the union
-    of the freezed ``KNOWN_HOSTERS``/``FILE_HOSTERS`` lists; once the dynamic
-    registry (ethos-nas#175) lands it will consult that instead. The downloads
-    probe endpoint (#176) uses this for its ``hoster`` flag.
+    Single decision point for "is this a premium hoster link" — the dynamic
+    registry (ethos-nas#175: provider lists + admin ``custom_hosters``) merged
+    with the freezed ``KNOWN_HOSTERS``/``FILE_HOSTERS`` offline fallback. The
+    downloads probe endpoint (#176) uses this for its ``hoster`` flag.
     """
     return is_known_hoster(url) or download_urls.is_file_host(url)
 

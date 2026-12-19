@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.68] - 2026-12-19
+
+### Added
+
+- Downloads: **dynamic hoster list** — download routing now refreshes the known file-host domains from
+  AllDebrid (`/v4/hosts/domains`) and tb7.pl instead of relying only on frozen tables, cached in a
+  json_store with a 6 h TTL (5 min after a failed fetch). Admins can add `custom_hosters` domains in the
+  download config. Routing reads the cache only — a provider outage falls back to the previous behaviour,
+  and unknown premium hosters are no longer mistaken for direct downloads (#175).
+
 ## [2.56.67] - 2026-12-19
 
 ### Added

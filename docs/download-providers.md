@@ -99,10 +99,37 @@ worker read this list, so a second account is not wasted:
   current config, so Reset recovers a failed link after the slot was changed;
 - on success the task records the provider that actually unlocked the file.
 
-A premium file hoster (`KNOWN_HOSTERS` in `download_providers.py`) is never
-routed to the plain HTTP engine — that would only save the HTML landing page.
-When no configured provider can handle it, `POST /api/downloads/tasks` answers
-400 with the configured providers and a pointer to Settings → Providers.
+A premium file hoster is never routed to the plain HTTP engine — that would only
+save the HTML landing page. When no configured provider can handle it,
+`POST /api/downloads/tasks` answers 400 with the configured providers and a
+pointer to Settings → Providers.
+
+## Dynamic hoster registry (#175)
+
+The frozen `FILE_HOSTERS` (`download_urls.py`) and `KNOWN_HOSTERS`
+(`download_providers.py`) lists are a snapshot that drifts from what the providers
+actually support. `backend/services/download_hosters.py` builds the live picture
+instead and merges it with admin-configured `custom_hosters`:
+
+- **AllDebrid** — `GET /v4/hosts/domains` (the `hosts` + `redirectors` arrays;
+  `streams` are excluded — they belong to the streaming engine), fetched with the
+  configured API key via `debrid.ad_hosts()`;
+- **tb7.pl** — the JDownloader hoster list (`tb7.hosters()`, `/jdhostingi.txt`);
+- **`custom_hosters`** — extra domains an admin adds in the download config.
+
+The merged provider list is cached in `json_store` (`download_hosters.json`,
+version 1) with a **6 h TTL**; after a failed fetch the TTL drops to **5 min** so a
+transient outage retries soon. Two rules keep routing safe:
+
+- **Routing reads the cache only** — `is_file_host` / `is_known_hoster` (and thus
+  `_looks_like_hoster_page`, `is_premium_hoster`, `link_candidates`,
+  `select_link_route`) never block a download decision on the network. The frozen
+  lists stay as the offline baseline/fallback, so an empty or stale cache simply
+  means the previous behaviour decides — dynamic knowledge only ever adds.
+- **`refresh()` is the single network function** and is triggered explicitly from
+  the router layer (a successful `POST /api/downloads/verify`, or opening
+  `GET /api/downloads/providers`), gated per provider: AllDebrid is fetched only
+  with an API key, tb7 only when configured. It never raises.
 
 ## Data model
 
@@ -117,6 +144,7 @@ When no configured provider can handle it, `POST /api/downloads/tasks` answers
 | `debrid.torbox_api_key` | TorBox API key (secret) |
 | `debrid.tb7_username` | tb7.pl login (not secret) |
 | `debrid.tb7_password` | tb7.pl password (secret) |
+| `custom_hosters` | extra hoster domains the registry treats as file hosts (admin; #175) |
 
 Migration v8 → v9: `link_provider` becomes `alldebrid` when `provider` was
 `alldebrid` (preserves the old routing), otherwise empty; the tb7 fields default to
