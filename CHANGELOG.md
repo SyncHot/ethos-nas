@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.82] - 2026-12-19
+
+### Added
+- **Settings: multiple API keys** — the Security section now manages named API keys: create a key
+  (its value is shown exactly once), see the list with status and a last-4 hint, and revoke any key
+  (it stops working immediately with 401). Existing single-key clients (EthOS Photos/Moments Android
+  apps) keep working — the legacy key is migrated as a regular "Default" key (#189).
+
 ## [2.56.81] - 2026-12-19
 
 ### Added
