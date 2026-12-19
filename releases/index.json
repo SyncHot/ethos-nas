@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T23:16:29+00:00",
+  "generated_at": "2026-12-19T23:32:24+00:00",
   "latest": {
-    "version": "2.56.84",
-    "git_sha": "06739ba",
-    "git_sha_full": "06739baff0723f5083533af00e07aba8ee9ff0de",
-    "build": 765,
-    "released_at": "2026-12-19T23:16:29+00:00",
-    "notes": "Security: active sessions management — list signed-in devices and revoke one session immediately (Settings → Security)"
+    "version": "2.56.85",
+    "git_sha": "459c908",
+    "git_sha_full": "459c908f5cfeb319259fdd1d68989eabb56faac7",
+    "build": 767,
+    "released_at": "2026-12-19T23:32:24+00:00",
+    "notes": "Alerts: off-device notification delivery via SMTP and Telegram/Discord webhooks (#140)"
   },
   "releases": [
+    {
+      "version": "2.56.85",
+      "git_sha": "459c908",
+      "git_sha_full": "459c908f5cfeb319259fdd1d68989eabb56faac7",
+      "build": 767,
+      "released_at": "2026-12-19T23:32:24+00:00",
+      "notes": "Alerts: off-device notification delivery via SMTP and Telegram/Discord webhooks (#140)"
+    },
     {
       "version": "2.56.84",
       "git_sha": "06739ba",
@@ -201,14 +209,6 @@
       "build": 692,
       "released_at": "2026-12-18T13:30:25+00:00",
       "notes": "Downloads: wybierz źródło per zadanie (auto/direct/provider); PWA: pełny precache offline"
-    },
-    {
-      "version": "2.56.60",
-      "git_sha": "50f9701",
-      "git_sha_full": "50f9701a5601a4942965487f2f7ea0c29df7b8f3",
-      "build": 686,
-      "released_at": "2026-12-18T06:59:00+00:00",
-      "notes": "Videos: the playback quality preset persists per user and applies automatically to every session"
     }
   ]
 }
