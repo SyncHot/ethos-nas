@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.78] - 2026-12-19
+
+### Fixed
+- **Logs: consistent source names** — the Audit, Power Scheduling, RAID and UPS services now report
+  under their full module names (`ethos-nas.services.<module>_service`), so filtering the log viewer
+  by module works for them like every other service (#185).
+
 ## [2.56.77] - 2026-12-19
 
 ### Added
