@@ -27,6 +27,7 @@ REST:
 - GET  /api/gallery/geo             — bounded list of geo-tagged items for the
                                        map view (index-backed; private items
                                        never included)
+- POST /api/gallery/sharpness-scan — background sharpness analysis pass (#177)
 - GET  /api/gallery/faces           — face clusters from the Photos ML engine
                                        package, merged with persisted names
                                        (private/encrypted members never included;
@@ -69,6 +70,7 @@ Private section security (PIN + at-rest encryption):
 # Albums               albums.json named path collections
 # Faces                Photos ML engine loopback + faces.json name store (#157)
 # Tags                 Photos ML engine /tags proxy + tags.json cache (#159)
+# Sharpness            Photos ML engine /sharpness analysis pass (#177)
 # Per-file metadata    on-demand EXIF for the details panel
 
 import asyncio
@@ -118,6 +120,13 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"}
 MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
+
+# "Blurry" cutoff for the /items?blurry=1 filter (#177): a photo's Laplacian-
+# variance sharpness score (persisted per row by the analysis pass) below this
+# is low quality. Mirrors the ethos-photos-ml engine's default threshold
+# (ethos-packages#53); the index stores the raw score, so the cutoff stays one
+# tunable constant here.
+BLURRY_SHARPNESS_MAX = 100.0
 
 DEFAULT_CONFIG = {
     "folders": [],
@@ -371,6 +380,10 @@ def _db_connect(path: Path | None = None) -> sqlite3.Connection:
     # Migration: video duration in seconds (ffprobe at scan time).
     if "duration" not in cols:
         conn.execute("ALTER TABLE media ADD COLUMN duration REAL")
+    # Migration: per-photo sharpness score (Photos ML engine, #177). NULL =
+    # never scored; the analysis pass fills gaps, rescans never reset it.
+    if "sharpness" not in cols:
+        conn.execute("ALTER TABLE media ADD COLUMN sharpness REAL")
     return conn
 
 
@@ -382,7 +395,7 @@ def _load_library_index(lib: _Library) -> None:
             try:
                 rows = conn.execute(
                     "SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,"
-                    "lat,lon,duration FROM media"
+                    "lat,lon,duration,sharpness FROM media"
                 ).fetchall()
                 meta = conn.execute("SELECT value FROM meta WHERE key='scanned_at'").fetchone()
             finally:
@@ -402,8 +415,9 @@ def _load_library_index(lib: _Library) -> None:
                     "lat": lat,
                     "lon": lon,
                     "duration": dur,
+                    "sharpness": shp,
                 }
-                for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur) in rows
+                for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp) in rows
             ]
             if meta:
                 lib.state["scanned_at"] = float(meta[0])
@@ -739,7 +753,7 @@ def _do_scan_scoped(cfg: dict) -> None:
         # (none configured, or all missing from disk) must still complete.
         rows = conn.execute(
             """SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,
-                      lat,lon,duration
+                      lat,lon,duration,sharpness
                FROM media ORDER BY COALESCE(taken_at, mtime) DESC"""
         ).fetchall()
     finally:
@@ -759,8 +773,9 @@ def _do_scan_scoped(cfg: dict) -> None:
             "lat": lat,
             "lon": lon,
             "duration": dur,
+            "sharpness": shp,
         }
-        for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur) in rows
+        for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp) in rows
     ]
     _index_state["scanned_at"] = time.time()
 
@@ -1034,6 +1049,10 @@ async def gallery_rescan_status():
         "removed": _index_state["progress"].get("removed", 0),
         "scanned_at": _index_state["scanned_at"],
         "folders": [f["path"] for f in cfg["folders"]],
+        # Sharpness analysis pass (#177) — the Photos UI drives its progress
+        # row (core/progress.js) from these two fields.
+        "sharpness_scanning": bool(_library().state.get("sharpness_scanning")),
+        "sharpness_progress": dict(_sharpness_state(_library())),
     }
 
 
@@ -1044,6 +1063,101 @@ async def gallery_rescan():
         if not _index_state["scanning"]:
             task_registry.spawn(_run_rescan(), name="gallery-rescan")
     return {"ok": True, "accepted": len(_load_config()["folders"])}
+
+
+# ── Sharpness analysis pass (Photos ML engine /sharpness) — #177 ────────────
+# On-demand background worker that scores unscored library photos through the
+# ethos-photos-ml engine and persists the numeric score in the index (feeds
+# /items?blurry=1). Privacy mirrors /faces and /tags: private-flagged and
+# .ethos.enc items are never sent to the engine. Progress lives in lib.state
+# and is exposed through /rescan-status; the Photos UI drives core/progress.js
+# from it (ethos-packages child ticket).
+
+
+def _sharpness_state(lib: _Library) -> dict:
+    """Progress dict of the sharpness pass (created lazily for old states)."""
+    prog = lib.state.get("sharpness_progress")
+    if not isinstance(prog, dict):
+        prog = {"total": 0, "done": 0, "errors": 0}
+        lib.state["sharpness_progress"] = prog
+    return prog
+
+
+async def _run_sharpness_scan(username: str) -> None:
+    """Score one library's unscored images through the ML engine (#177).
+
+    Background task (task_registry.spawn) under system scope — the worker only
+    sends indexed paths to the loopback engine and writes the account's own
+    SQLite index; it never walks the filesystem. Engine absence aborts the
+    pass gracefully (logged, no crash); per-photo call errors are logged and
+    skipped so one bad file cannot stall the whole library.
+    """
+    lib = _library(username)
+    async with _INDEX_LOCK:
+        if lib.state.get("sharpness_scanning"):
+            return  # a pass is already in flight (double-spawn guard)
+        lib.state["sharpness_scanning"] = True
+        _sharpness_state(lib).update({"total": 0, "done": 0, "errors": 0})
+    conn = _db_connect(lib.db_path)
+    try:
+        rows = conn.execute("SELECT path FROM media WHERE type='image' AND sharpness IS NULL AND private=0").fetchall()
+        targets = [p for (p,) in rows if isinstance(p, str) and p and not p.endswith(ENC_SUFFIX)]
+        prog = _sharpness_state(lib)
+        prog.update({"total": len(targets), "done": 0, "errors": 0})
+        aborted = False
+        with path_scope.system_scope():
+            for path in targets:
+                try:
+                    result = await asyncio.to_thread(photos_ml_service.fetch_sharpness, path)
+                except package_client.PackageUnavailable as exc:
+                    # Engine down/absent — aborting beats hammering it per photo.
+                    logger.error("Photos ML engine unavailable for sharpness pass: %s", exc, exc_info=True)
+                    aborted = True
+                    break
+                except package_client.PackageCallError as exc:
+                    logger.error("Sharpness scoring failed for %s: %s", path, exc, exc_info=True)
+                    prog["errors"] += 1
+                    continue
+                # fetch_sharpness validates the score is a float before returning.
+                conn.execute("UPDATE media SET sharpness=? WHERE path=?", (result["sharpness"], path))
+                conn.commit()
+                prog["done"] += 1
+        if not aborted:
+            # Refresh the in-memory index so /items serves the new scores
+            # without waiting for the next rescan.
+            _load_library_index(lib)
+        logger.info(
+            "Sharpness pass finished for %s: %d scored, %d errors%s",
+            username,
+            prog["done"],
+            prog["errors"],
+            " (engine unavailable — aborted)" if aborted else "",
+        )
+    except Exception as exc:  # noqa: BLE001 — a background worker must never die silently
+        logger.error("Sharpness pass failed for %s: %s", username, exc, exc_info=True)
+    finally:
+        conn.close()
+        lib.state["sharpness_scanning"] = False
+
+
+@router.post("/sharpness-scan")
+async def gallery_sharpness_scan() -> dict:
+    """Start (or report) the background sharpness analysis pass (#177).
+
+    Scores unscored library photos through the Photos ML engine and persists
+    the result in the index (feeds /items?blurry=1). Idempotent: a second call
+    while a pass runs reports the existing one. Progress is readable from
+    /rescan-status (sharpness_scanning / sharpness_progress). With the engine
+    package absent the pass aborts gracefully — nothing crashes and the blurry
+    filter simply stays empty until the engine is available.
+    """
+    username = user_data.current_username()
+    lib = _library(username)
+    async with _INDEX_LOCK:
+        if lib.state.get("sharpness_scanning"):
+            return {"ok": True, "accepted": False, "running": True}
+        task_registry.spawn(_run_sharpness_scan(username), name="gallery-sharpness-scan")
+    return {"ok": True, "accepted": True, "running": True}
 
 
 class GalleryTrashRequest(BaseModel):
@@ -1623,6 +1737,28 @@ def _tag_filter(items: List[dict], username: str, tag: str) -> List[dict]:
     return [it for it in items if it.get("path") in paths]
 
 
+def _blurry_filter(items: List[dict]) -> List[dict]:
+    """Keep only items the analysis pass scored below BLURRY_SHARPNESS_MAX (#177).
+
+    Unscored items (sharpness NULL — pass not run yet, videos, live-scanned
+    ad-hoc folders) never match: the filter answers "which photos are blurry",
+    not "which were never checked". Pure index read — no engine call, so it
+    can never fail when the ML package is absent (graceful degradation).
+    """
+    out = []
+    for it in items:
+        shp = it.get("sharpness")
+        if shp is None:
+            continue
+        try:
+            score = float(shp)
+        except (TypeError, ValueError):
+            continue  # corrupt row value — treat as unscored, never crash
+        if score < BLURRY_SHARPNESS_MAX:
+            out.append(it)
+    return out
+
+
 # ── Albums (P0.8) — JSON store of named path collections ─────────────────────
 # Shape: [{"id": "a1b2c3d4e5f6", "name": "Wedding", "paths": [abs paths], "created": epoch}]
 
@@ -1860,6 +1996,12 @@ async def gallery_items(
         default="",
         description="Exact AI tag (case-insensitive) — only items whose cached suggestions contain it.",
     ),
+    blurry: str = Query(
+        default="",
+        description=(
+            "'1' — only low-sharpness items (scored via the Photos ML engine analysis pass; unscored items never match)"
+        ),
+    ),
 ):
     """Paginated media items straight from the index.
 
@@ -1895,6 +2037,8 @@ async def gallery_items(
         if fav == "1":
             items = [it for it in items if it.get("favorite")]
         items = _tag_filter(items, caller, tag)
+        if blurry == "1":
+            items = _blurry_filter(items)
         dstart, dend = _day_range_local(day)
         if dstart is not None and dend is not None:
             items = [it for it in items if dstart <= _eff_date(it) < dend]
@@ -1940,6 +2084,10 @@ async def gallery_items(
             if q:
                 ql = q.lower()
                 found = [f for f in found if ql in f["name"].lower()]
+            if blurry == "1":
+                # Live-scanned items carry no sharpness scores → uniform
+                # semantics: the filter matches nothing (never a 500).
+                found = _blurry_filter(found)
             total = len(found)
             ordered = _sort_items([{**f, "type": f["file_type"]} for f in found], sort)
             page = ordered[offset : offset + limit]
@@ -1961,6 +2109,8 @@ async def gallery_items(
     scoped = _scoped_items(folder, view == "private", include_videos)
     filtered = _apply_view_filters(scoped, q=q, camera=camera, fav=(fav == "1"), album_id=album)
     filtered = _tag_filter(filtered, caller, tag)
+    if blurry == "1":
+        filtered = _blurry_filter(filtered)
     dstart, dend = _day_range_local(day)
     if dstart is not None and dend is not None:
         filtered = [it for it in filtered if dstart <= _eff_date(it) < dend]

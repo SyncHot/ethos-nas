@@ -4,7 +4,8 @@ The engine (face clustering + tag suggestions) is a ``runtime: venv`` package;
 the core never imports it — it talks HTTP to its loopback port through
 ``services/package_client.py`` (issue #157). This module owns:
 
-- the raw cluster fetch (``GET /clusters``) and AI tag suggestions (``GET /tags``),
+- the raw cluster fetch (``GET /clusters``), AI tag suggestions (``GET /tags``)
+  and per-photo sharpness scores (``GET /sharpness``, #177),
 - per-user persistence of tag suggestions (``tags.json``) and user-given
   cluster names (``faces.json``) — ``json_store`` v1 in the caller's user dir,
 - core-side name matching: engine cluster ids are positional per scan and NOT
@@ -102,6 +103,36 @@ def fetch_tags(path: str) -> dict:
         "path": str(data.get("path") or path),
         "tags": tags,
         "cached": bool(data.get("cached")),
+        "computed_at": _as_float(data.get("computed_at")),
+    }
+
+
+# ── per-photo sharpness (engine /sharpness) — #177 ──────────────────────────
+
+
+def fetch_sharpness(path: str) -> dict:
+    """Sharpness score for one photo from the engine (Laplacian variance).
+
+    Returns ``{path, sharpness, blurry, computed_at}`` — `sharpness` is the
+    numeric score the gallery index persists; `blurry` is the engine's own
+    threshold verdict (kept in the contract for future refinement). Raises
+    ``package_client.PackageUnavailable`` / ``PackageCallError`` — callers
+    degrade gracefully (skip/abort the analysis pass), never crash.
+    """
+    # NB: same as fetch_tags — the query param is `path`, which collides with
+    # get_json's own positional argument, so the query is built by hand.
+    query = urllib.parse.urlencode({"path": path})
+    data = package_client.get_json(PKG_ID, f"/sharpness?{query}", timeout=ENGINE_TIMEOUT)
+    if not isinstance(data, dict) or data.get("sharpness") is None:
+        raise package_client.PackageCallError("Engine /sharpness returned an unusable payload")
+    try:
+        sharpness = float(data["sharpness"])
+    except (TypeError, ValueError):
+        raise package_client.PackageCallError("Engine /sharpness score is not a number") from None
+    return {
+        "path": str(data.get("path") or path),
+        "sharpness": sharpness,
+        "blurry": bool(data.get("blurry")),
         "computed_at": _as_float(data.get("computed_at")),
     }
 

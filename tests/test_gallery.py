@@ -36,6 +36,7 @@ def _require_test_password() -> str:
 
 
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -147,7 +148,91 @@ def make_test_image(fx: FixtureBackend, path: str, with_exif=False):
             pass  # exiftool not available — meta test will just get what it can read
 
 
+def part_sharpness_inprocess() -> int:
+    """#177 — migration, rescan persistence and filter semantics, no server.
+
+    Mirrors the Part A1 pattern of tests/test_gallery_rescan_insert.py: a fresh
+    temp DB stands in for a user's gallery_index.db. Returns the failure count.
+    """
+    print("\n[Sharpness #177 — in-process: migration, persistence, filter]")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from backend.routers import gallery as g
+
+    tmp = Path(tempfile.mkdtemp(prefix="gal-sharpness-"))
+    failures = 0
+    try:
+        # A pre-existing (pre-#177) index: the original schema, no sharpness.
+        db = tmp / "index.db"
+        conn = sqlite3.connect(db)
+        conn.execute(
+            """CREATE TABLE media (
+                   path     TEXT PRIMARY KEY,
+                   name     TEXT NOT NULL,
+                   folder   TEXT NOT NULL,
+                   size     INTEGER NOT NULL,
+                   mtime    REAL NOT NULL,
+                   type     TEXT NOT NULL,
+                   taken_at REAL
+               )"""
+        )
+        conn.execute("INSERT INTO media VALUES('/old/photo.jpg','photo.jpg','/old',10,1.0,'image',NULL)")
+        conn.commit()
+        conn.close()
+
+        # Opening it through _db_connect must migrate the column in (AC1).
+        conn = g._db_connect(db)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(media)")}
+        if not check("migration: sharpness column added to pre-existing index", "sharpness" in cols, str(cols)):
+            return 1
+        row = conn.execute("SELECT sharpness FROM media WHERE path='/old/photo.jpg'").fetchone()
+        if not check("migration: existing row kept, score NULL", row is not None and row[0] is None, str(row)):
+            failures += 1
+
+        # Persistence across rescans (AC1): score a row, touch the file so the
+        # next scan takes the ON CONFLICT DO UPDATE path — the value survives.
+        media = tmp / "photos"
+        media.mkdir()
+        img = media / "p.jpg"
+        img.write_bytes(MINI_JPEG)
+        progress = {"dirs": 0, "added": 0, "changed": 0, "removed": 0}
+        g._scan_root(conn, str(media), progress)
+        conn.execute("UPDATE media SET sharpness=42.5 WHERE path=?", (str(img),))
+        conn.commit()
+        time.sleep(0.01)
+        os.utime(img, (time.time() + 5, time.time() + 5))
+        g._scan_root(conn, str(media), progress)
+        row = conn.execute("SELECT sharpness FROM media WHERE path=?", (str(img),)).fetchone()
+        if not check("persistence: sharpness survives a rescan upsert", row is not None and row[0] == 42.5, str(row)):
+            failures += 1
+        conn.close()
+
+        # Filter semantics: only scores below the cutoff match; NULL/missing
+        # (never scored) never do — the filter answers "which are blurry".
+        items = [
+            {"path": "/a.jpg", "sharpness": 12.0},  # blurry
+            {"path": "/b.jpg", "sharpness": g.BLURRY_SHARPNESS_MAX - 0.1},  # just below
+            {"path": "/c.jpg", "sharpness": g.BLURRY_SHARPNESS_MAX},  # at cutoff → sharp
+            {"path": "/d.jpg", "sharpness": 500.0},  # sharp
+            {"path": "/e.jpg", "sharpness": None},  # never scored
+            {"path": "/f.jpg"},  # no key at all (live-scanned ad-hoc folder)
+        ]
+        kept = {it["path"] for it in g._blurry_filter(items)}
+        if not check(
+            "filter: only scores below BLURRY_SHARPNESS_MAX match",
+            kept == {"/a.jpg", "/b.jpg"},
+            str(kept),
+        ):
+            failures += 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return failures
+
+
 def main():
+    # #177 in-process regression checks first (no server needed).
+    if part_sharpness_inprocess():
+        sys.exit(1)
+
     passed = 0
     failed = 0
 
@@ -472,6 +557,48 @@ def main():
         if code == 200:
             remaining = {it["path"] for it in r.get("items", [])}
             ok("H3 item gone from index", target not in remaining)
+
+    # ── I. Sharpness filter + analysis pass (#177) ──────────────────────────
+    print("\n[I. Sharpness #177]")
+    # Items carry the sharpness field (NULL until the analysis pass scores them).
+    code, r = api("GET", "/api/gallery/items?limit=200")
+    ok(
+        "I1 items payload carries sharpness",
+        code == 200 and all("sharpness" in it for it in r.get("items", [])),
+        f"HTTP {code}",
+    )
+
+    # blurry=1 degrades gracefully: no engine on the test instance → nothing
+    # scored → empty result, never a 500 (AC2). Threshold mirrors the core's
+    # BLURRY_SHARPNESS_MAX; any returned item must be below it.
+    code, r = api("GET", "/api/gallery/items?blurry=1&limit=200")
+    if code == 200:
+        bad = [it for it in r.get("items", []) if it.get("sharpness") is None or it["sharpness"] >= 100.0]
+        ok("I2 blurry=1 → 200, only low-sharpness items", not bad, f"bad={bad[:2]}")
+    else:
+        ok("I2 blurry=1 → 200, only low-sharpness items", False, f"HTTP {code}")
+
+    # The analysis pass endpoint accepts the trigger and never crashes the
+    # server (engine absent on the test instance → the worker aborts gracefully).
+    code, r = api("POST", "/api/gallery/sharpness-scan")
+    ok(
+        "I3 POST /sharpness-scan accepted",
+        code == 200 and isinstance(r, dict) and r.get("ok") is True,
+        f"HTTP {code} {str(r)[:80]}",
+    )
+    time.sleep(1.0)
+    code, st = api("GET", "/api/gallery/rescan-status")
+    ok(
+        "I4 rescan-status exposes sharpness progress",
+        code == 200
+        and isinstance(st, dict)
+        and "sharpness_scanning" in st
+        and isinstance(st.get("sharpness_progress"), dict),
+        f"HTTP {code}",
+    )
+    # Server still healthy after the pass — graceful degradation, no 500s.
+    code, _ = api("GET", "/api/gallery/items?limit=1")
+    ok("I5 server healthy after sharpness pass", code == 200, f"HTTP {code}")
 
     # ── Cleanup ─────────────────────────────────────────────────────────────
     print("\n[Cleanup]")

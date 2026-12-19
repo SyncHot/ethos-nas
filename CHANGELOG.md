@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.70] - 2026-12-19
+
+### Added
+
+- Photos: **sharpness index + blurry filter** (API side of the "find blurry photos" feature) — the gallery index
+  stores a per-photo `sharpness` score and `GET /api/gallery/items` returns it; the new `?blurry=1` filter lists
+  low-sharpness photos within the current scope. An on-demand analysis pass (`POST /api/gallery/sharpness-scan`)
+  scores library photos through the Photos ML engine, persists scores across rescans and reports progress via
+  `/rescan-status`; without the engine package installed it degrades gracefully (no errors, empty blurry results).
+  The Photos app filter/selection UI ships with the `ethos-photos` package update.
+
 ## [2.56.69] - 2026-12-19
 
 ### Added

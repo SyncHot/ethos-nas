@@ -8,6 +8,9 @@ availability/port lookups are pointed at it. Covers:
   A. fetch_clusters — normalisation, unusable payload → PackageCallError,
      not-installed/not-running → PackageUnavailable (the graceful-degradation
      contract the gallery router relies on).
+  A2. fetch_sharpness (#177) — same contract for the engine's /sharpness
+     route: normalised {path, sharpness, blurry, computed_at}, unusable or
+     non-numeric payload → PackageCallError, engine down → PackageUnavailable.
   B. faces.json persistence — upsert/rename/clear through json_store; names
      survive a "restart" (a fresh load of the same file).
   C. Content-based matching — engine cluster ids are positional per scan, so a
@@ -29,6 +32,7 @@ import socket
 import sys
 import tempfile
 import threading
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,14 +56,22 @@ def check(name, ok, detail=""):
 # ── stub engine (stands in for the ethos-photos-ml package service) ─────────
 
 _CLUSTERS: list = []
+_SHARPNESS: dict = {}
 
 
 class _StubEngine(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 — BaseHTTPRequestHandler API
-        if self.path.split("?")[0] != "/clusters":
+        route, _, query = self.path.partition("?")
+        if route == "/clusters":
+            body = {"clusters": _CLUSTERS}
+        elif route == "/sharpness":
+            params = urllib.parse.parse_qs(query)
+            body = dict(_SHARPNESS)
+            body.setdefault("path", params["path"][0] if params.get("path") else "")
+        else:
             self.send_error(404)
             return
-        payload = json.dumps({"clusters": _CLUSTERS}).encode()
+        payload = json.dumps(body).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -162,6 +174,59 @@ def test_fetch_clusters():
         package_client.service_port = _ORIG_PORT
 
 
+def test_fetch_sharpness():
+    """#177 — the /sharpness client contract the gallery analysis pass relies on."""
+    with _StubbedEngine():
+        _SHARPNESS.clear()
+        _SHARPNESS.update({"sharpness": 42.5, "blurry": True, "computed_at": 300.0})
+        result = photos_ml_service.fetch_sharpness("/home/u/a.jpg")
+        check(
+            "fetch_sharpness: normalises engine payload",
+            result["path"] == "/home/u/a.jpg"
+            and result["sharpness"] == 42.5
+            and result["blurry"] is True
+            and result["computed_at"] == 300.0,
+            str(result),
+        )
+        # integer scores and a missing `blurry` flag still normalise cleanly
+        _SHARPNESS.clear()
+        _SHARPNESS.update({"sharpness": 7})
+        result = photos_ml_service.fetch_sharpness("/home/u/b.jpg")
+        check(
+            "fetch_sharpness: int score coerced, blurry defaults False",
+            result["sharpness"] == 7.0 and result["blurry"] is False,
+            str(result),
+        )
+
+    # missing / non-numeric score → PackageCallError (router skips the photo)
+    with _StubbedEngine():
+        _SHARPNESS.clear()  # no sharpness key at all
+        try:
+            photos_ml_service.fetch_sharpness("/home/u/a.jpg")
+            check("fetch_sharpness: missing score rejected", False, "no exception")
+        except package_client.PackageCallError:
+            check("fetch_sharpness: missing score rejected", True)
+        _SHARPNESS.clear()
+        _SHARPNESS.update({"sharpness": "nope"})
+        try:
+            photos_ml_service.fetch_sharpness("/home/u/a.jpg")
+            check("fetch_sharpness: non-numeric score rejected", False, "no exception")
+        except package_client.PackageCallError:
+            check("fetch_sharpness: non-numeric score rejected", True)
+
+    # not installed / not running → PackageUnavailable (graceful degradation)
+    package_client.is_available = lambda pkg_id: False
+    try:
+        photos_ml_service.fetch_sharpness("/home/u/a.jpg")
+        check("fetch_sharpness: engine unavailable raises", False, "no exception")
+    except package_client.PackageUnavailable:
+        check("fetch_sharpness: engine unavailable raises", True)
+    finally:
+        package_client.is_available = _ORIG_AVAILABLE
+        package_client.service_port = _ORIG_PORT
+        _SHARPNESS.clear()
+
+
 # ── B/C. name store + content-based matching ────────────────────────────────
 
 USER = "photosml-tester"
@@ -261,6 +326,7 @@ def test_faces_visible():
 def main() -> int:
     try:
         test_fetch_clusters()
+        test_fetch_sharpness()
         test_name_persistence()
         test_match_name()
         test_faces_visible()
