@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.86] - 2026-12-20
+
+### Added
+
+- Code Editor API: Source Control can now amend the previous commit (`POST
+  /api/editor/git/commit` with `amend`, message reuse or reword) and rebase the
+  current branch (`POST /api/editor/git/rebase` onto a branch, `/git/rebase/abort`
+  on conflict); `/git/status` reports `rebase_in_progress` (#190).
+
 ## [2.56.85] - 2026-12-20
 
 ### Added

@@ -23,6 +23,7 @@ ETHOS_TEST_FIXTURE_SSH=user@host:port (see fixture_remote.py, issue #75).
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -174,6 +175,14 @@ def fx_git(repo: str, *args: str) -> None:
         FX.git(repo, *args)
     else:
         git(repo, *args)
+
+
+def fx_git_out(repo: str, *args: str) -> str:
+    """git command whose stdout the test must read (remote-fixture safe)."""
+    if FX is not None:
+        quoted = " ".join(shlex.quote(a) for a in args)
+        return FX.run(f"cd {shlex.quote(repo)} && git {quoted}").strip()
+    return git(repo, *args).strip()
 
 
 def fx_init_bare(path: str) -> None:
@@ -1070,6 +1079,134 @@ def part_c(token) -> int:
         _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
         if not check("status.merging false after abort", (st or {}).get("merging") is False, str(st)):
             failures += 1
+
+        # ── Amend (#190) ───────────────────────────────────────────
+        fx_commit_file(repo, "amend.txt", "v1\n", "amend original")
+        before_count = fx_git_out(repo, "rev-list", "--count", "HEAD")
+        fx_append(os.path.join(repo, "amend.txt"), "v2\n")
+        api("POST", "/api/editor/git/stage", token, {"repo": repo, "paths": ["amend.txt"]})
+        code, d = api(
+            "POST", "/api/editor/git/commit", token, {"repo": repo, "message": "amend original", "amend": True}
+        )
+        if not check(
+            "amend (staged + same message) → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"
+        ):
+            failures += 1
+        after_count = fx_git_out(repo, "rev-list", "--count", "HEAD")
+        if not check(
+            "amend replaced HEAD (commit count unchanged)",
+            before_count == after_count,
+            f"{before_count} -> {after_count}",
+        ):
+            failures += 1
+        subj = fx_git_out(repo, "log", "-1", "--pretty=%s")
+        if not check("amend kept the message", subj == "amend original", subj):
+            failures += 1
+        head_content = fx_git_out(repo, "show", "HEAD:amend.txt")
+        if not check("amend folded the staged change into HEAD", head_content == "v1\nv2", head_content):
+            failures += 1
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check("tree clean after amend", (st or {}).get("files") == [], str((st or {}).get("files"))):
+            failures += 1
+
+        # message-only reword: nothing staged, new message given
+        code, d = api(
+            "POST", "/api/editor/git/commit", token, {"repo": repo, "message": "amend reworded", "amend": True}
+        )
+        if not check(
+            "amend reword (no staged, new message) → ok",
+            code == 200 and (d or {}).get("ok") is True,
+            f"HTTP {code} {d}",
+        ):
+            failures += 1
+        subj = fx_git_out(repo, "log", "-1", "--pretty=%s")
+        if not check("reword applied", subj == "amend reworded", subj):
+            failures += 1
+
+        # clean tree + no message → refused (no pointless hash churn)
+        code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo, "amend": True})
+        if not check("amend on clean tree without message → 400", code == 400, f"HTTP {code} {d}"):
+            failures += 1
+
+        # amend without a message recycles HEAD's message (staged change folded)
+        fx_append(os.path.join(repo, "amend.txt"), "v3\n")
+        api("POST", "/api/editor/git/stage", token, {"repo": repo, "paths": ["amend.txt"]})
+        code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo, "amend": True})
+        if not check(
+            "amend (staged, no message) → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"
+        ):
+            failures += 1
+        subj = fx_git_out(repo, "log", "-1", "--pretty=%s")
+        head_content = fx_git_out(repo, "show", "HEAD:amend.txt")
+        if not check(
+            "message reused + change folded",
+            subj == "amend reworded" and head_content == "v1\nv2\nv3",
+            f"{subj!r} {head_content!r}",
+        ):
+            failures += 1
+
+        # plain commit still requires a message
+        fx_commit_file(repo, "plain.txt", "p\n", "plain commit")
+        code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo})
+        if not check("plain commit without message → 400", code == 400, f"HTTP {code} {d}"):
+            failures += 1
+
+        # ── Rebase (#190) ──────────────────────────────────────────
+        fx_git(repo, "checkout", "-q", "main")
+        fx_git(repo, "checkout", "-qb", "rb-topic")
+        fx_commit_file(repo, "rb.txt", "topic\n", "topic commit")
+        fx_git(repo, "checkout", "-q", "main")
+        fx_commit_file(repo, "rb-main.txt", "main advances\n", "main advances")
+        fx_git(repo, "checkout", "-q", "rb-topic")  # rebase replays the *current* branch
+        code, d = api("POST", "/api/editor/git/rebase", token, {"repo": repo, "onto": "main"})
+        if not check("rebase onto main → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
+            failures += 1
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check("still on rb-topic after rebase", (st or {}).get("branch") == "rb-topic", str(st)):
+            failures += 1
+        _, lg = api("GET", f"/api/editor/git/log?repo={urllib.parse.quote(repo)}&limit=5", token)
+        subjects = [c["subject"] for c in (lg or {}).get("commits", [])]
+        if not check(
+            "replayed commits sit on top of main",
+            subjects[:2] == ["topic commit", "main advances"],
+            str(subjects),
+        ):
+            failures += 1
+        if not check("rb.txt present after rebase", fx_exists(os.path.join(repo, "rb.txt")), "missing"):
+            failures += 1
+
+        # invalid onto → 400 (option-like / bad ref)
+        code, d = api("POST", "/api/editor/git/rebase", token, {"repo": repo, "onto": "--help"})
+        if not check("rebase onto --help → 400", code == 400, f"HTTP {code} {d}"):
+            failures += 1
+        code, d = api("POST", "/api/editor/git/rebase", token, {"repo": repo, "onto": "bad..name"})
+        if not check("rebase onto bad..name → 400", code == 400, f"HTTP {code} {d}"):
+            failures += 1
+
+        # conflict → ok:false + rebase_in_progress, then abort restores the branch
+        fx_git(repo, "checkout", "-q", "main")
+        fx_commit_file(repo, "rb-conflict.txt", "main version\n", "rb main edits")
+        fx_git(repo, "checkout", "-qb", "rb-conflict", "HEAD~1")
+        fx_commit_file(repo, "rb-conflict.txt", "topic version\n", "rb topic edits")
+        code, d = api("POST", "/api/editor/git/rebase", token, {"repo": repo, "onto": "main"})
+        if not check("conflict rebase → ok:false", code == 200 and (d or {}).get("ok") is False, f"HTTP {code} {d}"):
+            failures += 1
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check(
+            "status.rebase_in_progress true during conflict", (st or {}).get("rebase_in_progress") is True, str(st)
+        ):
+            failures += 1
+        code, d = api("POST", "/api/editor/git/rebase/abort", token, {"repo": repo})
+        if not check("rebase abort → ok", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"):
+            failures += 1
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check(
+            "status.rebase_in_progress false after abort", (st or {}).get("rebase_in_progress") is False, str(st)
+        ):
+            failures += 1
+        if not check("branch restored to rb-conflict after abort", (st or {}).get("branch") == "rb-conflict", str(st)):
+            failures += 1
+        fx_git(repo, "checkout", "-q", "main")
 
         # ── Checkout of remote-tracking ref ───────────────────────
         fx_git(repo, "checkout", "-qb", "remote-only", "main")

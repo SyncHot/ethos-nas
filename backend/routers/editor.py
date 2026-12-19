@@ -493,8 +493,10 @@ def _status_payload(root: Path) -> dict:
                 continue  # skips rename source-name records ("R  new\0old\0")
             files.append({"path": rec[3:], "status": rec[:2]})
         merging = _git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+        rebase_in_progress = _rebase_in_progress(root)
     else:
         merging = False
+        rebase_in_progress = False
     return {
         "is_repo": is_repo,
         "inside_repo": inside_repo,
@@ -502,8 +504,23 @@ def _status_payload(root: Path) -> dict:
         "ahead": ahead,
         "behind": behind,
         "merging": merging,
+        "rebase_in_progress": rebase_in_progress,
         "files": files,
     }
+
+
+def _rebase_in_progress(root: Path) -> bool:
+    """True while a rebase is stopped (conflict or manual edit).
+
+    git records an active rebase as ``rebase-merge`` (merge backend) or
+    ``rebase-apply`` (am backend) inside the git dir; either one means the UI
+    must offer "abort rebase" instead of normal operations.
+    """
+    r = _git(root, "rev-parse", "--absolute-git-dir", check=False)
+    if r.returncode != 0 or not r.stdout.strip():
+        return False
+    git_dir = Path(r.stdout.strip())
+    return (git_dir / "rebase-merge").is_dir() or (git_dir / "rebase-apply").is_dir()
 
 
 # ── Git endpoints ───────────────────────────────────────────────────────────
@@ -555,22 +572,52 @@ async def git_unstage(body: PathsIn) -> dict:
 
 class CommitIn(BaseModel):
     repo: str
-    message: str = Field(min_length=1, max_length=4096)
+    message: str | None = Field(default=None, max_length=4096)
+    amend: bool = False
 
 
 @router.post("/git/commit")
 async def git_commit(body: CommitIn) -> dict:
+    """Commit staged changes; with ``amend: true`` replace the HEAD commit.
+
+    Amend semantics (#190): staged changes are folded into HEAD; when nothing
+    is staged a new message is required (message-only reword); when neither is
+    present the request is refused — amending a clean tree with no new message
+    would only churn the hash. Without a message git recycles HEAD's message.
+    """
     root = _repo_root(body.repo)
     if not _is_repo_root(root):
         raise HTTPException(status_code=400, detail="Not a git repository")
+    message = (body.message or "").strip()
+    if not body.amend and not message:
+        raise HTTPException(status_code=400, detail="Commit message is required")
     staged = [f for f in _status_payload(root)["files"] if f["status"][0] in ("M", "A")]
-    if not staged:
-        raise HTTPException(status_code=400, detail="Nothing staged to commit — stage files first")
+    if body.amend:
+        has_head = _git(root, "rev-parse", "-q", "--verify", "HEAD", check=False).returncode == 0
+        if not has_head:
+            raise HTTPException(status_code=400, detail="Nothing to amend — the repository has no commits yet")
+        if not staged and not message:
+            raise HTTPException(
+                status_code=400, detail="Nothing to amend — stage files or provide a new commit message"
+            )
+        args = ["commit", "--amend"]
+        if message:
+            args += ["-m", message]
+        else:
+            # No new message → recycle HEAD's message. Without --no-edit git
+            # would open $EDITOR (unavailable/non-interactive for the service).
+            args.append("--no-edit")
+    else:
+        if not staged:
+            raise HTTPException(status_code=400, detail="Nothing staged to commit — stage files first")
+        args = ["commit", "-m", message]
     try:
-        r = _git(root, "commit", "-m", body.message)
+        r = _git(root, *args)
         hash_m = re.search(r"\[[^\s]+ ([0-9a-f]{7,})\]", r.stdout)
-        return {"ok": True, "hash": hash_m.group(1) if hash_m else None, "subject": body.message.splitlines()[0]}
+        subject = _git(root, "log", "-1", "--pretty=%s").stdout.strip()
+        return {"ok": True, "hash": hash_m.group(1) if hash_m else None, "subject": subject}
     except GitError as exc:
+        logger.error("git commit failed: repo=%s amend=%s: %s", root, body.amend, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
@@ -1676,4 +1723,44 @@ async def git_merge_abort(body: RepoIn) -> dict:
         return {"ok": True, "detail": tail[:300]}
     except GitError as exc:
         logger.error("git merge abort failed: repo=%s: %s", root, exc)
+        return {"ok": False, "detail": str(exc)}
+
+
+class RebaseIn(BaseModel):
+    repo: str
+    onto: str = Field(min_length=1, max_length=4096)
+
+
+@router.post("/git/rebase")
+async def git_rebase(body: RebaseIn) -> dict:
+    """Rebase the current branch onto ``onto``. Conflicts → ok:false + rebase state.
+
+    Non-interactive only (no ``git rebase -i``); a stopped rebase is reported
+    through ``/git/status`` → ``rebase_in_progress`` and can be unwound with
+    ``/git/rebase/abort``.
+    """
+    root = _repo_root(body.repo)
+    if not _is_repo_root(root):
+        raise HTTPException(status_code=400, detail="Not a git repository")
+    _check_branch_name(root, body.onto)
+    try:
+        r = await _git_net(root, ["rebase", body.onto], _MERGE_TIMEOUT_S)
+        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
+        return {"ok": r.returncode == 0, "detail": tail[:300]}
+    except GitError as exc:
+        logger.error("git rebase failed: repo=%s onto=%s: %s", root, body.onto, exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/git/rebase/abort")
+async def git_rebase_abort(body: RepoIn) -> dict:
+    root = _repo_root(body.repo)
+    if not _is_repo_root(root):
+        raise HTTPException(status_code=400, detail="Not a git repository")
+    try:
+        r = _git(root, "rebase", "--abort")
+        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else "aborted"
+        return {"ok": True, "detail": tail[:300]}
+    except GitError as exc:
+        logger.error("git rebase abort failed: repo=%s: %s", root, exc)
         return {"ok": False, "detail": str(exc)}
