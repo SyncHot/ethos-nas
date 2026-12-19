@@ -63,8 +63,7 @@ def _caller(request: Request) -> dict:
 def _require_admin(request: Request) -> dict:
     caller = _caller(request)
     if str(caller.get("role") or "user") != "admin":
-        logger.warning("Non-admin delivery-config access denied for %s",
-                       caller.get("username", "?"))
+        logger.warning("Non-admin delivery-config access denied for %s", caller.get("username", "?"))
         raise HTTPException(status_code=403, detail="Admin access required")
     return caller
 
@@ -86,13 +85,11 @@ def create_notification(payload: NotificationIn, request: Request) -> dict:
     """Create a notification from a package UI or (admins) from anywhere."""
     if payload.package_id:
         if not packages_store.get_package(payload.package_id):
-            raise HTTPException(status_code=404,
-                                detail=f"Package {payload.package_id} is not installed")
+            raise HTTPException(status_code=404, detail=f"Package {payload.package_id} is not installed")
         source = f"pkg:{payload.package_id}"
     else:
         if str(_caller(request).get("role") or "user") != "admin":
-            logger.warning("Non-admin notification publish denied for %s",
-                           _caller(request).get("username", "?"))
+            logger.warning("Non-admin notification publish denied for %s", _caller(request).get("username", "?"))
             raise HTTPException(status_code=403, detail="Admin access required")
         source = payload.source or "system"
 

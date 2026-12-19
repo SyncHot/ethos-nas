@@ -46,12 +46,12 @@ logger = logging.getLogger("ethos-nas.services.notifications_service")
 
 DATA_FILE = Path(settings.DATA_DIR) / "notifications.json"
 SCHEMA_VERSION = 3
-MAX_EVENTS = 500                 # hard cap — oldest events are trimmed first
+MAX_EVENTS = 500  # hard cap — oldest events are trimmed first
 MAX_TITLE = 200
 MAX_MESSAGE = 1000
 MAX_SOURCE = 60
-MAX_USERS = 200                  # per-event audience cap
-DEDUPE_WINDOW_SECONDS = 300      # repeats of one dedupe_key collapse into one row
+MAX_USERS = 200  # per-event audience cap
+DEDUPE_WINDOW_SECONDS = 300  # repeats of one dedupe_key collapse into one row
 VALID_KINDS = ("success", "error", "warning", "info")
 
 _APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
@@ -109,8 +109,7 @@ def _migrate(from_version: int, to_version: int, data: Any) -> Any:
         event.setdefault("count", 1)
         clean.append(event)
     data["events"] = clean
-    logger.info("notifications store migrated v%s→v%s (%d events kept)",
-                from_version, to_version, len(clean))
+    logger.info("notifications store migrated v%s→v%s (%d events kept)", from_version, to_version, len(clean))
     return data
 
 
@@ -123,6 +122,7 @@ _STORE = json_store.get(
 
 
 # ── Listener registry (service → WebSocket bridge) ───────────────────────────
+
 
 def register_listener(callback: Callable[[dict], None]) -> None:
     """Subscribe to change payloads: {type, event?, unread}.
@@ -152,6 +152,7 @@ def _notify(payload: dict) -> None:
 
 
 # ── Sanitising helpers ───────────────────────────────────────────────────────
+
 
 def _clean_action(action: Any) -> dict | None:
     """Validate the optional action button attached to an event."""
@@ -223,12 +224,14 @@ def _dispatch_delivery(event: dict) -> None:
     """
     try:
         from backend.services import notification_delivery
+
         notification_delivery.dispatch(event)
     except Exception:  # noqa: BLE001 — delivery must never break emit_event
         logger.debug("notification delivery dispatch skipped", exc_info=True)
 
 
 # ── Public API (all thread-safe; emit_event never raises) ────────────────────
+
 
 def emit_event(
     kind: str,
@@ -313,8 +316,7 @@ def emit_event(
         return None
 
 
-def list_events(limit: int = 100, kind: str | None = None,
-                user: str = "") -> tuple[list[dict], int]:
+def list_events(limit: int = 100, kind: str | None = None, user: str = "") -> tuple[list[dict], int]:
     """Return (events newest-first, unread count for `user`).
 
     `kind` optionally filters to a single kind (the panel's "Errors" chip).
@@ -340,13 +342,13 @@ def list_events(limit: int = 100, kind: str | None = None,
 
 
 def unread_count(user: str = "") -> int:
-    return sum(1 for e in (_STORE.load().get("events") or [])
-               if _visible(e, user) and not _read_for(e, user))
+    return sum(1 for e in (_STORE.load().get("events") or []) if _visible(e, user) and not _read_for(e, user))
 
 
 def mark_read(event_id: str, user: str = "") -> bool:
     """Mark one event read for `user`. Returns False when the id is unknown
     or the event is not addressed to that user (no existence leak)."""
+
     def _mutate(store: dict) -> bool:
         for event in store["events"]:
             if event.get("id") != event_id:
@@ -369,6 +371,7 @@ def mark_read(event_id: str, user: str = "") -> bool:
 def mark_all_read(user: str = "") -> int:
     """Mark every event visible to `user` read. Returns how many were newly
     marked for that user; the legacy global flag follows broadcast events."""
+
     def _mutate(store: dict) -> int:
         count = 0
         for event in store["events"]:
@@ -390,6 +393,7 @@ def mark_all_read(user: str = "") -> int:
 
 def delete_event(event_id: str) -> bool:
     """Delete one event. Returns False when the id is unknown."""
+
     def _mutate(store: dict) -> bool:
         before = len(store["events"])
         store["events"] = [e for e in store["events"] if e.get("id") != event_id]
@@ -403,6 +407,7 @@ def delete_event(event_id: str) -> bool:
 
 def clear_all() -> int:
     """Delete every stored event. Returns how many were removed."""
+
     def _mutate(store: dict) -> int:
         cleared = len(store["events"])
         store["events"] = []

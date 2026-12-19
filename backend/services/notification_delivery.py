@@ -55,9 +55,9 @@ logger = logging.getLogger("ethos-nas.services.notification_delivery")
 STORE_PATH = settings.DATA_DIR / "notification_delivery.json"
 SCHEMA_VERSION = 1
 
-MAX_DELIVERIES = 20          # delivery log cap — newest first
+MAX_DELIVERIES = 20  # delivery log cap — newest first
 MAX_SOURCES = 50
-QUEUE_MAXSIZE = 100          # bounded backlog; overflow drops oldest + logs
+QUEUE_MAXSIZE = 100  # bounded backlog; overflow drops oldest + logs
 SMTP_TIMEOUT_S = 15
 WEBHOOK_TIMEOUT_S = 10
 
@@ -97,7 +97,7 @@ def _decrypt(stored: str) -> str:
         blob = base64.urlsafe_b64decode(raw.encode("ascii"))
         if not blob.startswith(_MAGIC):
             return ""
-        nonce, ciphertext = blob[len(_MAGIC):len(_MAGIC) + 12], blob[len(_MAGIC) + 12:]
+        nonce, ciphertext = blob[len(_MAGIC) : len(_MAGIC) + 12], blob[len(_MAGIC) + 12 :]
         return AESGCM(_key()).decrypt(nonce, ciphertext, None).decode("utf-8")
     except Exception:  # noqa: BLE001 — wrong/rotated key or corrupt blob
         return ""
@@ -107,11 +107,20 @@ def _default_store() -> dict:
     return {
         "version": SCHEMA_VERSION,
         "smtp": {
-            "enabled": False, "host": "", "port": 587, "security": "starttls",
-            "username": "", "password": "", "from_addr": "", "to_addrs": [],
+            "enabled": False,
+            "host": "",
+            "port": 587,
+            "security": "starttls",
+            "username": "",
+            "password": "",
+            "from_addr": "",
+            "to_addrs": [],
         },
         "webhook": {
-            "enabled": False, "url": "", "style": "telegram", "chat_id": "",
+            "enabled": False,
+            "url": "",
+            "style": "telegram",
+            "chat_id": "",
         },
         # Sensible defaults; nothing is sent until a channel is enabled.
         "sources": ["backup", "firewall"],
@@ -142,6 +151,7 @@ _WORKER_LOCK = threading.Lock()
 
 
 # ── Config access ────────────────────────────────────────────────────────────
+
 
 def get_config() -> dict:
     """Full internal config (contains the encrypted password). Admin API only."""
@@ -245,12 +255,17 @@ def save_config(payload: dict) -> dict:
         return store
 
     _STORE.update(_mutate)
-    logger.info("notification delivery config updated (smtp=%s webhook=%s sources=%d)",
-                smtp["enabled"], webhook["enabled"], len(sources))
+    logger.info(
+        "notification delivery config updated (smtp=%s webhook=%s sources=%d)",
+        smtp["enabled"],
+        webhook["enabled"],
+        len(sources),
+    )
     return masked_config()
 
 
 # ── Delivery log ─────────────────────────────────────────────────────────────
+
 
 def _mask_url(url: str) -> str:
     """Keep scheme://host, drop the path — bot tokens live in the path."""
@@ -263,8 +278,7 @@ def _mask_url(url: str) -> str:
 
 
 def _record(channel: str, target: str, ok: bool, error: str = "") -> None:
-    entry = {"ts": _now_iso(), "channel": channel, "target": target,
-             "ok": bool(ok), "error": str(error or "")[:300]}
+    entry = {"ts": _now_iso(), "channel": channel, "target": target, "ok": bool(ok), "error": str(error or "")[:300]}
 
     def _mutate(store: dict) -> None:
         entries = store.setdefault("deliveries", [])
@@ -283,11 +297,11 @@ def _record(channel: str, target: str, ok: bool, error: str = "") -> None:
 
 # ── Channel senders (synchronous; called from the worker or a test) ─────────
 
+
 def _connect_smtp(host: str, port: int, security: str) -> smtplib.SMTP:
     context = ssl.create_default_context()
     if security == "ssl":
-        server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=SMTP_TIMEOUT_S,
-                                                context=context)
+        server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=SMTP_TIMEOUT_S, context=context)
     else:
         server = smtplib.SMTP(host, port, timeout=SMTP_TIMEOUT_S)
     server.ehlo()
@@ -349,16 +363,14 @@ def _webhook_payload(cfg: dict, title: str, message: str, event: dict | None) ->
     }
 
 
-def _webhook_send(cfg: dict, title: str, message: str,
-                  event: dict | None = None) -> tuple[bool, str]:
+def _webhook_send(cfg: dict, title: str, message: str, event: dict | None = None) -> tuple[bool, str]:
     url = str(cfg.get("url") or "")
     # Scheme allowlist: only http(s) reach urlopen, so a `file://` URL from a
     # corrupted store can never turn this into a local file read.
     if not url.startswith(("http://", "https://")):
         return False, "webhook URL is not configured"
     payload = json.dumps(_webhook_payload(cfg, title, message, event)).encode("utf-8")
-    req = urlrequest.Request(url, data=payload,
-                             headers={"Content-Type": "application/json"}, method="POST")
+    req = urlrequest.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urlrequest.urlopen(req, timeout=WEBHOOK_TIMEOUT_S) as resp:
             status = getattr(resp, "status", 200)
@@ -373,12 +385,14 @@ def send_test(channel: str) -> dict:
     """Synchronously send a test message on one channel. Returns {ok, error}."""
     cfg = get_config()
     if channel == "smtp":
-        ok, error = _smtp_send(cfg["smtp"], "EthOS test notification",
-                               "This is a test delivery from EthOS NAS — SMTP works.")
+        ok, error = _smtp_send(
+            cfg["smtp"], "EthOS test notification", "This is a test delivery from EthOS NAS — SMTP works."
+        )
         _record("smtp", str(cfg["smtp"].get("host") or "?"), ok, error)
     elif channel == "webhook":
-        ok, error = _webhook_send(cfg["webhook"], "EthOS test notification",
-                                  "This is a test delivery from EthOS NAS.", None)
+        ok, error = _webhook_send(
+            cfg["webhook"], "EthOS test notification", "This is a test delivery from EthOS NAS.", None
+        )
         _record("webhook", _mask_url(str(cfg["webhook"].get("url") or "")), ok, error)
     else:
         return {"ok": False, "error": f"unknown channel {channel!r}"}
@@ -386,6 +400,7 @@ def send_test(channel: str) -> dict:
 
 
 # ── Dispatch (called from emit_event; never raises, never blocks) ───────────
+
 
 def _should_forward(event: dict, cfg: dict) -> bool:
     if str(event.get("source") or "") in _NEVER_FORWARD:
@@ -441,8 +456,9 @@ def _worker_loop() -> None:
             title = str(event.get("title") or "Notification")
             message = str(event.get("message") or "")
             if cfg["smtp"]["enabled"] and _should_forward(event, cfg):
-                ok, error = _smtp_send(cfg["smtp"], f"[EthOS] {title}",
-                                       f"{message}\n\n— EthOS NAS ({event.get('source', 'system')})")
+                ok, error = _smtp_send(
+                    cfg["smtp"], f"[EthOS] {title}", f"{message}\n\n— EthOS NAS ({event.get('source', 'system')})"
+                )
                 _record("smtp", str(cfg["smtp"].get("host") or "?"), ok, error)
             if cfg["webhook"]["enabled"] and _should_forward(event, cfg):
                 ok, error = _webhook_send(cfg["webhook"], title, message, event)
