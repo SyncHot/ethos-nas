@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T21:51:40+00:00",
+  "generated_at": "2026-12-19T22:00:04+00:00",
   "latest": {
-    "version": "2.56.76",
-    "git_sha": "77df224",
-    "git_sha_full": "77df2249c2c43386388e61d6198d5a04b902fbeb",
-    "build": 739,
-    "released_at": "2026-12-19T21:51:40+00:00",
-    "notes": "Users: admins can manage Linux groups and memberships via /api/groups"
+    "version": "2.56.77",
+    "git_sha": "5615c13",
+    "git_sha_full": "5615c135a51314dfd942171124ced9bfb16d8cd8",
+    "build": 742,
+    "released_at": "2026-12-19T22:00:04+00:00",
+    "notes": "Sharing: effective per-user permissions report — Access button on every outgoing share shows who can reach it (owner/recipients/all) with read-only state and reason"
   },
   "releases": [
+    {
+      "version": "2.56.77",
+      "git_sha": "5615c13",
+      "git_sha_full": "5615c135a51314dfd942171124ced9bfb16d8cd8",
+      "build": 742,
+      "released_at": "2026-12-19T22:00:04+00:00",
+      "notes": "Sharing: effective per-user permissions report — Access button on every outgoing share shows who can reach it (owner/recipients/all) with read-only state and reason"
+    },
     {
       "version": "2.56.76",
       "git_sha": "77df224",
@@ -201,14 +209,6 @@
       "build": 660,
       "released_at": "2026-12-17T19:47:02+00:00",
       "notes": "Storage: per-user quotas — admins set disk limits in Settings → Users, over-quota writes are refused (413), Storage → Users shows usage with progress bars (#156)"
-    },
-    {
-      "version": "2.56.52",
-      "git_sha": "63c9f4a",
-      "git_sha_full": "63c9f4a6864e67e99b16e81070db882c99880a0d",
-      "build": 657,
-      "released_at": "2026-12-17T18:50:06+00:00",
-      "notes": "Shell: below 768 px (or when forced in Settings → Appearance) apps open as a card grid instead of floating windows; the choice persists per device (#152)"
     }
   ]
 }
