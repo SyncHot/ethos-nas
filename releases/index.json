@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T23:32:24+00:00",
+  "generated_at": "2026-12-19T23:44:21+00:00",
   "latest": {
-    "version": "2.56.85",
-    "git_sha": "459c908",
-    "git_sha_full": "459c908f5cfeb319259fdd1d68989eabb56faac7",
-    "build": 767,
-    "released_at": "2026-12-19T23:32:24+00:00",
-    "notes": "Alerts: off-device notification delivery via SMTP and Telegram/Discord webhooks (#140)"
+    "version": "2.56.86",
+    "git_sha": "7b066d7",
+    "git_sha_full": "7b066d7563c80597c0c47fc340ea86d53f442df6",
+    "build": 770,
+    "released_at": "2026-12-19T23:44:21+00:00",
+    "notes": "Code Editor API: amend previous commit and rebase (start/onto/abort) with rebase state in /git/status"
   },
   "releases": [
+    {
+      "version": "2.56.86",
+      "git_sha": "7b066d7",
+      "git_sha_full": "7b066d7563c80597c0c47fc340ea86d53f442df6",
+      "build": 770,
+      "released_at": "2026-12-19T23:44:21+00:00",
+      "notes": "Code Editor API: amend previous commit and rebase (start/onto/abort) with rebase state in /git/status"
+    },
     {
       "version": "2.56.85",
       "git_sha": "459c908",
@@ -201,14 +209,6 @@
       "build": 696,
       "released_at": "2026-12-18T19:56:43+00:00",
       "notes": "Packages: uninstalling with 'delete package data' can no longer delete folders holding your own files — unmarked folders are kept and reported with their exact path"
-    },
-    {
-      "version": "2.56.61",
-      "git_sha": "19f108d",
-      "git_sha_full": "19f108d491bbcc1abcfbe0fe884c361dca5247b6",
-      "build": 692,
-      "released_at": "2026-12-18T13:30:25+00:00",
-      "notes": "Downloads: wybierz źródło per zadanie (auto/direct/provider); PWA: pełny precache offline"
     }
   ]
 }
