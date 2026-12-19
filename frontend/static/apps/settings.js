@@ -1302,6 +1302,15 @@ async function renderPower(isCurrent) {
     } catch (err) {
         logError('Settings: power entries unavailable', err?.detail || err?.message);
     }
+    // Auto-shutdown policy (ticket 181) — admin-only endpoint, so fetch it for admins only.
+    let policyView = null;
+    if (isAdmin) {
+        try {
+            policyView = await apiRequest('/api/system/shutdown-policy');
+        } catch (err) {
+            logError('Settings: shutdown policy unavailable', err?.detail || err?.message);
+        }
+    }
     if (!isCurrent()) return;
 
     const entries = Array.isArray(data?.items) ? data.items : [];
@@ -1330,7 +1339,8 @@ async function renderPower(isCurrent) {
                     <tbody>${bodyRows}</tbody>
                 </table>
             </div>
-        </section>`;
+        </section>
+        ${_shutdownPolicySection(policyView, isAdmin)}`;
 
     if (!isAdmin) return;
     shell.view.querySelector('[data-action="power-add"]')?.addEventListener('click', () => { _openPowerEditor(null); });
@@ -1342,6 +1352,105 @@ async function renderPower(isCurrent) {
     });
     shell.view.querySelectorAll('[data-action="power-delete"]').forEach((btn) => {
         btn.addEventListener('click', async () => { await _deletePowerEntry(btn.dataset.id, entries); });
+    });
+    _wireShutdownPolicy(policyView);
+}
+
+// ── Auto-shutdown policy card (ticket 181) ─────────────────────────────────
+
+function _shutdownPolicySection(policyView, isAdmin) {
+    const policy = policyView?.policy || null;
+    const lastEval = policyView?.last_evaluation;
+    const lastText = !policy
+        ? ''
+        : lastEval
+            ? `Last evaluation: ${escapeHtml(lastEval.triggered ? `TRIGGERED — would ${escapeHtml(String(lastEval.action || '?'))}` : 'no action')} (${escapeHtml((lastEval.reasons || []).join('; ') || 'n/a')}) at ${escapeHtml(String(lastEval.evaluated_at || ''))}`
+            : 'Last evaluation: never — the checker records one every minute while the policy is enabled.';
+    return `
+        <section class="ui-panel" data-testid="settings-shutdown-policy-card">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('activity', 13)} Auto-shutdown policy</h2>
+                    <p class="ui-muted">While the UPS discharges past these thresholds for the delay period, EthOS gracefully shuts down. Dry-run evaluates and reports without powering off.</p>
+                </div>
+                <div class="ui-row">
+                    ${isAdmin && policy
+                        ? `<button class="ui-btn small" data-action="shutdown-policy-test" data-testid="settings-shutdown-policy-test">${uiIcon('activity', 12)} Test run</button>
+                           <button class="ui-btn small primary" data-action="shutdown-policy-save" data-testid="settings-shutdown-policy-save">Save policy</button>`
+                        : '<span class="ui-tag">Admin required</span>'}
+                </div>
+            </div>
+            <div class="ui-panel-body">
+                ${policy
+                    ? `<div class="ui-row">
+                            <label class="ui-field"><input type="checkbox" id="shutdownPolicyEnabled" data-testid="settings-shutdown-policy-enabled" aria-label="Policy enabled" ${policy.enabled ? 'checked' : ''}> Enabled</label>
+                            <label class="ui-field"><input type="checkbox" id="shutdownPolicyDryRun" data-testid="settings-shutdown-policy-dryrun" aria-label="Dry-run mode" ${policy.dry_run ? 'checked' : ''}> Dry-run (never power off)</label>
+                        </div>
+                        <div class="ui-row">
+                            ${_numberField('shutdownPolicyBattery', 'Battery threshold %', policy.battery_threshold_percent, 0, 100)}
+                            ${_numberField('shutdownPolicyLoad', 'Load threshold % (empty = off)', policy.load_threshold_percent, 0, 100)}
+                            ${_numberField('shutdownPolicyDelay', 'Delay (seconds)', policy.delay_seconds, 0, 3600)}
+                        </div>
+                        <div class="ui-field">
+                            <label for="shutdownPolicyAction">Action</label>
+                            <select class="ui-input" id="shutdownPolicyAction" aria-label="Shutdown action" data-testid="settings-shutdown-policy-action">
+                                <option value="shutdown" ${policy.action === 'reboot' ? '' : 'selected'}>Shutdown</option>
+                                <option value="reboot" ${policy.action === 'reboot' ? 'selected' : ''}>Reboot</option>
+                            </select>
+                        </div>
+                        <p class="ui-muted" data-testid="settings-shutdown-policy-last">${lastText}</p>
+                        <p class="ui-muted" data-testid="settings-shutdown-policy-result" hidden></p>`
+                    : `<p class="ui-muted">${emptyState({ title: 'Shutdown policy unavailable', hint: isAdmin ? 'Check the Logs app for the backend error.' : 'An admin can configure the low-power auto-shutdown policy.' })}</p>`}
+            </div>
+        </section>`;
+}
+
+function _wireShutdownPolicy(policyView) {
+    const policy = policyView?.policy || null;
+    if (!policy) return;
+
+    shell.view.querySelector('[data-action="shutdown-policy-save"]')?.addEventListener('click', async () => {
+        const readNum = (id) => {
+            const input = document.getElementById(id);
+            if (!input || input.value === '') return null;
+            const value = Number(input.value);
+            return Number.isFinite(value) ? value : null;
+        };
+        const body = {
+            enabled: Boolean(document.getElementById('shutdownPolicyEnabled')?.checked),
+            dry_run: Boolean(document.getElementById('shutdownPolicyDryRun')?.checked),
+            battery_threshold_percent: readNum('shutdownPolicyBattery'),
+            load_threshold_percent: readNum('shutdownPolicyLoad'),
+            delay_seconds: readNum('shutdownPolicyDelay'),
+            action: document.getElementById('shutdownPolicyAction')?.value || 'shutdown',
+        };
+        try {
+            await apiRequest('/api/system/shutdown-policy', { method: 'PUT', body });
+            notify({ kind: 'success', title: 'Shutdown policy saved', message: 'The low-power auto-shutdown policy was updated.' });
+            renderSection('power');
+        } catch (err) {
+            logError('Settings: shutdown policy save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Could not save the policy.' });
+        }
+    });
+
+    shell.view.querySelector('[data-action="shutdown-policy-test"]')?.addEventListener('click', async () => {
+        const result = shell.view.querySelector('[data-testid="settings-shutdown-policy-result"]');
+        const btn = shell.view.querySelector('[data-action="shutdown-policy-test"]');
+        if (btn) btn.disabled = true;
+        try {
+            const out = await apiRequest('/api/system/shutdown-policy/test', { method: 'POST', body: {} });
+            const ev = out?.evaluation || {};
+            if (result) {
+                result.hidden = false;
+                result.textContent = `Test run (dry-run, nothing executed): ${ev.triggered ? `would ${ev.action} the server` : 'no action would be taken'} — ${(ev.reasons || []).join('; ') || 'n/a'}`;
+            }
+        } catch (err) {
+            logError('Settings: shutdown policy test failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Test run failed', message: err?.detail || err?.message || 'The request did not reach the server.' });
+        } finally {
+            if (btn?.isConnected) btn.disabled = false;
+        }
     });
 }
 

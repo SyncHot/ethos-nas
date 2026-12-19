@@ -224,6 +224,11 @@ async def lifespan(app: FastAPI):
     # Watch disk capacity + failed systemd units; emit Notification Center events
     start_health_monitor()
 
+    # Low-power auto-shutdown policy checker (services/shutdown_policy_service.py, #181)
+    from backend.services import shutdown_policy_service as _shutdown_policy
+
+    _shutdown_policy.start_checker()
+
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
@@ -373,6 +378,9 @@ async def lifespan(app: FastAPI):
     await stop_download_engine()
     stop_watch_folder()
     await stop_health_monitor()
+    from backend.services import shutdown_policy_service as _shutdown_policy_stop
+
+    await _shutdown_policy_stop.stop_checker()
     await stop_net_stats_sampler()
     await stop_retention_sweeper()
     await stop_autoban()

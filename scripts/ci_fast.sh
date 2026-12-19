@@ -89,7 +89,8 @@ for t in tests/test_stores.py \
     tests/test_tooling_scripts.py \
     tests/test_app_ui.py \
     tests/test_card_shell.py \
-    tests/test_ups_api.py; do
+    tests/test_ups_api.py \
+    tests/test_shutdown_policy_api.py; do
     echo ""
     echo "=== $t"
     "$PYTHON" "$t"

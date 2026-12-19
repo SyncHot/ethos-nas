@@ -188,6 +188,96 @@ async def get_ups_status() -> dict:
         return {"available": False, "reason": "probe-failed"}
 
 
+# ── Low-power auto-shutdown policy (#181) ────────────────────────────────────
+
+
+class _ShutdownPolicyRequest(BaseModel):
+    enabled: bool = False
+    dry_run: bool = True
+    battery_threshold_percent: int = 20
+    load_threshold_percent: Optional[int] = None
+    delay_seconds: int = 300
+    action: str = "shutdown"
+
+
+class _ShutdownPolicyTestRequest(BaseModel):
+    """Optional synthetic UPS state — lets the decision path be demonstrated
+    (and guard-tested) without a physical UPS. All fields optional; when any
+    is given the probe is skipped and the state is marked ``synthetic``."""
+
+    battery_percent: Optional[float] = None
+    load_percent: Optional[float] = None
+    status: Optional[str] = None
+
+
+@router.get("/shutdown-policy", dependencies=[Depends(require_admin)])
+async def get_shutdown_policy() -> dict:
+    """Current auto-shutdown policy + last evaluation (#181). Admin only."""
+    from backend.services import shutdown_policy_service
+
+    return shutdown_policy_service.get_policy()
+
+
+@router.put("/shutdown-policy", dependencies=[Depends(require_admin)])
+async def put_shutdown_policy(req: _ShutdownPolicyRequest) -> dict:
+    """Validate and persist the policy (json_store). Admin only; 403 for users."""
+    from backend.services import shutdown_policy_service
+
+    try:
+        return shutdown_policy_service.update_policy(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post("/shutdown-policy/test", dependencies=[Depends(require_admin)])
+async def test_shutdown_policy(req: _ShutdownPolicyTestRequest) -> dict:
+    """Dry-run the policy decision path — never powers anything off (#181).
+
+    Evaluates the stored policy against the live UPS state, or against a
+    synthetic state when the request carries one (demo/test without hardware).
+    The result is logged and emitted through the Notification Center; this
+    endpoint contains no subprocess call by construction.
+    """
+    from backend.services import shutdown_policy_service, ups_service
+    from backend.services.notifications_service import emit_event
+
+    policy = shutdown_policy_service.get_policy()["policy"]
+    synthetic = req.status is not None or req.battery_percent is not None or req.load_percent is not None
+    if synthetic:
+        ups_state = {
+            "available": True,
+            "synthetic": True,
+            "status": (req.status or "OB DISCHRG").strip(),
+            "battery_percent": req.battery_percent,
+            "load_percent": req.load_percent,
+        }
+    else:
+        try:
+            ups_state = await asyncio.to_thread(ups_service.probe)
+        except Exception:  # noqa: BLE001 — a broken probe is a clean evaluation, never a 500
+            logger.error("Shutdown policy test probe failed", exc_info=True)
+            ups_state = {"available": False, "reason": "probe-failed"}
+
+    evaluation = shutdown_policy_service.evaluate_state(policy, ups_state)
+    logger.info(
+        "Shutdown policy test run (synthetic=%s): triggered=%s action=%s reasons=%s",
+        synthetic,
+        evaluation["triggered"],
+        evaluation["action"],
+        "; ".join(evaluation["reasons"]),
+    )
+    emit_event(
+        "info" if not evaluation["triggered"] else "warning",
+        "Auto-shutdown policy test run",
+        f"{'Would ' + str(evaluation['action']) + ' the server' if evaluation['triggered'] else 'No action would be taken'}: "
+        + "; ".join(evaluation["reasons"])
+        + ". Dry-run — nothing was executed.",
+        source="shutdown-policy",
+        dedupe_key="shutdown-policy-test",
+    )
+    return {"dry_run": True, "executed": False, "policy": policy, "ups": ups_state, "evaluation": evaluation}
+
+
 @stats_ws_router.websocket("/ws/stats")
 async def ws_stats(websocket: WebSocket) -> None:
     """Stream system metrics as JSON every STATS_INTERVAL seconds."""
