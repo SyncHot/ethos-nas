@@ -260,6 +260,7 @@ def main() -> int:
     check("SMART opens the attribute detail", "/api/smart/${encodeURIComponent(name)}" in app_src("smart.js"))
     check("SMART charts the persisted history", "/api/smart/history" in app_src("smart.js"))
     check("SMART can run self-tests", "/self-test" in app_src("smart.js"))
+    check("SMART shows the RAID panel", "/api/smart/raid" in app_src("smart.js"))
     check("Cron previews schedules", "/api/cron/preview" in app_src("cron.js"))
     check("Processes can force-kill", "signal=${encodeURIComponent(signal)}" in app_src("processes.js"))
     check("Processes link to container logs", "openLogs({ container:" in app_src("processes.js"))

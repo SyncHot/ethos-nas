@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from backend.routers.auth import require_admin
 from backend.services import health_monitor_service as hms
+from backend.services import raid_service
 
 logger = logging.getLogger("ethos-nas.routers.smart")
 
@@ -216,6 +217,17 @@ async def smart_history(hours: int = 24, device: str = "") -> dict:
     """
     dev = f"/dev/{_device_name(device)}" if device.strip() else None
     return await asyncio.to_thread(hms.smart_history, hours, dev)
+
+
+@router.get("/raid")
+async def smart_raid() -> dict:
+    """mdadm RAID array status parsed from /proc/mdstat (issue #143).
+
+    Read-only and root-free: mdstat is world-readable. Graceful empty result
+    ({arrays: []}) when the md driver or mdadm is absent — never an error.
+    Registered before ``/{device:str}`` so "raid" is not read as a device.
+    """
+    return await asyncio.to_thread(raid_service.get_raid_status)
 
 
 class SelfTestRequest(BaseModel):

@@ -1,6 +1,7 @@
 // EthOS NAS — SMART Disk Health (single-pane shell)
 // Disk cards open an inline detail: full attribute table, 24 h temperature
-// series (persisted by the health monitor) and drive-side self-tests.
+// series (persisted by the health monitor) and drive-side self-tests. A RAID
+// panel above the disks reports mdadm array state from /proc/mdstat (#143).
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { apiRequest } from '../core/api.js';
 import { poll } from '../core/poller.js';
@@ -23,7 +24,7 @@ export async function renderSmartPage(body) {
     shell = mountShell(body, {
         idPrefix: 'smart',
         title: 'SMART Disk Health',
-        subtitle: 'Drive health, temperature and power-on time.',
+        subtitle: 'Drive health, RAID arrays, temperature and power-on time.',
         icon: '💿',
         sections: [{ id: 'smart', label: 'Disks' }],
         rail: false,
@@ -35,10 +36,11 @@ export async function renderSmartPage(body) {
             <span class="ui-tag" id="smartCount">—</span>
             <button class="ui-btn small" data-testid="smart-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
         </div>
+        <div id="smartRaid" data-testid="smart-raid">${skeletonRows(2)}</div>
         <div id="smartDisks">${skeletonRows(4)}</div>
         <div id="smartDetail" data-testid="smart-detail" style="display:none;"></div>`;
 
-    shell.view.querySelector('[data-testid="smart-refresh-btn"]')?.addEventListener('click', () => loadDisks());
+    shell.view.querySelector('[data-testid="smart-refresh-btn"]')?.addEventListener('click', () => { loadRaid(); loadDisks(); });
     shell.view.addEventListener('click', (event) => {
         const detailBtn = event.target.closest('[data-smart-detail]');
         if (detailBtn) { toggleDetail(detailBtn.dataset.smartDetail); return; }
@@ -47,12 +49,70 @@ export async function renderSmartPage(body) {
         if (testBtn) { selfTest(testBtn.dataset.selftestDevice, testBtn.dataset.selftest); return; }
         if (event.target.closest('[data-selftest-log]')) selfTestLog();
     });
-    await loadDisks();
+    await Promise.all([loadRaid(), loadDisks()]);
     // Temperatures and power-on hours drift while the window is open; a slow
     // refresh keeps the view honest without a loading flash (poll pauses while
     // the tab is hidden and stops when the window closes).
-    _autoStop = poll(() => loadDisks({ silent: true }), 60_000,
+    _autoStop = poll(() => { loadRaid({ silent: true }); loadDisks({ silent: true }); }, 60_000,
         { appId: 'smart', immediate: false, name: 'smart' });
+}
+
+async function loadRaid({ silent = false } = {}) {
+    if (!shell) return;
+    const host = shell.view.querySelector('#smartRaid');
+    if (!host) return;
+    if (!silent) host.innerHTML = skeletonRows(2);
+    try {
+        const data = await apiRequest('/api/smart/raid');
+        if (!shell.root.isConnected) return;
+        const arrays = data.arrays || [];
+        if (!arrays.length) {
+            host.innerHTML = `<section class="ui-panel" data-testid="smart-raid-empty">
+                <div class="ui-toolbar"><h2>RAID</h2></div>
+                <div class="ui-panel-body">${emptyState({
+                    icon: 'disk',
+                    title: 'No RAID arrays detected',
+                    hint: data.mdstat_available
+                        ? 'No mdadm arrays are active on this system.'
+                        : 'The md driver is not loaded (no /proc/mdstat).',
+                })}</div>
+            </section>`;
+            return;
+        }
+        host.innerHTML = arrays.map(_raidCard).join('');
+    } catch (err) {
+        if (!shell.root.isConnected) return;
+        host.innerHTML = '';
+        logError('SMART: RAID status unavailable', err?.detail || err?.message);
+    }
+}
+
+function _raidCard(array) {
+    const safe = escapeAttr(array.name);
+    let tone = 'is-ok';
+    let label = 'Active';
+    if (array.state !== 'active') { tone = 'is-bad'; label = 'Inactive'; }
+    else if (array.degraded) { tone = 'is-warn'; label = 'Degraded'; }
+    const members = (array.members || []).map((member) => {
+        const roleTone = member.role === 'faulty' ? 'is-bad'
+            : member.role === 'spare' ? 'is-warn'
+                : member.role === 'removed' ? 'is-bad' : '';
+        return `<span class="ui-tag ${roleTone}" title="${escapeAttr(member.role)}" data-testid="smart-raid-member-${safe}-${escapeAttr(member.device)}">${escapeHtml(member.device)}${member.slot != null ? ` [${escapeHtml(String(member.slot))}]` : ''} · ${escapeHtml(member.role)}</span>`;
+    }).join(' ');
+    const disks = array.total_disks != null
+        ? `${array.active_disks ?? '?'}/${array.total_disks} disks` : '';
+    return `<section class="ui-panel" data-testid="smart-raid-${safe}">
+        <div class="ui-toolbar">
+            <div>
+                <h2>${escapeHtml(array.name)}${array.level ? ` · ${escapeHtml(array.level)}` : ''}</h2>
+                <p class="ui-muted">${escapeHtml(disks)}${array.size_bytes ? ` · ${escapeHtml(formatBytes(array.size_bytes))}` : ''}</p>
+            </div>
+            <span class="ui-tag ${tone}" data-testid="smart-raid-status-${safe}">${label}</span>
+        </div>
+        <div class="ui-panel-body">
+            <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+        </div>
+    </section>`;
 }
 
 async function loadDisks({ silent = false } = {}) {
