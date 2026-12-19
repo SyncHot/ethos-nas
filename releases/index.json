@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T22:10:23+00:00",
+  "generated_at": "2026-12-19T22:20:46+00:00",
   "latest": {
-    "version": "2.56.79",
-    "git_sha": "ba93959",
-    "git_sha_full": "ba93959c314bfb66b2dd9db559bce0a779390be7",
-    "build": 748,
-    "released_at": "2026-12-19T22:10:23+00:00",
-    "notes": "Accessibility: Storage snapshot volume select and WoL Enabled checkbox now have accessible names"
+    "version": "2.56.80",
+    "git_sha": "92dcf98",
+    "git_sha_full": "92dcf98d569cd75dcc7d8e10351888021d5a64a7",
+    "build": 751,
+    "released_at": "2026-12-19T22:20:46+00:00",
+    "notes": "Power: low-power auto-shutdown policy with a safe dry-run mode in Settings → Power (#181)"
   },
   "releases": [
+    {
+      "version": "2.56.80",
+      "git_sha": "92dcf98",
+      "git_sha_full": "92dcf98d569cd75dcc7d8e10351888021d5a64a7",
+      "build": 751,
+      "released_at": "2026-12-19T22:20:46+00:00",
+      "notes": "Power: low-power auto-shutdown policy with a safe dry-run mode in Settings → Power (#181)"
+    },
     {
       "version": "2.56.79",
       "git_sha": "ba93959",
@@ -201,14 +209,6 @@
       "build": 670,
       "released_at": "2026-12-18T00:05:49+00:00",
       "notes": "Photos: map view data — bounded geo-tagged items endpoint (GET /api/gallery/geo)"
-    },
-    {
-      "version": "2.56.55",
-      "git_sha": "e8daf21",
-      "git_sha_full": "e8daf21956e27aca09c2d303a9d93c8b77868c20",
-      "build": 667,
-      "released_at": "2026-12-17T23:21:54+00:00",
-      "notes": "Files: owner and permission columns in list view, on-demand folder size in Properties, undo for the last move/rename (Ctrl+Z)"
     }
   ]
 }
