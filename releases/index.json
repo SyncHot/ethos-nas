@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T19:01:14+00:00",
+  "generated_at": "2026-12-19T19:09:55+00:00",
   "latest": {
-    "version": "2.56.72",
-    "git_sha": "e16fce2",
-    "git_sha_full": "e16fce21ba167581a85c9d4bc701f5dacb55ef63",
-    "build": 726,
-    "released_at": "2026-12-19T19:01:14+00:00",
-    "notes": "Power: Wake-on-LAN entries with persisted schedule, Settings UI and send-now action"
+    "version": "2.56.73",
+    "git_sha": "64549ec",
+    "git_sha_full": "64549ec1c8bde37567cd7b6a208008766e22d21f",
+    "build": 729,
+    "released_at": "2026-12-19T19:09:55+00:00",
+    "notes": "UPS: read-only NUT status card in Overview — battery, load and status, with a clean empty state when no UPS is configured"
   },
   "releases": [
+    {
+      "version": "2.56.73",
+      "git_sha": "64549ec",
+      "git_sha_full": "64549ec1c8bde37567cd7b6a208008766e22d21f",
+      "build": 729,
+      "released_at": "2026-12-19T19:09:55+00:00",
+      "notes": "UPS: read-only NUT status card in Overview — battery, load and status, with a clean empty state when no UPS is configured"
+    },
     {
       "version": "2.56.72",
       "git_sha": "e16fce2",
@@ -201,14 +209,6 @@
       "build": 648,
       "released_at": "2026-12-17T17:13:34+00:00",
       "notes": "Process Manager: kill processes of other accounts via root helper; Details panel above table"
-    },
-    {
-      "version": "2.56.48",
-      "git_sha": "5686cec",
-      "git_sha_full": "5686cec14b17c90f534ffb00a6edbade050f9c8b",
-      "build": 645,
-      "released_at": "2026-12-17T16:56:10+00:00",
-      "notes": "Desktop topbar: live CPU/RAM/uptime chip opening the Process Manager"
     }
   ]
 }
