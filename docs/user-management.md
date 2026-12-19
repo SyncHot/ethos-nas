@@ -90,6 +90,13 @@ and never deletes a group that is somebody's primary group.
 mutations for them (the API refuses them anyway). Membership changes land in
 `/etc/group` immediately — no restart.
 
+The admin UI lives in Settings → **Groups** (`frontend/static/apps/settings.js`,
+#184): the rail item is admin-only (filtered out of the nav for other roles and
+guarded in the renderer), lists every group with gid/members, and offers
+create/delete plus add/remove member through the endpoints above. System groups
+render read-only. Guard: `tests/test_groups_ui.py` (Playwright) +
+`tests/test_settings_ui.py`.
+
 ## Guards
 
 - You cannot demote, disable or delete **your own** account.
@@ -173,5 +180,6 @@ With `remove_ethos_state=true` (default) it also purges:
 - [x] Settings → Users management panel and topbar password change
 - [x] helper, API and UI guard tests
 - [x] Linux group management (#183): helper actions, `/api/groups`, guard tests
+- [x] Settings → Groups management UI (#184): admin-only rail section, create/delete/members
 - [ ] per-share ACL editor (F-03c)
 - [ ] per-user storage quotas (TODO.md F-14)

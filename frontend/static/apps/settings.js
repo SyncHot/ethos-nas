@@ -1,7 +1,7 @@
 // EthOS NAS — Settings window
 //
-// Rail shell: Health · Updates · Maintenance · Power · Users · Security ·
-// Appearance · About (docs/app-ui.md). Every section loads lazily into the
+// Rail shell: Health · Updates · Maintenance · Power · Users · Groups ·
+// Security · Appearance · About (docs/app-ui.md). Every section loads lazily into the
 // shared `core/ui-shell.js` view; no inline styles, no window globals, no raw fetch.
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { uiIcon } from '../core/icons.js';
@@ -37,6 +37,8 @@ const SECTIONS = [
     { id: 'maintenance', label: 'Maintenance', title: 'Maintenance', subtitle: 'Caches, health thresholds and the danger zone.' },
     { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
+    // Admin-only (ticket 184): the rail never shows this section to other roles.
+    { id: 'groups', label: 'Groups', title: 'Linux Groups', subtitle: 'Group membership for accounts. Changes land in /etc/group immediately.', adminOnly: true },
     { id: 'sharing', label: 'Sharing', title: 'Sharing', subtitle: 'Resources you share, and resources other accounts share with you.' },
     { id: 'security', label: 'Security', title: 'Security', subtitle: 'Your session, API key and hardening notes.' },
     { id: 'appearance', label: 'Appearance', title: 'Appearance', subtitle: 'Desktop wallpaper for this account.' },
@@ -67,12 +69,14 @@ let navToken = 0;
 
 export async function renderSettingsPage(body) {
     shell?.destroy();
+    // Admin-only sections (Groups, ticket 184) never enter the rail for other roles.
+    const visible = _visibleSections();
     shell = mountShell(body, {
         idPrefix: 'settings',
         title: 'Settings',
         subtitle: SECTIONS[0].subtitle,
         icon: '🔧',
-        sections: SECTIONS,
+        sections: visible,
         note: 'EthOS core configuration. Changes apply immediately.',
     });
     shell.setPill('starting', 'Loading…');
@@ -81,15 +85,27 @@ export async function renderSettingsPage(body) {
     // open whatever the user last visited.
     const requested = consumeContext('settings')?.section;
     const remembered = _rememberedSection();
-    const target = SECTIONS.some((section) => section.id === requested)
+    const target = visible.some((section) => section.id === requested)
         ? requested
-        : (SECTIONS.some((section) => section.id === remembered) ? remembered : 'overview');
+        : (visible.some((section) => section.id === remembered) ? remembered : 'overview');
     shell.setActive(target);
+}
+
+function _visibleSections() {
+    return _isAdmin() ? SECTIONS : SECTIONS.filter((section) => !section.adminOnly);
 }
 
 async function renderSection(id) {
     const section = SECTIONS.find((item) => item.id === id);
     if (!shell || !section) return;
+    if (section.adminOnly && !_isAdmin()) {
+        // Deep link or stale remembered section for a role that may not see it
+        // (the API refuses anyway — this only keeps the UI honest).
+        logError(`Settings: ${id} is admin-only`, 'redirecting to overview');
+        shell.setActive('overview', { silent: true });
+        renderSection('overview');
+        return;
+    }
     _rememberSection(id);
 
     const token = ++navToken;
@@ -2316,6 +2332,220 @@ async function renderAbout(isCurrent) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// Groups (admin only — ticket 184)
+// ════════════════════════════════════════════════════════════════════════════
+
+// Mirrors the backend/helper policy (services/user_accounts.py USERNAME_RE) so
+// an invalid name gets an inline error instead of a round trip.
+const GROUP_NAME_RE = /^[a-z_][a-z0-9_-]{0,31}$/;
+
+async function renderGroups(isCurrent) {
+    let data;
+    try {
+        data = await apiRequest('/api/groups');
+    } catch (err) {
+        logError('Settings: groups unavailable', err?.detail || err?.message);
+        if (!isCurrent()) return;
+        shell.view.innerHTML = `
+            <section class="ui-panel" data-testid="settings-groups-panel">
+                <div class="ui-toolbar">
+                    <div>
+                        <h2>${uiIcon('users', 13)} Groups</h2>
+                    </div>
+                </div>
+                <div class="ui-panel-body">
+                    <p class="ui-muted">Could not load groups — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>
+                </div>
+            </section>`;
+        shell.setStatus('Groups unavailable', 'bad');
+        return;
+    }
+    if (!isCurrent()) return;
+
+    // Member picker source. /api/users is admin-only like this section, so a
+    // failure here only degrades the picker to a free-text field.
+    const accounts = await apiRequest('/api/users').catch(() => null);
+    if (!isCurrent()) return;
+    const usernames = (accounts?.users || [])
+        .map((user) => String(user.username || ''))
+        .filter(Boolean);
+
+    const groups = data.groups || [];
+    const rows = groups.length
+        ? groups.map((group) => _groupRow(group)).join('')
+        : `<tr><td colspan="4">${emptyState({ title: 'No groups', hint: 'Create the first group with “New group”.' })}</td></tr>`;
+
+    shell.view.innerHTML = `
+        <section class="ui-panel" data-testid="settings-groups-panel">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('users', 13)} Groups</h2>
+                    <p class="ui-muted">${groups.length} group${groups.length === 1 ? '' : 's'} · real Linux groups from /etc/group — membership changes apply immediately</p>
+                </div>
+                <div class="ui-row">
+                    <button class="ui-btn small" data-action="groups-refresh" data-testid="settings-groups-refresh">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small primary" data-action="groups-new" data-testid="settings-groups-new">${uiIcon('plus', 12)} New group</button>
+                </div>
+            </div>
+            <div class="ui-panel-body ui-table-wrap">
+                <table class="ui-table" data-testid="settings-groups-table">
+                    <thead><tr><th>Group</th><th>GID</th><th>Members</th><th>Actions</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="ui-panel">
+            <h2>${uiIcon('info', 13)} How groups work</h2>
+            <div class="ui-panel-body ui-list">
+                <div class="ui-list-row"><span class="ui-tag is-info">linux</span><span class="ui-list-row-main">Groups are real Linux groups. Adding or removing a member runs <code class="ui-code">usermod</code> / <code class="ui-code">gpasswd</code> through the root helper and lands in <code class="ui-code">/etc/group</code> immediately — no restart.</span></div>
+                <div class="ui-list-row"><span class="ui-tag is-warn">system</span><span class="ui-list-row-main">System and reserved groups (gid &lt; 1000) are read-only here; the helper refuses mutations for them.</span></div>
+            </div>
+        </section>`;
+
+    shell.view.querySelector('[data-action="groups-new"]')?.addEventListener('click', () => _openCreateGroup());
+    shell.view.querySelector('[data-action="groups-refresh"]')?.addEventListener('click', () => renderSection('groups'));
+
+    shell.view.querySelectorAll('[data-group-action]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const group = groups.find((item) => item.name === button.dataset.group);
+            if (!group) return;
+            const action = button.dataset.groupAction;
+            if (action === 'add-member') _openAddMember(group, usernames);
+            else if (action === 'remove-member') _removeMember(group, String(button.dataset.member || ''));
+            else if (action === 'delete-group') _deleteGroup(group);
+        });
+    });
+
+    shell.setStatus(`${groups.length} group(s)`, 'ok');
+}
+
+function _groupRow(group) {
+    const name = String(group.name || '');
+    const manageable = group.manageable === true;
+    const members = Array.isArray(group.members) ? group.members.map(String) : [];
+    const memberHtml = members.length
+        ? members.map((member) => `<span class="ui-tag" data-testid="settings-groups-member-${escapeAttr(name)}-${escapeAttr(member)}">${escapeHtml(member)}${manageable
+            ? ` <button class="ui-btn small ghost" data-group-action="remove-member" data-group="${escapeAttr(name)}" data-member="${escapeAttr(member)}" aria-label="Remove ${escapeAttr(member)} from ${escapeAttr(name)}" data-testid="settings-groups-remove-${escapeAttr(name)}-${escapeAttr(member)}">×</button>`
+            : ''}</span>`).join(' ')
+        : '<span class="ui-muted">none</span>';
+    const actions = manageable
+        ? `<button class="ui-btn small" data-group-action="add-member" data-group="${escapeAttr(name)}" data-testid="settings-groups-add-member-${escapeAttr(name)}">Add member</button>
+           <button class="ui-btn small danger" data-group-action="delete-group" data-group="${escapeAttr(name)}" data-testid="settings-groups-delete-${escapeAttr(name)}">Delete</button>`
+        : '<span class="ui-tag">system</span>';
+    return `<tr data-testid="settings-groups-row-${escapeAttr(name)}">
+        <td>${uiIcon('users', 13)} ${escapeHtml(name)}</td>
+        <td class="num">${Number(group.gid) || 0}</td>
+        <td>${memberHtml}</td>
+        <td class="ui-row">${actions}</td>
+    </tr>`;
+}
+
+async function _openCreateGroup() {
+    await showFormModal({
+        title: 'New group',
+        confirmLabel: 'Create group',
+        bodyHtml: `
+            <div class="ui-field">
+                <label>Group name</label>
+                <input class="ui-input" name="name" autocomplete="off" spellcheck="false" aria-label="Group name" data-testid="settings-groups-name-input" placeholder="e.g. media" autofocus>
+            </div>
+            <p class="ui-muted">Lowercase letters, digits, '-' and '_' (max 32). The group is created with gid ≥ 1000 through the root helper.</p>`,
+        validate(values) {
+            const name = String(values.name || '').trim();
+            if (!GROUP_NAME_RE.test(name)) return 'Use lowercase letters, digits, "-" and "_" (max 32, not starting with a digit or "-")';
+            if (name.endsWith('-')) return 'The group name must not end with "-"';
+            return null;
+        },
+        async onSubmit(values, { setError }) {
+            const name = String(values.name || '').trim();
+            try {
+                const result = await apiRequest('/api/groups', { method: 'POST', body: { name } });
+                notify({ kind: 'success', title: 'Group created', message: `${result?.name || name} (gid ${result?.gid ?? '?'})` });
+                renderSection('groups');
+            } catch (err) {
+                logError('Settings: create group failed', err?.detail || err?.message);
+                setError(err?.detail || err?.message || 'Could not create the group');
+                return false;
+            }
+            return true;
+        },
+    });
+}
+
+async function _openAddMember(group, usernames) {
+    const members = Array.isArray(group.members) ? group.members.map(String) : [];
+    const candidates = usernames.filter((name) => !members.includes(name));
+    const field = candidates.length
+        ? `<div class="ui-field">
+                <label>Account</label>
+                <select class="ui-select" name="username" aria-label="Account" data-testid="settings-groups-member-select">
+                    ${candidates.map((name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join('')}
+                </select>
+            </div>`
+        : `<div class="ui-field">
+                <label>Username</label>
+                <input class="ui-input" name="username" autocomplete="off" aria-label="Username" data-testid="settings-groups-member-input" placeholder="existing account">
+            </div>`;
+    await showFormModal({
+        title: `Add member — ${group.name}`,
+        confirmLabel: 'Add member',
+        bodyHtml: `${field}<p class="ui-muted">Runs <code class="ui-code">usermod -aG</code> through the root helper; the change lands in /etc/group immediately.</p>`,
+        async onSubmit(values, { setError }) {
+            const username = String(values.username || '').trim();
+            if (!username) { setError('Pick an account'); return false; }
+            try {
+                await apiRequest(`/api/groups/${encodeURIComponent(group.name)}/members`, {
+                    method: 'POST', body: { username },
+                });
+                notify({ kind: 'success', title: 'Member added', message: `${username} → ${group.name}` });
+                renderSection('groups');
+            } catch (err) {
+                logError('Settings: add group member failed', err?.detail || err?.message);
+                setError(err?.detail || err?.message || 'Could not add the member');
+                return false;
+            }
+            return true;
+        },
+    });
+}
+
+async function _removeMember(group, username) {
+    if (!username) return;
+    const ok = await showConfirm(
+        'Remove member',
+        `Remove ${username} from ${group.name}? The account keeps its files; it only loses this group's permissions.`,
+        { danger: true, confirmLabel: 'Remove' },
+    );
+    if (!ok) return;
+    try {
+        await apiRequest(`/api/groups/${encodeURIComponent(group.name)}/members/${encodeURIComponent(username)}`, { method: 'DELETE' });
+        notify({ kind: 'success', title: 'Member removed', message: `${username} ← ${group.name}` });
+        renderSection('groups');
+    } catch (err) {
+        logError('Settings: remove group member failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Remove failed', message: err?.detail || err?.message || 'Unknown error' });
+    }
+}
+
+async function _deleteGroup(group) {
+    const ok = await showConfirm(
+        'Delete group',
+        `Delete Linux group "${group.name}"? Accounts keep their files; anything relying on this group's permissions stops working.`,
+        { danger: true, confirmLabel: 'Delete' },
+    );
+    if (!ok) return;
+    try {
+        await apiRequest(`/api/groups/${encodeURIComponent(group.name)}`, { method: 'DELETE' });
+        notify({ kind: 'success', title: 'Group deleted', message: group.name });
+        renderSection('groups');
+    } catch (err) {
+        logError('Settings: delete group failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Unknown error' });
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Sharing
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -2397,6 +2627,7 @@ const RENDERERS = {
     maintenance: renderMaintenance,
     power: renderPower,
     users: renderUsers,
+    groups: renderGroups,
     sharing: renderSharing,
     security: renderSecurity,
     appearance: renderAppearance,

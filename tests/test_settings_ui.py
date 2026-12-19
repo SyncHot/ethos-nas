@@ -29,12 +29,33 @@ DATA = tempfile.mkdtemp(prefix="ethos-settings-ui-")
 # whether this checkout has a dist/ zip in the sibling extension repository.
 EXTENSION_ZIP = Path(DATA) / "ethos-nas-downloader-9.9.9.zip"
 EXTENSION_ZIP.write_bytes(b"PK\x05\x06" + b"\x00" * 18)  # empty zip archive
+# Deterministic groups stub for the Groups section (#184): an isolated test
+# instance has no root helper installed, so /api/groups would answer 503.
+GROUPS_STUB_DIR = Path(tempfile.mkdtemp(prefix="ethos-groups-ui-stub-"))
+GROUPS_STUB = GROUPS_STUB_DIR / "ethos-user-accounts"
+GROUPS_STUB.write_text(
+    """#!/usr/bin/env python3
+import json, sys
+request = json.loads(sys.stdin.read())
+action = request.get("action")
+if action == "list_groups":
+    print(json.dumps({"ok": True, "groups": [
+        {"name": "docker", "gid": 999, "members": [], "manageable": False},
+        {"name": "staff", "gid": 1001, "members": ["alice"], "manageable": True},
+    ]}))
+else:
+    print(json.dumps({"ok": True}))
+""",
+    encoding="utf-8",
+)
+GROUPS_STUB.chmod(0o755)
 os.environ.update(
     {
         "ETHOS_DATA_DIR": DATA,
         "ETHOS_JWT_SECRET": "settings-ui-test",
         "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
         "ETHOS_EXTENSION_ZIP_PATH": str(EXTENSION_ZIP),
+        "ETHOS_USER_ACCOUNTS_HELPER": str(GROUPS_STUB),
     }
 )
 sys.path.insert(0, str(ROOT))
@@ -51,6 +72,7 @@ SECTIONS = [
     ("maintenance", '[data-testid="settings-caches-card"]'),
     ("power", '[data-testid="settings-power-card"]'),
     ("users", ".ui-table"),
+    ("groups", '[data-testid="settings-groups-panel"]'),
     ("sharing", '[data-testid="settings-sharing-card"]'),
     ("security", '[data-testid="api-key-card"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
@@ -245,6 +267,11 @@ def main() -> int:
             user_page.wait_for_selector('[data-testid="settings-caches-card"]')
             restart_disabled = user_page.eval_on_selector('[data-action="restart"]', "el => el.disabled")
             check("non-admin cannot restart", restart_disabled is True)
+            # Groups are admin-only (#184): the rail item must not exist at all.
+            check(
+                "non-admin has no groups section",
+                user_page.locator('[data-testid="settings-nav-groups"]').count() == 0,
+            )
             user_page.click('[data-testid="settings-nav-system"]')
             user_page.wait_for_selector('[data-testid="settings-system-card"]')
             check(
@@ -267,6 +294,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
         shutil.rmtree(DATA, ignore_errors=True)
+        shutil.rmtree(GROUPS_STUB_DIR, ignore_errors=True)
 
 
 if __name__ == "__main__":
