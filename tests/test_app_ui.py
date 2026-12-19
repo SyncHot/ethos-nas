@@ -317,9 +317,7 @@ def main() -> int:
 
 
 SIMPLE_APPS = tuple(
-    name
-    for name in sorted(SHELL_APPS)
-    if name not in {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
+    name for name in sorted(SHELL_APPS) if name not in {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
 )
 
 
