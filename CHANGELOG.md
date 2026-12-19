@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.83] - 2026-12-20
+
+### Added
+
+- Security: optional TOTP two-factor authentication — enable it from Settings →
+  Security (QR + secret, 8 single-use recovery codes shown once); with it on,
+  sign-in also asks for a current authenticator code and wrong codes are
+  rate-limited like wrong passwords (#188).
+
 ## [2.56.82] - 2026-12-19
 
 ### Added
