@@ -58,8 +58,7 @@ async def list_groups(_admin: dict = Depends(require_admin)) -> dict:
 
 
 @router.post("", status_code=201)
-async def create_group(req: CreateGroupRequest, request: Request,
-                       _admin: dict = Depends(require_admin)) -> dict:
+async def create_group(req: CreateGroupRequest, request: Request, _admin: dict = Depends(require_admin)) -> dict:
     """Create a Linux group (gid >= 1000 via the helper)."""
     try:
         return user_accounts.create_group(req.name, actor=_actor(request))
@@ -68,8 +67,7 @@ async def create_group(req: CreateGroupRequest, request: Request,
 
 
 @router.delete("/{name}")
-async def delete_group(name: str, request: Request,
-                       _admin: dict = Depends(require_admin)) -> dict:
+async def delete_group(name: str, request: Request, _admin: dict = Depends(require_admin)) -> dict:
     """Delete a group; the helper refuses primary/system groups."""
     try:
         return user_accounts.delete_group(name, actor=_actor(request))
@@ -78,8 +76,9 @@ async def delete_group(name: str, request: Request,
 
 
 @router.post("/{name}/members")
-async def add_member(name: str, req: GroupMemberRequest, request: Request,
-                     _admin: dict = Depends(require_admin)) -> dict:
+async def add_member(
+    name: str, req: GroupMemberRequest, request: Request, _admin: dict = Depends(require_admin)
+) -> dict:
     """Add an existing account to a manageable group (usermod -aG)."""
     try:
         return user_accounts.add_user_to_group(req.username, name, actor=_actor(request))
@@ -88,8 +87,7 @@ async def add_member(name: str, req: GroupMemberRequest, request: Request,
 
 
 @router.delete("/{name}/members/{username}")
-async def remove_member(name: str, username: str, request: Request,
-                        _admin: dict = Depends(require_admin)) -> dict:
+async def remove_member(name: str, username: str, request: Request, _admin: dict = Depends(require_admin)) -> dict:
     """Remove an account from a group (gpasswd -d)."""
     try:
         return user_accounts.remove_user_from_group(username, name, actor=_actor(request))

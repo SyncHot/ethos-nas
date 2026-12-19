@@ -59,9 +59,9 @@ def main() -> int:
 
     groups = {
         "staff": grp.struct_group(("staff", "x", 1001, ["alice", "bob"])),
-        "docker": grp.struct_group(("docker", "x", 999, [])),          # system group
-        "sudo": grp.struct_group(("sudo", "x", 27, [])),               # system group
-        "ethos-nas": grp.struct_group(("ethos-nas", "x", 998, [])),    # reserved name
+        "docker": grp.struct_group(("docker", "x", 999, [])),  # system group
+        "sudo": grp.struct_group(("sudo", "x", 27, [])),  # system group
+        "ethos-nas": grp.struct_group(("ethos-nas", "x", 998, [])),  # reserved name
     }
 
     def fake_getgrnam(name):
@@ -84,22 +84,35 @@ def main() -> int:
 
     # ── create ──────────────────────────────────────────────────────────
     calls.clear()
-    response = helper.handle_request({
-        "action": "create", "username": "newuser", "password": "correct horse 42",
-    })
+    response = helper.handle_request(
+        {
+            "action": "create",
+            "username": "newuser",
+            "password": "correct horse 42",
+        }
+    )
     commands = [args for args, _ in calls]
-    check("creates a Linux account with a private group and bash shell",
-          ["useradd", "-m", "-U", "-s", "/bin/bash", "newuser"] in commands)
-    check("sets the password through chpasswd on stdin",
-          (["chpasswd"], "newuser:correct horse 42\n") in calls)
-    check("does not expire a freshly chosen password",
-          any(args[:2] == ["chage", "-d"] and args[-1] == "newuser" for args, _ in calls))
-    check("grants the service user ACL access to the new home",
-          any(args[:3] == ["setfacl", "-m", "u:ethos-nas:rwx"] for args, _ in calls)
-          and any(args[:2] == ["setfacl", "-d"] for args, _ in calls))
-    check("returns uid, home and ACL state",
-          response.get("ok") and response.get("uid") == 1500
-          and response.get("home") == "/home/newuser" and response.get("acl") is True)
+    check(
+        "creates a Linux account with a private group and bash shell",
+        ["useradd", "-m", "-U", "-s", "/bin/bash", "newuser"] in commands,
+    )
+    check("sets the password through chpasswd on stdin", (["chpasswd"], "newuser:correct horse 42\n") in calls)
+    check(
+        "does not expire a freshly chosen password",
+        any(args[:2] == ["chage", "-d"] and args[-1] == "newuser" for args, _ in calls),
+    )
+    check(
+        "grants the service user ACL access to the new home",
+        any(args[:3] == ["setfacl", "-m", "u:ethos-nas:rwx"] for args, _ in calls)
+        and any(args[:2] == ["setfacl", "-d"] for args, _ in calls),
+    )
+    check(
+        "returns uid, home and ACL state",
+        response.get("ok")
+        and response.get("uid") == 1500
+        and response.get("home") == "/home/newuser"
+        and response.get("acl") is True,
+    )
 
     calls.clear()
     try:
@@ -129,10 +142,11 @@ def main() -> int:
     # ── password / lock / unlock ────────────────────────────────────────
     calls.clear()
     helper.handle_request({"action": "set_password", "username": "bob", "password": "another secret 7"})
-    check("resets a password with chpasswd on stdin",
-          (["chpasswd"], "bob:another secret 7\n") in calls)
-    check("password never appears in an argument vector",
-          all("another secret 7" not in " ".join(args) for args, _ in calls))
+    check("resets a password with chpasswd on stdin", (["chpasswd"], "bob:another secret 7\n") in calls)
+    check(
+        "password never appears in an argument vector",
+        all("another secret 7" not in " ".join(args) for args, _ in calls),
+    )
 
     calls.clear()
     helper.handle_request({"action": "lock", "username": "bob"})
@@ -171,9 +185,12 @@ def main() -> int:
     accounts["alice"] = pwd.struct_passwd(("alice", "x", 1001, 1001, "", "/home/alice", "/bin/bash"))
     calls.clear()
     response = helper.handle_request({"action": "create_group", "name": "photographers"})
-    check("creates a group with groupadd",
-          ["groupadd", "photographers"] in [args for args, _ in calls]
-          and response.get("ok") and isinstance(response.get("gid"), int))
+    check(
+        "creates a group with groupadd",
+        ["groupadd", "photographers"] in [args for args, _ in calls]
+        and response.get("ok")
+        and isinstance(response.get("gid"), int),
+    )
 
     calls.clear()
     for request, label in (
@@ -192,22 +209,22 @@ def main() -> int:
     calls.clear()
     response = helper.handle_request({"action": "list_groups"})
     listed = {item["name"]: item for item in response.get("groups", [])}
-    check("lists groups with members and a manageable flag",
-          listed.get("staff", {}).get("members") == ["alice", "bob"]
-          and listed.get("staff", {}).get("manageable") is True
-          and listed.get("docker", {}).get("manageable") is False
-          and listed.get("ethos-nas", {}).get("manageable") is False)
+    check(
+        "lists groups with members and a manageable flag",
+        listed.get("staff", {}).get("members") == ["alice", "bob"]
+        and listed.get("staff", {}).get("manageable") is True
+        and listed.get("docker", {}).get("manageable") is False
+        and listed.get("ethos-nas", {}).get("manageable") is False,
+    )
     check("listing executes no commands", not calls)
 
     calls.clear()
     helper.handle_request({"action": "add_user_to_group", "username": "carol", "group": "staff"})
-    check("adds a user with usermod -aG",
-          ["usermod", "-aG", "staff", "carol"] in [args for args, _ in calls])
+    check("adds a user with usermod -aG", ["usermod", "-aG", "staff", "carol"] in [args for args, _ in calls])
 
     calls.clear()
     helper.handle_request({"action": "remove_user_from_group", "username": "bob", "group": "staff"})
-    check("removes a member with gpasswd -d",
-          ["gpasswd", "-d", "bob", "staff"] in [args for args, _ in calls])
+    check("removes a member with gpasswd -d", ["gpasswd", "-d", "bob", "staff"] in [args for args, _ in calls])
 
     calls.clear()
     for request, label in (
@@ -228,8 +245,7 @@ def main() -> int:
 
     calls.clear()
     helper.handle_request({"action": "delete_group", "name": "photographers"})
-    check("deletes a manageable group with groupdel",
-          ["groupdel", "photographers"] in [args for args, _ in calls])
+    check("deletes a manageable group with groupdel", ["groupdel", "photographers"] in [args for args, _ in calls])
 
     # ── request shape ───────────────────────────────────────────────────
     calls.clear()
@@ -248,8 +264,7 @@ def main() -> int:
             rejected = False
         except helper.HelperError:
             rejected = True
-        check(f"rejects malformed request {request if not isinstance(request, list) else '[list]'}",
-              rejected)
+        check(f"rejects malformed request {request if not isinstance(request, list) else '[list]'}", rejected)
     check("malformed requests execute no commands", not calls)
 
     # ── installer contract ──────────────────────────────────────────────
@@ -257,12 +272,12 @@ def main() -> int:
     helper_text = HELPER_PATH.read_text(encoding="utf-8")
     check("helper requires root", "os.geteuid() != 0" in helper_text)
     check("helper rejects command-line arguments", "len(sys.argv) != 1" in helper_text)
-    check("setup installs the helper root-owned",
-          'install -m 0755 -o root -g root "${USER_ACCOUNTS_SRC}" "${USER_ACCOUNTS_HELPER_BIN}"' in setup)
-    check("setup removes the helper on uninstall",
-          'rm -f "${USER_ACCOUNTS_HELPER_BIN}"' in setup)
-    check("sudoers grants only the argument-free helper",
-          'NOPASSWD: ${USER_ACCOUNTS_HELPER_BIN}"' in setup)
+    check(
+        "setup installs the helper root-owned",
+        'install -m 0755 -o root -g root "${USER_ACCOUNTS_SRC}" "${USER_ACCOUNTS_HELPER_BIN}"' in setup,
+    )
+    check("setup removes the helper on uninstall", 'rm -f "${USER_ACCOUNTS_HELPER_BIN}"' in setup)
+    check("sudoers grants only the argument-free helper", 'NOPASSWD: ${USER_ACCOUNTS_HELPER_BIN}"' in setup)
 
     failed = [name for name, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

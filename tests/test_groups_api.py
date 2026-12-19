@@ -128,44 +128,61 @@ def main() -> int:
         ("post", "/api/groups/staff/members"),
         ("delete", "/api/groups/staff/members/alice"),
     ):
-        response = client.request(method, path, json={"name": "x", "username": ALICE},
-                                  headers=user_headers)
-        check(f"non-admin {method.upper()} {path} is rejected",
-              response.status_code == 403, str(response.status_code))
+        response = client.request(method, path, json={"name": "x", "username": ALICE}, headers=user_headers)
+        check(f"non-admin {method.upper()} {path} is rejected", response.status_code == 403, str(response.status_code))
     check("rejected non-admin requests never reach the helper", not _calls())
 
     # ── admin happy path ────────────────────────────────────────────────
     response = client.get("/api/groups", headers=admin_headers)
-    check("admin lists groups", response.status_code == 200
-          and any(g["name"] == "staff" for g in response.json().get("groups", [])),
-          str(response.status_code))
+    check(
+        "admin lists groups",
+        response.status_code == 200 and any(g["name"] == "staff" for g in response.json().get("groups", [])),
+        str(response.status_code),
+    )
 
     _clear_calls()
     response = client.post("/api/groups", json={"name": "photographers"}, headers=admin_headers)
-    check("admin creates a group", response.status_code == 201
-          and any(c.get("action") == "create_group" and c.get("name") == "photographers"
-                  for c in _calls()), str(response.status_code))
+    check(
+        "admin creates a group",
+        response.status_code == 201
+        and any(c.get("action") == "create_group" and c.get("name") == "photographers" for c in _calls()),
+        str(response.status_code),
+    )
 
     _clear_calls()
-    response = client.post("/api/groups/photographers/members",
-                           json={"username": ALICE}, headers=admin_headers)
-    check("admin adds a member", response.status_code == 200
-          and any(c.get("action") == "add_user_to_group"
-                  and c.get("username") == ALICE and c.get("group") == "photographers"
-                  for c in _calls()), str(response.status_code))
+    response = client.post("/api/groups/photographers/members", json={"username": ALICE}, headers=admin_headers)
+    check(
+        "admin adds a member",
+        response.status_code == 200
+        and any(
+            c.get("action") == "add_user_to_group" and c.get("username") == ALICE and c.get("group") == "photographers"
+            for c in _calls()
+        ),
+        str(response.status_code),
+    )
 
     _clear_calls()
     response = client.delete("/api/groups/photographers/members/" + ALICE, headers=admin_headers)
-    check("admin removes a member", response.status_code == 200
-          and any(c.get("action") == "remove_user_from_group"
-                  and c.get("username") == ALICE and c.get("group") == "photographers"
-                  for c in _calls()), str(response.status_code))
+    check(
+        "admin removes a member",
+        response.status_code == 200
+        and any(
+            c.get("action") == "remove_user_from_group"
+            and c.get("username") == ALICE
+            and c.get("group") == "photographers"
+            for c in _calls()
+        ),
+        str(response.status_code),
+    )
 
     _clear_calls()
     response = client.delete("/api/groups/photographers", headers=admin_headers)
-    check("admin deletes a group", response.status_code == 200
-          and any(c.get("action") == "delete_group" and c.get("name") == "photographers"
-                  for c in _calls()), str(response.status_code))
+    check(
+        "admin deletes a group",
+        response.status_code == 200
+        and any(c.get("action") == "delete_group" and c.get("name") == "photographers" for c in _calls()),
+        str(response.status_code),
+    )
 
     # ── validation never reaches the helper ─────────────────────────────
     _clear_calls()
@@ -175,8 +192,7 @@ def main() -> int:
         ({"name": "ok", "gid": 2000}, "extra field"),
     ):
         response = client.post("/api/groups", json=payload, headers=admin_headers)
-        check(f"invalid create request is rejected ({label})",
-              response.status_code == 422, str(response.status_code))
+        check(f"invalid create request is rejected ({label})", response.status_code == 422, str(response.status_code))
     check("invalid requests never reach the helper", not _calls())
 
     failed = [name for name, ok, _ in results if not ok]

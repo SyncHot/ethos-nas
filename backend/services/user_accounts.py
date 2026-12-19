@@ -25,7 +25,12 @@ from datetime import datetime, timezone
 
 from backend.config import settings
 from backend.services import (
-    json_store, share_links_service, sharing_service, shares_service, user_data, users_store,
+    json_store,
+    share_links_service,
+    sharing_service,
+    shares_service,
+    user_data,
+    users_store,
 )
 
 logger = logging.getLogger("ethos-nas.services.user_accounts")
@@ -36,12 +41,35 @@ MAX_PASSWORD = 200
 VALID_ROLES = frozenset({"admin", "user"})
 VALID_STATUSES = frozenset({users_store.STATUS_ACTIVE, users_store.STATUS_DISABLED})
 
-RESERVED_USERNAMES = frozenset({
-    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
-    "news", "uucp", "proxy", "www-data", "backup", "list", "irc", "gnats",
-    "nobody", "systemd-network", "systemd-resolve", "messagebus", "sshd",
-    "avahi", "ethos-nas", "ethosadmin",
-})
+RESERVED_USERNAMES = frozenset(
+    {
+        "root",
+        "daemon",
+        "bin",
+        "sys",
+        "sync",
+        "games",
+        "man",
+        "lp",
+        "mail",
+        "news",
+        "uucp",
+        "proxy",
+        "www-data",
+        "backup",
+        "list",
+        "irc",
+        "gnats",
+        "nobody",
+        "systemd-network",
+        "systemd-resolve",
+        "messagebus",
+        "sshd",
+        "avahi",
+        "ethos-nas",
+        "ethosadmin",
+    }
+)
 
 HELPER_TIMEOUT = 45
 
@@ -93,25 +121,32 @@ def _call(request: dict) -> dict:
     except FileNotFoundError:
         logger.error("Account helper is unavailable (action=%s)", action, exc_info=True)
         raise UserAccountUnavailable(
-            "Account helper is unavailable; rerun setup_service.sh once on this server") from None
+            "Account helper is unavailable; rerun setup_service.sh once on this server"
+        ) from None
 
     if result.returncode != 0:
         detail = (result.stderr or "").strip().splitlines()[-1:] or []
         message = detail[0] if detail else "Account operation failed"
-        logger.error("Account helper failed (action=%s, exit=%s): %s",
-                     action, result.returncode, message)
+        logger.error("Account helper failed (action=%s, exit=%s): %s", action, result.returncode, message)
         lowered = message.lower()
-        if ("command not found" in lowered or "no such file" in lowered
-                or "a password is required" in lowered
-                or "interactive authentication is required" in lowered):
-            raise UserAccountUnavailable(
-                "Account helper is unavailable; rerun setup_service.sh once on this server")
+        if (
+            "command not found" in lowered
+            or "no such file" in lowered
+            or "a password is required" in lowered
+            or "interactive authentication is required" in lowered
+        ):
+            raise UserAccountUnavailable("Account helper is unavailable; rerun setup_service.sh once on this server")
         if "already taken" in message or "already exists" in message:
             raise UserAccountConflict(message)
         if "not found" in message:
             raise UserAccountNotFound(message)
-        if ("Invalid" in message or "must" in message or "reserved" in message
-                or "System accounts" in message or "cannot be managed" in message):
+        if (
+            "Invalid" in message
+            or "must" in message
+            or "reserved" in message
+            or "System accounts" in message
+            or "cannot be managed" in message
+        ):
             raise UserPolicyError(message)
         raise UserAccountError(message)
 
@@ -128,11 +163,11 @@ def _call(request: dict) -> dict:
 
 # ── Validation ───────────────────────────────────────────────────────────────
 
+
 def validate_username(username) -> str:
     name = str(username or "").strip()
     if not USERNAME_RE.fullmatch(name):
-        raise UserPolicyError(
-            "Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
+        raise UserPolicyError("Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
     if name.endswith("-"):
         raise UserPolicyError("The username must not end with '-'")
     if name in RESERVED_USERNAMES:
@@ -175,8 +210,7 @@ def _registered(username: str) -> dict:
 
 def _active_admin_count() -> int:
     return sum(
-        1 for user in users_store.load()
-        if users_store.is_active(user) and str(user.get("role") or "") == "admin"
+        1 for user in users_store.load() if users_store.is_active(user) and str(user.get("role") or "") == "admin"
     )
 
 
@@ -194,6 +228,7 @@ def _public(user: dict) -> dict:
 
 # ── Listing ──────────────────────────────────────────────────────────────────
 
+
 def list_accounts(include_deleted: bool = False) -> dict:
     """Registry records merged with Linux (uid/home) and Samba state."""
     users = users_store.load_cached()
@@ -201,11 +236,7 @@ def list_accounts(include_deleted: bool = False) -> dict:
     samba_users: set[str] = set()
     try:
         passdb = shares_service.get_samba_accounts()
-        samba_users = {
-            str(item.get("username"))
-            for item in (passdb.get("users") or [])
-            if item.get("samba_enabled")
-        }
+        samba_users = {str(item.get("username")) for item in (passdb.get("users") or []) if item.get("samba_enabled")}
     except Exception:  # noqa: BLE001 — Samba is optional and must not break the page
         samba_available = False
         logger.debug("Samba accounts unavailable while listing users", exc_info=True)
@@ -222,12 +253,14 @@ def list_accounts(include_deleted: bool = False) -> dict:
         except KeyError:
             uid, home = None, None
         record = _public(user)
-        record.update({
-            "uid": uid,
-            "home": home,
-            "linux": uid is not None,
-            "samba": (name in samba_users) if samba_available else None,
-        })
+        record.update(
+            {
+                "uid": uid,
+                "home": home,
+                "linux": uid is not None,
+                "samba": (name in samba_users) if samba_available else None,
+            }
+        )
         out.append(record)
     out.sort(key=lambda item: str(item.get("username") or "").casefold())
     return {"users": out, "total": len(out), "samba_available": samba_available}
@@ -235,8 +268,8 @@ def list_accounts(include_deleted: bool = False) -> dict:
 
 # ── Create / edit ────────────────────────────────────────────────────────────
 
-def create_user(username: str, password: str, role: str = "user",
-                samba_password: str = "", actor: str = "") -> dict:
+
+def create_user(username: str, password: str, role: str = "user", samba_password: str = "", actor: str = "") -> dict:
     name = validate_username(username)
     role = _validate_role(role)
     validate_password(password)
@@ -249,8 +282,7 @@ def create_user(username: str, password: str, role: str = "user",
     except KeyError:  # intentional: the name is free, which is what create needs
         pass
     else:
-        raise UserAccountConflict(
-            "A Linux account with this name already exists — finish deleting it first")
+        raise UserAccountConflict("A Linux account with this name already exists — finish deleting it first")
 
     _call({"action": "create", "username": name, "password": password})
 
@@ -264,12 +296,14 @@ def create_user(username: str, password: str, role: str = "user",
                 "last_login": None,
             }
             users.append(record)
-        record.update({
-            "role": role,
-            "status": users_store.STATUS_ACTIVE,
-            "source": "admin_created",
-            "api_key": "",
-        })
+        record.update(
+            {
+                "role": role,
+                "status": users_store.STATUS_ACTIVE,
+                "source": "admin_created",
+                "api_key": "",
+            }
+        )
         record.pop("disabled_at", None)
         record.pop("deleted_at", None)
         return record
@@ -284,8 +318,7 @@ def create_user(username: str, password: str, role: str = "user",
             logger.error("Created %s but could not set its Samba password", name, exc_info=True)
             samba_error = str(exc) or "Samba password could not be set"
 
-    logger.info("Created account %s (role=%s, samba=%s, actor=%s)",
-                name, role, bool(samba_password), actor or "system")
+    logger.info("Created account %s (role=%s, samba=%s, actor=%s)", name, role, bool(samba_password), actor or "system")
     return {"user": _public(record), "samba_error": samba_error}
 
 
@@ -307,8 +340,7 @@ def set_role(username: str, role: str, actor: str = "") -> dict:
         return _public(record)
     if name == actor and current == "admin" and role != "admin":
         raise UserPolicyError("You cannot remove your own admin role")
-    if (users_store.is_active(record) and current == "admin" and role != "admin"
-            and _active_admin_count() <= 1):
+    if users_store.is_active(record) and current == "admin" and role != "admin" and _active_admin_count() <= 1:
         raise UserAccountConflict("At least one active admin account is required")
 
     def _mutate(users: list[dict]) -> dict:
@@ -329,12 +361,15 @@ def set_status(username: str, status: str, actor: str = "") -> dict:
     record = _registered(name)
     if name == actor and wanted == users_store.STATUS_DISABLED:
         raise UserPolicyError("You cannot disable your own account")
-    if (wanted == users_store.STATUS_DISABLED and users_store.is_active(record)
-            and str(record.get("role") or "") == "admin" and _active_admin_count() <= 1):
+    if (
+        wanted == users_store.STATUS_DISABLED
+        and users_store.is_active(record)
+        and str(record.get("role") or "") == "admin"
+        and _active_admin_count() <= 1
+    ):
         raise UserAccountConflict("At least one active admin account is required")
 
-    _call({"action": "lock" if wanted == users_store.STATUS_DISABLED else "unlock",
-           "username": name})
+    _call({"action": "lock" if wanted == users_store.STATUS_DISABLED else "unlock", "username": name})
 
     def _mutate(users: list[dict]) -> dict:
         target = next(u for u in users if u.get("username") == name)
@@ -352,12 +387,12 @@ def set_status(username: str, status: str, actor: str = "") -> dict:
 
 # ── Groups (#183) ───────────────────────────────────────────────────────────
 
+
 def validate_group_name(name) -> str:
     """Mirror the helper's group-name policy so the UI gets a 422, not a 500."""
     value = str(name or "").strip()
     if not USERNAME_RE.fullmatch(value):
-        raise UserPolicyError(
-            "Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
+        raise UserPolicyError("Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
     if value.endswith("-"):
         raise UserPolicyError("The group name must not end with '-'")
     if value in RESERVED_USERNAMES:
@@ -383,8 +418,7 @@ def create_group(name: str, actor: str = "") -> dict:
     else:
         raise UserAccountConflict(f"Group '{group}' already exists")
     response = _call({"action": "create_group", "name": group})
-    logger.info("Created group %s (gid=%s, actor=%s)",
-                group, response.get("gid"), actor or "system")
+    logger.info("Created group %s (gid=%s, actor=%s)", group, response.get("gid"), actor or "system")
     return {"ok": True, "name": group, "gid": response.get("gid")}
 
 
@@ -413,14 +447,12 @@ def remove_user_from_group(username: str, group: str, actor: str = "") -> dict:
 
 # ── Delete ───────────────────────────────────────────────────────────────────
 
+
 def _drop_owner(tasks: list, owner: str) -> int:
     if not isinstance(tasks, list):
         return 0
     before = len(tasks)
-    tasks[:] = [
-        task for task in tasks
-        if not (isinstance(task, dict) and str(task.get("owner") or "") == owner)
-    ]
+    tasks[:] = [task for task in tasks if not (isinstance(task, dict) and str(task.get("owner") or "") == owner)]
     return before - len(tasks)
 
 
@@ -490,8 +522,7 @@ def purge_user_state(username: str) -> list[str]:
     return removed
 
 
-def delete_user(username: str, remove_home: bool = False,
-                remove_ethos_state: bool = True, actor: str = "") -> dict:
+def delete_user(username: str, remove_home: bool = False, remove_ethos_state: bool = True, actor: str = "") -> dict:
     name = validate_username(username)
     record = users_store.find_username(name)
     if record is None:
@@ -501,8 +532,7 @@ def delete_user(username: str, remove_home: bool = False,
     if not already_deleted:
         if name == actor:
             raise UserPolicyError("You cannot delete your own account")
-        if (users_store.is_active(record) and str(record.get("role") or "") == "admin"
-                and _active_admin_count() <= 1):
+        if users_store.is_active(record) and str(record.get("role") or "") == "admin" and _active_admin_count() <= 1:
             raise UserAccountConflict("At least one active admin account is required")
 
         # Tombstone first: the user's JWT and API key stop working immediately,
@@ -527,8 +557,13 @@ def delete_user(username: str, remove_home: bool = False,
     _call({"action": "delete", "username": name, "remove_home": bool(remove_home)})
 
     purged = purge_user_state(name) if remove_ethos_state else []
-    logger.info("Deleted account %s (home=%s, state entries=%d, actor=%s)",
-                name, "removed" if remove_home else "kept", len(purged), actor or "system")
+    logger.info(
+        "Deleted account %s (home=%s, state entries=%d, actor=%s)",
+        name,
+        "removed" if remove_home else "kept",
+        len(purged),
+        actor or "system",
+    )
     return {
         "ok": True,
         "username": name,
