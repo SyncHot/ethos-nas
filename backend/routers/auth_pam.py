@@ -10,6 +10,7 @@ Usage:
 
 import logging
 import os
+
 try:
     import pwd
 except ImportError:  # pwd is Linux-only
@@ -25,10 +26,19 @@ logger = logging.getLogger("ethos-nas.routers.auth_pam")
 PAM_SERVICE = "login"
 
 # Valid interactive shells that should be eligible as EthOS users
-VALID_SHELLS: frozenset[str] = frozenset({
-    "/bin/bash", "/bin/zsh", "/bin/fish", "/bin/sh", "/usr/bin/bash",
-    "/usr/bin/zsh", "/usr/bin/fish", "/usr/bin/sh",
-})
+VALID_SHELLS: frozenset[str] = frozenset(
+    {
+        "/bin/bash",
+        "/bin/zsh",
+        "/bin/fish",
+        "/bin/sh",
+        "/usr/bin/bash",
+        "/usr/bin/zsh",
+        "/usr/bin/fish",
+        "/usr/bin/sh",
+    }
+)
+
 
 def pam_authenticate(username: str, password: str) -> bool:
     """Validate credentials against PAM.
@@ -45,6 +55,7 @@ def pam_authenticate(username: str, password: str) -> bool:
     """
     try:
         import pamela  # type: ignore[import-untyped]
+
         pamela.authenticate(username, password, service=PAM_SERVICE)
         return True
     except ImportError:
@@ -72,11 +83,13 @@ def _get_eligible_system_users() -> list[dict]:
             shell = entry.pw_shell or ""
             if shell not in VALID_SHELLS:
                 continue
-            eligible.append({
-                "username": entry.pw_name,
-                "uid": uid,
-                "home": entry.pw_dir,
-            })
+            eligible.append(
+                {
+                    "username": entry.pw_name,
+                    "uid": uid,
+                    "home": entry.pw_dir,
+                }
+            )
     except Exception as exc:
         logger.error("Failed to enumerate system users: %s", exc)
     return eligible
@@ -120,6 +133,7 @@ def seed_admin_from_system() -> Optional[dict]:
 # (#189). The functions below stay as thin delegates so existing importers
 # (routers/auth.py, main.py middleware, services/qb_compat.py) keep working.
 
+
 def ensure_api_key(username: str) -> str:
     """Return the user's primary API key, creating a "Default" one if missing."""
     return api_keys_service.ensure_primary_key(username)
@@ -149,6 +163,7 @@ def ensure_user_registered(username: str, role: str) -> dict:
     Returns:
         The user dict from users.json (newly created or existing).
     """
+
     def _mutate(users: list[dict]) -> dict:
         for user in users:
             if user.get("username") == username:
@@ -171,6 +186,7 @@ def ensure_user_registered(username: str, role: str) -> dict:
 
 def update_last_login(username: str) -> None:
     """Update the last_login timestamp for a user in users.json."""
+
     def _mutate(users: list[dict]) -> None:
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         for user in users:
