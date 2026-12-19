@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T08:03:01+00:00",
+  "generated_at": "2026-12-19T13:59:30+00:00",
   "latest": {
-    "version": "2.56.66",
-    "git_sha": "12b7e2c",
-    "git_sha_full": "12b7e2cad8dd5054a856542edde8fa605bd5e876",
-    "build": 708,
-    "released_at": "2026-12-19T08:03:01+00:00",
-    "notes": "Downloads: plain direct links (e.g. a .dmg from a software mirror) download through the built-in engine again instead of failing at debrid providers"
+    "version": "2.56.67",
+    "git_sha": "dcac7ba",
+    "git_sha_full": "dcac7ba5de6ec21c04281b4174f7e9e27056a751",
+    "build": 711,
+    "released_at": "2026-12-19T13:59:30+00:00",
+    "notes": "Downloads: Test link probe — check a URL before adding it (size, name, content type, premium-hoster detection)"
   },
   "releases": [
+    {
+      "version": "2.56.67",
+      "git_sha": "dcac7ba",
+      "git_sha_full": "dcac7ba5de6ec21c04281b4174f7e9e27056a751",
+      "build": 711,
+      "released_at": "2026-12-19T13:59:30+00:00",
+      "notes": "Downloads: Test link probe — check a URL before adding it (size, name, content type, premium-hoster detection)"
+    },
     {
       "version": "2.56.66",
       "git_sha": "12b7e2c",
@@ -201,14 +209,6 @@
       "build": 630,
       "released_at": "2026-12-16T16:12:35+00:00",
       "notes": "Shell: phone layout — full-screen windows, drawer sidebar, tap-to-open and long-press menus (#35)"
-    },
-    {
-      "version": "2.56.42",
-      "git_sha": "f4a1f9e",
-      "git_sha_full": "f4a1f9e8be80ac0c2912f020bb9fb5563253e947",
-      "build": 622,
-      "released_at": "2026-12-15T22:49:31+00:00",
-      "notes": "Health: System Overview lists failed systemd units by their real unit names instead of ● dots"
     }
   ]
 }
