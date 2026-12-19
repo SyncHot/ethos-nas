@@ -39,7 +39,10 @@ def _run_result(cmd: list[str], timeout: int = 15) -> tuple[int, str, str]:
     """Run a command and return ``(returncode, stdout, stderr)`` — never raises."""
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout,
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         return result.returncode, (result.stdout or "").strip(), (result.stderr or "").strip()
     except FileNotFoundError:
@@ -73,12 +76,14 @@ def _disks_from_lsblk() -> list[dict]:
         disks = []
         for dev in data.get("blockdevices", []):
             if dev.get("type") == "disk":
-                disks.append({
-                    "name": dev["name"],
-                    "device": f"/dev/{dev['name']}",
-                    "model": (dev.get("model") or "").strip(),
-                    "size_bytes": int(dev.get("size", 0) or 0),
-                })
+                disks.append(
+                    {
+                        "name": dev["name"],
+                        "device": f"/dev/{dev['name']}",
+                        "model": (dev.get("model") or "").strip(),
+                        "size_bytes": int(dev.get("size", 0) or 0),
+                    }
+                )
         return disks
     except (json.JSONDecodeError, KeyError):
         return []
@@ -107,7 +112,7 @@ def _parse_smart_json(device: str) -> Optional[dict]:
 
     # Collect key SMART attributes
     attributes = []
-    for attr in (data.get("ata_smart_attributes", {}).get("table") or []):
+    for attr in data.get("ata_smart_attributes", {}).get("table") or []:
         att = {
             "id": attr.get("id"),
             "name": attr.get("name", ""),
@@ -140,7 +145,9 @@ def _parse_smart_json(device: str) -> Optional[dict]:
         "model": data.get("model_name", ""),
         "serial": data.get("serial_number", ""),
         "firmware": data.get("firmware_version", ""),
-        "interface": data.get("interface_speed", {}).get("current", {}).get("speed") if isinstance(data.get("interface_speed"), dict) else None,
+        "interface": data.get("interface_speed", {}).get("current", {}).get("speed")
+        if isinstance(data.get("interface_speed"), dict)
+        else None,
     }
 
 
@@ -155,11 +162,7 @@ def _smartctl_brief(device: str) -> dict:
         m = re.search(r"SMART overall-health self-assessment test result: (\w+)", out)
         if m:
             healthy = m.group(1).lower() == "passed"
-    return {
-        "device": device,
-        "healthy": healthy,
-        "note": "Basic health only (--json parsing failed)"
-    }
+    return {"device": device, "healthy": healthy, "note": "Basic health only (--json parsing failed)"}
 
 
 @router.get("")
@@ -178,32 +181,36 @@ async def smart_list() -> dict:
         smart_data = await asyncio.to_thread(_parse_smart_json, name)
 
         if smart_data:
-            results.append({
-                "device": f"/dev/{name}",
-                "name": name,
-                "model": smart_data.get("model") or disk.get("model", ""),
-                "size_bytes": disk["size_bytes"],
-                "healthy": smart_data["healthy"],
-                "temperature": smart_data["temperature"],
-                "power_on_hours": smart_data["power_on_hours"],
-                "serial": smart_data.get("serial", ""),
-                "firmware": smart_data.get("firmware", ""),
-            })
+            results.append(
+                {
+                    "device": f"/dev/{name}",
+                    "name": name,
+                    "model": smart_data.get("model") or disk.get("model", ""),
+                    "size_bytes": disk["size_bytes"],
+                    "healthy": smart_data["healthy"],
+                    "temperature": smart_data["temperature"],
+                    "power_on_hours": smart_data["power_on_hours"],
+                    "serial": smart_data.get("serial", ""),
+                    "firmware": smart_data.get("firmware", ""),
+                }
+            )
         else:
             # Fallback: report disk exists but SMART info unavailable
             brief = _smartctl_brief(name)
-            results.append({
-                "device": f"/dev/{name}",
-                "name": name,
-                "model": disk.get("model", ""),
-                "size_bytes": disk["size_bytes"],
-                "healthy": brief.get("healthy"),
-                "temperature": None,
-                "power_on_hours": None,
-                "serial": "",
-                "firmware": "",
-                "note": brief.get("note", "smartctl unavailable or permission denied"),
-            })
+            results.append(
+                {
+                    "device": f"/dev/{name}",
+                    "name": name,
+                    "model": disk.get("model", ""),
+                    "size_bytes": disk["size_bytes"],
+                    "healthy": brief.get("healthy"),
+                    "temperature": None,
+                    "power_on_hours": None,
+                    "serial": "",
+                    "firmware": "",
+                    "note": brief.get("note", "smartctl unavailable or permission denied"),
+                }
+            )
 
     return {"disks": results, "total": len(results)}
 
@@ -244,8 +251,7 @@ async def start_self_test(device: str, body: SelfTestRequest) -> dict:
     mode = (body.mode or "").strip().lower()
     if mode not in {"short", "long", "abort"}:
         raise HTTPException(status_code=422, detail="mode must be short, long or abort")
-    rc, out, err = await asyncio.to_thread(
-        _run_result, ["smartctl", "-t", mode, f"/dev/{dev_name}"], 30)
+    rc, out, err = await asyncio.to_thread(_run_result, ["smartctl", "-t", mode, f"/dev/{dev_name}"], 30)
     logger.info("SMART self-test %s on /dev/%s (rc=%s)", mode, dev_name, rc)
     if rc != 0:
         raise HTTPException(status_code=500, detail=err or out or f"smartctl exited {rc}")
@@ -256,8 +262,7 @@ async def start_self_test(device: str, body: SelfTestRequest) -> dict:
 async def self_test_log(device: str) -> dict:
     """The drive's own self-test log (``smartctl -l selftest``)."""
     dev_name = _device_name(device)
-    rc, out, err = await asyncio.to_thread(
-        _run_result, ["smartctl", "-l", "selftest", f"/dev/{dev_name}"], 15)
+    rc, out, err = await asyncio.to_thread(_run_result, ["smartctl", "-l", "selftest", f"/dev/{dev_name}"], 15)
     if rc != 0 and not out:
         raise HTTPException(status_code=500, detail=err or f"smartctl exited {rc}")
     return {"device": f"/dev/{dev_name}", "output": out}
@@ -284,6 +289,5 @@ async def smart_device(device: str) -> dict:
 
     raise HTTPException(
         status_code=503,
-        detail=f"Unable to read SMART data for /dev/{dev_name} "
-               f"(root privileges may be required)",
+        detail=f"Unable to read SMART data for /dev/{dev_name} (root privileges may be required)",
     )
