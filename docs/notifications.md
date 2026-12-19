@@ -110,6 +110,9 @@ All routes require a JWT (the global middleware); nothing here is public.
 | POST | `/api/notifications/{id}/read` | `{ok}` / 404 |
 | DELETE | `/api/notifications/{id}` | `{ok}` / 404 |
 | DELETE | `/api/notifications` | `{ok, cleared}` |
+| GET | `/api/notifications/delivery/config` | off-device delivery config (admin; SMTP password masked) + recent deliveries |
+| PUT | `/api/notifications/delivery/config` | save SMTP/webhook config + routed sources (admin) |
+| POST | `/api/notifications/delivery/test` | `{channel: "smtp"\|"webhook"}` — synchronous test send (admin) |
 
 `POST` body: `{kind, title, message, source?, package_id?, action?, dedupe_key?}`.
 
@@ -118,6 +121,35 @@ All routes require a JWT (the global middleware); nothing here is public.
 - with `package_id`: the package must be installed; `source` is forced to
   `pkg:<package_id>` (a supplied `source` is ignored); available to any user.
 - without `package_id`: admin only, and `source` defaults to `system`.
+
+## Off-device delivery (SMTP + webhook)
+
+`services/notification_delivery.py` extends the in-app center with two external
+channels so events that matter while away also leave the box (#140):
+
+- **SMTP** — host/port/`none|starttls|ssl`/auth + sender and recipient list.
+  The password is encrypted at rest (AES-256-GCM, key derived from the appliance
+  JWT secret — same primitive as `camera_secrets`), masked in every API payload
+  and never written to logs.
+- **Webhook** — a bot URL: `telegram` posts `{chat_id, text}` to the bot
+  `sendMessage` URL, `discord` posts `{content}`, `generic` posts a JSON event
+  object. Only `http(s)` URLs are accepted; bot tokens (which live in the URL
+  path) are masked in the delivery log.
+
+**Routing** — `<DATA_DIR>/notification_delivery.json` (json_store v1) holds the
+config plus `sources`: the list of event `source` values forwarded to whichever
+channels are enabled (default `["backup", "firewall"]`; nothing is sent until a
+channel is switched on). Events from `source="notifications"` are never
+forwarded (recursion guard).
+
+**Delivery path** — `emit_event` enqueues the stored event (`dispatch`, never
+blocks, never raises); a lazy daemon worker performs the sends. Every attempt is
+recorded in the store's `deliveries` log (newest first, cap 20) with the error
+detail on failure, and failures are also `logger.error`-ed so they reach the
+Logs viewer (`events.jsonl`) — a failed delivery is never silently dropped.
+
+**UI** — Settings → **Alerts** (admin-only): SMTP and webhook forms, routed-source
+checkboxes, per-channel test buttons and the recent-deliveries list.
 
 ## WebSocket
 

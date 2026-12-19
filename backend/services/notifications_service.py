@@ -215,6 +215,19 @@ def _read_for(event: dict, user: str = "") -> bool:
     return user in (event.get("read_by") or [])
 
 
+def _dispatch_delivery(event: dict) -> None:
+    """Hand a stored event to off-device delivery (SMTP/webhook, #140).
+
+    Enqueue only — `notification_delivery.dispatch` never blocks or raises;
+    the wrapper just makes sure an import problem can never break emit_event.
+    """
+    try:
+        from backend.services import notification_delivery
+        notification_delivery.dispatch(event)
+    except Exception:  # noqa: BLE001 — delivery must never break emit_event
+        logger.debug("notification delivery dispatch skipped", exc_info=True)
+
+
 # ── Public API (all thread-safe; emit_event never raises) ────────────────────
 
 def emit_event(
@@ -293,6 +306,7 @@ def emit_event(
 
         event = _STORE.update(_mutate)
         _notify({"type": "event", "event": event, "unread": unread_count()})
+        _dispatch_delivery(event)
         return event
     except Exception as exc:  # noqa: BLE001 — never break the reporting subsystem
         logger.warning("notifications emit failed: %s", exc, exc_info=True)

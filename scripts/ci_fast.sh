@@ -78,6 +78,7 @@ for t in tests/test_stores.py \
     tests/test_progress_ui.py \
     tests/test_notification_ui.py \
     tests/test_notifications_ws.py \
+    tests/test_notification_delivery.py \
     tests/test_delete_ux.py \
     tests/test_delete_edge_cases.py \
     tests/test_video_thumb_pipeline.py \

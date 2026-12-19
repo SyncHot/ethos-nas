@@ -8,6 +8,9 @@ REST (mounted at /api/notifications):
 - POST   /{event_id}/read         — mark one event read
 - DELETE /{event_id}              — delete one event
 - DELETE /                         — clear all events
+- GET    /delivery/config         — off-device delivery config (admin, password masked)
+- PUT    /delivery/config         — save SMTP/webhook + routed sources (admin)
+- POST   /delivery/test           — synchronous test send on one channel (admin)
 
 Backend subsystems publish through backend.services.notifications_service.emit_event().
 Package UIs (native modules) publish through `POST /api/notifications` with their
@@ -23,6 +26,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.services import packages_store
+from backend.services import notification_delivery
 from backend.services.notifications_service import (
     clear_all,
     delete_event,
@@ -54,6 +58,15 @@ class NotificationIn(BaseModel):
 
 def _caller(request: Request) -> dict:
     return getattr(request.state, "current_user", None) or {}
+
+
+def _require_admin(request: Request) -> dict:
+    caller = _caller(request)
+    if str(caller.get("role") or "user") != "admin":
+        logger.warning("Non-admin delivery-config access denied for %s",
+                       caller.get("username", "?"))
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return caller
 
 
 @router.get("")
@@ -94,6 +107,33 @@ def create_notification(payload: NotificationIn, request: Request) -> dict:
     if event is None:
         raise HTTPException(status_code=500, detail="Could not store the notification")
     return {"ok": True, "event": event}
+
+
+@router.get("/delivery/config")
+def get_delivery_config(request: Request) -> dict:
+    """Off-device delivery config (SMTP password masked) + recent deliveries."""
+    _require_admin(request)
+    return notification_delivery.masked_config()
+
+
+@router.put("/delivery/config")
+def put_delivery_config(payload: dict, request: Request) -> dict:
+    """Save the SMTP/webhook config and the routed event sources (admin only)."""
+    _require_admin(request)
+    try:
+        return notification_delivery.save_config(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/delivery/test")
+def test_delivery(payload: dict, request: Request) -> dict:
+    """Send one synchronous test message; the result lands in the delivery log."""
+    _require_admin(request)
+    channel = str((payload or {}).get("channel") or "")
+    if channel not in ("smtp", "webhook"):
+        raise HTTPException(status_code=400, detail="channel must be 'smtp' or 'webhook'")
+    return notification_delivery.send_test(channel)
 
 
 @router.get("/unread-count")

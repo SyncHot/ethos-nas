@@ -41,6 +41,8 @@ const SECTIONS = [
     { id: 'groups', label: 'Groups', title: 'Linux Groups', subtitle: 'Group membership for accounts. Changes land in /etc/group immediately.', adminOnly: true },
     { id: 'sharing', label: 'Sharing', title: 'Sharing', subtitle: 'Resources you share, and resources other accounts share with you.' },
     { id: 'security', label: 'Security', title: 'Security', subtitle: 'Your session, API key and hardening notes.' },
+    // Off-device delivery (ticket 140): SMTP + webhook for events that matter while away.
+    { id: 'notifications', label: 'Alerts', title: 'Off-device alerts', subtitle: 'Deliver system events by email and webhook.', adminOnly: true },
     { id: 'appearance', label: 'Appearance', title: 'Appearance', subtitle: 'Desktop wallpaper for this account.' },
     { id: 'about', label: 'About', title: 'About', subtitle: 'Build identity and environment self-check.' },
 ];
@@ -2921,6 +2923,175 @@ async function renderSharing(isCurrent) {
 // Shared helpers
 // ════════════════════════════════════════════════════════════════════════════
 
+// ══════════════════════════════════════════════════════════════════════════
+// Alerts — off-device delivery (SMTP + webhook, ticket 140)
+// ══════════════════════════════════════════════════════════════════════════
+
+const DELIVERY_SOURCES = [
+    { id: 'backup', label: 'Backup jobs' },
+    { id: 'firewall', label: 'Firewall / autoban' },
+    { id: 'health', label: 'Health monitor' },
+    { id: 'downloads', label: 'Downloads' },
+    { id: 'storage', label: 'Storage' },
+    { id: 'surveillance', label: 'Surveillance' },
+];
+
+async function renderNotifications(isCurrent) {
+    let cfg;
+    try {
+        cfg = await apiRequest('/api/notifications/delivery/config');
+    } catch (err) {
+        logError('Settings: delivery config unavailable', err?.detail || err?.message);
+        shell.view.innerHTML = errorState({ detail: err?.detail || err?.message });
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const smtp = cfg.smtp || {};
+    const hook = cfg.webhook || {};
+    const sources = new Set(cfg.sources || []);
+    const deliveries = cfg.deliveries || [];
+    const hasPassword = Boolean(smtp.password);
+
+    const sourceChecks = DELIVERY_SOURCES.map((src) => `
+        <label class="ui-check">
+            <input type="checkbox" data-src="${escapeAttr(src.id)}"${sources.has(src.id) ? ' checked' : ''}>
+            ${escapeHtml(src.label)}
+        </label>`).join('');
+
+    const deliveryRows = deliveries.length
+        ? deliveries.map((d) => `
+        <div class="ui-row" data-testid="delivery-row">
+            <span class="ui-muted">${escapeHtml(d.ts || '')}</span>
+            <strong>${escapeHtml(d.channel || '')}</strong>
+            <span class="mono">${escapeHtml(d.target || '')}</span>
+            ${d.ok
+                ? '<span class="ui-pill ok">delivered</span>'
+                : `<span class="ui-pill error" title="${escapeAttr(d.error || '')}">failed</span>`}
+            ${d.ok ? '' : `<span class="ui-muted">${escapeHtml(d.error || '')}</span>`}
+        </div>`).join('')
+        : '<p class="ui-muted">No deliveries yet — enable a channel and send a test.</p>';
+
+    shell.view.innerHTML = `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel" data-testid="delivery-smtp-panel">
+                <h2>${uiIcon('bell', 13)} Email (SMTP)</h2>
+                <p class="ui-muted">Send alerts to a mailbox. The password is stored encrypted and never shown again.</p>
+                <div class="ui-panel-body ui-fields">
+                    <label class="ui-check full"><input type="checkbox" id="dlSmtpEnabled"${smtp.enabled ? ' checked' : ''}> Enable SMTP delivery</label>
+                    <div class="ui-field"><span class="ui-label">Host</span><input class="ui-input" id="dlSmtpHost" value="${escapeAttr(smtp.host || '')}" placeholder="smtp.example.com"></div>
+                    <div class="ui-field"><span class="ui-label">Port</span><input class="ui-input" id="dlSmtpPort" type="number" min="1" max="65535" value="${Number(smtp.port) || 587}"></div>
+                    <div class="ui-field"><span class="ui-label">Security</span>
+                        <select class="ui-select" id="dlSmtpSecurity">
+                            ${['starttls', 'ssl', 'none'].map((s) => `<option value="${s}"${(smtp.security || 'starttls') === s ? ' selected' : ''}>${s}</option>`).join('')}
+                        </select></div>
+                    <div class="ui-field"><span class="ui-label">Username</span><input class="ui-input" id="dlSmtpUser" value="${escapeAttr(smtp.username || '')}" autocomplete="off"></div>
+                    <div class="ui-field"><span class="ui-label">Password</span><input class="ui-input" id="dlSmtpPass" type="password" autocomplete="new-password" placeholder="${hasPassword ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
+                    <div class="ui-field"><span class="ui-label">From</span><input class="ui-input" id="dlSmtpFrom" value="${escapeAttr(smtp.from_addr || '')}" placeholder="nas@example.com"></div>
+                    <div class="ui-field full"><span class="ui-label">Recipients (comma-separated)</span><input class="ui-input" id="dlSmtpTo" value="${escapeAttr((smtp.to_addrs || []).join(', '))}" placeholder="me@example.com"></div>
+                </div>
+                <div class="ui-panel-body ui-row">
+                    <button class="ui-btn small" data-testid="delivery-test-smtp" id="dlTestSmtp">${uiIcon('bell', 12)} Test email</button>
+                </div>
+            </section>
+
+            <section class="ui-panel" data-testid="delivery-webhook-panel">
+                <h2>${uiIcon('alert', 13)} Webhook (Telegram / Discord)</h2>
+                <p class="ui-muted">Post alerts to a bot URL. Telegram needs the chat id; the URL may contain a bot token.</p>
+                <div class="ui-panel-body ui-fields">
+                    <label class="ui-check full"><input type="checkbox" id="dlHookEnabled"${hook.enabled ? ' checked' : ''}> Enable webhook delivery</label>
+                    <div class="ui-field"><span class="ui-label">Style</span>
+                        <select class="ui-select" id="dlHookStyle">
+                            ${['telegram', 'discord', 'generic'].map((s) => `<option value="${s}"${(hook.style || 'telegram') === s ? ' selected' : ''}>${s}</option>`).join('')}
+                        </select></div>
+                    <div class="ui-field"><span class="ui-label">Chat id (Telegram)</span><input class="ui-input" id="dlHookChat" value="${escapeAttr(hook.chat_id || '')}" placeholder="123456789"></div>
+                    <div class="ui-field full"><span class="ui-label">Webhook URL</span><input class="ui-input" id="dlHookUrl" value="${escapeAttr(hook.url || '')}" placeholder="https://api.telegram.org/bot…/sendMessage"></div>
+                </div>
+                <div class="ui-panel-body ui-row">
+                    <button class="ui-btn small" data-testid="delivery-test-webhook" id="dlTestHook">${uiIcon('bell', 12)} Test webhook</button>
+                </div>
+            </section>
+
+            <section class="ui-panel" data-testid="delivery-sources-panel">
+                <h2>${uiIcon('check', 13)} Routed events</h2>
+                <p class="ui-muted">Which event sources are forwarded to the enabled channels. Everything else stays in-app only.</p>
+                <div class="ui-panel-body ui-row">${sourceChecks}</div>
+            </section>
+
+            <section class="ui-panel" data-testid="delivery-history-panel">
+                <h2>${uiIcon('info', 13)} Recent deliveries</h2>
+                <p class="ui-muted">The last ${deliveries.length ? deliveries.length : 0} attempts. Failures keep the error detail and also land in the Logs viewer.</p>
+                <div class="ui-panel-body ui-list" data-testid="delivery-history">${deliveryRows}</div>
+            </section>
+        </div>
+        <div class="ui-row">
+            <button class="ui-btn" data-testid="delivery-save" id="dlSave">${uiIcon('check', 12)} Save settings</button>
+        </div>`;
+
+    const val = (id) => document.getElementById(id)?.value ?? '';
+    const checked = (id) => Boolean(document.getElementById(id)?.checked);
+
+    function collectPayload() {
+        return {
+            smtp: {
+                enabled: checked('dlSmtpEnabled'),
+                host: val('dlSmtpHost').trim(),
+                port: Number(val('dlSmtpPort')) || 587,
+                security: val('dlSmtpSecurity'),
+                username: val('dlSmtpUser').trim(),
+                password: val('dlSmtpPass'),
+                from_addr: val('dlSmtpFrom').trim(),
+                to_addrs: val('dlSmtpTo').split(',').map((s) => s.trim()).filter(Boolean),
+            },
+            webhook: {
+                enabled: checked('dlHookEnabled'),
+                url: val('dlHookUrl').trim(),
+                style: val('dlHookStyle'),
+                chat_id: val('dlHookChat').trim(),
+            },
+            sources: [...shell.view.querySelectorAll('[data-src]')]
+                .filter((box) => box.checked).map((box) => box.dataset.src),
+        };
+    }
+
+    async function save() {
+        try {
+            await apiRequest('/api/notifications/delivery/config', { method: 'PUT', body: collectPayload() });
+            notify({ kind: 'success', message: 'Alert delivery settings saved' });
+            renderSection('notifications');
+        } catch (err) {
+            logError('Settings: delivery config save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    }
+
+    async function testChannel(channel, testId) {
+        const btn = document.getElementById(testId);
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+        try {
+            // Save first so the test uses exactly what is on screen.
+            await apiRequest('/api/notifications/delivery/config', { method: 'PUT', body: collectPayload() });
+            const res = await apiRequest('/api/notifications/delivery/test', { method: 'POST', body: { channel } });
+            if (res?.ok) {
+                notify({ kind: 'success', message: `Test ${channel} delivered` });
+            } else {
+                notify({ kind: 'error', title: `Test ${channel} failed`, message: res?.error || 'Unknown error' });
+            }
+        } catch (err) {
+            logError(`Settings: delivery test (${channel}) failed`, err?.detail || err?.message);
+            notify({ kind: 'error', title: `Test ${channel} failed`, message: err?.detail || err?.message || 'Unknown error' });
+        }
+        renderSection('notifications');
+    }
+
+    document.getElementById('dlSave')?.addEventListener('click', save);
+    document.getElementById('dlTestSmtp')?.addEventListener('click', () => testChannel('smtp', 'dlTestSmtp'));
+    document.getElementById('dlTestHook')?.addEventListener('click', () => testChannel('webhook', 'dlTestHook'));
+
+    shell.setStatus(deliveries.some((d) => !d.ok) ? 'Some deliveries failed — see Recent deliveries' : 'Delivery settings loaded',
+        deliveries.some((d) => !d.ok) ? 'error' : 'ok');
+}
+
 const RENDERERS = {
     overview: renderHealth,
     updates: renderUpdates,
@@ -2932,6 +3103,7 @@ const RENDERERS = {
     groups: renderGroups,
     sharing: renderSharing,
     security: renderSecurity,
+    notifications: renderNotifications,
     appearance: renderAppearance,
     about: renderAbout,
 };

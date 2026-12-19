@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.85] - 2026-12-20
+
+### Added
+
+- Alerts: off-device notification delivery — Settings → Alerts (admin) configures
+  an SMTP server and a Telegram/Discord/generic webhook, picks which event sources
+  are forwarded (e.g. backup jobs, firewall), sends test messages per channel and
+  shows the last delivery attempts with error detail; failed deliveries also land
+  in the Logs viewer (#140).
+
 ## [2.56.84] - 2026-12-20
 
 ### Added

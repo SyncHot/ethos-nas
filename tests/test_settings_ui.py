@@ -75,6 +75,7 @@ SECTIONS = [
     ("groups", '[data-testid="settings-groups-panel"]'),
     ("sharing", '[data-testid="settings-sharing-card"]'),
     ("security", '[data-testid="api-key-card"]'),
+    ("notifications", '[data-testid="delivery-smtp-panel"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
     ("about", ".ui-table"),
 ]
