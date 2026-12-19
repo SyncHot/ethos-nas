@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T22:07:10+00:00",
+  "generated_at": "2026-12-19T22:10:23+00:00",
   "latest": {
-    "version": "2.56.78",
-    "git_sha": "f1b789e",
-    "git_sha_full": "f1b789eca5da67825439718e9f87070e9e7b28a1",
-    "build": 745,
-    "released_at": "2026-12-19T22:07:10+00:00",
-    "notes": "Logs: Audit, Power Scheduling, RAID and UPS services now report under full module names so log-viewer filtering works for them"
+    "version": "2.56.79",
+    "git_sha": "ba93959",
+    "git_sha_full": "ba93959c314bfb66b2dd9db559bce0a779390be7",
+    "build": 748,
+    "released_at": "2026-12-19T22:10:23+00:00",
+    "notes": "Accessibility: Storage snapshot volume select and WoL Enabled checkbox now have accessible names"
   },
   "releases": [
+    {
+      "version": "2.56.79",
+      "git_sha": "ba93959",
+      "git_sha_full": "ba93959c314bfb66b2dd9db559bce0a779390be7",
+      "build": 748,
+      "released_at": "2026-12-19T22:10:23+00:00",
+      "notes": "Accessibility: Storage snapshot volume select and WoL Enabled checkbox now have accessible names"
+    },
     {
       "version": "2.56.78",
       "git_sha": "f1b789e",
@@ -201,14 +209,6 @@
       "build": 667,
       "released_at": "2026-12-17T23:21:54+00:00",
       "notes": "Files: owner and permission columns in list view, on-demand folder size in Properties, undo for the last move/rename (Ctrl+Z)"
-    },
-    {
-      "version": "2.56.54",
-      "git_sha": "04af1a5",
-      "git_sha_full": "04af1a523c9974c1531d977d7d92e27225b998d6",
-      "build": 664,
-      "released_at": "2026-12-17T20:32:39+00:00",
-      "notes": "Settings: admins can set the recycle-bin retention (days) in Settings → Maintenance; the sweeper honors the stored policy"
     }
   ]
 }
