@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.81] - 2026-12-19
+
+### Added
+- **Settings: Groups management** — admins get a new Groups section in Settings to list Linux groups,
+  create and delete them, and add/remove members; changes land in `/etc/group` immediately via the
+  root helper, no restart. The section is hidden from non-admin accounts (#184).
+
 ## [2.56.80] - 2026-12-19
 
 ### Added
