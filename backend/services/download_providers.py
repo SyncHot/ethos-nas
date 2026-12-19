@@ -345,6 +345,17 @@ def is_known_hoster(url: str) -> bool:
     return any(host == known or host.endswith("." + known) for known in KNOWN_HOSTERS)
 
 
+def is_premium_hoster(url: str) -> bool:
+    """True for any known premium file hoster (union of the static lists).
+
+    Single decision point for "is this a premium hoster link" — today the union
+    of the freezed ``KNOWN_HOSTERS``/``FILE_HOSTERS`` lists; once the dynamic
+    registry (ethos-nas#175) lands it will consult that instead. The downloads
+    probe endpoint (#176) uses this for its ``hoster`` flag.
+    """
+    return is_known_hoster(url) or download_urls.is_file_host(url)
+
+
 def configured_link_providers(cfg: dict) -> list:
     """Every link provider with complete credentials, primary slot first."""
     preferred = str(((cfg or {}).get("debrid") or {}).get("link_provider") or "").strip()

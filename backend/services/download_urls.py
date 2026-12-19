@@ -13,6 +13,7 @@ exemption for private targets.
 import ipaddress
 import logging
 import os
+import re
 import urllib.parse
 
 logger = logging.getLogger("ethos-nas.services.download_urls")
@@ -59,6 +60,47 @@ def is_file_host(url: str) -> bool:
     if not host:
         return False
     return any(host == known or host.endswith("." + known) for known in FILE_HOSTERS)
+
+
+def parse_probe_headers(url: str, headers) -> dict:
+    """Pure parser for a probed response → ``{size, name, content_type}``.
+
+    No I/O (ethos-nas#176): the caller passes the final URL (after redirects)
+    and the response headers — an ``http.client.HTTPMessage`` or any mapping.
+    ``size`` is the Content-Length in bytes (``None`` when absent/invalid),
+    ``name`` prefers the Content-Disposition filename and falls back to the
+    URL path, ``content_type`` is the lowercased base MIME type (``""`` when
+    absent).
+    """
+
+    def _header(name: str) -> str:
+        value = None
+        try:
+            value = headers.get(name)
+        except AttributeError:
+            value = None
+        if value is None and hasattr(headers, "items"):
+            for key, val in headers.items():
+                if str(key).lower() == name.lower():
+                    value = val
+                    break
+        return str(value).strip() if value else ""
+
+    size = None
+    raw_size = _header("Content-Length")
+    if raw_size.isdigit():
+        size = int(raw_size)
+
+    content_type = _header("Content-Type").split(";")[0].strip().lower()
+
+    name = ""
+    disposition = _header("Content-Disposition")
+    match = re.search(r"""filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?""", disposition, flags=re.IGNORECASE)
+    if match:
+        name = os.path.basename(match.group(1).strip().replace("\\", "/")).strip()
+    if not name:
+        name = name_from_url(url)
+    return {"size": size, "name": name, "content_type": content_type}
 
 
 def name_from_url(url: str) -> str:

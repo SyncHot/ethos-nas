@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.67] - 2026-12-19
+
+### Added
+
+- Downloads: **„Test link” probe** — `POST /api/downloads/tasks/probe` checks a pasted URL before it
+  becomes a task and reports the file size, name and content type, plus whether the host is a known
+  premium hoster needing a provider account. The probe is SSRF-guarded like real downloads (private/
+  loopback targets rejected, redirect hops re-checked), rate-limited per user, and answers readable
+  errors for dead links (#176).
+
 ## [2.56.66] - 2026-12-19
 
 ### Fixed

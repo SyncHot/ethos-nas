@@ -80,13 +80,37 @@ Acceptance:
 - [x] `source=<provider>` forces that provider (capability + credentials + host match;
   magnet: torrent capability); contradictions → readable 400; `auto` unchanged.
 
-### Phase 2 — dynamic hosters + probe (ethos-nas#166)
+### Phase 2 — dynamic hosters + probe (ethos-nas#166 → children #175, #176)
 
-- `backend/services/download_hosters.py`: provider hoster lists (AllDebrid `/hosts`,
-  tb7 list) cached in `json_store` with TTL + `custom_hosters` from config.
-- `POST /api/downloads/tasks/probe`: guarded `HEAD` → `{size, name, content_type,
-  hoster, needs_provider}`.
-- Routing uses the cached list instead of the frozen `FILE_HOSTERS`.
+- **Probe: DONE** (ethos-nas#176):
+  - `POST /api/downloads/tasks/probe` (`routers/downloads.py`) — any logged-in user
+    (JWT; no filesystem access → no path scope). `HEAD` with a 10 s timeout through
+    `asyncio.to_thread`; servers refusing HEAD (405/501) fall back to a GET with
+    `Range: bytes=0-0`. SSRF guard identical to `add_task` (`_reject_private_url`,
+    non-admins → 403 on private/loopback/link-local), **re-checked on every redirect
+    hop** for non-admins (hop cap 5). Per-user rate limit (10 probes / 60 s sliding
+    window, `_PASSWORD_FAILURES` pattern) → 429 + `Retry-After`. Errors map to
+    readable statuses: host 404 → 404, host 401/403 → 403 ("premium hosters often
+    need a provider account"), host 429 → 429, everything else/network → 502; details
+    only ever name the host the caller supplied.
+  - Response: `{size, name, content_type, hoster, needs_provider}` — `size` from
+    Content-Length (null when absent), `name` from Content-Disposition (`filename=`
+    / `filename*=`) with URL-path fallback, `content_type` base MIME. `hoster` /
+    `needs_provider` come from `download_providers.is_premium_hoster()` — today the
+    union of the frozen `FILE_HOSTERS`/`KNOWN_HOSTERS` lists (the #175 registry is
+    not merged yet; the helper is the single switch point). A known hoster answering
+    with `text/html` (or nothing) sets `needs_provider: true` — its landing page can
+    only be fetched through a provider account.
+  - Pure header parser: `download_urls.parse_probe_headers(url, headers)` (no I/O).
+  - Tests: `tests/test_download_probe.py` (unit parser/hoster flags/SSRF guard/
+    rate limiter + API on an isolated instance with a local fixture server: 200 with
+    Content-Length, HEAD→GET fallback, 404, private target → 403, bad scheme → 400,
+    missing JWT → 401, rate limit → 429).
+- **Registry: pending** (ethos-nas#175): `backend/services/download_hosters.py` —
+  provider hoster lists (AllDebrid `/hosts`, tb7 list) cached in `json_store` with TTL
+  + `custom_hosters` from config; routing then uses the cached list instead of the
+  frozen `FILE_HOSTERS`. The probe's `is_premium_hoster()` helper switches over
+  without endpoint changes.
 
 ### Phase 3 — HTTP engine hardening (ethos-nas#167)
 
@@ -188,8 +212,9 @@ Acceptance:
 | Router routing + `source` field | `backend/routers/downloads.py` |
 | HTTP transfer hardening | `backend/services/download_transfer.py`, `backend/services/download_urls.py` |
 | FTP/FTPS transfer (#168) | `backend/services/download_ftp.py` |
-| Hoster cache + probe | `backend/services/download_hosters.py` (new) |
-| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_transfer.py`, `tests/test_download_ftp.py`, `tests/test_download_urls.py` |
+| Hoster registry (#175, pending) | `backend/services/download_hosters.py` (new) |
+| Link probe (#176) | `backend/routers/downloads.py` (`/tasks/probe`), `backend/services/download_urls.py` (`parse_probe_headers`), `backend/services/download_providers.py` (`is_premium_hoster`) |
+| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_transfer.py`, `tests/test_download_ftp.py`, `tests/test_download_urls.py`, `tests/test_download_probe.py` |
 | Specs | `docs/download-station.md`, `docs/download-providers.md`, this file |
 | Package UI | `ethos-packages/download-manager/frontend/app.js` |
 | Engine packages | `ethos-packages/ethos-download-engine/`, `ethos-packages/ethos-torrent-engine/` |

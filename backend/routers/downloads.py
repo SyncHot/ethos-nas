@@ -43,6 +43,7 @@ import shutil
 import socket
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -137,6 +138,19 @@ class AddTaskRequest(BaseModel):
             "engine package"
         ),
     )
+
+
+class ProbeRequest(BaseModel):
+    """Body of `POST /api/downloads/tasks/probe` (ethos-nas#176).
+
+    A single http(s) link to HEAD-probe before it becomes a task. The probe
+    never touches the filesystem, so any logged-in user may call it; the SSRF
+    guard of `add_task` applies.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    url: str = Field(min_length=1, max_length=8192, description="http(s) link to probe")
 
 
 class AddMirrorsRequest(BaseModel):
@@ -2246,6 +2260,190 @@ async def add_task(payload: AddTaskRequest):
     task = _queue_http_task(cfg, target_dir, url, payload.name, source, category, payload.mirrors)
     await _pump()
     return _public(task)
+
+
+# ── Link probe (ethos-nas#176) ───────────────────────────────────────────────
+# HEAD-probe a pasted link before it becomes a task: size / name / content-type
+# plus the premium-hoster flags. Same SSRF guard as `add_task`
+# (_reject_private_url + is_blocked_ip), re-checked on every redirect hop for
+# non-admins, bounded timeout and a per-user rate limit — the probe is a new
+# network vector, so it gets the same threat model as the download itself.
+
+_PROBE_TIMEOUT_SECONDS = 10
+_PROBE_MAX_REDIRECTS = 5
+_PROBE_USER_AGENT = "EthOS-NAS (download link probe)"
+_PROBE_WINDOW_SECONDS = 60.0
+_PROBE_MAX_PER_WINDOW = 10
+
+_PROBE_LOCK = threading.Lock()
+_PROBE_HITS: dict[str, list[float]] = {}
+
+
+class _ProbeBlockedError(Exception):
+    """A redirect hop pointed at a private/loopback/link-local target."""
+
+
+def _probe_rate_limited(username: str) -> bool:
+    """True when `username` already spent its probe budget in the window.
+
+    Sliding-window per user (the `_PASSWORD_FAILURES` pattern from routers/auth.py):
+    counts every attempt, including rejected ones, so a spammer cannot reset the
+    budget with bad URLs. The map stays bounded — stale users are pruned.
+    """
+    now = time.time()
+    with _PROBE_LOCK:
+        hits = [t for t in _PROBE_HITS.get(username, ()) if now - t < _PROBE_WINDOW_SECONDS]
+        if len(hits) >= _PROBE_MAX_PER_WINDOW:
+            _PROBE_HITS[username] = hits
+            return True
+        hits.append(now)
+        _PROBE_HITS[username] = hits
+        if len(_PROBE_HITS) > 512:
+            stale = [
+                key for key, times in _PROBE_HITS.items() if not any(now - t < _PROBE_WINDOW_SECONDS for t in times)
+            ]
+            for key in stale:
+                _PROBE_HITS.pop(key, None)
+        return False
+
+
+def _probe_guard_host(url: str, admin: bool) -> None:
+    """SSRF guard for one probe URL / redirect hop (non-admins only).
+
+    Same resolution + `is_blocked_ip` check as `_reject_private_url`, but raises
+    `_ProbeBlockedError` so the endpoint can map it to a readable 403.
+    """
+    if admin:
+        return
+    host = urllib.parse.urlparse(url).hostname or ""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"Cannot resolve download host: {exc}") from exc
+    for info in infos:
+        if download_urls.is_blocked_ip(str(info[4][0])):
+            raise _ProbeBlockedError("private, loopback or link-local address")
+
+
+class _ProbeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follows redirects with a hop cap; re-checks every hop (non-admins)."""
+
+    def __init__(self, admin: bool):
+        super().__init__()
+        self._admin = admin
+        self.hops = 0
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.hops >= _PROBE_MAX_REDIRECTS:
+            raise _ProbeBlockedError("too many redirects")
+        self.hops += 1
+        _probe_guard_host(newurl, self._admin)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _http_probe(url: str, admin: bool) -> tuple:
+    """HEAD the link (GET + `Range: bytes=0-0` fallback); runs in a thread.
+
+    Returns ``(status, headers, final_url)``. Raises ``urllib.error.HTTPError``
+    for HTTP errors (the 405/501 method fallback is handled here),
+    `_ProbeBlockedError` for a guarded redirect hop and ``URLError``/``OSError``
+    for network failures.
+    """
+    handler = _ProbeRedirectHandler(admin)
+    opener = urllib.request.build_opener(handler)
+    base_headers = {"User-Agent": _PROBE_USER_AGENT}
+    request = urllib.request.Request(url, method="HEAD", headers=dict(base_headers))
+    try:
+        with opener.open(request, timeout=_PROBE_TIMEOUT_SECONDS) as response:
+            return response.status, response.headers, response.geturl()
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (405, 501):
+            raise
+        # The server refuses HEAD — retry as a 1-byte ranged GET.
+        ranged = dict(base_headers)
+        ranged["Range"] = "bytes=0-0"
+        request = urllib.request.Request(url, method="GET", headers=ranged)
+        with opener.open(request, timeout=_PROBE_TIMEOUT_SECONDS) as response:
+            return response.status, response.headers, response.geturl()
+
+
+@router.post("/tasks/probe")
+async def probe_task_link(payload: ProbeRequest, request: Request):
+    """Probe a link before adding it: `{size, name, content_type, hoster, needs_provider}`.
+
+    Any logged-in user may probe (no filesystem access, so no path scope); the
+    SSRF guard of `add_task` applies and every redirect hop is re-checked for
+    non-admins. Per-user rate limit; errors map to readable 4xx/5xx and never
+    expose anything beyond the host the caller supplied.
+    """
+    caller = getattr(request.state, "current_user", None) or {}
+    username = str(caller.get("username") or "")
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if _probe_rate_limited(username):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many link probes — wait a minute and try again",
+            headers={"Retry-After": str(int(_PROBE_WINDOW_SECONDS))},
+        )
+
+    url = _validate_url(payload.url.strip())
+    scheme = urllib.parse.urlparse(url).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="Only http(s) links can be probed")
+    admin = _is_admin(request)
+    _reject_private_url(url)
+    host = urllib.parse.urlparse(url).hostname or url
+
+    try:
+        status, headers, final_url = await asyncio.to_thread(_http_probe, url, admin)
+    except _ProbeBlockedError as exc:
+        logger.info("Downloads: probe of %s blocked (%s)", host, exc)
+        raise HTTPException(
+            status_code=403, detail="Redirect target is a private, loopback or link-local address"
+        ) from exc
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise HTTPException(status_code=404, detail=f"Link not found on {host} (HTTP 404)") from exc
+        if exc.code in (401, 403):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"{host} refused the request (HTTP {exc.code}) — premium hosters often need a provider account"
+                ),
+            ) from exc
+        if exc.code == 429:
+            raise HTTPException(status_code=429, detail=f"{host} is rate-limiting probes — try again later") from exc
+        logger.warning("Downloads: probe of %s got HTTP %s", host, exc.code)
+        raise HTTPException(status_code=502, detail=f"{host} returned an error (HTTP {exc.code})") from exc
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        logger.warning("Downloads: probe of %s failed: %s", host, exc)
+        raise HTTPException(status_code=502, detail=f"Could not reach {host}: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 — never leak a traceback to the client
+        logger.error("Downloads: probe of %s crashed", host, exc_info=True)
+        raise HTTPException(status_code=502, detail=f"Probe failed for {host}") from exc
+
+    result = download_urls.parse_probe_headers(final_url, headers)
+    is_hoster = _providers.is_premium_hoster(url)
+    content_type = result["content_type"]
+    # A known hoster answering with an HTML page is its landing page — only a
+    # provider account can fetch the real file from there.
+    needs_provider = bool(is_hoster and (not content_type or content_type.startswith("text/html")))
+    logger.info(
+        "Downloads: probe %s → HTTP %s size=%s type=%s hoster=%s",
+        host,
+        status,
+        result["size"],
+        content_type or "-",
+        is_hoster,
+    )
+    return {
+        "size": result["size"],
+        "name": result["name"],
+        "content_type": content_type,
+        "hoster": bool(is_hoster),
+        "needs_provider": needs_provider,
+    }
 
 
 @router.post("/tasks/torrent")
