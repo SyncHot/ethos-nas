@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T18:18:55+00:00",
+  "generated_at": "2026-12-19T19:01:14+00:00",
   "latest": {
-    "version": "2.56.71",
-    "git_sha": "62b200c",
-    "git_sha_full": "62b200c74e4470c04415d57a31d845dc92fd5aa1",
-    "build": 720,
-    "released_at": "2026-12-19T18:18:55+00:00",
-    "notes": "Audit Log: admin-only security trail — logins, deletions and sharing changes with filters and 90-day retention"
+    "version": "2.56.72",
+    "git_sha": "e16fce2",
+    "git_sha_full": "e16fce21ba167581a85c9d4bc701f5dacb55ef63",
+    "build": 726,
+    "released_at": "2026-12-19T19:01:14+00:00",
+    "notes": "Power: Wake-on-LAN entries with persisted schedule, Settings UI and send-now action"
   },
   "releases": [
+    {
+      "version": "2.56.72",
+      "git_sha": "e16fce2",
+      "git_sha_full": "e16fce21ba167581a85c9d4bc701f5dacb55ef63",
+      "build": 726,
+      "released_at": "2026-12-19T19:01:14+00:00",
+      "notes": "Power: Wake-on-LAN entries with persisted schedule, Settings UI and send-now action"
+    },
     {
       "version": "2.56.71",
       "git_sha": "62b200c",
@@ -201,14 +209,6 @@
       "build": 645,
       "released_at": "2026-12-17T16:56:10+00:00",
       "notes": "Desktop topbar: live CPU/RAM/uptime chip opening the Process Manager"
-    },
-    {
-      "version": "2.56.47",
-      "git_sha": "0cd7bf5",
-      "git_sha_full": "0cd7bf5e85ff8dbc8e867ab2346358585e635631",
-      "build": 643,
-      "released_at": "2026-12-17T16:33:38+00:00",
-      "notes": "Terminal PWA: tabs, login typed directly in the terminal, and zsh-style path/command/history suggestions"
     }
   ]
 }
