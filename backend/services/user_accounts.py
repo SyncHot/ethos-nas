@@ -14,6 +14,7 @@ This module owns:
 * purging the per-user state under ``DATA_DIR`` when an account is deleted.
 """
 
+import grp
 import json
 import logging
 import pwd
@@ -347,6 +348,67 @@ def set_status(username: str, status: str, actor: str = "") -> dict:
     updated = users_store.update(_mutate)
     logger.info("Account %s is now %s (actor=%s)", name, wanted, actor or "system")
     return _public(updated)
+
+
+# ── Groups (#183) ───────────────────────────────────────────────────────────
+
+def validate_group_name(name) -> str:
+    """Mirror the helper's group-name policy so the UI gets a 422, not a 500."""
+    value = str(name or "").strip()
+    if not USERNAME_RE.fullmatch(value):
+        raise UserPolicyError(
+            "Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
+    if value.endswith("-"):
+        raise UserPolicyError("The group name must not end with '-'")
+    if value in RESERVED_USERNAMES:
+        raise UserPolicyError("That group name is reserved")
+    return value
+
+
+def list_groups() -> dict:
+    """All Linux groups with members and a `manageable` flag (gid >= 1000)."""
+    response = _call({"action": "list_groups"})
+    return {
+        "groups": response.get("groups") or [],
+        "total": len(response.get("groups") or []),
+    }
+
+
+def create_group(name: str, actor: str = "") -> dict:
+    group = validate_group_name(name)
+    try:
+        grp.getgrnam(group)
+    except KeyError:  # intentional: the name is free, which is what create needs
+        pass
+    else:
+        raise UserAccountConflict(f"Group '{group}' already exists")
+    response = _call({"action": "create_group", "name": group})
+    logger.info("Created group %s (gid=%s, actor=%s)",
+                group, response.get("gid"), actor or "system")
+    return {"ok": True, "name": group, "gid": response.get("gid")}
+
+
+def delete_group(name: str, actor: str = "") -> dict:
+    group = validate_group_name(name)
+    _call({"action": "delete_group", "name": group})
+    logger.info("Deleted group %s (actor=%s)", group, actor or "system")
+    return {"ok": True, "name": group}
+
+
+def add_user_to_group(username: str, group: str, actor: str = "") -> dict:
+    user = validate_username(username)
+    name = validate_group_name(group)
+    _call({"action": "add_user_to_group", "username": user, "group": name})
+    logger.info("Added %s to group %s (actor=%s)", user, name, actor or "system")
+    return {"ok": True, "username": user, "group": name}
+
+
+def remove_user_from_group(username: str, group: str, actor: str = "") -> dict:
+    user = validate_username(username)
+    name = validate_group_name(group)
+    _call({"action": "remove_user_from_group", "username": user, "group": name})
+    logger.info("Removed %s from group %s (actor=%s)", user, name, actor or "system")
+    return {"ok": True, "username": user, "group": name}
 
 
 # ── Delete ───────────────────────────────────────────────────────────────────

@@ -18,12 +18,17 @@ Security boundary — everything below is enforced here, not in the caller:
   first-run wizard, and are fed to ``chpasswd``;
 * ``create`` refuses an existing name, makes a private group and a bash shell,
   and grants the service user an ACL on the new home so Files/Photos work;
-* ``delete`` removes the home only when the request explicitly says so.
+* ``delete`` removes the home only when the request explicitly says so;
+* group operations (``create_group`` / ``delete_group`` / ``list_groups`` /
+  ``add_user_to_group`` / ``remove_user_from_group``) follow the same rules:
+  strict names, reserved and system groups (gid < 1000) are never mutable and
+  a group that is somebody's primary group is never deleted.
 
 Runs only as root; ``/etc/sudoers.d/ethos-nas`` grants it argument-free.
 """
 
 import datetime
+import grp
 import json
 import os
 import pwd
@@ -53,7 +58,16 @@ _REQUIRED_KEYS = {
     "lock": frozenset({"action", "username"}),
     "unlock": frozenset({"action", "username"}),
     "delete": frozenset({"action", "username", "remove_home"}),
+    "create_group": frozenset({"action", "name"}),
+    "delete_group": frozenset({"action", "name"}),
+    "list_groups": frozenset({"action"}),
+    "add_user_to_group": frozenset({"action", "username", "group"}),
+    "remove_user_from_group": frozenset({"action", "username", "group"}),
 }
+
+# Groups whose name belongs to the OS or to EthOS itself; they are never
+# listed as mutable even if their gid drifted above 1000.
+RESERVED_GROUPNAMES = RESERVED_USERNAMES
 
 
 class HelperError(ValueError):
@@ -88,6 +102,37 @@ def _username_existing(value) -> str:
         raise HelperError("Linux account not found") from None
     if account.pw_uid < 1000:
         raise HelperError("System accounts cannot be managed here")
+    return value
+
+
+def _group_name_new(value) -> str:
+    """Validate a group name for creation (must not exist yet)."""
+    if not isinstance(value, str) or not USERNAME_RE.fullmatch(value):
+        raise HelperError(
+            "Use lowercase letters, digits, '-' and '_' (max 32, not a trailing '-')")
+    if value.endswith("-"):
+        raise HelperError("The group name must not end with '-'")
+    if value in RESERVED_GROUPNAMES:
+        raise HelperError("That group name is reserved")
+    try:
+        grp.getgrnam(value)
+    except KeyError:
+        return value
+    raise HelperError("That group already exists")
+
+
+def _group_name_existing(value) -> str:
+    """Validate a group name that must exist and be manageable (gid >= 1000)."""
+    if not isinstance(value, str) or not USERNAME_RE.fullmatch(value):
+        raise HelperError("Invalid group name")
+    if value in RESERVED_GROUPNAMES:
+        raise HelperError("This group cannot be managed here")
+    try:
+        group = grp.getgrnam(value)
+    except KeyError:
+        raise HelperError("Group not found") from None
+    if group.gr_gid < 1000:
+        raise HelperError("System groups cannot be managed here")
     return value
 
 
@@ -162,6 +207,67 @@ def _create(username: str, password: str) -> dict:
             "home": account.pw_dir, "acl": acl}
 
 
+def _group_is_primary(gid: int) -> bool:
+    """True when some account still uses this group as its primary group."""
+    try:
+        entries = pwd.getpwall()
+    except KeyError:
+        return False
+    return any(account.pw_gid == gid for account in entries)
+
+
+def _create_group(name: str) -> dict:
+    # groupadd honours login.defs GID_MIN, so the new gid is >= 1000.
+    _run(["groupadd", name])
+    group = grp.getgrnam(name)
+    return {"ok": True, "name": name, "gid": group.gr_gid}
+
+
+def _delete_group(name: str) -> dict:
+    group = grp.getgrnam(name)
+    if _group_is_primary(group.gr_gid):
+        raise HelperError("Group is the primary group of an account and cannot be deleted")
+    try:
+        _run(["groupdel", name])
+    except HelperError as exc:
+        raise HelperError(
+            "Group deletion failed — it may still be in use") from exc
+    return {"ok": True, "name": name}
+
+
+def _list_groups() -> dict:
+    groups = []
+    for entry in grp.getgrall():
+        members = sorted(entry.gr_mem)
+        manageable = (entry.gr_gid >= 1000 and entry.gr_name not in RESERVED_GROUPNAMES)
+        groups.append({"name": entry.gr_name, "gid": entry.gr_gid,
+                       "members": members, "manageable": manageable})
+    groups.sort(key=lambda item: item["name"])
+    return {"ok": True, "groups": groups}
+
+
+def _add_user_to_group(username: str, group_name: str) -> dict:
+    user = _username_existing(username)
+    _group_name_existing(group_name)
+    try:
+        _run(["usermod", "-aG", group_name, user])
+    except HelperError as exc:
+        raise HelperError("Adding the user to the group failed") from exc
+    return {"ok": True, "username": user, "group": group_name}
+
+
+def _remove_user_from_group(username: str, group_name: str) -> dict:
+    user = _username_existing(username)
+    name = _group_name_existing(group_name)
+    if user not in grp.getgrnam(name).gr_mem:
+        raise HelperError("The user is not a member of that group")
+    try:
+        _run(["gpasswd", "-d", user, name])
+    except HelperError as exc:
+        raise HelperError("Removing the user from the group failed") from exc
+    return {"ok": True, "username": user, "group": name}
+
+
 def handle_request(request) -> dict:
     if not isinstance(request, dict):
         raise HelperError("Request must be a JSON object")
@@ -188,6 +294,23 @@ def handle_request(request) -> dict:
         username = _username_existing(request.get("username"))
         _run(["usermod", "-L" if action == "lock" else "-U", username])
         return {"ok": True, "username": username}
+
+    if action == "create_group":
+        name = _group_name_new(request.get("name"))
+        return _create_group(name)
+
+    if action == "delete_group":
+        name = _group_name_existing(request.get("name"))
+        return _delete_group(name)
+
+    if action == "list_groups":
+        return _list_groups()
+
+    if action == "add_user_to_group":
+        return _add_user_to_group(request.get("username"), request.get("group"))
+
+    if action == "remove_user_from_group":
+        return _remove_user_from_group(request.get("username"), request.get("group"))
 
     # delete
     username = _username_existing(request.get("username"))

@@ -71,6 +71,25 @@ shape (`id, username, role, status, created_at, last_login`).
 Error mapping: `404` unknown account, `409` duplicate / last-admin guard /
 self-target guard, `422` username-password-role policy, `503` missing helper.
 
+## Groups (`/api/groups`, admin only, #183)
+
+Groups are real Linux groups (`/etc/group`); every mutation goes through the
+same root-owned helper (`deploy/ethos-user-accounts`, argument-free sudo rule).
+The helper refuses reserved names and system groups (gid < 1000) for mutation
+and never deletes a group that is somebody's primary group.
+
+| Method + path | Body / query | Response |
+|---|---|---|
+| `GET /api/groups` | — | `{groups: [{name, gid, members, manageable}], total}` |
+| `POST /api/groups` | `{name}` | **201** `{ok, name, gid}` |
+| `DELETE /api/groups/{name}` | — | `{ok, name}` |
+| `POST /api/groups/{name}/members` | `{username}` | `{ok, username, group}` |
+| `DELETE /api/groups/{name}/members/{username}` | — | `{ok, username, group}` |
+
+`manageable` is false for system/reserved groups; the UI must not offer
+mutations for them (the API refuses them anyway). Membership changes land in
+`/etc/group` immediately — no restart.
+
 ## Guards
 
 - You cannot demote, disable or delete **your own** account.
@@ -153,5 +172,6 @@ With `remove_ethos_state=true` (default) it also purges:
 - [x] per-user state purge with `remove_ethos_state`
 - [x] Settings → Users management panel and topbar password change
 - [x] helper, API and UI guard tests
-- [ ] Linux group management and per-share ACL editor (TODO.md F-03 remainder)
+- [x] Linux group management (#183): helper actions, `/api/groups`, guard tests
+- [ ] per-share ACL editor (F-03c)
 - [ ] per-user storage quotas (TODO.md F-14)

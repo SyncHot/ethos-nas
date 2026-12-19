@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the root-owned Linux account helper; all commands are mocked."""
 
+import grp
 import importlib.machinery
 import importlib.util
 import pwd
@@ -12,6 +13,7 @@ HELPER_PATH = ROOT / "deploy" / "ethos-user-accounts"
 SETUP_PATH = ROOT / "setup_scripts" / "setup_service.sh"
 loader = importlib.machinery.SourceFileLoader("ethos_user_accounts", str(HELPER_PATH))
 spec = importlib.util.spec_from_loader(loader.name, loader)
+assert spec is not None
 helper = importlib.util.module_from_spec(spec)
 sys.modules[loader.name] = helper
 loader.exec_module(helper)
@@ -29,6 +31,7 @@ def main() -> int:
     accounts = {
         "alice": pwd.struct_passwd(("alice", "x", 1001, 1001, "", "/home/alice", "/bin/bash")),
         "bob": pwd.struct_passwd(("bob", "x", 1002, 1002, "", "/home/bob", "/bin/bash")),
+        "carol": pwd.struct_passwd(("carol", "x", 1003, 1003, "", "/home/carol", "/bin/bash")),
         "root": pwd.struct_passwd(("root", "x", 0, 0, "", "/root", "/bin/bash")),
         "ethos-nas": pwd.struct_passwd(("ethos-nas", "x", 998, 998, "", "/var/lib/ethos-nas", "/usr/sbin/nologin")),
     }
@@ -47,9 +50,36 @@ def main() -> int:
         elif args[0] == "userdel":
             name = args[-1]
             accounts.pop(name, None)
+        elif args[0] == "groupadd":
+            name = args[-1]
+            groups[name] = grp.struct_group((name, "x", 1500 + len(groups), []))
+        elif args[0] == "groupdel":
+            groups.pop(args[-1], None)
         return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
+    groups = {
+        "staff": grp.struct_group(("staff", "x", 1001, ["alice", "bob"])),
+        "docker": grp.struct_group(("docker", "x", 999, [])),          # system group
+        "sudo": grp.struct_group(("sudo", "x", 27, [])),               # system group
+        "ethos-nas": grp.struct_group(("ethos-nas", "x", 998, [])),    # reserved name
+    }
+
+    def fake_getgrnam(name):
+        try:
+            return groups[name]
+        except KeyError:
+            raise KeyError(name) from None
+
+    def fake_getgrall():
+        return list(groups.values())
+
+    def fake_getpwall():
+        return list(accounts.values())
+
     helper.pwd.getpwnam = fake_getpwnam
+    helper.pwd.getpwall = fake_getpwall
+    helper.grp.getgrnam = fake_getgrnam
+    helper.grp.getgrall = fake_getgrall
     helper.subprocess.run = fake_run
 
     # ── create ──────────────────────────────────────────────────────────
@@ -137,12 +167,79 @@ def main() -> int:
         rejected = True
     check("refuses a non-boolean remove_home", rejected and not calls)
 
+    # ── groups (#183) ───────────────────────────────────────────────────
+    accounts["alice"] = pwd.struct_passwd(("alice", "x", 1001, 1001, "", "/home/alice", "/bin/bash"))
+    calls.clear()
+    response = helper.handle_request({"action": "create_group", "name": "photographers"})
+    check("creates a group with groupadd",
+          ["groupadd", "photographers"] in [args for args, _ in calls]
+          and response.get("ok") and isinstance(response.get("gid"), int))
+
+    calls.clear()
+    for request, label in (
+        ({"action": "create_group", "name": "staff"}, "existing group"),
+        ({"action": "create_group", "name": "sudo"}, "reserved name"),
+        ({"action": "create_group", "name": "Photographers"}, "uppercase name"),
+        ({"action": "create_group", "name": "bad-"}, "trailing dash"),
+    ):
+        try:
+            helper.handle_request(request)
+            rejected = False
+        except helper.HelperError:
+            rejected = True
+        check(f"create_group rejects {label}", rejected and not calls)
+
+    calls.clear()
+    response = helper.handle_request({"action": "list_groups"})
+    listed = {item["name"]: item for item in response.get("groups", [])}
+    check("lists groups with members and a manageable flag",
+          listed.get("staff", {}).get("members") == ["alice", "bob"]
+          and listed.get("staff", {}).get("manageable") is True
+          and listed.get("docker", {}).get("manageable") is False
+          and listed.get("ethos-nas", {}).get("manageable") is False)
+    check("listing executes no commands", not calls)
+
+    calls.clear()
+    helper.handle_request({"action": "add_user_to_group", "username": "carol", "group": "staff"})
+    check("adds a user with usermod -aG",
+          ["usermod", "-aG", "staff", "carol"] in [args for args, _ in calls])
+
+    calls.clear()
+    helper.handle_request({"action": "remove_user_from_group", "username": "bob", "group": "staff"})
+    check("removes a member with gpasswd -d",
+          ["gpasswd", "-d", "bob", "staff"] in [args for args, _ in calls])
+
+    calls.clear()
+    for request, label in (
+        ({"action": "add_user_to_group", "username": "carol", "group": "docker"}, "system group"),
+        ({"action": "add_user_to_group", "username": "carol", "group": "sudo"}, "reserved group"),
+        ({"action": "add_user_to_group", "username": "root", "group": "staff"}, "root account"),
+        ({"action": "add_user_to_group", "username": "ghost", "group": "staff"}, "missing account"),
+        ({"action": "remove_user_from_group", "username": "carol", "group": "staff"}, "non-member"),
+        ({"action": "delete_group", "name": "docker"}, "deleting a system group"),
+        ({"action": "delete_group", "name": "staff"}, "deleting a primary group"),
+    ):
+        try:
+            helper.handle_request(request)
+            rejected = False
+        except helper.HelperError:
+            rejected = True
+        check(f"group mutation rejects {label}", rejected and not calls)
+
+    calls.clear()
+    helper.handle_request({"action": "delete_group", "name": "photographers"})
+    check("deletes a manageable group with groupdel",
+          ["groupdel", "photographers"] in [args for args, _ in calls])
+
     # ── request shape ───────────────────────────────────────────────────
     calls.clear()
     for request in (
         {"action": "create", "username": "okname", "password": "correct horse 42", "role": "admin"},
         {"action": "set_password", "username": "bob"},
         {"action": "delete", "username": "bob"},
+        {"action": "create_group", "name": "okgroup", "gid": 2000},
+        {"action": "list_groups", "name": "staff"},
+        {"action": "add_user_to_group", "username": "bob"},
         {"action": "run", "args": ["id"]},
         [],
     ):
