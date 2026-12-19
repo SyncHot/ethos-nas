@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T23:03:38+00:00",
+  "generated_at": "2026-12-19T23:16:29+00:00",
   "latest": {
-    "version": "2.56.83",
-    "git_sha": "abb0ce8",
-    "git_sha_full": "abb0ce8bab77bce9720c48f4d673155960517b93",
-    "build": 761,
-    "released_at": "2026-12-19T23:03:38+00:00",
-    "notes": "Security: optional TOTP two-factor for login with single-use recovery codes"
+    "version": "2.56.84",
+    "git_sha": "06739ba",
+    "git_sha_full": "06739baff0723f5083533af00e07aba8ee9ff0de",
+    "build": 765,
+    "released_at": "2026-12-19T23:16:29+00:00",
+    "notes": "Security: active sessions management — list signed-in devices and revoke one session immediately (Settings → Security)"
   },
   "releases": [
+    {
+      "version": "2.56.84",
+      "git_sha": "06739ba",
+      "git_sha_full": "06739baff0723f5083533af00e07aba8ee9ff0de",
+      "build": 765,
+      "released_at": "2026-12-19T23:16:29+00:00",
+      "notes": "Security: active sessions management — list signed-in devices and revoke one session immediately (Settings → Security)"
+    },
     {
       "version": "2.56.83",
       "git_sha": "abb0ce8",
@@ -201,14 +209,6 @@
       "build": 686,
       "released_at": "2026-12-18T06:59:00+00:00",
       "notes": "Videos: the playback quality preset persists per user and applies automatically to every session"
-    },
-    {
-      "version": "2.56.59",
-      "git_sha": "44771e0",
-      "git_sha_full": "44771e0f9b7e9757fb6b3a5cc1a0fdf3294a7cf6",
-      "build": 682,
-      "released_at": "2026-12-18T06:02:52+00:00",
-      "notes": "Videos: subtitle auto-fetch from OpenSubtitles when no sibling file exists"
     }
   ]
 }
