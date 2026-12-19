@@ -4,7 +4,9 @@
 Run:  .venv/bin/python tests/test_download_transfer.py
 """
 
+import http.client
 import http.server
+import io
 import os
 import shutil
 import socketserver
@@ -12,12 +14,18 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from backend.services.download_transfer import (  # noqa: E402
+    MAX_REDIRECTS,
+    RETRYABLE_NET_ERRORS,
+    RedirectBlockedError,
+    _GuardedRedirectHandler,
     check_disk_space,
     finalize_part,
     part_path,
@@ -105,6 +113,112 @@ def main() -> int:
             srv2.shutdown()
         check("a pre-set stop event returns immediately without writing",
               out == 0 and not os.path.exists(state2["dest"]) and time.time() - started < 5)
+
+        # ── Redirect SSRF guard + per-task headers (ethos-nas#167) ───────────
+        guarded_payload = b"guarded-bytes-123"
+
+        class GuardHandler(http.server.BaseHTTPRequestHandler):
+            """/redirect → 302 loopback hop; /real serves bytes; /guarded needs
+            Referer+Cookie and answers with an RFC 5987 filename*."""
+
+            port = 0  # set once the listening socket exists (fixture convention)
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", f"http://127.0.0.1:{self.port}/real")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                elif self.path == "/real":
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(guarded_payload)))
+                    self.end_headers()
+                    self.wfile.write(guarded_payload)
+                elif self.path == "/guarded":
+                    if not (self.headers.get("Referer") and self.headers.get("Cookie")):
+                        self.send_response(403)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(guarded_payload)))
+                    self.send_header(
+                        "Content-Disposition", "attachment; filename*=UTF-8''guarded%20file.bin")
+                    self.end_headers()
+                    self.wfile.write(guarded_payload)
+                else:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+        srv3 = socketserver.TCPServer(("127.0.0.1", 0), GuardHandler)
+        GuardHandler.port = srv3.server_address[1]
+        threading.Thread(target=srv3.serve_forever, daemon=True).start()
+        port3 = srv3.server_address[1]
+        base3 = f"http://127.0.0.1:{port3}"
+
+        # Default (non-admin): a 302 to loopback must fail without connecting.
+        state3 = {"dest": os.path.join(tmp, "redirect-blocked.bin")}
+        try:
+            stream_to_file(f"{base3}/redirect", state3, 0, threading.Event())
+            check("redirect to a private target raises", False, "no exception")
+        except RedirectBlockedError:
+            check("redirect to a private target raises RedirectBlockedError", True)
+        except Exception as exc:  # noqa: BLE001
+            check("redirect to a private target raises RedirectBlockedError", False, repr(exc))
+        check("blocked redirect writes nothing",
+              not os.path.exists(state3["dest"]) and not os.path.exists(part_path(state3["dest"])))
+        check("RedirectBlockedError is not retryable",
+              not isinstance(RedirectBlockedError("x"), RETRYABLE_NET_ERRORS))
+
+        # Admin (allow_private) follows the same chain.
+        state4 = {"dest": os.path.join(tmp, "redirect-allowed.bin")}
+        written3 = stream_to_file(f"{base3}/redirect", state4, 0, threading.Event(),
+                                  allow_private_redirects=True)
+        check("allow_private follows the redirect chain",
+              written3 == len(guarded_payload) and Path(state4["dest"]).read_bytes() == guarded_payload)
+
+        # Per-task headers reach the server; missing ones fail with 403.
+        state5 = {"dest": os.path.join(tmp, "with-headers.bin")}
+        written4 = stream_to_file(f"{base3}/guarded", state5, 0, threading.Event(),
+                                  headers={"Referer": "https://ref.test/", "Cookie": "session=abc"})
+        check("task headers are sent to the server",
+              written4 == len(guarded_payload) and Path(state5["dest"]).read_bytes() == guarded_payload)
+        try:
+            stream_to_file(f"{base3}/guarded", {"dest": os.path.join(tmp, "no-headers.bin")}, 0,
+                           threading.Event())
+            check("missing required headers → HTTP error", False, "no exception")
+        except urllib.error.HTTPError as exc:
+            check("missing required headers → HTTP error", exc.code == 403, str(exc.code))
+
+        # Unit: hop cap + per-hop guard + admin exemption.
+        req = urllib.request.Request("https://example.com/x")
+        handler = _GuardedRedirectHandler(allow_private=False)
+        handler.hops = MAX_REDIRECTS
+        try:
+            handler.redirect_request(req, io.BytesIO(), 302, "Found", http.client.HTTPMessage(),
+                                     "https://example.com/y")
+            check("redirect hop cap enforced", False, "no exception")
+        except RedirectBlockedError:
+            check("redirect hop cap enforced", True)
+        handler = _GuardedRedirectHandler(allow_private=False)
+        try:
+            handler.redirect_request(req, io.BytesIO(), 302, "Found", http.client.HTTPMessage(),
+                                     "http://127.0.0.1/next")
+            check("per-hop guard blocks loopback", False, "no exception")
+        except RedirectBlockedError:
+            check("per-hop guard blocks loopback", True)
+        handler = _GuardedRedirectHandler(allow_private=True)
+        try:
+            out_req = handler.redirect_request(req, io.BytesIO(), 302, "Found",
+                                               http.client.HTTPMessage(), "http://127.0.0.1/next")
+            check("admin hop to loopback allowed", out_req is not None)
+        except Exception as exc:  # noqa: BLE001
+            check("admin hop to loopback allowed", False, repr(exc))
+        srv3.shutdown()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

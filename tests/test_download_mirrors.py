@@ -88,9 +88,9 @@ def main() -> int:
         print("[validation]")
         fresh = task("https://a.example/file.bin")
         kept = downloads._attach_mirrors(
-            fresh, ["ftp://bad/file", "", "https://a.example/file.bin",
+            fresh, ["file:///etc/passwd", "", "https://a.example/file.bin",
                     "https://b.example/file.bin", "https://b.example/file.bin"])
-        check("only http(s), de-duplicated mirrors are stored",
+        check("invalid/duplicate mirrors are rejected, valid ones stored",
               kept == 2 and fresh["_mirrors"] == ["https://b.example/file.bin"], str(fresh))
         many = task("https://a.example/file.bin")
         downloads._attach_mirrors(many, [f"https://m{i}.example/file.bin" for i in range(20)])
@@ -149,7 +149,8 @@ def main() -> int:
         original_stream = downloads._stream_to_file
 
         def fake_stream(url, state, resume, stop_event, on_chunk, on_open,
-                        limit_bps=0, global_bps=0, limit_key=""):
+                        limit_bps=0, global_bps=0, limit_key="",
+                        headers=None, allow_private_redirects=False):
             seen.append(url)
             if "a.example" in url:
                 raise RuntimeError("HTTP 404 not found")
@@ -175,14 +176,14 @@ def main() -> int:
             mirrors=["https://b.example/file.bin", "https://c.example/file.bin"])))
         check("POST /tasks stores mirrors",
               created.get("mirror_count") == 3 and created.get("mirror_index") == 0, str(created))
-        record = downloads._find(created["id"])
+        record = downloads._find(created["id"]) or {}  # type: ignore — just created, never None
         more = asyncio.run(downloads.add_task_mirrors(
             created["id"], downloads.AddMirrorsRequest(urls=["https://d.example/file.bin"])))
         check("POST /tasks/{id}/mirrors appends",
               more.get("mirror_count") == 4, str(more))
         try:
             asyncio.run(downloads.add_task_mirrors(
-                created["id"], downloads.AddMirrorsRequest(urls=["ftp://nope/file"])))
+                created["id"], downloads.AddMirrorsRequest(urls=["file:///nope"])))
             check("unusable mirrors are rejected", False, "no exception")
         except HTTPException as exc:
             check("unusable mirrors are rejected", exc.status_code == 400)

@@ -71,6 +71,74 @@ def is_file_host(url: str) -> bool:
     return any(host == known or host.endswith("." + known) for known in FILE_HOSTERS)
 
 
+#: Request headers a user may attach to a download task (ethos-nas#167).
+#: Anything else (Host, Content-Length, custom auth schemes, …) is refused —
+#: the engine must not be turned into a generic request forge.
+TASK_HEADER_ALLOWLIST = ("Referer", "Cookie", "Authorization", "User-Agent")
+_TASK_HEADER_MAX_VALUE = 4096
+_TASK_HEADER_MAX_COUNT = 8
+
+
+def sanitize_task_headers(headers) -> dict:
+    """Validate user-supplied request headers for a download task (#167).
+
+    Returns a canonically-cased ``{Header-Name: value}`` dict containing only
+    the :data:`TASK_HEADER_ALLOWLIST` keys. Raises ``ValueError`` with a
+    user-facing message on unknown keys, non-string values, CR/LF characters
+    (header injection), oversized values or too many entries. Pure — no I/O.
+    """
+    if headers in (None, {}):
+        return {}
+    if not isinstance(headers, dict):
+        raise ValueError("headers must be an object of name → value")
+    if len(headers) > _TASK_HEADER_MAX_COUNT:
+        raise ValueError(f"At most {_TASK_HEADER_MAX_COUNT} request headers are allowed")
+    canonical = {name.lower(): name for name in TASK_HEADER_ALLOWLIST}
+    out: dict[str, str] = {}
+    for key, value in headers.items():
+        canon = canonical.get(str(key).lower())
+        if canon is None:
+            raise ValueError(
+                f"Unsupported request header {str(key)[:64]!r} — allowed: {', '.join(TASK_HEADER_ALLOWLIST)}"
+            )
+        if not isinstance(value, str):
+            raise ValueError(f"Header {canon} must be a string")
+        if len(value) > _TASK_HEADER_MAX_VALUE:
+            raise ValueError(f"Header {canon} is too long (max {_TASK_HEADER_MAX_VALUE} characters)")
+        if "\r" in value or "\n" in value:
+            raise ValueError(f"Header {canon} must not contain line breaks")
+        out[canon] = value
+    return out
+
+
+def parse_content_disposition(value: str) -> str:
+    """Filename from a ``Content-Disposition`` header (RFC 6266 + RFC 5987).
+
+    Prefers the extended form ``filename*=charset'lang'value`` with the
+    percent-encoded value decoded through its declared charset, and falls back
+    to a plain (optionally quoted) ``filename=``. Path components are stripped
+    so a header can never steer a write outside the destination directory.
+    Returns ``""`` when neither form yields a usable name. Pure — no I/O.
+    """
+    if not value:
+        return ""
+    # RFC 5987 extensibility grammar: charset ' language' value
+    match = re.search(r"""filename\*\s*=\s*([^';"]*)'[^']*'((?:[^";]|\\.)+?)(?:\s*;|$)""", value, flags=re.IGNORECASE)
+    if match:
+        charset = (match.group(1) or "utf-8").strip() or "utf-8"
+        try:
+            name = urllib.parse.unquote_to_bytes(match.group(2).strip()).decode(charset, errors="replace")
+        except LookupError:
+            name = ""  # unknown charset — fall through to the plain filename
+        name = os.path.basename(name.replace("\\", "/")).strip()
+        if name:
+            return name
+    match = re.search(r"""filename\s*=\s*"?([^";]+)"?""", value, flags=re.IGNORECASE)
+    if match:
+        return os.path.basename(match.group(1).strip().replace("\\", "/")).strip()
+    return ""
+
+
 def parse_probe_headers(url: str, headers) -> dict:
     """Pure parser for a probed response → ``{size, name, content_type}``.
 
@@ -102,11 +170,9 @@ def parse_probe_headers(url: str, headers) -> dict:
 
     content_type = _header("Content-Type").split(";")[0].strip().lower()
 
-    name = ""
-    disposition = _header("Content-Disposition")
-    match = re.search(r"""filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?""", disposition, flags=re.IGNORECASE)
-    if match:
-        name = os.path.basename(match.group(1).strip().replace("\\", "/")).strip()
+    # RFC 6266/5987 parsing lives in parse_content_disposition so the probe
+    # and the transfer engine agree on `filename=` vs `filename*=` (#167).
+    name = parse_content_disposition(_header("Content-Disposition"))
     if not name:
         name = name_from_url(url)
     return {"size": size, "name": name, "content_type": content_type}

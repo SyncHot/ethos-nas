@@ -14,7 +14,9 @@ logger = logging.getLogger("ethos-nas.services.download_tasks")
 MAX_TASK_HISTORY = 500
 TERMINAL_STATUSES = ("completed", "error", "canceled")
 IN_FLIGHT_STATUSES = ("downloading", "waiting", "debrid_downloading", "debrid_selecting")
-_SECRET_FIELDS = ("_events", "_debrid_key")
+# `_task_headers`: user-supplied Referer/Cookie/Authorization for the built-in
+# HTTP engine (#167) — memory only, never persisted in plaintext.
+_SECRET_FIELDS = ("_events", "_debrid_key", "_task_headers")
 # Per-file transient values: multihoster links may carry a session Cookie in
 # `_link_url_headers`; it must never land in downloads_tasks.json.
 _FILE_SECRET_FIELDS = ("_link_url_headers",)

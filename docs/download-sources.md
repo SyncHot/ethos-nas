@@ -58,7 +58,7 @@ user-facing message; the router maps it to HTTP 400.
 | 1 | ethos-nas#165 — `source` per task (`auto`/`direct`/`<provider>`) in API | ethos-nas | [x] |
 | 1 | ethos-packages#50 — UI „Download via" + source tag | ethos-packages | [ ] |
 | 2 | ethos-nas#166 — dynamic provider hosters + `custom_hosters` + probe (Test link) | ethos-nas | [ ] |
-| 3 | ethos-nas#167 — HTTP engine: per-task headers/cookies, redirect SSRF guard, `filename*` | ethos-nas | [ ] |
+| 3 | ethos-nas#167 — HTTP engine: per-task headers/cookies, redirect SSRF guard, `filename*` | ethos-nas | [x] |
 | 4 | ethos-nas#168 — `ftp://` + `ftps://` | ethos-nas | [x] |
 | 5 | ethos-nas#169 — local torrent provider slot + ethos-packages#52 engine package | both | [ ] |
 | 6 | ethos-nas#170 — yt-dlp/ffmpeg routing + ethos-packages#51 engine package | both | [x] |
@@ -114,10 +114,27 @@ Acceptance:
 
 ### Phase 3 — HTTP engine hardening (ethos-nas#167)
 
-- Optional per-task `headers` allowlist (`Referer`, `Cookie`, `Authorization`,
-  `User-Agent`) forwarded through retries/mirrors, never exposed in `_public`/logs/store.
-- Redirect validation (`HTTPRedirectHandler` re-checking `is_blocked_ip`) + chain limit.
-- RFC 5987 `filename*=` decoding.
+- **DONE** (ethos-nas#167):
+  - Per-task `headers` on `POST /tasks`: allowlist `Referer`, `Cookie`,
+    `Authorization`, `User-Agent` (`download_urls.sanitize_task_headers` —
+    canonical casing, no CR/LF, size/count caps). Stored as `_task_headers`,
+    listed in `download_tasks._SECRET_FIELDS` → **memory only**, never in
+    `downloads_tasks.json`, `_public` or logs. Forwarded to `stream_to_file`
+    by the HTTP worker, so internal retries and mirror failover keep them.
+    Not applied to FTP (anonymous) or debrid/provider routes (provider headers win).
+  - Redirect SSRF guard: `download_transfer._GuardedRedirectHandler` re-resolves
+    every hop and refuses private/loopback/link-local targets
+    (`is_blocked_ip`) with a non-retryable `RedirectBlockedError`; chain cap
+    `MAX_REDIRECTS = 10` for everyone. The exemption is the task creator's admin
+    flag snapshotted at creation time (`_allow_private`) — workers run in system
+    scope, so the role cannot be re-derived there; background creators fail closed.
+  - RFC 5987 `filename*=` decoding: `download_urls.parse_content_disposition`
+    (RFC 6266 + 5987, charset-aware percent-decoding, basename sanitisation) is
+    used by both the transfer engine's `_on_open` rename and `parse_probe_headers`.
+  - Tests: `tests/test_download_transfer.py` (hop guard incl. a real 302→127.0.0.1
+    fixture, header pass-through), `tests/test_download_urls.py` (CD parser +
+    header allowlist), `tests/test_download_providers_api.py` (API: allowlist 400,
+    redirect chain + `filename*` end-to-end, store redaction).
 
 ### Phase 4 — FTP (ethos-nas#168)
 

@@ -114,6 +114,68 @@ def main() -> int:
     finally:
         shutil.rmtree(tmp2, ignore_errors=True)
 
+    print("content-disposition parsing (#167)")
+    check("plain quoted filename", du.parse_content_disposition('attachment; filename="file.mkv"') == "file.mkv")
+    check("plain unquoted filename", du.parse_content_disposition("attachment; filename=file.mkv") == "file.mkv")
+    check(
+        "RFC 5987 filename* decoded",
+        du.parse_content_disposition("attachment; filename*=UTF-8''czyste%20nazwa.mkv") == "czyste nazwa.mkv",
+    )
+    check(
+        "filename* with language tag",
+        du.parse_content_disposition("attachment; filename*=UTF-8'en'caf%C3%A9.mkv") == "café.mkv",
+    )
+    check(
+        "filename* wins over filename",
+        du.parse_content_disposition("attachment; filename=plain.bin; filename*=UTF-8''x%C3%B3w.mkv") == "xów.mkv",
+    )
+    check(
+        "filename* percent-encoded semicolon stays in the name",
+        du.parse_content_disposition("attachment; filename*=UTF-8''a%3Bb.mkv") == "a;b.mkv",
+    )
+    check(
+        "non-UTF-8 charset decoded through its own charset",
+        du.parse_content_disposition("attachment; filename*=iso-8859-1''caf%E9.mkv") == "café.mkv",
+    )
+    check(
+        "unknown charset falls back to the plain filename",
+        du.parse_content_disposition("attachment; filename*=x-y''abc; filename=plain.bin") == "plain.bin",
+    )
+    check(
+        "path traversal in filename* is basenamed",
+        du.parse_content_disposition("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd") == "passwd",
+    )
+    check("empty header → ''", du.parse_content_disposition("") == "")
+    check("no filename params → ''", du.parse_content_disposition("attachment") == "")
+
+    print("task header allowlist (#167)")
+    check("None → {}", du.sanitize_task_headers(None) == {})
+    check("empty dict → {}", du.sanitize_task_headers({}) == {})
+    check(
+        "allowlist canonical casing",
+        du.sanitize_task_headers(
+            {"referer": "https://x.test/", "COOKIE": "a=b", "authorization": "Bearer t", "user-agent": "UA"}
+        )
+        == {"Referer": "https://x.test/", "Cookie": "a=b", "Authorization": "Bearer t", "User-Agent": "UA"},
+    )
+    for bad, label in (
+        ({"Host": "evil"}, "unknown key"),
+        ({"X-Forwarded-For": "1.2.3.4"}, "custom key"),
+        ({"Referer": 42}, "non-string value"),
+        ({"Cookie": "a\r\nX-Injected: 1"}, "CRLF injection"),
+        ({"Referer": "x" * 5000}, "oversized value"),
+    ):
+        try:
+            du.sanitize_task_headers(bad)
+            check(f"rejects {label}", False, "accepted")
+        except ValueError:
+            check(f"rejects {label}", True)
+    try:
+        du.sanitize_task_headers({f"Referer{i}": "x" for i in range(9)})
+        check("rejects more than 8 entries", False, "accepted")
+    except ValueError:
+        check("rejects more than 8 entries", True)
+
     print()
     if FAILURES:
         print(f"{len(FAILURES)} check(s) failed")

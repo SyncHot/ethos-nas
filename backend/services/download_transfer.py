@@ -10,10 +10,14 @@ import http.client
 import logging
 import os
 import shutil
+import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+
+from backend.services import download_urls
 
 logger = logging.getLogger("ethos-nas.services.download_transfer")
 
@@ -31,6 +35,48 @@ RETRYABLE_NET_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException
                         urllib.error.URLError)
 MAX_TRANSFER_RETRIES = 10   # per file, before the task is marked failed
 RETRY_BACKOFF_CAP = 30.0    # seconds
+# Redirect-chain cap (ethos-nas#167): applies to every transfer, admins included.
+MAX_REDIRECTS = 10
+
+
+class RedirectBlockedError(RuntimeError):
+    """A redirect hop was refused — private target, unresolvable host or hop cap.
+
+    Deliberately NOT in RETRYABLE_NET_ERRORS: a blocked hop must fail the task
+    immediately instead of retrying into the same guard (SSRF protection).
+    """
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Re-checks every redirect hop before the connection is made (#167).
+
+    The initial URL passes ``_reject_private_url`` at task-creation time, but a
+    public host can 302 to ``127.0.0.1`` / RFC1918 / cloud-metadata addresses —
+    without this guard the NAS becomes an internal-network proxy. Each hop is
+    resolved and checked with ``download_urls.is_blocked_ip``; ``allow_private``
+    (captured from the task creator's role — workers run in system scope) lets
+    admins point downloads at LAN sources, matching the add-time guard.
+    """
+
+    def __init__(self, allow_private: bool = False):
+        super().__init__()
+        self._allow_private = allow_private
+        self.hops = 0
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.hops >= MAX_REDIRECTS:
+            raise RedirectBlockedError("too many redirects")
+        self.hops += 1
+        if not self._allow_private:
+            host = urllib.parse.urlparse(newurl).hostname or ""
+            try:
+                infos = socket.getaddrinfo(host, None)
+            except OSError as exc:
+                raise RedirectBlockedError(f"cannot resolve redirect host: {exc}") from exc
+            for info in infos:
+                if download_urls.is_blocked_ip(str(info[4][0])):
+                    raise RedirectBlockedError("private, loopback or link-local address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def part_path(dest: str) -> str:
@@ -126,7 +172,8 @@ def check_disk_space(task: dict, cfg: dict) -> str:
 
 def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threading.Event,
                    on_chunk=None, on_open=None, limit_bps: int = 0, global_bps: int = 0,
-                   limit_key: str = "", headers: dict | None = None) -> int:
+                   limit_key: str = "", headers: dict | None = None,
+                   allow_private_redirects: bool = False) -> int:
     """Stream `url` into `state["dest"]`, resuming from `resume_from` bytes on disk.
 
     `state` is a mutable dict holding at least {"dest": str}; callers may change
@@ -141,9 +188,12 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
     file is opened for each attempt; on_chunk(pos) after every chunk written
     (pos = new absolute file position). Returns the final file size in bytes.
 
-    `headers` carries optional provider-resolved request metadata (Referer,
-    Cookie) — a multihoster link may require them; they never replace the
-    Range/UA headers the engine owns.
+    `headers` carries optional request metadata (Referer, Cookie,
+    Authorization, User-Agent) — user-supplied per-task headers (#167) or
+    provider-resolved ones for multihoster links; they never replace the
+    Range header the engine owns. Every redirect hop is re-checked against the
+    private-network guard (#167); `allow_private_redirects` (the task creator's
+    admin flag, captured at creation time) exempts LAN sources.
     """
     pos = max(0, int(resume_from or 0))
     retries = 0
@@ -151,6 +201,7 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
     extra_headers = {str(k): str(v) for k, v in (headers or {}).items() if v}
     # A package limit is shared by every part; a per-task limit spaces only this file.
     own_limiter = shared_limiter(limit_key) if limit_key else RateLimiter()
+    opener = urllib.request.build_opener(_GuardedRedirectHandler(allow_private_redirects))
     while True:
         if stop_event.is_set():
             return pos
@@ -159,7 +210,8 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
             request_headers["Range"] = f"bytes={pos}-"
         try:
             req = urllib.request.Request(url, headers=request_headers)
-            with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 — scheme checked by caller
+            # Guarded opener: every redirect hop re-runs the SSRF check (#167).
+            with opener.open(req, timeout=60) as resp:  # nosec B310 — scheme checked by caller
                 status = getattr(resp, "status", 200)
                 start_pos = pos
                 if pos > 0 and status == 200:

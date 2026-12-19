@@ -500,11 +500,110 @@ def main() -> int:
             str((cfg or {}).get("debrid")),
         )
 
+        print("\nPer-task headers + redirect guard (#167)")
+        hdr_port = _free_port()
+
+        class _HdrHandler(http.server.BaseHTTPRequestHandler):
+            """302 → /final (loopback hop, admin-allowed) which demands the
+            task's Referer+Cookie and answers with an RFC 5987 filename*."""
+
+            port = 0
+
+            def log_message(self, *args):
+                return
+
+            def do_GET(self):
+                if self.path == "/start":
+                    self.send_response(302)
+                    self.send_header("Location", f"http://127.0.0.1:{self.port}/final")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                elif self.path == "/final":
+                    if not (self.headers.get("Referer") and self.headers.get("Cookie")):
+                        self.send_response(403)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(FILE_BYTES)))
+                    self.send_header("Content-Disposition", "attachment; filename*=UTF-8''nowa%20nazwa.bin")
+                    self.end_headers()
+                    self.wfile.write(FILE_BYTES)
+                else:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+        hdr_fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _HdrHandler)
+        _HdrHandler.port = hdr_fixture.server_address[1]
+        threading.Thread(target=hdr_fixture.serve_forever, daemon=True).start()
+        hdr_url = f"http://127.0.0.1:{_HdrHandler.port}/start"
+        try:
+            status, body = _call(
+                base,
+                "POST",
+                "/api/downloads/tasks",
+                admin,
+                {"url": hdr_url, "headers": {"Referer": "https://ref.test/", "X-Nope": "1"}},
+            )
+            detail = str((body or {}).get("detail") or "")
+            check(
+                "a header outside the allowlist → 400",
+                status == 400 and "Referer" in detail,
+                f"HTTP {status}: {body}",
+            )
+            status, body = _call(
+                base,
+                "POST",
+                "/api/downloads/tasks",
+                admin,
+                {"url": hdr_url, "headers": {"referer": "https://ref.test/", "cookie": "session=***"}},
+            )
+            check(
+                "POST /tasks accepts allowlisted headers (canonical casing)",
+                status == 200 and (body or {}).get("kind") == "http",
+                f"HTTP {status}: {body}",
+            )
+            hdr_id = (body or {}).get("id") if isinstance(body, dict) else None
+            if hdr_id:
+                deadline = time.time() + 30
+                final_task: dict = {}
+                while time.time() < deadline:
+                    status, final_task = _call(base, "GET", f"/api/downloads/tasks/{hdr_id}", admin)
+                    if (final_task or {}).get("status") in ("completed", "error", "canceled"):
+                        break
+                    time.sleep(0.4)
+                check(
+                    "the task completes through the redirect chain with its headers",
+                    (final_task or {}).get("status") == "completed",
+                    f"{(final_task or {}).get('status')}: {(final_task or {}).get('error')}",
+                )
+                check(
+                    "RFC 5987 filename* names the saved file",
+                    (final_task or {}).get("name") == "nowa nazwa.bin",
+                    str((final_task or {}).get("name")),
+                )
+                saved = download_dir / "nowa nazwa.bin"
+                check(
+                    "the file lands in the download dir with the decoded name",
+                    saved.is_file() and saved.read_bytes() == FILE_BYTES,
+                    str(saved),
+                )
+                check(
+                    "_public never echoes the header values",
+                    "session=***" not in json.dumps(final_task) and "_task_headers" not in final_task,
+                    str(sorted(final_task or {})),
+                )
+        finally:
+            hdr_fixture.shutdown()
+            hdr_fixture.server_close()
+
         print("\nPersistence")
         tasks_file = data_dir / "downloads_tasks.json"
         raw = tasks_file.read_text(encoding="utf-8") if tasks_file.is_file() else ""
         check("tasks store has no credentials", PASSWORD not in raw and USERNAME not in raw)
         check("tasks store has no per-file headers", "_link_url_headers" not in raw)
+        check("tasks store has no per-task headers (#167)", "_task_headers" not in raw and "session=***" not in raw)
     finally:
         proc.terminate()
         try:

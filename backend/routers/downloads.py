@@ -129,6 +129,13 @@ class AddTaskRequest(BaseModel):
     mirrors: list[str] | None = Field(
         default=None, max_length=10, description="Alternative URLs tried in order when the source fails"
     )
+    headers: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Optional request headers for the built-in HTTP engine (allowlist: Referer, Cookie, "
+            "Authorization, User-Agent). Kept in memory only — never persisted or echoed back."
+        ),
+    )
     source: str | None = Field(
         default=None,
         max_length=32,
@@ -788,6 +795,7 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             global_bps=int(limits.get("global_bps") or 0),
             limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
             headers=f.get("_link_url_headers") or None,
+            allow_private_redirects=bool(task.get("_allow_private")),
         )
         # Only mark complete when the transfer actually finished — a pause
         # mid-file must leave it resumable instead of corrupting on re-scan.
@@ -1341,9 +1349,9 @@ def _mirror_urls(task: dict) -> list[str]:
 def _attach_mirrors(task: dict, extras) -> int:
     """Validate and store extra source URLs; returns how many are now configured.
 
-    Invalid, non-http(s), private-network (for non-admins) and duplicate URLs are
-    skipped with a log line instead of failing the whole add — a bad mirror must
-    not block the working source.
+    Invalid, unsupported-scheme (ftp/ftps joined http(s) in #168), private-network
+    (for non-admins) and duplicate URLs are skipped with a log line instead of
+    failing the whole add — a bad mirror must not block the working source.
     """
     if task.get("kind") not in _MIRROR_KINDS:
         return 0
@@ -1465,16 +1473,15 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
 
     def _on_open(status, content_length, headers, start_pos):
         nonlocal last_bytes, last_t, ema
-        # Content-Disposition may name the file better than the URL did (first attempt only).
+        # Content-Disposition may name the file better than the URL did (first
+        # attempt only); RFC 5987 `filename*=` is decoded too (#167).
         if not state["opened"]:
-            cd = headers.get("Content-Disposition") or ""
-            if "filename=" in cd and not _tasks_changed_name(task):
-                fname = cd.split("filename=", 1)[1].strip().strip('"').strip("'")
-                if fname and "/" not in fname and "\\" not in fname and not os.path.exists(state["dest"]):
-                    base = os.path.dirname(state["dest"]) or "."
-                    state["dest"] = _unique_dest(base, fname)
-                    task["name"] = fname
-                    task["path"] = state["dest"]
+            fname = download_urls.parse_content_disposition(headers.get("Content-Disposition") or "")
+            if fname and not _tasks_changed_name(task) and not os.path.exists(state["dest"]):
+                base = os.path.dirname(state["dest"]) or "."
+                state["dest"] = _unique_dest(base, fname)
+                task["name"] = fname
+                task["path"] = state["dest"]
             state["opened"] = True
         # Server answered 200 (ignoring Range) → start fresh from zero.
         if resume > 0 and status == 200:
@@ -1537,6 +1544,10 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
             global_bps=int(limits.get("global_bps") or 0),
             limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
+            # Per-task request headers (#167) survive internal retries and
+            # mirror failover — the same in-memory task dict backs both.
+            headers=task.get("_task_headers") or None,
+            allow_private_redirects=bool(task.get("_allow_private")),
         )
     task["speed"] = 0
     _save_tasks()
@@ -2021,6 +2032,9 @@ def _make_debrid_task(
         "name": name,
         "path": os.path.abspath(os.path.join(target_dir, name)),
         "kind": "debrid",
+        # Redirect-guard exemption snapshot (#167); background creators (watch
+        # folders) run without a request role → fail closed to False.
+        "_allow_private": _is_admin(),
         "owner": _owner(),
         "source": source,
         "provider": provider,
@@ -2042,14 +2056,23 @@ def _make_debrid_task(
 
 
 def _queue_http_task(
-    cfg: dict, target_dir: str, url: str, name_raw: str | None, source: str, category: str, mirrors
+    cfg: dict,
+    target_dir: str,
+    url: str,
+    name_raw: str | None,
+    source: str,
+    category: str,
+    mirrors,
+    headers: dict | None = None,
 ) -> dict:
     """Create + persist a built-in HTTP-engine task for one direct file URL.
 
     Shared by `POST /tasks` and the streaming-engine resolve path (#170): when
     the engine returns a single direct URL, the download runs exactly like a
-    plain http task. Raises HTTPException for an unwritable folder or a
-    duplicate-policy conflict; the caller pumps and returns `_public(task)`.
+    plain http task. `headers` are the allowlist-validated per-task request
+    headers (#167), kept in memory only. Raises HTTPException for an unwritable
+    folder or a duplicate-policy conflict; the caller pumps and returns
+    `_public(task)`.
     """
     name = (name_raw or "").strip() or _name_from_url(url)
     # Sanitize the filename (no path traversal, no NUL).
@@ -2080,6 +2103,12 @@ def _queue_http_task(
         "error": "",
         "_resume_pos": 0,
         "_name_fixed": bool((name_raw or "").strip()),
+        # In-memory only (#167): `_task_headers` is stripped at persist time
+        # (download_tasks._SECRET_FIELDS); `_allow_private` snapshots the
+        # creator's admin flag for the redirect guard — workers run in system
+        # scope, so the role cannot be re-derived there.
+        "_task_headers": dict(headers or {}),
+        "_allow_private": _is_admin(),
         "category": category,
         "created_at": _now(),
         "started_at": 0,
@@ -2103,6 +2132,12 @@ async def add_task(payload: AddTaskRequest):
     raw_url = payload.url.strip()
     if not raw_url:
         raise HTTPException(status_code=400, detail="URL is required")
+    # Per-task request headers (#167): allowlist-validated up front so a bad
+    # header fails the add regardless of which engine route the URL takes.
+    try:
+        task_headers = download_urls.sanitize_task_headers(payload.headers)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not pressure_guard.heavy_work_allowed():
         raise HTTPException(
             status_code=503, detail="The NAS is low on memory — try again in a moment", headers={"Retry-After": "30"}
@@ -2197,7 +2232,16 @@ async def add_task(payload: AddTaskRequest):
             # resolved URL goes through the same validation as any user URL).
             direct_url = _validate_url(direct_url)
             _reject_private_url(direct_url)
-            task = _queue_http_task(cfg, target_dir, direct_url, payload.name, source, category, payload.mirrors)
+            task = _queue_http_task(
+                cfg,
+                target_dir,
+                direct_url,
+                payload.name,
+                source,
+                category,
+                payload.mirrors,
+                headers=task_headers,
+            )
             await _pump()
             return _public(task)
         # Otherwise delegate: the engine runs yt-dlp/ffmpeg; sync its progress.
@@ -2262,6 +2306,8 @@ async def add_task(payload: AddTaskRequest):
             "name": name,
             "path": target_dir,
             "kind": "debrid_link",
+            # Redirect-guard exemption snapshot (#167) — see _queue_http_task.
+            "_allow_private": _is_admin(),
             "owner": _owner(),
             "source": source,
             "_name_fixed": bool((payload.name or "").strip()),
@@ -2288,7 +2334,16 @@ async def add_task(payload: AddTaskRequest):
         return _public(task)
 
     # ── Plain http(s) URL → built-in engine ─────────────────────────────────
-    task = _queue_http_task(cfg, target_dir, url, payload.name, source, category, payload.mirrors)
+    task = _queue_http_task(
+        cfg,
+        target_dir,
+        url,
+        payload.name,
+        source,
+        category,
+        payload.mirrors,
+        headers=task_headers,
+    )
     await _pump()
     return _public(task)
 

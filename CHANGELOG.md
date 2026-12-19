@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.69] - 2026-12-19
+
+### Added
+
+- Downloads: **per-task request headers** — `POST /api/downloads/tasks` accepts an optional `headers` object
+  (allowlist: `Referer`, `Cookie`, `Authorization`, `User-Agent`) that the built-in HTTP engine sends with every
+  attempt, including retries and mirror failover. Values are kept in memory only — never written to the task
+  store, API responses or logs (#167).
+- Downloads: **redirect SSRF guard** — every redirect hop of a download is re-resolved and refused when it points
+  at a private/loopback/link-local address (non-admin tasks fail with a readable error instead of connecting);
+  redirect chains are capped at 10 hops. Admins keep LAN sources (#167).
+- Downloads: **RFC 5987 `filename*=`** — `Content-Disposition: filename*=UTF-8''…` headers are now percent-decoded
+  through their declared charset when naming a download (probe and engine agree on one parser) (#167).
+
 ## [2.56.68] - 2026-12-19
 
 ### Added

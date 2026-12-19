@@ -138,7 +138,7 @@ def unit_parser() -> None:
         "https://example.com/x",
         {"Content-Disposition": "attachment; filename*=UTF-8''czyste%20nazwa.mkv"},
     )
-    check("RFC 5987 filename* decoded", out["name"] == "czyste%20nazwa.mkv", str(out))
+    check("RFC 5987 filename* decoded", out["name"] == "czyste nazwa.mkv", str(out))
 
     # Case-insensitive lookup (http.client.HTTPMessage is case-insensitive;
     # plain dicts must work too for the unit tests).
