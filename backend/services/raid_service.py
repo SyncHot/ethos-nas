@@ -23,7 +23,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-logger = logging.getLogger("ethos-nas.services.raid")
+logger = logging.getLogger("ethos-nas.services.raid_service")
 
 MDSTAT_PATH = Path("/proc/mdstat")
 

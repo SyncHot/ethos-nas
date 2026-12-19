@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from backend.config import settings
 from backend.services import json_store
 
-logger = logging.getLogger("ethos-nas.services.audit")
+logger = logging.getLogger("ethos-nas.services.audit_service")
 
 DATA_FILE = settings.DATA_DIR / "audit.json"
 SCHEMA_VERSION = 1

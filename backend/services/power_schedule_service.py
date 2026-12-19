@@ -28,7 +28,7 @@ from backend.config import settings
 from backend.services import json_store
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.power_schedule")
+logger = logging.getLogger("ethos-nas.services.power_schedule_service")
 
 DATA_FILE = settings.DATA_DIR / "power_schedule.json"
 SCHEMA_VERSION = 1

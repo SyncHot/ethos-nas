@@ -26,7 +26,7 @@ import time
 
 from backend.config import settings
 
-logger = logging.getLogger("ethos-nas.services.ups")
+logger = logging.getLogger("ethos-nas.services.ups_service")
 
 CACHE_SECONDS = 30.0
 UPSC_TIMEOUT = 5
