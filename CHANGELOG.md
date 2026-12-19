@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.72] - 2026-12-19
+
+### Added
+
+- **Power & Wake-on-LAN** (Settings → Power, admin-only): persisted power entries — name, MAC,
+  optional IP and optional `HH:MM` schedule — managed through a new `/api/power` CRUD API backed by
+  a versioned store, so they survive restarts. "Send now" fires the WoL magic packet immediately
+  (UDP broadcast + optional directed send) and reports the outcome through the notification center.
+  (#180)
+
 ## [2.56.71] - 2026-12-19
 
 ### Added
