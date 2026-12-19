@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T22:00:04+00:00",
+  "generated_at": "2026-12-19T22:07:10+00:00",
   "latest": {
-    "version": "2.56.77",
-    "git_sha": "5615c13",
-    "git_sha_full": "5615c135a51314dfd942171124ced9bfb16d8cd8",
-    "build": 742,
-    "released_at": "2026-12-19T22:00:04+00:00",
-    "notes": "Sharing: effective per-user permissions report — Access button on every outgoing share shows who can reach it (owner/recipients/all) with read-only state and reason"
+    "version": "2.56.78",
+    "git_sha": "f1b789e",
+    "git_sha_full": "f1b789eca5da67825439718e9f87070e9e7b28a1",
+    "build": 745,
+    "released_at": "2026-12-19T22:07:10+00:00",
+    "notes": "Logs: Audit, Power Scheduling, RAID and UPS services now report under full module names so log-viewer filtering works for them"
   },
   "releases": [
+    {
+      "version": "2.56.78",
+      "git_sha": "f1b789e",
+      "git_sha_full": "f1b789eca5da67825439718e9f87070e9e7b28a1",
+      "build": 745,
+      "released_at": "2026-12-19T22:07:10+00:00",
+      "notes": "Logs: Audit, Power Scheduling, RAID and UPS services now report under full module names so log-viewer filtering works for them"
+    },
     {
       "version": "2.56.77",
       "git_sha": "5615c13",
@@ -201,14 +209,6 @@
       "build": 664,
       "released_at": "2026-12-17T20:32:39+00:00",
       "notes": "Settings: admins can set the recycle-bin retention (days) in Settings → Maintenance; the sweeper honors the stored policy"
-    },
-    {
-      "version": "2.56.53",
-      "git_sha": "fa3a9e0",
-      "git_sha_full": "fa3a9e09ec9cf69a5ef6e573f1e5c2a75a45eb0f",
-      "build": 660,
-      "released_at": "2026-12-17T19:47:02+00:00",
-      "notes": "Storage: per-user quotas — admins set disk limits in Settings → Users, over-quota writes are refused (413), Storage → Users shows usage with progress bars (#156)"
     }
   ]
 }
