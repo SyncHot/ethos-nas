@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.84] - 2026-12-20
+
+### Added
+
+- Security: active sessions management — Settings → Security now lists every
+  device signed in with your account (browser/OS label, last seen) and lets you
+  revoke a single session immediately; that device must sign in again. Password
+  changes and API-key rotation still revoke everything at once.
+
 ## [2.56.83] - 2026-12-20
 
 ### Added
