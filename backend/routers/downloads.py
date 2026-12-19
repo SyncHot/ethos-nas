@@ -57,6 +57,7 @@ from backend.services import path_scope, pressure_guard, user_data
 from backend.services import download_rss
 from backend.services.bencode import parse_magnet as _parse_magnet
 from backend.services.bencode import parse_torrent as _parse_torrent
+from backend.services.download_ftp import stream_from_ftp as _stream_from_ftp
 from backend.services.download_transfer import check_disk_space as _check_disk_space
 from backend.services.download_transfer import finalize_part as _finalize_part
 from backend.services.download_transfer import part_path as _part_path
@@ -114,7 +115,7 @@ class AddTaskRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
 
-    url: str = Field(min_length=1, max_length=8192, description="http(s), magnet: or premium hoster link")
+    url: str = Field(min_length=1, max_length=8192, description="http(s), ftp(s), magnet: or premium hoster link")
     name: str | None = Field(default=None, max_length=255)
     folder: str | None = Field(
         default=None, max_length=4096, description="Absolute path or a subpath of the download dir"
@@ -1467,17 +1468,31 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     _ensure_download_dir(state["dest"])
     limits = cfg.get("speed_limit") or {}
     pkg_key, pkg_limit = _package_limit(task, cfg)
-    _stream_to_file(
-        url,
-        state,
-        resume,
-        stop_event,
-        _on_chunk,
-        _on_open,
-        limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
-        global_bps=int(limits.get("global_bps") or 0),
-        limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
-    )
+    if urllib.parse.urlparse(url).scheme.lower() in ("ftp", "ftps"):
+        # FTP/FTPS run the ftplib engine (ethos-nas#168); same callbacks and
+        # .part contract as the HTTP streamer above.
+        _stream_from_ftp(
+            url,
+            state,
+            resume,
+            stop_event,
+            _on_chunk,
+            _on_open,
+            limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
+            global_bps=int(limits.get("global_bps") or 0),
+        )
+    else:
+        _stream_to_file(
+            url,
+            state,
+            resume,
+            stop_event,
+            _on_chunk,
+            _on_open,
+            limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
+            global_bps=int(limits.get("global_bps") or 0),
+            limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
+        )
     task["speed"] = 0
     _save_tasks()
 
@@ -2101,6 +2116,20 @@ async def add_task(payload: AddTaskRequest):
     # ── Premium file-hosting link (RapidGator, Mega, …) → link task ─────────
     url = _validate_url(raw_url)
     _reject_private_url(url)
+
+    # ── FTP/FTPS → built-in engine (ethos-nas#168) ─────────────────────────
+    # Link providers and the streaming engine cannot fetch FTP, so only
+    # auto/direct apply; everything else is a readable 400. The private-network
+    # guard above already resolved + checked this scheme's host.
+    if urllib.parse.urlparse(url).scheme.lower() in ("ftp", "ftps"):
+        if source not in ("auto", "direct"):
+            raise HTTPException(
+                status_code=400,
+                detail="FTP/FTPS downloads use the built-in engine — source must be 'auto' or 'direct'",
+            )
+        task = _queue_http_task(cfg, target_dir, url, payload.name, source, category, payload.mirrors)
+        await _pump()
+        return _public(task)
 
     # ── Streaming URL (HLS/DASH, yt-dlp sites) → download engine package (#170)
     use_engine, _engine_id = _providers.select_engine_route(cfg, url, source)

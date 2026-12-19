@@ -17,8 +17,9 @@ import urllib.parse
 
 logger = logging.getLogger("ethos-nas.services.download_urls")
 
-#: Only plain web links may enter the engine.
-ALLOWED_SCHEMES = {"http", "https"}
+#: Plain web links and FTP may enter the engine (ftp/ftps run the built-in
+#: transfer engine; see services/download_ftp.py, ethos-nas#168).
+ALLOWED_SCHEMES = {"http", "https", "ftp", "ftps"}
 
 #: Links from these hosts are routed through the configured debrid provider;
 #: any other http(s) URL is downloaded directly by the built-in engine.
@@ -59,9 +60,13 @@ def validate_url(url: str, allowed_schemes: set[str] | None = None) -> str:
         raise ValueError("URL is required")
     parsed = urllib.parse.urlparse(text)
     if parsed.scheme.lower() not in (allowed_schemes or ALLOWED_SCHEMES):
-        raise ValueError("Only http:// and https:// URLs are allowed")
+        raise ValueError("Only http://, https://, ftp:// and ftps:// URLs are allowed")
     if not parsed.netloc:
         raise ValueError("URL must include a host")
+    if parsed.scheme.lower() in ("ftp", "ftps") and (parsed.username or parsed.password):
+        # Embedded credentials would land in the task list/store; the engine
+        # only speaks anonymous FTP.
+        raise ValueError("FTP URLs with embedded credentials are not supported — use anonymous access")
     return text
 
 

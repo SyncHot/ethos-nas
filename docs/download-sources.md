@@ -18,8 +18,9 @@ Status verified against the code on **2026-12-18**.
   the configured link provider (AllDebrid/tb7.pl); every other http(s) URL runs the direct
   engine; magnets/.torrent go to a torrent debrid (Real-Debrid/AllDebrid/TorBox).
 - Freezed `FILE_HOSTERS`/`KNOWN_HOSTERS` lists already drift apart.
-- Missing: per-task source choice, dynamic hoster list, `ftp`/`ftps`, local torrent
+- Missing: per-task source choice, dynamic hoster list, local torrent
   (no debrid), streaming resolution (yt-dlp/ffmpeg), per-task HTTP headers/cookies.
+  (`ftp`/`ftps` landed with #168 — see Phase 4.)
 
 ## Data model
 
@@ -58,7 +59,7 @@ user-facing message; the router maps it to HTTP 400.
 | 1 | ethos-packages#50 — UI „Download via" + source tag | ethos-packages | [ ] |
 | 2 | ethos-nas#166 — dynamic provider hosters + `custom_hosters` + probe (Test link) | ethos-nas | [ ] |
 | 3 | ethos-nas#167 — HTTP engine: per-task headers/cookies, redirect SSRF guard, `filename*` | ethos-nas | [ ] |
-| 4 | ethos-nas#168 — `ftp://` + `ftps://` | ethos-nas | [ ] |
+| 4 | ethos-nas#168 — `ftp://` + `ftps://` | ethos-nas | [x] |
 | 5 | ethos-nas#169 — local torrent provider slot + ethos-packages#52 engine package | both | [ ] |
 | 6 | ethos-nas#170 — yt-dlp/ffmpeg routing + ethos-packages#51 engine package | both | [x] |
 
@@ -98,6 +99,31 @@ Acceptance:
 
 - `ftp://`/`ftps://` in `ALLOWED_SCHEMES`, `ftplib`-based transfer with resume/size/
   limits/pause; same private-IP guard (including PASV target).
+- **DONE** (ethos-nas#168):
+  - `backend/services/download_ftp.py` — `stream_from_ftp()` twin of
+    `download_transfer.stream_to_file` (same callbacks/`.part` contract): SIZE for
+    the total, REST resume with a clean-restart fallback when the server refuses
+    REST, bounded retries with backoff, per-task + global token-bucket limits,
+    pause/cancel via the stop event (the `.part` survives for a later resume).
+    `parse_ftp_url()` splits scheme/host/port/path; `ftps` defaults to implicit
+    TLS on 990 (`ImplicitFTPS` wraps before the first read), an explicit port uses
+    AUTH TLS (`FTP_TLS.login(secure=True)`) + `PROT P`.
+  - `backend/services/download_urls.py` — `ALLOWED_SCHEMES = {http, https, ftp, ftps}`;
+    ftp URLs with embedded credentials are rejected (anonymous only, so no secret
+    can reach the task store or `_public`).
+  - `backend/routers/downloads.py` — `add_task` routes ftp/ftps straight to the
+    built-in engine (providers and the streaming engine cannot fetch FTP: any
+    other `source` → readable 400); the worker dispatches by URL scheme.
+  - Security: `_reject_private_url` covers the scheme like HTTP (hostname→IP before
+    connect, non-admins blocked); the PASV/EPSV bounce is impossible because every
+    client pins `trust_server_pasv_ipv4_address = False` — the data channel always
+    goes to the control-connection peer (the guarded IP), never to a server-
+    advertised address. Proven by `tests/test_download_ftp.py` (fixture advertises
+    `10.9.8.7` in PASV; the download still comes from the control peer).
+  - Tests: `tests/test_download_ftp.py` (local fixture FTP server: full download,
+    SIZE, REST resume + refused-REST restart, cancel/resume, unknown SIZE, bounce
+    guard, URL parsing), `tests/test_downloads.py` (API e2e through the pump,
+    403/400 guards), `tests/test_download_urls.py` (scheme matrix).
 
 ### Phase 5 — local torrent without debrid (ethos-nas#169 + ethos-packages#52)
 
@@ -161,8 +187,9 @@ Acceptance:
 | Source parsing/decision | `backend/services/download_providers.py` |
 | Router routing + `source` field | `backend/routers/downloads.py` |
 | HTTP transfer hardening | `backend/services/download_transfer.py`, `backend/services/download_urls.py` |
+| FTP/FTPS transfer (#168) | `backend/services/download_ftp.py` |
 | Hoster cache + probe | `backend/services/download_hosters.py` (new) |
-| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_transfer.py`, `tests/test_download_urls.py` |
+| Tests | `tests/test_download_providers.py`, `tests/test_download_providers_api.py`, `tests/test_download_transfer.py`, `tests/test_download_ftp.py`, `tests/test_download_urls.py` |
 | Specs | `docs/download-station.md`, `docs/download-providers.md`, this file |
 | Package UI | `ethos-packages/download-manager/frontend/app.js` |
 | Engine packages | `ethos-packages/ethos-download-engine/`, `ethos-packages/ethos-torrent-engine/` |

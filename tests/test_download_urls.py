@@ -40,13 +40,23 @@ def main() -> int:
     check("empty url fallback", du.name_from_url("") == "download.bin")
 
     print("url validation")
-    for bad in ("", "   ", "ftp://x/file", "https://", "magnet:?xt=urn:btih:x"):
+    for bad in ("", "   ", "file:///etc/passwd", "https://", "magnet:?xt=urn:btih:x",
+                "ftp://user:secret@x.test/file", "ftps://user@x.test/file"):
         try:
             du.validate_url(bad)
             check(f"rejects {bad!r}", False, "accepted")
         except ValueError:
             check(f"rejects {bad!r}", True)
     check("trims a valid url", du.validate_url("  https://x.test/a  ") == "https://x.test/a")
+    # ftp/ftps run the built-in engine (ethos-nas#168); embedded credentials
+    # are refused so no secret reaches the task store.
+    check("accepts ftp url", du.validate_url("ftp://x.test/pub/file.bin") == "ftp://x.test/pub/file.bin")
+    check("accepts ftps url", du.validate_url("ftps://x.test:990/f") == "ftps://x.test:990/f")
+    try:
+        du.validate_url("ftp:///file")
+        check("ftp host required", False, "accepted")
+    except ValueError:
+        check("ftp host required", True)
 
     print("private targets")
     for blocked in ("127.0.0.1", "10.1.2.3", "192.168.1.10", "169.254.1.1", "::1", "fd00::1", "0.0.0.0"):

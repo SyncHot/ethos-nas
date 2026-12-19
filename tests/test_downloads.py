@@ -10,6 +10,7 @@ Covers:
   * GET /config masks the qBittorrent key for non-admins
   * POST /config, /verify and key rotation are admin-only
   * non-admin destinations are path-scoped; private/loopback URLs are blocked
+  * ftp:// runs the built-in engine against a local fixture server (#168)
   * the qBittorrent shim accepts a magnet without the old dict→model 500
   * provider-supplied torrent paths cannot escape the task directory
 
@@ -34,8 +35,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+from test_download_ftp import FtpFixtureServer  # noqa: E402
+
 SECRET = "downloads-test-secret"
 _results: list[tuple[str, bool, str]] = []
 
@@ -66,7 +71,8 @@ def _token(role: str) -> str:
     return f"{header}.{payload}.{sig}"
 
 
-def _call(base: str, method: str, path: str, token: str | None = None, body=None):
+def _call(base: str, method: str, path: str, token: str | None = None,
+          body=None) -> tuple[int, Any, dict[str, str]]:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method)
     if token:
@@ -87,7 +93,8 @@ def _call(base: str, method: str, path: str, token: str | None = None, body=None
 
 
 def _post_multipart(base: str, path: str, token: str, field: str, filename: str,
-                    data: bytes, ctype: str = "application/x-bittorrent"):
+                    data: bytes, ctype: str = "application/x-bittorrent"
+                    ) -> tuple[int, Any, dict[str, str]]:
     """POST one multipart file (the .torrent upload endpoint)."""
     boundary = "----ethos-downloads-test"
     head = (
@@ -393,7 +400,7 @@ def main() -> int:
         check("final file has the served bytes",
               bool(final_path) and os.path.isfile(final_path)
               and os.path.getsize(final_path) == len(payload), str(final_path))
-        check("no .part file is left behind", not os.path.exists(final_path + ".part"))
+        check("no .part file is left behind", not os.path.exists(str(final_path or "") + ".part"))
         if dl_id:
             _call(base, "DELETE", f"/api/downloads/tasks/{dl_id}?delete_file=true", admin)
 
@@ -428,6 +435,59 @@ def main() -> int:
             _call(base, "DELETE", f"/api/downloads/tasks/{zip_id}?delete_file=true", admin)
         httpd.shutdown()
         shutil.rmtree(serve_dir, ignore_errors=True)
+
+        print("\nFTP engine (ethos-nas#168)")
+        ftp_payload = os.urandom(200_000)
+        ftp_fixture = FtpFixtureServer({"/ftp-payload.bin": ftp_payload})
+        ftp_url = f"ftp://127.0.0.1:{ftp_fixture.port}/ftp-payload.bin"
+        status, created, _h = _call(base, "POST", "/api/downloads/tasks", admin,
+                                    {"url": ftp_url, "folder": str(download_dir)})
+        ftp_id = (created or {}).get("id") if isinstance(created, dict) else None
+        ftp_final = (created or {}).get("path") if isinstance(created, dict) else ""
+        check("ftp task created", status == 200 and bool(ftp_id), f"HTTP {status}: {str(created)[:120]}")
+        state = None
+        deadline = time.time() + 25
+        while ftp_id and time.time() < deadline:
+            _s, task, _h = _call(base, "GET", f"/api/downloads/tasks/{ftp_id}", admin)
+            state = task
+            if isinstance(task, dict) and task.get("status") in ("completed", "error"):
+                break
+            time.sleep(0.2)
+        check("ftp download completes through the built-in engine",
+              isinstance(state, dict) and state.get("status") == "completed",
+              str((state or {}).get("error") or (state or {}).get("status")))
+        check("ftp final file has the served bytes",
+              bool(ftp_final) and os.path.isfile(ftp_final)
+              and os.path.getsize(ftp_final) == len(ftp_payload), str(ftp_final))
+        check("ftp leaves no .part behind", not os.path.exists(str(ftp_final or "") + ".part"))
+        if ftp_id:
+            _call(base, "DELETE", f"/api/downloads/tasks/{ftp_id}?delete_file=true", admin)
+
+        status, body, _h = _call(base, "POST", "/api/downloads/tasks", user,
+                                 {"url": "ftp://127.0.0.1:1/f.bin"})
+        check("user ftp loopback URL → 403 (same private guard as http)", status == 403,
+              f"HTTP {status}")
+
+        for bad_source, label in (("alldebrid", "link provider"),
+                                  ("engine:ethos-download-engine", "streaming engine")):
+            status, body, _h = _call(base, "POST", "/api/downloads/tasks", admin,
+                                     {"url": ftp_url, "source": bad_source,
+                                      "folder": str(download_dir)})
+            check(f"ftp + {label} source → 400 (built-in engine only)", status == 400,
+                  f"HTTP {status}: {str(body)[:120]}")
+
+        status, created, _h = _call(base, "POST", "/api/downloads/tasks", admin,
+                                    {"url": ftp_url, "source": "direct",
+                                     "folder": str(download_dir)})
+        direct_id = (created or {}).get("id") if isinstance(created, dict) else None
+        check("ftp + source=direct → 200", status == 200 and bool(direct_id), f"HTTP {status}")
+        if direct_id:
+            _call(base, "DELETE", f"/api/downloads/tasks/{direct_id}?delete_file=true", admin)
+
+        status, body, _h = _call(base, "POST", "/api/downloads/tasks", admin,
+                                 {"url": "ftp://user:secret@127.0.0.1/f.bin"})
+        check("ftp with embedded credentials → 400", status == 400, f"HTTP {status}: {str(body)[:120]}")
+        ftp_fixture.stop()
 
         print("\nqBittorrent shim")
         status, sid = _qb_login(base, admin_key)

@@ -1,6 +1,6 @@
 # Downloads — Spec & AI Handoff
 
-Self-hosted download manager (HTTP(S), .torrent/magnet via debrid) exposed as the
+Self-hosted download manager (HTTP(S)/FTP(S), .torrent/magnet via debrid) exposed as the
 **Download Manager package** window and as a **qBittorrent-compatible API** for Radarr/Sonarr.
 Everything below was verified against the code on **2026-11-14**.
 
@@ -27,6 +27,7 @@ no port). The engine, stores and `/api/downloads/*` stay in EthOS core, so the A
 | Debrid provider clients | `backend/services/debrid.py` |
 | Config defaults/migration/normalization | `backend/services/download_config.py` |
 | HTTP transfer engine (range/part/limits) | `backend/services/download_transfer.py` |
+| FTP/FTPS transfer engine (SIZE/REST/part/limits, #168) | `backend/services/download_ftp.py` |
 | Task-list serialization / history cap | `backend/services/download_tasks.py` |
 | RSS parsing / rule matching | `backend/services/rss_service.py` |
 | Torrent metadata | `backend/services/bencode.py` |
@@ -35,7 +36,7 @@ no port). The engine, stores and `/api/downloads/*` stay in EthOS core, so the A
 | Registration | Packages install → desktop icon `pkg-download-manager` (legacy `downloads` mapped) |
 | Path scoping | `backend/services/path_scope.py` (`scope_request` dependency) |
 | Stores | `backend/data/downloads_config.json` (global engine), `backend/data/downloads_tasks.json`, `backend/data/downloads_rss_seen.json`, plus per-user `backend/data/users/<user>/downloads.json` (via `services/json_store.py`) |
-| Tests | `tests/test_downloads.py`, `tests/test_qb_compat.py`, `tests/test_bencode.py`, `tests/test_debrid_service.py`, `tests/test_download_config.py`, `tests/test_download_tasks.py`, `tests/test_download_transfer.py`, `tests/test_rss_service.py`, `tests/test_notifications.py` (download E2E) |
+| Tests | `tests/test_downloads.py`, `tests/test_qb_compat.py`, `tests/test_bencode.py`, `tests/test_debrid_service.py`, `tests/test_download_config.py`, `tests/test_download_tasks.py`, `tests/test_download_transfer.py`, `tests/test_download_ftp.py`, `tests/test_rss_service.py`, `tests/test_notifications.py` (download E2E) |
 | Integration notes | `docs/sonarr-download-station.md` |
 
 ## Data model
@@ -102,7 +103,7 @@ legacy config is adopted by the admin once at startup.
 |---|---|---|---|
 | GET | `/tasks` | user | `status`, `limit` (0..5000), `offset`; returns `{tasks,total,active,max_concurrent}` |
 | GET | `/tasks/{id}` | user | 404 unknown |
-| POST | `/tasks` | user | `{url, name?, folder?, category?, mirrors?, source?}`; `source=auto` (default), `direct` (force HTTP engine) or a configured provider id; explicit folder > category save_path > download_dir |
+| POST | `/tasks` | user | `{url, name?, folder?, category?, mirrors?, source?}`; `source=auto` (default), `direct` (force the built-in engine) or a configured provider id; `ftp://`/`ftps://` always run the built-in engine (anonymous only; other sources → 400); explicit folder > category save_path > download_dir |
 | POST | `/tasks/torrent` | user | multipart `.torrent` upload (bencode parsed locally); optional `?folder=&category=`, same folder > category > download_dir precedence |
 | POST | `/tasks/{id}/pause` | user | active → paused |
 | POST | `/tasks/{id}/resume` | user | paused/error → waiting |
@@ -110,7 +111,7 @@ legacy config is adopted by the admin once at startup.
 | POST | `/packages/{key}/limit` | user | `{bps}` (0 = remove); shared bandwidth cap for every part |
 | POST | `/tasks/{id}/skip` | user | exclude the record from the queue/package without deleting it (409 for completed) |
 | POST | `/tasks/{id}/unskip` | user | back to `waiting` |
-| POST | `/tasks/{id}/mirrors` | user | `{urls:[http(s)…]}` (max 10); 400 for magnet tasks or when no URL is usable |
+| POST | `/tasks/{id}/mirrors` | user | `{urls:[http(s)/ftp(s)…]}` (max 10); 400 for magnet tasks or when no URL is usable |
 | POST | `/tasks/{id}/cancel` | user | `?delete_file=`; removes the record |
 | DELETE | `/tasks/{id}` | user | alias of cancel |
 | POST | `/tasks/pause-all` / `/tasks/resume-all` / `/tasks/clear-completed` | user | bulk |
@@ -231,6 +232,8 @@ escaped with `escapeHtml`/`escapeAttr`/`jsAttr`.
 ## Status
 
 - [x] Engine: HTTP download, Range resume (persisted offset), pause/resume/cancel/reset
+- [x] FTP/FTPS engine (#168): SIZE + REST resume, rate limits, pause/cancel, `.part` + finalize,
+      anonymous-only, PASV-bounce guard (data channel always to the control peer)
 - [x] Debrid: AllDebrid magnets + premium links; Real-Debrid magnets; TorBox magnets
 - [x] Provider retry/backoff (429/5xx + Retry-After), per-host rate limit
 - [x] Disk-space guard (start + every 30 s), terminal history cap, JSON store migration

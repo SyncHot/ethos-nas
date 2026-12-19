@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.65] - 2026-12-19
+
+### Added
+
+- Downloads: **FTP/FTPS links** — `ftp://` and `ftps://` URLs now download through the built-in
+  engine (size via SIZE, resume via REST with a clean-restart fallback, speed limits, pause/cancel,
+  `.part` + atomic finalize). Anonymous access only (URLs with embedded credentials are rejected);
+  FTP always uses the built-in engine — link providers and the streaming engine answer a readable
+  400. The private-network guard covers FTP like HTTP, and a malicious PASV/EPSV response can never
+  redirect the data channel to an internal address.
+
 ## [2.56.64] - 2026-12-18
 
 ### Added
