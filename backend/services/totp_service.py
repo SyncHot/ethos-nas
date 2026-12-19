@@ -37,7 +37,7 @@ from typing import Optional
 
 from backend.services import users_store
 
-logger = logging.getLogger("ethos-nas.services.totp")
+logger = logging.getLogger("ethos-nas.services.totp_service")
 
 #: RFC 6238 defaults used by EthOS.
 STEP_SECONDS = 30

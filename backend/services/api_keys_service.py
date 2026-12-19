@@ -27,7 +27,7 @@ from typing import Optional
 
 from backend.services import users_store
 
-logger = logging.getLogger("ethos-nas.services.api_keys")
+logger = logging.getLogger("ethos-nas.services.api_keys_service")
 
 #: Upper bound on *active* keys per account (store rule: no unbounded lists).
 MAX_KEYS_PER_USER = 10
