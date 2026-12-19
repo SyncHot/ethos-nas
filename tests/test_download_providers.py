@@ -86,10 +86,7 @@ class _Tb7Fixture(http.server.BaseHTTPRequestHandler):
         if self.path == "/login":
             self._send(_LOGIN_FORM)
         elif self.path == "/jdhostingi.txt":
-            self._send(
-                "Rapidgator.net\nk2s.cc\nrapidgator.net\n# comment\nnot a host\n"
-                "Nitroflare.com\nwrzucaj.pl\n"
-            )
+            self._send("Rapidgator.net\nk2s.cc\nrapidgator.net\n# comment\nnot a host\nNitroflare.com\nwrzucaj.pl\n")
         elif self.path == "/":
             self._send(_HOME_OK if self._authorised() else _LOGIN_FORM)
         elif self.path == "/file.bin":
