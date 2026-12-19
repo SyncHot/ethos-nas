@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.75] - 2026-12-19
+
+### Added
+
+- **RAID status panel (SMART app)** — mdadm arrays are now listed above the disk grid: array state
+  (active/degraded/inactive), level, size and per-member role (active/spare/faulty) parsed from
+  `/proc/mdstat` without root. Shows a graceful empty state when no md arrays exist (#143).
+
 ## [2.56.74] - 2026-12-19
 
 ### Added
