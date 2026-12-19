@@ -43,8 +43,7 @@ def write(tasks: list, store) -> None:
             files = item.get("_files")
             if isinstance(files, list):
                 item["_files"] = [
-                    {k: v for k, v in f.items() if k not in _FILE_SECRET_FIELDS}
-                    for f in files if isinstance(f, dict)
+                    {k: v for k, v in f.items() if k not in _FILE_SECRET_FIELDS} for f in files if isinstance(f, dict)
                 ]
             serializable.append(item)
         serializable.reverse()
@@ -80,8 +79,7 @@ def load(store) -> list:
         terminal = [t for t in clean if t.get("status") in TERMINAL_STATUSES]
         if len(terminal) > MAX_TASK_HISTORY:
             keep = {t["id"] for t in terminal[-MAX_TASK_HISTORY:]}
-            clean = [t for t in clean
-                     if t.get("status") not in TERMINAL_STATUSES or t["id"] in keep]
+            clean = [t for t in clean if t.get("status") not in TERMINAL_STATUSES or t["id"] in keep]
         return clean
     except Exception as exc:
         logger.warning("Download tasks unreadable (%s) — starting empty", exc)

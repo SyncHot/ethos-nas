@@ -31,10 +31,9 @@ CHUNK_SIZE = 65536
 # (an alias of TimeoutError since 3.10) is what "The read operation timed out"
 # is; ConnectionError covers resets/broken pipes; HTTPException covers a
 # malformed response mid-stream; URLError wraps connection-phase failures.
-RETRYABLE_NET_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException,
-                        urllib.error.URLError)
-MAX_TRANSFER_RETRIES = 10   # per file, before the task is marked failed
-RETRY_BACKOFF_CAP = 30.0    # seconds
+RETRYABLE_NET_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException, urllib.error.URLError)
+MAX_TRANSFER_RETRIES = 10  # per file, before the task is marked failed
+RETRY_BACKOFF_CAP = 30.0  # seconds
 # Redirect-chain cap (ethos-nas#167): applies to every transfer, admins included.
 MAX_REDIRECTS = 10
 
@@ -163,17 +162,25 @@ def check_disk_space(task: dict, cfg: dict) -> str:
         return ""  # unknown filesystem — let the write itself report the error
     need = int(task.get("size") or 0)
     if need and free < need + MIN_FREE_BYTES:
-        return (f"Not enough disk space: need {need / 1e9:.1f} GB, "
-                f"{free / 1e9:.1f} GB free in {target}")
+        return f"Not enough disk space: need {need / 1e9:.1f} GB, {free / 1e9:.1f} GB free in {target}"
     if free < MIN_FREE_BYTES:
         return f"Not enough disk space: only {free / 1e6:.0f} MB free in {target}"
     return ""
 
 
-def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threading.Event,
-                   on_chunk=None, on_open=None, limit_bps: int = 0, global_bps: int = 0,
-                   limit_key: str = "", headers: dict | None = None,
-                   allow_private_redirects: bool = False) -> int:
+def stream_to_file(
+    url: str,
+    state: dict,
+    resume_from: int,
+    stop_event: threading.Event,
+    on_chunk=None,
+    on_open=None,
+    limit_bps: int = 0,
+    global_bps: int = 0,
+    limit_key: str = "",
+    headers: dict | None = None,
+    allow_private_redirects: bool = False,
+) -> int:
     """Stream `url` into `state["dest"]`, resuming from `resume_from` bytes on disk.
 
     `state` is a mutable dict holding at least {"dest": str}; callers may change
@@ -215,7 +222,7 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
                 status = getattr(resp, "status", 200)
                 start_pos = pos
                 if pos > 0 and status == 200:
-                    pos = 0        # server ignored Range → restart from zero
+                    pos = 0  # server ignored Range → restart from zero
                     start_pos = 0
                 content_length = int(resp.headers.get("Content-Length") or 0)
                 if on_open is not None:
@@ -255,7 +262,8 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
                 # dropped the connection — retry with Range, don't call it done.
                 if expected_total > 0 and pos < expected_total:
                     raise ConnectionError(
-                        f"connection dropped after {pos - start_pos} of {expected_total - start_pos} bytes")
+                        f"connection dropped after {pos - start_pos} of {expected_total - start_pos} bytes"
+                    )
             finalize_part(state["dest"])
             return pos  # clean EOF at the expected length
         except urllib.error.HTTPError as e:
@@ -268,8 +276,9 @@ def stream_to_file(url: str, state: dict, resume_from: int, stop_event: threadin
             retries += 1
             if retries > MAX_TRANSFER_RETRIES:
                 raise
-            logger.warning("Transfer of %s stalled at %d bytes (%s) — retry %d/%d",
-                           url, pos, exc, retries, MAX_TRANSFER_RETRIES)
+            logger.warning(
+                "Transfer of %s stalled at %d bytes (%s) — retry %d/%d", url, pos, exc, retries, MAX_TRANSFER_RETRIES
+            )
             # Wait (not sleep) so pause/cancel takes effect during the backoff.
             if stop_event.wait(min(RETRY_BACKOFF_CAP, 2.0 * (2 ** (retries - 1)))):
                 return pos
