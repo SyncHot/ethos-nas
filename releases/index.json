@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T16:34:20+00:00",
+  "generated_at": "2026-12-19T16:53:26+00:00",
   "latest": {
-    "version": "2.56.69",
-    "git_sha": "d4f16a7",
-    "git_sha_full": "d4f16a7229e0670ab5b2a8d1636779ae1792de95",
-    "build": 715,
-    "released_at": "2026-12-19T16:34:20+00:00",
-    "notes": "Downloads: per-task request headers (Referer/Cookie/Authorization/User-Agent), redirect SSRF guard on every hop, RFC 5987 filename* decoding (#167)"
+    "version": "2.56.70",
+    "git_sha": "6f3f4a7",
+    "git_sha_full": "6f3f4a7c6dac0364fc3268db1504554453040335",
+    "build": 718,
+    "released_at": "2026-12-19T16:53:26+00:00",
+    "notes": "Photos: gallery index gains a sharpness dimension — items API returns per-photo sharpness, ?blurry=1 lists low-sharpness photos, on-demand analysis pass scores via the Photos ML engine"
   },
   "releases": [
+    {
+      "version": "2.56.70",
+      "git_sha": "6f3f4a7",
+      "git_sha_full": "6f3f4a7c6dac0364fc3268db1504554453040335",
+      "build": 718,
+      "released_at": "2026-12-19T16:53:26+00:00",
+      "notes": "Photos: gallery index gains a sharpness dimension — items API returns per-photo sharpness, ?blurry=1 lists low-sharpness photos, on-demand analysis pass scores via the Photos ML engine"
+    },
     {
       "version": "2.56.69",
       "git_sha": "d4f16a7",
@@ -201,14 +209,6 @@
       "build": 641,
       "released_at": "2026-12-17T16:14:08+00:00",
       "notes": "Music PWA: interface copy is now fully English — menus, settings, dialogs and toasts match the rest of EthOS"
-    },
-    {
-      "version": "2.56.45",
-      "git_sha": "a6cd9af",
-      "git_sha_full": "a6cd9af7dcf306ab8358c802c8400462895c5d76",
-      "build": 635,
-      "released_at": "2026-12-17T10:08:59+00:00",
-      "notes": "Logs: container log stream no longer exhausts the worker pool; restart cleanup bounded (#128)"
     }
   ]
 }
