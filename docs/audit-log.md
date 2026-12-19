@@ -68,4 +68,5 @@ user, action select. Table: Time / User / Action / Target / Detail with
 - [x] Frontend app + guards
 - [x] Tests green locally (test_audit_api 12/12, test_app_ui, test_app_visibility,
       test_desktop_trash, test_sharing_api)
-- [ ] QA VM level-1 gate
+- [x] QA VM level-1 gate — 16/18 passed, 1 skip; `test_packages_qa_ui` fails
+      identically on clean HEAD (pre-existing env issue → #178)
