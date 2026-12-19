@@ -31,7 +31,7 @@ from backend.routers.auth_pam import (
     find_user_by_api_key,
     regenerate_api_key,
 )
-from backend.services import user_accounts, users_store
+from backend.services import audit_service, user_accounts, users_store
 
 logger = logging.getLogger("ethos-nas.routers.auth")
 router = APIRouter()
@@ -236,6 +236,13 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
             raise HTTPException(status_code=403, detail="Account is disabled")
         token = _create_token(user["id"], user["username"], user.get("role", "user"), users_store.token_epoch_of(user))
         logger.info("User %s logged in via API key", user["username"])
+        audit_service.record(
+            "login",
+            user=user["username"],
+            target="session",
+            detail="api-key",
+            ip=request.client.host if request.client else "unknown",
+        )
         return _auth_response(
             token,
             {
@@ -264,6 +271,10 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     if not await asyncio.to_thread(pam_authenticate, req.username, req.password):
         _login_record_failure(client_ip, req.username)
         logger.warning("PAM authentication failed for user %s", req.username)
+        # Audit trail (#147): never record the password itself.
+        audit_service.record(
+            "login_failed", user=req.username, target="session", detail="invalid password", ip=client_ip
+        )
         raise HTTPException(status_code=401, detail="Invalid credentials")
     _login_clear(client_ip, req.username)
 
@@ -284,6 +295,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # Make sure the per-user API key exists so it can be copied from Settings.
     ensure_api_key(req.username)
     token = _create_token(user["id"], user["username"], user["role"], users_store.token_epoch_of(user))
+    audit_service.record("login", user=req.username, target="session", detail="password", ip=client_ip)
     return _auth_response(
         token,
         {

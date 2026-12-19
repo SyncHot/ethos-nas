@@ -43,6 +43,7 @@ SHELL_APPS = {
     "access-control.js": "rail",
     "packages.js": "rail",
     "logs.js": "rail",
+    "audit.js": "single",
     "overview.js": "single",
     "processes.js": "single",
     "services.js": "single",

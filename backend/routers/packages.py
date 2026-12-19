@@ -58,6 +58,7 @@ APP_REGISTRY_KEYS = [
     "settings",
     "processes",
     "logs",
+    "audit",
     "packages",
     "smart",
     "cron",

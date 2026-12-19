@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from backend.config import settings
-from backend.services import json_store, sharing_resources, user_data, users_store
+from backend.services import audit_service, json_store, sharing_resources, user_data, users_store
 from backend.services.notifications_service import emit_event
 
 logger = logging.getLogger("ethos-nas.services.sharing_service")
@@ -119,6 +119,7 @@ def _owner_allows_path(owner: str, path: str) -> bool:
     if role == "admin":
         return True
     from backend.services import path_scope  # local import: path_scope → sharing (lazy)
+
     real = os.path.realpath(path)
     return any(_under(real, root) for root in path_scope.allowed_roots(owner, role))
 
@@ -175,10 +176,14 @@ def _sort_key(grant: dict) -> str:
 
 def list_outgoing(owner: str) -> list[dict]:
     """Grants created by `owner`, newest first."""
-    return [_public(g) for g in sorted(
-        (g for g in _grants() if _clean_name(g.get("owner")) == owner),
-        key=_sort_key, reverse=True,
-    )]
+    return [
+        _public(g)
+        for g in sorted(
+            (g for g in _grants() if _clean_name(g.get("owner")) == owner),
+            key=_sort_key,
+            reverse=True,
+        )
+    ]
 
 
 def list_incoming(username: str) -> list[dict]:
@@ -194,9 +199,11 @@ def list_incoming(username: str) -> list[dict]:
 
 def get_grant(owner: str, kind: str, resource: str) -> dict | None:
     for grant in _grants():
-        if (_clean_name(grant.get("owner")) == owner
-                and _clean_name(grant.get("kind")) == kind
-                and _clean_name(grant.get("resource")) == resource):
+        if (
+            _clean_name(grant.get("owner")) == owner
+            and _clean_name(grant.get("kind")) == kind
+            and _clean_name(grant.get("resource")) == resource
+        ):
             return _public(grant)
     return None
 
@@ -211,10 +218,15 @@ def get_grant_by_id(grant_id: str, owner: str = "") -> dict | None:
     return None
 
 
-def upsert_grant(owner: str, kind: str, resource: str, *,
-                 recipients: list[str] | None = None,
-                 share_all: bool = False,
-                 label: str = "") -> tuple[dict, list[str]]:
+def upsert_grant(
+    owner: str,
+    kind: str,
+    resource: str,
+    *,
+    recipients: list[str] | None = None,
+    share_all: bool = False,
+    label: str = "",
+) -> tuple[dict, list[str]]:
     """Create or replace the grant for one resource.
 
     Returns ``(grant, newly_added_recipients)`` so the caller can notify only
@@ -224,14 +236,21 @@ def upsert_grant(owner: str, kind: str, resource: str, *,
     clean_label = _clean_name(label)[:120]
     created = _now_iso()
     added: list[str] = []
+    was_created = False
 
     def _mutate(store: dict) -> dict:
-        nonlocal added
+        nonlocal added, was_created
         grants = store.setdefault("grants", [])
-        existing = next((g for g in grants
-                         if _clean_name(g.get("owner")) == owner
-                         and _clean_name(g.get("kind")) == kind
-                         and _clean_name(g.get("resource")) == resource), None)
+        existing = next(
+            (
+                g
+                for g in grants
+                if _clean_name(g.get("owner")) == owner
+                and _clean_name(g.get("kind")) == kind
+                and _clean_name(g.get("resource")) == resource
+            ),
+            None,
+        )
         if existing is None:
             if len(grants) >= MAX_GRANTS:
                 raise ValueError("too many sharing grants")
@@ -244,6 +263,7 @@ def upsert_grant(owner: str, kind: str, resource: str, *,
             }
             grants.append(existing)
             before: list[str] = []
+            was_created = True
         else:
             before = list(existing.get("recipients") or [])
         existing["label"] = clean_label or sharing_resources.label(owner, kind, resource)
@@ -256,22 +276,38 @@ def upsert_grant(owner: str, kind: str, resource: str, *,
 
     grant = _STORE.update(_mutate)
     _bump()
+    # Unified audit trail (#147): who shared what with whom.
+    audit_service.record(
+        "share_create" if was_created else "share_update",
+        user=owner,
+        target=f"{kind}:{resource}",
+        detail="all users" if share_all else f"recipients: {', '.join(clean_recipients) or 'none'}",
+    )
     return _public(grant), added
 
 
 def delete_grant(grant_id: str, owner: str) -> bool:
     """Revoke one grant. Only its owner may delete it."""
+    revoked: dict = {}
+
     def _mutate(store: dict) -> bool:
         grants = store.get("grants") or []
         target = next((g for g in grants if _clean_name(g.get("id")) == grant_id), None)
         if target is None or _clean_name(target.get("owner")) != owner:
             return False
+        revoked.update(kind=target.get("kind"), resource=target.get("resource"))
         store["grants"] = [g for g in grants if _clean_name(g.get("id")) != grant_id]
         return True
 
     removed = _STORE.update(_mutate)
     if removed:
         _bump()
+        # Unified audit trail (#147): who revoked access to what.
+        audit_service.record(
+            "share_revoke",
+            user=owner,
+            target=f"{revoked.get('kind', '?')}:{revoked.get('resource', '?')}",
+        )
     return removed
 
 
@@ -300,8 +336,7 @@ def _resource_paths(owner: str, kind: str, resource: str) -> frozenset[str]:
         if hit and hit[0] > now:
             return hit[1]
     resolved = {
-        path for path in sharing_resources.shareable_paths(owner, kind, resource)
-        if _owner_allows_path(owner, path)
+        path for path in sharing_resources.shareable_paths(owner, kind, resource) if _owner_allows_path(owner, path)
     }
     frozen = frozenset(resolved)
     with _CACHE_LOCK:
@@ -320,10 +355,16 @@ def allows_resource(username: str, owner: str, kind: str, resource: str) -> bool
         return False
     if username == owner:
         return True
-    grant = next((g for g in _incoming_grants(username)
-                  if _clean_name(g.get("owner")) == owner
-                  and _clean_name(g.get("kind")) == kind
-                  and _clean_name(g.get("resource")) == resource), None)
+    grant = next(
+        (
+            g
+            for g in _incoming_grants(username)
+            if _clean_name(g.get("owner")) == owner
+            and _clean_name(g.get("kind")) == kind
+            and _clean_name(g.get("resource")) == resource
+        ),
+        None,
+    )
     if grant is None:
         return False
     return _owner_ok(grant)
@@ -364,17 +405,22 @@ def notify_share(owner: str, grant: dict, added: list[str]) -> None:
     action = {"label": "Open Sharing", "appId": "sharing"}
     if grant.get("all"):
         emit_event(
-            "info", "Shared with everyone",
+            "info",
+            "Shared with everyone",
             f'{owner} shared "{label}" with all users',
-            source="sharing", action=action,
+            source="sharing",
+            action=action,
             dedupe_key=f"sharing:{grant.get('id')}",
         )
     elif added:
         emit_event(
-            "info", "Shared with you",
+            "info",
+            "Shared with you",
             f'{owner} shared "{label}" ({kind})',
-            source="sharing", action=action,
-            users=added, dedupe_key=f"sharing:{grant.get('id')}",
+            source="sharing",
+            action=action,
+            users=added,
+            dedupe_key=f"sharing:{grant.get('id')}",
         )
 
 
@@ -391,8 +437,7 @@ def purge_user(username: str) -> list[str]:
             if owner in {safe, username}:
                 removed.append(f"sharing:{grant.get('id')}")
                 continue
-            recipients = [r for r in (grant.get("recipients") or [])
-                          if r not in {safe, username}]
+            recipients = [r for r in (grant.get("recipients") or []) if r not in {safe, username}]
             if recipients != (grant.get("recipients") or []):
                 grant["recipients"] = recipients
                 grant["updated_at"] = _now_iso()

@@ -6,7 +6,6 @@ Broadcasts mutation events to connected WebSocket clients via registered callbac
 
 import asyncio
 import contextlib
-import json
 import logging
 import os
 import re
@@ -17,7 +16,7 @@ import uuid
 from collections.abc import Callable
 
 from backend.config import settings
-from backend.services import path_scope, quota_service
+from backend.services import audit_service, path_scope, quota_service
 
 logger = logging.getLogger("ethos-nas.services.files_service")
 
@@ -595,6 +594,8 @@ def _purge_worker(op: dict) -> None:
             trash_service.delete_item(item["owner"], item["name"])
             op["details"].append({"name": item["name"], "status": "ok"})
             op["succeeded"] += 1
+            # Unified audit trail (#147): permanent trash deletion.
+            audit_service.record("file_delete", user=item["owner"], target=item["name"], detail="trash purge")
         except FileNotFoundError:
             op["details"].append({"name": item["name"], "status": "not_found"})
             op["failed"] += 1
@@ -764,17 +765,13 @@ def _delete_worker(op: dict) -> None:
             op["details"].append({"name": name, "status": f"error: {exc}", "path": p, "reason": str(exc)})
             op["failed"] += 1
 
-    # Persist deletion log (keep last 50 entries) — safe here, we are in a thread.
-    try:
-        log_file = settings.DATA_DIR / "deletion_log.json"
-        log_file.parent.mkdir(parents=True, exist_ok=True)
-        entries = json.loads(log_file.read_text()) if log_file.exists() else []
-        if not isinstance(entries, list):
-            entries = []
-        log_file.write_text(json.dumps((entries + audit)[-50:]))
-    except (OSError, ValueError):
-        logger.error(
-            "Could not persist the deletion audit log — %d deletion(s) not recorded", len(audit), exc_info=True
+    # Unified audit trail (#147): one batched write replaces the old ad-hoc
+    # deletion_log.json (nothing else read it). Never raises.
+    if audit:
+        audit_service.record_batch(
+            "file_delete",
+            op.get("username", ""),
+            [(entry["path"], entry["name"]) for entry in audit],
         )
 
     _finish_delete_op(op)

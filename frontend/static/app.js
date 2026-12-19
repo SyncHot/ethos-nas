@@ -56,6 +56,7 @@ import { renderCronPage } from './apps/cron.js';
 import { renderSearchPage } from './apps/search.js';
 import { renderShareLinksPage } from './apps/share-links.js';
 import { renderSharingPage } from './apps/sharing.js';
+import { renderAuditPage } from './apps/audit.js';
 import { renderAccessControlPage } from './apps/access-control.js';
 
 window._rawOpenApp = _openApp;
@@ -81,6 +82,7 @@ const RENDERERS = {
     overview: renderOverviewPage,
     files: initFileManager, terminal: renderTerminalPage, network: renderNetworkPage, settings: renderSettingsPage,
     processes: renderProcessesPage, logs: renderLogsPage, packages: renderPackagesPage,
+    audit: renderAuditPage,
     smart: renderSmartPage,
     services: renderServicesPage,
     cron: renderCronPage,

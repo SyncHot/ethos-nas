@@ -24,7 +24,7 @@ const API_PATH = "/api/packages/desktop/layout";
 // backend/routers/packages.py (APP_REGISTRY_KEYS).
 const DEFAULT_ORDER = [
     "overview", "storage", "files", "trash", "terminal",
-    "network", "security", "services", "settings", "processes", "logs", "packages",
+    "network", "security", "services", "settings", "processes", "logs", "audit", "packages",
     "smart", "cron",
     "search", "shared-links", "sharing",
 ];

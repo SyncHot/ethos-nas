@@ -75,6 +75,7 @@ from backend.routers.surveillance import router as surveillance_router
 from backend.routers.surveillance_ws import router as surveillance_ws_router
 from backend.routers.share_links import router as share_links_router
 from backend.routers.sharing import router as sharing_router
+from backend.routers.audit import router as audit_router
 from backend.routers.editor import router as editor_router
 from backend.routers.appearance import router as appearance_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
@@ -226,6 +227,14 @@ async def lifespan(app: FastAPI):
 
     # Trim caches, the recycle bin and abandoned uploads (services/retention_service.py)
     start_retention_sweeper()
+
+    # Audit trail retention (#147): drop events older than the policy window.
+    try:
+        from backend.services import audit_service as _audit_service
+
+        await asyncio.to_thread(_audit_service.sweep)
+    except Exception:
+        logger.error("Audit retention sweep failed", exc_info=True)
 
     # Terminal clipboard images: delete pasted-* files older than the TTL
     # (routers/terminal.py keeps the registry; they land outside DATA_DIR).
@@ -675,6 +684,7 @@ app.include_router(system_os_update_router, prefix="/api/system/os-update", tags
 app.include_router(system_os_image_router, prefix="/api/system/os-image", tags=["System"])
 app.include_router(processes_router, prefix="/api/processes", tags=["Processes"])
 app.include_router(logs_router, prefix="/api/logs", tags=["Logs"])
+app.include_router(audit_router, prefix="/api/audit", tags=["Audit"])
 app.include_router(docker_router, prefix="/api", tags=["Docker"])
 app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])

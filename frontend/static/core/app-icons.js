@@ -33,6 +33,8 @@ const GLYPHS = {
     processes: '<path d="M3 12h4l2.5-6.5L14 18.5l2.5-6.5H21"/>',
     // Log Viewer — document with lines
     logs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9.5 13H14.5"/><path d="M9.5 17H13"/>',
+    // Audit Log — clipboard with check
+    audit: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/><path d="m9 13 2 2 4-4"/>',
     // Packages — cube
     packages: '<path d="M12 3l8 4.6v8.8L12 21l-8-4.6V7.6L12 3Z"/><path d="M4 7.6l8 4.6 8-4.6"/><path d="M12 12.2V21"/>',
     // Photos — image frame
@@ -71,6 +73,7 @@ export const APP_ICON_GRADIENTS = {
     settings:   'linear-gradient(135deg,#9aa7bd,#525f78)',
     processes:  'linear-gradient(135deg,#c084fc,#86198f)',
     logs:       'linear-gradient(135deg,#cf9e5f,#96682f)',
+    audit:      'linear-gradient(135deg,#a3b18a,#588157)',
     packages:   'linear-gradient(135deg,#6366f1,#4338ca)',
     smart:      'linear-gradient(135deg,#ef4444,#991b1b)',
     systemd:    'linear-gradient(135deg,#7c8ba1,#3e4c63)',

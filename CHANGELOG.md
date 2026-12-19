@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.71] - 2026-12-19
+
+### Added
+
+- **Audit Log app** (admin-only): a unified security trail — who logged in or failed to log in,
+  deleted files (hard delete + trash purge) and changed sharing (create/update/revoke) — with
+  user/action/text filters, a 5000-event / 90-day retention window and `GET /api/audit`.
+  Replaces the old ad-hoc `deletion_log.json`. (#147)
+
 ## [2.56.70] - 2026-12-19
 
 ### Added
