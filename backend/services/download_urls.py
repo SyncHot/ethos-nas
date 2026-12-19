@@ -24,11 +24,29 @@ ALLOWED_SCHEMES = {"http", "https", "ftp", "ftps"}
 #: Links from these hosts are routed through the configured debrid provider;
 #: any other http(s) URL is downloaded directly by the built-in engine.
 FILE_HOSTERS = {
-    "rapidgator.net", "mega.nz", "mediafire.com", "1fichier.com", "uptobox.com",
-    "uploadever.com", "filefactory.com", "depositfiles.com", "filer.net",
-    "gigapeta.com", "krakenfiles.com", "pixeldrain.com", "1024terabytes.com",
-    "turbobit.net", "nowvideo.sx", "doodstream.com", "vidhide.com", "ok.ru",
-    "dropbox.com", "we.tl", "sendgb.com", "filemoon.in", "files.to",
+    "rapidgator.net",
+    "mega.nz",
+    "mediafire.com",
+    "1fichier.com",
+    "uptobox.com",
+    "uploadever.com",
+    "filefactory.com",
+    "depositfiles.com",
+    "filer.net",
+    "gigapeta.com",
+    "krakenfiles.com",
+    "pixeldrain.com",
+    "1024terabytes.com",
+    "turbobit.net",
+    "nowvideo.sx",
+    "doodstream.com",
+    "vidhide.com",
+    "ok.ru",
+    "dropbox.com",
+    "we.tl",
+    "sendgb.com",
+    "filemoon.in",
+    "files.to",
 }
 
 
@@ -76,8 +94,7 @@ def is_blocked_ip(raw: str) -> bool:
         ip = ipaddress.ip_address(raw)
     except ValueError:
         return False
-    return (ip.is_private or ip.is_loopback or ip.is_link_local
-            or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified
 
 
 def safe_join(base: str, *parts: str) -> str:

@@ -40,8 +40,15 @@ def main() -> int:
     check("empty url fallback", du.name_from_url("") == "download.bin")
 
     print("url validation")
-    for bad in ("", "   ", "file:///etc/passwd", "https://", "magnet:?xt=urn:btih:x",
-                "ftp://user:secret@x.test/file", "ftps://user@x.test/file"):
+    for bad in (
+        "",
+        "   ",
+        "file:///etc/passwd",
+        "https://",
+        "magnet:?xt=urn:btih:x",
+        "ftp://user:secret@x.test/file",
+        "ftps://user@x.test/file",
+    ):
         try:
             du.validate_url(bad)
             check(f"rejects {bad!r}", False, "accepted")
