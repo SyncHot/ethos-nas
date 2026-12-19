@@ -1,8 +1,8 @@
 // EthOS NAS — Settings window
 //
-// Rail shell: Health · Updates · Maintenance · Users · Security · Appearance ·
-// About (docs/app-ui.md). Every section loads lazily into the shared
-// `core/ui-shell.js` view; no inline styles, no window globals, no raw fetch.
+// Rail shell: Health · Updates · Maintenance · Power · Users · Security ·
+// Appearance · About (docs/app-ui.md). Every section loads lazily into the
+// shared `core/ui-shell.js` view; no inline styles, no window globals, no raw fetch.
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { uiIcon } from '../core/icons.js';
 import { apiRequest } from '../core/api.js';
@@ -35,6 +35,7 @@ const SECTIONS = [
     { id: 'system', label: 'System', title: 'System', subtitle: 'Ubuntu release, package updates and reboot state.' },
     { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
     { id: 'maintenance', label: 'Maintenance', title: 'Maintenance', subtitle: 'Caches, health thresholds and the danger zone.' },
+    { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
     { id: 'sharing', label: 'Sharing', title: 'Sharing', subtitle: 'Resources you share, and resources other accounts share with you.' },
     { id: 'security', label: 'Security', title: 'Security', subtitle: 'Your session, API key and hardening notes.' },
@@ -1263,6 +1264,176 @@ async function renderMaintenance(isCurrent) {
         usage && health ? 'ok' : 'warn');
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// Power / Wake-on-LAN
+// ════════════════════════════════════════════════════════════════════════════
+
+const WOL_MAC_RE = /^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/;
+const WOL_SCHEDULE_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function _powerEntryRow(entry, isAdmin) {
+    const sent = entry.last_sent_at ? escapeHtml(String(entry.last_sent_at).replace('T', ' ').slice(0, 16)) : '—';
+    const resultTag = entry.last_result
+        ? ` <span class="ui-tag" title="${escapeAttr(entry.last_result)}">${String(entry.last_result).startsWith('Magic packet sent') ? 'sent' : 'failed'}</span>`
+        : '';
+    const actions = isAdmin
+        ? `<td class="num">
+                <button class="ui-btn small" data-action="power-send" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-send">${uiIcon('play', 12)} Send now</button>
+                <button class="ui-btn small" data-action="power-edit" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-edit">${uiIcon('edit', 12)} Edit</button>
+                <button class="ui-btn small danger" data-action="power-delete" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-delete">${uiIcon('trash', 12)} Delete</button>
+           </td>`
+        : '';
+    return `<tr>
+        <td>${escapeHtml(entry.name || '—')}</td>
+        <td><span class="ui-tag">Wake-on-LAN</span></td>
+        <td class="num">${escapeHtml(entry.mac || '—')}</td>
+        <td>${escapeHtml(entry.ip || '—')}</td>
+        <td>${entry.schedule ? escapeHtml(entry.schedule) : '—'}</td>
+        <td>${sent}${resultTag}</td>
+        ${actions}
+    </tr>`;
+}
+
+async function renderPower(isCurrent) {
+    const isAdmin = _isAdmin();
+    let data = null;
+    try {
+        data = await apiRequest('/api/power/entries');
+    } catch (err) {
+        logError('Settings: power entries unavailable', err?.detail || err?.message);
+    }
+    if (!isCurrent()) return;
+
+    const entries = Array.isArray(data?.items) ? data.items : [];
+    const bodyRows = !data
+        ? `<tr><td colspan="7">${emptyState({ title: 'Power entries unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`
+        : entries.length
+            ? entries.map((entry) => _powerEntryRow(entry, isAdmin)).join('')
+            : `<tr><td colspan="7">${emptyState({ title: 'No power entries', hint: isAdmin ? 'Add a Wake-on-LAN entry to wake a machine on your network.' : 'An admin has not added any power entries yet.' })}</td></tr>`;
+
+    shell.view.innerHTML = `
+        <section class="ui-panel" data-testid="settings-power-card">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('activity', 13)} Power &amp; Wake-on-LAN</h2>
+                    <p class="ui-muted">Entries persist across restarts. "Send now" fires the magic packet immediately; a scheduled time is stored for a future trigger.</p>
+                </div>
+                <div class="ui-row">
+                    ${isAdmin
+                        ? `<button class="ui-btn small primary" data-action="power-add" data-testid="settings-power-add">${uiIcon('plus', 12)} Add entry</button>`
+                        : '<span class="ui-tag">Admin required</span>'}
+                </div>
+            </div>
+            <div class="ui-panel-body ui-table-wrap">
+                <table class="ui-table">
+                    <thead><tr><th>Name</th><th>Type</th><th>MAC</th><th>IP</th><th>Schedule</th><th>Last sent</th>${isAdmin ? '<th>Actions</th>' : ''}</tr></thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>
+        </section>`;
+
+    if (!isAdmin) return;
+    shell.view.querySelector('[data-action="power-add"]')?.addEventListener('click', () => { _openPowerEditor(null); });
+    shell.view.querySelectorAll('[data-action="power-send"]').forEach((btn) => {
+        btn.addEventListener('click', async () => { await _sendPowerNow(btn.dataset.id, btn); });
+    });
+    shell.view.querySelectorAll('[data-action="power-edit"]').forEach((btn) => {
+        btn.addEventListener('click', () => { _openPowerEditor(entries.find((item) => item.id === btn.dataset.id) || null); });
+    });
+    shell.view.querySelectorAll('[data-action="power-delete"]').forEach((btn) => {
+        btn.addEventListener('click', async () => { await _deletePowerEntry(btn.dataset.id, entries); });
+    });
+}
+
+async function _openPowerEditor(entry) {
+    const isEdit = Boolean(entry?.id);
+    await showFormModal({
+        title: isEdit ? `Edit power entry — ${entry.name}` : 'Add power entry',
+        confirmLabel: isEdit ? 'Save changes' : 'Add entry',
+        bodyHtml: `
+            <div class="ui-field">
+                <label>Name</label>
+                <input class="ui-input" type="text" name="name" maxlength="64" value="${escapeAttr(entry?.name || '')}" placeholder="Living room PC" aria-label="Entry name" data-testid="settings-power-name-input">
+            </div>
+            <div class="ui-field">
+                <label>MAC address</label>
+                <input class="ui-input" type="text" name="mac" maxlength="29" value="${escapeAttr(entry?.mac || '')}" placeholder="AA:BB:CC:DD:EE:FF" aria-label="MAC address" data-testid="settings-power-mac-input">
+            </div>
+            <div class="ui-field">
+                <label>IP address (optional)</label>
+                <input class="ui-input" type="text" name="ip" maxlength="45" value="${escapeAttr(entry?.ip || '')}" placeholder="Directed-send fallback" aria-label="IP address, optional" data-testid="settings-power-ip-input">
+            </div>
+            <div class="ui-field">
+                <label>Scheduled time HH:MM (optional)</label>
+                <input class="ui-input" type="text" name="schedule" maxlength="5" value="${escapeAttr(entry?.schedule || '')}" placeholder="07:30" aria-label="Scheduled time, optional" data-testid="settings-power-schedule-input">
+            </div>
+            <div class="ui-field">
+                <label><input type="checkbox" name="enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
+            </div>
+            <p class="ui-muted">The schedule is stored for a future trigger; "Send now" always fires immediately. WoL packets are UDP broadcasts, so delivery cannot be confirmed.</p>`,
+        validate(values) {
+            if (!String(values.name ?? '').trim()) return 'Give the entry a name.';
+            if (!WOL_MAC_RE.test(String(values.mac ?? '').trim())) return 'MAC address must look like AA:BB:CC:DD:EE:FF.';
+            const schedule = String(values.schedule ?? '').trim();
+            if (schedule && !WOL_SCHEDULE_RE.test(schedule)) return 'Schedule must be HH:MM in 24-hour form.';
+            return '';
+        },
+        async onSubmit(values, { setError }) {
+            const body = {
+                name: String(values.name ?? '').trim(),
+                mac: String(values.mac ?? '').trim(),
+                ip: String(values.ip ?? '').trim(),
+                schedule: String(values.schedule ?? '').trim(),
+                enabled: Boolean(values.enabled),
+            };
+            try {
+                if (isEdit) {
+                    await apiRequest(`/api/power/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body });
+                } else {
+                    await apiRequest('/api/power/entries', { method: 'POST', body });
+                }
+                renderSection('power');
+            } catch (err) {
+                logError('Settings: power entry save failed', err?.detail || err?.message);
+                setError(err?.detail || err?.message || 'Could not save the entry.');
+                return false;
+            }
+            return true;
+        },
+    });
+}
+
+async function _sendPowerNow(entryId, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        await apiRequest(`/api/power/entries/${encodeURIComponent(entryId)}/send`, { method: 'POST' });
+        // Success and failure are both reported through the notification center
+        // by the backend event — no bespoke toast here.
+        renderSection('power');
+    } catch (err) {
+        logError('Settings: WoL send failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Wake-on-LAN failed', message: err?.detail || err?.message || 'The request did not reach the server.' });
+    } finally {
+        if (btn?.isConnected) btn.disabled = false;
+    }
+}
+
+async function _deletePowerEntry(entryId, entries) {
+    const entry = entries.find((item) => item.id === entryId);
+    const ok = await showConfirm(
+        'Delete power entry',
+        `Remove "${entry?.name || entryId}"? This cannot be undone.`,
+    );
+    if (!ok) return;
+    try {
+        await apiRequest(`/api/power/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
+        renderSection('power');
+    } catch (err) {
+        logError('Settings: power entry delete failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete the entry.' });
+    }
+}
+
 function _numberField(id, label, value, min, max, step = 1) {
     const text = value == null ? '' : escapeAttr(String(value));
     return `<div class="ui-field">
@@ -2115,6 +2286,7 @@ const RENDERERS = {
     system: renderSystem,
     packages: renderPackagesConfig,
     maintenance: renderMaintenance,
+    power: renderPower,
     users: renderUsers,
     sharing: renderSharing,
     security: renderSecurity,

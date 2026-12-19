@@ -49,6 +49,7 @@ SECTIONS = [
     ("system", '[data-testid="settings-system-card"]'),
     ("packages", '[data-testid="pkg-data-root"]'),
     ("maintenance", '[data-testid="settings-caches-card"]'),
+    ("power", '[data-testid="settings-power-card"]'),
     ("users", ".ui-table"),
     ("sharing", '[data-testid="settings-sharing-card"]'),
     ("security", '[data-testid="api-key-card"]'),
