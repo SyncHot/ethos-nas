@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-18T22:34:48+00:00",
+  "generated_at": "2026-12-19T06:39:48+00:00",
   "latest": {
-    "version": "2.56.64",
-    "git_sha": "4dbfcec",
-    "git_sha_full": "4dbfcecb7e280492288ca38ffca7e079c2b3656d",
-    "build": 702,
-    "released_at": "2026-12-18T22:34:48+00:00",
-    "notes": "Downloads: local torrent engine provider — magnet/.torrent downloads without a debrid account, via the Torrent Engine package"
+    "version": "2.56.65",
+    "git_sha": "2406a2f",
+    "git_sha_full": "2406a2fb2c3172f97fa58f0e12e69efaedb6003d",
+    "build": 705,
+    "released_at": "2026-12-19T06:39:48+00:00",
+    "notes": "Downloads: ftp:// and ftps:// links now download through the built-in engine (SIZE/REST resume, speed limits, pause/cancel; anonymous only, PASV-bounce guarded)"
   },
   "releases": [
+    {
+      "version": "2.56.65",
+      "git_sha": "2406a2f",
+      "git_sha_full": "2406a2fb2c3172f97fa58f0e12e69efaedb6003d",
+      "build": 705,
+      "released_at": "2026-12-19T06:39:48+00:00",
+      "notes": "Downloads: ftp:// and ftps:// links now download through the built-in engine (SIZE/REST resume, speed limits, pause/cancel; anonymous only, PASV-bounce guarded)"
+    },
     {
       "version": "2.56.64",
       "git_sha": "4dbfcec",
@@ -201,14 +209,6 @@
       "build": 619,
       "released_at": "2026-12-15T17:53:44+00:00",
       "notes": "Stability: downloads/gallery background tasks now drain gracefully on shutdown with logged errors (#117)"
-    },
-    {
-      "version": "2.56.40",
-      "git_sha": "d627fd9",
-      "git_sha_full": "d627fd95bca5b3c1f80ac2fc18613cd842c12b22",
-      "build": 611,
-      "released_at": "2026-12-15T13:22:20+00:00",
-      "notes": "Login: removed dead login.js module and dead .login-* CSS rules; live overlay untouched"
     }
   ]
 }
