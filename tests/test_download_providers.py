@@ -86,7 +86,10 @@ class _Tb7Fixture(http.server.BaseHTTPRequestHandler):
         if self.path == "/login":
             self._send(_LOGIN_FORM)
         elif self.path == "/jdhostingi.txt":
-            self._send("Rapidgator.net\nk2s.cc\nrapidgator.net\n# comment\nnot a host\nNitroflare.com\n")
+            self._send(
+                "Rapidgator.net\nk2s.cc\nrapidgator.net\n# comment\nnot a host\n"
+                "Nitroflare.com\nwrzucaj.pl\n"
+            )
         elif self.path == "/":
             self._send(_HOME_OK if self._authorised() else _LOGIN_FORM)
         elif self.path == "/file.bin":
@@ -228,7 +231,7 @@ def main() -> int:
         hosts = providers.hosters("tb7")
         check(
             "hoster list is normalised and deduplicated",
-            hosts == ["rapidgator.net", "k2s.cc", "nitroflare.com"],
+            hosts == ["rapidgator.net", "k2s.cc", "nitroflare.com", "wrzucaj.pl"],
             str(hosts),
         )
 
@@ -248,8 +251,29 @@ def main() -> int:
             "every configured link provider is a candidate",
             [pid for pid, _c in providers.configured_link_providers(both)] == ["tb7", "alldebrid"],
         )
+        # #174: a plain direct link must NOT become a debrid_link task just
+        # because an "any host" provider is configured — it goes to the
+        # built-in HTTP engine instead, or every download dies at the provider.
         ad_only = [pid for pid, _c in providers.link_candidates(both, "https://example.com/f.zip")]
-        check("an unlisted host still resolves via AllDebrid", ad_only == ["alldebrid"], str(ad_only))
+        check("a plain direct link stays off the link providers (#174)", ad_only == [], str(ad_only))
+        check(
+            "a direct .dmg link routes to the built-in engine even with AllDebrid configured (#174)",
+            providers.select_link_route(
+                both, "https://download.blender.org/release/Blender5.3/blender-5.3.1-macos-arm64.dmg"
+            )
+            == ("direct", "", {}),
+        )
+        check(
+            "a host only the multihoster lists still gets the any-host fallback (#174)",
+            [pid for pid, _c in providers.link_candidates(both, "https://wrzucaj.pl/pobierz/x")]
+            == ["tb7", "alldebrid"],
+        )
+        route = providers.select_link_route(both, "https://download.blender.org/x.dmg", "alldebrid")
+        check(
+            "pinning AllDebrid bypasses the direct-link guard (#174)",
+            route[0] == "hoster" and route[1] == "alldebrid",
+            str(route),
+        )
         ad_primary = {
             "debrid": {
                 "link_provider": "alldebrid",

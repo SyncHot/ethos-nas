@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.66] - 2026-12-19
+
+### Fixed
+
+- Downloads: **plain direct links** (e.g. a `.dmg` from a software mirror) download through the
+  built-in engine again when an “unlocks any host” debrid account (AllDebrid) is configured.
+  Before, `source=auto` routed every URL through the debrid provider, which rejected plain links
+  with “host not supported” after retries (#174). Premium file-host pages still route through the
+  link providers, and pinning a provider in the source picker remains an escape hatch.
+
 ## [2.56.65] - 2026-12-19
 
 ### Added

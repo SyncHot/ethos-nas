@@ -29,7 +29,7 @@ import dataclasses
 import logging
 import urllib.parse
 
-from backend.services import debrid, tb7
+from backend.services import debrid, download_urls, tb7
 
 logger = logging.getLogger("ethos-nas.services.download_providers")
 
@@ -360,14 +360,44 @@ def configured_link_providers(cfg: dict) -> list:
     return found
 
 
+def _looks_like_hoster_page(cfg: dict, url: str) -> bool:
+    """True when `url` is (or looks like) a premium file-host landing page.
+
+    Static lists first; a configured multihoster's own hoster list also counts,
+    so an "any host" provider can still act as the fallback for hosts only that
+    multihoster knows about (#174).
+    """
+    if is_known_hoster(url) or download_urls.is_file_host(url):
+        return True
+    for pid, _creds in configured_link_providers(cfg):
+        spec = get(pid)
+        if spec is not None and spec.hoster_match == HOSTER_MATCH_LIST and host_matches(pid, url):
+            return True
+    return False
+
+
 def link_candidates(cfg: dict, url: str) -> list:
     """Configured link providers that can unlock `url`, primary slot first.
 
     Every configured provider is a candidate, not only the one in
     `debrid.link_provider`: a second account (AllDebrid unlocks any host) takes
     over when the primary one does not list the hoster or its unlock fails.
+
+    An "any host" provider only counts for URLs that actually look like premium
+    file-host pages — a plain direct link (e.g. a .dmg from a software mirror)
+    must go to the built-in HTTP engine instead, or every download would die at
+    the provider with "host not supported" (#174). Pinning `source=<provider>`
+    bypasses this check.
     """
-    return [(pid, creds) for pid, creds in configured_link_providers(cfg) if host_matches(pid, url)]
+    generic = _looks_like_hoster_page(cfg, url)
+    out = []
+    for pid, creds in configured_link_providers(cfg):
+        spec = get(pid)
+        if spec is not None and spec.hoster_match == HOSTER_MATCH_ANY and not generic:
+            continue
+        if host_matches(pid, url):
+            out.append((pid, creds))
+    return out
 
 
 # ── Streaming engine routing (#170) ──────────────────────────────────────────
