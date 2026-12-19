@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T19:09:55+00:00",
+  "generated_at": "2026-12-19T19:21:20+00:00",
   "latest": {
-    "version": "2.56.73",
-    "git_sha": "64549ec",
-    "git_sha_full": "64549ec1c8bde37567cd7b6a208008766e22d21f",
-    "build": 729,
-    "released_at": "2026-12-19T19:09:55+00:00",
-    "notes": "UPS: read-only NUT status card in Overview — battery, load and status, with a clean empty state when no UPS is configured"
+    "version": "2.56.74",
+    "git_sha": "cb4c5fc",
+    "git_sha_full": "cb4c5fc187033d82327654dc36b90fd0f973bd8c",
+    "build": 732,
+    "released_at": "2026-12-19T19:21:20+00:00",
+    "notes": "Storage: browse, file-level restore and rollback of btrfs/zfs snapshots"
   },
   "releases": [
+    {
+      "version": "2.56.74",
+      "git_sha": "cb4c5fc",
+      "git_sha_full": "cb4c5fc187033d82327654dc36b90fd0f973bd8c",
+      "build": 732,
+      "released_at": "2026-12-19T19:21:20+00:00",
+      "notes": "Storage: browse, file-level restore and rollback of btrfs/zfs snapshots"
+    },
     {
       "version": "2.56.73",
       "git_sha": "64549ec",
@@ -201,14 +209,6 @@
       "build": 652,
       "released_at": "2026-12-17T17:38:09+00:00",
       "notes": "Books: /books PWA UI copy is now English (login, library, player, reader, downloads, settings)"
-    },
-    {
-      "version": "2.56.49",
-      "git_sha": "66f34d5",
-      "git_sha_full": "66f34d5c8ab7141dc6e73ad0845014137314aa01",
-      "build": 648,
-      "released_at": "2026-12-17T17:13:34+00:00",
-      "notes": "Process Manager: kill processes of other accounts via root helper; Details panel above table"
     }
   ]
 }
