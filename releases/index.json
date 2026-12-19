@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T22:20:46+00:00",
+  "generated_at": "2026-12-19T22:32:22+00:00",
   "latest": {
-    "version": "2.56.80",
-    "git_sha": "92dcf98",
-    "git_sha_full": "92dcf98d569cd75dcc7d8e10351888021d5a64a7",
-    "build": 751,
-    "released_at": "2026-12-19T22:20:46+00:00",
-    "notes": "Power: low-power auto-shutdown policy with a safe dry-run mode in Settings → Power (#181)"
+    "version": "2.56.81",
+    "git_sha": "0ced45e",
+    "git_sha_full": "0ced45e8e1016e544696b2b55b45c690492a5086",
+    "build": 754,
+    "released_at": "2026-12-19T22:32:22+00:00",
+    "notes": "Settings: admins can manage Linux groups and membership from a new Groups section"
   },
   "releases": [
+    {
+      "version": "2.56.81",
+      "git_sha": "0ced45e",
+      "git_sha_full": "0ced45e8e1016e544696b2b55b45c690492a5086",
+      "build": 754,
+      "released_at": "2026-12-19T22:32:22+00:00",
+      "notes": "Settings: admins can manage Linux groups and membership from a new Groups section"
+    },
     {
       "version": "2.56.80",
       "git_sha": "92dcf98",
@@ -201,14 +209,6 @@
       "build": 674,
       "released_at": "2026-12-18T03:18:55+00:00",
       "notes": "Photos: face clusters API (GET /api/gallery/faces) with per-user cluster naming that survives rescans; private items never exposed, graceful degradation when the ML engine is absent (#157)"
-    },
-    {
-      "version": "2.56.56",
-      "git_sha": "bdf82a7",
-      "git_sha_full": "bdf82a7de4189ec3eeafb3a6bae2d28765a37177",
-      "build": 670,
-      "released_at": "2026-12-18T00:05:49+00:00",
-      "notes": "Photos: map view data — bounded geo-tagged items endpoint (GET /api/gallery/geo)"
     }
   ]
 }
