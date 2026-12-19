@@ -542,6 +542,7 @@ def delete_user(username: str, remove_home: bool = False, remove_ethos_state: bo
             target["status"] = users_store.STATUS_DELETED
             target["deleted_at"] = _now()
             target.pop("api_key", None)
+            target["api_keys"] = []  # #189: named keys die with the account too
 
         users_store.update(_tombstone)
 

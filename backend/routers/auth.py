@@ -31,7 +31,7 @@ from backend.routers.auth_pam import (
     find_user_by_api_key,
     regenerate_api_key,
 )
-from backend.services import audit_service, user_accounts, users_store
+from backend.services import api_keys_service, audit_service, user_accounts, users_store
 
 logger = logging.getLogger("ethos-nas.routers.auth")
 router = APIRouter()
@@ -349,6 +349,70 @@ async def regen_api_key(authorization: str = Header(default="")) -> dict:
     key = regenerate_api_key(username)
     users_store.bump_token_epoch(username)
     return {"username": username, "api_key": key}
+
+
+class _CreateKeyRequest(BaseModel):
+    name: str = ""  # display label shown in Settings (1–64 chars)
+    model_config = {"extra": "forbid"}
+
+
+def _current_username(authorization: str) -> str:
+    """Username from a Bearer JWT, or 401 when the token is invalid."""
+    payload = _verify_token(authorization.removeprefix("Bearer ").strip())
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return str(payload["username"])
+
+
+@router.get("/keys")
+async def list_api_keys(authorization: str = Header(default="")) -> dict:
+    """List the current user's API keys (#189) — metadata only, never values.
+
+    Revoked keys stay visible (with ``revoked_at``) so the user can see what
+    was retired; each entry carries a 4-char hint instead of the secret.
+    """
+    username = _current_username(authorization)
+    return {"username": username, "keys": api_keys_service.list_keys(username)}
+
+
+@router.post("/keys", status_code=201)
+async def create_api_key(req: _CreateKeyRequest, request: Request, authorization: str = Header(default="")) -> dict:
+    """Create a named API key; the value is returned exactly once (#189).
+
+    The secret is never stored in any log and never listed again afterwards —
+    copy it now (hard rule: no secrets in logs).
+    """
+    username = _current_username(authorization)
+    created = api_keys_service.create_key(username, req.name)
+    if created is None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Key limit reached ({api_keys_service.MAX_KEYS_PER_USER} active keys) or unknown account",
+        )
+    audit_service.record(
+        "api_key_create",
+        user=username,
+        target="session",
+        detail=str(created["entry"].get("name"))[: api_keys_service.NAME_MAX_LEN],
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"id": created["entry"]["id"], "name": created["entry"]["name"], "api_key": created["value"]}
+
+
+@router.post("/keys/{key_id}/revoke")
+async def revoke_api_key(key_id: str, request: Request, authorization: str = Header(default="")) -> dict:
+    """Revoke one API key by id — it stops authenticating immediately (#189)."""
+    username = _current_username(authorization)
+    if not api_keys_service.revoke_key(username, key_id):
+        raise HTTPException(status_code=404, detail="API key not found")
+    audit_service.record(
+        "api_key_revoke",
+        user=username,
+        target="session",
+        detail=key_id[:64],
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"ok": True}
 
 
 @router.get("/users")

@@ -1978,7 +1978,7 @@ async function renderSecurity(isCurrent) {
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('phone', 13)} API key</h2>
+                <h2>${uiIcon('phone', 13)} API keys</h2>
                 <div class="ui-panel-body" data-testid="api-key-card">
                     <p class="ui-muted">Loading…</p>
                 </div>
@@ -1999,55 +1999,109 @@ async function renderSecurity(isCurrent) {
     shell.setStatus(`Signed in as ${session.username}`, session.valid ? 'ok' : 'warn');
 }
 
+function _apiKeyRow(key) {
+    const revoked = Boolean(key.revoked_at);
+    const hint = key.key_hint ? ` <span class="ui-muted mono">${escapeHtml(key.key_hint)}</span>` : '';
+    const created = key.created_at ? escapeHtml(String(key.created_at).slice(0, 10)) : '';
+    const action = revoked
+        ? `<span class="ui-muted">revoked</span>`
+        : `<button class="ui-btn small danger" data-action="api-revoke" data-key-id="${escapeAttr(key.id || '')}">${uiIcon('trash', 12)} Revoke</button>`;
+    return `<div class="ui-list-row" data-testid="api-key-row">
+        <span class="ui-tag ${revoked ? 'is-bad' : 'is-ok'}">${revoked ? 'Revoked' : 'Active'}</span>
+        <span class="ui-list-row-main">${escapeHtml(key.name || 'API key')}${hint}${created ? ` <span class="ui-muted">· ${created}</span>` : ''}</span>
+        ${action}
+    </div>`;
+}
+
 async function _fillApiKey(isCurrent) {
     const card = shell.view.querySelector('[data-testid="api-key-card"]');
     if (!card) return;
 
     let data;
     try {
-        data = await apiRequest('/api/auth/api-key');
+        data = await apiRequest('/api/auth/keys');
     } catch (err) {
-        logError('Settings: API key unavailable', err?.detail || err?.message);
-        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load the API key — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
+        logError('Settings: API keys unavailable', err?.detail || err?.message);
+        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load the API keys — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
         return;
     }
     if (!isCurrent()) return;
 
+    const keys = Array.isArray(data.keys) ? data.keys : [];
     card.innerHTML = `
-        <p class="ui-muted">Use this key in the EthOS Photos Android app
-            (Settings → Server → API key). The Music phone app at <code class="ui-code">/music</code>
-            signs in with your normal NAS login, so it needs no key.</p>
-        <div class="ui-row ui-panel-body">
-            <input class="ui-input mono" readonly aria-label="API key" value="${escapeAttr(data.api_key || '')}">
+        <p class="ui-muted">Named API keys for the EthOS Photos/Moments Android apps
+            (Settings → Server → API key). A key value is shown <strong>once</strong>, at creation.
+            The Music phone app at <code class="ui-code">/music</code> signs in with your normal
+            NAS login, so it needs no key.</p>
+        <div class="ui-list" data-testid="api-keys-list">
+            ${keys.length ? keys.map(_apiKeyRow).join('') : '<p class="ui-muted">No API keys yet — create one below.</p>'}
         </div>
         <div class="ui-row ui-panel-body">
-            <button class="ui-btn small" data-action="api-copy">${uiIcon('edit', 12)} Copy</button>
-            <button class="ui-btn small danger" data-action="api-regen">${uiIcon('refresh', 12)} Regenerate</button>
-        </div>`;
+            <input class="ui-input" data-testid="api-key-name" maxlength="64" placeholder="Key name (e.g. Phone)" aria-label="API key name">
+            <button class="ui-btn small" data-action="api-create">${uiIcon('plus', 12)} Create key</button>
+        </div>
+        <div data-testid="api-key-new"></div>`;
 
-    const input = card.querySelector('input');
-    card.querySelector('[data-action="api-copy"]')?.addEventListener('click', async () => {
+    const nameInput = card.querySelector('[data-testid="api-key-name"]');
+    const newBox = card.querySelector('[data-testid="api-key-new"]');
+
+    card.querySelector('[data-action="api-create"]')?.addEventListener('click', async () => {
+        const name = (nameInput?.value || '').trim();
         try {
-            await navigator.clipboard.writeText(input?.value || '');
-            notify({ kind: 'success', message: 'API key copied to the clipboard' });
+            const created = await apiRequest('/api/auth/keys', { method: 'POST', body: { name } });
+            notify({ kind: 'success', title: 'API key', message: `Key “${created.name}” created — copy it now` });
+            if (newBox) {
+                newBox.innerHTML = `
+                    <div class="ui-list-row"><span class="ui-tag is-warn">secret</span>
+                        <span class="ui-list-row-main mono" data-testid="api-key-once">${escapeHtml(created.api_key || '')}</span></div>
+                    <p class="ui-muted">Copy it now — this value is not shown again.</p>
+                    <div class="ui-row ui-panel-body">
+                        <button class="ui-btn small" data-action="api-copy-new">${uiIcon('edit', 12)} Copy</button>
+                    </div>`;
+                newBox.querySelector('[data-action="api-copy-new"]')?.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(created.api_key || '');
+                        notify({ kind: 'success', message: 'API key copied to the clipboard' });
+                    } catch (err) {
+                        logError('Settings: clipboard copy failed', err?.message || String(err));
+                        showAlert('Could not copy', 'Select the key and copy it manually.');
+                    }
+                });
+            }
+            if (nameInput) nameInput.value = '';
+            // Refresh the list so the new key appears (without losing the once-panel).
+            const refreshed = await apiRequest('/api/auth/keys').catch(() => null);
+            const listEl = card.querySelector('[data-testid="api-keys-list"]');
+            if (listEl && refreshed && Array.isArray(refreshed.keys)) {
+                listEl.innerHTML = refreshed.keys.length ? refreshed.keys.map(_apiKeyRow).join('')
+                    : '<p class="ui-muted">No API keys yet — create one below.</p>';
+                _wireRevokeButtons(card);
+            }
         } catch (err) {
-            logError('Settings: clipboard copy failed', err?.message || String(err));
-            showAlert('Could not copy', 'Select the key and copy it manually.');
+            logError('Settings: API key creation failed', err?.detail || err?.message);
+            showAlert('Create key failed', err?.detail || err?.message || 'Unknown error');
         }
     });
 
-    card.querySelector('[data-action="api-regen"]')?.addEventListener('click', async () => {
-        const ok = await showConfirm('Regenerate API key',
-            'The current key stops working immediately. Update the Android app afterwards.', { danger: true });
-        if (!ok) return;
-        try {
-            await apiRequest('/api/auth/api-key/regenerate', { method: 'POST' });
-            notify({ kind: 'success', title: 'API key', message: 'A new key was generated' });
-            renderSection('security');
-        } catch (err) {
-            logError('Settings: API key regeneration failed', err?.detail || err?.message);
-            showAlert('Regenerate failed', err?.detail || err?.message || 'Unknown error');
-        }
+    _wireRevokeButtons(card);
+}
+
+function _wireRevokeButtons(card) {
+    card.querySelectorAll('[data-action="api-revoke"]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const keyId = btn.getAttribute('data-key-id') || '';
+            const ok = await showConfirm('Revoke API key',
+                'The key stops working immediately. Clients using it will get 401.', { danger: true });
+            if (!ok) return;
+            try {
+                await apiRequest(`/api/auth/keys/${encodeURIComponent(keyId)}/revoke`, { method: 'POST' });
+                notify({ kind: 'success', title: 'API key', message: 'Key revoked' });
+                renderSection('security');
+            } catch (err) {
+                logError('Settings: API key revocation failed', err?.detail || err?.message);
+                showAlert('Revoke failed', err?.detail || err?.message || 'Unknown error');
+            }
+        });
     });
 }
 

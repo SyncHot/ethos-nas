@@ -8,10 +8,8 @@ Usage:
     seed_admin_from_system() -> dict | None   # returns seeded user or None
 """
 
-import hmac
 import logging
 import os
-import secrets
 try:
     import pwd
 except ImportError:  # pwd is Linux-only
@@ -19,7 +17,7 @@ except ImportError:  # pwd is Linux-only
 from datetime import datetime, timezone
 from typing import Optional
 
-from backend.services import users_store
+from backend.services import api_keys_service, users_store
 
 logger = logging.getLogger("ethos-nas.routers.auth_pam")
 
@@ -116,71 +114,25 @@ def seed_admin_from_system() -> Optional[dict]:
     return admin_user
 
 
-# ── API keys (per-user, used by the EthOS Photos Android app) ────────────────
-
-def _generate_api_key() -> str:
-    """Generate a new random API key (ethos_ + 48 hex chars)."""
-    return "ethos_" + secrets.token_hex(24)
-
-
-def _load_users_raw() -> list[dict]:
-    """Load the account store (locked + atomic; see services/users_store.py)."""
-    return users_store.load()
-
+# ── API keys (per-user, used by the EthOS Photos/Moments Android apps) ───────
+#
+# The key list lives in users.json and is managed by services/api_keys_service.py
+# (#189). The functions below stay as thin delegates so existing importers
+# (routers/auth.py, main.py middleware, services/qb_compat.py) keep working.
 
 def ensure_api_key(username: str) -> str:
-    """Return the user's API key, generating and persisting one if missing.
-
-    The key is set automatically per user (on first login / registration) so
-    the user can copy it from Settings → Security and use it to log in from
-    the Android app without a password.
-    """
-    def _mutate(users: list[dict]) -> str:
-        for u in users:
-            if u.get("username") == username:
-                if not u.get("api_key"):
-                    u["api_key"] = _generate_api_key()
-                    logger.info("Generated API key for user %s", username)
-                return u["api_key"]
-        new_user = {
-            "id": users_store.new_id(),
-            "username": username,
-            "role": "user",
-            "status": users_store.STATUS_ACTIVE,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "last_login": None,
-            "source": "api_key_register",
-            "api_key": _generate_api_key(),
-        }
-        users.append(new_user)
-        logger.info("Registered user %s with API key", username)
-        return new_user["api_key"]
-
-    return users_store.update(_mutate)
+    """Return the user's primary API key, creating a "Default" one if missing."""
+    return api_keys_service.ensure_primary_key(username)
 
 
 def find_user_by_api_key(api_key: str) -> Optional[dict]:
-    """Look up a registered user by their API key (constant-time compare)."""
-    if not api_key or not isinstance(api_key, str):
-        return None
-    for u in _load_users_raw():
-        stored = u.get("api_key")
-        if stored and hmac.compare_digest(stored, api_key):
-            return u
-    return None
+    """Look up a registered user by API key (key list incl. revoked check)."""
+    return api_keys_service.find_user_by_api_key(api_key)
 
 
 def regenerate_api_key(username: str) -> str:
-    """Replace the user's API key with a fresh one and persist it."""
-    def _mutate(users: list[dict]) -> Optional[str]:
-        for u in users:
-            if u.get("username") == username:
-                u["api_key"] = _generate_api_key()
-                logger.info("Regenerated API key for user %s", username)
-                return u["api_key"]
-        return None
-
-    key = users_store.update(_mutate)
+    """Replace the user's primary API key with a fresh one and persist it."""
+    key = api_keys_service.regenerate_primary(username)
     # Not registered yet — register with a fresh key.
     return key or ensure_api_key(username)
 
