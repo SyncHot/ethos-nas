@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T21:44:52+00:00",
+  "generated_at": "2026-12-20T22:00:00+00:00",
   "latest": {
-    "version": "2.57.21",
-    "git_sha": "203565a",
-    "git_sha_full": "203565a19a22cabebf14b9a56a2373734083e0ff",
-    "build": 882,
-    "released_at": "2026-12-20T21:44:52+00:00",
-    "notes": "Files: internal reorganisation — the video player moved to its own module; no behaviour change"
+    "version": "2.57.22",
+    "git_sha": "2f5100e",
+    "git_sha_full": "2f5100e12728f338a80adca96276b9caaf33283d",
+    "build": 885,
+    "released_at": "2026-12-20T22:00:00+00:00",
+    "notes": "Files: internal reorganisation — preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241)."
   },
   "releases": [
+    {
+      "version": "2.57.22",
+      "git_sha": "2f5100e",
+      "git_sha_full": "2f5100e12728f338a80adca96276b9caaf33283d",
+      "build": 885,
+      "released_at": "2026-12-20T22:00:00+00:00",
+      "notes": "Files: internal reorganisation — preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241)."
+    },
     {
       "version": "2.57.21",
       "git_sha": "203565a",
@@ -201,14 +209,6 @@
       "build": 813,
       "released_at": "2026-12-20T03:58:37+00:00",
       "notes": "Files: upload endpoint moved to a dedicated module (internal refactor, behavior identical)"
-    },
-    {
-      "version": "2.56.100",
-      "git_sha": "6b9e4d3",
-      "git_sha_full": "6b9e4d318a9604b81b23ba6f9039599f7d0f57fd",
-      "build": 810,
-      "released_at": "2026-12-20T03:53:27+00:00",
-      "notes": "Files: internal split — media/thumbnail endpoints moved to a dedicated router (behavior identical)"
     }
   ]
 }
