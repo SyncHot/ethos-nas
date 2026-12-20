@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.20] - 2026-12-20
+### Changed
+- Files: internal reorganisation — the context menu moved to its own module; no behaviour change (#236).
+
 ## [2.57.19] - 2026-12-20
 ### Changed
 - Files: internal reorganisation — the in-window search moved to its own module; no behaviour change (403db2a, #237).
