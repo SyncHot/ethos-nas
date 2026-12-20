@@ -11,15 +11,16 @@ Nothing here imports a router (``scripts/check_boundaries.py``).
 import asyncio
 import json
 import logging
+import re
 import time
-from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
+from pydantic import BaseModel, Field, model_validator
 
-from backend.services import music_library, music_search, package_client
+from backend.services import music_library, package_client, pressure_guard, task_registry
 
 logger = logging.getLogger("ethos-nas.services.ytdlp_service")
 
@@ -30,14 +31,43 @@ ENGINE_MISSING = 'Silnik muzyczny nie jest zainstalowany — zainstaluj pakiet "
 STREAM_CACHE_TTL_SEC = 30 * 60
 STREAM_FORMAT = "bestaudio[ext=m4a]/bestaudio/best"
 stream_cache: Dict[str, Tuple[str, str, float]] = {}  # video_id -> (url, content_type, expires_at)
-
-# yt-dlp costs seconds per call, so identical queries are cached briefly and
-# concurrent identical queries share a single call (single-flight per key).
-SEARCH_CACHE_TTL = 600.0  # seconds
-SEARCH_CACHE_MAX = 200  # distinct (query, fetch) pairs
 STREAM_CACHE_MAX = 256  # resolved stream URLs kept at most
-_search_cache: "OrderedDict[Tuple[str, int], Tuple[float, List[dict]]]" = OrderedDict()
-_search_locks: Dict[Tuple[str, int], asyncio.Lock] = {}
+
+# Request models for the download endpoints (the router imports them for its
+# endpoint signatures — P2-04 moved them next to the code that validates them).
+
+
+class MusicDownloadRequest(BaseModel):
+    """One track to download — an id, a YouTube URL, or both."""
+
+    model_config = {"extra": "forbid"}
+    video_id: str = Field(default="", max_length=32)
+    url: str = Field(default="", max_length=2048)
+
+    @model_validator(mode="after")
+    def _require_source(self):
+        if not self.video_id.strip() and not self.url.strip():
+            raise ValueError("Podaj video_id lub url")
+        return self
+
+
+class MusicBatchDownloadRequest(BaseModel):
+    """Ids for a bulk download; invalid ids are dropped, the rest are capped."""
+
+    model_config = {"extra": "forbid"}
+    video_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+_VIDEO_ID_RE = re.compile(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def extract_video_id(video_id: str, url: str) -> str:
+    """Video id from an explicit id or a YouTube URL (empty when neither works)."""
+    vid = (video_id or "").strip()
+    if not vid and url:
+        m = _VIDEO_ID_RE.search(url)
+        vid = m.group(1) if m else ""
+    return vid
 
 
 def engine_failure(exc: Exception) -> HTTPException:
@@ -60,31 +90,6 @@ def search(query: str, limit: int) -> List[dict]:
         raise engine_failure(exc) from exc
     items = payload.get("items") if isinstance(payload, dict) else None
     return [item for item in items or [] if isinstance(item, dict)]
-
-
-async def search_cached(query: str, fetch: int) -> Tuple[List[dict], bool]:
-    """yt-dlp results for ``query`` (cached). Returns ``(items, was_cached)``."""
-    fetch = max(1, min(int(fetch), 100))
-    key = (music_search.fold(query), fetch)
-    now = time.monotonic()
-
-    hit = _search_cache.get(key)
-    if hit and now - hit[0] < SEARCH_CACHE_TTL:
-        _search_cache.move_to_end(key)
-        return [dict(item) for item in hit[1]], True
-
-    lock = _search_locks.setdefault(key, asyncio.Lock())
-    async with lock:
-        hit = _search_cache.get(key)
-        if hit and time.monotonic() - hit[0] < SEARCH_CACHE_TTL:
-            return [dict(item) for item in hit[1]], True
-        items = await asyncio.to_thread(search, query, fetch)
-        _search_cache[key] = (time.monotonic(), items)
-        _search_cache.move_to_end(key)
-        while len(_search_cache) > SEARCH_CACHE_MAX:
-            _search_cache.popitem(last=False)
-        _search_locks.pop(key, None)
-        return [dict(item) for item in items], False
 
 
 def resolve(video_id: str, fmt: Optional[str] = None) -> dict:
@@ -204,3 +209,119 @@ def version() -> Optional[str]:
         return None
     found = info.get("version") if isinstance(info, dict) else None
     return str(found) if found else None
+
+
+async def resolve_any(video_id: Optional[str], url: Optional[str]) -> dict:
+    """Metadata + direct stream URL for one video (debug / advanced clients)."""
+    vid = extract_video_id(video_id or "", url or "")
+    if not vid:
+        raise HTTPException(status_code=422, detail="Podaj video_id lub url")
+    try:
+        return await asyncio.to_thread(resolve, vid)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("music resolve failed for %r: %s", vid, exc)
+        raise HTTPException(status_code=502, detail=f"Rozpoznawanie nie powiodło się: {exc}") from exc
+
+
+async def download_any(video_id: str, url: str) -> dict:
+    """Download a track to the NAS music folder (m4a when ffmpeg is present)."""
+    vid = extract_video_id(video_id, url)
+    if not vid:
+        raise HTTPException(status_code=422, detail="Podaj video_id lub url")
+    try:
+        return await asyncio.to_thread(download, vid)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("music download failed for %r: %s", vid, exc)
+        raise HTTPException(status_code=502, detail=f"Pobieranie nie powiodło się: {exc}") from exc
+
+
+# ── Batch download (cała playlista → biblioteka NAS) ────────────────────────
+# Parallel workers are the main speedup: each track is network-bound (YouTube
+# extraction + Google CDN), so 3 concurrent downloads ≈ 3x faster than a
+# sequential loop without meaningfully loading the uplink.
+DOWNLOAD_CONCURRENCY = 3
+MAX_BATCH_SIZE = 100
+
+_batch_state: Dict[str, Any] = {
+    "running": False,
+    "total": 0,
+    "done": 0,
+    "failed": 0,
+    # video_id -> {"status": queued|downloading|done|failed, "title", "error"}
+    "items": {},
+}
+
+
+async def _batch_worker(sem: asyncio.Semaphore, video_id: str) -> None:
+    async with sem:
+        item = _batch_state["items"][video_id]  # type: ignore[index]
+        if not await pressure_guard.wait_until_ok():
+            item["status"] = "failed"
+            item["error"] = "The NAS is low on memory — try again later"
+            _batch_state["failed"] += 1
+            return
+        item["status"] = "downloading"
+        try:
+            result = await asyncio.to_thread(download, video_id)
+            item["status"] = "done"
+            item["title"] = str(result.get("title") or "")
+            _batch_state["done"] += 1
+        except Exception as exc:  # noqa: BLE001 — per-track failure must not kill the batch
+            logger.warning("music batch download failed for %r: %s", video_id, exc)
+            item["status"] = "failed"
+            item["error"] = str(exc)[:200]
+            _batch_state["failed"] += 1
+
+
+async def start_batch(payload: MusicBatchDownloadRequest) -> dict:
+    """Queue a bulk download (e.g. an entire playlist) into the NAS library.
+
+    Runs up to ``DOWNLOAD_CONCURRENCY`` downloads in parallel and returns
+    immediately — poll ``progress()`` for status. Tracks already present in
+    the library are detected per-track and finish instantly.
+    """
+    if _batch_state["running"]:
+        raise HTTPException(status_code=409, detail="Inne pobieranie zbiorcze jest już w toku")
+    ids = [str(v).strip() for v in payload.video_ids]
+    ids = list(dict.fromkeys(i for i in ids if re.fullmatch(r"[A-Za-z0-9_-]{11}", i)))
+    if not ids:
+        raise HTTPException(status_code=422, detail="Podaj listę video_ids")
+    if len(ids) > MAX_BATCH_SIZE:
+        raise HTTPException(status_code=422, detail=f"Maksymalnie {MAX_BATCH_SIZE} utworów na raz")
+
+    _batch_state.update(
+        {
+            "running": True,
+            "total": len(ids),
+            "done": 0,
+            "failed": 0,
+            "items": {vid: {"status": "queued", "title": "", "error": ""} for vid in ids},
+        }
+    )
+
+    sem = asyncio.Semaphore(DOWNLOAD_CONCURRENCY)
+    tasks = [asyncio.create_task(_batch_worker(sem, vid)) for vid in ids]
+
+    async def _finish() -> None:
+        await asyncio.gather(*tasks, return_exceptions=True)
+        _batch_state["running"] = False
+
+    task_registry.spawn(_finish(), name="music-batch-finish")
+    logger.info("music batch download started: %d tracks (concurrency=%d)", len(ids), DOWNLOAD_CONCURRENCY)
+    return {"queued": len(ids)}
+
+
+def progress() -> dict:
+    """Status of the current (or last finished) batch download."""
+    items: Dict[str, dict] = _batch_state["items"]  # type: ignore[assignment]
+    return {
+        "running": bool(_batch_state["running"]),
+        "total": int(_batch_state["total"]),
+        "done": int(_batch_state["done"]),
+        "failed": int(_batch_state["failed"]),
+        "items": {vid: dict(it) for vid, it in items.items()},
+    }

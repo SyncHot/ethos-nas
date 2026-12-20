@@ -55,11 +55,12 @@ def test_stream_guards() -> None:
     # video streaming honours the flag in services/video_transcode.py — the
     # shared transcode-pipe owner extracted from routers/video_station.py
     # (#196); the router itself only delegates (FileResponse / .stream()).
+    # #24: the music media pipes moved to services/music_media_proxy.py.
     for rel in (
         "backend/main.py",
         "backend/services/package_runtime.py",
         "backend/services/video_render.py",
-        "backend/routers/music.py",
+        "backend/services/music_media_proxy.py",
         "backend/routers/surveillance.py",
         "backend/services/video_transcode.py",
     ):

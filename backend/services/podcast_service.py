@@ -21,14 +21,25 @@ Any feed the parser cannot understand raises `FeedError`; the router turns that
 into a 422 with the same message the UI already shows. Episodes without an audio
 URL are dropped (they cannot be played) and a feed with no playable episode is an
 error, not an empty list.
+
+The fetch/cache half of the ``/podcast-feed`` proxy lives here too (P2-04):
+browsers would hit CORS on third-party feeds, so the web client asks the NAS to
+fetch + parse instead. The SSRF validation stays in the router (the caller
+validates before handing the URL to ``feed_response``).
 """
 
+import asyncio
 import hashlib
 import html
 import logging
 import re
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+
+from fastapi import HTTPException
+
+from backend.services.music_catalogs import proxy_artwork
 
 logger = logging.getLogger("ethos-nas.services.podcast_service")
 
@@ -270,3 +281,66 @@ def parse_feed(xml_text: str, max_episodes: int = MAX_EPISODES) -> dict:
         "cover_url": cover_url,
         "episodes": episodes[: max(1, max_episodes)],
     }
+
+
+# ── Feed proxy (fetch + in-memory cache) — P2-04, moved from routers/music.py ──
+
+_feed_cache: dict[str, tuple[float, dict]] = {}
+FEED_CACHE_TTL = 600  # s
+
+
+def _parse_feed(xml: str, max_episodes: int) -> dict:
+    """Parse an RSS/Atom document; a document we cannot understand is a 422."""
+    try:
+        return parse_feed(xml, max_episodes)
+    except FeedError as exc:
+        logger.warning("music: podcast feed rejected: %s", exc)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def fetch_feed(url: str, max_episodes: int) -> dict:
+    # Caller validates the URL (see the router's _validate_feed_url) — bad
+    # targets never reach here.
+    import urllib.request
+
+    req = urllib.request.Request(url, headers={"User-Agent": "EthosMusic/1.0 (podcast player; via EthOS NAS)"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        if getattr(resp, "status", 200) >= 400:
+            raise HTTPException(status_code=502, detail=f"HTTP {resp.status} — feed niedostępny")
+        raw = resp.read(5 * 1024 * 1024)
+    try:
+        xml_text = raw.decode("utf-8", errors="replace")
+    except Exception:
+        xml_text = ""
+    return _parse_feed(xml_text, max_episodes)
+
+
+async def feed_response(url: str, limit: int, fetch_fn) -> dict:
+    """Fetch + parse a public RSS/Atom feed (proxy for the web client).
+
+    Auth-gated at the router; results cached in memory for 10 minutes.
+    ``fetch_fn`` is passed in so the router keeps its test-pinned
+    ``_fetch_feed_sync`` seam.
+    """
+    limit = max(1, min(int(limit), 50))
+
+    now = time.time()
+    hit = _feed_cache.get(url)
+    if hit and now - hit[0] < FEED_CACHE_TTL:
+        return {**hit[1], "cached": True}
+
+    try:
+        result = await asyncio.to_thread(fetch_fn, url, limit)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning("music: feed fetch failed for %s: %s", url, e)
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać feeda: {e}") from e
+    # Feed artwork arrives as remote CDN URLs — same-origin relay for <img> (#109).
+    if isinstance(result, dict):
+        result["cover_url"] = proxy_artwork(result.get("cover_url"))
+        for episode in result.get("episodes") or []:
+            if isinstance(episode, dict) and episode.get("thumb"):
+                episode["thumb"] = proxy_artwork(episode["thumb"])
+    _feed_cache[url] = (now, result)
+    return {**result, "cached": False}

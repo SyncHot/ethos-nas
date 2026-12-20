@@ -32,7 +32,9 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def test_fold() -> None:
     print("\n[fold]")
-    check("polish diacritics folded", ms.fold("Żółw Śpiewa – Łódź!") == "zolw spiewa lodz", ms.fold("Żółw Śpiewa – Łódź!"))
+    check(
+        "polish diacritics folded", ms.fold("Żółw Śpiewa – Łódź!") == "zolw spiewa lodz", ms.fold("Żółw Śpiewa – Łódź!")
+    )
     check("case and punctuation", ms.fold("  RMF  FM!! ") == "rmf fm", ms.fold("  RMF  FM!! "))
     check("empty input", ms.fold(None) == "" and ms.fold("!!!") == "")
     check("tokens", ms.tokens("Kryminatorium — odcinek 12") == ["kryminatorium", "odcinek", "12"])
@@ -66,10 +68,13 @@ def test_ranking() -> None:
     check("compilation dropped", all(r["id"] != "d" for r in ranked))
     check("cover dropped when an official match exists", all(r["id"] != "b" for r in ranked))
 
-    diacritic = ms.rank_tracks("zolw", [
-        {"id": "x", "title": "Żółw", "artist": "Zespół", "duration": 180},
-        {"id": "y", "title": "Inny utwór", "artist": "Ktoś", "duration": 180},
-    ])
+    diacritic = ms.rank_tracks(
+        "zolw",
+        [
+            {"id": "x", "title": "Żółw", "artist": "Zespół", "duration": 180},
+            {"id": "y", "title": "Inny utwór", "artist": "Ktoś", "duration": 180},
+        ],
+    )
     check("diacritics-free query ranks matching title first", diacritic[0]["id"] == "x", str(diacritic))
 
 
@@ -88,7 +93,9 @@ def test_catalog_match() -> None:
     check("empty query returns everything", len(ms.search_catalog(stations, "")) == 3)
     check("limit respected", len(ms.search_catalog(stations, "", limit=2)) == 2)
 
-    podcasts = [{"id": "p", "name": "Kryminatorium", "author": "Gazeta.pl", "category": "True crime", "description": ""}]
+    podcasts = [
+        {"id": "p", "name": "Kryminatorium", "author": "Gazeta.pl", "category": "True crime", "description": ""}
+    ]
     check("podcast typo tolerated", [p["id"] for p in ms.search_catalog(podcasts, "kryminatoriu")] == ["p"])
 
 
@@ -103,14 +110,22 @@ def test_variants_and_helpers() -> None:
 def test_router_pipeline() -> None:
     """Exercise _search_tracks/_search_all with yt-dlp replaced by a stub."""
     print("\n[router pipeline]")
-    from backend.routers import music as router
+    # #24: the search pipeline moved to services/music_unified.py — the tests
+    # follow the code and patch the module that owns the cache/seams now.
+    from backend.services import music_unified as router
 
     calls: list[tuple[str, int]] = []
 
     def fake_search(query: str, limit: int) -> list[dict]:
         calls.append((query, limit))
         return [
-            {"id": "v1", "title": "Test Utwór (Official Video)", "artist": "Wykonawca", "duration": 200, "thumbnail": ""},
+            {
+                "id": "v1",
+                "title": "Test Utwór (Official Video)",
+                "artist": "Wykonawca",
+                "duration": 200,
+                "thumbnail": "",
+            },
             {"id": "v2", "title": "Test Utwór (Cover)", "artist": "Fan", "duration": 200, "thumbnail": ""},
             {"id": "v3", "title": "Test inny", "artist": "Ktoś", "duration": 190, "thumbnail": ""},
             {"id": "v4", "title": "Test kolejny", "artist": "Ktoś inny", "duration": 180, "thumbnail": ""},
@@ -138,16 +153,45 @@ def test_router_pipeline() -> None:
 
     # type=all merges the catalogs without touching the network.
     router._load_podcast_catalog = lambda: {
-        "categories": ["True crime"], "total": 1, "generated_at": "",
-        "podcasts": [{"id": "p1", "name": "Testowy Podcast", "author": "Autor", "category": "True crime",
-                      "description": "", "rss_url": "https://example.org/rss", "cover_url": "",
-                      "language": "pl", "episode_count": 10, "last_episode": "2026-11-01"}],
+        "categories": ["True crime"],
+        "total": 1,
+        "generated_at": "",
+        "podcasts": [
+            {
+                "id": "p1",
+                "name": "Testowy Podcast",
+                "author": "Autor",
+                "category": "True crime",
+                "description": "",
+                "rss_url": "https://example.org/rss",
+                "cover_url": "",
+                "language": "pl",
+                "episode_count": 10,
+                "last_episode": "2026-11-01",
+            }
+        ],
     }
     router._load_radio_catalog = lambda: {
-        "categories": ["Publiczne"], "total": 1, "generated_at": "",
-        "stations": [{"id": "r1", "name": "Testowa Trójka", "category": "Publiczne", "stream_url": "https://example.org/s",
-                      "tags": [], "city": "", "language": "pl", "logo": "", "codec": "", "bitrate": 0,
-                      "hls": False, "homepage": "", "verified": True}],
+        "categories": ["Publiczne"],
+        "total": 1,
+        "generated_at": "",
+        "stations": [
+            {
+                "id": "r1",
+                "name": "Testowa Trójka",
+                "category": "Publiczne",
+                "stream_url": "https://example.org/s",
+                "tags": [],
+                "city": "",
+                "language": "pl",
+                "logo": "",
+                "codec": "",
+                "bitrate": 0,
+                "hls": False,
+                "homepage": "",
+                "verified": True,
+            }
+        ],
     }
     router._library_items_cached = lambda: [
         {"name": "test.m4a", "title": "Test lokalny", "artist": "Wykonawca", "video_id": "", "url": ""}
@@ -168,11 +212,10 @@ def test_router_pipeline() -> None:
 def test_search_all_resilience() -> None:
     """Uszkodzony/niedostępny katalog nie może wywalić całego wyszukiwania."""
     print("\n[unified search resilience]")
-    from backend.routers import music as router
+    from backend.services import music_unified as router
 
     router._search_sync = lambda q, n: [
-        {"id": "v1", "title": "Amy Winehouse - Rehab", "artist": "Amy Winehouse",
-         "duration": 214, "thumbnail": ""},
+        {"id": "v1", "title": "Amy Winehouse - Rehab", "artist": "Amy Winehouse", "duration": 214, "thumbnail": ""},
     ]
     router._search_cache.clear()
     router._search_locks.clear()
@@ -186,8 +229,7 @@ def test_search_all_resilience() -> None:
     request = types.SimpleNamespace(state=types.SimpleNamespace(current_user={"sub": "1"}))
 
     combined = asyncio.run(router._search_all("amy winehouse", 5, 0, request))
-    check("tracks survive a broken catalog", len(combined["tracks"]["items"]) == 1,
-          str(combined["tracks"]))
+    check("tracks survive a broken catalog", len(combined["tracks"]["items"]) == 1, str(combined["tracks"]))
     check("podcast section degrades to empty", combined["podcasts"]["total"] == 0)
     check("radio section degrades to empty", combined["radio"]["total"] == 0)
 

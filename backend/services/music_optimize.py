@@ -27,6 +27,9 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
 from backend.services import music_library
 
 logger = logging.getLogger("ethos-nas.services.music_optimize")
@@ -38,6 +41,15 @@ MAX_THRESHOLD_MB = 500
 DEFAULT_BITRATE_KBPS = 96
 ALLOWED_BITRATES = (64, 96, 128)
 FFMPEG_TIMEOUT = 900
+
+
+class MusicOptimizeRequest(BaseModel):
+    """`{"threshold_mb": 8, "bitrate": 96}` — shrink files above the threshold."""
+
+    model_config = {"extra": "forbid"}
+    threshold_mb: int = Field(default=8, ge=2, le=500)
+    bitrate: int = Field(default=96)
+
 
 _state: Dict[str, Any] = {
     "running": False,
@@ -94,9 +106,23 @@ def _shrink_one(path: Path, bitrate: int) -> Dict[str, Any]:
     before = path.stat().st_size
     temp = path.with_name(f"{path.stem}.optimize.m4a")
     cmd = [
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-i", str(path), "-vn", "-map_metadata", "0",
-        "-c:a", "aac", "-b:a", f"{bitrate}k", "-movflags", "+faststart", str(temp),
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(path),
+        "-vn",
+        "-map_metadata",
+        "0",
+        "-c:a",
+        "aac",
+        "-b:a",
+        f"{bitrate}k",
+        "-movflags",
+        "+faststart",
+        str(temp),
     ]
     try:
         subprocess.run(cmd, check=True, timeout=FFMPEG_TIMEOUT)
@@ -107,7 +133,7 @@ def _shrink_one(path: Path, bitrate: int) -> Dict[str, Any]:
         target = path.with_suffix(".m4a")
         temp.replace(target)
         if target != path:
-            path.unlink(missing_ok=True)   # e.g. old .webm/.opus source
+            path.unlink(missing_ok=True)  # e.g. old .webm/.opus source
         # Keep the sidecar next to the new name so the title survives.
         old_meta = path.with_name(path.name + ".meta.json")
         new_meta = target.with_name(target.name + ".meta.json")
@@ -145,20 +171,22 @@ async def run_job(threshold_mb: int, bitrate: int) -> None:
     folder = await asyncio.to_thread(music_library.music_dir)
     threshold_bytes = max(MIN_THRESHOLD_MB, min(MAX_THRESHOLD_MB, threshold_mb)) * 1024 * 1024
     files = await asyncio.to_thread(_candidates, folder, threshold_bytes)
-    _state.update({
-        "running": True,
-        "total": len(files),
-        "done": 0,
-        "skipped": 0,
-        "failed": 0,
-        "saved": 0,
-        "current": "",
-        "started_at": time.time(),
-        "finished_at": 0.0,
-        "bitrate": bitrate,
-        "threshold_mb": threshold_mb,
-        "errors": [],
-    })
+    _state.update(
+        {
+            "running": True,
+            "total": len(files),
+            "done": 0,
+            "skipped": 0,
+            "failed": 0,
+            "saved": 0,
+            "current": "",
+            "started_at": time.time(),
+            "finished_at": 0.0,
+            "bitrate": bitrate,
+            "threshold_mb": threshold_mb,
+            "errors": [],
+        }
+    )
     logger.info("music optimize: %d plików > %d MB w %s", len(files), threshold_mb, folder)
     for path in files:
         _state["current"] = path.name
@@ -175,7 +203,9 @@ async def run_job(threshold_mb: int, bitrate: int) -> None:
     _state.update({"running": False, "current": "", "finished_at": time.time()})
     logger.info(
         "music optimize: gotowe — %d zmienionych, %d błędów, %.1f MB mniej",
-        _state["done"], _state["failed"], _state["saved"] / (1024 * 1024),
+        _state["done"],
+        _state["failed"],
+        _state["saved"] / (1024 * 1024),
     )
 
 
@@ -187,24 +217,39 @@ async def start(threshold_mb: int = DEFAULT_THRESHOLD_MB, bitrate: int = DEFAULT
             raise RuntimeError("optymalizacja już trwa")
         # Claim the job and echo the request back; run_job fills the counters once
         # it has scanned the folder (the UI polls the status endpoint).
-        _state.update({
-            "running": True,
-            "total": 0,
-            "done": 0,
-            "skipped": 0,
-            "failed": 0,
-            "saved": 0,
-            "current": "",
-            "started_at": time.time(),
-            "finished_at": 0.0,
-            "bitrate": bitrate,
-            "threshold_mb": threshold_mb,
-            "errors": [],
-        })
+        _state.update(
+            {
+                "running": True,
+                "total": 0,
+                "done": 0,
+                "skipped": 0,
+                "failed": 0,
+                "saved": 0,
+                "current": "",
+                "started_at": time.time(),
+                "finished_at": 0.0,
+                "bitrate": bitrate,
+                "threshold_mb": threshold_mb,
+                "errors": [],
+            }
+        )
         from backend.services import task_registry
 
         _task = task_registry.spawn(run_job(threshold_mb, bitrate), name="music-optimize")
     return snapshot()
+
+
+async def start_validated(threshold_mb: int, bitrate: int) -> Dict[str, Any]:
+    """Validate the request and start a job (the router's 422/409 mapping lives here)."""
+    if bitrate not in ALLOWED_BITRATES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Dozwolone bitraty: {', '.join(str(b) for b in ALLOWED_BITRATES)}",
+        )
+    try:
+        return await start(threshold_mb, bitrate)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 _task: Optional[asyncio.Task] = None
