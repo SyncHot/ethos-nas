@@ -1,10 +1,10 @@
 // EthOS NAS — Bootstrap (ES modules entry point)
-import { renderDesktopIcons, refreshDesktopIcons, setPkgIconData, initDesktopCtxMenu, initDesktopDropZone, initDesktopReorder, _showDesktopCtx as _showDc, isAppVisible } from './core/registry.js';
+import { renderDesktopIcons, refreshDesktopIcons, setPkgIconData, initDesktopCtxMenu, initDesktopDropZone, initDesktopReorder, isAppVisible } from './core/registry.js';
 import { initPackageRibbons, refreshPackageRibbons } from './core/package-ribbon.js';
 import { loadRemoteLayout, ensureTrashPinned } from './core/desktop-layout.js';
 import { loadRemoteWallpaper } from './core/wallpaper.js';
 import { initDesktopTrash, openTrashFromDesktop } from './core/desktop-trash.js';
-window._showDesktopCtx = _showDc;  // needed for inline oncontextmenu handlers
+import { delegate } from './core/delegate.js';
 
 // ── App Drawer ────────────────────────────────────────────────────────────
 import { initAppDrawer, refreshDrawerPackages } from './apps/app-drawer.js';
@@ -147,6 +147,22 @@ loadRemoteWallpaper();  // per-user desktop wallpaper (server is source of truth
 initDesktopCtxMenu();  // T-MW: event delegation for right-click context menu on desktop icons
 initDesktopDropZone(); // App Drawer → desktop drag-and-drop (pin apps)
 initDesktopReorder();  // drag desktop icons to reorder them
+
+// #213 — the last inline string handlers in index.html became data-action
+// attributes; these delegated listeners own their behaviour now. toggleTheme
+// stays on window (documented in core/globals.js): the inline theme script in
+// index.html defines it pre-boot to avoid a flash of the wrong theme.
+delegate(document.querySelector('.topbar'), 'click', '[data-action="toggle-theme"]', {
+    'toggle-theme': () => { if (typeof window.toggleTheme === 'function') window.toggleTheme(); },
+});
+delegate(document.getElementById('loginOverlay'), 'click', '[data-action="toggle-password-visibility"]', {
+    'toggle-password-visibility': (_e, el) => {
+        const p = document.getElementById('loginPassword');
+        if (!p) return;
+        p.type = p.type === 'password' ? 'text' : 'password';
+        el.textContent = p.type === 'password' ? '👁️' : '👁️‍🗨️';
+    },
+});
 
 async function _loadDynamicIcons() {
     try {

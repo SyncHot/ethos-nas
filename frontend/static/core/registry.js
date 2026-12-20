@@ -4,6 +4,7 @@ import { getVisibleApps, addToDesktop, removeFromDesktop, resetToDefault, getPos
 import { openWindows as _openWins, focusWindow as _focusWin, restoreWindowWin as _restoreWin, isMultiWindowApp } from './window-manager.js';
 import { getAppIcon, APP_ICON_GRADIENTS, FALLBACK_GRADIENT } from './app-icons.js';
 import { escapeAttr, escapeHtml } from './utils.js';
+import { delegate } from './delegate.js';
 import { isAdmin } from './api.js';
 import { openTrashFromDesktop, emptyTrashFromDesktop, refreshTrashBadge } from './desktop-trash.js';
 
@@ -55,9 +56,12 @@ function _buildIconHtml(app) {
     const badge = app.id === 'trash'
         ? `<span class="desktop-trash-badge" id="desktopTrashBadge" data-testid="desktop-trash-badge" aria-label="Items in Trash" hidden></span>`
         : '';
+    // #213: data-action + delegated listeners (initDesktopCtxMenu) replace the
+    // inline onclick/oncontextmenu string handlers. ondragstart stays inline
+    // until the template rework (#215).
     return `<div class="desktop-icon" data-testid="desktop-icon-${app.id}" draggable="true"
-                    ondragstart="window._onIconDragStart(event, '${app.id}')"
-                    onclick="openApp('${app.id}')" oncontextmenu="_showDesktopCtx(event, '${app.id}')">
+                    data-action="desktop-icon" data-app-id="${escapeAttr(app.id)}"
+                    ondragstart="window._onIconDragStart(event, '${app.id}')">
         <div class="icon-img" style="background:${bg};color:#fff">${inner}${badge}</div>
         <span class="icon-label">${app.title}</span>
     </div>`;
@@ -174,21 +178,21 @@ function _focusExistingWindow(appId) {
     }
 }
 
-// Event delegation: attach contextmenu listener to #desktopIcons container.
-// Built-in icons carry their own inline oncontextmenu handler — the delegation
-// only handles dynamic package icons (testid without 'pkg-' prefix).
+// Event delegation (#213): one click listener (via core/delegate.js) plus one
+// contextmenu listener on the #desktopIcons container replace the inline
+// onclick/oncontextmenu string handlers the icon templates used to carry.
+// Icons declare data-action="desktop-icon" + data-app-id (built-in ids and
+// pkg-* alike); a right-click that hits no icon is the desktop background menu.
 export function initDesktopCtxMenu() {
     const container = document.getElementById('desktopIcons');
     if (!container || container._ctxAttached) return;
+    delegate(container, 'click', '[data-action="desktop-icon"]', {
+        'desktop-icon': (_e, el) => { openApp(el.dataset.appId); },
+    });
     container.addEventListener('contextmenu', (e) => {
-        const iconEl = e.target.closest('.desktop-icon');
+        const iconEl = e.target.closest('[data-action="desktop-icon"]');
         if (!iconEl) { _showDesktopBackgroundCtx(e); return; } // empty desktop
-        const testId = iconEl.getAttribute('data-testid') || '';
-        const m1 = testId.match(/^desktop-icon-(.+)$/);
-        if (!m1) return;
-        const rawId = m1[1];
-        if (APP_REGISTRY[rawId]) return; // built-in: inline handler already ran
-        _showDesktopCtx(e, 'pkg-' + rawId);
+        _showDesktopCtx(e, iconEl.dataset.appId);
     });
     container._ctxAttached = true;
 }
@@ -254,9 +258,11 @@ function _buildPkgIconHtml(pkg) {
         ? `<img src="${escapeAttr(pkg.icon_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`
         : escapeHtml(icon);
     const bg = pkg.icon_url ? 'background:#0ea5e9' : 'background:linear-gradient(135deg,#0ea5e9,#0284c7)';
+    // #213: data-action + delegated listeners replace the inline string
+    // handlers (see _buildIconHtml). ondragstart stays inline until #215.
     return `<div class="desktop-icon" data-testid="desktop-icon-${escapeAttr(pkg.id)}" draggable="true"
-                ondragstart="window._onIconDragStart(event, 'pkg-${escapeAttr(pkg.id)}')"
-                onclick="openApp('pkg-${escapeAttr(pkg.id)}')" oncontextmenu="_showDesktopCtx(event, 'pkg-${escapeAttr(pkg.id)}')">
+                data-action="desktop-icon" data-app-id="pkg-${escapeAttr(pkg.id)}"
+                ondragstart="window._onIconDragStart(event, 'pkg-${escapeAttr(pkg.id)}')">
         <div class="icon-img" style="${bg}">${inner}</div>
         <span class="icon-label">${escapeHtml(pkg.name || pkg.id)}</span></div>`;
 }

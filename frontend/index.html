@@ -2063,7 +2063,7 @@
             </button>
             <span class="topbar-sep"></span>
             <span id="topbar-clock" class="topbar-clock">--:--</span>
-            <button data-testid="topbar-theme-toggle" onclick="toggleTheme()" class="topbar-icon-btn" title="Toggle theme" aria-label="Toggle theme">
+            <button data-testid="topbar-theme-toggle" data-action="toggle-theme" class="topbar-icon-btn" title="Toggle theme" aria-label="Toggle theme">
                 <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
                 <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </button>
@@ -2183,7 +2183,7 @@
                             style="width:100%;padding:12px 42px 12px 42px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
                         <button type="button" id="loginPwToggle" tabindex="-1" 
                             style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color: var(--text-3);font-size:16px;cursor:pointer;padding:4px;z-index:1;line-height:1;transition:color 0.15s;" 
-                            onclick="var p=document.getElementById('loginPassword');p.type=p.type==='password'?'text':'password';this.textContent=p.type==='password'?'👁️':'👁️‍🗨️';" 
+                            data-action="toggle-password-visibility"
                             onmouseenter="this.style.color = 'var(--text-2)'" onmouseleave="this.style.color = 'var(--text-3)'">👁️</button>
                     </div>
                 </div>
