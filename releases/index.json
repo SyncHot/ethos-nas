@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T21:30:28+00:00",
+  "generated_at": "2026-12-20T21:44:52+00:00",
   "latest": {
-    "version": "2.57.20",
-    "git_sha": "4ce3ece",
-    "git_sha_full": "4ce3ece09f8473d6723338a9b635f57dd5f720f2",
-    "build": 880,
-    "released_at": "2026-12-20T21:30:28+00:00",
-    "notes": "Files: context menu extracted to its own module — internal reorganisation, no behaviour change"
+    "version": "2.57.21",
+    "git_sha": "203565a",
+    "git_sha_full": "203565a19a22cabebf14b9a56a2373734083e0ff",
+    "build": 882,
+    "released_at": "2026-12-20T21:44:52+00:00",
+    "notes": "Files: internal reorganisation — the video player moved to its own module; no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.21",
+      "git_sha": "203565a",
+      "git_sha_full": "203565a19a22cabebf14b9a56a2373734083e0ff",
+      "build": 882,
+      "released_at": "2026-12-20T21:44:52+00:00",
+      "notes": "Files: internal reorganisation — the video player moved to its own module; no behaviour change"
+    },
     {
       "version": "2.57.20",
       "git_sha": "4ce3ece",
@@ -201,14 +209,6 @@
       "build": 810,
       "released_at": "2026-12-20T03:53:27+00:00",
       "notes": "Files: internal split — media/thumbnail endpoints moved to a dedicated router (behavior identical)"
-    },
-    {
-      "version": "2.56.99",
-      "git_sha": "8270e47",
-      "git_sha_full": "8270e473d8363c42bf8d7772729096646e89aa59",
-      "build": 807,
-      "released_at": "2026-12-20T03:48:27+00:00",
-      "notes": "Files: search endpoints moved to a dedicated router module (internal, behavior identical)"
     }
   ]
 }
