@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.8] - 2026-12-20
+### Changed
+- Desktop shell internals: `app.js` `window.*` globals reduced from 42 to the documented intentional set in
+  `core/globals.js` — dead bridges removed, File Manager state shared through ES module imports instead of
+  window slots, package action hooks exported as module bindings. No behaviour change (#214/#30).
+
 ## [2.57.7] - 2026-12-20
 ### Changed
 - Desktop shell internals: the `window.*` compatibility hooks of the small modules (Packages, Terminal,

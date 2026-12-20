@@ -9,7 +9,7 @@ import { delegate } from './core/delegate.js';
 // ── App Drawer ────────────────────────────────────────────────────────────
 import { initAppDrawer, refreshDrawerPackages } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
-import { openApp as _openApp, openWindows, closeCurrentModal, closeWindowWin as _closeWindowWin, initTopbarMenu, initWindowChrome, renderTaskbar, setPackageIdentity, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, showRestartOverlay, packageIconSrc } from './core/window-manager.js';
+import { openApp as _openApp, openWindows, closeWindowWin as _closeWindowWin, initTopbarMenu, initWindowChrome, renderTaskbar, setPackageIdentity, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, showRestartOverlay, packageIconSrc } from './core/window-manager.js';
 import { apiFetch, apiJsonFetch, apiRequest, getToken } from './core/api.js';
 import { pickFile, pickFolder } from './core/file-picker.js';
 import { connectWs as _connectWs } from './core/ws.js';
@@ -24,27 +24,25 @@ import { startTask } from './core/progress.js';
 import { escapeHtml, escapeAttr, jsAttr, formatUptime } from './core/utils.js';
 import { setContext } from './core/app-links.js';
 import { log as _logDiagnostic } from './core/logger.js';
-import { addNotification, dismissNotification, toggleNotificationDrawer, showToast, startNotificationPolling, pollUnreadCount, openNotifications } from './core/notification-center.js';
+import { addNotification, startNotificationPolling, pollUnreadCount, openNotifications } from './core/notification-center.js';
 
 // ── File Manager ──────────────────────────────────────────────────────────────
-import { 
-    initFileManager, fmWindowStates, toggleSidebar as _toggleSidebar, fmLoad as _fmLoad, 
-    fmNavigateTo as _fmNavigateTo, fmOpenItem as _fmOpenItem, fmGoUp as _fmGoUp, 
-    fmNewFolder as _fmNewFolder, fmNewFile as _fmNewFile, fmDeleteSelected as _fmDeleteSelected, 
-    fmCopySelected as _fmCopySelected, fmCutSelected as _fmCutSelected, fmPaste as _fmPaste, 
-    fmSelectAll as _fmSelectAll, fmShowItemContextMenu as _fmShowItemContextMenu, 
+// #214: only the bindings app.js still needs are imported. The fm* names with
+// external callers are re-exposed on window below (documented in globals.js);
+// files.js assigns its own remaining fm* exports itself (#212 will revisit).
+import {
+    initFileManager, toggleSidebar as _toggleSidebar,
+    fmNavigateTo as _fmNavigateTo, fmOpenItem as _fmOpenItem,
+    fmNewFolder as _fmNewFolder, fmCopySelected as _fmCopySelected,
+    fmCutSelected as _fmCutSelected, fmPaste as _fmPaste,
     fmSearch as _fmSearch, fmUploadFiles as _fmUploadFiles,
-    fmRenameSelected as _fmRenameSelected,
-    fmOpenVideoPlayer as _fmOpenVideoPlayer, fmCloseVideoPlayer as _fmCloseVideoPlayer,
-    fmVideoPrev as _fmVideoPrev, fmVideoNext as _fmVideoNext, fmVideoDelete as _fmVideoDelete,
-    fmOpenTrash as _fmOpenTrash, fmTrashRestore as _fmTrashRestore, fmEmptyTrash as _fmEmptyTrash
 } from './apps/files.js';
 
 import { fmToggleHidden as _fmToggleHidden, fmSetViewMode as _fmSetViewMode } from './apps/fm-controls.js';
 
 import { renderProcessesPage } from './apps/processes.js';
 import { renderLogsPage, openLogs } from './apps/logs.js';
-import { renderPackagesPage } from './apps/packages.js';
+import { renderPackagesPage, _pkgAction, _pkgWatchJob } from './apps/packages.js';
 import { renderTerminalPage } from './apps/terminal.js';
 import { renderSettingsPage } from './apps/settings.js';
 import { renderOverviewPage } from './apps/overview.js';
@@ -59,23 +57,16 @@ import { renderSharingPage } from './apps/sharing.js';
 import { renderAuditPage } from './apps/audit.js';
 import { renderAccessControlPage } from './apps/access-control.js';
 
-window._rawOpenApp = _openApp;
-
-// ── Expose Unified Components globally (accessible via window.showConfirm etc.) ─
-window.showConfirm = showConfirm;
-window.showAlert = showAlert;
-window.showModalConfirm = showModalConfirm;
-window.showPrompt = showPrompt;
-window.addNotification = addNotification;
-window.dismissNotification = dismissNotification;
-window.toggleNotificationDrawer = toggleNotificationDrawer;
-window.showToast = showToast;
-window.startNotificationPolling = startNotificationPolling;  // exposed for tests / manual refresh (the app boots it directly)
-window.pollUnreadCount = pollUnreadCount;                    // exposed for tests / manual refresh
-
-// Expose state containers globally for fm-controls.js (avoids cross-module Map duplication)
-window.__openWindows = openWindows;
-window.__fmWindowStates = fmWindowStates;
+// ── Intentional window.* globals (#214 / #30c) ─────────────────────────────
+// Everything else in this module is ES-module scoped. The names below have
+// real external callers (core modules, tests, inline handlers in files.js
+// templates until #212, or package UIs loaded as blob modules that share the
+// page's window) and are documented — with owner and reason — in
+// core/globals.js. Do not add new ones without a ticket.
+window.addNotification = addNotification;   // ethos-photos calls it directly
+window.showPrompt = showPrompt;             // driven by tests / manual refresh
+window.showModalConfirm = showModalConfirm; // window-manager.js restart flows + tests
+window.pollUnreadCount = pollUnreadCount;   // exposed for tests / manual refresh
 
 const RENDERERS = {
     storage: renderStoragePage,
@@ -94,44 +85,37 @@ const RENDERERS = {
 
 function _openAppWrapper(appId) {
     const fn = RENDERERS[appId];
-    if (fn && window._rawOpenApp) { window._rawOpenApp(appId, fn); }
+    if (fn) { _openApp(appId, fn); }
 }
 
-window.openApp = _openAppWrapper;
-window.closeCurrentModal = closeCurrentModal;
-window._closeAllWindows = function() {};
-
-// ── Expose File Manager functions globally ────────────────────────────────────
-window.toggleSidebar = _toggleSidebar; window.fmNavigateTo = _fmNavigateTo;
-window.fmOpenItem = _fmOpenItem; window.fmGoUp = _fmGoUp;
-window.fmNewFolder = _fmNewFolder; window.fmNewFile = _fmNewFile;
-window.fmDeleteSelected = _fmDeleteSelected; window.fmCopySelected = _fmCopySelected;
-window.fmCutSelected = _fmCutSelected; window.fmPaste = _fmPaste;
-window.fmSelectAll = _fmSelectAll; window.fmShowItemContextMenu = _fmShowItemContextMenu;
-window.fmSearch = _fmSearch; window.fmUploadFiles = _fmUploadFiles;
-window.fmToggleHidden = _fmToggleHidden; window.fmSetViewMode = _fmSetViewMode;
-window.fmRenameSelected = _fmRenameSelected;
-window.fmOpenVideoPlayer = _fmOpenVideoPlayer;
+// ── File Manager bridges (#214: only the names with external callers stay) ──
+// files.js templates still emit bare-name inline handlers (ondblclick /
+// onclick) for these until #212 converts them to data-action; core/app-links.js
+// and the backup-manager package call window.fmNavigateTo. files.js assigns its
+// own remaining fm* exports itself.
+window.toggleSidebar = _toggleSidebar;
+window.fmNavigateTo = _fmNavigateTo;
+window.fmOpenItem = _fmOpenItem;
+window.fmNewFolder = _fmNewFolder;
+window.fmCopySelected = _fmCopySelected;
+window.fmCutSelected = _fmCutSelected;
+window.fmPaste = _fmPaste;
+window.fmSearch = _fmSearch;
+window.fmUploadFiles = _fmUploadFiles;
+window.fmToggleHidden = _fmToggleHidden;
+window.fmSetViewMode = _fmSetViewMode;
 window.openEditorForPath = (path) => {
     // The editor moved to Packages; reuse its instance when it is loaded.
     if (typeof window.__ethosEditorOpen === 'function') { window.__ethosEditorOpen(path); return; }
     if (path) window.__fmEditorCtx = { path };
-    window.openApp('editor');
+    _openAppWrapper('editor');
 };
 window.openGitDiffFor = (repo, path, side = 'changes') => {
     if (!repo) return;
     if (typeof window.__ethosGitDiffOpen === 'function') { window.__ethosGitDiffOpen(repo, path, side); return; }
     window.__gitDiffRequest = { repo, path, side };
-    window.openApp('git-diff');
+    _openAppWrapper('git-diff');
 };
-window.fmCloseVideoPlayer = _fmCloseVideoPlayer;
-window.fmVideoPrev = _fmVideoPrev;
-window.fmVideoNext = _fmVideoNext;
-window.fmVideoDelete = _fmVideoDelete;
-window.fmOpenTrash = _fmOpenTrash;
-window.fmTrashRestore = _fmTrashRestore;
-window.fmEmptyTrash = _fmEmptyTrash;
-window.fmLoad = _fmLoad;
 
 // ── Render desktop + dynamic icons ────────────────────────────────────────────
 // First paint comes from the local cache; then this account's layout is
@@ -176,10 +160,9 @@ async function _loadDynamicIcons() {
     } catch { /* best-effort: dynamic icons are optional */ }
 }
 _loadDynamicIcons().catch(() => {});
-// Packages uses this after install/update/uninstall to refresh desktop icons.
+// Packages uses this after install/update/uninstall to refresh desktop icons
+// (documented in core/globals.js — packages.js cannot import app.js: cycle).
 window.refreshPackageIcons = _loadDynamicIcons;
-window.initPackageRibbons = initPackageRibbons;
-window.refreshPackageRibbons = refreshPackageRibbons;
 
 // Initialize app drawer (taskbar "Show Applications" button + fullscreen grid)
 initAppDrawer();renderTaskbar(); // ensure the Show Applications button exists before any window opens
@@ -441,7 +424,7 @@ async function _renderGenericPackage(winId, container = null) {
         } else {
             for (const [act, label, color] of [['start', '▶ Start', '#22c55e'], ['restart', '↻ Restart', '#eab308'], ['stop', '⏹ Stop', '#ef4444']]) {
                 const btn = el('button', { class: 'btn-ghost', testid: `pkg-action-${pkg.id}-${act}`, style: `padding:8px 16px;font-size:12px;border-radius:8px;color:${color};` }, txt(label));
-                btn.addEventListener('click', () => window._pkgAction(pkgId, act, btn));
+                btn.addEventListener('click', () => _pkgAction(pkgId, act, btn));
                 dockerRow.appendChild(btn);
             }
         }
@@ -449,7 +432,7 @@ async function _renderGenericPackage(winId, container = null) {
 
         // Uninstall
         const unBtn = el('button', { class: 'btn-primary', style: 'padding:8px 18px;font-size:13px;border-radius:8px;background:#ef4444;color:white;border:none;cursor:pointer;' }, txt('Uninstall'));
-        unBtn.addEventListener('click', () => window._uninstallPkg(pkgId));
+        unBtn.addEventListener('click', () => _uninstallPkg(pkgId));
         content.appendChild(el('div', { style: 'margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.06);' }, unBtn));
 
         if (!pkg.description) content.appendChild(el('p', { style: 'color:#64748b;font-size:12px;text-align:center;margin-top:12px;' }, txt('No description available.')));
@@ -471,8 +454,9 @@ async function _renderGenericPackage(winId, container = null) {
 }
 
 
-// Expose package uninstall globally for the generic window button
-window._uninstallPkg = async function(pkgId) {
+// Package uninstall — module-scoped since #214 (only caller: the generic
+// window button above).
+async function _uninstallPkg(pkgId) {
     if (!await showModalConfirm('Uninstall', `Uninstall "${pkgId}"?`)) return;
     try {
         const data = await apiJsonFetch(`/api/packages/${encodeURIComponent(pkgId)}`, { method: 'DELETE' });
@@ -482,8 +466,8 @@ window._uninstallPkg = async function(pkgId) {
             const closeBtn = winEl.querySelector('.close-btn');
             if (closeBtn) _closeWindowWin(closeBtn);
         }
-        if (data && data.job_id && typeof window._pkgWatchJob === 'function') {
-            window._pkgWatchJob(data.job_id, pkgId);
+        if (data && data.job_id) {
+            _pkgWatchJob(data.job_id, pkgId);
         } else {
             _loadDynamicIcons();
             addNotification(`Package "${pkgId}" uninstalled`, 'success');
@@ -495,8 +479,8 @@ window._uninstallPkg = async function(pkgId) {
     }
 };
 
-// Override openApp for pkg-* apps to use the generic renderer
-const _origOpenAppWrapper = window.openApp;
+// The single window.openApp assignment (#214): pkg-* apps use the generic
+// renderer, aliases map ids that moved to Packages.
 // Apps that moved to Packages: internal links keep using the old id.
 const APP_ID_ALIASES = {
     gallery: 'pkg-ethos-photos', music: 'pkg-ethos-music', videos: 'pkg-ethos-video',
@@ -517,12 +501,11 @@ window.openApp = function(appId) {
         return;
     }
     if (appId.startsWith('pkg-')) {
-        // Use raw OpenApp with the generic package renderer
-        const fn = (body) => _renderGenericPackage(appId, body);
-        if (fn && window._rawOpenApp) { window._rawOpenApp(appId, fn); }
+        // Use the raw window-manager opener with the generic package renderer
+        _openApp(appId, (body) => _renderGenericPackage(appId, body));
         return;
     }
-    _origOpenAppWrapper(appId);
+    _openAppWrapper(appId);
 };
 
 // ── Topbar clock & user menu (macOS menu-bar style: "Sat 22 Aug 14:05:33") ──

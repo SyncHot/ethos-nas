@@ -1,17 +1,22 @@
 // EthOS NAS — File Manager Controls (view mode, hidden files, search)
 // Separate file to avoid export conflicts with app.js imports from files.js
 
+// #214: state containers are imported directly instead of read through the
+// window.__openWindows / window.__fmWindowStates bridges (ES module bindings
+// are singletons — no cross-module Map duplication).
+import { openWindows } from '../core/window-manager.js';
+import { fmWindowStates } from './files.js';
+
 // Helper: get focused File Manager window and its state via files.js's exported fmWindowStates
 // We avoid importing from core/fm-utils.js because files.js maintains its own state Map.
 function _getActiveFmRoot() {
     // Get the first focused 'files' window from openWindows
     let bestWin = null, bestZ = -1;
-    for (const [k, v] of (window.__openWindows || window.openWindows || new Map()).entries()) {
+    for (const [k, v] of openWindows.entries()) {
         if (v.appId === 'files' && v.zIndex > bestZ) { bestWin = k; bestZ = v.zIndex; }
     }
     if (!bestWin) return null;
-    const ow = window.__openWindows || window.openWindows;
-    const w = ow ? ow.get(bestWin) : null;
+    const w = openWindows.get(bestWin);
     if (!w) return null;
     return w.element.querySelector('.fm-container') || w.element;
 }
@@ -22,8 +27,8 @@ function _getWinId(root) {
 
 function _getState(winId) {
     if (!winId) return null;
-    // Use files.js's exported fmWindowStates (accessed via import below)
-    const states = window.__fmWindowStates;
+    // Use files.js's exported fmWindowStates (imported above, #214)
+    const states = fmWindowStates;
     if (!states) return null;
     if (!states.has(winId)) {
         let view = 'grid';
