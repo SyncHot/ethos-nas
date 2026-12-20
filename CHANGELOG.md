@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.89] - 2026-12-20
+### Changed
+- Gallery: the media index (SQLite schema, EXIF extraction, incremental
+  rescan) moved into a dedicated service module — no behaviour change,
+  library scans stay exactly as fast as before (c36c4d1).
+
 ## [2.56.88] - 2026-12-20
 
 ### Added
