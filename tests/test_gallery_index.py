@@ -121,7 +121,9 @@ def part_a2_incremental_scan() -> int:
         # Unchanged rescan: nothing added or changed.
         progress = {"dirs": 0, "added": 0, "changed": 0, "removed": 0}
         gi._scan_root(conn, str(media), progress)
-        if not check("unchanged rescan adds/changes nothing", progress["added"] == 0 and progress["changed"] == 0, str(progress)):
+        if not check(
+            "unchanged rescan adds/changes nothing", progress["added"] == 0 and progress["changed"] == 0, str(progress)
+        ):
             failures += 1
 
         # Changed file: size+mtime diff takes the ON CONFLICT DO UPDATE path.
@@ -130,7 +132,9 @@ def part_a2_incremental_scan() -> int:
         os.utime(img, (time.time() + 5, time.time() + 5))
         progress = {"dirs": 0, "added": 0, "changed": 0, "removed": 0}
         gi._scan_root(conn, str(media), progress)
-        if not check("changed file counted as changed", progress["changed"] == 1 and progress["added"] == 0, str(progress)):
+        if not check(
+            "changed file counted as changed", progress["changed"] == 1 and progress["added"] == 0, str(progress)
+        ):
             failures += 1
         size = conn.execute("SELECT size FROM media WHERE path=?", (str(img),)).fetchone()[0]
         if not check("changed row upserted with new size", size == img.stat().st_size, str(size)):
