@@ -227,9 +227,10 @@ def main() -> int:
     check("Settings has no raw white/black text colour", not RAW_COLOUR.search(settings))
 
     # ── 6. Every registered app has an icon ───────────────────────────────
-    # The desktop grid and the app drawer both fall back to an emoji when a
-    # glyph is missing, so a new app silently ships with the wrong icon system.
-    # `shared-links` did exactly that (no glyph, no gradient).
+    # The desktop grid and the app drawer both fall back to a core/icons.js
+    # glyph when a branded tile is missing, so a new app silently ships with
+    # the wrong icon system. `shared-links` did exactly that (no glyph, no
+    # gradient).
     registry_src = _read(REGISTRY_JS)
     icons_src = _read(APP_ICONS_JS)
     registry_ids = [
@@ -358,6 +359,49 @@ def main() -> int:
         not HEX_COLOUR.search(terminal_code),
         ", ".join(HEX_COLOUR.findall(terminal_code)[:3]),
     )
+
+    # ── 10. Icon unification (#229) — one icon module for shell chrome ─────
+    # Decorative emoji/symbols never render in the shell core: every glyph is
+    # a stroke SVG in core/icons.js PATHS, drawn through uiIcon() so it
+    # inherits currentColor in both themes. Branded tile artwork (app-icons.js)
+    # and package manifest icons are documented exceptions and live elsewhere.
+    # The arrow block stays allowed (→ is prose in comments/labels); ↩ and the
+    # other decorative symbols below are not.
+    shell_icon_files = (
+        "frontend/static/core/registry.js",
+        "frontend/static/core/window-manager.js",
+        "frontend/static/core/command-palette.js",
+        "frontend/static/apps/app-drawer.js",
+    )
+    decorative = re.compile(
+        "[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u25a0-\u25ff\u22a1\u2300-\u23ff\u21a9]"
+    )
+    for rel in shell_icon_files:
+        src = _read(rel)
+        found = decorative.findall(src)
+        check(f"{rel} has no decorative emoji", not found, "".join(found[:5]))
+        importer = "../core/icons.js" if rel.startswith("frontend/static/apps/") else "./icons.js"
+        check(f"{rel} imports uiIcon from core/icons.js", f"from '{importer}'" in src)
+    icons_js_src = _read("frontend/static/core/icons.js")
+    for glyph in (
+        "wrench",
+        "list",
+        "fileText",
+        "receipt",
+        "package",
+        "clock",
+        "link",
+        "share",
+        "monitor",
+        "pin",
+        "window",
+        "undo",
+        "grid",
+        "image",
+        "maximize",
+        "restore",
+    ):
+        check(f"icons.js PATHS defines '{glyph}'", re.search(rf"^\s+{glyph}: '<", icons_js_src, re.M) is not None)
 
     print()
     if failures:

@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.15] - 2026-12-20
+### Changed
+
+- Desktop shell: app icons, desktop/taskbar/drawer context menus, the command
+  palette and window title bars render one stroke-icon set (`core/icons.js`,
+  `uiIcon`) instead of decorative emoji — glyphs inherit the theme text colour
+  and look identical in light and dark themes (#229).
+
 ## [2.57.14] - 2026-12-20
 ### Changed
 

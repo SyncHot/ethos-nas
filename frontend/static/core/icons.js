@@ -55,6 +55,37 @@ const PATHS = {
     // Prompt chevron + underscore cursor — the Terminal app / PWA.
     terminal: '<polyline points="4.5 17 10.5 11 4.5 5"/><line x1="12" y1="18.5" x2="19.5" y2="18.5"/>',
     palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.6 0 2-1 1.4-2.2-.7-1.3 0-2.3 1.4-2.3h1.5a3.7 3.7 0 0 0 3.7-3.7A8.5 8.5 0 0 0 12 3.5Z"/><circle cx="8.6" cy="9.6" r=".9"/><circle cx="12" cy="7.7" r=".9"/><circle cx="15.4" cy="9.6" r=".9"/>',
+    // Wrench — Settings (replaces the 🔧 emoji in shell chrome, #229).
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>',
+    // List lines — Process Manager.
+    list: '<path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    // Document with text lines — Log Viewer.
+    fileText: '<path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/>',
+    // Receipt with a zigzag bottom — Audit Log.
+    receipt: '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z"/><path d="M9.5 8h5M9.5 12h5"/>',
+    // Box — Packages (generic fallback for packages without icon artwork).
+    package: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5"/><path d="M12 12v9"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    // Chain link — Shared Links.
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    // Share nodes — Sharing.
+    share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/><path d="m8.2 10.8 6.6-4M8.2 13.2l6.6 4"/>',
+    // Monitor — desktop / the EthOS NAS taskbar entry.
+    monitor: '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M9 21h6"/><path d="M12 17v4"/>',
+    // Pushpin — Pin to Desktop.
+    pin: '<path d="M9 3h6l-.8 6.4L16.5 12v1.5h-9V12l2.3-2.6Z"/><path d="M12 13.5V21"/>',
+    // Window with a plus — New Window.
+    window: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/><path d="M12 12v4.5M9.75 14.25h4.5"/>',
+    // Undo arrow — Reset Desktop.
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
+    // Grid — Auto-arrange icons.
+    grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    // Picture — Docker Images.
+    image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="9.5" r="1.7"/><path d="m4 18 5-5 3.5 3.5L16 13l4 5"/>',
+    // Square with an up-right arrow — Maximize.
+    maximize: '<rect x="4.5" y="4.5" width="15" height="15" rx="2"/><path d="M9.5 14.5 14.5 9.5"/><path d="M10 9.5h4.5V14"/>',
+    // Two sheets — Restore size (unmaximize).
+    restore: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/>',
 };
 
 const DEFAULT_SIZE = 18;

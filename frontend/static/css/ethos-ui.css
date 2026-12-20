@@ -937,7 +937,10 @@
     color: #fff;
 }
 .cmdk-icon svg { width: 15px; height: 15px; }
-.cmdk-icon-emoji { background: var(--surface-2); }
+/* Fallback tile (no branded artwork): uiIcon glyph on a neutral background.
+   Override the .cmdk-icon white-on-gradient colour so the stroke inherits
+   the theme text colour in both themes (#229). */
+.cmdk-icon-emoji { background: var(--surface-2); color: var(--text-1); }
 .cmdk-text { display: flex; flex-direction: column; min-width: 0; }
 .cmdk-text small { color: var(--text-3); font-size: 11px; }
 .cmdk-empty { padding: 20px; text-align: center; color: var(--text-3); font-size: 12px; }

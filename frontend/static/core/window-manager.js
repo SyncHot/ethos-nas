@@ -4,6 +4,7 @@ import { apiFetch, apiRequest, notifySessionEnd } from './api.js';  // auth-head
 import { showUnifiedToast } from './notification-center.js';  // Unified toast replaces inline showToast()
 import { showFormModal } from './modal.js';
 import { appMiniTileHtml } from './app-icons.js';
+import { uiIcon } from './icons.js';
 import { setLogContext } from './logger.js';
 import { isCardShellActive, openCard } from './shell-variant.js';  // issue 152 card-grid shell variant
 
@@ -60,15 +61,17 @@ function _snapTarget(winEl, edge) {
     return { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' };
 }
 
+// [glyphName, title] — the glyph is a core/icons.js key used only when the
+// app has no branded mini-tile (#229: no decorative emoji in shell chrome).
 const APP_INFO = {
-    containers: ['🐳', 'Docker Containers'],
-    volumes: ['💾', 'Docker Volumes'], images: ['🖼️', 'Docker Images'], docker: ['🐳', 'Docker Manager'],
-    storage: ['💿', 'Storage'], files: ['📁', 'File Manager'], terminal: ['⌨️', 'Terminal'],
-    security: ['🛡️', 'Firewall & Access Control'], smart: ['💿', 'SMART Health'], systemd: ['⚙️', 'System Services'],
-    network: ['🌐', 'Network'],
-    settings: ['🔧', 'Settings'], processes: ['📋', 'Process Manager'], logs: ['📜', 'Log Viewer'],
-    packages: ['📦', 'Packages'],
-    cron: ['⏰', 'Cron Jobs'],
+    containers: ['package', 'Docker Containers'],
+    volumes: ['partition', 'Docker Volumes'], images: ['image', 'Docker Images'], docker: ['package', 'Docker Manager'],
+    storage: ['disk', 'Storage'], files: ['folder', 'File Manager'], terminal: ['terminal', 'Terminal'],
+    security: ['shield', 'Firewall & Access Control'], smart: ['activity', 'SMART Health'], systemd: ['settings', 'System Services'],
+    network: ['network', 'Network'],
+    settings: ['wrench', 'Settings'], processes: ['list', 'Process Manager'], logs: ['fileText', 'Log Viewer'],
+    packages: ['package', 'Packages'],
+    cron: ['clock', 'Cron Jobs'],
 };
 
 // Package identity (name + icon_url) comes from the catalog/manifest. Cached here
@@ -105,7 +108,10 @@ function _pkgIconHtml(meta) {
     if (url) {
         return `<img src="${escapeAttr(url)}" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;display:block;">`;
     }
-    return escapeHtml(meta && typeof meta.icon === 'string' && meta.icon.length <= 2 ? meta.icon : '📦');
+    // A package's own manifest icon (≤2 chars) is package branding and stays;
+    // the generic fallback is a core/icons.js glyph, not an emoji (#229).
+    const icon = meta && typeof meta.icon === 'string' && meta.icon.length <= 2 ? meta.icon : '';
+    return icon ? escapeHtml(icon) : uiIcon('package', 18);
 }
 
 /** Cache manifest identity for packages and refresh any open package windows. */
@@ -151,9 +157,10 @@ function _findOpenWindowByApp(appId) {
 // so the classic window shell stays untouched.
 function _openAsCard(appId, renderFn) {
     const pkgMeta = appId.startsWith('pkg-') ? _pkgIdentity.get(appId.slice(4)) : null;
+    const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : (APP_INFO[appId] || ['📊', _pkgFallbackName(appId)]);
+        : [uiIcon(info[0], 16), info[1]];
     openCard({
         appId,
         icon: appMiniTileHtml(appId) || icon,
@@ -229,17 +236,19 @@ export function openApp(appId, renderFn) {
     o.appendChild(winEl);
     winEl.addEventListener('mousedown', () => focusWindow(winEl));
     const pkgMeta = appId.startsWith('pkg-') ? _pkgIdentity.get(appId.slice(4)) : null;
+    const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : (APP_INFO[appId] || ['📊', _pkgFallbackName(appId)]);
+        : [uiIcon(info[0], 16), info[1]];
     const tileHtml = appMiniTileHtml(appId); // gradient mini-tile for known apps, '' otherwise
 
     // T-MW: Count existing windows for this appId to determine instance number
     let instanceNum = _countWindowsByApp(appId) + 1;
     const displayTitle = instanceNum > 1 ? `${title} [${instanceNum}]` : title;
     if (titleIconSpan) {
-        if (tileHtml) titleIconSpan.innerHTML = tileHtml;
-        else titleIconSpan.textContent = icon;
+        // `icon` is always renderable HTML now: branded mini-tile, package
+        // icon/img, or a core/icons.js glyph (#229 — no emoji text nodes).
+        titleIconSpan.innerHTML = tileHtml || icon;
     }
     if (titleTextSpan) { titleTextSpan.textContent = displayTitle; }
     // Add data-testid for the window title span when >1 instance is open
@@ -710,7 +719,7 @@ export function renderTaskbar() {
         tb.appendChild(btn);
     }
     const sys = document.createElement('div'); sys.className = 'taskbar-item taskbar-system';
-    sys.innerHTML = `<span class="taskbar-item-icon">🖥️</span><span>EthOS NAS</span>`; tb.appendChild(sys);
+    sys.innerHTML = `<span class="taskbar-item-icon">${uiIcon('monitor', 16)}</span><span>EthOS NAS</span>`; tb.appendChild(sys);
     const rc = document.getElementById('docker-running');
     if (rc && rc.textContent !== '—') sys.querySelector('span:last-child').textContent += ` (${rc.textContent} running)`;
 }
@@ -723,13 +732,19 @@ export function showTaskbarContextMenu(x, y, winEl) {
     _taskbarMenu = document.createElement('div');
     Object.assign(_taskbarMenu.style, { position: 'fixed', left: x + 'px', top: y + 'px', zIndex: 9000, background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '10px', padding: '4px 0', minWidth: '180px', boxShadow: '0 16px 48px rgba(0,0,0,0.5)', fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" });
     const items = [
-        { label: entry.element.classList.contains('minimized') ? '▶ Restore' : (entry.element.classList.contains('maximized') ? '⊡ Restore size' : '❐ Maximize'), action() { if (entry.element.classList.contains('minimized')) restoreWindowWin(winEl); else toggleMaximizeWin(winEl.querySelector('.maximize-btn')); } },
-        { label: '✕ Close', action() { closeWindowWin(winEl.querySelector('.close-btn')); } },
+        { label: entry.element.classList.contains('minimized') ? 'Restore' : (entry.element.classList.contains('maximized') ? 'Restore size' : 'Maximize'), icon: entry.element.classList.contains('minimized') ? 'play' : (entry.element.classList.contains('maximized') ? 'restore' : 'maximize'), action() { if (entry.element.classList.contains('minimized')) restoreWindowWin(winEl); else toggleMaximizeWin(winEl.querySelector('.maximize-btn')); } },
+        { label: 'Close', icon: 'close', action() { closeWindowWin(winEl.querySelector('.close-btn')); } },
     ];
     items.forEach(it => {
         const el = document.createElement('div');
-        Object.assign(el.style, { padding: '8px 16px', fontSize: '13px', color: 'var(--text-1)', cursor: 'pointer', transition: 'background 0.1s' });
-        el.textContent = it.label; el.onmouseenter = () => el.style.background = 'rgba(91,154,255,0.15)'; el.onmouseleave = () => el.style.background = 'transparent';
+        Object.assign(el.style, { padding: '8px 16px', fontSize: '13px', color: 'var(--text-1)', cursor: 'pointer', transition: 'background 0.1s', display: 'flex', alignItems: 'center', gap: '8px' });
+        if (it.icon) {
+            const ic = document.createElement('span');
+            ic.style.display = 'inline-flex';
+            ic.innerHTML = uiIcon(it.icon, 14);
+            el.appendChild(ic);
+        }
+        el.appendChild(document.createTextNode(it.label)); el.onmouseenter = () => el.style.background = 'rgba(91,154,255,0.15)'; el.onmouseleave = () => el.style.background = 'transparent';
         el.onclick = () => { _taskbarMenu.remove(); _taskbarMenu = null; it.action(); };
         _taskbarMenu.appendChild(el);
     });

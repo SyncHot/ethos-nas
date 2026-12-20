@@ -6,6 +6,7 @@
 import { getVisibleApps, addToDesktop, removeFromDesktop, toggleDesktop } from '../core/desktop-layout.js';
 import { getRegistry, refreshDesktopIcons } from '../core/registry.js';
 import { getAppIcon } from '../core/app-icons.js';
+import { uiIcon } from '../core/icons.js';
 
 let _drawerOpen = false;
 let _drawerEl = null;
@@ -33,7 +34,9 @@ export async function refreshDrawerPackages() {
         _pkgApps = (Array.isArray(icons) ? icons : []).map(p => ({
             id: 'pkg-' + p.id,
             title: p.name || p.id,
-            icon: (typeof p.icon === 'string' && p.icon.length <= 2) ? p.icon : '📦',
+            // A package's own manifest icon (≤2 chars) is package branding and
+            // stays; the generic fallback renders as a core/icons.js glyph (#229).
+            icon: (typeof p.icon === 'string' && p.icon.length <= 2) ? p.icon : '',
             iconUrl: typeof p.icon_url === 'string' ? p.icon_url : '',
             pkg: true,
         }));
@@ -182,7 +185,8 @@ function _createDrawerItem(app, isPinned) {
         img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
         icon.appendChild(img);
     } else if (ic) { icon.style.background = ic.gradient; icon.style.color = '#fff'; icon.innerHTML = ic.svg; }
-    else icon.textContent = app.icon || '📦';
+    else if (app.pkg && app.icon) { icon.textContent = app.icon; } // manifest emoji — package branding
+    else { icon.style.color = '#fff'; icon.innerHTML = uiIcon(app.icon || 'package', 28); }
 
     const label = document.createElement('span');
     label.className = 'drawer-item-label';
@@ -203,17 +207,24 @@ function _showItemCtx(x, y, app) {
     const pinned = getVisibleApps().includes(app.id);
 
     const actions = [
-        { label: '▶ Open', testid: 'drawer-ctx-open', run() { closeDrawer(); if (window.openApp) window.openApp(app.id); } },
+        { label: 'Open', icon: 'play', testid: 'drawer-ctx-open', run() { closeDrawer(); if (window.openApp) window.openApp(app.id); } },
         pinned
-            ? { label: '🖥️ Remove from Desktop', testid: 'drawer-ctx-unpin', run() { removeFromDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } }
-            : { label: '📌 Pin to Desktop', testid: 'drawer-ctx-pin', run() { addToDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } },
+            ? { label: 'Remove from Desktop', icon: 'monitor', testid: 'drawer-ctx-unpin', run() { removeFromDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } }
+            : { label: 'Pin to Desktop', icon: 'pin', testid: 'drawer-ctx-pin', run() { addToDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } },
     ];
 
     actions.forEach((a, i) => {
         const el = document.createElement('div');
         el.className = 'drawer-ctx-item';
+        Object.assign(el.style, { display: 'flex', alignItems: 'center', gap: '8px' });
         el.setAttribute('data-testid', `drawer-ctx-${app.id}-${a.testid.split('-').pop()}`);
-        el.textContent = a.label;
+        if (a.icon) {
+            const ic = document.createElement('span');
+            ic.style.display = 'inline-flex';
+            ic.innerHTML = uiIcon(a.icon, 14);
+            el.appendChild(ic);
+        }
+        el.appendChild(document.createTextNode(a.label));
         el.addEventListener('click', (ev) => { ev.stopPropagation(); _closeItemCtx(); a.run(); });
         ctx.appendChild(el);
     });

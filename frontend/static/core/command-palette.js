@@ -8,6 +8,7 @@
 
 import { getRegistry } from './registry.js';
 import { getAppIcon } from './app-icons.js';
+import { uiIcon } from './icons.js';
 import { escapeHtml } from './utils.js';
 import { openAppAt } from './app-links.js';
 
@@ -36,9 +37,11 @@ let _filtered = [];
 let _active = 0;
 let _isOpen = false;
 
-function _iconTile(appId, fallbackIcon) {
+// `fallbackGlyph` is a core/icons.js key used when the app has no branded
+// tile (#229: decorative emoji are gone from shell chrome).
+function _iconTile(appId, fallbackGlyph) {
     const icon = getAppIcon(appId, 16);
-    if (!icon) return `<span class="cmdk-icon cmdk-icon-emoji" aria-hidden="true">${escapeHtml(fallbackIcon || '▸')}</span>`;
+    if (!icon) return `<span class="cmdk-icon cmdk-icon-emoji" aria-hidden="true">${uiIcon(fallbackGlyph || 'play', 15)}</span>`;
     return `<span class="cmdk-icon" style="background:${icon.gradient}" aria-hidden="true">${icon.svg}</span>`;
 }
 
@@ -60,7 +63,7 @@ function _buildCommands() {
         keywords: 'search files find',
         title: 'Search files',
         subtitle: 'Universal Search',
-        icon: _iconTile('search', '🔍'),
+        icon: _iconTile('search', 'search'),
         run: () => window.openApp?.('search'),
     });
     commands.push({
@@ -68,7 +71,7 @@ function _buildCommands() {
         keywords: 'logs journal diagnostics error',
         title: 'Open Logs',
         subtitle: 'All diagnostic sources',
-        icon: _iconTile('logs', '📜'),
+        icon: _iconTile('logs', 'fileText'),
         run: () => window.openApp?.('logs'),
     });
     for (const [section, label, hint] of SETTINGS_SECTIONS) {
@@ -77,7 +80,7 @@ function _buildCommands() {
             keywords: `settings ${section} ${label}`,
             title: `Settings → ${label}`,
             subtitle: hint,
-            icon: _iconTile('settings', '🔧'),
+            icon: _iconTile('settings', 'wrench'),
             run: () => openAppAt('settings', section),
         });
     }
