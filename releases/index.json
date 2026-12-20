@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:36:45+00:00",
+  "generated_at": "2026-12-20T03:43:33+00:00",
   "latest": {
-    "version": "2.56.97",
-    "git_sha": "73414df",
-    "git_sha_full": "73414df81d5889569eb677f8d364fcee6a1a3b2d",
-    "build": 802,
-    "released_at": "2026-12-20T03:36:45+00:00",
-    "notes": "Settings: accessible names for delivery/DDNS controls; CI cheap gate green again (#205)"
+    "version": "2.56.98",
+    "git_sha": "bc6fcc2",
+    "git_sha_full": "bc6fcc28ceb79a50b5f2ff312649dd27e0e970a9",
+    "build": 804,
+    "released_at": "2026-12-20T03:43:33+00:00",
+    "notes": "Files: trash endpoints moved to a dedicated router module (internal refactor, behavior identical)"
   },
   "releases": [
+    {
+      "version": "2.56.98",
+      "git_sha": "bc6fcc2",
+      "git_sha_full": "bc6fcc28ceb79a50b5f2ff312649dd27e0e970a9",
+      "build": 804,
+      "released_at": "2026-12-20T03:43:33+00:00",
+      "notes": "Files: trash endpoints moved to a dedicated router module (internal refactor, behavior identical)"
+    },
     {
       "version": "2.56.97",
       "git_sha": "73414df",
@@ -201,14 +209,6 @@
       "build": 732,
       "released_at": "2026-12-19T19:21:20+00:00",
       "notes": "Storage: browse, file-level restore and rollback of btrfs/zfs snapshots"
-    },
-    {
-      "version": "2.56.73",
-      "git_sha": "64549ec",
-      "git_sha_full": "64549ec1c8bde37567cd7b6a208008766e22d21f",
-      "build": 729,
-      "released_at": "2026-12-19T19:09:55+00:00",
-      "notes": "UPS: read-only NUT status card in Overview — battery, load and status, with a clean empty state when no UPS is configured"
     }
   ]
 }
