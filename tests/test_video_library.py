@@ -47,28 +47,36 @@ def main() -> int:
             videos[1]["path"]: {"time": 600.0, "duration": 600.0, "updated_at": 20.0},
         }
         home = vs.home_payload(videos, resumes, limit=10)
-        check("unfinished item is in Continue Watching",
-              [v["path"] for v in home["continue_watching"]] == [videos[0]["path"]])
-        check("finished item is not in Continue Watching",
-              all(v["path"] != videos[1]["path"] for v in home["continue_watching"]))
+        check(
+            "unfinished item is in Continue Watching",
+            [v["path"] for v in home["continue_watching"]] == [videos[0]["path"]],
+        )
+        check(
+            "finished item is not in Continue Watching",
+            all(v["path"] != videos[1]["path"] for v in home["continue_watching"]),
+        )
         check("recently added includes both", len(home["recently_added"]) == 2)
 
         first = asyncio.run(vs.walk_all_cached([root]))
         check("cached walk returns both", len(first.get("videos", [])) == 2)
         Path(root, "Movie.Three.2022.mp4").write_bytes(b"")
         second = asyncio.run(vs.walk_all_cached([root]))
-        check("cache hides a new file inside the TTL", len(second.get("videos", [])) == 2,
-              str(len(second.get("videos", []))))
+        check(
+            "cache hides a new file inside the TTL",
+            len(second.get("videos", [])) == 2,
+            str(len(second.get("videos", []))),
+        )
         time.sleep(0.02)
         refreshed = asyncio.run(vs.walk_all_cached([root], refresh=True))
-        check("refresh sees the new file", len(refreshed.get("videos", [])) == 3,
-              str(len(refreshed.get("videos", []))))
+        check("refresh sees the new file", len(refreshed.get("videos", [])) == 3, str(len(refreshed.get("videos", []))))
 
         filtered = asyncio.run(vs.walk_all_cached([root], "three", refresh=True))
         check("query filters by filename", len(filtered.get("videos", [])) == 1)
 
-        check("home payload is deterministic",
-              vs.home_payload([], {}, 5) == {"continue_watching": [], "recently_added": []})
+        check(
+            "home payload is deterministic",
+            vs.home_payload([], {}, 5) == {"continue_watching": [], "recently_added": []},
+        )
     finally:
         shutil.rmtree(_TMP, ignore_errors=True)
     print(f"\n{_passed} passed, {_failed} failed")
