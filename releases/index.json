@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:53:27+00:00",
+  "generated_at": "2026-12-20T03:58:37+00:00",
   "latest": {
-    "version": "2.56.100",
-    "git_sha": "6b9e4d3",
-    "git_sha_full": "6b9e4d318a9604b81b23ba6f9039599f7d0f57fd",
-    "build": 810,
-    "released_at": "2026-12-20T03:53:27+00:00",
-    "notes": "Files: internal split — media/thumbnail endpoints moved to a dedicated router (behavior identical)"
+    "version": "2.56.101",
+    "git_sha": "daf73d0",
+    "git_sha_full": "daf73d027db4b609cde50ed88e254866e944e562",
+    "build": 813,
+    "released_at": "2026-12-20T03:58:37+00:00",
+    "notes": "Files: upload endpoint moved to a dedicated module (internal refactor, behavior identical)"
   },
   "releases": [
+    {
+      "version": "2.56.101",
+      "git_sha": "daf73d0",
+      "git_sha_full": "daf73d027db4b609cde50ed88e254866e944e562",
+      "build": 813,
+      "released_at": "2026-12-20T03:58:37+00:00",
+      "notes": "Files: upload endpoint moved to a dedicated module (internal refactor, behavior identical)"
+    },
     {
       "version": "2.56.100",
       "git_sha": "6b9e4d3",
@@ -201,14 +209,6 @@
       "build": 742,
       "released_at": "2026-12-19T22:00:04+00:00",
       "notes": "Sharing: effective per-user permissions report — Access button on every outgoing share shows who can reach it (owner/recipients/all) with read-only state and reason"
-    },
-    {
-      "version": "2.56.76",
-      "git_sha": "77df224",
-      "git_sha_full": "77df2249c2c43386388e61d6198d5a04b902fbeb",
-      "build": 739,
-      "released_at": "2026-12-19T21:51:40+00:00",
-      "notes": "Users: admins can manage Linux groups and memberships via /api/groups"
     }
   ]
 }
