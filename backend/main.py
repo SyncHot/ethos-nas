@@ -32,6 +32,7 @@ from backend.routers.docker import router as docker_router
 from backend.routers.docker_logs import router as docker_logs_router
 from backend.routers.storage import router as storage_router
 from backend.routers.network import router as network_router
+from backend.routers.ddns import router as ddns_router
 from backend.routers.files import router as files_router
 from backend.routers.terminal import router as terminal_router
 from backend.routers.auth import router as auth_router
@@ -232,6 +233,11 @@ async def lifespan(app: FastAPI):
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
+    # Built-in DDNS updater (#146): keeps a DNS record on the current public IP.
+    from backend.services import ddns_service as _ddns_service
+
+    _ddns_service.start_checker()
+
     # Trim caches, the recycle bin and abandoned uploads (services/retention_service.py)
     start_retention_sweeper()
 
@@ -382,6 +388,9 @@ async def lifespan(app: FastAPI):
 
     await _shutdown_policy_stop.stop_checker()
     await stop_net_stats_sampler()
+    from backend.services import ddns_service as _ddns_service_stop
+
+    await _ddns_service_stop.stop_checker()
     await stop_retention_sweeper()
     await stop_autoban()
     await stop_update_checker()
@@ -719,6 +728,7 @@ app.include_router(power_router, prefix="/api/power", tags=["Power"])
 app.include_router(docker_router, prefix="/api", tags=["Docker"])
 app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
+app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])

@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.88] - 2026-12-20
+
+### Added
+
+- Remote access: built-in DDNS updater — Settings → Remote keeps a DNS record
+  pointed at the current public IP (custom update URL, DuckDNS, No-IP, Dynv6);
+  the token/password is stored encrypted, updates run on a schedule and the
+  last result plus recent attempts are shown in the UI (#146).
+
 ## [2.56.87] - 2026-12-20
 
 ### Fixed

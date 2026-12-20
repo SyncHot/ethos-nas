@@ -43,6 +43,8 @@ const SECTIONS = [
     { id: 'security', label: 'Security', title: 'Security', subtitle: 'Your session, API key and hardening notes.' },
     // Off-device delivery (ticket 140): SMTP + webhook for events that matter while away.
     { id: 'notifications', label: 'Alerts', title: 'Off-device alerts', subtitle: 'Deliver system events by email and webhook.', adminOnly: true },
+    // Remote access (ticket 146 / F-07): built-in DDNS updater for dynamic home IPs.
+    { id: 'remote', label: 'Remote', title: 'Remote access', subtitle: 'Keep a DNS record pointed at the current public IP (DDNS).', adminOnly: true },
     { id: 'appearance', label: 'Appearance', title: 'Appearance', subtitle: 'Desktop wallpaper for this account.' },
     { id: 'about', label: 'About', title: 'About', subtitle: 'Build identity and environment self-check.' },
 ];
@@ -3092,6 +3094,155 @@ async function renderNotifications(isCurrent) {
         deliveries.some((d) => !d.ok) ? 'error' : 'ok');
 }
 
+const DDNS_PROVIDERS = [
+    { id: 'custom', label: 'Custom update URL' },
+    { id: 'duckdns', label: 'DuckDNS (token)' },
+    { id: 'no-ip', label: 'No-IP (user + password)' },
+    { id: 'dynv6', label: 'Dynv6 (token)' },
+];
+
+async function renderRemote(isCurrent) {
+    let cfgData;
+    let statusData;
+    try {
+        [cfgData, statusData] = await Promise.all([
+            apiRequest('/api/ddns/config'),
+            apiRequest('/api/ddns/status'),
+        ]);
+    } catch (err) {
+        logError('Settings: DDNS config unavailable', err?.detail || err?.message);
+        shell.view.innerHTML = errorState({ detail: err?.detail || err?.message });
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const cfg = cfgData.config || {};
+    const status = statusData.status || {};
+    const history = status.history || [];
+    const hasSecret = Boolean(cfg.secret);
+    const provider = DDNS_PROVIDERS.some((p) => p.id === cfg.provider) ? cfg.provider : 'custom';
+
+    const historyRows = history.length
+        ? history.map((h) => `
+        <div class="ui-row" data-testid="ddns-history-row">
+            <span class="ui-muted">${escapeHtml(h.ts || '')}</span>
+            <span class="mono">${escapeHtml(h.ip || '—')}</span>
+            ${h.ok
+                ? '<span class="ui-pill ok">updated</span>'
+                : `<span class="ui-pill error" title="${escapeAttr(h.detail || '')}">failed</span>`}
+            ${h.ok ? '' : `<span class="ui-muted">${escapeHtml(h.detail || '')}</span>`}
+        </div>`).join('')
+        : '<p class="ui-muted">No update attempts yet.</p>';
+
+    const resultPill = status.last_result
+        ? (status.last_result === 'failed'
+            ? `<span class="ui-pill error" title="${escapeAttr(status.last_error || '')}">failed</span>`
+            : `<span class="ui-pill ok">${escapeHtml(status.last_result)}</span>`)
+        : '<span class="ui-muted">never checked</span>';
+
+    shell.view.innerHTML = `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel" data-testid="ddns-config-panel">
+                <h2>${uiIcon('network', 13)} DDNS updater</h2>
+                <p class="ui-muted">Updates a DNS record whenever the public IP changes. The token/password is stored encrypted and never shown again.</p>
+                <div class="ui-panel-body ui-fields">
+                    <label class="ui-check full"><input type="checkbox" id="ddnsEnabled"${cfg.enabled ? ' checked' : ''}> Enable DDNS updates</label>
+                    <div class="ui-field"><span class="ui-label">Provider</span>
+                        <select class="ui-select" id="ddnsProvider">
+                            ${DDNS_PROVIDERS.map((p) => `<option value="${p.id}"${provider === p.id ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
+                        </select></div>
+                    <div class="ui-field" id="ddnsHostField"><span class="ui-label">Hostname</span><input class="ui-input" id="ddnsHost" value="${escapeAttr(cfg.hostname || '')}" placeholder="nas.example.com"></div>
+                    <div class="ui-field full" id="ddnsUrlField"><span class="ui-label">Update URL (custom)</span><input class="ui-input" id="ddnsUrl" value="${escapeAttr(cfg.update_url || '')}" placeholder="https://example.com/nic?ip={ip}"></div>
+                    <p class="ui-muted full" id="ddnsUrlHint">Custom URLs must contain the <span class="mono">{ip}</span> placeholder; <span class="mono">{host}</span> is optional.</p>
+                    <div class="ui-field" id="ddnsUserField"><span class="ui-label">Username</span><input class="ui-input" id="ddnsUser" value="${escapeAttr(cfg.username || '')}" autocomplete="off"></div>
+                    <div class="ui-field" id="ddnsSecretField"><span class="ui-label">Token / password</span><input class="ui-input" id="ddnsSecret" type="password" autocomplete="new-password" placeholder="${hasSecret ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
+                    <div class="ui-field"><span class="ui-label">Check interval (minutes)</span><input class="ui-input" id="ddnsInterval" type="number" min="1" max="1440" value="${Number(cfg.interval_minutes) || 5}"></div>
+                </div>
+                <div class="ui-panel-body ui-row">
+                    <button class="ui-btn small" data-testid="ddns-test" id="ddnsTest">${uiIcon('refresh', 12)} Check now</button>
+                </div>
+            </section>
+
+            <section class="ui-panel" data-testid="ddns-status-panel">
+                <h2>${uiIcon('info', 13)} Status</h2>
+                <p class="ui-muted">Last result: ${resultPill}</p>
+                <div class="ui-panel-body ui-fields">
+                    <div class="ui-field"><span class="ui-label">Current public IP</span><span class="mono">${escapeHtml(status.last_ip || 'unknown')}</span></div>
+                    <div class="ui-field"><span class="ui-label">Last check</span><span class="ui-muted">${escapeHtml(status.last_check_at || 'never')}</span></div>
+                    <div class="ui-field"><span class="ui-label">Last update</span><span class="ui-muted">${escapeHtml(status.last_update_at || 'never')}</span></div>
+                    ${status.last_error ? `<div class="ui-field full"><span class="ui-label">Last error</span><span class="ui-muted">${escapeHtml(status.last_error)}</span></div>` : ''}
+                </div>
+                <h2>${uiIcon('activity', 13)} Recent attempts</h2>
+                <div class="ui-panel-body ui-list" data-testid="ddns-history">${historyRows}</div>
+            </section>
+        </div>
+        <div class="ui-row">
+            <button class="ui-btn" data-testid="ddns-save" id="ddnsSave">${uiIcon('check', 12)} Save settings</button>
+        </div>`;
+
+    const val = (id) => document.getElementById(id)?.value ?? '';
+    const checked = (id) => Boolean(document.getElementById(id)?.checked);
+
+    // The custom provider is the only one with a free-form URL field; the
+    // hostname stays visible because {host} placeholders are optional there.
+    function syncProviderFields() {
+        const sel = val('ddnsProvider');
+        const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+        show('ddnsUrlField', sel === 'custom');
+        show('ddnsUrlHint', sel === 'custom');
+    }
+    document.getElementById('ddnsProvider')?.addEventListener('change', syncProviderFields);
+    syncProviderFields();
+
+    function collectPayload() {
+        return {
+            enabled: checked('ddnsEnabled'),
+            provider: val('ddnsProvider'),
+            hostname: val('ddnsHost').trim(),
+            update_url: val('ddnsUrl').trim(),
+            username: val('ddnsUser').trim(),
+            secret: val('ddnsSecret'),
+            interval_minutes: Number(val('ddnsInterval')) || 5,
+        };
+    }
+
+    async function save() {
+        try {
+            await apiRequest('/api/ddns/config', { method: 'PUT', body: collectPayload() });
+            notify({ kind: 'success', message: 'DDNS settings saved' });
+            renderSection('remote');
+        } catch (err) {
+            logError('Settings: DDNS config save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    }
+
+    async function testNow() {
+        const btn = document.getElementById('ddnsTest');
+        if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+        try {
+            // Save first so the check uses exactly what is on screen.
+            await apiRequest('/api/ddns/config', { method: 'PUT', body: collectPayload() });
+            const res = await apiRequest('/api/ddns/test', { method: 'POST' });
+            if (res?.ok) {
+                notify({ kind: 'success', message: `DDNS check OK — ${res.detail || 'record up to date'}` });
+            } else {
+                notify({ kind: 'error', title: 'DDNS check failed', message: res?.detail || 'Unknown error' });
+            }
+        } catch (err) {
+            logError('Settings: DDNS test failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'DDNS check failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+        renderSection('remote');
+    }
+
+    document.getElementById('ddnsSave')?.addEventListener('click', save);
+    document.getElementById('ddnsTest')?.addEventListener('click', testNow);
+
+    shell.setStatus(status.last_result === 'failed' ? 'Last DDNS update failed — see Status' : 'DDNS settings loaded',
+        status.last_result === 'failed' ? 'error' : 'ok');
+}
+
 const RENDERERS = {
     overview: renderHealth,
     updates: renderUpdates,
@@ -3104,6 +3255,7 @@ const RENDERERS = {
     sharing: renderSharing,
     security: renderSecurity,
     notifications: renderNotifications,
+    remote: renderRemote,
     appearance: renderAppearance,
     about: renderAbout,
 };
