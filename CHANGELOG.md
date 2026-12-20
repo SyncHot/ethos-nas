@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.87] - 2026-12-20
+
+### Fixed
+
+- Code Editor: a merge in progress can now be committed even when no file is
+  staged — resolving a conflict entirely to the current branch ("Accept Ours"
+  where the resolution equals HEAD) no longer dead-ends at "Nothing staged to
+  commit"; git records the merge commit from MERGE_HEAD (#191).
+
 ## [2.56.86] - 2026-12-20
 
 ### Added

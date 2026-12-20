@@ -584,6 +584,10 @@ async def git_commit(body: CommitIn) -> dict:
     is staged a new message is required (message-only reword); when neither is
     present the request is refused — amending a clean tree with no new message
     would only churn the hash. Without a message git recycles HEAD's message.
+
+    Merge semantics (#191): while MERGE_HEAD exists git allows the merge commit
+    even with an empty index (e.g. a conflict resolved entirely to HEAD content),
+    so the "nothing staged" refusal is waived for in-progress merges.
     """
     root = _repo_root(body.repo)
     if not _is_repo_root(root):
@@ -591,7 +595,8 @@ async def git_commit(body: CommitIn) -> dict:
     message = (body.message or "").strip()
     if not body.amend and not message:
         raise HTTPException(status_code=400, detail="Commit message is required")
-    staged = [f for f in _status_payload(root)["files"] if f["status"][0] in ("M", "A")]
+    payload = _status_payload(root)
+    staged = [f for f in payload["files"] if f["status"][0] in ("M", "A")]
     if body.amend:
         has_head = _git(root, "rev-parse", "-q", "--verify", "HEAD", check=False).returncode == 0
         if not has_head:
@@ -608,7 +613,9 @@ async def git_commit(body: CommitIn) -> dict:
             # would open $EDITOR (unavailable/non-interactive for the service).
             args.append("--no-edit")
     else:
-        if not staged:
+        # An in-progress merge (MERGE_HEAD) may legitimately have an empty
+        # index — git records the merge commit from MERGE_HEAD regardless (#191).
+        if not staged and not payload["merging"]:
             raise HTTPException(status_code=400, detail="Nothing staged to commit — stage files first")
         args = ["commit", "-m", message]
     try:

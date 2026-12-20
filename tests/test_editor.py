@@ -1080,6 +1080,34 @@ def part_c(token) -> int:
         if not check("status.merging false after abort", (st or {}).get("merging") is False, str(st)):
             failures += 1
 
+        # ── Merge commit with an empty index (#191) ────────────────
+        # Redo the conflict merge and resolve conflict.txt to HEAD content
+        # ("Accept Ours" where the resolution equals HEAD): the staged list
+        # stays empty, yet git allows the merge commit via MERGE_HEAD.
+        code, d = api("POST", "/api/editor/git/merge", token, {"repo": repo, "branch": "conflict-branch"})
+        if not check(
+            "re-merge conflict-branch → ok:false", code == 200 and (d or {}).get("ok") is False, f"HTTP {code} {d}"
+        ):
+            failures += 1
+        fx_write(os.path.join(repo, "conflict.txt"), "main version\n")  # resolve to HEAD content
+        fx_git(repo, "add", "conflict.txt")
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check(
+            "resolve-to-HEAD leaves the index empty", (st or {}).get("files") == [], str((st or {}).get("files"))
+        ):
+            failures += 1
+        code, d = api("POST", "/api/editor/git/commit", token, {"repo": repo, "message": "merge: resolve to ours"})
+        if not check(
+            "empty-index merge commit → ok (#191)", code == 200 and (d or {}).get("ok") is True, f"HTTP {code} {d}"
+        ):
+            failures += 1
+        parents = fx_git_out(repo, "rev-list", "--parents", "-1", "HEAD").split()
+        if not check("merge commit has two parents", len(parents) == 3, str(parents)):
+            failures += 1
+        _, st = api("GET", f"/api/editor/git/status?repo={urllib.parse.quote(repo)}", token)
+        if not check("status.merging false after merge commit", (st or {}).get("merging") is False, str(st)):
+            failures += 1
+
         # ── Amend (#190) ───────────────────────────────────────────
         fx_commit_file(repo, "amend.txt", "v1\n", "amend original")
         before_count = fx_git_out(repo, "rev-list", "--count", "HEAD")
