@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.12] - 2026-12-20
+### Changed
+- Files: the file-manager stylesheet moved out of `index.html` into its own `static/css/files.css`
+  (code-health split, #231). Rendering is unchanged in both themes; the remaining hardcoded colours
+  are now theme tokens.
+
 ## [2.57.11] - 2026-12-20
 ### Fixed
 - File Manager on phones: tapping a folder/file now opens it also when the browser reports a viewport
