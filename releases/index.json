@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T04:30:29+00:00",
+  "generated_at": "2026-12-20T04:59:20+00:00",
   "latest": {
-    "version": "2.57.1",
-    "git_sha": "f9ac936",
-    "git_sha_full": "f9ac9364ce83f6ca16e55bc156f470bbfded21cf",
-    "build": 823,
-    "released_at": "2026-12-20T04:30:29+00:00",
-    "notes": "Docker: internal router split into focused services — no API or behaviour change"
+    "version": "2.57.2",
+    "git_sha": "70bc09c",
+    "git_sha_full": "70bc09c49991080bd6705fa362465b2efbef9bef",
+    "build": 825,
+    "released_at": "2026-12-20T04:59:20+00:00",
+    "notes": "Code Editor: git operations moved to a dedicated service — identical behaviour, faster to test and maintain (#207)"
   },
   "releases": [
+    {
+      "version": "2.57.2",
+      "git_sha": "70bc09c",
+      "git_sha_full": "70bc09c49991080bd6705fa362465b2efbef9bef",
+      "build": 825,
+      "released_at": "2026-12-20T04:59:20+00:00",
+      "notes": "Code Editor: git operations moved to a dedicated service — identical behaviour, faster to test and maintain (#207)"
+    },
     {
       "version": "2.57.1",
       "git_sha": "f9ac936",
@@ -201,14 +209,6 @@
       "build": 754,
       "released_at": "2026-12-19T22:32:22+00:00",
       "notes": "Settings: admins can manage Linux groups and membership from a new Groups section"
-    },
-    {
-      "version": "2.56.80",
-      "git_sha": "92dcf98",
-      "git_sha_full": "92dcf98d569cd75dcc7d8e10351888021d5a64a7",
-      "build": 751,
-      "released_at": "2026-12-19T22:20:46+00:00",
-      "notes": "Power: low-power auto-shutdown policy with a safe dry-run mode in Settings → Power (#181)"
     }
   ]
 }
