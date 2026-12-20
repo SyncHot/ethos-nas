@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T01:54:26+00:00",
+  "generated_at": "2026-12-20T02:11:47+00:00",
   "latest": {
-    "version": "2.56.90",
-    "git_sha": "f4b5c8b",
-    "git_sha_full": "f4b5c8bb21c679fa7f33eaa63c755ebb3b78aa14",
-    "build": 781,
-    "released_at": "2026-12-20T01:54:26+00:00",
-    "notes": "Gallery: item filtering/sorting and facet computations moved into a service module — no behaviour change"
+    "version": "2.56.91",
+    "git_sha": "9d620a1",
+    "git_sha_full": "9d620a1b2138e05e369ecd586931114079cc67a6",
+    "build": 785,
+    "released_at": "2026-12-20T02:11:47+00:00",
+    "notes": "Gallery: router thinned below 500 lines into sub-routers and services — no behaviour change (#194)"
   },
   "releases": [
+    {
+      "version": "2.56.91",
+      "git_sha": "9d620a1",
+      "git_sha_full": "9d620a1b2138e05e369ecd586931114079cc67a6",
+      "build": 785,
+      "released_at": "2026-12-20T02:11:47+00:00",
+      "notes": "Gallery: router thinned below 500 lines into sub-routers and services — no behaviour change (#194)"
+    },
     {
       "version": "2.56.90",
       "git_sha": "f4b5c8b",
@@ -201,14 +209,6 @@
       "build": 711,
       "released_at": "2026-12-19T13:59:30+00:00",
       "notes": "Downloads: Test link probe — check a URL before adding it (size, name, content type, premium-hoster detection)"
-    },
-    {
-      "version": "2.56.66",
-      "git_sha": "12b7e2c",
-      "git_sha_full": "12b7e2cad8dd5054a856542edde8fa605bd5e876",
-      "build": 708,
-      "released_at": "2026-12-19T08:03:01+00:00",
-      "notes": "Downloads: plain direct links (e.g. a .dmg from a software mirror) download through the built-in engine again instead of failing at debrid providers"
     }
   ]
 }
