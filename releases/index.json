@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T02:45:18+00:00",
+  "generated_at": "2026-12-20T03:05:10+00:00",
   "latest": {
-    "version": "2.56.93",
-    "git_sha": "0b41a41",
-    "git_sha_full": "0b41a416353728b02c0d9abc91ebcab3e0f653e4",
-    "build": 790,
-    "released_at": "2026-12-20T02:45:18+00:00",
-    "notes": "Videos: library scan, metadata and thumbnails behave identically — internals moved to a dedicated service (#195)"
+    "version": "2.56.94",
+    "git_sha": "39485c9",
+    "git_sha_full": "39485c9f81270c236709be9624e6265f0c10fc2a",
+    "build": 794,
+    "released_at": "2026-12-20T03:05:10+00:00",
+    "notes": "Videos: router slimmed below 450 lines via service extraction — no behaviour change, API identical (#197)"
   },
   "releases": [
+    {
+      "version": "2.56.94",
+      "git_sha": "39485c9",
+      "git_sha_full": "39485c9f81270c236709be9624e6265f0c10fc2a",
+      "build": 794,
+      "released_at": "2026-12-20T03:05:10+00:00",
+      "notes": "Videos: router slimmed below 450 lines via service extraction — no behaviour change, API identical (#197)"
+    },
     {
       "version": "2.56.93",
       "git_sha": "0b41a41",
@@ -201,14 +209,6 @@
       "build": 718,
       "released_at": "2026-12-19T16:53:26+00:00",
       "notes": "Photos: gallery index gains a sharpness dimension — items API returns per-photo sharpness, ?blurry=1 lists low-sharpness photos, on-demand analysis pass scores via the Photos ML engine"
-    },
-    {
-      "version": "2.56.69",
-      "git_sha": "d4f16a7",
-      "git_sha_full": "d4f16a7229e0670ab5b2a8d1636779ae1792de95",
-      "build": 715,
-      "released_at": "2026-12-19T16:34:20+00:00",
-      "notes": "Downloads: per-task request headers (Referer/Cookie/Authorization/User-Agent), redirect SSRF guard on every hop, RFC 5987 filename* decoding (#167)"
     }
   ]
 }
