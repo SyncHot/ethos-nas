@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.1] - 2026-12-20
+### Changed
+- Docker: the container/image/volume/compose router was split into focused services
+  (`compose_service`, `docker_ops`) with the compose registry behind the locked JSON store —
+  internal refactor, no API or behaviour change (#27).
+
 ## [2.57.0] - 2026-12-20
 ### Added
 - Firewall & Access Control: a new **Docker subnet access** panel on the UFW tab lists and lets
