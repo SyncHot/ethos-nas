@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:43:33+00:00",
+  "generated_at": "2026-12-20T03:48:27+00:00",
   "latest": {
-    "version": "2.56.98",
-    "git_sha": "bc6fcc2",
-    "git_sha_full": "bc6fcc28ceb79a50b5f2ff312649dd27e0e970a9",
-    "build": 804,
-    "released_at": "2026-12-20T03:43:33+00:00",
-    "notes": "Files: trash endpoints moved to a dedicated router module (internal refactor, behavior identical)"
+    "version": "2.56.99",
+    "git_sha": "8270e47",
+    "git_sha_full": "8270e473d8363c42bf8d7772729096646e89aa59",
+    "build": 807,
+    "released_at": "2026-12-20T03:48:27+00:00",
+    "notes": "Files: search endpoints moved to a dedicated router module (internal, behavior identical)"
   },
   "releases": [
+    {
+      "version": "2.56.99",
+      "git_sha": "8270e47",
+      "git_sha_full": "8270e473d8363c42bf8d7772729096646e89aa59",
+      "build": 807,
+      "released_at": "2026-12-20T03:48:27+00:00",
+      "notes": "Files: search endpoints moved to a dedicated router module (internal, behavior identical)"
+    },
     {
       "version": "2.56.98",
       "git_sha": "bc6fcc2",
@@ -201,14 +209,6 @@
       "build": 735,
       "released_at": "2026-12-19T19:27:50+00:00",
       "notes": "SMART app: RAID status panel — mdadm array state, degraded detection and per-member roles from /proc/mdstat (#143)"
-    },
-    {
-      "version": "2.56.74",
-      "git_sha": "cb4c5fc",
-      "git_sha_full": "cb4c5fc187033d82327654dc36b90fd0f973bd8c",
-      "build": 732,
-      "released_at": "2026-12-19T19:21:20+00:00",
-      "notes": "Storage: browse, file-level restore and rollback of btrfs/zfs snapshots"
     }
   ]
 }
