@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.94] - 2026-12-20
+### Changed
+- Videos: the router was thinned below 450 lines — config/resume/My List
+  stores, HLS session startup, render queueing and the downloads/subtitles/
+  metadata endpoints moved into dedicated service and sub-router modules.
+  No behaviour change, API responses are identical (#197).
+
 ## [2.56.93] - 2026-12-20
 ### Changed
 - Videos: the library walk, ffprobe metadata cache and thumbnail pipeline
