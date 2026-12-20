@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.17] - 2026-12-20
+### Changed
+- App windows: the last decorative emoji in app chrome (Settings, Packages, Services,
+  Process Manager, Storage, Network, Cron, Search, Share links, Sharing, SMART, Audit,
+  Logs, Overview, Access Control — headers, buttons and tags) now render as stroke SVG
+  icons from the shared icon set, consistent across both themes; a guard test keeps new
+  emoji out of the app/core chrome.
+
 ## [2.57.16] - 2026-12-20
 ### Changed
 
