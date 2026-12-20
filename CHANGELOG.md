@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.96] - 2026-12-20
+### Changed
+- Files: transcode endpoints (status/stream/start) moved out of the files
+  router into a dedicated `files_transcode` module (part of the files.py
+  split, #202). No behaviour change, API responses are identical.
+
 ## [2.56.95] - 2026-12-20
 ### Changed
 - Files: favorites endpoints and their store moved out of the files router

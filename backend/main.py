@@ -57,6 +57,7 @@ from backend.routers.downloads import (
 )
 from backend.routers.file_ops import router as file_ops_router
 from backend.routers.files_favorites import router as files_favorites_router
+from backend.routers.files_transcode import router as files_transcode_router
 from backend.routers.file_events_ws import _setup_event_broadcaster, router as file_events_router
 from backend.routers.access_control import router as access_control_router
 from backend.routers.smart import router as smart_router
@@ -734,6 +735,7 @@ app.include_router(access_control_router, prefix="/api/security", tags=["Securit
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_favorites_router, prefix="/api/files", tags=["Files Favorites"])
+app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])

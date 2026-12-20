@@ -19,9 +19,8 @@ REST:
 - GET    /api/files/thumbnail?path&size        — image thumbnail (WebP, cached)
 - GET    /api/files/video-thumbnail?path&size  — video frame (WebP, cached; 202 when queued)
 - POST   /api/files/warm-thumbnails?paths=     — pre-generate thumbnails in background
-- GET    /api/files/transcode-status?path      — transcode job status
-- POST   /api/files/transcode?path             — start H.264 transcode for browser playback
 - POST   /api/files/extract                     — extract an archive next to itself
+(transcode endpoints live in routers/files_transcode.py — #202)
 """
 
 # ── Module map — grep a section name, then read only that slice ─────────────
@@ -29,7 +28,6 @@ REST:
 # Video thumbnails     ffmpeg frame extraction + warm endpoints
 # Custom covers        user-captured video covers
 # Face detection       movie thumbnails prefer a face
-# Transcode            H.264 remux for browser playback
 # Routes               list, mkdir/touch, delete/rename, download/raw, upload
 # (Favorites live in routers/files_favorites.py — #203)
 # Image/video thumbs   GET endpoints
@@ -66,7 +64,6 @@ from backend.services import search_service
 from backend.services import media_cache
 from backend.services import system_deps
 from backend.services import task_registry
-from backend.services import transcode
 
 # Thumbnail engine + covers + face crop (services/thumbnails.py) and the
 # transcode worker (services/transcode.py) — the endpoints below stay thin.
@@ -292,60 +289,7 @@ def _file_info(fpath: str) -> dict | None:
 
 
 # Video thumbnail engine (master frame, per-size slots, covers, face crop)
-# lives in services/thumbnails.py; transcodes in services/transcode.py.
-
-# ── Transcode (H.264 remux for browser playback) ─────────────────────────────
-# The ffmpeg worker and the job registry live in services/transcode.py.
-
-
-@router.get("/transcode-status")
-async def transcode_status(path: str = Query(...), height: int = Query(720, ge=360, le=1080)) -> dict:
-    """Report status of the H.264 transcode for a video file."""
-    abs_path = _sanitize_read(path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-    return transcode.status_payload(abs_path, height)
-
-
-@router.get("/transcode-stream")
-async def transcode_stream(path: str = Query(...), height: int = Query(720, ge=360, le=1080)):
-    """Serve the H.264 transcoded file (Range-capable) for browser playback.
-
-    The player should poll ``/transcode-status`` until ``done`` before
-    requesting this — a partially written file is not Range-stable, so while
-    the job runs we return 202 + Retry-After instead of streaming garbage.
-    """
-    abs_path = _sanitize_read(path)
-    if transcode.output_is_fresh(abs_path, height):
-        return FileResponse(str(transcode.output_file(abs_path, height)), media_type="video/mp4")
-    running = transcode.active(abs_path)
-    if running is None:
-        # Stale or missing output with no active job — nothing to stream.
-        raise HTTPException(status_code=404, detail="No transcode available")
-    return Response(
-        status_code=202,
-        headers={"Retry-After": "5", "X-Transcode-Status": running},
-    )
-
-
-@router.post("/transcode")
-async def start_transcode(path: str = Query(...), height: int = Query(720, ge=360, le=1080)) -> dict:
-    """Start (or report) an H.264 transcode so the browser can play the file.
-
-    Browsers cannot decode HEVC/AV1 8K streams; transcoding to H.264 ≤1080p
-    makes any video playable in the built-in player. One job at a time —
-    concurrent requests for other files are queued by the semaphore and
-    reported as ``queued``. Transcoding only reads the source and writes a
-    cache file, so a received share may use it.
-    """
-    abs_path = _sanitize_read(path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-
-    ext = Path(abs_path).suffix.lower()
-    if ext not in _VIDEO_EXTS:
-        raise HTTPException(status_code=400, detail="Not a supported video format")
-    return await transcode.start(abs_path, height)
+# lives in services/thumbnails.py; transcodes moved to routers/files_transcode.py (#202).
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
