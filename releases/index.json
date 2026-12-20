@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T22:00:00+00:00",
+  "generated_at": "2026-12-20T23:47:07+00:00",
   "latest": {
-    "version": "2.57.22",
-    "git_sha": "2f5100e",
-    "git_sha_full": "2f5100e12728f338a80adca96276b9caaf33283d",
-    "build": 885,
-    "released_at": "2026-12-20T22:00:00+00:00",
-    "notes": "Files: internal reorganisation — preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241)."
+    "version": "2.57.23",
+    "git_sha": "8e6270b",
+    "git_sha_full": "8e6270b8d839e7b74a3691946cbbee497d2d18c3",
+    "build": 888,
+    "released_at": "2026-12-20T23:47:07+00:00",
+    "notes": "Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243)."
   },
   "releases": [
+    {
+      "version": "2.57.23",
+      "git_sha": "8e6270b",
+      "git_sha_full": "8e6270b8d839e7b74a3691946cbbee497d2d18c3",
+      "build": 888,
+      "released_at": "2026-12-20T23:47:07+00:00",
+      "notes": "Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243)."
+    },
     {
       "version": "2.57.22",
       "git_sha": "2f5100e",
@@ -201,14 +209,6 @@
       "build": 815,
       "released_at": "2026-12-20T04:07:49+00:00",
       "notes": "Files: internal slim-down finished — extract endpoint and listing helpers moved out of the core File Manager router (behavior identical)"
-    },
-    {
-      "version": "2.56.101",
-      "git_sha": "daf73d0",
-      "git_sha_full": "daf73d027db4b609cde50ed88e254866e944e562",
-      "build": 813,
-      "released_at": "2026-12-20T03:58:37+00:00",
-      "notes": "Files: upload endpoint moved to a dedicated module (internal refactor, behavior identical)"
     }
   ]
 }
