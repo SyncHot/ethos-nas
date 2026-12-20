@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.97] - 2026-12-20
+### Fixed
+- Settings: notification-delivery and DDNS selects plus the delivery-source
+  checkboxes now carry accessible names (screen-reader labels) (#205).
+- CI: the cheap gate (`scripts/ci_fast.sh`) is green again — the shutdown-guard
+  list tracks the video transcode service, the videos models module defines its
+  ethos logger, and the card-shell guard no longer flags the TOTP QR plate
+  (e3b91f1).
+
 ## [2.56.96] - 2026-12-20
 ### Changed
 - Files: transcode endpoints (status/stream/start) moved out of the files
