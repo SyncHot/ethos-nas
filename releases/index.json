@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:26:54+00:00",
+  "generated_at": "2026-12-20T03:36:45+00:00",
   "latest": {
-    "version": "2.56.96",
-    "git_sha": "0a8072d",
-    "git_sha_full": "0a8072d3f628ce1fa1a630c9cf882481e62361b6",
-    "build": 799,
-    "released_at": "2026-12-20T03:26:54+00:00",
-    "notes": "Files: transcode endpoints moved to a dedicated router module (files.py split) — no behaviour change"
+    "version": "2.56.97",
+    "git_sha": "73414df",
+    "git_sha_full": "73414df81d5889569eb677f8d364fcee6a1a3b2d",
+    "build": 802,
+    "released_at": "2026-12-20T03:36:45+00:00",
+    "notes": "Settings: accessible names for delivery/DDNS controls; CI cheap gate green again (#205)"
   },
   "releases": [
+    {
+      "version": "2.56.97",
+      "git_sha": "73414df",
+      "git_sha_full": "73414df81d5889569eb677f8d364fcee6a1a3b2d",
+      "build": 802,
+      "released_at": "2026-12-20T03:36:45+00:00",
+      "notes": "Settings: accessible names for delivery/DDNS controls; CI cheap gate green again (#205)"
+    },
     {
       "version": "2.56.96",
       "git_sha": "0a8072d",
@@ -201,14 +209,6 @@
       "build": 729,
       "released_at": "2026-12-19T19:09:55+00:00",
       "notes": "UPS: read-only NUT status card in Overview — battery, load and status, with a clean empty state when no UPS is configured"
-    },
-    {
-      "version": "2.56.72",
-      "git_sha": "e16fce2",
-      "git_sha_full": "e16fce21ba167581a85c9d4bc701f5dacb55ef63",
-      "build": 726,
-      "released_at": "2026-12-19T19:01:14+00:00",
-      "notes": "Power: Wake-on-LAN entries with persisted schedule, Settings UI and send-now action"
     }
   ]
 }
