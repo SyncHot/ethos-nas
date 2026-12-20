@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.16] - 2026-12-20
+### Changed
+
+- Files and Terminal: the remaining decorative emoji (trash, upload, favorite
+  star, search, error marks and more) now render as the shared stroke-icon set
+  (`core/icons.js`, `uiIcon`) — one icon module, theme-coloured glyphs in both
+  light and dark themes (#233).
+
 ## [2.57.15] - 2026-12-20
 ### Changed
 
