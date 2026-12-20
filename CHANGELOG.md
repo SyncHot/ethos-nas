@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.10] - 2026-12-20
+### Changed
+- Files app internals: the search debounce handle moved off `window` into module scope; the last three
+  cross-module/cross-repo globals (`__ethosProgressNoPanel`, `__fmGalleryCtx`, `__fmProjectCtx`) are now
+  documented in `core/globals.js`, and a guard test rejects any new undocumented global. Completes the
+  P3-03 window-globals cleanup (#215/#30). No behaviour change.
+
 ## [2.57.9] - 2026-12-20
 ### Changed
 - File Manager internals: every inline click handler now uses `data-action` attributes with delegated
