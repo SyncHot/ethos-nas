@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T04:22:47+00:00",
+  "generated_at": "2026-12-20T04:30:29+00:00",
   "latest": {
-    "version": "2.57.0",
-    "git_sha": "90c2f89",
-    "git_sha_full": "90c2f89ef1d22fe6047908b31d7295f7a54da606",
-    "build": 820,
-    "released_at": "2026-12-20T04:22:47+00:00",
-    "notes": "Firewall: Docker bridge subnets now reach only the documented admin ports (22, 445, 9000/tcp) with an operator-editable port list in the Firewall app"
+    "version": "2.57.1",
+    "git_sha": "f9ac936",
+    "git_sha_full": "f9ac9364ce83f6ca16e55bc156f470bbfded21cf",
+    "build": 823,
+    "released_at": "2026-12-20T04:30:29+00:00",
+    "notes": "Docker: internal router split into focused services — no API or behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.1",
+      "git_sha": "f9ac936",
+      "git_sha_full": "f9ac9364ce83f6ca16e55bc156f470bbfded21cf",
+      "build": 823,
+      "released_at": "2026-12-20T04:30:29+00:00",
+      "notes": "Docker: internal router split into focused services — no API or behaviour change"
+    },
     {
       "version": "2.57.0",
       "git_sha": "90c2f89",
@@ -201,14 +209,6 @@
       "build": 751,
       "released_at": "2026-12-19T22:20:46+00:00",
       "notes": "Power: low-power auto-shutdown policy with a safe dry-run mode in Settings → Power (#181)"
-    },
-    {
-      "version": "2.56.79",
-      "git_sha": "ba93959",
-      "git_sha_full": "ba93959c314bfb66b2dd9db559bce0a779390be7",
-      "build": 748,
-      "released_at": "2026-12-19T22:10:23+00:00",
-      "notes": "Accessibility: Storage snapshot volume select and WoL Enabled checkbox now have accessible names"
     }
   ]
 }
