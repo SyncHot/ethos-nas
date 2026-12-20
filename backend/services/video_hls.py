@@ -22,7 +22,7 @@ from typing import Callable
 from urllib.parse import quote
 
 from backend.config import settings
-from backend.services import task_registry
+from backend.services import task_registry, video_engine
 from backend.services.video_engine import LIMITER, TranscodeLimiter
 
 logger = logging.getLogger("ethos-nas.services.video_hls")
@@ -95,10 +95,17 @@ class HlsSession:
 
 
 class HlsManager:
-    def __init__(self, limiter: TranscodeLimiter = LIMITER, *,
-                 max_sessions: int = MAX_SESSIONS, max_per_user: int = MAX_PER_USER,
-                 idle_ttl: float = IDLE_TTL, dir_ttl: float = DIR_TTL,
-                 start_timeout: float = START_TIMEOUT, replace_idle: float = REPLACE_IDLE):
+    def __init__(
+        self,
+        limiter: TranscodeLimiter = LIMITER,
+        *,
+        max_sessions: int = MAX_SESSIONS,
+        max_per_user: int = MAX_PER_USER,
+        idle_ttl: float = IDLE_TTL,
+        dir_ttl: float = DIR_TTL,
+        start_timeout: float = START_TIMEOUT,
+        replace_idle: float = REPLACE_IDLE,
+    ):
         self.limiter = limiter
         self.max_sessions = max_sessions
         self.max_per_user = max_per_user
@@ -121,8 +128,16 @@ class HlsManager:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    async def start(self, owner: str, abs_path: str, cmd_factory: Callable[[str], list[str]],
-                    *, mode: str, encoder: str | None, decode_hw: bool = False) -> HlsSession:
+    async def start(
+        self,
+        owner: str,
+        abs_path: str,
+        cmd_factory: Callable[[str], list[str]],
+        *,
+        mode: str,
+        encoder: str | None,
+        decode_hw: bool = False,
+    ) -> HlsSession:
         lock = self._ensure_lock()
         replaced: list[HlsSession] = []
         async with lock:
@@ -134,8 +149,7 @@ class HlsManager:
             if owner_inflight < self.max_per_user:
                 now = time.monotonic()
                 replaced = [
-                    s for s in self._sessions.values()
-                    if s.owner == owner and now - s.last_access >= self.replace_idle
+                    s for s in self._sessions.values() if s.owner == owner and now - s.last_access >= self.replace_idle
                 ]
                 for session in replaced:
                     self._sessions.pop(session.sid, None)
@@ -149,7 +163,12 @@ class HlsManager:
             await self._terminate(session, remove=True)
         try:
             return await self._start_reserved(
-                owner, abs_path, cmd_factory, mode=mode, encoder=encoder, decode_hw=decode_hw,
+                owner,
+                abs_path,
+                cmd_factory,
+                mode=mode,
+                encoder=encoder,
+                decode_hw=decode_hw,
             )
         finally:
             async with lock:
@@ -159,10 +178,16 @@ class HlsManager:
                 else:
                     self._reserved.pop(owner, None)
 
-    async def _start_reserved(self, owner: str, abs_path: str,
-                              cmd_factory: Callable[[str], list[str]], *,
-                              mode: str, encoder: str | None,
-                              decode_hw: bool) -> HlsSession:
+    async def _start_reserved(
+        self,
+        owner: str,
+        abs_path: str,
+        cmd_factory: Callable[[str], list[str]],
+        *,
+        mode: str,
+        encoder: str | None,
+        decode_hw: bool,
+    ) -> HlsSession:
         lock = self._ensure_lock()
         if not await self.limiter.acquire(timeout=5.0):
             raise HlsLimitError("Transcoder is busy — try again in a moment")
@@ -173,7 +198,9 @@ class HlsManager:
             directory.mkdir(parents=True, exist_ok=False)
             cmd = cmd_factory(str(directory))
             proc = await asyncio.create_subprocess_exec(
-                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+                *cmd,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
             )
         except Exception as exc:
             shutil.rmtree(directory, ignore_errors=True)
@@ -183,9 +210,17 @@ class HlsManager:
 
         now = time.monotonic()
         session = HlsSession(
-            sid=sid, owner=owner, path=abs_path, directory=directory,
-            playlist=directory / "index.m3u8", process=proc, mode=mode,
-            encoder=encoder, decode_hw=decode_hw, created_at=now, last_access=now,
+            sid=sid,
+            owner=owner,
+            path=abs_path,
+            directory=directory,
+            playlist=directory / "index.m3u8",
+            process=proc,
+            mode=mode,
+            encoder=encoder,
+            decode_hw=decode_hw,
+            created_at=now,
+            last_access=now,
         )
         session.drain_task = asyncio.create_task(self._drain(session))
         try:
@@ -195,14 +230,20 @@ class HlsManager:
             raise
 
         session.watch_task = task_registry.spawn(
-            self._watch(session), name=f"video-hls-watch-{sid}",
+            self._watch(session),
+            name=f"video-hls-watch-{sid}",
         )
         async with lock:
             self._sessions[sid] = session
         self._ensure_sweeper()
         logger.info(
             "HLS session started | id=%s owner=%s mode=%s encoder=%s decode=%s input=%s",
-            sid, owner, mode, encoder or "none", "hw" if decode_hw else "sw", abs_path,
+            sid,
+            owner,
+            mode,
+            encoder or "none",
+            "hw" if decode_hw else "sw",
+            abs_path,
         )
         return session
 
@@ -232,7 +273,10 @@ class HlsManager:
         session.failure_reason = f"Encoder exited (rc={rc})"
         logger.error(
             "HLS encoder exited mid-session | id=%s rc=%s input=%s\n--- stderr ---\n%s",
-            session.sid, rc, session.path, session.tail(1500) or "(empty)",
+            session.sid,
+            rc,
+            session.path,
+            session.tail(1500) or "(empty)",
         )
 
     async def _drain(self, session: HlsSession) -> None:
@@ -269,8 +313,7 @@ class HlsManager:
                 if text.startswith("#EXTM3U") and "#EXTINF" in text:
                     return
                 await asyncio.sleep(0.05)
-                raise HlsStartError(
-                    f"ffmpeg exited before the first segment: {session.tail(1200) or 'unknown error'}")
+                raise HlsStartError(f"ffmpeg exited before the first segment: {session.tail(1200) or 'unknown error'}")
             await asyncio.sleep(0.1)
         raise HlsStartError(f"Timed out preparing the stream: {session.tail(1200) or 'no playlist'}")
 
@@ -339,8 +382,7 @@ class HlsManager:
             ttl = FAILED_TTL if session.failed else self.idle_ttl
             if now - session.last_access > ttl:
                 self._sessions.pop(sid, None)
-                task_registry.spawn(self._terminate(session, remove=True),
-                                    name=f"video-hls-stop-{sid}")
+                task_registry.spawn(self._terminate(session, remove=True), name=f"video-hls-stop-{sid}")
 
     def _ensure_sweeper(self) -> None:
         if self._sweeper and not self._sweeper.done():
@@ -362,10 +404,7 @@ class HlsManager:
         lock = self._ensure_lock()
         async with lock:
             self._prune_locked()
-            expired = [
-                session for session in self._sessions.values()
-                if now - session.last_access > self.idle_ttl
-            ]
+            expired = [session for session in self._sessions.values() if now - session.last_access > self.idle_ttl]
             for session in expired:
                 self._sessions.pop(session.sid, None)
         for session in expired:
@@ -440,6 +479,123 @@ def segment_path(session: HlsSession, name: str) -> Path | None:
 
 MANAGER = HlsManager(LIMITER)
 
+
+async def start_session(
+    *,
+    owner: str,
+    abs_path: str,
+    info: dict,
+    mode: str,
+    quality: str,
+    audio_bitrate: str,
+    acodec: str,
+    track_idx: int,
+    start: float,
+    engine,
+    ffmpeg_bin: str,
+) -> dict:
+    """Start a bounded fMP4 HLS session with hardware→software fallback.
+
+    Extracted from ``routers/video_station.py`` (#197): the router keeps the
+    request gates (path scope, probe, 4K-HDR refusal) and maps the domain
+    errors below to HTTP. Raises :class:`HlsLimitError` / :class:`HlsStartError`;
+    returns the session payload without the playlist URL.
+    """
+    duration = float(info.get("duration") or 0)
+    engine_status = await engine.status()
+    encoder = engine_status.get("encoder") if mode == "transcode" else None
+    decode_hw = False
+    if mode == "transcode" and encoder:
+        decode_hw, _reason = await engine.can_decode_hw(
+            abs_path,
+            info,
+            encoder,
+            engine_status.get("device"),
+        )
+
+    def _factory(out_dir: str, use_encoder: str | None = encoder, use_decode_hw: bool = decode_hw) -> list[str]:
+        return video_engine.build_hls_cmd(
+            ffmpeg_bin,
+            abs_path,
+            info,
+            start,
+            use_encoder,
+            mode,
+            track_idx,
+            quality,
+            audio_bitrate,
+            out_dir,
+            decode_hw=use_decode_hw,
+            device=engine_status.get("device"),
+            loglevel=settings.FFMPEG_LOGLEVEL,
+            acodec=acodec,
+        )
+
+    try:
+        session = await MANAGER.start(owner, abs_path, _factory, mode=mode, encoder=encoder, decode_hw=decode_hw)
+    except HlsStartError as exc:
+        # A hardware probe can pass globally while a specific file fails (e.g.
+        # 10-bit HEVC on h264_vaapi). Retry once with software so the browser
+        # gets a stream instead of a dead player.
+        msg = str(exc).lower()
+        hw_failure = encoder in ("vaapi", "qsv") and any(
+            marker in msg
+            for marker in (
+                "no usable encoding profile",
+                "error while opening encoder",
+                "function not implemented",
+                "hwupload",
+                "device creation failed",
+            )
+        )
+        if not hw_failure:
+            logger.error(
+                "HLS start failed | owner=%s mode=%s encoder=%s decode=%s input=%s: %s",
+                owner,
+                mode,
+                encoder or "none",
+                "hw" if decode_hw else "sw",
+                abs_path,
+                exc,
+            )
+            raise
+        logger.warning(
+            "Hardware encode failed | owner=%s encoder=%s input=%s — retrying with libx264: %s",
+            owner,
+            encoder,
+            abs_path,
+            exc,
+        )
+        try:
+            session = await MANAGER.start(
+                owner,
+                abs_path,
+                lambda out_dir: _factory(out_dir, "libx264", False),
+                mode=mode,
+                encoder="libx264",
+                decode_hw=False,
+            )
+        except HlsStartError as retry_exc:
+            logger.error(
+                "HLS software fallback failed | owner=%s input=%s: %s",
+                owner,
+                abs_path,
+                retry_exc,
+            )
+            raise
+        encoder = "libx264"
+        decode_hw = False
+    return {
+        "session": session.sid,
+        "duration": duration,
+        "mode": mode,
+        "encoder": encoder,
+        "decode": "hw" if decode_hw else "sw",
+        "acodec": acodec,
+        "audio_tracks": info.get("audio_tracks", []),
+    }
+
+
 __all__ = [
     "HlsError",
     "HlsLimitError",
@@ -449,4 +605,5 @@ __all__ = [
     "MANAGER",
     "rewrite_playlist",
     "segment_path",
+    "start_session",
 ]

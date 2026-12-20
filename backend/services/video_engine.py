@@ -16,6 +16,7 @@ import contextlib
 import getpass
 import logging
 import os
+import shutil
 import time
 
 from backend.config import settings
@@ -26,6 +27,30 @@ logger = logging.getLogger("ethos-nas.services.video_engine")
 BROWSER_AUDIO_OK = {"aac", "mp3", "opus"}
 BROWSER_VIDEO_OK = {"h264", "vp8", "vp9"}
 STREAMABLE_EXTS = {".mp4", ".m4v", ".webm", ".mov"}
+
+# MIME types for raw <video> streaming (GET /stream); anything else is served
+# as octet-stream so the browser offers a download instead of guessing wrong.
+_STREAM_MEDIA_TYPES = {
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".mov": "video/quicktime",
+    ".avi": "video/x-msvideo",
+    ".flv": "video/x-flv",
+    ".wmv": "video/x-ms-wmv",
+    ".mpg": "video/mpeg",
+    ".mpeg": "video/mpeg",
+    ".ts": "video/mp2t",
+    ".mts": "video/mp2t",
+    ".3gp": "video/3gpp",
+}
+
+
+def stream_media_type(abs_path: str) -> str:
+    """MIME type for raw file streaming; octet-stream when unknown."""
+    return _STREAM_MEDIA_TYPES.get(os.path.splitext(abs_path)[1].lower(), "application/octet-stream")
+
 
 # MPEG-4 channel configurations the AAC encoder can express without a Program
 # Config Element (channelConfiguration 1-7). ffmpeg falls back to a PCE whenever
@@ -77,6 +102,10 @@ QUALITY_PRESETS = {
 # HDR sources must be tone-mapped before 8-bit H.264, or the phone shows a
 # washed-out picture. The chain is the standard zscale/tonemap recipe.
 HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
+# Najwyższe HDR, jakie ten NAS potrafi transkodować na żywo. Powyżej tego
+# tonemapowanie w CPU schodzi poniżej 0,5x realtime (mierzone na N150:
+# 4K HDR10/DV = 0,16x), więc sesja HLS tylko by wisiała.
+HDR_LIVE_MAX_HEIGHT = 1440
 TONEMAP_FILTER = (
     "zscale=t=linear:npl=100,format=gbrpf32le,"
     "zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
@@ -970,6 +999,14 @@ class HardwareProbe:
         return ok, reason
 
 
+# Shared ffmpeg/ffprobe locations and the default hardware probe (status is
+# cached per HW_CACHE_TTL). The Videos router modules reference these so a
+# single probe instance serves every endpoint (#197).
+FFMPEG_BIN = shutil.which("ffmpeg")
+FFPROBE_BIN = shutil.which("ffprobe")
+ENGINE = HardwareProbe(FFMPEG_BIN, FFPROBE_BIN)
+
+
 def prune_decode_cache(probe: HardwareProbe, max_items: int = 64) -> None:
     """Bound the per-codec decode probe cache (oldest entries first)."""
     if len(probe._decode) <= max_items:
@@ -986,7 +1023,10 @@ __all__ = [
     "BROWSER_AUDIO_OK",
     "BROWSER_VIDEO_OK",
     "COPY_SAFE_PIX_FMTS",
+    "ENGINE",
     "EXPORT_QUALITIES",
+    "FFMPEG_BIN",
+    "FFPROBE_BIN",
     "HardwareProbe",
     "LIMITER",
     "QUALITY_PRESETS",
@@ -1000,6 +1040,7 @@ __all__ = [
     "build_transcode_cmd",
     "build_video_args",
     "copy_video_ok",
+    "HDR_LIVE_MAX_HEIGHT",
     "live_transcode_refusal",
     "output_bitrate_bps",
     "parse_bitrate",
@@ -1007,4 +1048,5 @@ __all__ = [
     "download_mode",
     "prune_decode_cache",
     "select_playback_mode",
+    "stream_media_type",
 ]

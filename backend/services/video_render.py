@@ -36,7 +36,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from backend.config import settings
-from backend.services import child_limits, json_store, pressure_guard, shutdown_state, task_registry
+from backend.services import child_limits, json_store, pressure_guard, shutdown_state, task_registry, video_engine
 from backend.services.video_engine import TranscodeLimiter, output_bitrate_bps
 
 logger = logging.getLogger("ethos-nas.services.video_render")
@@ -744,8 +744,114 @@ class RenderManager:
 
 MANAGER = RenderManager()
 
+# Offline-export versions offered by GET /download-settings. "high" is
+# playback-only (source-resolution encode); "auto"/"original" are copy paths.
+EXPORT_QUALITY_CHOICES = (
+    {"value": "auto", "label": "Auto · fastest", "bps": 0},
+    {"value": "original", "label": "Original · no re-encode", "bps": 0},
+    {"value": "balanced", "label": "1080p", "bps": 5_000_000},
+    {"value": "fast", "label": "720p · small", "bps": 2_800_000},
+    {"value": "tiny", "label": "480p · tiny", "bps": 1_500_000},
+)
+
+
+def quality_bps() -> dict:
+    """Video bitrate cap per download version, in bits per second.
+
+    Both clients (the PWA and the Android app) size their pre-download estimate
+    from these numbers instead of keeping their own copy of the constants. A
+    copy (`auto`/`original`) is absent on purpose: its size is the source size.
+    """
+    return {
+        choice["value"]: video_engine.output_bitrate_bps(choice["value"])
+        for choice in EXPORT_QUALITY_CHOICES
+        if choice["value"] not in ("auto", "original")
+    }
+
+
+async def queue_render(
+    *,
+    owner: str,
+    abs_path: str,
+    info: dict,
+    requested_quality: str | None,
+    audio_idx: int,
+    hevc: bool,
+    cfg_options: dict,
+    engine,
+    ffmpeg_bin: str,
+) -> RenderJob:
+    """Resolve the download version and queue the offline render job.
+
+    Extracted from ``routers/video_station.py`` (#197). ``requested_quality``
+    falls back to the account's ``download_quality``; "auto" collapses to a
+    concrete preset before anything is queued, so the job (and its size
+    estimate) is honest about what will be produced. Raises
+    :class:`RenderBusy` / :class:`RenderLimit` / :class:`RenderDiskError` —
+    the router maps them to HTTP 429/409/507.
+    """
+    requested = (requested_quality or cfg_options.get("download_quality") or "auto").strip().lower()
+    if requested not in video_engine.EXPORT_QUALITIES:
+        requested = "auto"
+    quality = video_engine.resolve_quality(info, requested, allow_hevc=hevc)
+    mode, note = video_engine.download_mode(info, quality, os.path.splitext(abs_path)[1], audio_idx, hevc)
+    # An explicit "Original" on a source that cannot be copied is honestly
+    # reported as a 1080p encode ("auto" never lands here: it picks 480/720p).
+    if requested == "original" and mode == "transcode":
+        quality = "balanced"
+    audio_bitrate = cfg_options["audio_bitrate"]
+    engine_status = await engine.status()
+    encoder = engine_status.get("encoder")
+    decode_hw = False
+    if mode == "transcode" and encoder and cfg_options.get("hardware_decode", True):
+        decode_hw, _reason = await engine.can_decode_hw(
+            abs_path,
+            info,
+            encoder,
+            engine_status.get("device"),
+        )
+
+    def _factory(out_path: str) -> list[str]:
+        if mode == "passthrough":
+            return []  # the original file is served as is — ffmpeg never runs
+        return video_engine.build_render_cmd(
+            ffmpeg_bin,
+            abs_path,
+            info,
+            encoder,
+            audio_idx,
+            quality,
+            audio_bitrate,
+            out_path,
+            decode_hw=decode_hw,
+            device=engine_status.get("device"),
+            loglevel=settings.FFMPEG_LOGLEVEL,
+            mode=mode,
+        )
+
+    try:
+        st = os.stat(abs_path)
+    except OSError as exc:
+        # The router gates with isfile() before queueing; a file that vanishes
+        # in between fails here exactly like it used to inside the endpoint.
+        raise RenderError(f"Source file is no longer available: {exc}") from exc
+    source_key = f"{abs_path}|{st.st_size}|{int(st.st_mtime)}|{quality}|{audio_idx}|{mode}|{1 if hevc else 0}"
+    return await MANAGER.start(
+        owner=owner,
+        abs_path=abs_path,
+        info=info,
+        quality=quality,
+        audio_idx=audio_idx,
+        source_key=source_key,
+        cmd_factory=_factory,
+        mode=mode,
+        note=note,
+    )
+
+
 __all__ = [
     "CONSUMED_TTL",
+    "EXPORT_QUALITY_CHOICES",
     "MANAGER",
     "MAX_JOBS_PER_USER",
     "MAX_QUEUED_PER_USER",
@@ -760,4 +866,6 @@ __all__ = [
     "RenderManager",
     "RenderNotFound",
     "TTL_SECONDS",
+    "quality_bps",
+    "queue_render",
 ]

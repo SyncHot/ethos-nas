@@ -281,3 +281,36 @@ def fetch(sub_id: str) -> dict:
         logger.warning("Could not cache subtitle %s", sub_id, exc_info=True)
     logger.info("Fetched subtitle %s (%s bytes)", name, len(vtt))
     return {"name": name, "language": language, "text": vtt, "cached": False}
+
+
+# Sibling subtitle files the player can attach without a provider search.
+SUBTITLE_EXTS = {".srt", ".vtt"}
+
+
+def sibling_subtitles(abs_path: str) -> list[dict]:
+    """Sibling .srt/.vtt files next to the video (same-stem match preferred).
+
+    Extracted from ``routers/video_station.py`` (#197). A filesystem failure
+    here must never break the caller — an unreadable folder simply reports no
+    subtitles.
+    """
+    folder = os.path.dirname(abs_path)
+    stem = os.path.splitext(os.path.basename(abs_path))[0]
+    out: list[dict] = []
+    try:
+        for entry in sorted(os.scandir(folder), key=lambda e: e.name.lower()):
+            if not entry.is_file(follow_symlinks=True):
+                continue
+            ext = os.path.splitext(entry.name)[1].lower()
+            if ext in SUBTITLE_EXTS and not entry.name.startswith("."):
+                out.append(
+                    {
+                        "name": entry.name,
+                        "path": entry.path,
+                        # Preferred match: same stem as the video.
+                        "preferred": os.path.splitext(entry.name)[0] == stem,
+                    }
+                )
+    except OSError:
+        pass  # intentional: a failure here must not break the caller
+    return out

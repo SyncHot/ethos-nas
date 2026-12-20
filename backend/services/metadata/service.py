@@ -7,6 +7,7 @@ artwork lifecycle and configuration sanitising. No router imports.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from backend.config import settings
-from backend.services import json_store
+from backend.services import json_store, task_registry
 from backend.services.metadata.base import (
     MatchRequest,
     MetadataConfigError,
@@ -621,6 +622,91 @@ def status(config: dict) -> dict:
     }
 
 
+# ── Refresh orchestration state (extracted from routers/video_station.py, #197) ─
+
+# One refresh run at a time — shared by the manual POST /metadata/refresh and
+# the bounded background auto-fetch so they can never interleave.
+refresh_guard = asyncio.Lock()
+_auto_fetch_last: dict[str, float] = {}
+_AUTO_FETCH_TTL = 6 * 3600
+_AUTO_FETCH_MAX_GROUPS = 20
+
+
+def disabled_reason(cfg: dict) -> str:
+    """Why metadata cannot run for this config (``""`` = it can)."""
+    meta_cfg = cfg.get("tmdb") or {}
+    provider = meta_cfg.get("provider") or DEFAULT_PROVIDER
+    if provider == "off":
+        return "Metadata is disabled — choose a source in Settings → Metadata"
+    if provider == "tmdb" and not meta_cfg.get("api_key"):
+        return "TMDB API key is not configured — add it or choose a keyless source"
+    return ""
+
+
+async def _auto_fetch(groups: list, config: dict) -> None:
+    """Background metadata refresh; never blocks or fails the bootstrap call."""
+    await asyncio.sleep(2.0)
+    if refresh_guard.locked():
+        return
+    async with refresh_guard:
+        try:
+            stats = await asyncio.to_thread(
+                refresh,
+                groups,
+                config,
+                max_groups=_AUTO_FETCH_MAX_GROUPS,
+            )
+            logger.info("Metadata auto-fetch finished: %s", stats)
+        except Exception as exc:  # background work must never crash the app
+            logger.warning("Metadata auto-fetch failed: %s", exc)
+
+
+def schedule_auto_fetch(username: str, cfg: dict, videos: list[dict]) -> None:
+    """One bounded auto-fetch per user per 6 h, only for missing titles."""
+    meta_cfg = cfg.get("tmdb") or {}
+    if not meta_cfg.get("auto_fetch"):
+        return
+    provider = meta_cfg.get("provider") or DEFAULT_PROVIDER
+    if provider == "off" or (provider == "tmdb" and not meta_cfg.get("api_key")):
+        return
+    now = time.monotonic()
+    last = _auto_fetch_last.get(username, 0.0)
+    if now - last < _AUTO_FETCH_TTL:
+        return
+    matches = load_matches()
+    groups = build_groups(
+        videos,
+        matches,
+        max_groups=_AUTO_FETCH_MAX_GROUPS,
+        only_missing=True,
+    )
+    if not groups or refresh_guard.locked():
+        return
+    _auto_fetch_last[username] = now
+    task_registry.spawn(
+        _auto_fetch(groups, dict(meta_cfg)),
+        name=f"metadata-auto:{username}",
+    )
+
+
+async def refresh_library(cfg: dict, *, path: str | None = None, force: bool = False) -> dict:
+    """Batch or single-file metadata refresh under :data:`refresh_guard`.
+
+    Extracted from ``routers/video_station.py`` (#197). The router sanitises
+    `path` and maps :class:`MetadataConfigError` to HTTP 400.
+    """
+    meta_cfg = cfg.get("tmdb") or {}
+    async with refresh_guard:
+        if path:
+            return await asyncio.to_thread(refresh_single, path, meta_cfg, force=force)
+        # Local import: video_library imports this module at load time.
+        from backend.services import video_library
+
+        listing = await asyncio.to_thread(video_library.walk_all, cfg["roots"], "")
+        groups = build_groups(listing.get("videos", []), only_missing=not force)
+        return await asyncio.to_thread(refresh, groups, meta_cfg, force=force)
+
+
 __all__ = [
     "MATCH_FIELDS",
     "TMDB_MATCH_FIELDS",
@@ -629,6 +715,10 @@ __all__ = [
     "DEFAULT_PROVIDER",
     "DEFAULT_TMDB",
     "IMAGE_DIR",
+    "refresh_guard",
+    "disabled_reason",
+    "schedule_auto_fetch",
+    "refresh_library",
     "sanitize_config",
     "mask_config",
     "provider_order",
