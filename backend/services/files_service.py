@@ -10,13 +10,25 @@ import logging
 import os
 import re
 import shutil
+import stat as stat_module
 import subprocess
 import time
 import uuid
 from collections.abc import Callable
+from functools import lru_cache
+from pathlib import Path
 
 from backend.config import settings
 from backend.services import audit_service, path_scope, quota_service
+
+try:
+    import grp
+except ImportError:  # grp is Linux-only
+    grp = None  # type: ignore[assignment]
+try:
+    import pwd
+except ImportError:  # pwd is Linux-only
+    pwd = None  # type: ignore[assignment]
 
 logger = logging.getLogger("ethos-nas.services.files_service")
 
@@ -121,6 +133,130 @@ def broadcast_mutation(action: str, path: str, items: list[dict] | None = None) 
 def get_recent_events_for(path: str) -> list[dict]:
     """Return recent events for a directory (used by reactive sync)."""
     return _file_events.get_for_path(path)
+
+
+# ── Listing metadata helpers (moved from routers/files.py — #204) ───────────
+
+
+@lru_cache(maxsize=1024)
+def _user_name(uid: int) -> str:
+    """Cached uid → name lookup (NSS hits dominated large directory listings)."""
+    try:
+        return pwd.getpwuid(uid).pw_name if pwd is not None else str(uid)
+    except (KeyError, OSError):
+        return str(uid)
+
+
+@lru_cache(maxsize=1024)
+def _group_name(gid: int) -> str:
+    try:
+        return grp.getgrgid(gid).gr_name if grp is not None else str(gid)
+    except (KeyError, OSError):
+        return str(gid)
+
+
+def _format_info(name: str, fpath: str, stat, is_dir: bool) -> dict:
+    """Build the listing payload from an already-fetched stat."""
+    ext = Path(name).suffix.lower()
+    mtime = stat.st_mtime
+
+    if is_dir:
+        ftype = "directory"
+    elif ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg"):
+        ftype = "image"
+    elif ext in (".mp4", ".avi", ".mkv", ".mov", ".webm"):
+        ftype = "video"
+    elif ext in (".mp3", ".ogg", ".wav", ".flac", ".aac"):
+        ftype = "audio"
+    elif ext == ".pdf":
+        ftype = "document"
+    elif ext in (".txt", ".md", ".log", ".rst"):
+        ftype = "text"
+    elif is_extractable_name(name):
+        ftype = "archive"
+    elif ext in (
+        ".py",
+        ".js",
+        ".ts",
+        ".html",
+        ".css",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".sh",
+        ".bash",
+        ".xml",
+        ".csv",
+        ".toml",
+    ):
+        ftype = "code"
+    else:
+        ftype = "other"
+
+    return {
+        "name": name,
+        "path": fpath,
+        "size": stat.st_size,
+        "modified": mtime,
+        "created": stat.st_ctime,
+        "is_dir": is_dir,
+        "file_type": ftype,
+        "permissions": oct(stat.st_mode)[-3:],
+        "owner": _user_name(stat.st_uid),
+        "group": _group_name(stat.st_gid),
+    }
+
+
+def _file_info(fpath: str) -> dict | None:
+    """Return metadata dict for a file or directory, None on error."""
+    try:
+        stat = os.stat(fpath)
+        return _format_info(os.path.basename(fpath), fpath, stat, os.path.isdir(fpath))
+    except PermissionError as exc:
+        # An unreadable entry silently disappears from the listing — leave a
+        # trace so "my folder is empty" reports can be diagnosed.
+        logger.warning("Cannot stat %s: %s", fpath, exc)
+        return None
+    except OSError as exc:
+        logger.warning("Cannot stat %s: %s", fpath, exc)
+        return None
+
+
+# Cap for the on-demand directory size (#45): walking a huge tree would block
+# the request for a long time, so the walk stops after this many entries and
+# the result is reported as partial.
+_DIR_SIZE_MAX_ENTRIES = 20_000
+
+
+def _dir_size_capped(abs_path: str) -> tuple[int, bool]:
+    """Total size in bytes of every regular file under *abs_path*.
+
+    Returns ``(total_bytes, partial)``. The walk stops after
+    ``_DIR_SIZE_MAX_ENTRIES`` entries — then *partial* is True. Entries that
+    cannot be read mark the result partial too. Symlinked directories are not
+    followed (os.walk default) and symlinks themselves contribute no size.
+    """
+    total = 0
+    seen = 0
+    walk_error = False
+
+    def _onerror(_exc: OSError) -> None:
+        nonlocal walk_error
+        walk_error = True
+
+    for dirpath, _dirnames, filenames in os.walk(abs_path, onerror=_onerror):
+        for name in filenames:
+            seen += 1
+            if seen > _DIR_SIZE_MAX_ENTRIES:
+                return total, True
+            try:
+                st = os.lstat(os.path.join(dirpath, name))
+            except OSError:
+                walk_error = True
+                continue
+            if stat_module.S_ISREG(st.st_mode):
+                total += st.st_size
+    return total, walk_error
 
 
 # ── Path sanitization helper ────────────────────────────────────────────────

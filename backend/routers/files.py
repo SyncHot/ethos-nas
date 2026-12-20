@@ -15,7 +15,7 @@ REST:
 - POST   /api/files/trash/restore — restore from trash (router: files_trash.py — #201)
 - DELETE /api/files/trash         — empty trash (router: files_trash.py — #201)
 (thumbnail/media endpoints live in routers/files_media.py — #199)
-- POST   /api/files/extract                     — extract an archive next to itself
+(extract endpoint lives in routers/files_extract.py — #204)
 (transcode endpoints live in routers/files_transcode.py — #202)
 """
 
@@ -26,38 +26,32 @@ REST:
 # (Trash lives in routers/files_trash.py — #201)
 # (Search lives in routers/files_search.py — #200)
 # (Media/thumbs live in routers/files_media.py — #199)
+# (Extract lives in routers/files_extract.py — #204)
 
 import asyncio
-from functools import lru_cache
 import contextlib
 import logging
 import os
 import shutil
-import stat as stat_module
-import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 
 from backend.models import (
     FileContentRequest,
-    FileExtractRequest,
     FilePathRequest,
     FileRenameRequest,
     MkdirRequest,
 )
 from backend.services import file_undo
 from backend.services import path_scope
-from backend.services import system_deps
-from backend.services import task_registry
 
 from backend.services import trash_service
 from backend.services.files_service import (
-    MissingExtractor,
+    _dir_size_capped,
+    _file_info,
     broadcast_mutation,
-    extract_archive,
-    is_extractable_name,
 )
 
 try:
@@ -81,8 +75,6 @@ router = APIRouter(dependencies=[Depends(_scope_request)])
 # Derived-media caches (thumbnails, covers) live in services/media_cache.py —
 # the media endpoints use them via routers/files_media.py (#199); the upload
 # endpoint uses them via routers/files_upload.py (#198).
-
-_IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml"}
 
 
 def _sanitize(path: str) -> str:
@@ -147,90 +139,6 @@ def _permission_denied(exc: Exception, path: str) -> HTTPException:
     )
 
 
-@lru_cache(maxsize=1024)
-def _user_name(uid: int) -> str:
-    """Cached uid → name lookup (NSS hits dominated large directory listings)."""
-    try:
-        return pwd.getpwuid(uid).pw_name if pwd is not None else str(uid)
-    except (KeyError, OSError):
-        return str(uid)
-
-
-@lru_cache(maxsize=1024)
-def _group_name(gid: int) -> str:
-    try:
-        return grp.getgrgid(gid).gr_name if grp is not None else str(gid)
-    except (KeyError, OSError):
-        return str(gid)
-
-
-def _format_info(name: str, fpath: str, stat, is_dir: bool) -> dict:
-    """Build the listing payload from an already-fetched stat."""
-    ext = Path(name).suffix.lower()
-    mtime = stat.st_mtime
-
-    if is_dir:
-        ftype = "directory"
-    elif ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg"):
-        ftype = "image"
-    elif ext in (".mp4", ".avi", ".mkv", ".mov", ".webm"):
-        ftype = "video"
-    elif ext in (".mp3", ".ogg", ".wav", ".flac", ".aac"):
-        ftype = "audio"
-    elif ext == ".pdf":
-        ftype = "document"
-    elif ext in (".txt", ".md", ".log", ".rst"):
-        ftype = "text"
-    elif is_extractable_name(name):
-        ftype = "archive"
-    elif ext in (
-        ".py",
-        ".js",
-        ".ts",
-        ".html",
-        ".css",
-        ".json",
-        ".yaml",
-        ".yml",
-        ".sh",
-        ".bash",
-        ".xml",
-        ".csv",
-        ".toml",
-    ):
-        ftype = "code"
-    else:
-        ftype = "other"
-
-    return {
-        "name": name,
-        "path": fpath,
-        "size": stat.st_size,
-        "modified": mtime,
-        "created": stat.st_ctime,
-        "is_dir": is_dir,
-        "file_type": ftype,
-        "permissions": oct(stat.st_mode)[-3:],
-        "owner": _user_name(stat.st_uid),
-        "group": _group_name(stat.st_gid),
-    }
-
-
-def _file_info(fpath: str) -> dict | None:
-    """Return metadata dict for a file or directory, None on error."""
-    try:
-        stat = os.stat(fpath)
-        return _format_info(os.path.basename(fpath), fpath, stat, os.path.isdir(fpath))
-    except PermissionError as exc:
-        # An unreadable entry silently disappears from the listing — leave a
-        # trace so "my folder is empty" reports can be diagnosed.
-        logger.warning("Cannot stat %s: %s", fpath, exc)
-        return None
-    except OSError as exc:
-        logger.warning("Cannot stat %s: %s", fpath, exc)
-        return None
-
-
 # Video thumbnail engine (master frame, per-size slots, covers, face crop)
 # lives in services/thumbnails.py; transcodes moved to routers/files_transcode.py (#202).
 
@@ -293,43 +201,6 @@ async def list_directory(
         # Own scope only: a received share is always read-only.
         "can_write": path_scope.can_write(abs_path),
     }
-
-
-# Cap for the on-demand directory size (#45): walking a huge tree would block
-# the request for a long time, so the walk stops after this many entries and
-# the result is reported as partial.
-_DIR_SIZE_MAX_ENTRIES = 20_000
-
-
-def _dir_size_capped(abs_path: str) -> tuple[int, bool]:
-    """Total size in bytes of every regular file under *abs_path*.
-
-    Returns ``(total_bytes, partial)``. The walk stops after
-    ``_DIR_SIZE_MAX_ENTRIES`` entries — then *partial* is True. Entries that
-    cannot be read mark the result partial too. Symlinked directories are not
-    followed (os.walk default) and symlinks themselves contribute no size.
-    """
-    total = 0
-    seen = 0
-    walk_error = False
-
-    def _onerror(_exc: OSError) -> None:
-        nonlocal walk_error
-        walk_error = True
-
-    for dirpath, _dirnames, filenames in os.walk(abs_path, onerror=_onerror):
-        for name in filenames:
-            seen += 1
-            if seen > _DIR_SIZE_MAX_ENTRIES:
-                return total, True
-            try:
-                st = os.lstat(os.path.join(dirpath, name))
-            except OSError:
-                walk_error = True
-                continue
-            if stat_module.S_ISREG(st.st_mode):
-                total += st.st_size
-    return total, walk_error
 
 
 @router.get("/stat")
@@ -400,121 +271,6 @@ async def create_file(body: FilePathRequest) -> dict:
         [{"name": os.path.basename(abs_path)}],
     )
     return {"ok": True, "path": abs_path}
-
-
-def _emit_extract_event(kind: str, title: str, message: str) -> None:
-    """Emit a Notification Center event; never raises (notification failures must not break extraction)."""
-    try:
-        from backend.services.notifications_service import emit_event
-
-        emit_event(kind, title, message=message, source="files")
-    except Exception as exc:  # pragma: no cover - defensive
-        logger.warning("Failed to emit extract notification: %s", exc)
-
-
-def _clean_extract_subfolder(value: str | None) -> str | None:
-    """Validate the optional folder name of an extraction request."""
-    if value is None:
-        return None
-    name = value.strip()
-    if not name:
-        return ""
-    if name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
-        raise HTTPException(status_code=400, detail="Folder name must not contain path separators")
-    if len(name) > 200:
-        raise HTTPException(status_code=400, detail="Folder name is too long (max 200 characters)")
-    return name
-
-
-@router.post("/extract", response_model=None)
-async def extract_archive_api(body: FileExtractRequest) -> dict | JSONResponse:
-    """Extract an archive — next to itself, or into a folder the user picks.
-
-    Body: {path, dest_dir?, subfolder?, overwrite?, password?}.
-    ``subfolder`` None → a folder named after the archive (collision-suffixed,
-    never overwrites); "" → straight into ``dest_dir``; any other value → that
-    folder. Split volumes (.part1.rar/.7z.001/.r00) resolve to their first
-    volume. Runs in a worker thread; every path goes through the scope check.
-    """
-    abs_path = _sanitize(body.path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-    if not is_extractable_name(abs_path):
-        ext = Path(abs_path).suffix.lower()
-        raise HTTPException(status_code=400, detail=f"Not a supported archive type ({ext or 'no extension'})")
-
-    dest = _sanitize(body.dest_dir) if body.dest_dir else os.path.dirname(abs_path)
-    if not os.path.isdir(dest):
-        raise HTTPException(status_code=400, detail=f"Destination is not a directory: {dest}")
-    subfolder = _clean_extract_subfolder(body.subfolder)
-
-    try:
-        result = await asyncio.to_thread(
-            extract_archive,
-            abs_path,
-            dest_dir=dest,
-            subfolder=subfolder,
-            overwrite=bool(body.overwrite),
-            password=body.password or None,
-        )
-    except MissingExtractor as exc:
-        # Needs a host extractor that is not installed. The UI offers a one-click
-        # admin install for `missing_requirement` instead of a dead end.
-        logger.warning("Extraction needs host tools for %s: %s", abs_path, exc)
-        _emit_extract_event("error", "Extraction failed", str(exc))
-        return JSONResponse(
-            status_code=409,
-            content={
-                "detail": str(exc),
-                "missing_requirement": exc.requirement,
-                "hint": system_deps.install_hint(exc.requirement),
-            },
-        )
-    except ValueError as exc:  # unsupported/corrupt/unsafe archive — client error
-        logger.error("Extract failed for %s: %s", abs_path, exc)
-        _emit_extract_event("error", "Extraction failed", str(exc))
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except PermissionError as exc:
-        _emit_extract_event("error", "Extraction failed", f"Permission denied: {dest}")
-        raise _permission_denied(exc, dest) from exc
-    except Exception as exc:
-        logger.error("Extract error for %s: %s", abs_path, exc, exc_info=True)
-        _emit_extract_event("error", "Extraction failed", f"{abs_path}: {exc}")
-        raise HTTPException(status_code=500, detail=f"Extraction failed: {exc}") from exc
-
-    dest_dir = result["dest_dir"]
-    count = result["extracted_count"]
-    skipped = result.get("skipped") or []
-    skipped_existing = int(result.get("skipped_existing") or 0)
-    notes = []
-    if skipped:
-        notes.append(f"{len(skipped)} special file(s) skipped")
-    if skipped_existing:
-        notes.append(f"{skipped_existing} existing file(s) kept")
-    skip_note = (" (" + ", ".join(notes) + ")") if notes else ""
-    logger.info(
-        "Extracted %s → %s (%d files%s, tool=%s)", abs_path, dest_dir, count, skip_note, result.get("tool") or "stdlib"
-    )
-    if skipped:
-        logger.warning("Skipped special files in %s: %s", abs_path, ", ".join(skipped[:20]))
-    broadcast_mutation(
-        "extract",
-        dest_dir,
-        [{"name": os.path.basename(dest_dir) or dest_dir, "status": "ok"}],
-    )
-    _emit_extract_event(
-        "success", "Archive extracted", f'"{os.path.basename(abs_path)}" → {dest_dir} ({count} files{skip_note})'
-    )
-    return {
-        "ok": True,
-        "dest_dir": dest_dir,
-        "extracted_count": count,
-        "skipped_count": len(skipped),
-        "skipped": skipped[:20],  # cap the payload; full list is in the server log
-        "skipped_existing": skipped_existing,
-        "tool": result.get("tool") or "stdlib",
-        "archive": result.get("archive") or abs_path,
-    }
 
 
 @router.delete("")

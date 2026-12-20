@@ -104,6 +104,9 @@ def static_checks(failures: list[str]) -> None:
     js = open(os.path.join(ROOT, "frontend/static/apps/files.js"), encoding="utf-8").read()
     py = open(os.path.join(ROOT, "backend/services/files_service.py"), encoding="utf-8").read()
     router = open(os.path.join(ROOT, "backend/routers/files.py"), encoding="utf-8").read()
+    # The extract endpoint moved to routers/files_extract.py in P2-03g (#204);
+    # the static guards below must see both halves of the Files router.
+    router += open(os.path.join(ROOT, "backend/routers/files_extract.py"), encoding="utf-8").read()
 
     js_exts_block = re.search(r"const _ARCHIVE_EXTS = new Set\(\[(.*?)\]\);", js, re.S)
     check("frontend archive list found", js_exts_block is not None)

@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.102] - 2026-12-20
+### Changed
+- Internal: the File Manager router slim-down finished — the archive-extract
+  endpoint moved to a dedicated `routers/files_extract.py` module and the listing
+  metadata helpers to `services/files_service.py`; `routers/files.py` is now under
+  500 lines (behavior identical — same routes, same responses); part of the
+  files.py slim-down series (#204, parent #23).
+
 ## [2.56.101] - 2026-12-20
 ### Changed
 - Internal: the File Manager upload endpoint (`POST /api/files/upload`) moved

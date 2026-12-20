@@ -56,6 +56,7 @@ from backend.routers.downloads import (
     stop_watch_folder,
 )
 from backend.routers.file_ops import router as file_ops_router
+from backend.routers.files_extract import router as files_extract_router
 from backend.routers.files_favorites import router as files_favorites_router
 from backend.routers.files_media import router as files_media_router
 from backend.routers.files_search import router as files_search_router
@@ -738,6 +739,7 @@ app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
+app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extract"])
 app.include_router(files_favorites_router, prefix="/api/files", tags=["Files Favorites"])
 app.include_router(files_media_router, prefix="/api/files", tags=["Files Media"])
 app.include_router(files_search_router, prefix="/api/files", tags=["Files Search"])
