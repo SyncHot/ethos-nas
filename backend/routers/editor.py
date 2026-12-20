@@ -1,15 +1,15 @@
 """Code Editor API — /api/editor.
 
-Recent-projects store (JSON under DATA_DIR) + git operations for project folders.
-
-Git runs as subprocess argument lists only (never shell=True), with cwd set to the
-repo root and a hard timeout. All user-supplied paths are realpath-checked against
-the repo root and passed after `--` so they can never be parsed as options.
+Recent-projects store (JSON under DATA_DIR) + thin HTTP wrappers around the
+git porcelain in services/git_service.py (P2-06a split). The service owns every
+git operation as a plain function; this router keeps only HTTP concerns: request
+models, `~` expansion against the requesting user's home, the recents store and
+delegation. Syntax check / project search / definition stay here (follow-up
+child of #26 moves them when needed).
 """
 
 import asyncio
 import ast
-import contextlib
 import json
 import logging
 import os
@@ -25,8 +25,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from backend.config import settings
-from backend.services import path_scope, user_data
+from backend.services import git_service, path_scope, user_data
+from backend.services.git_service import GitError, _git
+
+# Re-exported for tests/test_editor_git_cross_user.py part D, which imports the
+# helpers from the router module (the test must pass unchanged).
+from backend.services.git_service import _is_repo_root  # noqa: F401
 
 logger = logging.getLogger("ethos-nas.routers.editor")
 
@@ -35,46 +39,6 @@ logger = logging.getLogger("ethos-nas.routers.editor")
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 MAX_RECENTS = 12
-GIT_TIMEOUT_S = 15
-
-# git >= 2.35.3 refuses to run in a repository whose owner differs from the
-# effective uid ("detected dubious ownership"). The service user legitimately
-# manages user-owned repos (group-writable trees), so trust every repo it can
-# access; real access stays governed by POSIX permissions. See
-# docs/editor-git-cross-user.md (T-0011/T-0014).
-GIT_TRUST_ARGS = ["-c", "safe.directory=*"]
-_GIT_GLOBAL_CONFIG: str | None = None
-
-
-def _git_env() -> dict:
-    """Env for git subprocesses: safe.directory via a global-config file.
-
-    The `-c safe.directory=*` flag above only covers the repository git is
-    invoked in — when push/pull opens a *remote* repository (e.g. a local bare
-    remote owned by the login user), git re-runs the ownership check there and
-    ignores command-line safe.directory, failing with "detected dubious
-    ownership ... and the repository exists". safe.directory in a global
-    config file is respected for both sides, and this works even though the
-    service user has no $HOME. The file lives under DATA_DIR (service-owned).
-    """
-    global _GIT_GLOBAL_CONFIG
-    env = dict(os.environ)
-    if _GIT_GLOBAL_CONFIG is None:
-        try:
-            path = settings.DATA_DIR / "git" / "global-gitconfig"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if not path.exists():
-                path.write_text("[safe]\ndirectory = *\n")
-            _GIT_GLOBAL_CONFIG = str(path)
-        except OSError as exc:
-            logger.warning("could not prepare git global config: %s", exc)
-    if _GIT_GLOBAL_CONFIG:
-        env["GIT_CONFIG_GLOBAL"] = _GIT_GLOBAL_CONFIG
-    return env
-
-
-class GitError(Exception):
-    pass
 
 
 # ── Recent projects store ───────────────────────────────────────────────────
@@ -389,150 +353,9 @@ async def check_file(body: CheckIn) -> dict:
     return {"path": body.path, "language": language, "checked": checked, "problems": problems}
 
 
-# ── Git helpers ─────────────────────────────────────────────────────────────
-
-
-def _repo_root(repo: str) -> Path:
-    root = Path(path_scope.sanitize(repo))
-    if not root.is_dir():
-        raise HTTPException(status_code=400, detail="Repo path is not a directory")
-    return root
-
-
-def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    try:
-        r = subprocess.run(
-            ["git", "-c", "advice.detachedHead=false", *GIT_TRUST_ARGS, *args],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S,
-            env=_git_env(),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise GitError(f"git {' '.join(args[:2])}… timed out after {GIT_TIMEOUT_S}s") from exc
-    except OSError as exc:
-        raise GitError(str(exc)) from exc
-    if check and r.returncode != 0:
-        detail = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout) else f"exit {r.returncode}"
-        raise GitError(detail[:300])
-    return r
-
-
-def _repo_toplevel(root: Path) -> str | None:
-    """Absolute toplevel of the git work tree containing root, or None.
-
-    git walks up the directory tree, so a folder merely *inside* a parent
-    repo also resolves to a toplevel — callers must compare it against root
-    to decide whether the folder is its own repository.
-    """
-    try:
-        r = subprocess.run(
-            ["git", *GIT_TRUST_ARGS, "rev-parse", "--show-toplevel"],
-            env=_git_env(),
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip() or None
-
-
-def _is_repo_root(root: Path) -> bool:
-    """True only when root is itself the top level of a git repository.
-
-    The editor's Git panel is scoped to the opened project folder: an
-    enclosing repo must not leak into it (opening ~/apps/compose/x must not
-    show or mutate the state of ~/apps).
-    """
-    toplevel = _repo_toplevel(root)
-    if toplevel is None:
-        return False
-    return os.path.realpath(toplevel) == os.path.realpath(str(root))
-
-
-def _safe_paths(root: Path, paths: list[str]) -> list[str]:
-    """Validate relative repo paths; reject option-like or escaping entries."""
-    root_real = os.path.realpath(str(root))
-    out = []
-    for p in paths:
-        if not p or p.startswith(("/", "-")) or "\x00" in p:
-            raise HTTPException(status_code=400, detail=f"Invalid path: {p!r}")
-        full = os.path.realpath(os.path.join(root_real, p))
-        if full != root_real and not full.startswith(root_real + os.sep):
-            raise HTTPException(status_code=400, detail=f"Path escapes repo: {p!r}")
-        out.append(p)
-    return out
-
-
-_STATUS_CHARS = set("MADRCU?! ")
-
-
-def _status_payload(root: Path) -> dict:
-    toplevel = _repo_toplevel(root)
-    is_repo = toplevel is not None and os.path.realpath(toplevel) == os.path.realpath(str(root))
-    inside_repo = None if is_repo else toplevel
-    branch = None
-    ahead = behind = None
-    files: list[dict] = []
-    if is_repo:
-        with contextlib.suppress(GitError):
-            branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or None
-        try:
-            out = _git(root, "rev-list", "--left-right", "--count", "@{u}...HEAD").stdout.split()
-            ahead, behind = int(out[0]), int(out[1])
-        except (GitError, ValueError, IndexError):
-            ahead = behind = None  # no upstream configured
-        out = _git(root, "status", "--porcelain=v1", "-z").stdout
-        for rec in out.split("\x00"):
-            if len(rec) < 4 or rec[0] not in _STATUS_CHARS or rec[1] not in _STATUS_CHARS:
-                continue  # skips rename source-name records ("R  new\0old\0")
-            files.append({"path": rec[3:], "status": rec[:2]})
-        merging = _git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
-        rebase_in_progress = _rebase_in_progress(root)
-    else:
-        merging = False
-        rebase_in_progress = False
-    return {
-        "is_repo": is_repo,
-        "inside_repo": inside_repo,
-        "branch": branch,
-        "ahead": ahead,
-        "behind": behind,
-        "merging": merging,
-        "rebase_in_progress": rebase_in_progress,
-        "files": files,
-    }
-
-
-def _rebase_in_progress(root: Path) -> bool:
-    """True while a rebase is stopped (conflict or manual edit).
-
-    git records an active rebase as ``rebase-merge`` (merge backend) or
-    ``rebase-apply`` (am backend) inside the git dir; either one means the UI
-    must offer "abort rebase" instead of normal operations.
-    """
-    r = _git(root, "rev-parse", "--absolute-git-dir", check=False)
-    if r.returncode != 0 or not r.stdout.strip():
-        return False
-    git_dir = Path(r.stdout.strip())
-    return (git_dir / "rebase-merge").is_dir() or (git_dir / "rebase-apply").is_dir()
-
-
-# ── Git endpoints ───────────────────────────────────────────────────────────
-
-
-@router.get("/git/status")
-async def git_status(repo: str = Query(...)) -> dict:
-    root = _repo_root(repo)
-    try:
-        return _status_payload(root)
-    except GitError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+# ── Git endpoints (thin wrappers around services/git_service.py) ────────────
+# Every operation lives in the service as a plain function; these wrappers only
+# bind the request models and keep the URL/method/status contracts identical.
 
 
 class PathsIn(BaseModel):
@@ -540,34 +363,19 @@ class PathsIn(BaseModel):
     paths: list[str] = Field(default_factory=list)
 
 
+@router.get("/git/status")
+async def git_status(repo: str = Query(...)) -> dict:
+    return git_service.status(repo)
+
+
 @router.post("/git/stage")
 async def git_stage(body: PathsIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    paths = _safe_paths(root, body.paths)
-    try:
-        _git(root, "add", "--", *paths)
-    except GitError as exc:
-        logger.error("git stage failed: repo=%s paths=%d: %s", root, len(paths), exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git stage: %d path(s) in %s", len(paths), root)
-    return {"ok": True}
+    return git_service.stage(body.repo, body.paths)
 
 
 @router.post("/git/unstage")
 async def git_unstage(body: PathsIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    paths = _safe_paths(root, body.paths)
-    try:
-        _git(root, "restore", "--staged", "--", *paths)
-    except GitError as exc:
-        logger.error("git unstage failed: repo=%s paths=%d: %s", root, len(paths), exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git unstage: %d path(s) in %s", len(paths), root)
-    return {"ok": True}
+    return git_service.unstage(body.repo, body.paths)
 
 
 class CommitIn(BaseModel):
@@ -578,234 +386,17 @@ class CommitIn(BaseModel):
 
 @router.post("/git/commit")
 async def git_commit(body: CommitIn) -> dict:
-    """Commit staged changes; with ``amend: true`` replace the HEAD commit.
-
-    Amend semantics (#190): staged changes are folded into HEAD; when nothing
-    is staged a new message is required (message-only reword); when neither is
-    present the request is refused — amending a clean tree with no new message
-    would only churn the hash. Without a message git recycles HEAD's message.
-
-    Merge semantics (#191): while MERGE_HEAD exists git allows the merge commit
-    even with an empty index (e.g. a conflict resolved entirely to HEAD content),
-    so the "nothing staged" refusal is waived for in-progress merges.
-    """
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    message = (body.message or "").strip()
-    if not body.amend and not message:
-        raise HTTPException(status_code=400, detail="Commit message is required")
-    payload = _status_payload(root)
-    staged = [f for f in payload["files"] if f["status"][0] in ("M", "A")]
-    if body.amend:
-        has_head = _git(root, "rev-parse", "-q", "--verify", "HEAD", check=False).returncode == 0
-        if not has_head:
-            raise HTTPException(status_code=400, detail="Nothing to amend — the repository has no commits yet")
-        if not staged and not message:
-            raise HTTPException(
-                status_code=400, detail="Nothing to amend — stage files or provide a new commit message"
-            )
-        args = ["commit", "--amend"]
-        if message:
-            args += ["-m", message]
-        else:
-            # No new message → recycle HEAD's message. Without --no-edit git
-            # would open $EDITOR (unavailable/non-interactive for the service).
-            args.append("--no-edit")
-    else:
-        # An in-progress merge (MERGE_HEAD) may legitimately have an empty
-        # index — git records the merge commit from MERGE_HEAD regardless (#191).
-        if not staged and not payload["merging"]:
-            raise HTTPException(status_code=400, detail="Nothing staged to commit — stage files first")
-        args = ["commit", "-m", message]
-    try:
-        r = _git(root, *args)
-        hash_m = re.search(r"\[[^\s]+ ([0-9a-f]{7,})\]", r.stdout)
-        subject = _git(root, "log", "-1", "--pretty=%s").stdout.strip()
-        return {"ok": True, "hash": hash_m.group(1) if hash_m else None, "subject": subject}
-    except GitError as exc:
-        logger.error("git commit failed: repo=%s amend=%s: %s", root, body.amend, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return git_service.commit(body.repo, body.message, body.amend)
 
 
 @router.get("/git/log")
 async def git_log(repo: str = Query(...), limit: int = Query(default=20, ge=1, le=100)) -> dict:
-    root = _repo_root(repo)
-    if not _is_repo_root(root):
-        return {"commits": []}
-    try:
-        out = _git(root, "log", f"-{limit}", "--pretty=format:%h%x1f%an%x1f%aI%x1f%s").stdout
-        commits = []
-        for line in out.splitlines():
-            parts = line.split("\x1f")
-            if len(parts) == 4:
-                commits.append({"hash": parts[0], "author": parts[1], "date": parts[2], "subject": parts[3]})
-    except GitError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"commits": commits}
+    return git_service.log(repo, limit)
 
 
 @router.get("/git/diff")
 async def git_diff(repo: str = Query(...), path: str = Query(...)) -> dict:
-    """Unified diff of a single file vs HEAD (staged + unstaged combined).
-
-    Untracked files have no HEAD version, so the diff is empty and the
-    ``untracked`` flag tells the client to treat every line as added.
-    """
-    root = _repo_root(repo)
-    if not _is_repo_root(root):
-        return {"path": path, "diff": "", "untracked": False}
-    paths = _safe_paths(root, [path])
-    try:
-        status = _git(root, "status", "--porcelain=v1", "-z", "--", paths[0]).stdout
-        untracked = status.startswith("??")
-        out = _git(root, "diff", "HEAD", "--unified=3", "--", paths[0]).stdout
-        return {"path": paths[0], "diff": out, "untracked": untracked}
-    except GitError as exc:
-        logger.error("git diff failed: repo=%s path=%s: %s", repo, path, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-
-# ── Side-by-side diff view + hunk-level stage/unstage ───────────────────────
-#
-# The Git Diff app (docs/git-diff-tool.md) shows old|new side by side. "Staged"
-# compares HEAD→index and "Changes" compares index→worktree, so hunk actions
-# always operate on the index:
-#   stage-hunks   = git apply --cached      (selected hunks of index→worktree)
-#   unstage-hunks = git apply --cached -R   (selected hunks of HEAD→index)
-# The patch is regenerated server-side at apply time, filtered to the requested
-# hunks, and piped to git apply via stdin (no shell, no temp files).
-
-MAX_DIFF_VIEW_CHARS = 200_000  # per-side cap for the side-by-side view
-
-
-def _git_show_bytes(root: Path, spec: str) -> bytes | None:
-    """Read a blob by rev-spec ('HEAD:path' or ':path' for the index).
-
-    Returns None when the object does not exist (file absent from that tree).
-    Binary capture so NUL-based binary detection stays reliable. The spec is
-    built from a _safe_paths-validated relative path (never starts with '-').
-    """
-    try:
-        r = subprocess.run(
-            ["git", *GIT_TRUST_ARGS, "show", spec],
-            cwd=str(root),
-            capture_output=True,
-            timeout=GIT_TIMEOUT_S,
-            env=_git_env(),
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise GitError(f"git show failed: {exc}") from exc
-    if r.returncode != 0:
-        return None
-    return r.stdout
-
-
-def _hunk_count(diff_text: str) -> int:
-    return sum(1 for line in diff_text.splitlines() if line.startswith("@@"))
-
-
-def _filter_hunks(diff_text: str, indices: list[int]) -> str:
-    """Keep the file header + only the selected @@ hunk blocks (0-based, in order)."""
-    lines = diff_text.splitlines(keepends=True)
-    bounds = [i for i, line in enumerate(lines) if line.startswith("@@")]
-    if not bounds:
-        return ""
-    spans = [(bounds[k], bounds[k + 1] if k + 1 < len(bounds) else len(lines)) for k in range(len(bounds))]
-    out = list(lines[: bounds[0]])
-    for k in dict.fromkeys(indices):
-        if 0 <= k < len(spans):
-            start, end = spans[k]
-            out.extend(lines[start:end])
-    return "".join(out)
-
-
-def _apply_to_index(root: Path, patch: str, reverse: bool) -> tuple[bool, str]:
-    """Pipe a unified patch into `git apply --cached` (-R when reverse)."""
-    if not patch.strip():
-        return False, "empty patch"
-    cmd = ["git", *GIT_TRUST_ARGS, "apply", "--cached", "--whitespace=nowarn"]
-    if reverse:
-        cmd.append("-R")
-    try:
-        r = subprocess.run(
-            cmd, input=patch, cwd=str(root), capture_output=True, text=True, timeout=GIT_TIMEOUT_S, env=_git_env()
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return False, f"git apply failed: {exc}"
-    if r.returncode != 0:
-        detail = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout) else f"exit {r.returncode}"
-        return False, detail[:300]
-    return True, ""
-
-
-def _diff_view_empty(rel: str, side: str, **flags) -> dict:
-    base = {
-        "path": rel,
-        "side": side,
-        "old": "",
-        "new": "",
-        "unified": "",
-        "untracked": False,
-        "binary": False,
-        "too_large": False,
-    }
-    base.update(flags)
-    return base
-
-
-@router.get("/git/diff-view")
-async def git_diff_view(repo: str = Query(...), path: str = Query(...), side: str = Query(default="changes")) -> dict:
-    """Old/new file contents + unified diff for the Git Diff app.
-
-    side=changes: old=index, new=worktree (unified diff index→worktree)
-    side=staged:  old=HEAD,  new=index    (unified diff HEAD→index)
-    """
-    root = _repo_root(repo)
-    if side not in ("changes", "staged"):
-        raise HTTPException(status_code=400, detail="side must be 'changes' or 'staged'")
-    if not _is_repo_root(root):
-        return _diff_view_empty(path, side)
-    paths = _safe_paths(root, [path])
-    rel = paths[0]
-    try:
-        status = _git(root, "status", "--porcelain=v1", "-z", "--", rel).stdout
-        untracked = status.startswith("??")
-        if side == "changes":
-            unified = _git(root, "diff", "--unified=3", "--", rel).stdout
-            old_bytes = None if untracked else _git_show_bytes(root, f":{rel}")
-            worktree = root / rel
-            new_bytes = worktree.read_bytes() if worktree.is_file() else None
-        else:
-            unified = _git(root, "diff", "--cached", "--unified=3", "--", rel).stdout
-            old_bytes = _git_show_bytes(root, f"HEAD:{rel}")
-            new_bytes = _git_show_bytes(root, f":{rel}")
-    except GitError as exc:
-        logger.error("git diff-view failed: repo=%s path=%s side=%s: %s", root, rel, side, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    def _nul(data: bytes | None) -> bool:
-        return data is not None and b"\x00" in data[:8192]
-
-    if "Binary files" in unified or _nul(old_bytes) or _nul(new_bytes):
-        return _diff_view_empty(rel, side, untracked=untracked, binary=True)
-
-    def _text(data: bytes | None) -> str:
-        return "" if data is None else data.decode("utf-8", errors="replace")
-
-    old, new = _text(old_bytes), _text(new_bytes)
-    if len(old) > MAX_DIFF_VIEW_CHARS or len(new) > MAX_DIFF_VIEW_CHARS:
-        return _diff_view_empty(rel, side, untracked=untracked, too_large=True)
-    return {
-        "path": rel,
-        "side": side,
-        "old": old,
-        "new": new,
-        "unified": unified,
-        "untracked": untracked,
-        "binary": False,
-        "too_large": False,
-    }
+    return git_service.diff(repo, path)
 
 
 class HunksIn(BaseModel):
@@ -815,69 +406,19 @@ class HunksIn(BaseModel):
     total: int = Field(default=0, ge=0)
 
 
+@router.get("/git/diff-view")
+async def git_diff_view(repo: str = Query(...), path: str = Query(...), side: str = Query(default="changes")) -> dict:
+    return git_service.diff_view(repo, path, side)
+
+
 @router.post("/git/stage-hunks")
 async def git_stage_hunks(body: HunksIn) -> dict:
-    """Stage the selected hunks of a file's unstaged changes (index→worktree)."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    if not body.hunks:
-        raise HTTPException(status_code=400, detail="No hunks selected")
-    paths = _safe_paths(root, [body.path])
-    rel = paths[0]
-    try:
-        status = _git(root, "status", "--porcelain=v1", "-z", "--", rel).stdout
-        if status.startswith("??"):
-            # Untracked: no index version exists — staging is always whole-file.
-            _git(root, "add", "--", rel)
-            logger.info("stage-hunks: added untracked %s in %s", rel, root)
-            return {"ok": True, "whole_file": True}
-        diff = _git(root, "diff", "--unified=3", "--", rel).stdout
-    except GitError as exc:
-        logger.error("stage-hunks failed: repo=%s path=%s: %s", root, rel, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    if body.total and body.total != _hunk_count(diff):
-        raise HTTPException(status_code=409, detail="Changes changed since you opened this diff — refresh and retry")
-    ok, err = _apply_to_index(root, _filter_hunks(diff, body.hunks), reverse=False)
-    if not ok:
-        logger.error("stage-hunks apply failed: repo=%s path=%s: %s", root, rel, err)
-        raise HTTPException(
-            status_code=400 if err == "empty patch" else 409,
-            detail="No unstaged changes to stage" if err == "empty patch" else f"Could not stage hunks: {err}",
-        ) from None
-    logger.info("stage-hunks: staged hunks %s of %s in %s", body.hunks, rel, root)
-    return {"ok": True, "whole_file": False}
+    return git_service.stage_hunks(body.repo, body.path, body.hunks, body.total)
 
 
 @router.post("/git/unstage-hunks")
 async def git_unstage_hunks(body: HunksIn) -> dict:
-    """Unstage the selected hunks of a file's staged changes (reject HEAD→index hunks)."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    if not body.hunks:
-        raise HTTPException(status_code=400, detail="No hunks selected")
-    paths = _safe_paths(root, [body.path])
-    rel = paths[0]
-    try:
-        status = _git(root, "status", "--porcelain=v1", "-z", "--", rel).stdout
-        if status.startswith("??"):
-            raise HTTPException(status_code=400, detail="File is not staged")
-        diff = _git(root, "diff", "--cached", "--unified=3", "--", rel).stdout
-    except GitError as exc:
-        logger.error("unstage-hunks failed: repo=%s path=%s: %s", root, rel, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    if body.total and body.total != _hunk_count(diff):
-        raise HTTPException(status_code=409, detail="Changes changed since you opened this diff — refresh and retry")
-    ok, err = _apply_to_index(root, _filter_hunks(diff, body.hunks), reverse=True)
-    if not ok:
-        logger.error("unstage-hunks apply failed: repo=%s path=%s: %s", root, rel, err)
-        raise HTTPException(
-            status_code=400 if err == "empty patch" else 409,
-            detail="No staged changes to unstage" if err == "empty patch" else f"Could not unstage hunks: {err}",
-        ) from None
-    logger.info("unstage-hunks: unstaged hunks %s of %s in %s", body.hunks, rel, root)
-    return {"ok": True, "whole_file": False}
+    return git_service.unstage_hunks(body.repo, body.path, body.hunks, body.total)
 
 
 # ── Project content search ──────────────────────────────────────────────────
@@ -994,7 +535,7 @@ async def project_search(
     max_results: int = Query(default=200, ge=1, le=1000),
 ) -> dict:
     """Search file contents inside a project folder (VS Code-style)."""
-    root = _repo_root(repo)
+    root = git_service.repo_root(repo)
     try:
         results, truncated, files_scanned = await asyncio.to_thread(
             _content_search, root, q, regex=regex, case_sensitive=case_sensitive, max_results=max_results
@@ -1063,7 +604,7 @@ class DefinitionIn(BaseModel):
 @router.post("/definition")
 async def find_definition(body: DefinitionIn) -> dict:
     """Resolve a symbol to its declaration in the project (Ctrl+Click / F12)."""
-    root = _repo_root(body.repo)
+    root = git_service.repo_root(body.repo)
     qualified = re.sub(r"[^\w.$]", "", body.symbol or "").strip(". ")
     if not qualified:
         raise HTTPException(status_code=400, detail="No symbol to resolve")
@@ -1131,123 +672,12 @@ class RepoIn(BaseModel):
 
 @router.post("/git/pull")
 async def git_pull(body: RepoIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        # git pull/fetch talks to the network — running it on the event loop
-        # froze every other request in the UI until it finished.
-        r = await asyncio.to_thread(
-            subprocess.run,
-            ["git", *GIT_TRUST_ARGS, "pull"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S * 2,
-            env=_git_env(),
-        )
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
-        return {"ok": r.returncode == 0, "detail": tail[:300]}
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "detail": f"pull timed out after {GIT_TIMEOUT_S * 2}s"}
+    return await git_service.pull(body.repo)
 
 
 @router.post("/git/push")
 async def git_push(body: RepoIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        r = await asyncio.to_thread(
-            subprocess.run,
-            ["git", *GIT_TRUST_ARGS, "push"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S * 2,
-            env=_git_env(),
-        )
-        if r.returncode != 0 and "upstream" in (r.stderr or ""):
-            # No upstream yet — auto-setup like VS Code does: with a single
-            # remote configured, push the current branch to it.
-            remotes = _git(root, "remote").stdout.split()
-            if len(remotes) == 1:
-                branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-                r = await asyncio.to_thread(
-                    subprocess.run,
-                    ["git", *GIT_TRUST_ARGS, "push", "-u", remotes[0], branch],
-                    cwd=str(root),
-                    capture_output=True,
-                    text=True,
-                    timeout=GIT_TIMEOUT_S * 2,
-                    env=_git_env(),
-                )
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
-        return {"ok": r.returncode == 0, "detail": tail[:300]}
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "detail": f"push timed out after {GIT_TIMEOUT_S * 2}s"}
-
-
-# ── Pro git: clone / fetch / branches / remotes / stash / discard / merge ───
-
-NET_TIMEOUT_S = 60
-CLONE_TIMEOUT_S = 300
-_MERGE_TIMEOUT_S = 120
-
-_REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-
-
-def _check_branch_name(root: Path, name: str) -> None:
-    """Validate a branch name with git itself (check-ref-format)."""
-    if not name or name.startswith("-") or "\x00" in name or "\n" in name or ".." in name:
-        raise HTTPException(status_code=400, detail=f"Invalid branch name: {name!r}")
-    try:
-        r = subprocess.run(
-            ["git", *GIT_TRUST_ARGS, "check-ref-format", "--branch", name],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=10,
-            env=_git_env(),
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise HTTPException(status_code=500, detail=f"check-ref-format failed: {exc}") from exc
-    if r.returncode != 0:
-        raise HTTPException(status_code=400, detail=f"Invalid branch name: {name!r}")
-
-
-def _check_remote_name(name: str) -> None:
-    if not _REMOTE_NAME_RE.match(name) or name.endswith(".lock") or ".." in name:
-        raise HTTPException(status_code=400, detail=f"Invalid remote name: {name!r}")
-
-
-def _check_url(url: str) -> None:
-    if not url or "\x00" in url or "\n" in url or "\r" in url:
-        raise HTTPException(status_code=400, detail="Invalid remote URL")
-
-
-async def _git_net(root: Path, args: list[str], timeout: int) -> subprocess.CompletedProcess:
-    """Run a long-running git command (network/merge) in a worker thread.
-
-    Keeps the event loop responsive while fetch/merge/clone can take minutes.
-    """
-
-    def _run() -> subprocess.CompletedProcess:
-        return subprocess.run(
-            ["git", *GIT_TRUST_ARGS, *args],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_git_env(),
-        )
-
-    try:
-        return await asyncio.to_thread(_run)
-    except subprocess.TimeoutExpired as exc:
-        raise GitError(f"git {args[0]} timed out after {timeout}s") from exc
-    except OSError as exc:
-        raise GitError(str(exc)) from exc
+    return await git_service.push(body.repo)
 
 
 class CloneIn(BaseModel):
@@ -1259,61 +689,27 @@ class CloneIn(BaseModel):
 @router.post("/git/clone")
 async def git_clone(request: Request, body: CloneIn) -> dict:
     """Clone a remote repository into a new directory and add it to recents."""
-    _check_url(body.url)
     path = _expand_request_path(request, body.path)
-    if not path or path == "/":
-        raise HTTPException(status_code=400, detail="Invalid clone path")
-    if os.path.exists(path):
-        raise HTTPException(status_code=409, detail="Path already exists")
-    parent = os.path.dirname(path.rstrip("/"))
-    if not os.path.isdir(parent):
-        raise HTTPException(status_code=400, detail="Parent folder does not exist")
-    args = ["clone"]
-    if body.branch:
-        _check_branch_name(Path(parent), body.branch)
-        args += ["-b", body.branch]
-    args += [body.url, path]
-    try:
-        r = await _git_net(Path(parent), args, CLONE_TIMEOUT_S)
-    except GitError as exc:
-        logger.error("git clone failed: url=%s path=%s: %s", body.url, path, exc)
-        await asyncio.to_thread(shutil.rmtree, path, True)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    if r.returncode != 0:
-        detail = (r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout) else f"exit {r.returncode}"
-        logger.error("git clone failed: url=%s path=%s: %s", body.url, path, detail[:300])
-        # A half-cloned tree can be large; remove it off the event loop.
-        await asyncio.to_thread(shutil.rmtree, path, True)
-        return {"ok": False, "path": path, "detail": detail[:300]}
-    with _LOCK:
-        recents = [r for r in _load_recents() if r["path"] != path]
-        recents.insert(
-            0,
-            {
-                "path": path,
-                "name": os.path.basename(path.rstrip("/")) or "/",
-                "opened_at": datetime.now(UTC).isoformat(),
-            },
-        )
-        recents = recents[:MAX_RECENTS]
-        _save_recents(recents)
-    logger.info("git clone ok: url=%s → %s", body.url, path)
-    return {"ok": True, "path": path, "detail": "cloned"}
+    result = await git_service.clone(body.url, path, body.branch)
+    if result.get("ok"):
+        with _LOCK:
+            recents = [r for r in _load_recents() if r["path"] != path]
+            recents.insert(
+                0,
+                {
+                    "path": path,
+                    "name": os.path.basename(path.rstrip("/")) or "/",
+                    "opened_at": datetime.now(UTC).isoformat(),
+                },
+            )
+            recents = recents[:MAX_RECENTS]
+            _save_recents(recents)
+    return result
 
 
 @router.post("/git/fetch")
 async def git_fetch(body: RepoIn) -> dict:
-    """Fetch all remotes (updates remote-tracking branches + ahead/behind)."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        r = await _git_net(root, ["fetch", "--all"], NET_TIMEOUT_S)
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else "up to date"
-        return {"ok": r.returncode == 0, "detail": tail[:300]}
-    except GitError as exc:
-        logger.error("git fetch failed: repo=%s: %s", root, exc)
-        return {"ok": False, "detail": str(exc)}
+    return await git_service.fetch(body.repo)
 
 
 class BranchIn(BaseModel):
@@ -1324,43 +720,12 @@ class BranchIn(BaseModel):
 
 @router.get("/git/branches")
 async def git_branches(repo: str = Query(...)) -> dict:
-    root = _repo_root(repo)
-    if not _is_repo_root(root):
-        return {"current": None, "branches": [], "remote_branches": []}
-    try:
-        out = _git(
-            root, "branch", "--format=%(refname:short)%00%(upstream:short)%00%(objectname:short)%00%(subject)"
-        ).stdout
-        branches = []
-        for line in out.splitlines():
-            parts = line.split("\x00")
-            if len(parts) >= 4:
-                branches.append({"name": parts[0], "upstream": parts[1] or None, "hash": parts[2], "subject": parts[3]})
-        r = _git(root, "branch", "-r", "--format=%(refname:short)").stdout
-        remote_branches = [ln.strip() for ln in r.splitlines() if ln.strip() and not ln.strip().startswith("HEAD")]
-        current = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or None
-    except GitError as exc:
-        logger.error("git branches failed: repo=%s: %s", root, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"current": current, "branches": branches, "remote_branches": remote_branches}
+    return git_service.branches(repo)
 
 
 @router.post("/git/branch")
 async def git_create_branch(body: BranchIn) -> dict:
-    """Create a branch from HEAD; optionally switch to it."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_branch_name(root, body.name)
-    try:
-        _git(root, "branch", body.name)
-        if body.check_out:
-            _git(root, "switch", body.name)
-    except GitError as exc:
-        logger.error("git branch create failed: repo=%s name=%s: %s", root, body.name, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git branch created: %s in %s (check_out=%s)", body.name, root, body.check_out)
-    return {"ok": True, "branch": body.name}
+    return git_service.create_branch(body.repo, body.name, body.check_out)
 
 
 class CheckoutIn(BaseModel):
@@ -1370,36 +735,7 @@ class CheckoutIn(BaseModel):
 
 @router.post("/git/checkout")
 async def git_checkout(body: CheckoutIn) -> dict:
-    """Switch branch. A remote-tracking ref (origin/x) creates/uses local x."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    ref = body.ref.strip()
-    if not ref or ref.startswith("-") or "\x00" in ref or "\n" in ref or ".." in ref:
-        raise HTTPException(status_code=400, detail=f"Invalid ref: {ref!r}")
-    try:
-        is_remote_ref = (
-            _git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}^{{commit}}", check=False).returncode
-            == 0
-        )
-        if is_remote_ref:
-            local = ref.split("/", 1)[1]
-            has_local = (
-                _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{local}^{{commit}}", check=False).returncode
-                == 0
-            )
-            if has_local:
-                _git(root, "switch", local)
-            else:
-                _git(root, "switch", "-c", local, ref)
-        else:
-            _git(root, "switch", ref)
-        current = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or None
-    except GitError as exc:
-        logger.error("git checkout failed: repo=%s ref=%s: %s", root, ref, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git checkout: %s → %s in %s", ref, current, root)
-    return {"ok": True, "branch": current}
+    return git_service.checkout(body.repo, body.ref)
 
 
 class BranchDeleteIn(BaseModel):
@@ -1409,19 +745,7 @@ class BranchDeleteIn(BaseModel):
 
 @router.post("/git/branch/delete")
 async def git_delete_branch(body: BranchDeleteIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    current = _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-    if body.name == current:
-        raise HTTPException(status_code=400, detail="Cannot delete the current branch")
-    try:
-        _git(root, "branch", "-d", body.name)
-    except GitError as exc:
-        logger.error("git branch delete failed: repo=%s name=%s: %s", root, body.name, exc)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    logger.info("git branch deleted: %s in %s", body.name, root)
-    return {"ok": True}
+    return git_service.delete_branch(body.repo, body.name)
 
 
 class BranchRenameIn(BaseModel):
@@ -1432,17 +756,7 @@ class BranchRenameIn(BaseModel):
 
 @router.post("/git/branch/rename")
 async def git_rename_branch(body: BranchRenameIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_branch_name(root, body.new_name)
-    try:
-        _git(root, "branch", "-m", body.name, body.new_name)
-    except GitError as exc:
-        logger.error("git branch rename failed: repo=%s %s → %s: %s", root, body.name, body.new_name, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git branch renamed: %s → %s in %s", body.name, body.new_name, root)
-    return {"ok": True, "branch": body.new_name}
+    return git_service.rename_branch(body.repo, body.name, body.new_name)
 
 
 class RemoteIn(BaseModel):
@@ -1453,44 +767,12 @@ class RemoteIn(BaseModel):
 
 @router.get("/git/remotes")
 async def git_remotes(repo: str = Query(...)) -> dict:
-    root = _repo_root(repo)
-    if not _is_repo_root(root):
-        return {"remotes": []}
-    try:
-        # `git remote -v` lines are `<name>\t<url> (fetch|push)` — one tab,
-        # the kind is a space-suffixed tag on the URL.
-        out = _git(root, "remote", "-v").stdout
-        remotes: dict[str, dict] = {}
-        for line in out.splitlines():
-            parts = line.split("\t")
-            if len(parts) != 2:
-                continue
-            name, url_and_kind = parts
-            entry = remotes.setdefault(name, {"name": name, "fetch_url": None, "push_url": None})
-            if url_and_kind.endswith(" (fetch)"):
-                entry["fetch_url"] = url_and_kind[: -len(" (fetch)")]
-            elif url_and_kind.endswith(" (push)"):
-                entry["push_url"] = url_and_kind[: -len(" (push)")]
-    except GitError as exc:
-        logger.error("git remotes failed: repo=%s: %s", root, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"remotes": list(remotes.values())}
+    return git_service.remotes(repo)
 
 
 @router.post("/git/remote/add")
 async def git_remote_add(body: RemoteIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_remote_name(body.name)
-    _check_url(body.url)
-    try:
-        _git(root, "remote", "add", body.name, body.url)
-    except GitError as exc:
-        logger.error("git remote add failed: repo=%s name=%s: %s", root, body.name, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git remote added: %s → %s in %s", body.name, body.url, root)
-    return {"ok": True}
+    return git_service.remote_add(body.repo, body.name, body.url)
 
 
 class RemoteNameIn(BaseModel):
@@ -1500,33 +782,12 @@ class RemoteNameIn(BaseModel):
 
 @router.post("/git/remote/remove")
 async def git_remote_remove(body: RemoteNameIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_remote_name(body.name)
-    try:
-        _git(root, "remote", "remove", body.name)
-    except GitError as exc:
-        logger.error("git remote remove failed: repo=%s name=%s: %s", root, body.name, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git remote removed: %s in %s", body.name, root)
-    return {"ok": True}
+    return git_service.remote_remove(body.repo, body.name)
 
 
 @router.post("/git/remote/set-url")
 async def git_remote_set_url(body: RemoteIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_remote_name(body.name)
-    _check_url(body.url)
-    try:
-        _git(root, "remote", "set-url", body.name, body.url)
-    except GitError as exc:
-        logger.error("git remote set-url failed: repo=%s name=%s: %s", root, body.name, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git remote url set: %s → %s in %s", body.name, body.url, root)
-    return {"ok": True}
+    return git_service.remote_set_url(body.repo, body.name, body.url)
 
 
 class UpstreamIn(BaseModel):
@@ -1537,19 +798,7 @@ class UpstreamIn(BaseModel):
 
 @router.post("/git/upstream")
 async def git_set_upstream(body: UpstreamIn) -> dict:
-    """Track remote/branch for the current (or given) local branch."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_remote_name(body.remote)
-    target = body.branch or _git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-    try:
-        _git(root, "branch", "--set-upstream-to", f"{body.remote}/{target}", target)
-    except GitError as exc:
-        logger.error("git set-upstream failed: repo=%s remote=%s branch=%s: %s", root, body.remote, target, exc)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    logger.info("git upstream set: %s → %s/%s in %s", target, body.remote, target, root)
-    return {"ok": True}
+    return git_service.set_upstream(body.repo, body.remote, body.branch)
 
 
 class StashIn(BaseModel):
@@ -1565,137 +814,37 @@ class StashRefIn(BaseModel):
 
 @router.get("/git/stash")
 async def git_stash_list(repo: str = Query(...)) -> dict:
-    root = _repo_root(repo)
-    if not _is_repo_root(root):
-        return {"stashes": []}
-    try:
-        out = _git(root, "stash", "list", "--format=%gd%x1f%cs%x1f%gs").stdout
-        stashes = []
-        for i, line in enumerate(out.splitlines()):
-            parts = line.split("\x1f")
-            if len(parts) == 3:
-                stashes.append({"index": i, "ref": parts[0], "date": parts[1], "message": parts[2]})
-    except GitError as exc:
-        logger.error("git stash list failed: repo=%s: %s", root, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"stashes": stashes}
+    return git_service.stash_list(repo)
 
 
 @router.post("/git/stash")
 async def git_stash_push(body: StashIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    args = ["stash", "push"]
-    if body.include_untracked:
-        args.append("--include-untracked")
-    if body.message:
-        args += ["-m", body.message]
-    try:
-        r = _git(root, *args)
-        out = (r.stdout or "").strip()
-        detail = out.splitlines()[-1] if out else "stashed"
-    except GitError as exc:
-        logger.error("git stash push failed: repo=%s: %s", root, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git stash push: repo=%s untracked=%s: %s", root, body.include_untracked, detail[:200])
-    return {"ok": True, "detail": detail[:300]}
+    return git_service.stash_push(body.repo, body.message, body.include_untracked)
 
 
 @router.post("/git/stash/apply")
 async def git_stash_apply(body: StashRefIn) -> dict:
-    return await _stash_op(body, "apply")
+    return git_service.stash_apply(body.repo, body.index)
 
 
 @router.post("/git/stash/pop")
 async def git_stash_pop(body: StashRefIn) -> dict:
-    return await _stash_op(body, "pop")
+    return git_service.stash_pop(body.repo, body.index)
 
 
 @router.post("/git/stash/drop")
 async def git_stash_drop(body: StashRefIn) -> dict:
-    return await _stash_op(body, "drop")
-
-
-async def _stash_op(body: StashRefIn, op: str) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    ref = f"stash@{{{body.index}}}"
-    try:
-        _git(root, "stash", op, ref)
-    except GitError as exc:
-        logger.error("git stash %s failed: repo=%s ref=%s: %s", op, root, ref, exc)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    logger.info("git stash %s: %s in %s", op, ref, root)
-    return {"ok": True}
+    return git_service.stash_drop(body.repo, body.index)
 
 
 @router.post("/git/stash/clear")
 async def git_stash_clear(body: RepoIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        _git(root, "stash", "clear")
-    except GitError as exc:
-        logger.error("git stash clear failed: repo=%s: %s", root, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info("git stash cleared: repo=%s", root)
-    return {"ok": True}
+    return git_service.stash_clear(body.repo)
 
 
 @router.post("/git/discard")
 async def git_discard(body: PathsIn) -> dict:
-    """Discard changes to the given paths — restore them to their HEAD state.
-
-    Tracked changes → `git checkout HEAD --` (index + worktree); staged
-    additions → `git rm -f --`; untracked → `git clean -f --`. Unmerged
-    paths are refused — conflicts must be resolved by hand.
-    """
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    paths = _safe_paths(root, body.paths)
-    try:
-        out = _git(root, "status", "--porcelain=v1", "-z", "--", *paths).stdout
-        untracked, added, tracked, unmerged = [], [], [], []
-        for rec in out.split("\x00"):
-            if len(rec) < 4 or rec[0] not in _STATUS_CHARS or rec[1] not in _STATUS_CHARS:
-                continue
-            st, p = rec[:2], rec[3:]
-            if st == "??":
-                untracked.append(p)
-            elif "U" in st:
-                unmerged.append(p)
-            elif st[0] == "A":
-                added.append(p)
-            else:
-                tracked.append(p)
-        if unmerged:
-            raise HTTPException(
-                status_code=400, detail=f"Unmerged paths — resolve conflicts first: {', '.join(unmerged)}"
-            )
-        if tracked:
-            _git(root, "checkout", "HEAD", "--", *tracked)
-        if added:
-            _git(root, "rm", "-f", "--", *added)
-        if untracked:
-            _git(root, "clean", "-f", "--", *untracked)
-    except HTTPException:
-        raise
-    except GitError as exc:
-        logger.error("git discard failed: repo=%s paths=%s: %s", root, paths, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    logger.info(
-        "git discard: %d path(s) in %s (tracked=%d added=%d untracked=%d)",
-        len(paths),
-        root,
-        len(tracked),
-        len(added),
-        len(untracked),
-    )
-    return {"ok": True, "discarded": len(tracked) + len(added) + len(untracked)}
+    return git_service.discard(body.repo, body.paths)
 
 
 class MergeIn(BaseModel):
@@ -1705,32 +854,12 @@ class MergeIn(BaseModel):
 
 @router.post("/git/merge")
 async def git_merge(body: MergeIn) -> dict:
-    """Merge branch into the current one. Conflicts → ok:false + merge state."""
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_branch_name(root, body.branch)
-    try:
-        r = await _git_net(root, ["merge", body.branch], _MERGE_TIMEOUT_S)
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
-        return {"ok": r.returncode == 0, "detail": tail[:300]}
-    except GitError as exc:
-        logger.error("git merge failed: repo=%s branch=%s: %s", root, body.branch, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return await git_service.merge(body.repo, body.branch)
 
 
 @router.post("/git/merge/abort")
 async def git_merge_abort(body: RepoIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        r = _git(root, "merge", "--abort")
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else "aborted"
-        return {"ok": True, "detail": tail[:300]}
-    except GitError as exc:
-        logger.error("git merge abort failed: repo=%s: %s", root, exc)
-        return {"ok": False, "detail": str(exc)}
+    return await git_service.merge_abort(body.repo)
 
 
 class RebaseIn(BaseModel):
@@ -1740,34 +869,9 @@ class RebaseIn(BaseModel):
 
 @router.post("/git/rebase")
 async def git_rebase(body: RebaseIn) -> dict:
-    """Rebase the current branch onto ``onto``. Conflicts → ok:false + rebase state.
-
-    Non-interactive only (no ``git rebase -i``); a stopped rebase is reported
-    through ``/git/status`` → ``rebase_in_progress`` and can be unwound with
-    ``/git/rebase/abort``.
-    """
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    _check_branch_name(root, body.onto)
-    try:
-        r = await _git_net(root, ["rebase", body.onto], _MERGE_TIMEOUT_S)
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else ""
-        return {"ok": r.returncode == 0, "detail": tail[:300]}
-    except GitError as exc:
-        logger.error("git rebase failed: repo=%s onto=%s: %s", root, body.onto, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return await git_service.rebase(body.repo, body.onto)
 
 
 @router.post("/git/rebase/abort")
 async def git_rebase_abort(body: RepoIn) -> dict:
-    root = _repo_root(body.repo)
-    if not _is_repo_root(root):
-        raise HTTPException(status_code=400, detail="Not a git repository")
-    try:
-        r = _git(root, "rebase", "--abort")
-        tail = (r.stdout or r.stderr).strip().splitlines()[-1] if (r.stdout or r.stderr) else "aborted"
-        return {"ok": True, "detail": tail[:300]}
-    except GitError as exc:
-        logger.error("git rebase abort failed: repo=%s: %s", root, exc)
-        return {"ok": False, "detail": str(exc)}
+    return await git_service.rebase_abort(body.repo)

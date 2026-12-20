@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.2] - 2026-12-20
+### Changed
+- Code Editor: the git porcelain (34 `/api/editor/git/*` operations) moved out of the router into
+  `services/git_service.py` as plain functions — directly testable without HTTP, identical API
+  contracts; new `tests/test_git_service.py` covers the service without a server (#207).
+
 ## [2.57.1] - 2026-12-20
 ### Changed
 - Docker: the container/image/volume/compose router was split into focused services
