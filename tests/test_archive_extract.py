@@ -103,13 +103,18 @@ def static_checks(failures: list[str]) -> None:
     from backend.services import files_service  # noqa: E402
 
     js = open(os.path.join(ROOT, "frontend/static/apps/files.js"), encoding="utf-8").read()
+    # #243: the ZIP/extract slice (archive ext lists, extract dialog) moved to
+    # apps/files/archive.js; the context menu moved to files/contextmenu.js in
+    # #236 — the guards below must read the module that owns each probe.
+    archive_js = open(os.path.join(ROOT, "frontend/static/apps/files/archive.js"), encoding="utf-8").read()
+    ctx_js = open(os.path.join(ROOT, "frontend/static/apps/files/contextmenu.js"), encoding="utf-8").read()
     py = open(os.path.join(ROOT, "backend/services/files_service.py"), encoding="utf-8").read()
     router = open(os.path.join(ROOT, "backend/routers/files.py"), encoding="utf-8").read()
     # The extract endpoint moved to routers/files_extract.py in P2-03g (#204);
     # the static guards below must see both halves of the Files router.
     router += open(os.path.join(ROOT, "backend/routers/files_extract.py"), encoding="utf-8").read()
 
-    js_exts_block = re.search(r"const _ARCHIVE_EXTS = new Set\(\[(.*?)\]\);", js, re.S)
+    js_exts_block = re.search(r"const _ARCHIVE_EXTS = new Set\(\[(.*?)\]\);", archive_js, re.S)
     check("frontend archive list found", js_exts_block is not None)
     js_exts = set(re.findall(r"'(\.\w+)'", js_exts_block.group(1))) if js_exts_block else set()
     check(
@@ -119,7 +124,7 @@ def static_checks(failures: list[str]) -> None:
         f"py-only={sorted(files_service.ARCHIVE_EXTS - js_exts)}",
     )
 
-    js_multi_block = re.search(r"const _TAR_MULTI_SUFFIXES = \[(.*?)\];", js, re.S)
+    js_multi_block = re.search(r"const _TAR_MULTI_SUFFIXES = \[(.*?)\];", archive_js, re.S)
     js_multi = set(re.findall(r"'(\.tar\.\w+)'", js_multi_block.group(1))) if js_multi_block else set()
     check(
         "multi-suffix tar list matches",
@@ -127,14 +132,14 @@ def static_checks(failures: list[str]) -> None:
         f"js-only={sorted(js_multi - set(files_service._TAR_MULTI_SUFFIXES))}",
     )
 
-    check("split-volume patterns are shared", "const _SPLIT_PATTERNS" in js)
+    check("split-volume patterns are shared", "const _SPLIT_PATTERNS" in archive_js)
     for probe in ("show.7z.001", "Kurs.part01.rar", "Kurs.r00"):
         info = files_service.split_volume_info(probe)
         check(f"backend resolves split volume {probe}", info is not None, str(info))
 
-    check("context menu offers Extract here", "fm-ctx-extract'" in js)
-    check("context menu offers Extract to…", "fm-ctx-extract-to" in js)
-    check("destination dialog has a folder picker", "pickFolder(" in js and "fm-extract-browse" in js)
+    check("context menu offers Extract here", "fm-ctx-extract'" in ctx_js)
+    check("context menu offers Extract to…", "fm-ctx-extract-to" in ctx_js)
+    check("destination dialog has a folder picker", "pickFolder(" in archive_js and "fm-extract-browse" in archive_js)
     check("extract is excluded from the duplicate WS toast", "'delete_soft', 'delete_hard', 'restore', 'extract'" in js)
 
     check("no shell=True in the extraction service", "shell=True" not in py)
