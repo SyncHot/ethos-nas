@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES_JS = "frontend/static/apps/files.js"
+VIDEO_JS = "frontend/static/apps/files/video.js"  # #235: player module
 
 _results: list[tuple[str, bool, str]] = []
 
@@ -66,13 +67,14 @@ def _function_body(src: str, name: str) -> str:
 
 def main() -> int:
     src = _read(FILES_JS)
-    open_player = _function_body(src, "fmOpenVideoPlayer")
-    load_current = _function_body(src, "_videoLoadCurrent")
-    close_player = _function_body(src, "fmCloseVideoPlayer")
+    vsrc = _read(VIDEO_JS)  # #235: the player block lives in files/video.js
+    open_player = _function_body(vsrc, "fmOpenVideoPlayer")
+    load_current = _function_body(vsrc, "_videoLoadCurrent")
+    close_player = _function_body(vsrc, "fmCloseVideoPlayer")
     pump = _function_body(src, "_fmPumpThumbs")
     load_thumb = _function_body(src, "_fmLoadVideoThumb")
-    watcher = _function_body(src, "_watchVideoOwnerWindow")
-    delete_fn = _function_body(src, "fmVideoDelete")
+    watcher = _function_body(vsrc, "_watchVideoOwnerWindow")
+    delete_fn = _function_body(vsrc, "fmVideoDelete")
 
     # 1. One player at a time, cleaned up globally (not just in the window).
     check("open tears down every stray overlay",
@@ -80,7 +82,7 @@ def main() -> int:
     check("open pauses/clears stray <video> elements",
           "v.removeAttribute('src')" in open_player and "v.pause()" in open_player)
     check("open no longer looks for the overlay inside the window",
-          "winEl.querySelector('.fm-video-overlay')" not in src)
+          "winEl.querySelector('.fm-video-overlay')" not in src + vsrc)
     check("open watches the owning window", "_watchVideoOwnerWindow(root)" in open_player)
 
     # 2. Switching films releases the previous stream first.
@@ -103,8 +105,9 @@ def main() -> int:
     check("watcher uses a MutationObserver", "new MutationObserver" in watcher)
     check("watcher closes when the root is gone",
           "root.isConnected" in watcher and "fmCloseVideoPlayer()" in watcher)
-    check("Files app registers an onAppClose teardown", "onAppClose('files'," in src)
-    check("onAppClose handler is imported", "onAppClose" in src.split("from '../core/window-manager.js'")[0])
+    check("Files app registers an onAppClose teardown", "onAppClose('files'," in vsrc)
+    check("onAppClose handler is imported",
+          "onAppClose" in vsrc.split("from '../../core/window-manager.js'")[0])
 
     # 5. Thumbnails yield to playback.
     check("thumbnail pump pauses while playing",
@@ -115,8 +118,8 @@ def main() -> int:
           "document.querySelectorAll('.fm-container').forEach(c => _fmObserveThumbs(c))" in close_player)
 
     # 6. No aggressive read-ahead on multi-GB files.
-    check("video tag uses preload=metadata", 'preload="metadata"' in src)
-    check("video tag no longer uses preload=auto", 'preload="auto"' not in src)
+    check("video tag uses preload=metadata", 'preload="metadata"' in vsrc)
+    check("video tag no longer uses preload=auto", 'preload="auto"' not in src + vsrc)
 
     failed = [name for name, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
