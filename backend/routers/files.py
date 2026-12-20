@@ -14,33 +14,25 @@ REST:
 - GET    /api/files/trash         — list trash (router: files_trash.py — #201)
 - POST   /api/files/trash/restore — restore from trash (router: files_trash.py — #201)
 - DELETE /api/files/trash         — empty trash (router: files_trash.py — #201)
-- GET    /api/files/thumbnail?path&size        — image thumbnail (WebP, cached)
-- GET    /api/files/video-thumbnail?path&size  — video frame (WebP, cached; 202 when queued)
-- POST   /api/files/warm-thumbnails?paths=     — pre-generate thumbnails in background
+(thumbnail/media endpoints live in routers/files_media.py — #199)
 - POST   /api/files/extract                     — extract an archive next to itself
 (transcode endpoints live in routers/files_transcode.py — #202)
 """
 
 # ── Module map — grep a section name, then read only that slice ─────────────
-# Thumbnail cache      sidecar meta (mtime+size), eviction hooks
-# Video thumbnails     ffmpeg frame extraction + warm endpoints
-# Custom covers        user-captured video covers
-# Face detection       movie thumbnails prefer a face
 # Routes               list, mkdir/touch, delete/rename, download/raw, upload
 # (Favorites live in routers/files_favorites.py — #203)
 # (Trash lives in routers/files_trash.py — #201)
-# Image/video thumbs   GET endpoints
 # (Search lives in routers/files_search.py — #200)
+# (Media/thumbs live in routers/files_media.py — #199)
 
 import asyncio
 from functools import lru_cache
 import contextlib
-import hashlib
 import logging
 import os
 import shutil
 import stat as stat_module
-import subprocess
 import time
 from pathlib import Path
 
@@ -53,7 +45,6 @@ from backend.models import (
     FilePathRequest,
     FileRenameRequest,
     MkdirRequest,
-    VideoCoverRequest,
 )
 from backend.services import file_undo
 from backend.services import path_scope, quota_service
@@ -61,28 +52,6 @@ from backend.services import media_cache
 from backend.services import system_deps
 from backend.services import task_registry
 
-# Thumbnail engine + covers + face crop (services/thumbnails.py) and the
-# transcode worker (services/transcode.py) — the endpoints below stay thin.
-from backend.services.thumbnails import (  # noqa: F401 — re-exported for endpoints
-    VIDEO_THUMB_WIDTH,
-    _cover_is_fresh,
-    _cover_master_file,
-    _cover_slot_is_fresh,
-    _grab_cover_frame_sync,
-    _queue_video_thumb,
-    _render_cover_to_cache,
-    _render_image_thumb,
-    _render_video_slot,
-    _video_cache_base,
-    _video_fallback_svg,
-    _video_master_file,
-    _video_master_is_fresh,
-    _video_slot_file,
-    _video_slot_is_fresh,
-    _video_thumb_backoff,
-    _VIDEO_EXTS,
-    _VIDEO_THUMB_VERSION,
-)
 from backend.services import trash_service
 from backend.services.files_service import (
     InsufficientSpaceError,
@@ -111,29 +80,12 @@ _scope_request = path_scope.scope_request
 router = APIRouter(dependencies=[Depends(_scope_request)])
 
 # Recycle bin storage lives in services/trash_service.py (per-user namespaces).
-# Derived-media caches (thumbnails, covers, transcodes) live in
-# services/media_cache.py — one sidecar-meta freshness rule for all of them.
-THUMB_DIR = media_cache.THUMB_DIR
-TRANSCODE_DIR = media_cache.TRANSCODE_DIR
-_ensure_thumb_dir = media_cache.ensure_thumb_dir
-_make_thumb_key = media_cache.make_thumb_key
-_thumb_meta_file = media_cache.thumb_meta_file
-_cache_is_fresh = media_cache.cache_is_fresh
-_write_thumb_meta = media_cache.write_thumb_meta
-_read_thumb_meta = media_cache.read_thumb_meta
-_cleanup_stale_thumb_artifacts = media_cache.cleanup_stale_thumb_artifacts
-_probe_duration = media_cache.probe_duration
+# Derived-media caches (thumbnails, covers) live in services/media_cache.py —
+# the media endpoints use them via routers/files_media.py (#199); uploads keep
+# only the chunk-append helper.
 _append_bytes = media_cache.append_bytes
 
 _IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml"}
-
-# Supported Pillow image types (excludes SVG which needs separate handling)
-_PIL_OPENABLE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-
-
-def _make_thumb_key(abs_path: str, size: int) -> str:
-    h = hashlib.sha256(f"{abs_path}:{size}".encode()).hexdigest()[:16]
-    return f"{h}_{size}"
 
 
 def _sanitize(path: str) -> str:
@@ -744,233 +696,6 @@ async def write_file_content(body: FileContentRequest) -> dict:
         new_mtime = None
     logger.info("Wrote %d bytes to %s", len(body.content.encode(enc)), abs_path)
     return {"ok": True, "path": abs_path, "bytes": len(body.content.encode(enc)), "mtime": new_mtime}
-
-
-# ── Image Thumbnail ───────────────────────────────────────────────────────────
-
-_THUMB_SEM = asyncio.Semaphore(4)  # CPU-bound PIL renders at once
-_THUMB_INFLIGHT: dict[str, asyncio.Task] = {}
-
-
-@router.get("/thumbnail")
-async def thumbnail(
-    request: Request,
-    path: str = Query(...),
-    size: int = Query(150, ge=32, le=400),
-):
-    """Generate a square thumbnail of an image file as WebP.
-
-    Caches thumbnails on disk at ``backend/data/thumbnails/`` keyed by
-    MD5 of (absolute_path:size).  Cache validity is tracked via a sidecar
-    meta file storing the source mtime+size, so cached thumbs are reused
-    across server restarts and only regenerated when the source changes.
-
-    The render runs in a worker thread and is de-duplicated per cache key, so a
-    grid scroll that asks for the same thumb twice only cooks it once. Clients
-    that append ``&v=<source mtime>`` (the gallery does) get a one-year
-    immutable cache; unversioned callers get a short private cache instead.
-    """
-    abs_path = _sanitize_read(path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-
-    ext = Path(abs_path).suffix.lower()
-    if ext not in _PIL_OPENABLE:
-        # For non-Pillow formats (SVG etc.) serve original as fallback
-        return FileResponse(abs_path)
-
-    cache_file = THUMB_DIR / f"{_make_thumb_key(abs_path, size)}.webp"
-    headers = (
-        {"Cache-Control": "public, max-age=31536000, immutable"}
-        if request.query_params.get("v")
-        else {"Cache-Control": "private, max-age=600"}
-    )
-
-    # Return cached thumbnail if source hasn't changed
-    if cache_file.exists() and _cache_is_fresh(cache_file, abs_path):
-        return FileResponse(str(cache_file), media_type="image/webp", headers=headers)
-
-    key = str(cache_file)
-
-    async def _render() -> bool:
-        async with _THUMB_SEM:
-            return await asyncio.to_thread(_render_image_thumb, abs_path, size, cache_file)
-
-    task = _THUMB_INFLIGHT.get(key)
-    if task is None or task.done():
-        spawned = task_registry.spawn(_render(), name="file-render")
-        if spawned is None:
-            # Registry shutting down: fall back to the original image.
-            return FileResponse(abs_path)
-        _THUMB_INFLIGHT[key] = spawned
-        spawned.add_done_callback(lambda _t, k=key: _THUMB_INFLIGHT.pop(k, None))
-        task = spawned
-    try:
-        await task
-    except Exception as exc:
-        logger.warning("Thumbnail generation failed for %s: %s", abs_path, exc)
-        # Fallback to serving original file
-        return FileResponse(abs_path)
-
-    return FileResponse(str(cache_file), media_type="image/webp", headers=headers)
-
-
-# ── Video Thumbnail ───────────────────────────────────────────────────────────
-
-
-@router.get("/video-thumbnail")
-async def video_thumbnail(
-    path: str = Query(...),
-    size: int = Query(320, ge=64, le=640),
-    face: int = Query(1, ge=0, le=1),
-):
-    """Serve a cached video frame; enqueue extraction on a miss.
-
-    One master frame per file is extracted by a bounded, niced background
-    worker and every size is a cheap PIL downscale of it. A miss answers
-    **202 Accepted** with ``Retry-After`` so the client re-requests instead of
-    holding the connection; repeated failures back off exponentially per file.
-
-    Args:
-        path: Absolute filesystem path to the video file.
-        size: Thumbnail width in pixels (64-640, default 320).
-        face: 1 (default) allows the optional face-aware crop used by Photos;
-            File Manager sends 0 and gets a plain frame from its own cache slot.
-    """
-    abs_path = _sanitize_read(path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-
-    ext = Path(abs_path).suffix.lower()
-    if ext not in _VIDEO_EXTS:
-        raise HTTPException(status_code=400, detail="Not a supported video format")
-
-    use_face = bool(face)
-    _ensure_thumb_dir()
-    width = min(int(size), VIDEO_THUMB_WIDTH)
-
-    # no-cache so a freshly captured cover shows up on the next grid load;
-    # unchanged entries still answer as cheap 304s via If-Modified-Since.
-    def _serve(p: Path) -> FileResponse:
-        return FileResponse(str(p), media_type="image/webp", headers={"Cache-Control": "no-cache"})
-
-    # Custom covers are authoritative and live in their own cache slot — the
-    # automatic pipeline never writes there, so an in-flight or queued frame
-    # extraction can't overwrite a user-picked cover.
-    if _cover_is_fresh(abs_path):
-        cover_file = THUMB_DIR / f"{_video_cache_base(abs_path)}_{_VIDEO_THUMB_VERSION}_cover_{width}.webp"
-        if not _cover_slot_is_fresh(cover_file, abs_path):
-            await asyncio.to_thread(_render_cover_to_cache, abs_path, width, cover_file)
-        if cover_file.exists():
-            return _serve(cover_file)
-        return _video_fallback_svg(width)
-
-    master = _video_master_file(abs_path, use_face)
-    if not (master.exists() and _cache_is_fresh(master, abs_path)):
-        backoff = _video_thumb_backoff(abs_path, use_face)
-        if backoff is not None:
-            if backoff.get("permanent"):
-                # Hopeless source — show the generic tile instead of re-queueing
-                # an ffmpeg attempt on every grid refresh.
-                return _video_fallback_svg(width, cache="private, max-age=3600")
-            try:
-                delay = int(float(backoff.get("next_try", 0)) - time.time())
-            except (TypeError, ValueError):
-                delay = 2
-            return Response(status_code=202, headers={"Retry-After": str(max(2, min(10, delay)))})
-        if not _queue_video_thumb(abs_path, use_face):
-            # Worker pool saturated — ask the client to poll again shortly.
-            return Response(status_code=202, headers={"Retry-After": "5"})
-        return Response(status_code=202, headers={"Retry-After": "2"})
-
-    if width >= VIDEO_THUMB_WIDTH:
-        return _serve(master)
-
-    slot = _video_slot_file(abs_path, width, use_face)
-    if not _video_slot_is_fresh(slot, master, abs_path):
-        ok = await asyncio.to_thread(_render_video_slot, master, abs_path, width, slot)
-        if not ok:
-            # The master is a usable thumbnail at any size.
-            return _serve(master)
-    return _serve(slot)
-
-
-@router.post("/video-cover")
-async def set_video_cover(body: VideoCoverRequest) -> dict:
-    """Set a custom cover for a video file.
-
-    Grabs the frame at time ``t`` (seconds, default 0) with ffmpeg and stores
-    it as the full-resolution cover master in the thumbnail cache. From then
-    on, every /video-thumbnail request for this file renders from that frame
-    instead of the automatic ~10% grab — i.e. the captured frame becomes the
-    cover shown for the file in Files (all sizes).
-
-    The cover is tied to the current source file (mtime+size): if the video
-    itself changes, it falls back to automatic generation again.
-    """
-    abs_path = _sanitize(body.path)
-    if not os.path.isfile(abs_path):
-        raise HTTPException(status_code=404, detail="File not found")
-
-    ext = Path(abs_path).suffix.lower()
-    if ext not in _VIDEO_EXTS:
-        raise HTTPException(status_code=400, detail="Not a supported video format")
-
-    try:
-        t = max(0.0, float(body.t or 0))
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail="Invalid time") from exc
-
-    duration = await asyncio.to_thread(_probe_duration, abs_path)
-    if duration > 0 and t >= max(1.0, duration - 0.5):
-        t = max(0.0, duration - 1.0)
-
-    _ensure_thumb_dir()
-    master = _cover_master_file(abs_path)
-    tmp_file = Path(str(master) + ".tmp")
-    try:
-        await asyncio.to_thread(_grab_cover_frame_sync, abs_path, t, tmp_file, bool(body.left_half))
-        if not (tmp_file.exists() and tmp_file.stat().st_size > 0):
-            raise RuntimeError("empty frame")
-        os.replace(tmp_file, master)
-        _write_thumb_meta(master, abs_path)
-    except subprocess.TimeoutExpired as exc:
-        logger.warning("Cover capture timed out for %s", abs_path)
-        tmp_file.unlink(missing_ok=True)
-        raise HTTPException(status_code=502, detail="Could not capture cover (timeout)") from exc
-    except Exception as exc:
-        logger.warning("Cover capture failed for %s at %.2fs: %s", abs_path, t, exc)
-        tmp_file.unlink(missing_ok=True)
-        raise HTTPException(status_code=502, detail=f"Could not capture cover: {exc}") from exc
-
-    return {"ok": True, "path": str(abs_path), "t": round(t, 3)}
-
-
-@router.post("/warm-thumbnails")
-async def warm_thumbnails(paths: str = Query(...)):
-    """Pre-generate video thumbnails in the bounded background worker.
-
-    Returns immediately with the number of jobs queued. Paths use the shared
-    read scope (thumbs are derived cache, not writes); already-cached and
-    backing-off files are skipped so a warm call never burns CPU twice.
-    """
-    accepted = 0
-    for p in [p.strip() for p in paths.split(",") if p.strip()][:60]:
-        try:
-            abs_path = _sanitize_read(p)
-            if not os.path.isfile(abs_path) or Path(abs_path).suffix.lower() not in _VIDEO_EXTS:
-                continue
-            if _video_master_is_fresh(abs_path):
-                continue
-            if _video_thumb_backoff(abs_path) is not None:
-                continue
-            if _queue_video_thumb(abs_path):
-                accepted += 1
-        except HTTPException:
-            continue  # out of scope for this account — skip silently
-        except Exception as exc:
-            logger.warning("warm-thumbnails failed for %s: %s", p, exc)
-    return {"ok": True, "accepted": accepted}
 
 
 # ── Upload ───────────────────────────────────────────────────────────────────

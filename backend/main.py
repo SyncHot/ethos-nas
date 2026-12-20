@@ -57,6 +57,7 @@ from backend.routers.downloads import (
 )
 from backend.routers.file_ops import router as file_ops_router
 from backend.routers.files_favorites import router as files_favorites_router
+from backend.routers.files_media import router as files_media_router
 from backend.routers.files_search import router as files_search_router
 from backend.routers.files_trash import router as files_trash_router
 from backend.routers.files_transcode import router as files_transcode_router
@@ -737,6 +738,7 @@ app.include_router(access_control_router, prefix="/api/security", tags=["Securit
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_favorites_router, prefix="/api/files", tags=["Files Favorites"])
+app.include_router(files_media_router, prefix="/api/files", tags=["Files Media"])
 app.include_router(files_search_router, prefix="/api/files", tags=["Files Search"])
 app.include_router(files_trash_router, prefix="/api/files", tags=["Files Trash"])
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])

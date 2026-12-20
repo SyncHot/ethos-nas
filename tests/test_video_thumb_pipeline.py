@@ -34,7 +34,7 @@ if str(ROOT) not in sys.path:
 _TMP = Path(tempfile.mkdtemp(prefix="ethos-video-thumb-test-"))
 os.environ["ETHOS_DATA_DIR"] = str(_TMP)
 
-from backend.routers import files as fm  # noqa: E402
+from backend.routers import files_media as fm  # noqa: E402
 from backend.services import media_cache, path_scope  # noqa: E402
 from backend.services import thumbnails as thumbs  # noqa: E402
 
