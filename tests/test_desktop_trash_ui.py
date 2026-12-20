@@ -10,6 +10,7 @@ ETHOS_TEST_ALLOW_TRASH_EMPTY=1 (same flag as tests/test_file_station_broadcasts.
 Run:  .venv/bin/python tests/test_desktop_trash_ui.py   (server up on :9000, or
         set ETHOS_TEST_BASE to an isolated instance)
 """
+
 import os
 import sys
 
@@ -88,7 +89,11 @@ def main() -> int:
         badge = page.locator('[data-testid="desktop-trash-badge"]')
         if total:
             shown = badge.is_visible() and badge.inner_text().strip() in (str(total), "99+")
-            check("badge shows the trash item count", shown, f"total={total} badge={badge.inner_text() if badge.count() else '<missing>'}")
+            check(
+                "badge shows the trash item count",
+                shown,
+                f"total={total} badge={badge.inner_text() if badge.count() else '<missing>'}",
+            )
         else:
             check("badge hidden when the trash is empty", badge.count() == 0 or not badge.is_visible())
 
