@@ -69,17 +69,19 @@ def main() -> int:
 
     real_queue = fm._queue_video_thumb
     queued: list[tuple[str, bool]] = []
-    fm._queue_video_thumb = lambda p, face=True: (queued.append((p, face)) or True)
+    fm._queue_video_thumb = lambda p, face=True: queued.append((p, face)) or True
     try:
         # 1. Cache miss → 202 + one queued job (no ffmpeg in the request path).
         resp = asyncio.run(fm.video_thumbnail(path=str(video), size=320))
         check("cache miss returns 202", resp.status_code == 202, str(resp.status_code))
         check("cache miss enqueues exactly one job", queued == [(str(video), True)], str(queued))
-        check("cache miss sets Retry-After", resp.headers.get("Retry-After") == "2",
-              str(resp.headers.get("Retry-After")))
+        check(
+            "cache miss sets Retry-After", resp.headers.get("Retry-After") == "2", str(resp.headers.get("Retry-After"))
+        )
 
         # 2. A generated master serves every size; smaller sizes are PIL slots.
         from PIL import Image
+
         master = thumbs._video_master_file(str(video))
         Image.new("RGB", (640, 360), (30, 60, 90)).save(master, "WEBP")
         thumbs._write_thumb_meta(master, str(video))
@@ -114,8 +116,7 @@ def main() -> int:
         video.write_bytes(b"\x01" * 8192)
         _age_source(video, 5)
         check("changed source invalidates master", not thumbs._video_master_is_fresh(str(video)))
-        check("changed source invalidates slot",
-              not thumbs._video_slot_is_fresh(slot, master, str(video)))
+        check("changed source invalidates slot", not thumbs._video_slot_is_fresh(slot, master, str(video)))
 
         # 4. Failures back off exponentially and end as a permanent marker.
         delays: list[int] = []
@@ -128,15 +129,16 @@ def main() -> int:
         check("backoff marker is active", thumbs._video_thumb_backoff(str(video)) is not None)
 
         resp = asyncio.run(fm.video_thumbnail(path=str(video), size=320))
-        check("permanent failure serves the static SVG",
-              resp.status_code == 200 and resp.media_type == "image/svg+xml",
-              f"{resp.status_code} {resp.media_type}")
+        check(
+            "permanent failure serves the static SVG",
+            resp.status_code == 200 and resp.media_type == "image/svg+xml",
+            f"{resp.status_code} {resp.media_type}",
+        )
 
         # 5. Replacing the source resets the failure history.
         video.write_bytes(b"\x02" * 4096)
         _age_source(video, 10)
-        check("replaced source resets the marker",
-              thumbs._video_thumb_backoff(str(video)) is None)
+        check("replaced source resets the marker", thumbs._video_thumb_backoff(str(video)) is None)
 
         # 6. warm-thumbnails queues video paths only and skips cached ones.
         second = root / "second.mkv"
