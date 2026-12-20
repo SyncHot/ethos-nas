@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.22] - 2026-12-20
+### Changed
+- Files: internal reorganisation — the preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241).
+
 ## [2.57.21] - 2026-12-20
 ### Changed
 - Files: internal reorganisation — the video player moved to its own module; no behaviour change (#235).

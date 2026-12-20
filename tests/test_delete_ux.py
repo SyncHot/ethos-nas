@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 FILES_JS = "frontend/static/apps/files.js"
+CONTEXTMENU_JS = "frontend/static/apps/files/contextmenu.js"  # #236: context menu module
 TRASH_VIEW_JS = "frontend/static/apps/files/trash.js"  # #238: Trash view module
 APP_JS = "frontend/static/app.js"
 DESKTOP_TRASH_JS = "frontend/static/core/desktop-trash.js"
@@ -82,6 +83,7 @@ def main() -> int:
             failures.append(name)
 
     files_js = _read(FILES_JS)
+    contextmenu_js = _read(CONTEXTMENU_JS)
     trash_view_js = _read(TRASH_VIEW_JS)
     desktop_js = _read(DESKTOP_TRASH_JS)
     service = _read(FILES_SERVICE)
@@ -96,11 +98,13 @@ def main() -> int:
     check("resolver skips the '..' row", "name === '..'" in resolver)
     for fn in ("fmDeleteSelected", "fmHardDeleteSelected"):
         check(f"{fn} uses the path resolver", "_fmResolveSelectedPaths(state, root)" in _function_body(files_js, fn))
+    # #236 moved the context menu to files/contextmenu.js — the clicked-path
+    # guard reads that module (it was red against files.js ever since).
     check(
         "context menu keeps the clicked path",
-        "const exactPath" in files_js
-        and "fmDeleteSelected(exactPath)" in files_js
-        and "fmHardDeleteSelected(exactPath)" in files_js,
+        "const exactPath" in contextmenu_js
+        and "fmDeleteSelected(exactPath)" in contextmenu_js
+        and "fmHardDeleteSelected(exactPath)" in contextmenu_js,
     )
     check("copy/cut/zip use the path resolver", files_js.count("_fmResolveSelectedPaths(state, root)") >= 4)
 
