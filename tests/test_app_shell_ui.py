@@ -237,7 +237,9 @@ def main() -> int:
             user_page.on("pageerror", lambda exc: user_errors.append(str(exc)))
             user_page.goto(base)
             wait_for_js(user_page, "() => typeof window.openApp === 'function'", timeout=20000)
-            user_page.evaluate("window._openDrawer()")
+            # #215: real UI interaction — the drawer opens via the topbar
+            # button (the window._openDrawer test hook is gone).
+            user_page.locator("#topbar-app-drawer-btn").click()
             user_page.wait_for_selector('[data-testid="drawer-item-overview"]', timeout=10000)
             check(
                 "non-admin drawer hides security",

@@ -89,7 +89,7 @@ export async function renderTerminalPage(body) {
     const badge = _el('button', {
         id: 'termTargetBadge', 'data-testid': 'term-target-btn', title: 'Change target (active tab)',
         style: 'padding:2px 8px;border-radius:4px;font-size:10px;cursor:pointer;background:var(--accent-glow);color:var(--accent);border:1px solid var(--border);font-family:monospace;',
-        onclick: () => window._termShowTargetPicker(),
+        onclick: () => _termShowTargetPicker(),
     }, _lastTarget || '…');
 
     const statusDot = _el('span', {
@@ -120,9 +120,9 @@ export async function renderTerminalPage(body) {
                     badge,
                 ),
                 _el('div', { style: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' },
-                    _el('button', { class: 'btn-ghost', title: 'Decrease font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => window._termFont(-1) }, 'A−'),
-                    _el('button', { class: 'btn-ghost', title: 'Increase font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => window._termFont(1) }, 'A+'),
-                    _el('button', { class: 'btn-ghost', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', style: 'font-size:11px;padding:4px 10px;', onclick: () => window._termClear() }, '🗑 Clear'),
+                    _el('button', { class: 'btn-ghost', title: 'Decrease font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => _termFont(-1) }, 'A−'),
+                    _el('button', { class: 'btn-ghost', title: 'Increase font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => _termFont(1) }, 'A+'),
+                    _el('button', { class: 'btn-ghost', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', style: 'font-size:11px;padding:4px 10px;', onclick: () => _termClear() }, '🗑 Clear'),
                     statusDot,
                     statusLabel,
                 ),
@@ -217,7 +217,7 @@ function _createSession(target) {
     term.attachCustomKeyEventHandler(ev => {
         // Alt+N new tab / Alt+W close tab (ev.code survives Alt-grave layouts).
         if (ev.type === 'keydown' && ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-            if (ev.code === 'KeyN') { window._termNewTab(); return false; }
+            if (ev.code === 'KeyN') { _termNewTab(); return false; }
             if (ev.code === 'KeyW') { _closeSession(s.id); return false; }
         }
         if (ev.type === 'keydown' && ev.key.toLowerCase() === 'v' && (ev.ctrlKey || ev.metaKey) && !ev.altKey) {
@@ -333,9 +333,9 @@ function _disposeAll() {
 // leaks a WebSocket + shell process on the server until page reload.
 registerCloseGuard('terminal', () => { _disposeAll(); return true; });
 
-window._termNewTab = function() {
+function _termNewTab() {
     _createSession(_lastTarget || 'host');
-};
+}
 
 // ---------------------------------------------------------------------------
 // Tab bar / toolbar rendering
@@ -368,7 +368,7 @@ function _renderTabs() {
     const add = _el('button', {
         class: 'btn-ghost', title: `New tab (${_lastTarget || 'host'})`,
         style: 'font-size:12px;padding:3px 8px;',
-        onclick: () => window._termNewTab(),
+        onclick: () => _termNewTab(),
     }, '+');
     _tabBar.append(add);
 }
@@ -470,14 +470,14 @@ function _connectWs(s) {
 // Toolbar actions (active tab unless noted)
 // ---------------------------------------------------------------------------
 
-window._termClear = function() {
+function _termClear() {
     const s = _activeSession();
     if (!s || s.disposed) return;
     s.term.clear();
     if (s.ws && s.ws.readyState === WebSocket.OPEN) s.ws.send('\x0c');
-};
+}
 
-window._termFont = function(delta) {
+function _termFont(delta) {
     // Font size is a global preference — apply to every open tab.
     const next = Math.min(28, Math.max(9, _fontSize() + delta));
     localStorage.setItem(FONT_KEY, String(next));
@@ -489,12 +489,12 @@ window._termFont = function(delta) {
             _sendResize(s);
         }
     }
-};
+}
 
 // Target picker — shared modal (Escape / focus trap / error line come free).
 // Options are built with DOM APIs (textContent), never innerHTML interpolation:
 // usernames and container names come from the system/docker API.
-window._termShowTargetPicker = async function() {
+async function _termShowTargetPicker() {
     const s = _activeSession();
     if (!s || s.disposed) return;
 
@@ -601,4 +601,4 @@ window._termShowTargetPicker = async function() {
             _reconnectSession(s, target);
         },
     });
-};
+}

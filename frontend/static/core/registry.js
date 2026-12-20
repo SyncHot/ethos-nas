@@ -57,11 +57,10 @@ function _buildIconHtml(app) {
         ? `<span class="desktop-trash-badge" id="desktopTrashBadge" data-testid="desktop-trash-badge" aria-label="Items in Trash" hidden></span>`
         : '';
     // #213: data-action + delegated listeners (initDesktopCtxMenu) replace the
-    // inline onclick/oncontextmenu string handlers. ondragstart stays inline
-    // until the template rework (#215).
+    // inline onclick/oncontextmenu string handlers. #215: the inline ondragstart
+    // is gone too — initDesktopReorder binds a delegated dragstart listener.
     return `<div class="desktop-icon" data-testid="desktop-icon-${app.id}" draggable="true"
-                    data-action="desktop-icon" data-app-id="${escapeAttr(app.id)}"
-                    ondragstart="window._onIconDragStart(event, '${app.id}')">
+                    data-action="desktop-icon" data-app-id="${escapeAttr(app.id)}">
         <div class="icon-img" style="background:${bg};color:#fff">${inner}${badge}</div>
         <span class="icon-label">${app.title}</span>
     </div>`;
@@ -129,7 +128,7 @@ export function _showDesktopCtx(e, appId) {
 
     // Hide / Show on Desktop toggle
     if (isVisible) {
-        items.push({ label: '🖥️ Remove from Desktop', dataTestId: 'icon-ctx-' + appId + '-hide', action() { window._removeIcon(appId); _closeDesktopCtx(); } });
+        items.push({ label: '🖥️ Remove from Desktop', dataTestId: 'icon-ctx-' + appId + '-hide', action() { _removeIcon(appId); _closeDesktopCtx(); } });
     } else {
         // App is unpinned — pin it to the desktop
         items.push({ label: '📌 Pin to Desktop', dataTestId: 'icon-ctx-' + appId + '-show', action() {
@@ -259,10 +258,9 @@ function _buildPkgIconHtml(pkg) {
         : escapeHtml(icon);
     const bg = pkg.icon_url ? 'background:#0ea5e9' : 'background:linear-gradient(135deg,#0ea5e9,#0284c7)';
     // #213: data-action + delegated listeners replace the inline string
-    // handlers (see _buildIconHtml). ondragstart stays inline until #215.
+    // handlers (see _buildIconHtml). #215: dragstart is delegated too.
     return `<div class="desktop-icon" data-testid="desktop-icon-${escapeAttr(pkg.id)}" draggable="true"
-                data-action="desktop-icon" data-app-id="pkg-${escapeAttr(pkg.id)}"
-                ondragstart="window._onIconDragStart(event, 'pkg-${escapeAttr(pkg.id)}')">
+                data-action="desktop-icon" data-app-id="pkg-${escapeAttr(pkg.id)}">
         <div class="icon-img" style="${bg}">${inner}</div>
         <span class="icon-label">${escapeHtml(pkg.name || pkg.id)}</span></div>`;
 }
@@ -398,21 +396,25 @@ export function refreshDesktopIcons() {
 }
 
 // ── Desktop icon removal ──────────────────────────────────────────────
-window._removeIcon = function(appId) {
+function _removeIcon(appId) {
     removeFromDesktop(appId);
     refreshDesktopIcons();
-};
+}
 
 // ── Drag-and-drop reordering of desktop icons ───────────────────────────
 const ICON_DRAG_TYPE = 'application/x-ethos-desktop-icon';
 
-window._onIconDragStart = function(event, appId) {
+// #215: delegated dragstart (bound once in initDesktopReorder) replaces the
+// inline `ondragstart="window._onIconDragStart(...)"` template handlers — the
+// app id comes from the icon's data-app-id.
+function _onIconDragStart(event) {
+    const el = event.target && event.target.closest ? event.target.closest('.desktop-icon') : null;
+    if (!el || !el.dataset || !el.dataset.appId) return;
     // Marker type so the drawer-drop hint doesn't fire for own-icon drags
-    event.dataTransfer.setData(ICON_DRAG_TYPE, appId);
+    event.dataTransfer.setData(ICON_DRAG_TYPE, el.dataset.appId);
     event.dataTransfer.effectAllowed = 'move';
-    const el = event.currentTarget;
-    if (el && el.classList) setTimeout(() => el.classList.add('dragging'), 0); // after drag-image capture
-};
+    if (el.classList) setTimeout(() => el.classList.add('dragging'), 0); // after drag-image capture
+}
 
 function _setDropTarget(container, el) {
     const cur = container.querySelector('.desktop-icon.drop-target');
@@ -476,12 +478,13 @@ export function autoArrangeDesktopIcons() {
     refreshDesktopIcons();
 }
 
-window._desktopAutoArrange = autoArrangeDesktopIcons;
-
 export function initDesktopReorder() {
     const container = document.getElementById('desktopIcons');
     if (!container || container._reorderAttached) return;
     container._reorderAttached = true;
+
+    // #215: delegated dragstart for icon reordering (was window._onIconDragStart).
+    container.addEventListener('dragstart', _onIconDragStart);
 
     container.addEventListener('dragover', (e) => {
         if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes(ICON_DRAG_TYPE)) return;
@@ -583,8 +586,10 @@ export function initDesktopDropZone() {
         addToDesktop(appId, pos);
         setPosition(appId, cell.c, cell.r);
         refreshDesktopIcons();
-        // Pinned — close the drawer (Ubuntu behavior after dropping on the desktop)
-        if (window._closeDrawer) window._closeDrawer();
+        // Pinned — close the drawer (Ubuntu behavior after dropping on the
+        // desktop). #215: event instead of window._closeDrawer — registry must
+        // not import apps/ (app-drawer imports registry; reverse would cycle).
+        document.dispatchEvent(new CustomEvent('ethos-close-app-drawer'));
     });
     document.body._dropBound = true;
 }

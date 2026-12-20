@@ -58,6 +58,12 @@ export function initAppDrawer() {
         topBtn._drawerBound = true;
     }
 
+    // #215: registry.js dispatches this instead of calling window._closeDrawer.
+    if (!document._ethosDrawerCloseBound) {
+        document.addEventListener('ethos-close-app-drawer', () => closeDrawer());
+        document._ethosDrawerCloseBound = true;
+    }
+
     document.addEventListener('keydown', function onKeyDown(e) {
         if (e.key === 'Escape' && _drawerOpen) closeDrawer();
     });
@@ -237,8 +243,9 @@ export function renderAppDrawer() {
     if (_drawerOpen) _renderContent(_searchInput ? _searchInput.value : '');
 }
 
-// ── Global API (used by the taskbar "Show Applications" button) ──────────
-window._drawerOpen = () => _drawerOpen;
-window._openDrawer = openDrawer;
-window._closeDrawer = closeDrawer;
-window._toggleDrawer = toggleDrawer;
+// #215: the old `window._drawerOpen/_openDrawer/_closeDrawer/_toggleDrawer`
+// compatibility hooks are gone — the functions above are ES exports, the
+// topbar button is bound in initAppDrawer(), and core/registry.js closes the
+// drawer after a desktop pin-drop via the `ethos-close-app-drawer` event
+// (bound below). Registry must not import apps/: app-drawer already imports
+// core/registry.js, so a reverse import would be circular.

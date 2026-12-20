@@ -1499,10 +1499,11 @@ async function _toggleSource(index) {
     }
 }
 
-// Compatibility hooks used by app.js.
-window._renderInstalledPackages = () => _loadAll();
-window._renderAvailablePackages = () => _loadAll();
-window._uninstallPkg = (pkgId) => _uninstall(pkgId);
+// Compatibility hooks used by app.js's generic package window (#215: the dead
+// _render*/_uninstallPkg hooks were removed — app.js statically imports this
+// module and overrides window._uninstallPkg at boot, so they never ran).
+// The two remaining hooks are documented in core/globals.js until #214
+// reworks app.js to import them directly.
 window._pkgWatchJob = _watchJob;
 window._pkgAction = (pkgId, action, btn) => {
     if (btn) btn.disabled = true;
