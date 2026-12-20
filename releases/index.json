@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T04:07:49+00:00",
+  "generated_at": "2026-12-20T04:22:47+00:00",
   "latest": {
-    "version": "2.56.102",
-    "git_sha": "4fe0a36",
-    "git_sha_full": "4fe0a36c02930e82183ffbc4086e94f942331bd1",
-    "build": 815,
-    "released_at": "2026-12-20T04:07:49+00:00",
-    "notes": "Files: internal slim-down finished — extract endpoint and listing helpers moved out of the core File Manager router (behavior identical)"
+    "version": "2.57.0",
+    "git_sha": "90c2f89",
+    "git_sha_full": "90c2f89ef1d22fe6047908b31d7295f7a54da606",
+    "build": 820,
+    "released_at": "2026-12-20T04:22:47+00:00",
+    "notes": "Firewall: Docker bridge subnets now reach only the documented admin ports (22, 445, 9000/tcp) with an operator-editable port list in the Firewall app"
   },
   "releases": [
+    {
+      "version": "2.57.0",
+      "git_sha": "90c2f89",
+      "git_sha_full": "90c2f89ef1d22fe6047908b31d7295f7a54da606",
+      "build": 820,
+      "released_at": "2026-12-20T04:22:47+00:00",
+      "notes": "Firewall: Docker bridge subnets now reach only the documented admin ports (22, 445, 9000/tcp) with an operator-editable port list in the Firewall app"
+    },
     {
       "version": "2.56.102",
       "git_sha": "4fe0a36",
@@ -201,14 +209,6 @@
       "build": 748,
       "released_at": "2026-12-19T22:10:23+00:00",
       "notes": "Accessibility: Storage snapshot volume select and WoL Enabled checkbox now have accessible names"
-    },
-    {
-      "version": "2.56.78",
-      "git_sha": "f1b789e",
-      "git_sha_full": "f1b789eca5da67825439718e9f87070e9e7b28a1",
-      "build": 745,
-      "released_at": "2026-12-19T22:07:10+00:00",
-      "notes": "Logs: Audit, Power Scheduling, RAID and UPS services now report under full module names so log-viewer filtering works for them"
     }
   ]
 }
