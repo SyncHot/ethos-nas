@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.18] - 2026-12-20
+### Changed
+- Files: internal reorganisation — the Trash view moved to its own module; no behaviour change (8fd3eb9, #238).
+
 ## [2.57.17] - 2026-12-20
 ### Changed
 - App windows: the last decorative emoji in app chrome (Settings, Packages, Services,
