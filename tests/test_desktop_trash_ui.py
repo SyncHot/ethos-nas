@@ -98,7 +98,20 @@ def main() -> int:
         page.wait_for_selector('[data-testid="icon-ctx-trash-empty"]', timeout=5_000)
         check("menu offers Empty Trash", page.locator('[data-testid="icon-ctx-trash-empty"]').count() == 1)
         check("menu offers Refresh count", page.locator('[data-testid="icon-ctx-trash-refresh"]').count() == 1)
+        # The outside-click dismissal listener is registered 10 ms after the
+        # menu opens (registry.js `_showDesktopCtx` defers it so the opening
+        # gesture cannot close the fresh menu). Dismissing immediately races
+        # that timer — the click lands before the listener exists, the menu
+        # survives and, sitting over the icon centre, intercepts step 5's
+        # click (ethos-nas#206). Settle first, then dismiss and assert the
+        # menu is really gone.
+        page.wait_for_timeout(50)
         page.mouse.click(60, 400)  # close the menu
+        try:
+            page.wait_for_selector('[data-testid="icon-ctx-trash"]', state="detached", timeout=5_000)
+            check("outside click dismisses the context menu", True)
+        except Exception:
+            check("outside click dismisses the context menu", False, "menu still in the DOM after outside click")
 
         # ── 5. Click opens Files' Trash view ─────────────────────────────
         print("Step 5: open the Trash view")
