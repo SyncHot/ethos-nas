@@ -51,7 +51,7 @@ from backend.services import json_store
 from backend.services.camera_secrets import decrypt_secret, encrypt_secret
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.ddns")
+logger = logging.getLogger("ethos-nas.services.ddns_service")
 
 DATA_FILE = settings.DATA_DIR / "ddns.json"
 SCHEMA_VERSION = 1
