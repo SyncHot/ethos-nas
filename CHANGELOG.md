@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.100] - 2026-12-20
+### Changed
+- Internal: the media/thumbnail endpoints (`/thumbnail`, `/video-thumbnail`,
+  `/video-cover`, `/warm-thumbnails`) moved from `routers/files.py` to a
+  dedicated `routers/files_media.py` module (behavior identical); part of the
+  files.py slim-down series (#199, parent #23).
+
 ## [2.56.99] - 2026-12-20
 ### Changed
 - Internal: the File Manager search endpoints (`/search`, `/search-roots`,
