@@ -3,6 +3,31 @@
 Extend the existing single-file CodeMirror editor into a project-aware editor with
 git integration and a recent-projects list, Synology-app style.
 
+## Frontend file layout (final, #218–#225 / P3-04)
+
+The `ethos-editor` frontend was split out of a single 4000+ line `app.js` into
+blob modules loaded through the package UI asset endpoint (`/api/packages/<id>/ui/
+frontend/<name>.js`); each module exports a `create<Name>Module(H)` factory that
+destructures the shared host object `H` (every symbol `app.js` owns plus the
+sibling modules). Final layout (verified 2026-12-20, #225):
+
+| File | Role |
+|---|---|
+| `app.js` | entry, `_ctx`/host wiring, helpers, settings, close guards (~700 lines) |
+| `project-shell.js` | entry/single-file/workbench rendering, welcome screen |
+| `side-views.js` | activity bar, file tree, search, outline, sidebar resize |
+| `scm.js` / `scm-git.js` | Source Control view + auto-refresh; branches/remotes/stash/merge/rebase |
+| `editor-status.js` | status bar, inline diff gutter markers, file-conflict dialog |
+| `terminal.js` | bottom panel: terminal splits, Output, Problems, Debug Console |
+| `shell-menus.js` / `shell-palette.js` | menubar, tree menu, settings, Quick Open, palette |
+| `tabs.js` / `find.js` | tab strip/breadcrumbs; editor mount, find/replace, multi-cursor |
+| `chat.js` / `chat-settings.js` | AI chat dock + provider configuration |
+
+All dialogs go through the EthOS modal helpers (`showConfirmModal` / `promptModal`
+/ `showFormModal` in `app.js`, on top of `ctx.modal`) — no native
+`confirm()`/`prompt()` remains (#225); guard: `ethos-editor/tests/test_frontend.py`
+→ `NativeDialogsSweepTests`.
+
 ## Status
 - [x] Phase 1 — Audit of current `apps/editor.js` + files API
 - [x] Phase 2 — Proposal & scoping (this file)
