@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-19T23:44:21+00:00",
+  "generated_at": "2026-12-20T00:02:45+00:00",
   "latest": {
-    "version": "2.56.86",
-    "git_sha": "7b066d7",
-    "git_sha_full": "7b066d7563c80597c0c47fc340ea86d53f442df6",
-    "build": 770,
-    "released_at": "2026-12-19T23:44:21+00:00",
-    "notes": "Code Editor API: amend previous commit and rebase (start/onto/abort) with rebase state in /git/status"
+    "version": "2.56.87",
+    "git_sha": "608bc0b",
+    "git_sha_full": "608bc0be28acd2ff6d16f96e884fad5d3039b180",
+    "build": 772,
+    "released_at": "2026-12-20T00:02:45+00:00",
+    "notes": "Code Editor: merge commits can be committed with an empty index (resolve-to-ours no longer dead-ends)"
   },
   "releases": [
+    {
+      "version": "2.56.87",
+      "git_sha": "608bc0b",
+      "git_sha_full": "608bc0be28acd2ff6d16f96e884fad5d3039b180",
+      "build": 772,
+      "released_at": "2026-12-20T00:02:45+00:00",
+      "notes": "Code Editor: merge commits can be committed with an empty index (resolve-to-ours no longer dead-ends)"
+    },
     {
       "version": "2.56.86",
       "git_sha": "7b066d7",
@@ -201,14 +209,6 @@
       "build": 700,
       "released_at": "2026-12-18T21:24:05+00:00",
       "notes": "Downloads: streaming links (YouTube, HLS/DASH) route through the Download Engine package with live progress"
-    },
-    {
-      "version": "2.56.62",
-      "git_sha": "088957f",
-      "git_sha_full": "088957ff6fdba53f62af98c879298268fd46e619",
-      "build": 696,
-      "released_at": "2026-12-18T19:56:43+00:00",
-      "notes": "Packages: uninstalling with 'delete package data' can no longer delete folders holding your own files — unmarked folders are kept and reported with their exact path"
     }
   ]
 }
