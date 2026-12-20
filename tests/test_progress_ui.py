@@ -29,6 +29,9 @@ ALLOWED_PROGRESSBAR = {"frontend/static/music/view-downloads.js"}
 # Panel styles live in the shared stylesheet since the CSS extraction; index.html
 # only ships the #taskProgressPanel placeholder and the <link>.
 STYLES = "frontend/static/css/progress.css"
+# Desktop shell rules that reserve the panel footprint (.window-body,
+# .desktop-icons) moved out of index.html into desktop.css (#230).
+DESKTOP_CSS = "frontend/static/css/desktop.css"
 INSTRUCTIONS = ".github/instructions/frontend.instructions.md"
 AGENTS = "AGENTS.md"
 DOC = "docs/progress-ui.md"
@@ -83,6 +86,7 @@ def main() -> int:
     progress = _read(PROGRESS)
     index_html = _read(INDEX_HTML)
     styles = _read(STYLES)
+    desktop_css = _read(DESKTOP_CSS)
     instructions = _read(INSTRUCTIONS)
     agents = _read(AGENTS)
 
@@ -222,11 +226,11 @@ def main() -> int:
     )
     check(
         "windows reserve the panel footprint",
-        re.search(r"\.window-body\s*\{[^}]*var\(--task-panel-h", index_html) is not None,
+        re.search(r"\.window-body\s*\{[^}]*var\(--task-panel-h", desktop_css) is not None,
     )
     check(
         "phone desktop grid reserves the panel footprint",
-        re.search(r"\.desktop-icons\s*\{[^}]*var\(--task-panel-h", index_html) is not None,
+        re.search(r"\.desktop-icons\s*\{[^}]*var\(--task-panel-h", desktop_css) is not None,
     )
 
     # ── 7. Rules are documented (the user-facing part of this change) ──────

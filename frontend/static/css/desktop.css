@@ -1,0 +1,1126 @@
+/* EthOS desktop shell & chrome styles — extracted from the inline <style>
+ * block of index.html (#230, split of #34). Plain CSS, no build step; linked
+ * from index.html at the position of the old inline block so the cascade is
+ * unchanged (still before ethos-ui.css / progress.css / files.css).
+ * Selectors, values and order are unchanged from the pre-split inline block.
+ * The :root token block below mirrors static/css/tokens.css plus desktop-only
+ * tokens (--workspace-bottom, --ui-task-*, --login-*) — kept here verbatim so
+ * both themes render exactly as before (#86). Wallpaper gradient stops and
+ * other theme-invariant decorative values keep their literal colours on
+ * purpose: they are artwork, not semantic tokens. */
+
+        /* ════════════════════════════════════════════════════════════════
+           EthOS NAS — EthOS desktop design system
+           Light theme is the default; dark remains available via toggle.
+           ════════════════════════════════════════════════════════════════ */
+        :root {
+            --bg-primary: #f5f6f7;          /* app background (light gray) */
+            --bg: #ffffff;                  /* per-app window background (apps use var(--bg, …)) */
+            --surface-0: #ffffff;           /* cards / panels */
+            --surface-1: #f4f5f7;           /* subtle fills, table headers */
+            --surface-2: #e8eaed;           /* borders-ish fills */
+            --accent: #2563eb;              /* accent blue — 5.17:1 with white text (AA) */
+            --accent-hover: #2b5ce0;
+            --accent-glow: rgba(60, 110, 245, 0.18);
+            /* AA-checked against #ffffff / #f1f5f9 / #e2e8f0 (TODO.md P3-11):
+               text-2 ≥ 6.1:1, text-3 ≥ 4.8:1 */
+            --text-1: #1f2430;              /* primary text */
+            --text-2: #4b5563;              /* secondary text */
+            --text-3: #5b6472;              /* muted text (still ≥4.5:1) */
+            --border: #e3e5e8;              /* hairlines */
+            --overlay: rgba(15,23,42,0.4);  /* dim scrim (previews/backdrops) */
+            --topbar-bg: #ffffff;
+            --topbar-h: 42px;
+            --taskbar-h: 52px;
+            /* Bottom inset of the app workspace (= the taskbar). Floating
+               overlays anchored to the workspace bottom read this; it is 0 on
+               phones, where the taskbar is hidden and windows are full-screen. */
+            --workspace-bottom: var(--taskbar-h);
+            --sidebar-w: 216px;
+            /* Task-panel colours (progress.css) — mirror tokens.css so the desktop
+               shell resolves them without loading that stylesheet (#86). Values are
+               identical to the pre-#80 hardcoded colours: zero visual change. */
+            --ui-task-ok: #22c55e;
+            --ui-task-ok-soft: rgba(34, 197, 94, 0.7);
+            --ui-task-bad: #ef4444;
+            --ui-task-bad-soft: rgba(239, 68, 68, 0.7);
+            --ui-task-idle: #94a3b8;
+            --ui-task-idle-soft: rgba(148, 163, 184, 0.7);
+            --ui-task-error-text: #fca5a5; /* dark surfaces; light overrides below (#83) */
+        }
+        :root.dark {
+            --bg-primary: #0a0f1e;
+            --bg: #0f172a;
+            --surface-0: #111827;
+            --surface-1: #1a2332;
+            --surface-2: #243044;
+            --accent: #2563eb;              /* 5.2:1 with white text (AA) */
+            --accent-hover: #4d96f0;
+            --accent-glow: rgba(53, 132, 228, 0.25);
+            --text-1: #e2e8f0;
+            --text-2: #a5b3c4;
+            --text-3: #8b98a9;              /* ≥5.3:1 on --surface-2 (was 3.3:1) */
+            --border: rgba(255,255,255,0.08);
+            --overlay: rgba(15,23,42,0.6);
+            --topbar-bg: rgba(17,24,39,0.92);
+        }
+        :root.light {
+            --bg-primary: #eef2f7;
+            --bg: #ffffff;
+            --surface-0: #ffffff;
+            --surface-1: #f1f5f9;
+            --surface-2: #e2e8f0;
+            --accent: #2563eb;
+            --accent-glow: rgba(37, 99, 235, 0.15);
+            --topbar-bg: rgba(255,255,255,0.85);
+            --ui-task-error-text: #b91c1c; /* AA 6.5:1 on white surfaces (#83/#86) */
+        }
+        :root.light body { color: #1e293b; }
+        :root.light .topbar-clock { color: #475569; }
+        :root.light .app-window { background: var(--surface-0); border-color: rgba(0,0,0,0.08); box-shadow: 0 8px 32px rgba(0,0,0,0.08); }
+        :root.light .window-header { background: var(--surface-1); border-color: rgba(0,0,0,0.06); }
+        :root.light .window-title-text { color: #1e293b; }
+        :root.light .icon-label { color: #1e293b; text-shadow: none; }
+        :root.light .taskbar { background: rgba(255,255,255,0.85); border-color: rgba(0,0,0,0.08); }
+        :root.light .taskbar-item { color: #475569; }
+        :root.light .taskbar-item:hover { background: rgba(0,0,0,0.06); color: #1e293b; }
+        :root.light .notif-count { background: #ef4444; color: white; }
+        :root.light .topbar-dropdown { background: white; border-color: rgba(0,0,0,0.1); }
+        :root.light .dd-item { color: #334155; }
+        :root.light .dd-item:hover { background: rgba(37,99,235,0.08); color: #1e293b; }
+        :root.light .desktop-icon:hover { background: rgba(37,99,235,0.10); }
+        :root.light .notification-drawer-header { color: #1e293b; }
+        :root.light .unified-confirm-title { color: #1e293b; }
+        :root.light .notif-action-btn:hover { color: #1e293b; background: rgba(37,99,235,0.12); }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-1);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* ── Wallpaper Background ─────────────────────────────────────────────
+           Original fluid-gradient wallpapers (soft "liquid" mesh style). All
+           artwork is generated CSS — no image assets, nothing to license.
+           .wallpaper-* classes are shared by the desktop (.desktop-bg) and the
+           Settings → Appearance preview tiles. Custom uploads replace the class
+           with an inline background-image set from wallpaper.js. */
+        .desktop-bg {
+            position: fixed; inset: 0; z-index: 0;
+            /* Fallback (pre-JS / unknown id) = aurora dark */
+            background:
+                radial-gradient(120% 90% at 78% 85%, #16233f 0%, transparent 60%),
+                linear-gradient(155deg, #0b1220 0%, #0e1a30 45%, #101c33 75%, #0b1220 100%);
+        }
+
+        .wallpaper-aurora {
+            background:
+                radial-gradient(120% 90% at 78% 85%, #16233f 0%, transparent 60%),
+                linear-gradient(155deg, #0b1220 0%, #0e1a30 45%, #101c33 75%, #0b1220 100%);
+        }
+        .wallpaper-aurora::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(46% 38% at 22% 18%, rgba(45,212,191,0.17) 0%, transparent 70%),
+                radial-gradient(52% 44% at 74% 30%, rgba(139,92,246,0.20) 0%, transparent 72%),
+                radial-gradient(60% 48% at 55% 88%, rgba(59,130,246,0.16) 0%, transparent 75%),
+                linear-gradient(115deg, transparent 30%, rgba(148,197,255,0.05) 48%, transparent 62%);
+        }
+
+        .wallpaper-dusk {
+            background:
+                radial-gradient(110% 90% at 80% 90%, #2a1630 0%, transparent 65%),
+                linear-gradient(160deg, #170f1f 0%, #241327 50%, #2b1830 80%, #170f1f 100%);
+        }
+        .wallpaper-dusk::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(48% 40% at 25% 75%, rgba(251,113,133,0.16) 0%, transparent 70%),
+                radial-gradient(50% 42% at 72% 22%, rgba(217,70,239,0.15) 0%, transparent 72%),
+                radial-gradient(58% 46% at 58% 92%, rgba(251,191,36,0.12) 0%, transparent 75%),
+                linear-gradient(115deg, transparent 32%, rgba(255,214,165,0.05) 50%, transparent 64%);
+        }
+
+        .wallpaper-meadow {
+            background:
+                radial-gradient(115% 90% at 78% 88%, #12301f 0%, transparent 62%),
+                linear-gradient(158deg, #0c1a14 0%, #10241b 48%, #122a20 78%, #0c1a14 100%);
+        }
+        .wallpaper-meadow::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(46% 38% at 24% 22%, rgba(52,211,153,0.17) 0%, transparent 70%),
+                radial-gradient(50% 42% at 74% 34%, rgba(45,212,191,0.14) 0%, transparent 72%),
+                radial-gradient(58% 46% at 52% 90%, rgba(163,230,53,0.10) 0%, transparent 75%),
+                linear-gradient(115deg, transparent 30%, rgba(190,242,100,0.04) 48%, transparent 62%);
+        }
+
+        .wallpaper-tide {
+            background:
+                radial-gradient(120% 90% at 76% 86%, #0d2b4a 0%, transparent 62%),
+                linear-gradient(156deg, #081426 0%, #0b1e38 46%, #0d2340 78%, #081426 100%);
+        }
+        .wallpaper-tide::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(46% 38% at 22% 20%, rgba(34,211,238,0.17) 0%, transparent 70%),
+                radial-gradient(52% 44% at 72% 32%, rgba(56,189,248,0.15) 0%, transparent 72%),
+                radial-gradient(60% 48% at 54% 88%, rgba(99,102,241,0.13) 0%, transparent 75%),
+                linear-gradient(115deg, transparent 30%, rgba(165,243,252,0.05) 48%, transparent 62%);
+        }
+
+        .wallpaper-graphite {
+            background:
+                radial-gradient(90% 70% at 50% 115%, #1a2029 0%, transparent 70%),
+                linear-gradient(180deg, #101318 0%, #14181f 60%, #101318 100%);
+        }
+        .wallpaper-graphite::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(52% 40% at 76% 18%, rgba(148,163,184,0.10) 0%, transparent 72%),
+                radial-gradient(70% 55% at 20% 90%, rgba(94,110,132,0.08) 0%, transparent 75%);
+        }
+
+        /* Light-theme wallpaper variants */
+        :root.light .wallpaper-aurora {
+            background:
+                radial-gradient(120% 90% at 78% 85%, #dfe7f6 0%, transparent 62%),
+                linear-gradient(155deg, #eef2f8 0%, #e4ebf6 45%, #dde6f3 75%, #eef2f8 100%);
+        }
+        :root.light .wallpaper-aurora::before {
+            background:
+                radial-gradient(46% 38% at 22% 18%, rgba(94,234,212,0.35) 0%, transparent 70%),
+                radial-gradient(52% 44% at 74% 30%, rgba(167,139,250,0.30) 0%, transparent 72%),
+                radial-gradient(60% 48% at 55% 88%, rgba(147,197,253,0.35) 0%, transparent 75%);
+        }
+
+        :root.light .wallpaper-dusk {
+            background:
+                radial-gradient(110% 90% at 80% 90%, #f6e4ea 0%, transparent 65%),
+                linear-gradient(160deg, #f7f0f3 0%, #f2e6ee 50%, #f4e8ec 80%, #f7f0f3 100%);
+        }
+        :root.light .wallpaper-dusk::before {
+            background:
+                radial-gradient(48% 40% at 25% 75%, rgba(253,164,175,0.30) 0%, transparent 70%),
+                radial-gradient(50% 42% at 72% 22%, rgba(232,121,249,0.22) 0%, transparent 72%),
+                radial-gradient(58% 46% at 58% 92%, rgba(253,224,71,0.25) 0%, transparent 75%);
+        }
+
+        :root.light .wallpaper-meadow {
+            background:
+                radial-gradient(115% 90% at 78% 88%, #dcefe3 0%, transparent 62%),
+                linear-gradient(158deg, #eef4ee 0%, #e2eee6 48%, #ddefe4 78%, #eef4ee 100%);
+        }
+        :root.light .wallpaper-meadow::before {
+            background:
+                radial-gradient(46% 38% at 24% 22%, rgba(110,231,183,0.35) 0%, transparent 70%),
+                radial-gradient(50% 42% at 74% 34%, rgba(94,234,212,0.30) 0%, transparent 72%),
+                radial-gradient(58% 46% at 52% 90%, rgba(190,242,100,0.28) 0%, transparent 75%);
+        }
+
+        :root.light .wallpaper-tide {
+            background:
+                radial-gradient(120% 90% at 76% 86%, #d9ecf4 0%, transparent 62%),
+                linear-gradient(156deg, #edf4f8 0%, #e0edf5 46%, #dbeaf3 78%, #edf4f8 100%);
+        }
+        :root.light .wallpaper-tide::before {
+            background:
+                radial-gradient(46% 38% at 22% 20%, rgba(103,232,249,0.35) 0%, transparent 70%),
+                radial-gradient(52% 44% at 72% 32%, rgba(125,211,252,0.32) 0%, transparent 72%),
+                radial-gradient(60% 48% at 54% 88%, rgba(165,180,252,0.30) 0%, transparent 75%);
+        }
+
+        :root.light .wallpaper-graphite {
+            background:
+                radial-gradient(90% 70% at 50% 115%, #e6e9ee 0%, transparent 70%),
+                linear-gradient(180deg, #f2f3f5 0%, #eceef1 60%, #f2f3f5 100%);
+        }
+        :root.light .wallpaper-graphite::before {
+            background:
+                radial-gradient(52% 40% at 76% 18%, rgba(148,163,184,0.18) 0%, transparent 72%),
+                radial-gradient(70% 55% at 20% 90%, rgba(203,213,225,0.35) 0%, transparent 75%);
+        }
+
+        /* ── Top Bar (macOS menu-bar style) ── */
+        .topbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+            height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between;
+            padding: 0 14px; background: var(--topbar-bg); backdrop-filter: blur(28px) saturate(1.6);
+            border-bottom: 1px solid var(--border); font-size: 13px;
+        }
+        .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
+        .topbar-show-apps { width: 26px; height: 26px; border-radius: 7px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: none; border: none; padding: 0; transition: background .15s ease; }
+        .topbar-show-apps:hover { background: var(--surface-2); }
+        .topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; padding-left: 8px; position: relative; }
+        .topbar-clock { font-size: 13px; color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.2px; white-space: nowrap; padding: 0 4px; }
+        .topbar-status { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 7px; cursor: default; }
+        .topbar-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 2s infinite; flex-shrink: 0; box-shadow: 0 0 6px rgba(34,197,94,.6); }
+        .topbar-online-label { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+        .topbar-sep { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; margin: 0 2px; }
+
+        /* Topbar resource chip — live CPU / RAM / host uptime + Process Manager entry */
+        .topbar-resource-chip {
+            display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px;
+            border: 1px solid var(--border); border-radius: 7px; background: none;
+            color: var(--text-3); font-size: 11px; font-weight: 600; line-height: 1;
+            font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+            transition: background .15s, border-color .15s, color .15s;
+        }
+        .topbar-resource-chip:hover { background: var(--surface-2); border-color: var(--accent); color: var(--text-1); }
+        .topbar-resource-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+        .topbar-resource-chip strong { color: var(--text-1); font-weight: 700; }
+        .topbar-resource-chip[hidden] { display: none; }
+        @media (max-width: 768px) { .topbar-resource-chip { display: none; } }
+
+        /* Topbar icon buttons (theme toggle etc.) */
+        .topbar-icon-btn { background:none;border:none;color: var(--text-2);cursor:pointer;padding:0 6px;height:26px;display:flex;align-items:center;line-height:1;border-radius:7px;transition:background .15s,color .15s; }
+        .topbar-icon-btn:hover { background: var(--surface-2); color: var(--text-1); }
+        .topbar-icon-btn svg { width: 16px; height: 16px; display: block; }
+        /* Icon reflects the active theme (moon = dark, sun = light) */
+        .topbar-icon-btn .icon-moon { display: none; }
+        :root.dark .topbar-icon-btn .icon-sun { display: none; }
+        :root.dark .topbar-icon-btn .icon-moon { display: block; }
+
+        /* ── Topbar user menu (chip + dropdown) ── */
+        .topbar-user-chip {
+            display: flex; align-items: center; gap: 8px; height: 30px;
+            padding: 2px 10px 2px 4px; border-radius: 999px;
+            background: none; border: 1px solid transparent; cursor: pointer;
+            transition: background .15s ease, border-color .15s ease; max-width: 180px;
+        }
+        .topbar-user-chip:hover { background: var(--surface-2); }
+        .user-avatar {
+            width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, var(--accent) 0%, #7c6cf5 100%);
+            color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .2px; user-select: none;
+        }
+        .user-avatar.lg { width: 34px; height: 34px; font-size: 14px; }
+        .user-name { font-size: 13px; font-weight: 500; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .topbar-dropdown {
+            position: absolute; top: calc(100% + 8px); right: 0; width: 240px;
+            background: var(--surface-0); border: 1px solid var(--border);
+            border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+            display: none; flex-direction: column; overflow: hidden; z-index: 999;
+        }
+        .topbar-dropdown.open { display: flex; animation: fadeIn 0.12s ease-out; }
+
+        .dd-user { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; min-width: 0; }
+        .dd-user-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .dd-username { font-size: 13.5px; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dd-subtitle { font-size: 12px; color: var(--text-3); }
+
+        .dd-item {
+            padding: 9px 14px; font-size: 13px; color: var(--text-2); cursor: pointer;
+            transition: background 0.12s, color 0.12s; display: flex; align-items: center; gap: 10px;
+            border: none; background: none; width: 100%; text-align: left; font-family: inherit;
+        }
+        .dd-item svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .85; }
+        .dd-item:hover { background: var(--accent-glow); color: var(--text-1); }
+        .dd-item.danger { color: #ef4444; }
+        .dd-item.danger:hover { background: rgba(239,68,68,0.12); color: #fca5a5; }
+
+        .dd-separator { height: 1px; background: var(--surface-2); margin: 4px 0; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+        /* ── Desktop Icons Grid (user-managed — starts empty) ── */
+        .desktop-icons {
+            /* Free canvas: icons are positioned by JS in grid cells (left/top), so
+               the old `max-width: 720px` flow grid — which kept every icon in a
+               narrow strip on the left — is gone. */
+            position: absolute; inset: 0; z-index: 10;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .desktop-icon {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 12px 8px 10px; border-radius: 12px; cursor: pointer;
+            transition: background 0.15s ease, transform 0.12s ease; gap: 7px; min-width: 96px;
+            position: absolute; width: 96px; min-height: 96px;
+        }
+        .desktop-icon:hover { background: var(--surface-2); }
+        .desktop-icon:active { transform: scale(0.96); }
+        .desktop-icon.dragging { opacity: 0.4; }
+        .desktop-icon.drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
+
+        /* Trash shortcut — live item count + file-drop highlight */
+        .desktop-trash-badge {
+            position: absolute; top: 2px; right: 2px;
+            min-width: 18px; height: 18px; padding: 0 5px;
+            display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 1;
+            color: #fff; background: var(--accent);
+            box-shadow: 0 2px 6px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25);
+            pointer-events: none;
+        }
+        .desktop-trash-badge[hidden] { display: none; }
+        .desktop-icon.trash-drop-target {
+            outline: 2px solid var(--accent); outline-offset: -2px;
+            background: rgba(229,72,77,0.18);
+        }
+
+        /* macOS-style app icon — clean tile, no border/rim, soft depth shadow */
+        .icon-img {
+            width: 56px; height: 56px; border-radius: 14px;
+            display: flex; align-items: center; justify-content: center; font-size: 28px;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.07),
+                        0 3px 10px rgba(0,0,0,0.3);
+            position: relative; overflow: hidden;
+        }
+        .icon-img svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+
+        .icon-label { font-size: 12px; color: #d7dde6; text-align: center; line-height: 1.3; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 5px rgba(0,0,0,0.9); }
+
+        /* ── Taskbar / Dock (bottom) — must be above windows for multi-window management ── */
+        .taskbar {
+            position: fixed; bottom: 0; left: 0; right: 0; z-index: 900;
+            height: var(--taskbar-h); display: flex; align-items: center; padding: 0 16px; gap: 8px;
+            background: var(--surface-1); backdrop-filter: blur(28px) saturate(1.6);
+            border-top: 1px solid var(--border);
+        }
+
+        .taskbar-item {
+            display: flex; align-items: center; gap: 7px; padding: 7px 14px;
+            border-radius: 9px; cursor: pointer; font-size: 13px; color: #a8b3c5;
+            transition: background 0.15s ease, color 0.15s ease; background: transparent;
+        }
+        .taskbar-item:hover { background: var(--surface-2); color: white; }
+        .taskbar-item.active { background: rgba(91,154,255,0.16); color: #cfe3ff; }
+        .taskbar-item.minimized-window { opacity: 0.5; }
+        .taskbar-item-icon { font-size: 17px; display: inline-flex; align-items: center; line-height: 0; }
+
+        /* ── Modal Overlay (transparent, no darkening) — windows are children with their own pointer-events ── */
+        .modal-overlay {
+            position: fixed; inset: 0; z-index: 500; background: transparent;
+            display: none;
+            pointer-events: none; /* overlay itself never captures clicks — only .app-window children do */
+        }
+        .modal-overlay.visible { display: block; }
+
+        /* Windows must have pointer-events so drag/click work (parent overlay doesn't block) */
+        .app-window { pointer-events: auto; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* ── App Window (Modal) — macOS style ── */
+        .app-window {
+            width: min(94vw, 1200px); height: min(88vh, 850px); border-radius: 12px;
+            background: var(--surface-0); border: none;
+            box-shadow: 0 24px 70px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.12);
+            display: flex; flex-direction: column; overflow: hidden;
+            position: absolute;
+            transition: opacity 0.25s ease, transform 0.25s ease, box-shadow 0.2s ease;
+            will-change: transform, opacity;
+        }
+
+        /* Focused/active window — deeper shadow (macOS style, no colored ring) */
+        .app-window.focused {
+            box-shadow: 0 36px 96px rgba(0,0,0,0.65), 0 0 0 0.5px rgba(255,255,255,0.18);
+            z-index: auto; /* managed by JS */
+        }
+
+        /* Unfocused windows — slightly dimmed */
+        .app-window:not(.focused):not(.minimized) { opacity: 0.94; }
+
+        /* Opening animation */
+        @keyframes windowOpen {
+            from { opacity: 0; transform: scale(0.92) translateY(18px); }
+            to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .app-window.opening { animation: windowOpen 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Closing animation — shrink + fade */
+        @keyframes windowClose {
+            from { opacity: 1; transform: scale(1); }
+            to   { opacity: 0; transform: scale(0.94) translateY(12px); }
+        }
+        .app-window.closing { animation: windowClose 0.22s cubic-bezier(0.55, 0, 1, 0.45) forwards; pointer-events: none; }
+
+        /* Minimized — collapse to taskbar size */
+        @keyframes windowMinimize {
+            from { opacity: 1; transform: scale(1); }
+            to   { opacity: 0; transform: scale(0.35) translateY(60vh); }
+        }
+        .app-window.minimizing { animation: windowMinimize 0.28s cubic-bezier(0.55, 0, 1, 0.45) forwards; pointer-events: none; }
+
+        /* Restoring from minimized — grow from taskbar */
+        @keyframes windowRestore {
+            from { opacity: 0; transform: scale(0.35) translateY(60vh); }
+            to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .app-window.restoring { animation: windowRestore 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Minimized state — hidden but kept in DOM */
+        .app-window.minimized { display: none !important; pointer-events: none; }
+
+        /* Maximized state */
+        .app-window.maximized {
+            position: fixed !important; inset: 0 auto auto 0 !important;
+            width: 100vw !important; height: calc(100vh - var(--topbar-h) - var(--taskbar-h)) !important;
+            border-radius: 0 !important; transform: none !important;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.5) !important; left: 0 !important; top: var(--topbar-h) !important;
+        }
+
+        /* ── Immersive maximize ───────────────────────────────────────────────
+           With a maximized window the top bar and the dock slide out of the way
+           so the window really fills the screen; they come back when the mouse
+           touches the top/bottom edge. */
+        :root.bars-autohide .topbar {
+            transform: translateY(-100%);
+            transition: transform .18s ease;
+            z-index: 1200; /* above .modal-overlay (500) once revealed */
+        }
+        :root.bars-autohide .topbar.peek { transform: translateY(0); }
+
+        :root.bars-autohide .taskbar {
+            transform: translateY(100%);
+            transition: transform .18s ease;
+        }
+        :root.bars-autohide .taskbar.peek { transform: translateY(0); }
+
+        /* The window claims the freed space only while the bars are hidden. */
+        :root.bars-autohide .app-window.maximized {
+            top: 0 !important;
+            height: 100vh !important;
+        }
+
+        /* Thin hover strips that reveal the bars (inert outside immersive mode). */
+        .bar-trigger {
+            position: fixed; left: 0; right: 0; height: 6px; z-index: 1100;
+            display: none; pointer-events: none;
+        }
+        :root.bars-autohide .bar-trigger { display: block; pointer-events: auto; }
+        #barTriggerTop { top: 0; }
+        #barTriggerBottom { bottom: 0; }
+
+        /* Touch devices have no hover — never hide the bars where they could not
+           be brought back by pointing at the edge. */
+        @media (hover: none) {
+            :root.bars-autohide .topbar,
+            :root.bars-autohide .taskbar { transform: none; }
+            :root.bars-autohide .bar-trigger { display: none; }
+        }
+
+        .window-header {
+            position: relative; height: 46px; display: flex; align-items: center;
+            padding: 0 12px; background: var(--surface-1); border-bottom: 1px solid var(--border);
+            flex-shrink: 0; user-select: none; cursor: grab;
+        }
+        .window-header.dragging { cursor: grabbing !important; }
+        .app-window:not(.maximized) .window-header { cursor: grab; }
+        .app-window:not(.maximized) .window-header:active { cursor: grabbing; }
+
+        /* macOS traffic lights — left side of the title bar */
+        .window-controls { display: flex; gap: 8px; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); -webkit-app-region: no-drag; pointer-events: auto; align-items: center; z-index: 2; }
+        .win-btn { width: 12px; height: 12px; border-radius: 50%; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; transition: filter 0.12s ease, transform 0.1s ease; }
+        .win-btn::after { content: attr(data-glyph); font-size: 9px; line-height: 1; color: rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.12s ease; font-weight: 700; }
+        .win-btn-close { background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.14); }
+        .win-btn-min { background: #febc2e; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.14); }
+        .win-btn-max { background: #28c840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.14); }
+        .window-controls:hover .win-btn::after { opacity: 1; }
+        .win-btn:hover { filter: brightness(0.92); transform: scale(1.08); }
+
+        /* Centered window title (macOS style) */
+        .window-title { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 240px); pointer-events: none; }
+        .window-title-icon { font-size: 15px; flex-shrink: 0; display: inline-flex; align-items: center; line-height: 0; }
+        .window-title-text { font-weight: 600; font-size: 13px; color: var(--text-1); letter-spacing: -0.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* Resize handle — invisible corner (macOS windows resize from edges) */
+        /* Resize zones: 4 edges + 4 corners. Kept inside the window box because
+           .app-window has overflow:hidden (clipped areas are not hit-tested). */
+        .resize-handle { position: absolute; z-index: 6; }
+        .resize-handle.rz-n { top: 0; left: 10px; right: 10px; height: 4px; cursor: ns-resize; }
+        .resize-handle.rz-s { bottom: 0; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+        .resize-handle.rz-w { left: 0; top: 46px; bottom: 10px; width: 5px; cursor: ew-resize; }
+        .resize-handle.rz-e { right: 0; top: 46px; bottom: 10px; width: 5px; cursor: ew-resize; }
+        .resize-handle.rz-ne { top: 0; right: 0; width: 16px; height: 10px; cursor: nesw-resize; }
+        .resize-handle.rz-nw { top: 0; left: 0; width: 16px; height: 10px; cursor: nwse-resize; }
+        .resize-handle.rz-se { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+        .resize-handle.rz-sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+        .app-window.maximized .resize-handle { display: none; }
+
+        /* ── Snap Preview Overlay (Ubuntu snap guide) ── */
+        .snap-preview { position: fixed; border-radius: 16px; background: rgba(53,132,228,0.12); border: 2px solid rgba(91,154,255,0.4); z-index: 499; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }
+        .snap-preview.active { opacity: 1; }
+
+        /* ── Taskbar hover-stack effect (Ubuntu) ── */
+        .taskbar-item:hover { transform: translateY(-2px); box-shadow: 0 -4px 16px rgba(91,154,255,0.15); }
+
+        /* ── Window Body ── */
+        /* Every window reserves the floating task panel's footprint: core/progress.js
+           publishes --task-panel-h (0px while the panel is hidden) so the last row
+           of any app stays clickable instead of sitting under the panel. The 40vh
+           cap keeps phones and short windows usable. */
+        .window-body { flex: 1; overflow: hidden; position: relative; padding: 0 0 calc(min(var(--task-panel-h, 0px), 40vh) + 12px); }
+        .window-body::-webkit-scrollbar { width: 6px; }
+        .window-body::-webkit-scrollbar-track { background: transparent; }
+        .window-body::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 3px; }
+
+        /* ── Progress Bars ── */
+        .progress-track { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+        .progress-fill { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+
+        /* ── Tables ── */
+        .app-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .app-table th { text-align: left; padding: 8px 12px; color: var(--text-3); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); }
+        .app-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--text-2); }
+        .app-table tr:hover td { background: var(--surface-2); }
+
+        /* ── Buttons ── */
+        .btn-primary { padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; background: var(--accent); color: white; border: none; cursor: pointer; transition: all 0.15s; }
+        .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-ghost { padding: 6px 12px; border-radius: 8px; font-size: 12px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
+        .btn-ghost:hover { background: var(--surface-2); }
+
+        /* ── Shared button/heading/alert helpers ──────────────────────────────
+           Apps used to hand-roll `padding:5px 10px;font-size:11px;...` inline and
+           pick their own colours, so the same action looked different in every
+           screen. These classes are the vocabulary to migrate onto. */
+        .btn-sm { padding: 5px 10px !important; font-size: 11px !important; font-weight: 600; border-radius: 6px; }
+        .btn-danger { background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.4); }
+        .btn-danger:hover { background: rgba(239,68,68,0.24); }
+        .btn-success { background: rgba(34,197,94,0.16); color: #22c55e; border: 1px solid rgba(34,197,94,0.4); }
+        .btn-success:hover { background: rgba(34,197,94,0.26); }
+        .btn-warning { background: rgba(234,179,8,0.16); color: #eab308; border: 1px solid rgba(234,179,8,0.4); }
+        .btn-warning:hover { background: rgba(234,179,8,0.26); }
+
+        /* Section heading with an optional muted glyph. */
+        .section-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; color: var(--text-1); }
+        .section-title svg { color: var(--text-3); }
+
+        /* Small uppercase card label (11px) with a glyph — the "Memory" / 
+           "Disk" headers inside Settings cards. */
+        .section-label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+        .section-label svg { color: var(--text-3); }
+
+        /* Inline error / empty blocks — one look instead of ❌ + red text. */
+        .alert { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; font-size: 13px; }
+        .alert-error { background: rgba(239,68,68,0.10); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+        .alert-info { background: rgba(91,154,255,0.10); color: var(--text-2); border: 1px solid rgba(91,154,255,0.25); }
+        .alert-warning { background: rgba(245,158,11,0.10); color: #f59e0b; border: 1px solid rgba(245,158,11,0.30); }
+        .alert-warning svg { color: #f59e0b; }
+
+        /* Light theme safety net removed — every app now uses var(--text-*). */
+
+        /* ── Status Badges ── */
+        .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; }
+        .badge-green { background: rgba(34,197,94,0.15); color: #22c55e; border: 1px solid rgba(34,197,94,0.3); }
+        .badge-red { background: rgba(239,68,68,0.15); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+        .badge-yellow { background: rgba(234,179,8,0.15); color: #eab308; border: 1px solid rgba(234,179,8,0.3); }
+        .badge-blue { background: rgba(59,130,246,0.15); color: #3b82f6; border: 1px solid rgba(59,130,246,0.3); }
+        .badge-purple { background: rgba(168,85,247,0.15); color: #a855f7; border: 1px solid rgba(168,85,247,0.3); }
+
+        /* ── Service Manager (services.js) ── */
+        .svc-muted { color: var(--text-3); font-size: 11px; }
+        .svc-banner { margin: 10px 16px 0; padding: 8px 12px; border-radius: 8px; background: rgba(234,179,8,0.12); border: 1px solid rgba(234,179,8,0.35); color: #eab308; font-size: 12px; }
+        .svc-btn { padding: 4px 10px !important; font-size: 11px !important; border-radius: 6px; }
+
+        /* ── Keyboard focus (TODO.md P3-11) ── */
+        :focus-visible {
+            outline: 2px solid var(--accent, #3b82f6);
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+        .win-btn:focus-visible, .taskbar-item:focus-visible { outline-offset: -2px; }
+        /* Never hide focus for keyboard users when a component sets outline:none. */
+        /* Primary buttons carry white 12 px text: #3b82f6 is only 3.68:1, so the
+           shared class uses a darker blue (5.17:1). Inline #3b82f6 remains in a
+           few apps — tracked in TODO.md P3-11. */
+        .btn-primary { background: var(--accent) !important; border-color: var(--accent) !important; }
+        .ethos-modal-btn:focus-visible, .btn-ghost:focus-visible, .btn-primary:focus-visible,
+        .btn-danger:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+        /* ── Spinner ── */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner { border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; width: 24px; height: 24px; animation: spin 0.8s linear infinite; }
+
+        /* ── Shared skeletons (core/states.js, TODO.md P3-12) ── */
+        @keyframes ethos-skel-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .ethos-skeleton, .ethos-empty, .ethos-error { animation: fadeIn 0.15s ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+            .ethos-skel { animation: none !important; }
+        }
+
+        /* ── Toast Notifications ── */
+        .toast-container { position: fixed; top: calc(var(--topbar-h) + 12px); right: 16px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+        .toast { padding: 10px 16px; border-radius: 10px; font-size: 13px; color: white; pointer-events: auto; animation: toastIn 0.3s ease-out; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
+        .toast-success { background: rgba(34,197,94,0.9); border: 1px solid rgba(34,197,94,0.5); }
+        .toast-error { background: rgba(239,68,68,0.9); border: 1px solid rgba(239,68,68,0.5); }
+        .toast-info { background: rgba(59,130,246,0.9); border: 1px solid rgba(59,130,246,0.5); }
+        @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+        /* ── Modal Confirm ── */
+        .confirm-overlay { position: fixed; inset: 0; z-index: 800; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; animation: fadeIn 0.15s ease-out; }
+
+        /* ── Login Screen (fullscreen centered) ── */
+        .login-screen {
+            position: fixed; inset: 0; z-index: 9999;
+            background: rgba(5,10,20,0.85); backdrop-filter: blur(30px);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .login-box {
+            width: min(400px, 92vw); background: var(--surface-0);
+            border: 1.5px solid var(--border); border-radius: 20px;
+            padding: 40px 36px 32px; box-shadow: 0 32px 96px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04) inset;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        /* ── Responsive ── */
+        @media (max-width: 768px) {
+            .desktop-icons { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: calc(var(--topbar-h) + 12px) 20px calc(20px + min(var(--task-panel-h, 0px), 40vh)); overflow: visible; }
+            /* Phones have no free placement — fall back to the auto grid. */
+            .desktop-icon { position: static; width: auto; min-height: 0; }
+            /* No taskbar on phones: the workspace reaches the viewport bottom, so
+               floating overlays (task panel) anchor lower and reserve less. */
+            :root { --workspace-bottom: 0px; }
+            .icon-img { width: 42px; height: 42px; font-size: 20px; border-radius: 12px; }
+            .taskbar { display: none; }
+            /* App windows go full-screen on mobile — drag/resize chrome is meaningless on touch */
+            .app-window { position: fixed !important; left: 0 !important; top: var(--topbar-h) !important; width: 100vw !important; height: calc(100vh - var(--topbar-h)) !important; border-radius: 0 !important; transform: none !important; }
+            .resize-handle { display: none; }
+            /* Windows are always full-screen here, so maximize is a no-op (#35). */
+            .maximize-btn { display: none; }
+        }
+
+        /* ── Unified Confirm Dialog (Task 3) ─────────────────────────────── */
+        .unified-confirm-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; animation: fadeIn 0.15s ease-out; }
+        .unified-confirm-box { width: min(420px, 92vw); max-height: min(85vh, 640px); display: flex; flex-direction: column; background: var(--surface-0); border: 1.5px solid var(--border); border-radius: 16px; padding: 24px 28px 20px; box-shadow: 0 32px 96px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04) inset; animation: fadeIn 0.2s ease-out; }
+        .unified-confirm-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .unified-confirm-title { font-size: 18px; font-weight: 700; color: white; letter-spacing: -0.3px; }
+        .unified-confirm-close { background: none; border: none; color: var(--text-3); font-size: 22px; cursor: pointer; padding: 0 4px; transition: color 0.15s; }
+        .unified-confirm-close:hover { color: white; }
+        .unified-confirm-body { font-size: 14px; color: var(--text-2); line-height: 1.6; margin-bottom: 20px; max-width: 380px; word-wrap: break-word; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+        .unified-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+        /* ══ Notification Center v2 (core/notification-center.js) ════════════
+           One visual language for toasts and the history sheet. Kind colours
+           come from tokens so both themes stay AA-readable; nothing here is
+           hardcoded white-on-gradient. */
+        :root {
+            --notif-success: #15803d;
+            --notif-error: #dc2626;
+            --notif-warning: #b45309;
+            --notif-info: #1d4ed8;
+            --notif-success-tint: rgba(22,163,74,0.10);
+            --notif-error-tint: rgba(220,38,38,0.10);
+            --notif-warning-tint: rgba(217,119,6,0.12);
+            --notif-info-tint: rgba(37,99,235,0.10);
+            /* Background for white-on-red badges/pills. Light keeps --notif-error
+               (#dc2626 = 4.83:1, AA); dark overrides below with the same red because
+               #f87171 gives only 2.77:1 with white text (#78 / #82). */
+            --notif-badge-bg: var(--notif-error);
+            --notif-sheet-w: clamp(320px, 92vw, 400px);
+            --notif-radius: 12px;
+            --notif-shadow: 0 18px 48px rgba(15,23,42,0.16);
+        }
+        :root.dark {
+            --notif-success: #4ade80;
+            --notif-error: #f87171;
+            --notif-warning: #fbbf24;
+            --notif-info: #60a5fa;
+            --notif-success-tint: rgba(74,222,128,0.14);
+            --notif-error-tint: rgba(248,113,113,0.14);
+            --notif-warning-tint: rgba(251,191,36,0.14);
+            --notif-info-tint: rgba(96,165,250,0.14);
+            --notif-badge-bg: #dc2626;
+            --notif-shadow: 0 18px 48px rgba(0,0,0,0.5);
+        }
+
+        /* ── Toast cards (transient, client-side feedback) ── */
+        @keyframes notifIn { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+        @keyframes notifTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        .notification {
+            position: relative; display: flex; align-items: flex-start; gap: 10px;
+            min-width: 272px; max-width: 380px; padding: 11px 12px 12px 13px;
+            background: var(--surface-0); color: var(--text-1);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--notif-accent, var(--notif-info));
+            border-radius: var(--notif-radius); box-shadow: var(--notif-shadow);
+            pointer-events: auto; overflow: hidden; backdrop-filter: blur(12px);
+            animation: notifIn .24s cubic-bezier(.2,.8,.2,1);
+        }
+        .notification-success { --notif-accent: var(--notif-success); --notif-tint: var(--notif-success-tint); }
+        .notification-error   { --notif-accent: var(--notif-error);   --notif-tint: var(--notif-error-tint); }
+        .notification-warning { --notif-accent: var(--notif-warning); --notif-tint: var(--notif-warning-tint); }
+        .notification-info    { --notif-accent: var(--notif-info);    --notif-tint: var(--notif-info-tint); }
+        .notification.visible { opacity: 1; }
+        .notification.dismissing { opacity: 0; transform: translateX(24px); transition: opacity .18s, transform .18s; pointer-events: none; }
+        .notification-icon {
+            width: 24px; height: 24px; flex-shrink: 0; border-radius: 8px;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--notif-tint, var(--notif-info-tint)); color: var(--notif-accent, var(--notif-info));
+        }
+        .notification-icon svg { display: block; }
+        .notification-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .notification-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--text-1); }
+        .notification-msg { font-size: 12.5px; color: var(--text-2); line-height: 1.45; word-break: break-word; }
+        .notification-count { font-size: 10.5px; font-weight: 700; color: var(--notif-accent, var(--notif-info)); background: var(--notif-tint, var(--notif-info-tint)); border-radius: 999px; padding: 1px 6px; flex-shrink: 0; }
+        .notification-action {
+            align-self: flex-start; margin-top: 6px; font-size: 11.5px; font-weight: 600;
+            color: var(--notif-accent, var(--notif-info)); background: var(--notif-tint, var(--notif-info-tint));
+            border: 1px solid transparent; border-radius: 7px; padding: 3px 9px; cursor: pointer;
+        }
+        .notification-action:hover { border-color: var(--notif-accent, var(--notif-info)); }
+        .notification-dismiss {
+            background: none; border: none; color: var(--text-3); font-size: 17px; line-height: 1;
+            cursor: pointer; padding: 2px 3px 0; border-radius: 6px; flex-shrink: 0;
+            transition: color .15s, background .15s;
+        }
+        .notification-dismiss:hover { color: var(--text-1); background: var(--surface-2); }
+        .notification-timer {
+            position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+            background: var(--notif-accent, var(--notif-info)); opacity: .5; transform-origin: left center;
+            animation: notifTimer var(--notif-ms, 5000ms) linear forwards;
+        }
+        .notification:hover .notification-timer,
+        .notification:focus-within .notification-timer { animation-play-state: paused; }
+        .notification-more {
+            pointer-events: auto; font-size: 11.5px; font-weight: 600; color: var(--text-2);
+            background: var(--surface-0); border: 1px solid var(--border); border-radius: 999px;
+            padding: 4px 12px; cursor: pointer; box-shadow: var(--notif-shadow);
+        }
+        .notification-more:hover { color: var(--text-1); border-color: var(--accent); }
+
+        /* ── Notification Center sheet (right edge, above the taskbar) ── */
+        .notification-drawer {
+            position: fixed; top: var(--topbar-h); right: 0; bottom: var(--taskbar-h);
+            width: var(--notif-sheet-w); z-index: 9990;
+            display: flex; flex-direction: column; overflow: hidden;
+            background: var(--surface-0); border-left: 1px solid var(--border);
+            box-shadow: -16px 0 48px rgba(15,23,42,0.18);
+            transform: translateX(100%); visibility: hidden;
+            transition: transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s;
+        }
+        :root.dark .notification-drawer { box-shadow: -16px 0 48px rgba(0,0,0,0.55); }
+        .notification-drawer.open { transform: none; visibility: visible; transition-delay: 0s; }
+        .notification-drawer-header {
+            display: flex; align-items: center; gap: 8px; padding: 11px 10px 10px 16px;
+            background: var(--surface-0); border-bottom: 1px solid var(--border); color: var(--text-1);
+        }
+        .notif-header-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: -0.2px; }
+        .notif-header-title svg { color: var(--text-2); }
+        .notif-header-unread { font-size: 10.5px; font-weight: 700; color: #fff; background: var(--notif-badge-bg); border-radius: 999px; padding: 1px 7px; }
+        .notif-header-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+        .notif-icon-btn {
+            width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+            background: none; border: none; border-radius: 7px; color: var(--text-3); cursor: pointer;
+            transition: background .15s, color .15s;
+        }
+        .notif-icon-btn:hover, .notif-icon-btn[aria-expanded="true"] { background: var(--surface-2); color: var(--text-1); }
+        .notif-settings {
+            display: none; flex-direction: column; gap: 8px; margin: 10px 12px 0;
+            padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1);
+        }
+        .notif-settings.open { display: flex; }
+        .notif-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+        .notif-switch {
+            appearance: none; -webkit-appearance: none; flex-shrink: 0;
+            width: 32px; height: 18px; border-radius: 999px; background: var(--surface-2);
+            border: 1px solid var(--border); position: relative; cursor: pointer; transition: background .15s, border-color .15s;
+        }
+        .notif-switch:checked { background: var(--accent); border-color: var(--accent); }
+        .notif-switch::after {
+            content: ''; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px;
+            border-radius: 50%; background: #fff; transition: transform .15s;
+        }
+        .notif-switch:checked::after { transform: translateX(14px); }
+        .notif-toolbar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+        .notif-chip {
+            display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600;
+            color: var(--text-2); background: var(--surface-1); border: 1px solid transparent;
+            border-radius: 999px; padding: 4px 10px; cursor: pointer; transition: color .15s, background .15s, border-color .15s;
+        }
+        .notif-chip:hover { color: var(--text-1); }
+        .notif-chip.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
+        .notif-chip-count { font-size: 10px; font-weight: 700; color: inherit; opacity: .8; }
+        .notif-search {
+            flex: 1 1 120px; min-width: 100px; height: 26px; padding: 0 8px;
+            background: var(--surface-1); border: 1px solid var(--border); border-radius: 7px;
+            font-size: 12px; color: var(--text-1);
+        }
+        .notif-search::placeholder { color: var(--text-3); }
+        .notif-search:focus { outline: none; border-color: var(--accent); }
+        .notification-drawer-list { flex: 1; overflow-y: auto; padding: 6px 8px 14px; }
+        .notif-day {
+            position: sticky; top: 0; z-index: 1; padding: 8px 8px 4px; background: var(--surface-0);
+            font-size: 10px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--text-3);
+        }
+        .notification-history-item {
+            position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px;
+            align-items: start; padding: 10px 10px 10px 11px; margin-bottom: 2px;
+            border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+            transition: background .12s, border-color .12s;
+        }
+        .notification-history-item:hover { background: var(--surface-1); border-color: var(--border); }
+        .notification-history-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+        .notification-history-item[data-read="0"] { background: var(--notif-tint, var(--notif-info-tint)); }
+        .notification-history-item[data-read="0"]:hover { border-color: var(--notif-accent, var(--notif-info)); }
+        .notification-history-content { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .notif-event-title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-1); }
+        .notif-event-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .notification-history-msg {
+            font-size: 11.5px; color: var(--text-2); line-height: 1.4;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .notification-history-time { font-size: 10px; color: var(--text-3); white-space: nowrap; }
+        .notif-event-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+        .notif-source-chip {
+            font-size: 9.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--text-3);
+            background: var(--surface-2); padding: 1px 6px; border-radius: 4px; white-space: nowrap;
+        }
+        .notif-unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+        .notif-row-actions { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity .12s; }
+        .notification-history-item:hover .notif-row-actions,
+        .notification-history-item:focus-within .notif-row-actions { opacity: 1; }
+        .notif-row-btn {
+            height: 24px; min-width: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+            background: none; border: none; border-radius: 6px; color: var(--text-3); cursor: pointer; font-size: 11px;
+        }
+        .notif-row-btn:hover { background: var(--surface-2); color: var(--text-1); }
+        .notif-row-btn.danger:hover { background: var(--notif-error-tint); color: var(--notif-error); }
+        .notif-row-open { padding: 0 8px; font-weight: 600; color: var(--notif-accent, var(--notif-info)); }
+        .notification-drawer-empty {
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+            padding: 56px 22px; text-align: center; color: var(--text-3); font-size: 13px; line-height: 1.5;
+        }
+        .notification-drawer-empty svg { opacity: .4; }
+        .notif-skeleton {
+            height: 46px; margin: 4px 8px; border-radius: 10px;
+            background: linear-gradient(90deg, var(--surface-1) 25%, var(--surface-2) 37%, var(--surface-1) 63%);
+            background-size: 400% 100%; animation: ethos-skel-shimmer 1.2s ease-in-out infinite;
+        }
+        /* Screen-reader-only text (loading state, live regions). */
+        .notif-sr {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+        }
+
+        /* ── Notification bell (top bar) ── */
+        .notif-bell { position: relative; }
+        .notif-badge {
+            position: absolute; top: -3px; right: -4px;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+            background: var(--notif-badge-bg); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 1;
+            box-shadow: 0 0 0 2px var(--topbar-bg); pointer-events: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .notification { animation: none; }
+            .notification-timer { animation: none; display: none; }
+            .notification-drawer { transition: none; }
+        }
+        @media (max-width: 520px) {
+            .toast-container { left: 12px; right: 12px; align-items: stretch; }
+            .notification { min-width: 0; max-width: none; }
+            .notification-drawer { bottom: 0; width: 100vw; }
+        }
+
+        /* ── Unified task progress panel: /static/css/progress.css ────────── */
+        /* Shared with the standalone PWAs — do not copy the rules back here. */
+
+        /* ── Scrollbar ── */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--surface-2); }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        /* ── Unified Modal System (alert / confirm / prompt) ── */
+        .ethos-modal-overlay {
+            position: fixed; inset: 0; z-index: 10000;
+            background: rgba(0,0,0,0.55); backdrop-filter: blur(5px);
+            display: flex; align-items: center; justify-content: center;
+            padding: 20px;
+            animation: modalFadeIn 0.15s ease-out;
+        }
+        @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes modalSlideUp { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        .ethos-modal-box {
+            display: flex; flex-direction: column;
+            background: var(--surface-0, #111827); border: 1px solid var(--border);
+            border-radius: 16px; width: 380px; max-width: min(92vw, 720px);
+            max-height: calc(100dvh - 40px);
+            box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+            animation: modalSlideUp 0.2s ease-out;
+            overflow: hidden;
+        }
+        .ethos-modal-header {
+            flex: none;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 20px 24px 0; font-size: 16px; font-weight: 700; color: var(--text-1);
+        }
+        .ethos-modal-title { min-width: 0; overflow-wrap: anywhere; }
+        .ethos-modal-close {
+            flex: none; display: inline-flex; align-items: center; justify-content: center;
+            width: 28px; height: 28px; margin: -2px -6px 0 0;
+            background: none; border: none; border-radius: 8px;
+            color: var(--text-3); cursor: pointer; font-size: 22px; line-height: 1;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .ethos-modal-close:hover { background: var(--surface-1); color: var(--text-1); }
+        .ethos-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .ethos-modal-body {
+            flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+            padding: 14px 24px 18px;
+        }
+        .ethos-modal-message {
+            margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.65;
+            white-space: pre-line;
+        }
+        .ethos-modal-input {
+            width: 100%; padding: 10px 12px; font-size: 13px;
+            background: var(--surface-1); border: 1px solid var(--border);
+            border-radius: 9px; color: var(--text-1); outline: none; box-sizing: border-box;
+        }
+        .ethos-modal-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+        .ethos-modal-footer {
+            flex: none;
+            display: flex; gap: 8px; align-items: center; justify-content: flex-end;
+            padding: 14px 24px 18px;
+            border-top: 1px solid var(--border);
+            background: var(--surface-1);
+        }
+        .ethos-modal-btn {
+            padding: 8px 16px; font-size: 12px; font-weight: 600; border-radius: 9px;
+            border: 1px solid transparent; cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .ethos-modal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .ethos-modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .ethos-modal-btn-primary { background: var(--accent); color: #ffffff; }
+        .ethos-modal-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+        .ethos-modal-btn-ghost {
+            background: var(--surface-0); color: var(--text-2); border-color: var(--border);
+        }
+        .ethos-modal-btn-ghost:hover:not(:disabled) { color: var(--text-1); border-color: var(--text-3); }
+        .ethos-modal-btn-danger { background: #dc2626; color: #ffffff; }
+        .ethos-modal-btn-danger:hover:not(:disabled) { background: #b91c1c; }
+        :root.light .ethos-modal-box { background: white; border-color: rgba(0,0,0,0.1); }
+        :root.light .ethos-modal-header { color: #1e293b; }
+        :root.light .ethos-modal-body { color: #334155; }
+        :root.light .ethos-modal-input { background: #f8fafc; border-color: rgba(0,0,0,0.12); color: #1e293b; }
+        :root.light .ethos-modal-footer { background: #f8fafc; border-color: rgba(0,0,0,0.08); }
+        :root.light .ethos-modal-btn-ghost { background: #ffffff; color: #475569; border-color: rgba(0,0,0,0.12); }
+
+        /* ── App Drawer (Ubuntu "Show Applications" — fullscreen grid) ── */
+        .app-drawer-panel {
+            /* Covers the screen except the topbar + dock — the "Show Applications"
+               button stays clickable (GNOME dock behavior) to close the grid. */
+            position: fixed; top: var(--topbar-h); left: 0; right: 0; bottom: 52px; z-index: 960;
+            background: linear-gradient(160deg, #101826 0%, #0b1220 60%, #0a101c 100%);
+            display: none; flex-direction: column;
+        }
+        .app-drawer-panel.open { display: flex; animation: drawerFade .18s ease-out; }
+        .app-drawer-panel { transition: opacity .15s ease; }
+        /* During drag the drawer must not capture pointer events — the desktop
+           underneath is the drop target (drag over the faded drawer = drag over desktop). */
+        .app-drawer-panel.drag-fade { opacity: .15; pointer-events: none; }
+        @keyframes drawerFade { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: none; } }
+
+        .drawer-search-wrap { padding: 32px 0 10px; display: flex; justify-content: center; flex-shrink: 0; }
+        .drawer-search {
+            width: min(420px, 72vw); padding: 11px 18px; border-radius: 999px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            color: var(--text-1); font-size: 14px; outline: none; transition: all .15s;
+            font-family: inherit;
+        }
+        .drawer-search:focus { border-color: rgba(91,154,255,.5); background: var(--surface-2); box-shadow: 0 0 0 3px rgba(53,132,228,.15); }
+        .drawer-search::placeholder { color: var(--text-3); }
+
+        .drawer-content {
+            flex: 1; overflow-y: auto; padding: 16px 8vw 72px;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+            gap: 8px; align-content: start;
+        }
+
+        .drawer-item {
+            position: relative;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 14px 6px 10px; border-radius: 14px; cursor: pointer; transition: background .12s ease;
+            gap: 8px; min-width: 90px; user-select: none;
+        }
+        .drawer-item:hover { background: var(--surface-2); }
+        .drawer-item:active { background: var(--surface-2); }
+        .drawer-item.dragging { opacity: .4; }
+        .drawer-item-icon {
+            width: 60px; height: 60px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
+            font-size: 32px; position: relative; overflow: hidden;
+            background: linear-gradient(135deg, #243044, #1a2332);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.07),
+                        0 4px 12px rgba(0,0,0,.3);
+        }
+        .drawer-item-icon svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+        .drawer-item-label {
+            font-size: 12px; color: var(--text-2); text-align: center; line-height: 1.3; max-width: 96px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        /* Pinned-to-desktop indicator (Ubuntu dot) */
+        .drawer-item.pinned::after {
+            content: ''; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+            width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #3584e4);
+            box-shadow: 0 0 6px rgba(53,132,228,.8);
+        }
+
+        /* Right-click menu on drawer items */
+        .drawer-ctx-menu {
+            position: fixed; z-index: 9999; background: var(--surface-1); border: 1px solid var(--border);
+            border-radius: 10px; padding: 4px 0; min-width: 190px; box-shadow: 0 16px 48px rgba(0,0,0,.5);
+        }
+        .drawer-ctx-item { padding: 8px 16px; font-size: 13px; color: var(--text-1); cursor: pointer; }
+        .drawer-ctx-item:hover { background: rgba(91,154,255,.15); }
+
+        /* Empty search results */
+        .drawer-empty {
+            position: absolute; top: 40%; left: 0; right: 0; text-align: center;
+            color: var(--text-3); font-size: 15px;
+        }
+
+        /* Light theme adjustments for drawer */
+        :root.light .app-drawer-panel { background: linear-gradient(160deg, #eef2f7 0%, #e2e8f0 100%); }
+        :root.light .drawer-search { background: rgba(255,255,255,.8); color: #1e293b; border-color: rgba(0,0,0,.08); }
+        :root.light .drawer-item-label { color: #334155; }
+        :root.light .drawer-item:hover { background: rgba(0,0,0,.05); }
+        :root.light .drawer-ctx-menu { background: #fff; border-color: rgba(0,0,0,.1); }
+        :root.light .drawer-ctx-item { color: #1e293b; }
+        :root.light .drawer-empty { color: #64748b; }
+
+        /* ── Topbar "Show Applications" button (2x2 dot grid) ── */
+        .show-apps-grid {
+            width: 12px; height: 12px; display: block;
+            background-image:
+                radial-gradient(circle, #94a3b8 1.7px, transparent 1.9px),
+                radial-gradient(circle, #94a3b8 1.7px, transparent 1.9px),
+                radial-gradient(circle, #94a3b8 1.7px, transparent 1.9px),
+                radial-gradient(circle, #94a3b8 1.7px, transparent 1.9px);
+            background-size: 6px 6px;
+            background-position: 0 0, 6px 0, 0 6px, 6px 6px;
+            background-repeat: no-repeat;
+        }
+        .topbar-show-apps:hover .show-apps-grid { filter: brightness(1.5); }
+
+        /* Drop hint — shown while dragging an app from the drawer over the desktop */
+        #desktopDropHint {
+            position: fixed; left: 20px; top: calc(var(--topbar-h) + 12px); right: 0; bottom: 64px; z-index: 970;
+            border: 2px dashed rgba(91,154,255,.45); border-radius: 14px;
+            background: rgba(53,132,228,.06); pointer-events: none;
+            display: none; align-items: center; justify-content: center;
+        }
+        #desktopDropHint.active { display: flex; }
+        #desktopDropHint::after {
+            content: 'Drop to pin on Desktop';
+            font-size: 15px; font-weight: 600; color: rgba(147,197,253,.9);
+            text-shadow: 0 1px 8px rgba(0,0,0,.5);
+        }
+

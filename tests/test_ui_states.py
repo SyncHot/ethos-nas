@@ -47,8 +47,12 @@ def static_checks() -> None:
     check("error state escapes the server detail", "escapeHtml(String(detail))" in states)
     check("skeleton is announced to screen readers", 'role="status"' in states and "aria-busy" in states)
     check("empty/error states expose an action hook", "data-state-action" in states)
-    check("reduced-motion users do not get the shimmer", "prefers-reduced-motion" in
-          (ROOT / "frontend" / "index.html").read_text())
+    # The reduced-motion guard for the skeleton shimmer lives in the desktop
+    # shell stylesheet since the CSS extraction (#230).
+    check(
+        "reduced-motion users do not get the shimmer",
+        "prefers-reduced-motion" in (ROOT / "frontend" / "static" / "css" / "desktop.css").read_text(),
+    )
 
 
 def runtime_check() -> None:
@@ -79,8 +83,9 @@ console.log(JSON.stringify({ rows: out.rows, tiles: out.tiles,
   svg: out.empty.includes('<svg'), escaped: out.err.includes('&lt;script&gt;'),
   retry: out.err.includes('data-state-action="retry"'), count: out.count }));
 """
-    proc = subprocess.run([node, "--input-type=module", "-e", script], cwd=str(ROOT),
-                          capture_output=True, text=True, timeout=60)
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", script], cwd=str(ROOT), capture_output=True, text=True, timeout=60
+    )
     if proc.returncode != 0:
         check("states render", False, proc.stderr.strip()[:300])
         return
