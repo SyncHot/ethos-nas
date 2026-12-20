@@ -19,6 +19,8 @@ FILES_JS = "frontend/static/apps/files.js"
 INDEX_HTML = "frontend/index.html"
 # Panel styles live in the shared stylesheet since the CSS extraction.
 STYLES = "frontend/static/css/progress.css"
+# FM chip/status styles moved out of index.html into files.css (#231).
+FILES_CSS = "frontend/static/css/files.css"
 
 
 def _read(rel: str) -> str:
@@ -55,6 +57,7 @@ def main() -> int:
     files_js = _read(FILES_JS)
     index_html = _read(INDEX_HTML)
     styles = _read(STYLES)
+    files_css = _read(FILES_CSS)
 
     # ── 1. Delegation to the shared task center ────────────────────────────
     check("engine imports the shared task helpers",
@@ -129,7 +132,7 @@ def main() -> int:
 
     # ── 7. Styles + placeholder ────────────────────────────────────────────
     for cls in (".fm-status-upload", ".task-progress-retry", ".task-progress-head", ".task-progress-summary"):
-        check(f"CSS defines {cls}", cls in styles or cls in index_html)
+        check(f"CSS defines {cls}", cls in styles or cls in index_html or cls in files_css)
     check("index.html ships the shared panel placeholder", 'id="taskProgressPanel"' in index_html)
     check("no upload-specific panel CSS remains",
           ".upload-progress-" not in index_html and ".upload-progress-" not in styles)
