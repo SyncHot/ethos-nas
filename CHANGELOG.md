@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.90] - 2026-12-20
+### Changed
+- Gallery: item filtering/sorting and the facet computations (timeline,
+  calendar, map, camera chips) moved into a dedicated service module —
+  no behaviour change, API responses are identical (4f841d9).
+
 ## [2.56.89] - 2026-12-20
 ### Changed
 - Gallery: the media index (SQLite schema, EXIF extraction, incremental
