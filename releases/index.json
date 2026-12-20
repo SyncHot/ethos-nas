@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T19:55:42+00:00",
+  "generated_at": "2026-12-20T21:09:16+00:00",
   "latest": {
-    "version": "2.57.17",
-    "git_sha": "e125791",
-    "git_sha_full": "e1257912b8900de786fd85eec61b264cb427b0e5",
-    "build": 872,
-    "released_at": "2026-12-20T19:55:42+00:00",
-    "notes": "App windows: last decorative emoji replaced with shared SVG icons; guard test keeps chrome emoji-free"
+    "version": "2.57.18",
+    "git_sha": "b7ec580",
+    "git_sha_full": "b7ec5804b9216a10663886fa1b6acbba4ad053ee",
+    "build": 875,
+    "released_at": "2026-12-20T21:09:16+00:00",
+    "notes": "Files: internal reorganisation — Trash view moved to its own module, no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.18",
+      "git_sha": "b7ec580",
+      "git_sha_full": "b7ec5804b9216a10663886fa1b6acbba4ad053ee",
+      "build": 875,
+      "released_at": "2026-12-20T21:09:16+00:00",
+      "notes": "Files: internal reorganisation — Trash view moved to its own module, no behaviour change"
+    },
     {
       "version": "2.57.17",
       "git_sha": "e125791",
@@ -201,14 +209,6 @@
       "build": 802,
       "released_at": "2026-12-20T03:36:45+00:00",
       "notes": "Settings: accessible names for delivery/DDNS controls; CI cheap gate green again (#205)"
-    },
-    {
-      "version": "2.56.96",
-      "git_sha": "0a8072d",
-      "git_sha_full": "0a8072d3f628ce1fa1a630c9cf882481e62361b6",
-      "build": 799,
-      "released_at": "2026-12-20T03:26:54+00:00",
-      "notes": "Files: transcode endpoints moved to a dedicated router module (files.py split) — no behaviour change"
     }
   ]
 }
