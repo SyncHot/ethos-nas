@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.6] - 2026-12-20
+### Changed
+- Desktop shell internals: the last inline `onclick` string handlers (topbar theme toggle, login password
+  eye, desktop icons) now use `data-action` attributes with delegated listeners via a new shared
+  `core/delegate.js` helper; intentional `window.*` globals are documented in a new `core/globals.js`
+  (no behaviour change — groundwork for CSP hardening, #213/#30).
+
 ## [2.57.5] - 2026-12-20
 ### Fixed
 - Books PWA: the app opens again after an offline reload — the service worker now serves precached
