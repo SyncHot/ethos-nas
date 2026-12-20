@@ -58,12 +58,11 @@ button, select, input { color: inherit; font: inherit; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.term-pill.is-ok { color: #15803d; border-color: rgba(21, 128, 61, 0.35); }
-:root.dark .term-pill.is-ok { color: #4ade80; }
-.term-pill.is-warn { color: #b45309; border-color: rgba(180, 83, 9, 0.35); }
-:root.dark .term-pill.is-warn { color: #fbbf24; }
-.term-pill.is-bad { color: #b91c1c; border-color: rgba(185, 28, 28, 0.35); }
-:root.dark .term-pill.is-bad { color: #f87171; }
+/* Status colours come from tokens.css (--status-*, #232 hex sweep); the
+   :root.dark overrides used to live here and now live with the tokens. */
+.term-pill.is-ok { color: var(--status-ok); border-color: rgba(21, 128, 61, 0.35); }
+.term-pill.is-warn { color: var(--status-warn); border-color: rgba(180, 83, 9, 0.35); }
+.term-pill.is-bad { color: var(--status-bad); border-color: rgba(185, 28, 28, 0.35); }
 
 .term-icon-btn {
     width: 34px; height: 34px; padding: 0;
@@ -106,8 +105,7 @@ button, select, input { color: inherit; font: inherit; }
     cursor: pointer;
 }
 .term-menu button:hover, .term-menu a:hover { background: var(--surface-1); }
-.term-menu #term-logout { color: #b91c1c; }
-:root.dark .term-menu #term-logout { color: #f87171; }
+.term-menu #term-logout { color: var(--status-bad); }
 .term-menu-row {
     display: flex;
     align-items: center;
@@ -193,8 +191,7 @@ button, select, input { color: inherit; font: inherit; }
     line-height: 1;
     cursor: pointer;
 }
-.term-tab-close:hover { color: #b91c1c; background: var(--surface-1); }
-:root.dark .term-tab-close:hover { color: #f87171; }
+.term-tab-close:hover { color: var(--status-bad); background: var(--surface-1); }
 .term-tab-add {
     flex: none;
     width: 30px;
@@ -284,8 +281,7 @@ button, select, input { color: inherit; font: inherit; }
 .term-card h1 { margin: 0 0 6px; font-size: 21px; letter-spacing: -0.03em; }
 .term-card[hidden] { display: none !important; }
 .term-muted { margin: 0 0 12px; color: var(--text-3); font-size: 12px; line-height: 1.55; }
-.term-error { min-height: 16px; margin: 8px 0 0; color: #b91c1c; font-size: 11px; font-weight: 600; line-height: 1.4; }
-:root.dark .term-error { color: #f87171; }
+.term-error { min-height: 16px; margin: 8px 0 0; color: var(--status-bad); font-size: 11px; font-weight: 600; line-height: 1.4; }
 
 #term-login-form { display: flex; flex-direction: column; gap: 9px; }
 #term-login-form label {
@@ -310,7 +306,7 @@ button, select, input { color: inherit; font: inherit; }
     border: 1px solid var(--accent);
     border-radius: 9px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
@@ -339,9 +335,9 @@ button, select, input { color: inherit; font: inherit; }
     border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
     pointer-events: auto; overflow: hidden;
 }
-.notification-success { border-left-color: #15803d; }
-.notification-error { border-left-color: #b91c1c; }
-.notification-warning { border-left-color: #d97706; }
+.notification-success { border-left-color: var(--status-ok); }
+.notification-error { border-left-color: var(--status-bad); }
+.notification-warning { border-left-color: var(--status-warn); }
 .notification-icon {
     width: 22px; height: 22px; flex: none;
     display: inline-flex; align-items: center; justify-content: center;

@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.14] - 2026-12-20
+### Changed
+
+- Desktop shell: the login screen and first-run setup are styled by
+  `static/css/login.css` and driven by `static/js/login.js` / `static/js/theme.js` —
+  `index.html` drops below 300 lines with no inline style or app-script blocks (#232).
+- Terminal: status colours (pills, errors, notification accents) follow the shared
+  theme tokens instead of hardcoded hex values; the accent token now provably
+  propagates to the desktop, Files and Terminal (#232).
+
 ## [2.57.13] - 2026-12-20
 ### Changed
 - Desktop shell internals: the desktop/chrome stylesheet (topbar, taskbar, desktop icons, wallpapers,

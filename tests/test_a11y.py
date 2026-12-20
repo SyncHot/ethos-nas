@@ -29,9 +29,10 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 def contrast(fg: str, bg: str) -> float:
     def lum(hex_color: str) -> float:
         h = hex_color.lstrip("#")
-        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        r, g, b = (int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))
         f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4  # noqa: E731
         return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+
     a, b = lum(fg), lum(bg)
     hi, lo = max(a, b), min(a, b)
     return (hi + 0.05) / (lo + 0.05)
@@ -51,44 +52,56 @@ def main() -> int:
         ("_focusables(box)", "modal traps Tab"),
         ("_lastFocused", "modal restores focus on close"),
         ("addEventListener('keydown', _kd, true)", "modal handles Escape in capture phase"),
-        ("aria-label=\"Close dialog\"", "modal close button is labelled"),
+        ('aria-label="Close dialog"', "modal close button is labelled"),
     ]:
         check(why, needle in modal, needle)
 
     check("confirm dialog is an alertdialog", "setAttribute('role', 'alertdialog')" in confirm)
-    check("confirm Escape is not once-only",
-          "{ once: true }" not in re.sub(r"//[^\n]*", "", confirm),
-          "still binds the handler with { once: true }")
+    check(
+        "confirm Escape is not once-only",
+        "{ once: true }" not in re.sub(r"//[^\n]*", "", confirm),
+        "still binds the handler with { once: true }",
+    )
     check("confirm restores focus", "opener.focus()" in confirm)
 
     # ── live region, focus rings, theme ───────────────────────────────────
+    # The shell CSS was extracted out of index.html (#230/#232): focus rings,
+    # reduced-motion and the theme palette now live in the stylesheets, so the
+    # guards read the concatenated CSS surface instead of the old inline block.
+    css_surface = "\n".join(
+        (STATIC / "css" / name).read_text() for name in ("tokens.css", "desktop.css", "ethos-ui.css")
+    )
     check("toasts are announced (aria-live)", 'aria-live="polite"' in html and 'role="status"' in html)
-    check("keyboard focus is visible", ":focus-visible" in html)
-    check("reduced motion is respected", "prefers-reduced-motion" in html)
+    check("keyboard focus is visible", ":focus-visible" in css_surface)
+    check("reduced motion is respected", "prefers-reduced-motion" in css_surface)
 
     # `--bg` was missing, so every app fell back to a hardcoded dark colour and
     # the *light* theme rendered dark windows with dark text (1.49:1).
-    check("--bg is defined for both themes", html.count("--bg:") >= 3, f"{html.count('--bg:')} definitions")
+    check(
+        "--bg is defined for both themes", css_surface.count("--bg:") >= 3, f"{css_surface.count('--bg:')} definitions"
+    )
 
     def theme_var(block: str, name: str) -> str | None:
         m = re.search(rf"{re.escape(name)}:\s*(#[0-9a-fA-F]{{6}})", block)
         return m.group(1) if m else None
 
-    light_block = html.split(":root {", 1)[1].split("}", 1)[0]
-    dark_block = html.split(":root.dark {", 1)[1].split("}", 1)[0]
+    tokens_css = (STATIC / "css" / "tokens.css").read_text()
+    light_block = tokens_css.split(":root {", 1)[1].split("}", 1)[0]
+    dark_block = tokens_css.split(":root.dark {", 1)[1].split("}", 1)[0]
     for name, minimum in (("--text-2", 4.5), ("--text-3", 4.5)):
         light = theme_var(light_block, name)
         dark = theme_var(dark_block, name)
-        check(f"light {name} ≥ {minimum}:1 on white",
-              bool(light) and contrast(light, "#ffffff") >= minimum, f"{light}")
-        check(f"dark {name} ≥ {minimum}:1 on --surface-2",
-              bool(dark) and contrast(dark, "#1a2332") >= minimum, f"{dark}")
+        check(f"light {name} ≥ {minimum}:1 on white", bool(light) and contrast(light, "#ffffff") >= minimum, f"{light}")
+        check(
+            f"dark {name} ≥ {minimum}:1 on --surface-2", bool(dark) and contrast(dark, "#1a2332") >= minimum, f"{dark}"
+        )
 
     # ── window chrome ─────────────────────────────────────────────────────
-    check("window controls are labelled", manager.count('aria-label="Close window"') >= 1
-          and 'aria-label="Minimize window"' in manager)
-    check("taskbar items are keyboard operable", "setAttribute('role', 'button')" in manager
-          and "onkeydown" in manager)
+    check(
+        "window controls are labelled",
+        manager.count('aria-label="Close window"') >= 1 and 'aria-label="Minimize window"' in manager,
+    )
+    check("taskbar items are keyboard operable", "setAttribute('role', 'button')" in manager and "onkeydown" in manager)
 
     # ── form controls have names ──────────────────────────────────────────
     unnamed = []
@@ -103,23 +116,25 @@ def main() -> int:
     shell_js = (STATIC / "core" / "ui-shell.js").read_text()
     ui_css = (STATIC / "css" / "ethos-ui.css").read_text()
     check("app shell marks the active section", "aria-current" in shell_js)
-    check("app shell announces status changes",
-          'role="status"' in shell_js and 'aria-live="polite"' in shell_js)
+    check("app shell announces status changes", 'role="status"' in shell_js and 'aria-live="polite"' in shell_js)
     check("app shell keeps a visible focus ring", ":focus-visible" in ui_css)
 
     settings_src = (STATIC / "apps" / "settings.js").read_text()
-    no_hook = [tag for tag in re.findall(r"<button\b[^>]*>", settings_src)
-               if "data-testid" not in tag and "data-action" not in tag and "data-wp" not in tag]
+    no_hook = [
+        tag
+        for tag in re.findall(r"<button\b[^>]*>", settings_src)
+        if "data-testid" not in tag and "data-action" not in tag and "data-wp" not in tag
+    ]
     check("Settings buttons have a stable hook", not no_hook, "; ".join(no_hook[:3]))
-    unnamed_inputs = [tag for tag in re.findall(r"<input\b[^>]*>", settings_src)
-                      if "aria-label" not in tag and "id=" not in tag]
+    unnamed_inputs = [
+        tag for tag in re.findall(r"<input\b[^>]*>", settings_src) if "aria-label" not in tag and "id=" not in tag
+    ]
     check("Settings inputs have an accessible name", not unnamed_inputs, "; ".join(unnamed_inputs[:3]))
 
     # ── chips carry white text on AA-safe colours ─────────────────────────
     # The Kanban board is an `ethos-kanban` package now, so the source only
     # exists in a sibling checkout; CI has no packages checkout and skips it.
-    kanban = (Path(__file__).resolve().parent.parent.parent
-              / "ethos-packages" / "ethos-kanban" / "frontend" / "app.js")
+    kanban = Path(__file__).resolve().parent.parent.parent / "ethos-packages" / "ethos-kanban" / "frontend" / "app.js"
     if kanban.is_file():
         kanban_src = kanban.read_text()
         m = re.search(r"LABEL_COLORS = \[([^\]]+)\]", kanban_src)

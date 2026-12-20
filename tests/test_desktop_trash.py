@@ -8,6 +8,7 @@ disappear after a reload. This test needs no server.
 
 Run:  .venv/bin/python tests/test_desktop_trash.py
 """
+
 import re
 import sys
 from pathlib import Path
@@ -47,7 +48,6 @@ def main() -> int:
     app_js = _read("frontend/static/app.js")
     files_js = _read("frontend/static/apps/files.js")
     icons_js = _read("frontend/static/core/app-icons.js")
-    index_html = _read("frontend/index.html")
     trash_path = ROOT / "frontend/static/core/desktop-trash.js"
 
     # ── 1. The id is registered everywhere the layout is validated ──────────
@@ -66,8 +66,11 @@ def main() -> int:
 
     # ── 2. Desktop icon: badge + bottom-right default cell ─────────────────
     check("icon markup carries the badge element", "desktopTrashBadge" in registry)
-    check("badge CSS exists", ".desktop-trash-badge" in index_html)
-    check("drop highlight CSS exists", ".trash-drop-target" in index_html)
+    # The badge/drop CSS moved out of index.html into desktop.css (#230);
+    # the guard followed the stylesheet, not the old inline location.
+    desktop_css = _read("frontend/static/css/desktop.css")
+    check("badge CSS exists", ".desktop-trash-badge" in desktop_css)
+    check("drop highlight CSS exists", ".trash-drop-target" in desktop_css)
     check("placement reserves the bottom-right cell for trash", "id !== 'trash'" in registry)
 
     # ── 3. Trash behaviour module + wiring ────────────────────────────────
@@ -75,9 +78,10 @@ def main() -> int:
     trash_js = trash_path.read_text(encoding="utf-8") if trash_path.is_file() else ""
     for fn in ("openTrashFromDesktop", "emptyTrashFromDesktop", "refreshTrashBadge", "initDesktopTrash"):
         check(f"desktop-trash exports {fn}", bool(re.search(rf"export (async )?function {fn}\b", trash_js)))
-    check("registry reuses the trash actions", all(
-        name in registry for name in ("openTrashFromDesktop", "emptyTrashFromDesktop", "refreshTrashBadge")
-    ))
+    check(
+        "registry reuses the trash actions",
+        all(name in registry for name in ("openTrashFromDesktop", "emptyTrashFromDesktop", "refreshTrashBadge")),
+    )
     check("context menu offers Empty Trash", "icon-ctx-trash-empty" in registry)
     check("app.js intercepts openApp('trash')", "appId === 'trash'" in app_js)
     check("app.js seeds the icon once", "ensureTrashPinned" in app_js)
@@ -96,10 +100,9 @@ def main() -> int:
     check("badge listens for the event", "ethos:trash-changed" in trash_js)
 
     # ── 6. Per-user recycle bin + admin all-users view ────────────────────
-    service_js = (ROOT / "backend/services/trash_service.py")
+    service_js = ROOT / "backend/services/trash_service.py"
     check("per-user trash service exists", service_js.is_file())
-    check("admin all-users toggle wired", "fmTrashToggleScope" in files_js
-          and "fm-trash-scope-toggle" in files_js)
+    check("admin all-users toggle wired", "fmTrashToggleScope" in files_js and "fm-trash-scope-toggle" in files_js)
     check("admin all-users request uses all=1", "'/api/files/trash?all=1'" in files_js)
     check("admin row actions pass owner=", "?owner=" in files_js)
     check("trash scoped per window", "_trashScope" in files_js)

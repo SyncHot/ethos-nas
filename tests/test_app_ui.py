@@ -309,6 +309,56 @@ def main() -> int:
             str(tokens_css.count(token)),
         )
 
+    # ── 9. index.html budget + no runtime style injection (#232, parent #34) ──
+    # Parent AC1: index.html stays under 300 lines — no <style> blocks and no
+    # inline app scripts (the single Tailwind vendor-config line is the only
+    # exception). Parent AC2: no app/core JS creates a style element at
+    # runtime; books/epub.js styling the EPUB document inside its iframe is
+    # the documented exception.
+    index_lines = index_html.splitlines()
+    check("index.html stays under 300 lines", len(index_lines) < 300, str(len(index_lines)))
+    check("index.html has no <style> block", "<style" not in index_html)
+    inline_scripts = [m.strip() for m in re.findall(r"<script>(.*?)</script>", index_html, re.DOTALL)]
+    tailwind_config = "tailwind.config = { darkMode: 'class' };"
+    stray_scripts = [s for s in inline_scripts if s and s != tailwind_config]
+    check(
+        "index.html has no inline app scripts (Tailwind config excepted)",
+        not stray_scripts,
+        f"{len(stray_scripts)} inline script block(s)",
+    )
+    check("index.html links login.css", "/static/css/login.css" in index_html)
+    check(
+        "index.html loads the extracted pre-auth scripts",
+        "/static/js/login.js" in index_html and "/static/js/theme.js" in index_html,
+    )
+    for rel in ("frontend/static/js/login.js", "frontend/static/js/theme.js"):
+        check(f"{rel} exists", (ROOT / rel).is_file(), rel)
+
+    style_create = re.compile(r"createElement\(\s*['\"]style['\"]\s*\)")
+    runtime_style_exempt = {"books/epub.js"}  # styles the EPUB document inside its iframe
+    style_offenders = []
+    for js_path in sorted(STATIC.rglob("*.js")):
+        if "vendor" in js_path.parts:
+            continue
+        rel = js_path.relative_to(STATIC).as_posix()
+        if rel in runtime_style_exempt:
+            continue
+        if style_create.search(js_path.read_text(encoding="utf-8")):
+            style_offenders.append(rel)
+    check("no app/core JS creates a style element at runtime", not style_offenders, ", ".join(style_offenders))
+
+    # The terminal stylesheet rides on tokens.css (--status-*, --on-accent);
+    # strip comments first — an issue number like #232 is not a colour (#93).
+    terminal_css = _read("frontend/static/css/terminal.css")
+    terminal_code = "\n".join(
+        line for line in terminal_css.splitlines() if not line.strip().startswith(("//", "*", "/*"))
+    )
+    check(
+        "terminal.css has no hardcoded hex colour",
+        not HEX_COLOUR.search(terminal_code),
+        ", ".join(HEX_COLOUR.findall(terminal_code)[:3]),
+    )
+
     print()
     if failures:
         print(f"{len(failures)} app-UI check(s) failed")

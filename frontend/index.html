@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EthOS NAS — Desktop</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
-    <!-- Installable app (TODO.md P3-14): manifest + icons + theme colours.
-         The service worker (/sw.js) is registered from static/app.js. -->
+    <!-- Installable app (TODO.md P3-14); /sw.js is registered from static/app.js. -->
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#2563eb" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
@@ -16,20 +15,14 @@
     <meta name="apple-mobile-web-app-title" content="EthOS">
     <meta name="mobile-web-app-capable" content="yes">
     <script src="/static/vendor/tailwind/tailwind.js"></script>
-    <!-- Class-based dark mode: Tailwind `dark:` variants follow the EthOS theme
-         toggle (<html class="dark">) instead of the OS prefers-color-scheme. -->
+    <!-- Class-based dark mode: Tailwind `dark:` follows the EthOS theme toggle, not the OS. -->
     <script>tailwind.config = { darkMode: 'class' };</script>
-
-    <!-- xterm.js 5 (pinned 5.5.0 / addon-fit 0.10.0, UMD → window.Terminal /
-         window.FitAddon) — powers the Terminal app's PTY emulation. Vendored
-         locally (frontend/static/vendor/xterm/) and precached by sw.js so the
-         Terminal works offline; loaded eagerly so a shell is ready immediately. -->
+    <!-- xterm.js 5 (pinned 5.5.0 / addon-fit 0.10.0, UMD) — Terminal PTY emulation;
+         vendored + precached by sw.js, loaded eagerly so a shell is ready. -->
     <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
     <script src="/static/vendor/xterm/xterm.js"></script>
     <script src="/static/vendor/xterm/addon-fit.js"></script>
-
-    <!-- CodeMirror 5 (pinned) — powers the Code Editor app. Loaded eagerly so the
-         editor is ready the moment a window opens; ~30 small files vendored under /static/vendor. -->
+    <!-- CodeMirror 5 (pinned) — Code Editor; eager, ~30 files vendored under /static/vendor. -->
     <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css">
     <link rel="stylesheet" href="/static/vendor/codemirror/theme/material-darker.min.css">
     <link rel="stylesheet" href="/static/vendor/codemirror/addon/dialog/dialog.min.css">
@@ -81,20 +74,19 @@
     <script src="/static/vendor/codemirror/addon/fold/markdown-fold.min.js"></script>
     <!-- Active line highlight -->
     <script src="/static/vendor/codemirror/addon/selection/active-line.min.js"></script>
-
     <!-- Markdown preview (Code Editor): marked renders, DOMPurify sanitizes. -->
     <script src="/static/vendor/marked.min.js"></script>
     <script src="/static/vendor/purify.min.js"></script>
-
     <!-- Desktop shell & chrome styles — extracted from the inline block (#230). -->
     <link rel="stylesheet" href="/static/css/desktop.css">
-    <!-- Shared core app shell (docs/app-ui.md). Loaded after the desktop styles
-         so the .ui-* component layer can rely on the theme tokens above. -->
+    <!-- Shared core app shell (docs/app-ui.md), after desktop.css so .ui-* sees the tokens. -->
     <link rel="stylesheet" href="/static/css/ethos-ui.css">
     <link rel="stylesheet" href="/static/css/progress.css">
     <link rel="stylesheet" href="/static/css/ribbon-host.css">
     <!-- Files app styles — extracted from the inline block above (#231). -->
     <link rel="stylesheet" href="/static/css/files.css">
+    <!-- Login overlay + first-run setup styles — extracted from the inline blocks (#232). -->
+    <link rel="stylesheet" href="/static/css/login.css">
 </head>
 <body>
     <!-- Wallpaper -->
@@ -152,7 +144,6 @@
             </div>
         </div>
     </div>
-
     <!-- Desktop Icons -->
     <div class="desktop-icons" id="desktopIcons">
         <!-- Icons are pinned by the user via the App Drawer (Ubuntu style) — starts empty -->
@@ -160,7 +151,6 @@
 
     <!-- Taskbar -->
     <div class="taskbar" id="taskbar"></div>
-
     <!-- Edge strips: reveal the auto-hidden top bar / dock in immersive mode -->
     <div class="bar-trigger" id="barTriggerTop" data-testid="bar-trigger-top"></div>
     <div class="bar-trigger" id="barTriggerBottom" data-testid="bar-trigger-bottom"></div>
@@ -168,14 +158,12 @@
     <!-- Modal Overlay (transparent, no darkening) -->
     <div class="modal-overlay" id="modalOverlay"></div>
 
-    <!-- Toast Container (notifications + upload panel target) -->
-    <!-- aria-live: screen readers announce toasts (role=status keeps it polite) -->
+    <!-- Toast container (notifications + upload panel target); role=status keeps SR announcements polite. -->
     <div class="toast-container" id="toastContainer" role="status" aria-live="polite"
          aria-atomic="false" aria-relevant="additions"></div>
 
     <!-- Notification Center — right-edge sheet, global history (core/notification-center.js).
-         Ids/testids are stable test anchors: notificationDrawer, notification-trigger,
-         notificationCount, notification-event-<id>, notification-mark-all-read, … -->
+         Ids/testids are stable test anchors (notificationDrawer, notification-trigger, …). -->
     <aside id="notificationDrawer" class="notification-drawer" role="dialog" aria-modal="false"
            aria-labelledby="notificationDrawerTitle">
         <div class="notification-drawer-header">
@@ -221,352 +209,85 @@
     <!-- Unified task progress panel (core/progress.js — placeholder for initial DOM presence) -->
     <div id="taskProgressPanel" class="task-progress-panel" style="display:none;"></div>
 
-    <!-- PAM Login Form (fullscreen centered overlay) -->
+    <!-- PAM Login Form (fullscreen overlay). Styles: css/login.css; logic: js/login.js + js/theme.js (#232). -->
     <div id="loginOverlay" class="login-screen" style="display:none;">
         <div class="login-box">
-            <div style="text-align:center;margin-bottom:32px;">
-                <div style="font-size:56px;display:block;margin-bottom:16px;filter:drop-shadow(0 4px 20px rgba(53,132,228,0.3));line-height:1;">&#x1F5A5;</div>
-                <div style="font-size:28px;font-weight:700;color:var(--login-title);letter-spacing:-0.5px;">EthOS NAS</div>
-                <div id="loginSubtitle" style="font-size:13px;color: var(--text-3);margin-top:6px;">Sign in with your Linux credentials</div>
+            <div class="login-head">
+                <span class="login-logo">&#x1F5A5;</span>
+                <div class="login-title">EthOS NAS</div>
+                <div id="loginSubtitle" class="login-subtitle">Sign in with your Linux credentials</div>
             </div>
-            <form id="loginForm" data-testid="login-form" onsubmit="return false;" autocomplete="on">
-                <div style="margin-bottom:18px;">
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Username</label>
-                    <div style="position:relative;">
-                        <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color: var(--text-3);font-size:16px;pointer-events:none;">👤</span>
-                        <input id="loginUsername" type="text" autocomplete="username" placeholder="Enter your username" data-testid="login-username" autofocus 
-                            style="width:100%;padding:12px 16px 12px 42px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+            <form id="loginForm" data-testid="login-form" autocomplete="on">
+                <div class="login-field">
+                    <label class="login-label" for="loginUsername">Username</label>
+                    <div class="login-input-wrap">
+                        <span class="login-input-icon">👤</span>
+                        <input id="loginUsername" class="login-input" type="text" autocomplete="username" placeholder="Enter your username" data-testid="login-username" autofocus />
                     </div>
                 </div>
-                <div style="margin-bottom:22px;">
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Password</label>
-                    <div style="position:relative;">
-                        <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color: var(--text-3);font-size:16px;pointer-events:none;z-index:1;">🔑</span>
-                        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" data-testid="login-password" 
-                            style="width:100%;padding:12px 42px 12px 42px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
-                        <button type="button" id="loginPwToggle" tabindex="-1" 
-                            style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color: var(--text-3);font-size:16px;cursor:pointer;padding:4px;z-index:1;line-height:1;transition:color 0.15s;" 
-                            data-action="toggle-password-visibility"
-                            onmouseenter="this.style.color = 'var(--text-2)'" onmouseleave="this.style.color = 'var(--text-3)'">👁️</button>
+                <div class="login-field-lg">
+                    <label class="login-label" for="loginPassword">Password</label>
+                    <div class="login-input-wrap">
+                        <span class="login-input-icon">🔑</span>
+                        <input id="loginPassword" class="login-input login-input--pw" type="password" autocomplete="current-password" placeholder="Enter your password" data-testid="login-password" />
+                        <button type="button" id="loginPwToggle" class="login-pw-toggle" tabindex="-1" data-action="toggle-password-visibility">👁️</button>
                     </div>
                 </div>
-                <!-- Second factor (#188): revealed when the server answers a
-                     correct password with totp_required — hidden otherwise. -->
-                <div id="loginTotpRow" data-testid="login-totp-row" style="margin-bottom:22px;display:none;">
-                    <label for="loginTotp" style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Two-factor code</label>
-                    <div style="position:relative;">
-                        <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color: var(--text-3);font-size:16px;pointer-events:none;">🛡️</span>
-                        <input id="loginTotp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code or recovery code" data-testid="login-totp"
-                            style="width:100%;padding:12px 16px 12px 42px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+                <!-- Second factor (#188): revealed on totp_required, hidden otherwise. -->
+                <div id="loginTotpRow" class="login-totp-row" data-testid="login-totp-row">
+                    <label class="login-label" for="loginTotp">Two-factor code</label>
+                    <div class="login-input-wrap">
+                        <span class="login-input-icon">🛡️</span>
+                        <input id="loginTotp" class="login-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code or recovery code" data-testid="login-totp" />
                     </div>
                 </div>
-                <button id="loginSubmitBtn" data-testid="login-submit" type="submit" 
-                    style="width:100%;padding:13px;border-radius:12px;border:none;background:linear-gradient(135deg,#3584e4,#2563eb);color:var(--login-submit-text);font-size:15px;font-weight:700;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px;">
+                <button id="loginSubmitBtn" class="login-submit" data-testid="login-submit" type="submit">
                     <span id="loginBtnText">Sign in</span>
-                    <span id="loginBtnSpinner" style="display:none;width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--login-submit-text);border-radius:50%;animation:spin 0.7s linear infinite;"></span>
+                    <span id="loginBtnSpinner" class="login-spinner"></span>
                 </button>
             </form>
-            <!-- First-run setup: shown instead of the login form while the
-                 appliance is unclaimed (see backend/routers/setup.py). The code
-                 is printed on the appliance's own screen, so the first browser
-                 on the network cannot claim the box for itself. -->
-            <div id="setupPanel" data-testid="setup-panel" style="display:none;">
-                <p style="margin:0 0 18px;font-size:13px;line-height:1.6;color:var(--text-2);" data-setup-intro>
+            <!-- First-run setup: replaces the login form while the appliance is
+                 unclaimed (backend/routers/setup.py); the code is printed on the
+                 appliance's own screen so a random browser cannot claim it. -->
+            <div id="setupPanel" class="setup-panel" data-testid="setup-panel">
+                <p class="setup-intro" data-setup-intro>
                     This appliance has not been set up yet. Enter the
                     <strong>setup code</strong> shown on its screen, then choose the
                     password for <strong id="setupUser">the admin account</strong>.
                 </p>
-                <div style="margin-bottom:16px;" data-setup-code-field>
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Setup code</label>
-                    <input id="setupCode" data-testid="setup-code" type="text" autocomplete="one-time-code" spellcheck="false"
-                        placeholder="ABCD-EFGH" autofocus
-                        style="width:100%;padding:12px 16px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:16px;letter-spacing:2px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+                <div class="setup-field" data-setup-code-field>
+                    <label class="login-label" for="setupCode">Setup code</label>
+                    <input id="setupCode" class="login-input setup-code-input" data-testid="setup-code" type="text" autocomplete="one-time-code" spellcheck="false" placeholder="ABCD-EFGH" autofocus />
                 </div>
-                <div style="margin-bottom:16px;">
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Username</label>
-                    <input id="setupUsername" data-testid="setup-username" type="text" autocomplete="username" spellcheck="false"
-                        placeholder="ethosadmin"
-                        style="width:100%;padding:12px 16px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
-                    <small style="display:block;margin-top:6px;font-size:11px;color: var(--text-3);">Lowercase letters, digits, <code>-</code> and <code>_</code>. Leave it to keep the name above.</small>
+                <div class="setup-field">
+                    <label class="login-label" for="setupUsername">Username</label>
+                    <input id="setupUsername" class="login-input" data-testid="setup-username" type="text" autocomplete="username" spellcheck="false" placeholder="ethosadmin" />
+                    <small class="setup-hint">Lowercase letters, digits, <code>-</code> and <code>_</code>. Leave it to keep the name above.</small>
                 </div>
-                <div style="margin-bottom:16px;">
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">New password</label>
-                    <input id="setupPassword" data-testid="setup-password" type="password" autocomplete="new-password"
-                        placeholder="At least 10 characters"
-                        style="width:100%;padding:12px 16px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+                <div class="setup-field">
+                    <label class="login-label" for="setupPassword">New password</label>
+                    <input id="setupPassword" class="login-input" data-testid="setup-password" type="password" autocomplete="new-password" placeholder="At least 10 characters" />
                 </div>
-                <div style="margin-bottom:22px;">
-                    <label style="display:block;font-size:11px;font-weight:700;color: var(--text-2);margin-bottom:6px;letter-spacing:0.5px;text-transform:uppercase;">Repeat password</label>
-                    <input id="setupConfirm" data-testid="setup-confirm" type="password" autocomplete="new-password"
-                        placeholder="Same password again"
-                        style="width:100%;padding:12px 16px;border-radius:12px;border:1.5px solid var(--border);background:var(--login-input-bg);color:var(--login-input-text);font-size:14px;outline:none;transition:border-color 0.2s,box-shadow 0.2s;" />
+                <div class="login-field-lg">
+                    <label class="login-label" for="setupConfirm">Repeat password</label>
+                    <input id="setupConfirm" class="login-input" data-testid="setup-confirm" type="password" autocomplete="new-password" placeholder="Same password again" />
                 </div>
-                <button id="setupSubmitBtn" data-testid="setup-submit" type="button"
-                    style="width:100%;padding:13px;border-radius:12px;border:none;background:linear-gradient(135deg,#3584e4,#2563eb);color:var(--login-submit-text);font-size:15px;font-weight:700;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px;">
+                <button id="setupSubmitBtn" class="login-submit" data-testid="setup-submit" type="button">
                     <span id="setupBtnText">Set up this appliance</span>
                 </button>
-                <div style="text-align:center;margin-top:14px;">
-                    <a href="#" id="setupShowLogin" style="color:var(--text-3);font-size:12px;text-decoration:none;">Already set up? Sign in</a>
+                <div class="setup-login-footer">
+                    <a href="#" id="setupShowLogin" class="setup-login-link">Already set up? Sign in</a>
                 </div>
             </div>
-            <div id="loginError" style="text-align:center;color:var(--login-error-text);font-size:13px;min-height:22px;margin-top:16px;display:flex;align-items:center;justify-content:center;gap:6px;"></div>
+            <div id="loginError" class="login-error"></div>
         </div>
     </div>
 
-    <style>
-        /* Login input focus styles */
-        #loginUsername:focus, #loginPassword:focus {
-            border-color: #3584e4 !important;
-            box-shadow: 0 0 0 3px rgba(53,132,228,0.15) !important;
-        }
-        #loginSubmitBtn:hover:not(:disabled) {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 20px rgba(53,132,228,0.35);
-        }
-        #loginSubmitBtn:active:not(:disabled) {
-            transform: translateY(0);
-        }
-        #loginSubmitBtn:disabled {
-            opacity: 0.7;
-            cursor: not-allowed;
-        }
-        /* Shake animation for error */
-        @keyframes shake {
-            0%, 100% { transform: translateX(0); }
-            10%, 50%, 90% { transform: translateX(-4px); }
-            30%, 70% { transform: translateX(4px); }
-        }
-        .login-error-shake {
-            animation: shake 0.4s ease-in-out;
-        }
-    </style>
-
-    <!-- PAM Login logic (inline, non-module) -->
-    <script>
-        // Show login overlay on page load if no valid token
-        (function() {
-            function isAuthed() {
-                try {
-                    var t = localStorage.getItem('token') || '';
-                    if (!t) return false;
-                    var p = t.split('.')[1]; var pad = p; while (pad.length % 4) pad += '=';
-                    var d = JSON.parse(atob(pad.replace(/-/g, '+').replace(/_/g, '/')));
-                    return !!(d && d.exp && d.exp > Date.now() / 1000);
-                } catch (_) { return false; }
-            }
-
-            if (!isAuthed()) {
-                document.getElementById('loginOverlay').style.display = 'flex';
-                // A flashed appliance boots with a pending setup state: ask the
-                // server (public endpoint, no secrets) and show the claim form
-                // instead of the login form.
-                fetch('/api/setup/status', { cache: 'no-store' })
-                    .then(function(res) { return res.ok ? res.json() : null; })
-                    .then(function(state) { if (state && state.required) showSetup(state); })
-                    .catch(function(_) { /* older server or offline: keep the login form */ });
-            } else {
-                var overlay = document.getElementById('loginOverlay');
-                if (overlay) overlay.style.display = 'none';
-            }
-
-            function showSetup(state) {
-                var form = document.getElementById('loginForm');
-                var panel = document.getElementById('setupPanel');
-                if (!form || !panel) return;
-                form.style.display = 'none';
-                panel.style.display = 'block';
-                // On the appliance's own network the code is unnecessary: the
-                // person who flashed it is already there. It is only demanded
-                // when the request arrives through a proxy or from outside.
-                var needsCode = state.code_required !== false;
-                panel.dataset.noCode = needsCode ? '' : '1';
-                var codeField = panel.querySelector('[data-setup-code-field]');
-                if (codeField) codeField.style.display = needsCode ? '' : 'none';
-                var intro = panel.querySelector('[data-setup-intro]');
-                if (intro && !needsCode) {
-                    // The username field sits right below; naming one account
-                    // here would read as if it were fixed.
-                    intro.textContent = 'This appliance has not been set up yet. '
-                        + 'Choose the admin username and password.';
-                }
-                var subtitle = document.getElementById('loginSubtitle');
-                if (subtitle) subtitle.textContent = 'First-run setup';
-                var user = document.getElementById('setupUser');
-                if (user && state.user) user.textContent = state.user;
-                var nameEl = document.getElementById('setupUsername');
-                if (nameEl) nameEl.value = state.user || '';
-                var focusEl = needsCode ? document.getElementById('setupCode')
-                                        : document.getElementById('setupPassword');
-                if (focusEl) focusEl.focus();
-            }
-
-            function showLoginForm() {
-                var form = document.getElementById('loginForm');
-                var panel = document.getElementById('setupPanel');
-                if (panel) panel.style.display = 'none';
-                if (form) form.style.display = 'block';
-                var subtitle = document.getElementById('loginSubtitle');
-                if (subtitle) subtitle.textContent = 'Sign in with your Linux credentials';
-                var user = document.getElementById('loginUsername');
-                if (user) user.focus();
-            }
-
-            function setupFail(message) {
-                var errorEl = document.getElementById('loginError');
-                if (!errorEl) return;
-                errorEl.textContent = '❌ ' + message;
-                errorEl.classList.remove('login-error-shake');
-                void errorEl.offsetWidth;
-                errorEl.classList.add('login-error-shake');
-            }
-
-            function submitSetup() {
-                var codeEl = document.getElementById('setupCode');
-                var pwEl = document.getElementById('setupPassword');
-                var confirmEl = document.getElementById('setupConfirm');
-                var errorEl = document.getElementById('loginError');
-                var btn = document.getElementById('setupSubmitBtn');
-                var btnText = document.getElementById('setupBtnText');
-                var code = (codeEl ? codeEl.value : '').trim();
-                var usernameEl = document.getElementById('setupUsername');
-                var username = (usernameEl ? usernameEl.value : '').trim();
-                var password = pwEl ? pwEl.value : '';
-                var confirm = confirmEl ? confirmEl.value : '';
-                var panel = document.getElementById('setupPanel');
-                var needsCode = !(panel && panel.dataset.noCode);
-
-                if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('login-error-shake'); }
-                if (needsCode && !code) { setupFail('Enter the setup code shown on the appliance screen'); return; }
-                if (username && !/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) {
-                    setupFail('Usernames use lowercase letters, digits, - and _');
-                    return;
-                }
-                if (password.length < 10) { setupFail('Use at least 10 characters'); return; }
-                if (password !== confirm) { setupFail('The two passwords do not match'); return; }
-
-                if (btn) btn.disabled = true;
-                if (btnText) btnText.textContent = 'Setting up…';
-
-                fetch('/api/setup/claim', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code: code, password: password, username: username })
-                }).then(function(res) { return res.json().then(function(d) { return { status: res.status, data: d }; }); })
-                .then(function(result) {
-                    if (result.status === 200 && result.data && result.data.token) {
-                        localStorage.setItem('token', result.data.token);
-                        window.location.reload();
-                        return;
-                    }
-                    var detail = (result.data && result.data.detail) || 'Setup failed';
-                    setupFail(detail);
-                    if (pwEl) { pwEl.value = ''; pwEl.focus(); }
-                    if (confirmEl) confirmEl.value = '';
-                }).catch(function(_) {
-                    setupFail('Connection failed. Is the server running?');
-                }).finally(function() {
-                    if (btn) btn.disabled = false;
-                    if (btnText) btnText.textContent = 'Set up this appliance';
-                });
-            }
-
-            document.getElementById('setupSubmitBtn')?.addEventListener('click', submitSetup);
-            document.getElementById('setupShowLogin')?.addEventListener('click', function(e) {
-                e.preventDefault();
-                showLoginForm();
-            });
-            ['setupCode', 'setupPassword', 'setupConfirm'].forEach(function(id) {
-                document.getElementById(id)?.addEventListener('keydown', function(e) {
-                    if (e.key === 'Enter') { e.preventDefault(); submitSetup(); }
-                });
-            });
-
-            // Wire up form submission
-            function submitLogin() {
-                var usernameEl = document.getElementById('loginUsername');
-                var passwordEl = document.getElementById('loginPassword');
-                var totpEl = document.getElementById('loginTotp');
-                var errorEl = document.getElementById('loginError');
-                var btn = document.getElementById('loginSubmitBtn');
-                var btnText = document.getElementById('loginBtnText');
-                var spinner = document.getElementById('loginBtnSpinner');
-
-                if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('login-error-shake'); }
-                if (btn) { btn.disabled = true; }
-                if (btnText) btnText.textContent = 'Signing in...';
-                if (spinner) spinner.style.display = 'inline-block';
-
-                fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username: usernameEl.value.trim(), password: passwordEl.value, totp: totpEl ? totpEl.value.trim() : '' })
-                }).then(function(res) { return res.json().then(function(d) { return { status: res.status, data: d }; }); })
-                .then(function(result) {
-                    if (result.status === 200) {
-                        localStorage.setItem('token', result.data.token);
-                        document.getElementById('loginOverlay').style.display = 'none';
-                        window.location.reload();
-                    } else {
-                        var msg = result.data.detail || 'Invalid credentials';
-                        if (errorEl) { errorEl.textContent = '❌ ' + msg; void errorEl.offsetWidth; errorEl.classList.add('login-error-shake'); }
-                        // #188: password accepted, second factor missing — reveal
-                        // the TOTP field and keep the credentials in place.
-                        if (result.data && result.data.totp_required) {
-                            var totpRow = document.getElementById('loginTotpRow');
-                            if (totpRow) totpRow.style.display = 'block';
-                            if (totpEl) { totpEl.value = ''; totpEl.focus(); }
-                        } else {
-                            if (passwordEl) { passwordEl.value = ''; passwordEl.focus(); }
-                        }
-                    }
-                }).catch(function(err) {
-                    if (errorEl) { errorEl.textContent = '⚠️ Connection failed. Is the server running?'; }
-                }).finally(function() {
-                    if (btn) { btn.disabled = false; }
-                    if (btnText) btnText.textContent = 'Sign in';
-                    if (spinner) spinner.style.display = 'none';
-                });
-            }
-
-            document.getElementById('loginSubmitBtn')?.addEventListener('click', submitLogin);
-            document.getElementById('loginForm')?.addEventListener('keydown', function(e) {
-                if (e.key === 'Enter') { e.preventDefault(); submitLogin(); }
-            });
-
-            // Escaping for the inline (pre-boot) script — it cannot import
-            // core/utils.js. Same semantics as escapeAttr() there: all five
-            // characters, and 0 renders as "0" (TODO.md P3-02).
-            const _HTML_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-            function escapeHtml(s) {
-                return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => _HTML_MAP[c]);
-            }
-        })();
-    </script>
-    <script>
-        // ════ Theme Toggle (T-UX1) — icon swap is CSS-driven (.icon-sun/.icon-moon) ════
-        (function() {
-            var KEY = 'ethos-theme';
-            var html = document.documentElement;
-            function applyTheme(theme) {
-                if (theme === 'dark') {
-                    html.classList.add('dark');
-                    html.classList.remove('light');
-                    localStorage.setItem(KEY, 'dark');
-                } else {
-                    html.classList.add('light');
-                    html.classList.remove('dark');
-                    localStorage.setItem(KEY, 'light');
-                }
-            }
-            var saved = localStorage.getItem(KEY);
-            applyTheme(saved === 'dark' ? 'dark' : 'light');
-            window.toggleTheme = function() {
-                var isLight = html.classList.contains('light');
-                applyTheme(isLight ? 'dark' : 'light');
-            };
-        })();
-    </script>
-
+    <!-- Pre-auth bootstrap + theme toggle — extracted from the inline blocks (#232);
+         plain non-module scripts, original order, before app.js so bootstrap
+         errors are still captured by error-reporter.js. -->
+    <script src="/static/js/login.js"></script>
+    <script src="/static/js/theme.js"></script>
     <!-- Frontend error reporter: hooks window.onerror / unhandledrejection /
          console.error+warn → queue in core/logger.js → POST /api/logs/ingest
          (one unified store; see docs/logs.md).

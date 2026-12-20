@@ -43,6 +43,18 @@
     --login-input-text: #e2e8f0;
     --login-error-text: #fca5a5;
     --login-submit-text: #ffffff;   /* white on the brand-blue gradient */
+    /* Brand blue of the login card (css/login.css, #232): gradient start and
+       glow rings. Theme-invariant brand colours, like --login-submit-text. */
+    --login-accent: #3584e4;
+    --login-accent-ring: rgba(53, 132, 228, 0.15);
+    --login-accent-glow: rgba(53, 132, 228, 0.3);
+    --login-accent-glow-strong: rgba(53, 132, 228, 0.35);
+    /* Semantic status colours (css/terminal.css pills/errors/notification
+       accents) — #232 hex sweep; dark overrides live in :root.dark below. */
+    --status-ok: #15803d;
+    --status-warn: #b45309;
+    --status-bad: #b91c1c;
+    --on-accent: #ffffff;           /* text on an --accent fill */
 }
 
 :root.dark {
@@ -60,6 +72,12 @@
     --border: rgba(255,255,255,0.08);
     --overlay: rgba(15,23,42,0.6);
     --topbar-bg: rgba(17,24,39,0.92);
+    /* Status colours flip to the bright variants (css/terminal.css, #232).
+       Note: .notification-warning used a fixed #d97706 before; it now follows
+       --status-warn like every other status accent (deliberate unification). */
+    --status-ok: #4ade80;
+    --status-warn: #fbbf24;
+    --status-bad: #f87171;
 }
 
 :root.light {
