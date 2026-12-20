@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T12:58:30+00:00",
+  "generated_at": "2026-12-20T13:08:57+00:00",
   "latest": {
-    "version": "2.57.9",
-    "git_sha": "bd09bf9",
-    "git_sha_full": "bd09bf9c982ccc1543942e43686dee49376b4bec",
-    "build": 846,
-    "released_at": "2026-12-20T12:58:30+00:00",
-    "notes": "Files: inline handlers replaced with delegated data-action listeners; window.fm* globals removed (no behaviour change); grid/list view toggle and hidden-files toggle fixed"
+    "version": "2.57.10",
+    "git_sha": "93b07c4",
+    "git_sha_full": "93b07c4e5601a8b0e2b9411e1dcef31358da85d5",
+    "build": 850,
+    "released_at": "2026-12-20T13:08:57+00:00",
+    "notes": "Files: search debounce moved off window; remaining cross-module globals documented — completes the P3-03 cleanup (#215)"
   },
   "releases": [
+    {
+      "version": "2.57.10",
+      "git_sha": "93b07c4",
+      "git_sha_full": "93b07c4e5601a8b0e2b9411e1dcef31358da85d5",
+      "build": 850,
+      "released_at": "2026-12-20T13:08:57+00:00",
+      "notes": "Files: search debounce moved off window; remaining cross-module globals documented — completes the P3-03 cleanup (#215)"
+    },
     {
       "version": "2.57.9",
       "git_sha": "bd09bf9",
@@ -201,14 +209,6 @@
       "build": 777,
       "released_at": "2026-12-20T01:47:18+00:00",
       "notes": "Gallery: media index moved to a dedicated service module — no behaviour change"
-    },
-    {
-      "version": "2.56.88",
-      "git_sha": "9c565cb",
-      "git_sha_full": "9c565cbb7d8abd754e1f9d8b3291188cdf139c26",
-      "build": 774,
-      "released_at": "2026-12-20T01:22:30+00:00",
-      "notes": "Remote access: built-in DDNS updater keeps a DNS record on the current public IP (Settings → Remote)"
     }
   ]
 }
