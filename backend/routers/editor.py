@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from backend.services import code_search_service, git_service, path_scope
 from backend.services import editor_projects_service as editor_projects
 from backend.services import syntax_check_service
+
 # _is_repo_root is re-exported for tests/test_editor_git_cross_user.py part D,
 # which imports the helpers from the router module (the test must pass unchanged).
 from backend.services.git_service import (
