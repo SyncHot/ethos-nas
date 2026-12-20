@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.99] - 2026-12-20
+### Changed
+- Internal: the File Manager search endpoints (`/search`, `/search-roots`,
+  `/universal-search`) moved from `routers/files.py` to a dedicated
+  `routers/files_search.py` module (behavior identical); part of the
+  files.py slim-down series (#200, parent #23).
+
 ## [2.56.98] - 2026-12-20
 ### Changed
 - Internal: the File Manager trash endpoints moved from `routers/files.py` to a
