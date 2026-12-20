@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T06:05:39+00:00",
+  "generated_at": "2026-12-20T08:57:27+00:00",
   "latest": {
-    "version": "2.57.3",
-    "git_sha": "7acb1ac",
-    "git_sha_full": "7acb1ac9772fc1dc97180a6034b5968f2ef84dbb",
-    "build": 828,
-    "released_at": "2026-12-20T06:05:39+00:00",
-    "notes": "Code Editor: syntax-check, search/definition and recents moved into services — identical contracts, router slimmed to a thin wiring layer"
+    "version": "2.57.4",
+    "git_sha": "9bddf07",
+    "git_sha_full": "9bddf076c3fb977b245aff86593767cfcb6c47dd",
+    "build": 832,
+    "released_at": "2026-12-20T08:57:27+00:00",
+    "notes": "Music: search, library state/playlists, catalogs, media relays and downloads moved into services — identical contracts, router slimmed to a thin wiring layer"
   },
   "releases": [
+    {
+      "version": "2.57.4",
+      "git_sha": "9bddf07",
+      "git_sha_full": "9bddf076c3fb977b245aff86593767cfcb6c47dd",
+      "build": 832,
+      "released_at": "2026-12-20T08:57:27+00:00",
+      "notes": "Music: search, library state/playlists, catalogs, media relays and downloads moved into services — identical contracts, router slimmed to a thin wiring layer"
+    },
     {
       "version": "2.57.3",
       "git_sha": "7acb1ac",
@@ -201,14 +209,6 @@
       "build": 761,
       "released_at": "2026-12-19T23:03:38+00:00",
       "notes": "Security: optional TOTP two-factor for login with single-use recovery codes"
-    },
-    {
-      "version": "2.56.82",
-      "git_sha": "990885a",
-      "git_sha_full": "990885af02b02ffec65985bb1d2e519a0a495807",
-      "build": 757,
-      "released_at": "2026-12-19T22:46:33+00:00",
-      "notes": "Settings: manage named API keys — create (shown once), list, revoke; revoked keys get 401 immediately; legacy single-key clients keep working"
     }
   ]
 }
