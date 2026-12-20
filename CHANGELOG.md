@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.23] - 2026-12-21
+### Changed
+- Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243).
+
 ## [2.57.22] - 2026-12-20
 ### Changed
 - Files: internal reorganisation — the preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241).
