@@ -4,6 +4,15 @@ Status: **implemented** — Forgejo issue #47. A disposable EthOS appliance runs
 the `vmm` package; the test suite targets it through forwarded ports. Production (`:9000`), host state
 and the real user accounts are never touched.
 
+## Host rule — the QA VM lives only on 192.168.50.119 (qwen4)
+
+Everything — ticket-loop, code/tests, the QA VM, Playwright — runs **only** on qwen4
+`192.168.50.119` and its QA VM `vm-0fe778` there (VMM loopback `http://127.0.0.1:8095` **on .119**,
+guest API `http://192.168.50.119:18190`, SSH `qa@192.168.50.119:18191`). The NAS `192.168.50.215`
+local `ethos-vmm` container is **NOT** the QA VM (empty registry, port 8101): never run ticket-loop
+or `scripts/qa-vm-*.sh` on `.215`, and never recreate a VM there. Both helpers refuse to run on a
+host without the `.119` address when their targets are localhost/127.0.0.1 (issue #226).
+
 ## Why
 
 Host-level test runs (isolated instance on a temp port) still share the host filesystem, service user
@@ -16,7 +25,7 @@ PAM stack — and a **dedicated test user** (`qa`) whose credentials are throwaw
 |---|---|
 | VMM package | native package `vmm` (container `ethos-vmm`), control plane `http://127.0.0.1:8095` (loopback, no auth), console host port 32769 → 8094 |
 | Appliance image | `ethos-os-0.3.1-amd64-nas.img.xz` in `/mnt/SharedDrive/vm-images/` (built by `~/apps/compose/ethos-os-release`) |
-| VM | name `ethos-qa`, id `vm-5625d9`, 2 vCPU / 6144 MB / UEFI / KVM, disk `/home/ethos-vm/vm-5625d9/disk0.qcow2` on NVMe (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
+| VM | name `ethos-qa`, id `vm-0fe778` (canonical on qwen4 `.119`; earlier `vm-5625d9` no longer exists), 2 vCPU / 6144 MB / UEFI / KVM, disk `/home/ethos-vm/vm-0fe778/disk0.qcow2` on NVMe (40 GB — resized from 8 GB on 2026-12-13 via `qemu-img resize` + guest `growpart`/`resize2fs`) |
 | Port forwards | host **18190** → guest 9000 (API/UI), host **18191** → guest 22 (SSH) |
 | Test user | `qa` (role admin) — created by the first-boot claim wizard with a **throwaway** password |
 | Credentials | `~/.config/ethos/test-password.env` (mode 600), sourced by `~/.bashrc` and `~/.profile`; exports `ETHOS_TEST_BASE=http://localhost:18190`, `ETHOS_TEST_USER`, `ETHOS_TEST_PASSWORD` |
@@ -201,7 +210,7 @@ known sha.
 
 ## Snapshots and rollback
 
-Two tiers, both on `/home/ethos-vm/vm-5625d9/` (NVMe; moved off the SharedDrive HDD on 2026-12-16):
+Two tiers, both on `/home/ethos-vm/vm-0fe778/` (NVMe; moved off the SharedDrive HDD on 2026-12-16):
 
 1. **Factory-fresh** — the `.img.xz` in `/mnt/SharedDrive/vm-images/` is never modified. Recreating
    the VM from it (then claim + sync per above) is the ultimate rollback.
@@ -218,7 +227,7 @@ with the version (`disk0.clean-vX.Y.Z.qcow2`). The VMM REST API has no snapshot 
 # runs INSIDE the ethos-vmm container; socket: /data/run/<vm_id>.qmp
 docker exec -i ethos-vmm python3 - <<'EOF'
 import json, socket, time
-s = socket.socket(socket.AF_UNIX); s.connect("/data/run/vm-5625d9.qmp"); s.settimeout(30)
+s = socket.socket(socket.AF_UNIX); s.connect("/data/run/vm-0fe778.qmp"); s.settimeout(30)
 def recv(buf=b""):
     while b"\n" not in buf: buf += s.recv(65536)
     line, _, rest = buf.partition(b"\n"); return json.loads(line), rest
@@ -229,12 +238,12 @@ dev = next(b["device"] for b in resp["return"]
            if b.get("inserted", {}).get("file", "").endswith("disk0.qcow2"))
 s.sendall(json.dumps({"execute": "drive-backup", "arguments": {
     "device": dev, "sync": "full",
-    "target": "/vmhost/home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2",
+    "target": "/vmhost/home/ethos-vm/vm-0fe778/disk0.clean-vX.Y.Z.qcow2",
     "format": "qcow2"}}).encode() + b"\n")
 # wait for BLOCK_JOB_COMPLETED (offset == len); ~2 min for a 3.4 GB disk
 EOF
-sha256sum /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
-sudo -n cp /tmp/x.sha256 /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2.sha256
+sha256sum /home/ethos-vm/vm-0fe778/disk0.clean-vX.Y.Z.qcow2 > /tmp/x.sha256
+sudo -n cp /tmp/x.sha256 /home/ethos-vm/vm-0fe778/disk0.clean-vX.Y.Z.qcow2.sha256
 ```
 
 **Restore** with the helper (stop, checksum check when `.sha256` exists, copy, start, health wait,
@@ -247,10 +256,10 @@ best-effort re-apply key + `UMask=000`):
 Manual equivalent = stop the VM, overwrite-copy the snapshot back, start:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"stop"}'
-sudo -n cp /home/ethos-vm/vm-5625d9/disk0.clean-vX.Y.Z.qcow2 \
-           /home/ethos-vm/vm-5625d9/disk0.qcow2
-curl -s -X POST http://127.0.0.1:8095/api/vms/vm-5625d9/action -H 'Content-Type: application/json' -d '{"action":"start"}'
+curl -s -X POST http://127.0.0.1:8095/api/vms/vm-0fe778/action -H 'Content-Type: application/json' -d '{"action":"stop"}'
+sudo -n cp /home/ethos-vm/vm-0fe778/disk0.clean-vX.Y.Z.qcow2 \
+           /home/ethos-vm/vm-0fe778/disk0.qcow2
+curl -s -X POST http://127.0.0.1:8095/api/vms/vm-0fe778/action -H 'Content-Type: application/json' -d '{"action":"start"}'
 # then health-check :18190 and re-login as qa
 ```
 

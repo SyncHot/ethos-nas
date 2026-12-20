@@ -208,7 +208,10 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
-  `docs/vm-testing.md`). A local throwaway instance (`run_tests.py`, `./start_server.sh` :9001) is
+  `docs/vm-testing.md`). **Host rule:** everything (ticket-loop, code/tests, QA VM, Playwright) runs
+  only on qwen4 `192.168.50.119` and its QA VM `vm-0fe778`; never on the NAS `192.168.50.215` — its
+  local `ethos-vmm` is NOT the QA VM, and `scripts/qa-vm-*.sh` refuse to run elsewhere with
+  localhost targets (issue #226). A local throwaway instance (`run_tests.py`, `./start_server.sh` :9001) is
   allowed for fast iteration only and is never gate evidence (tiers: `docs/development-flow.md` §4). SSH user is **`qa`** on port **18191** (`qa@localhost:18191`); the key file
   `~/.ssh/ethos-qa` is not a username — never use `ethos-qa@...`. Prefer `scripts/qa-vm-ctl.sh ssh`
   or `ssh -i ~/.ssh/ethos-qa -o BatchMode=yes qa@localhost -p 18191`. Never pass the test password

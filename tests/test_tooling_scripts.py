@@ -191,6 +191,28 @@ def main() -> int:
             ),
             "missing QA VM ctl lock or polling",
         )
+        # Issue #226: the credentials env file must be sourced BEFORE the
+        # QA_VM_ID / QA_VM_SNAPSHOT_DIR / QA_VM_DISK defaults are resolved, and
+        # both helpers must refuse to run on a host that is not 192.168.50.119
+        # when their targets are localhost/127.0.0.1.
+        env_source_pos = ctl_source.find('. "$ENV_FILE"')
+        vm_id_pos = ctl_source.find('VM_ID="${QA_VM_ID')
+        snap_pos = ctl_source.find('SNAP_DIR="${QA_VM_SNAPSHOT_DIR')
+        check(
+            "qa-vm-ctl sources the env file before resolving VM_ID/SNAP_DIR (#226)",
+            0 <= env_source_pos < vm_id_pos < snap_pos,
+            "env file must be sourced before QA_VM_ID/QA_VM_SNAPSHOT_DIR defaults are resolved",
+        )
+        check(
+            "qa-vm-ctl guards against non-.119 hosts (#226)",
+            "guard_qa_vm_host" in ctl_source and "exists only on qwen4 192.168.50.119" in ctl_source,
+            "missing host guard in qa-vm-ctl.sh",
+        )
+        check(
+            "qa-vm-run guards against non-.119 hosts (#226)",
+            "exists only on qwen4 192.168.50.119" in run_source and "refusing to touch a local VMM" in run_source,
+            "missing host guard in qa-vm-run.sh",
+        )
         run_tests_source = (ROOT / "run_tests.py").read_text(encoding="utf-8")
         check(
             "run_tests polls an external instance before failing",

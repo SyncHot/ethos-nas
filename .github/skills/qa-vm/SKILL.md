@@ -8,6 +8,11 @@ argument-hint: "What changed, and does it need UI (Playwright) verification?"
 Spec and every command live in `docs/vm-testing.md`. This skill is the short path; open the spec
 before running anything you have not run in this session.
 
+**Host rule:** the QA VM (`vm-0fe778`) exists **only** on qwen4 `192.168.50.119` — ticket-loop,
+tests and Playwright run there, never on the NAS `192.168.50.215` (its local `ethos-vmm` is not the
+QA VM). Both helpers fail fast on a host without the `.119` address when their targets are
+localhost/127.0.0.1 (issue #226).
+
 ## When to use
 
 - **Any runtime change that will ship to production** from `backend/**`, `frontend/**`, `deploy/`,
@@ -128,8 +133,8 @@ If SSH on 18191 or the EthOS port 18190 stops answering (boot loop, guest frozen
    disk0.clean-v2.56.14.qcow2` (stops, checksum-checks when `.sha256` exists, copies, starts,
    waits for health, then best-effort re-applies SSH key + `UMask=000`; use `--no-setup` to skip).
    Manual copy (VM must be stopped): `sudo -n cp
-   /home/ethos-vm/vm-5625d9/disk0.clean-v2.56.14.qcow2
-   /home/ethos-vm/vm-5625d9/disk0.qcow2`.
+   /home/ethos-vm/vm-0fe778/disk0.clean-v2.56.14.qcow2
+   /home/ethos-vm/vm-0fe778/disk0.qcow2`.
 3. Start the VM and wait ~100 s for first boot; then re-sync the candidate tree (step 3) and keep
    one QA evidence record. Zombie/defunct qemu children indicate a VMM leak — note them in the
    ticket and restart `ethos-vmm` only while the VM is stopped.

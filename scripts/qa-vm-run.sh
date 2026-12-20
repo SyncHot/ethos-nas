@@ -203,6 +203,28 @@ BASE="${ETHOS_TEST_BASE%/}"
 BASE_HOST="$(printf '%s' "$BASE" | sed -E 's#^https?://##; s#[:/].*$##')"
 SSH_HOST="${ETHOS_TEST_SSH_HOST:-$BASE_HOST}"
 SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
+
+# Guard (issue #226): the canonical QA VM (vm-0fe778) exists only on qwen4
+# 192.168.50.119. On any other host localhost/127.0.0.1 would hit a different
+# VMM (e.g. the local ethos-vmm container on the NAS .215) — fail fast instead.
+QA_TARGETS="$BASE $SSH_HOST"
+case "$QA_TARGETS" in
+*192.168.50.119*) ;;
+*)
+    QA_ADDRS="$(ip -4 -o addr show 2>/dev/null || true)"
+    case "$QA_ADDRS" in
+    *192.168.50.119/*) ;;
+    *)
+        case "$QA_TARGETS" in
+        *localhost* | *127.0.0.1*)
+            echo "qa-vm-run: this host is not 192.168.50.119 and the QA VM targets are localhost/127.0.0.1 — the QA VM (vm-0fe778) exists only on qwen4 192.168.50.119; refusing to touch a local VMM." >&2
+            exit 1
+            ;;
+        esac
+        ;;
+    esac
+    ;;
+esac
 PY="${PYTHON:-$ROOT/.venv/bin/python}"
 
 for cmd in curl ssh scp tar; do

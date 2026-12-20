@@ -11,7 +11,7 @@
 #   scripts/qa-vm-ctl.sh ssh [command...]    # SSH as qa (key preferred, password fallback)
 #
 # Env: ETHOS_TEST_ENV_FILE, ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD,
-#      QA_VM_ID (vm-5625d9), VMM_URL (http://127.0.0.1:8095),
+#      QA_VM_ID (vm-0fe778), VMM_URL (http://127.0.0.1:8095),
 #      QA_VM_SNAPSHOT_DIR (/home/ethos-vm/$QA_VM_ID),
 #      QA_VM_DISK ($QA_VM_SNAPSHOT_DIR/disk0.qcow2),
 #      QA_VM_SNAPSHOT (disk0.clean-v2.56.14.qcow2),
@@ -26,9 +26,20 @@ usage() {
     awk 'NR==1{next} /^set -euo pipefail$/{exit} {sub(/^# ?/, ""); print}' "$0"
 }
 
-VMM_URL="${VMM_URL:-http://127.0.0.1:8095}"
-VM_ID="${QA_VM_ID:-vm-5625d9}"
 ENV_FILE="${ETHOS_TEST_ENV_FILE:-$HOME/.config/ethos/test-password.env}"
+if [ -r "$ENV_FILE" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$ENV_FILE"
+    set +a
+fi
+
+# Resolve every default AFTER sourcing the env file, so QA_VM_ID,
+# QA_VM_SNAPSHOT_DIR, QA_VM_DISK and ETHOS_TEST_* from the credentials file win
+# over the built-in fallbacks (issue #226: they used to be resolved first and
+# silently ignored the env file).
+VMM_URL="${VMM_URL:-http://127.0.0.1:8095}"
+VM_ID="${QA_VM_ID:-vm-0fe778}"
 BASE="${ETHOS_TEST_BASE:-http://localhost:18190}"
 SSH_HOST="${ETHOS_TEST_SSH_HOST:-localhost}"
 SSH_PORT="${ETHOS_TEST_SSH_PORT:-18191}"
@@ -40,15 +51,6 @@ DEFAULT_SNAPSHOT="${QA_VM_SNAPSHOT:-disk0.clean-v2.56.14.qcow2}"
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
 POLL_SECONDS="${QA_VM_POLL_INTERVAL:-5}"
 LOCK_FILE="${QA_VM_LOCK_FILE:-/tmp/ethos-qa-vm.lock}"
-
-if [ -r "$ENV_FILE" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    . "$ENV_FILE"
-    set +a
-    BASE="${ETHOS_TEST_BASE:-$BASE}"
-    SSH_USER="${ETHOS_TEST_USER:-$SSH_USER}"
-fi
 BASE="${BASE%/}"
 
 die() {
@@ -58,6 +60,25 @@ die() {
 
 need() {
     command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"
+}
+
+guard_qa_vm_host() {
+    # The canonical QA VM (vm-0fe778) lives only on qwen4 192.168.50.119. On any
+    # other host, localhost/127.0.0.1 points at a different VMM (e.g. the local
+    # ethos-vmm container on the NAS 192.168.50.215) — refuse instead of touching it.
+    local targets="$VMM_URL $BASE $SSH_HOST" addrs
+    case "$targets" in
+    *192.168.50.119*) return 0 ;;
+    esac
+    addrs="$(ip -4 -o addr show 2>/dev/null || true)"
+    case "$addrs" in
+    *192.168.50.119/*) return 0 ;;
+    esac
+    case "$targets" in
+    *localhost* | *127.0.0.1*)
+        die "this host is not 192.168.50.119 and the QA VM targets are localhost/127.0.0.1 — the QA VM (vm-0fe778) exists only on qwen4 192.168.50.119; refusing to touch a local VMM"
+        ;;
+    esac
 }
 
 acquire_vm_lock() {
@@ -385,6 +406,10 @@ need curl
 
 action_cmd="${1:-status}"
 [ $# -gt 0 ] && shift
+case "$action_cmd" in
+-h | --help | help) ;;
+*) guard_qa_vm_host ;;
+esac
 case "$action_cmd" in
 start | stop | restart | restore | setup | install-key) acquire_vm_lock ;;
 esac
