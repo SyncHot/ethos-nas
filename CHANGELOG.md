@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.95] - 2026-12-20
+### Changed
+- Files: favorites endpoints and their store moved out of the files router
+  into a dedicated `files_favorites` module (part of the files.py split,
+  #203). No behaviour change, API responses are identical.
+
 ## [2.56.94] - 2026-12-20
 ### Changed
 - Videos: the router was thinned below 450 lines — config/resume/My List
