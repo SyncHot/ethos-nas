@@ -17,6 +17,7 @@ Run:  .venv/bin/python tests/test_archive_extract.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9002 to target an isolated instance.
       ETHOS_TEST_API_KEY=<key> logs in without PAM (seeded users.json).
 """
+
 import io
 import json
 import os
@@ -111,16 +112,20 @@ def static_checks(failures: list[str]) -> None:
     js_exts_block = re.search(r"const _ARCHIVE_EXTS = new Set\(\[(.*?)\]\);", js, re.S)
     check("frontend archive list found", js_exts_block is not None)
     js_exts = set(re.findall(r"'(\.\w+)'", js_exts_block.group(1))) if js_exts_block else set()
-    check("frontend list matches the backend registry",
-          js_exts == set(files_service.ARCHIVE_EXTS),
-          f"js-only={sorted(js_exts - files_service.ARCHIVE_EXTS)} "
-          f"py-only={sorted(files_service.ARCHIVE_EXTS - js_exts)}")
+    check(
+        "frontend list matches the backend registry",
+        js_exts == set(files_service.ARCHIVE_EXTS),
+        f"js-only={sorted(js_exts - files_service.ARCHIVE_EXTS)} "
+        f"py-only={sorted(files_service.ARCHIVE_EXTS - js_exts)}",
+    )
 
     js_multi_block = re.search(r"const _TAR_MULTI_SUFFIXES = \[(.*?)\];", js, re.S)
     js_multi = set(re.findall(r"'(\.tar\.\w+)'", js_multi_block.group(1))) if js_multi_block else set()
-    check("multi-suffix tar list matches",
-          js_multi == set(files_service._TAR_MULTI_SUFFIXES),
-          f"js-only={sorted(js_multi - set(files_service._TAR_MULTI_SUFFIXES))}")
+    check(
+        "multi-suffix tar list matches",
+        js_multi == set(files_service._TAR_MULTI_SUFFIXES),
+        f"js-only={sorted(js_multi - set(files_service._TAR_MULTI_SUFFIXES))}",
+    )
 
     check("split-volume patterns are shared", "const _SPLIT_PATTERNS" in js)
     for probe in ("show.7z.001", "Kurs.part01.rar", "Kurs.r00"):
@@ -130,17 +135,14 @@ def static_checks(failures: list[str]) -> None:
     check("context menu offers Extract here", "fm-ctx-extract'" in js)
     check("context menu offers Extract to…", "fm-ctx-extract-to" in js)
     check("destination dialog has a folder picker", "pickFolder(" in js and "fm-extract-browse" in js)
-    check("extract is excluded from the duplicate WS toast",
-          "'delete_soft', 'delete_hard', 'restore', 'extract'" in js)
+    check("extract is excluded from the duplicate WS toast", "'delete_soft', 'delete_hard', 'restore', 'extract'" in js)
 
     check("no shell=True in the extraction service", "shell=True" not in py)
     check("no shell=True in the files router", "shell=True" not in router)
     check("extraction runs off the event loop", "asyncio.to_thread" in router)
     check("destination goes through the path scope", "_sanitize(body.dest_dir)" in router)
-    check("missing extractor maps to 409", 'status_code=409' in router
-          and "missing_requirement" in router)
-    logged_secret = [line for line in (py + router).splitlines()
-                     if "logger." in line and "password" in line.lower()]
+    check("missing extractor maps to 409", "status_code=409" in router and "missing_requirement" in router)
+    logged_secret = [line for line in (py + router).splitlines() if "logger." in line and "password" in line.lower()]
     check("passwords are never logged", not logged_secret, str(logged_secret[:2]))
 
 
@@ -174,27 +176,31 @@ def main() -> int:
         status, body = api("POST", "/api/files/extract", token, {"path": nested})
         check("zip → 200", status == 200, f"HTTP {status} {body}")
         dest = (body or {}).get("dest_dir") or ""
-        check("extracts into a folder named after the archive",
-              dest == os.path.join(work, "simple"), dest)
+        check("extracts into a folder named after the archive", dest == os.path.join(work, "simple"), dest)
         check("nested files landed", FX.exists(os.path.join(dest, "a/b/two.txt")))
         check("count reported", (body or {}).get("extracted_count") == 2, str(body))
         check("tool reported", (body or {}).get("tool") == "stdlib", str(body))
 
         status, body = api("POST", "/api/files/extract", token, {"path": nested})
-        check("re-extract gets a numeric suffix",
-              status == 200 and os.path.basename((body or {}).get("dest_dir", "")) == "simple (1)",
-              str(body))
+        check(
+            "re-extract gets a numeric suffix",
+            status == 200 and os.path.basename((body or {}).get("dest_dir", "")) == "simple (1)",
+            str(body),
+        )
 
         print("Chosen destination + folder name")
         target = os.path.join(fixture, "out")
         FX.mkdir_p(target)
         FX.chmod(target, 0o777)
-        status, body = api("POST", "/api/files/extract", token,
-                           {"path": nested, "dest_dir": target, "subfolder": "custom"})
-        check("custom folder created", status == 200
-              and (body or {}).get("dest_dir") == os.path.join(target, "custom"), str(body))
-        check("custom folder has content",
-              FX.exists(os.path.join(target, "custom", "a", "one.txt")))
+        status, body = api(
+            "POST", "/api/files/extract", token, {"path": nested, "dest_dir": target, "subfolder": "custom"}
+        )
+        check(
+            "custom folder created",
+            status == 200 and (body or {}).get("dest_dir") == os.path.join(target, "custom"),
+            str(body),
+        )
+        check("custom folder has content", FX.exists(os.path.join(target, "custom", "a", "one.txt")))
 
         print("Extract here (subfolder='')")
         here = os.path.join(target, "here")
@@ -208,15 +214,14 @@ def main() -> int:
         FX.chmod(conflict, 0o666)
         flat = os.path.join(work, "flat.zip")
         FX.write_bytes(flat, make_zip({"one.txt": b"replacement", "two.txt": b"new"}))
-        status, body = api("POST", "/api/files/extract", token,
-                           {"path": flat, "dest_dir": here, "subfolder": ""})
-        check("existing file kept by default", status == 200
-              and (body or {}).get("skipped_existing") == 1, str(body))
+        status, body = api("POST", "/api/files/extract", token, {"path": flat, "dest_dir": here, "subfolder": ""})
+        check("existing file kept by default", status == 200 and (body or {}).get("skipped_existing") == 1, str(body))
         check("existing content untouched", FX.read_bytes(conflict).decode() == "original")
         check("new file written", FX.exists(os.path.join(here, "two.txt")))
 
-        status, body = api("POST", "/api/files/extract", token,
-                           {"path": flat, "dest_dir": here, "subfolder": "", "overwrite": True})
+        status, body = api(
+            "POST", "/api/files/extract", token, {"path": flat, "dest_dir": here, "subfolder": "", "overwrite": True}
+        )
         check("overwrite replaces the file", status == 200, str(body))
         check("overwritten content", FX.read_bytes(conflict).decode() == "replacement")
 
@@ -225,17 +230,18 @@ def main() -> int:
         FX.write_bytes(tgz, make_tar_gz({"dir/x.txt": b"hello"}))
         status, body = api("POST", "/api/files/extract", token, {"path": tgz})
         check("tar.gz → 200", status == 200, str(body))
-        check("tar.gz into stem folder",
-              os.path.basename((body or {}).get("dest_dir", "")) == "bundle"
-              and FX.exists(os.path.join((body or {}).get("dest_dir", ""), "dir", "x.txt")))
+        check(
+            "tar.gz into stem folder",
+            os.path.basename((body or {}).get("dest_dir", "")) == "bundle"
+            and FX.exists(os.path.join((body or {}).get("dest_dir", ""), "dir", "x.txt")),
+        )
         gz = os.path.join(work, "note.txt.gz")
         gz_buf = io.BytesIO()
         with gzip.GzipFile(fileobj=gz_buf, mode="wb") as fh:
             fh.write(b"plain")
         FX.write_bytes(gz, gz_buf.getvalue())
         status, body = api("POST", "/api/files/extract", token, {"path": gz})
-        check("bare .gz becomes a file", status == 200
-              and FX.exists(os.path.join(work, "note.txt")), str(body))
+        check("bare .gz becomes a file", status == 200 and FX.exists(os.path.join(work, "note.txt")), str(body))
 
         print("Safety")
         slip = os.path.join(work, "slip.zip")
@@ -252,11 +258,11 @@ def main() -> int:
         FX.chmod(txt, 0o666)
         status, _ = api("POST", "/api/files/extract", token, {"path": txt})
         check("non-archive → 400", status == 400, f"HTTP {status}")
-        status, _ = api("POST", "/api/files/extract", token,
-                        {"path": nested, "subfolder": "a/b"})
+        status, _ = api("POST", "/api/files/extract", token, {"path": nested, "subfolder": "a/b"})
         check("subfolder with slash → 400", status == 400, f"HTTP {status}")
-        status, _ = api("POST", "/api/files/extract", token,
-                        {"path": nested, "dest_dir": os.path.join(fixture, "missing")})
+        status, _ = api(
+            "POST", "/api/files/extract", token, {"path": nested, "dest_dir": os.path.join(fixture, "missing")}
+        )
         check("unknown destination → 400", status == 400, f"HTTP {status}")
         status, _ = api("POST", "/api/files/extract", token, {"path": nested, "bogus": 1})
         check("unknown body field → 422", status == 422, f"HTTP {status}")
@@ -269,8 +275,7 @@ def main() -> int:
             try:
                 has_zip = FX.run("command -v zip >/dev/null 2>&1 && echo yes || echo no").strip() == "yes"
                 if has_zip:
-                    FX.run(f"cd {shlex.quote(work)} && zip -q -P hunter2 "
-                           f"{shlex.quote(enc)} flat.zip")
+                    FX.run(f"cd {shlex.quote(work)} && zip -q -P hunter2 {shlex.quote(enc)} flat.zip")
                     made = True
             except RuntimeError as exc:
                 print(f"  [note] guest zip fixture failed: {exc}")
@@ -279,17 +284,16 @@ def main() -> int:
         if made:
             status, body = api("POST", "/api/files/extract", token, {"path": enc})
             check("encrypted without password → 400", status == 400, f"HTTP {status} {body}")
-            check("error asks for the password",
-                  "password" in str((body or {}).get("detail", "")).lower(), str(body))
-            status, body = api("POST", "/api/files/extract", token,
-                               {"path": enc, "subfolder": "decoded", "password": "hunter2"})
+            check("error asks for the password", "password" in str((body or {}).get("detail", "")).lower(), str(body))
+            status, body = api(
+                "POST", "/api/files/extract", token, {"path": enc, "subfolder": "decoded", "password": "hunter2"}
+            )
             check("encrypted with password → 200", status == 200, str(body))
-            check("decrypted content present",
-                  FX.exists(os.path.join(work, "decoded", "flat.zip")))
-            status, body = api("POST", "/api/files/extract", token,
-                               {"path": enc, "subfolder": "decoded2", "password": "hunter2"})
-            check("password never echoed in errors", "hunter2" not in json.dumps(body or {}),
-                  str(body))
+            check("decrypted content present", FX.exists(os.path.join(work, "decoded", "flat.zip")))
+            status, body = api(
+                "POST", "/api/files/extract", token, {"path": enc, "subfolder": "decoded2", "password": "hunter2"}
+            )
+            check("password never echoed in errors", "hunter2" not in json.dumps(body or {}), str(body))
         else:
             print("  [SKIP] encrypted ZIP (no `zip` CLI to build the fixture)")
 
@@ -298,14 +302,14 @@ def main() -> int:
             path = os.path.join(work, name)
             FX.write_bytes(path, b"not a real rar")
             FX.chmod(path, 0o666)
-        status, body = api("POST", "/api/files/extract", token,
-                           {"path": os.path.join(work, "Course.part02.rar")})
+        status, body = api("POST", "/api/files/extract", token, {"path": os.path.join(work, "Course.part02.rar")})
         detail = str((body or {}).get("detail", ""))
-        check("a later volume is accepted (first volume resolved)",
-              status in (400, 409) and "Not a supported archive type" not in detail,
-              f"HTTP {status} {body}")
-        check("error names the first volume", "part01" in detail.lower() or "Course" in detail,
-              detail[:120])
+        check(
+            "a later volume is accepted (first volume resolved)",
+            status in (400, 409) and "Not a supported archive type" not in detail,
+            f"HTTP {status} {body}",
+        )
+        check("error names the first volume", "part01" in detail.lower() or "Course" in detail, detail[:120])
     finally:
         FX.rmtree(fixture)
 
