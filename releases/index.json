@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T18:40:55+00:00",
+  "generated_at": "2026-12-20T18:50:03+00:00",
   "latest": {
-    "version": "2.57.11",
-    "git_sha": "09f2f38",
-    "git_sha_full": "09f2f386e60d73800145974f6efe71294d90250b",
-    "build": 855,
-    "released_at": "2026-12-20T18:40:55+00:00",
-    "notes": "File Manager: tapping folders/files now works on phones in landscape, tablets and desktop-site mode (touch detection is input-based, not width-only)"
+    "version": "2.57.12",
+    "git_sha": "9ab5467",
+    "git_sha_full": "9ab5467f4eb44e15b5cafed51f458e6792d92461",
+    "build": 858,
+    "released_at": "2026-12-20T18:50:03+00:00",
+    "notes": "Files: file-manager stylesheet extracted to static/css/files.css — rendering unchanged, colours tokenized"
   },
   "releases": [
+    {
+      "version": "2.57.12",
+      "git_sha": "9ab5467",
+      "git_sha_full": "9ab5467f4eb44e15b5cafed51f458e6792d92461",
+      "build": 858,
+      "released_at": "2026-12-20T18:50:03+00:00",
+      "notes": "Files: file-manager stylesheet extracted to static/css/files.css — rendering unchanged, colours tokenized"
+    },
     {
       "version": "2.57.11",
       "git_sha": "09f2f38",
@@ -201,14 +209,6 @@
       "build": 785,
       "released_at": "2026-12-20T02:11:47+00:00",
       "notes": "Gallery: router thinned below 500 lines into sub-routers and services — no behaviour change (#194)"
-    },
-    {
-      "version": "2.56.90",
-      "git_sha": "f4b5c8b",
-      "git_sha_full": "f4b5c8bb21c679fa7f33eaa63c755ebb3b78aa14",
-      "build": 781,
-      "released_at": "2026-12-20T01:54:26+00:00",
-      "notes": "Gallery: item filtering/sorting and facet computations moved into a service module — no behaviour change"
     }
   ]
 }
