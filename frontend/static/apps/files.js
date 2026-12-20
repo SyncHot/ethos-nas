@@ -37,6 +37,23 @@ const FM_LONG_PRESS_MS = 450;
 function _fmIsNarrow() {
     return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
 }
+// #228: touch-primary detection is input-based, not width-based. A phone in
+// landscape, a tablet, or "Desktop site" mode can report a viewport wider than
+// 768 px — there tap-to-open must still work, because double-click does not
+// exist on touch. `(pointer: coarse) + (hover: none)` is the primary-input
+// signal; the maxTouchPoints fallback covers engines that do not report the
+// pointer media queries. Touchscreen laptops keep hover:hover/pointer:fine and
+// therefore keep click-to-select / dblclick-to-open.
+function _fmIsTouchPrimary() {
+    if (!window.matchMedia) return false;
+    if (window.matchMedia('(pointer: coarse)').matches && window.matchMedia('(hover: none)').matches) return true;
+    const hasTouch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+    return hasTouch && !window.matchMedia('(hover: hover)').matches;
+}
+// Tap-to-open applies on narrow viewports OR any touch-primary device (#228).
+function _fmTapOpens() {
+    return _fmIsNarrow() || _fmIsTouchPrimary();
+}
 
 // The Photos app is a Packages package now — without it `openApp('gallery')`
 // renders a "not found" card, so fall back to the built-in preview panel.
@@ -926,9 +943,9 @@ function _fmCloseDrawer(root) {
 
 // ── Touch support (#35): long-press → context menu, single tap → open ────────
 // Phones have no right-click: a ~450 ms hold raises the same menu as a
-// right-click, and below 768 px a quick tap opens the item (desktop keeps
-// click-to-select / double-click-to-open). Delegation on .fm-content survives
-// grid/list re-renders.
+// right-click, and a quick tap opens the item on narrow viewports or any
+// touch-primary device (#228 — mouse devices keep click-to-select /
+// double-click-to-open). Delegation on .fm-content survives grid/list re-renders.
 function _fmWireTouch(root) {
     const content = root.querySelector('.fm-content');
     if (!content || content.dataset.fmTouchWired === '1') return;
@@ -976,7 +993,7 @@ function _fmWireTouch(root) {
     content.addEventListener('touchend', (e) => {
         clearTimer();
         if (longPressed || moved) return;
-        if (!_fmIsNarrow()) return;   // desktop keeps dblclick-to-open
+        if (!_fmTapOpens()) return;   // mouse devices keep dblclick-to-open (#228)
         const itemEl = itemFrom(startTarget);
         if (!itemEl) return;
         const name = itemEl.dataset.name || '';

@@ -387,7 +387,45 @@ def main() -> int:
                     json.dumps(box),
                 )
 
-                # ── 7. No unexpected JS errors ───────────────────────────────
+                # ── 7. Wide touch viewport: tap-to-open still works (#228) ──
+                # A phone in landscape, a tablet or "Desktop site" mode reports
+                # a viewport wider than 768 px — the drawer layout does not
+                # apply there, but a touch-primary device must still open items
+                # with a single tap (double-click does not exist on touch).
+                ctx2 = browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True)
+                ctx2.add_init_script(
+                    f"localStorage.setItem('token', {json.dumps(token)});"
+                    "localStorage.setItem('ethos-shell-variant', 'windows');"
+                    f"localStorage.setItem('ethos-fm-last-path', {json.dumps(fixture)});"
+                )
+                page2 = ctx2.new_page()
+                cdp2 = ctx2.new_cdp_session(page2)
+                try:
+                    page2.goto(BASE, wait_until="domcontentloaded", timeout=90_000)
+                    page2.wait_for_selector("#taskbar", state="attached", timeout=45_000)
+                    wait_for_js(page2, "typeof window.openApp === 'function'", timeout=45_000)
+                    page2.evaluate("window.openApp('files')")
+                    page2.wait_for_selector(f"{win} .fm-file-item", timeout=15_000)
+                    page2.wait_for_timeout(400)
+                    pos = page2.evaluate(JS_CENTER, f'{win} .fm-file-item[data-name="subdir"]')
+                    if not pos:
+                        check("wide touch viewport: single tap navigates into a folder (#228)", False, "no subdir item")
+                    else:
+                        cdp2.send(
+                            "Input.dispatchTouchEvent",
+                            {"type": "touchStart", "touchPoints": [{"x": pos["x"], "y": pos["y"]}]},
+                        )
+                        time.sleep(0.05)
+                        cdp2.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                        page2.wait_for_timeout(600)
+                        crumb2 = page2.locator(f"{win} .fm-breadcrumb").first.text_content() or ""
+                        check(
+                            "wide touch viewport: single tap navigates into a folder (#228)", "subdir" in crumb2, crumb2
+                        )
+                finally:
+                    ctx2.close()
+
+                # ── 8. No unexpected JS errors ───────────────────────────────
                 check("no uncaught page errors", not page_errors, "; ".join(page_errors[:3]))
                 real = [m for m in console_errors if not any(b in m.lower() for b in _BENIGN_CONSOLE)]
                 check("no unexpected console errors", not real, "; ".join(real[:3]))
