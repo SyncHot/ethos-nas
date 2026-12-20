@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.11] - 2026-12-20
+### Fixed
+- File Manager on phones: tapping a folder/file now opens it also when the browser reports a viewport
+  wider than 768 px (phone in landscape, tablet, "Desktop site" mode). Touch-mode detection is now
+  input-based (`pointer: coarse` + `hover: none`) instead of width-only; narrow-viewport behaviour and
+  mouse devices are unchanged (#228).
+
 ## [2.57.10] - 2026-12-20
 ### Changed
 - Files app internals: the search debounce handle moved off `window` into module scope; the last three
