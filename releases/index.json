@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T19:41:12+00:00",
+  "generated_at": "2026-12-20T19:55:42+00:00",
   "latest": {
-    "version": "2.57.16",
-    "git_sha": "e056228",
-    "git_sha_full": "e0562289102fd3165b88ed981ece10988f4e37b9",
-    "build": 869,
-    "released_at": "2026-12-20T19:41:12+00:00",
-    "notes": "Files and Terminal: decorative emoji replaced with the shared stroke-icon set — one icon module, theme-coloured glyphs in both themes (#233)"
+    "version": "2.57.17",
+    "git_sha": "e125791",
+    "git_sha_full": "e1257912b8900de786fd85eec61b264cb427b0e5",
+    "build": 872,
+    "released_at": "2026-12-20T19:55:42+00:00",
+    "notes": "App windows: last decorative emoji replaced with shared SVG icons; guard test keeps chrome emoji-free"
   },
   "releases": [
+    {
+      "version": "2.57.17",
+      "git_sha": "e125791",
+      "git_sha_full": "e1257912b8900de786fd85eec61b264cb427b0e5",
+      "build": 872,
+      "released_at": "2026-12-20T19:55:42+00:00",
+      "notes": "App windows: last decorative emoji replaced with shared SVG icons; guard test keeps chrome emoji-free"
+    },
     {
       "version": "2.57.16",
       "git_sha": "e056228",
@@ -201,14 +209,6 @@
       "build": 799,
       "released_at": "2026-12-20T03:26:54+00:00",
       "notes": "Files: transcode endpoints moved to a dedicated router module (files.py split) — no behaviour change"
-    },
-    {
-      "version": "2.56.95",
-      "git_sha": "ecffe2f",
-      "git_sha_full": "ecffe2f7092183ed50089a4e476015573f9d1c6c",
-      "build": 797,
-      "released_at": "2026-12-20T03:22:44+00:00",
-      "notes": "Files: favorites endpoints extracted into files_favorites router — no behaviour change, API identical (#203)"
     }
   ]
 }
