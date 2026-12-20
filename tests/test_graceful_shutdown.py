@@ -52,18 +52,28 @@ def test_flag() -> None:
 
 
 def test_stream_guards() -> None:
-    for rel in ("backend/main.py", "backend/services/package_runtime.py",
-                "backend/services/video_render.py", "backend/routers/music.py",
-                "backend/routers/surveillance.py", "backend/routers/video_station.py"):
+    # video streaming honours the flag in services/video_transcode.py — the
+    # shared transcode-pipe owner extracted from routers/video_station.py
+    # (#196); the router itself only delegates (FileResponse / .stream()).
+    for rel in (
+        "backend/main.py",
+        "backend/services/package_runtime.py",
+        "backend/services/video_render.py",
+        "backend/routers/music.py",
+        "backend/routers/surveillance.py",
+        "backend/services/video_transcode.py",
+    ):
         text = (ROOT / rel).read_text(encoding="utf-8")
         check(f"{rel} honours shutdown_state", "shutdown_state" in text)
 
     lifespan = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
     yield_at = lifespan.index("    yield\n")
     teardown = lifespan[yield_at:]
-    check("lifespan sets the flag before stopping children",
-          teardown.index("_shutdown_state.request()") < teardown.index("shutdown_all()"),
-          "request() must come first")
+    check(
+        "lifespan sets the flag before stopping children",
+        teardown.index("_shutdown_state.request()") < teardown.index("shutdown_all()"),
+        "request() must come first",
+    )
 
 
 class _FakeProc:
@@ -75,14 +85,15 @@ class _FakeProc:
 
 
 async def test_supervisor() -> None:
-    handle = package_runtime._Handle(
-        package_id="pkg-shutdown-test", process=_FakeProc(), port=1)
+    handle = package_runtime._Handle(package_id="pkg-shutdown-test", process=_FakeProc(), port=1)
     package_runtime._HANDLES["pkg-shutdown-test"] = handle
     shutdown_state.request()
     try:
         await asyncio.wait_for(package_runtime._supervise("pkg-shutdown-test"), timeout=5)
-        check("shutdown: supervisor does not respawn the exited child",
-              package_runtime._HANDLES.get("pkg-shutdown-test") is handle)
+        check(
+            "shutdown: supervisor does not respawn the exited child",
+            package_runtime._HANDLES.get("pkg-shutdown-test") is handle,
+        )
     finally:
         package_runtime._HANDLES.pop("pkg-shutdown-test", None)
         shutdown_state.reset()
@@ -98,13 +109,15 @@ async def test_supervisor() -> None:
 
     package_runtime.start = fake_start
     package_runtime.packages_store.get_package = lambda pkg_id: {
-        "id": pkg_id, "name": "Shutdown test", "runtime": "venv"}
+        "id": pkg_id,
+        "name": "Shutdown test",
+        "runtime": "venv",
+    }
     handle = package_runtime._Handle(package_id="pkg-shutdown-test", process=_FakeProc(), port=1)
     package_runtime._HANDLES["pkg-shutdown-test"] = handle
     try:
         await asyncio.wait_for(package_runtime._supervise("pkg-shutdown-test"), timeout=10)
-        check("no flag: supervisor restarts the child", started == ["pkg-shutdown-test"],
-              str(started))
+        check("no flag: supervisor restarts the child", started == ["pkg-shutdown-test"], str(started))
     finally:
         package_runtime._HANDLES.pop("pkg-shutdown-test", None)
         package_runtime.start = orig_start
@@ -115,16 +128,22 @@ async def test_render_queue() -> None:
     base = Path(tempfile.mkdtemp(prefix="ethos-shutdown-"))
     mgr = video_render.RenderManager(base_dir=base)
     job = video_render.RenderJob(
-        id="a" * 32, owner="tester", path="/tmp/movie.mkv", quality="tiny",
-        audio_idx=0, source_key="key")
+        id="a" * 32, owner="tester", path="/tmp/movie.mkv", quality="tiny", audio_idx=0, source_key="key"
+    )
     mgr._jobs[job.id] = job
 
     shutdown_state.request()
     try:
         try:
-            await mgr.start(owner="tester", abs_path="/tmp/movie.mkv", info={},
-                            quality="tiny", audio_idx=0, source_key="key2",
-                            cmd_factory=lambda out: ["true"])
+            await mgr.start(
+                owner="tester",
+                abs_path="/tmp/movie.mkv",
+                info={},
+                quality="tiny",
+                audio_idx=0,
+                source_key="key2",
+                cmd_factory=lambda out: ["true"],
+            )
             refused = False
         except video_render.RenderBusy:
             refused = True
@@ -141,14 +160,12 @@ async def test_render_queue() -> None:
         except asyncio.CancelledError:
             pass
         check("shutdown: queued job aborts before spawning ffmpeg", calls == [], str(calls))
-        check("shutdown: aborted job is cancelled, not failed", job.status == "cancelled",
-              job.status)
+        check("shutdown: aborted job is cancelled, not failed", job.status == "cancelled", job.status)
     finally:
         shutdown_state.reset()
 
     await mgr.stop_all()
-    check("stop_all keeps queued work out of 'failed'", job.status in ("cancelled", "consumed"),
-          job.status)
+    check("stop_all keeps queued work out of 'failed'", job.status in ("cancelled", "consumed"), job.status)
 
 
 def main() -> int:

@@ -64,7 +64,15 @@ check(
 # 3. CSS: card shell styles exist, tokens only, reduced-motion + touch targets.
 check(".shell-cards" in css and ".shell-card" in css, "ethos-ui.css must define .shell-cards/.shell-card styles")
 _marker = "Card shell variant (issue 152 / F-15)"
-card_css = css[css.find(_marker) :] if _marker in css else ""
+# Bound the slice at the next section comment: later sections (e.g. the TOTP
+# QR plate, #188) legitimately hardcode #fff for scanner contrast and are not
+# part of the card-shell token rule.
+_section_end = css.find("/* TOTP enrollment QR", css.find(_marker)) if _marker in css else -1
+if _marker in css:
+    _end = _section_end if _section_end != -1 else len(css)
+    card_css = css[css.find(_marker) : _end]
+else:
+    card_css = ""
 check(card_css != "", "ethos-ui.css card-shell section not found")
 if card_css:
     check(

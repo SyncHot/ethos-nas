@@ -2957,7 +2957,7 @@ async function renderNotifications(isCurrent) {
 
     const sourceChecks = DELIVERY_SOURCES.map((src) => `
         <label class="ui-check">
-            <input type="checkbox" data-src="${escapeAttr(src.id)}"${sources.has(src.id) ? ' checked' : ''}>
+            <input type="checkbox" id="dlSrc-${escapeAttr(src.id)}" data-src="${escapeAttr(src.id)}"${sources.has(src.id) ? ' checked' : ''}>
             ${escapeHtml(src.label)}
         </label>`).join('');
 
@@ -2984,7 +2984,7 @@ async function renderNotifications(isCurrent) {
                     <div class="ui-field"><span class="ui-label">Host</span><input class="ui-input" id="dlSmtpHost" value="${escapeAttr(smtp.host || '')}" placeholder="smtp.example.com"></div>
                     <div class="ui-field"><span class="ui-label">Port</span><input class="ui-input" id="dlSmtpPort" type="number" min="1" max="65535" value="${Number(smtp.port) || 587}"></div>
                     <div class="ui-field"><span class="ui-label">Security</span>
-                        <select class="ui-select" id="dlSmtpSecurity">
+                        <select class="ui-select" id="dlSmtpSecurity" aria-label="SMTP security">
                             ${['starttls', 'ssl', 'none'].map((s) => `<option value="${s}"${(smtp.security || 'starttls') === s ? ' selected' : ''}>${s}</option>`).join('')}
                         </select></div>
                     <div class="ui-field"><span class="ui-label">Username</span><input class="ui-input" id="dlSmtpUser" value="${escapeAttr(smtp.username || '')}" autocomplete="off"></div>
@@ -3003,7 +3003,7 @@ async function renderNotifications(isCurrent) {
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="dlHookEnabled"${hook.enabled ? ' checked' : ''}> Enable webhook delivery</label>
                     <div class="ui-field"><span class="ui-label">Style</span>
-                        <select class="ui-select" id="dlHookStyle">
+                        <select class="ui-select" id="dlHookStyle" aria-label="Webhook style">
                             ${['telegram', 'discord', 'generic'].map((s) => `<option value="${s}"${(hook.style || 'telegram') === s ? ' selected' : ''}>${s}</option>`).join('')}
                         </select></div>
                     <div class="ui-field"><span class="ui-label">Chat id (Telegram)</span><input class="ui-input" id="dlHookChat" value="${escapeAttr(hook.chat_id || '')}" placeholder="123456789"></div>
@@ -3148,7 +3148,7 @@ async function renderRemote(isCurrent) {
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="ddnsEnabled"${cfg.enabled ? ' checked' : ''}> Enable DDNS updates</label>
                     <div class="ui-field"><span class="ui-label">Provider</span>
-                        <select class="ui-select" id="ddnsProvider">
+                        <select class="ui-select" id="ddnsProvider" aria-label="DDNS provider">
                             ${DDNS_PROVIDERS.map((p) => `<option value="${p.id}"${provider === p.id ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
                         </select></div>
                     <div class="ui-field" id="ddnsHostField"><span class="ui-label">Hostname</span><input class="ui-input" id="ddnsHost" value="${escapeAttr(cfg.hostname || '')}" placeholder="nas.example.com"></div>

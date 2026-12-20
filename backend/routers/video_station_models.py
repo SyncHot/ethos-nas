@@ -6,7 +6,11 @@ keys are ignored on /config (newer clients) and forbidden elsewhere; numeric
 fields may arrive as strings from older Android builds.
 """
 
+import logging
+
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("ethos-nas.routers.video_station_models")
 
 
 class VideoConfigRequest(BaseModel):
