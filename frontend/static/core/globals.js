@@ -1,4 +1,4 @@
-// EthOS NAS — core/globals.js (#30a / #213, reduced by #214)
+// EthOS NAS — core/globals.js (#30a / #213, reduced by #214, finalised by #215)
 //
 // The single documented home of the *intentional* `window.*` globals.
 //
@@ -19,11 +19,17 @@
 // #212 (#30b) landed: files.js templates declare data-action / data-*-action
 // and one set of delegated listeners per .fm-container (core/delegate.js)
 // replaces every inline onclick/ondblclick/… string handler; all ~47
-// `window.fm*` assignments left the module. The only File Manager bridges
-// that remain are the ones with callers outside the module graph (app.js
-// re-exposes them, files.js no longer touches window). The remaining entries
-// are the ones with real external callers — tests, core modules, or package
-// UIs loaded as blob modules that share the page's window.
+// `window.fm*` assignments left the module. The `fm*` view bridges are
+// re-exposed by app.js; files.js itself only writes the cross-repo hand-off
+// slots documented below (#215 moved its search-debounce handle back to
+// module scope). The remaining entries are the ones with real external
+// callers — tests, core modules, or package UIs loaded as blob modules that
+// share the page's window.
+//
+// #215 (#30d) landed: final audit of the P3-03 grep count. The three
+// surviving cross-module / cross-repo hooks (__ethosProgressNoPanel,
+// __fmGalleryCtx, __fmProjectCtx) are documented below; every remaining
+// `window.*` assignment in frontend/static is now an entry here.
 
 /**
  * Documented intentional `window.*` globals (name → metadata).
@@ -107,7 +113,7 @@ export const INTENTIONAL_GLOBALS = Object.freeze({
     // window is not loaded yet, app.js parks the request here and the package
     // UI (loaded later as a blob module) picks it up on boot.
     __fmEditorCtx: {
-        owner: 'frontend/static/app.js',
+        owner: 'frontend/static/app.js (files.js fallback)',
         reason: 'pending-open slot read by the ethos-editor package UI on boot',
     },
     __gitDiffRequest: {
@@ -117,5 +123,25 @@ export const INTENTIONAL_GLOBALS = Object.freeze({
     refreshPackageIcons: {
         owner: 'frontend/static/app.js',
         reason: 'apps/packages.js calls it after install/update/uninstall (importing app.js would cycle)',
+    },
+    // ── File Manager → package hand-off slots (#215) ──────────────────────
+    // files.js parks context for package UIs that load later as blob modules
+    // sharing the page window; the package reads and clears the slot on boot.
+    __fmGalleryCtx: {
+        owner: 'frontend/static/apps/files.js',
+        reason: 'ethos-photos package UI reads it to open the gallery at a file/dir',
+    },
+    __fmProjectCtx: {
+        owner: 'frontend/static/apps/files.js',
+        reason: 'ethos-editor package UI reads it to open a folder as a project',
+    },
+    // ── Progress-panel suppression (#215) ─────────────────────────────────
+    // The Music PWA sets this before its modules run; core/progress.js and
+    // music/offline.js check it to skip the desktop task panel. The desktop
+    // shell and the standalone /music PWA are separate module graphs, so a
+    // plain import cannot carry the flag.
+    __ethosProgressNoPanel: {
+        owner: 'frontend/static/music/music.js',
+        reason: 'Music PWA suppresses the desktop progress task panel; read by core/progress.js + music/offline.js',
     },
 });

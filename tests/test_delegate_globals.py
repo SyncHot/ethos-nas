@@ -6,7 +6,8 @@ Rules (issue ethos-nas#213, parent #30):
   delegate(root, type, selector, map) helper;
 - `frontend/static/core/globals.js` exists and documents the intentional
   window.* globals — every documented name must actually be assigned in the
-  frontend (drift check), and removed bridges must not linger;
+  frontend (drift check), removed bridges must not linger, and every real
+  `window.*` assignment must be documented (reverse drift check, #215);
 - no inline `onclick=` string handlers remain in `frontend/index.html` or
   `core/registry.js`; desktop icons declare data-action instead;
 - app.js wires the converted index.html handlers through delegated listeners.
@@ -84,6 +85,26 @@ def main():
             check(f"documented global window.{name} is assigned", bool(where), ", ".join(where[:3]))
         # Bridges removed by #213 must not come back as documented globals.
         check("removed bridge _showDesktopCtx is not documented", "_showDesktopCtx" not in documented)
+        # Reverse drift check (#215, P3-03 final slice): every *real*
+        # window.* assignment in the frontend must be a documented
+        # intentional global. This keeps the #30 AC#1 invariant (grep count
+        # below ~30, everything documented) from regressing: a new global
+        # needs an entry with owner + reason before it can land.
+        assign_pat = re.compile(r"window\.([A-Za-z_$][\w$]*)\s*=[^=]")
+        undocumented = []
+        for rel, text in sources:
+            for line in text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("//") or stripped.startswith("*"):
+                    continue  # comment lines (policy text, examples)
+                for m in assign_pat.finditer(line):
+                    if m.group(1) not in documented:
+                        undocumented.append(f"{rel}: window.{m.group(1)}")
+        check(
+            "every window.* assignment is a documented global (#215)",
+            not undocumented,
+            "; ".join(sorted(set(undocumented))[:6]),
+        )
 
     print()
     print("no inline onclick= in index.html / registry.js")

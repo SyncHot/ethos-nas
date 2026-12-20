@@ -3558,9 +3558,12 @@ export function fmRefresh() {
     if (state._searchTerm) { fmSearch(); return; }   // re-run the active search
     fmLoad(state.path, root);                        // reload current directory
 }
+// Debounce handle for the search input — module-scoped (#215): no caller
+// outside this module ever read it, so it never needed to live on window.
+let _fmSearchTimer = null;
 export function fmSearchInput(el) {
-    clearTimeout(window.__fmSearchTimer);
-    window.__fmSearchTimer = setTimeout(() => fmSearch(), 250);
+    clearTimeout(_fmSearchTimer);
+    _fmSearchTimer = setTimeout(() => fmSearch(), 250);
 }
 
 /**
