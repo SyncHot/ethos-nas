@@ -60,7 +60,7 @@ def _function_body(src: str, name: str) -> str:
         elif src[idx] == "}":
             depth -= 1
             if depth == 0:
-                return src[start:idx + 1]
+                return src[start : idx + 1]
     return src[start:]
 
 
@@ -94,11 +94,13 @@ def main() -> int:
     check("resolver skips the '..' row", "name === '..'" in resolver)
     for fn in ("fmDeleteSelected", "fmHardDeleteSelected"):
         check(f"{fn} uses the path resolver", "_fmResolveSelectedPaths(state, root)" in _function_body(files_js, fn))
-    check("context menu keeps the clicked path",
-          "const exactPath" in files_js and "fmDeleteSelected(exactPath)" in files_js
-          and "fmHardDeleteSelected(exactPath)" in files_js)
-    check("copy/cut/zip use the path resolver",
-          files_js.count("_fmResolveSelectedPaths(state, root)") >= 4)
+    check(
+        "context menu keeps the clicked path",
+        "const exactPath" in files_js
+        and "fmDeleteSelected(exactPath)" in files_js
+        and "fmHardDeleteSelected(exactPath)" in files_js,
+    )
+    check("copy/cut/zip use the path resolver", files_js.count("_fmResolveSelectedPaths(state, root)") >= 4)
 
     # ── 2. One op-tracked batch request, confirmation, guards ───────────────
     trash_fn = _function_body(files_js, "fmTrashPaths")
@@ -127,8 +129,7 @@ def main() -> int:
     check("refresh keeps the trash view", "fmOpenTrash()" in refresh)
     check("refresh keeps the search view", "fmSearch()" in refresh)
     check("refresh uses a silent refetch for listings", "_silentRefetch(root)" in refresh)
-    check("delete actions no longer call fmLoad()",
-          "fmLoad(" not in trash_fn and "fmLoad(" not in hard_fn)
+    check("delete actions no longer call fmLoad()", "fmLoad(" not in trash_fn and "fmLoad(" not in hard_fn)
 
     # ── 4b. Progress goes through the shared task center ────────────────
     track = _function_body(files_js, "_trackFileOp")
@@ -140,7 +141,7 @@ def main() -> int:
     check("task shows the failure reason", "_fmDeleteReason(firstFailed)" in files_js)
 
     # ── 5. Trash view: bulk select + op-backed purge/empty ──────────────────
-    check("trash rows have selection checkboxes", 'data-trash-select=' in files_js)
+    check("trash rows have selection checkboxes", "data-trash-select=" in files_js)
     check("trash toolbar has a bulk delete button", 'data-testid="fm-trash-delete-selected"' in files_js)
     check("trash selection is wired without globals", "_fmWireTrashSelection(contentEl)" in files_js)
     check("bulk purge uses the items op", "'/api/files/trash/items'" in files_js)
@@ -152,19 +153,23 @@ def main() -> int:
     # ── 7. Desktop Trash drop delegates ────────────────────────────────────
     check("desktop drop delegates to fmTrashPaths", "window.fmTrashPaths" in desktop_js)
     check("desktop drop fallback uses the batch endpoint", "/api/files/trash/batch" in desktop_js)
-    check("desktop drop no longer fires N requests",
-          "Promise.all(items.map(it => apiFetch('/api/files/trash'" not in desktop_js)
+    check(
+        "desktop drop no longer fires N requests",
+        "Promise.all(items.map(it => apiFetch('/api/files/trash'" not in desktop_js,
+    )
     # #212: files.js no longer assigns window.* — app.js re-exposes the
     # documented bridges (core/globals.js) for callers outside the module graph.
-    check("app.js re-exposes fmTrashPaths for the desktop (#212)",
-          "window.fmTrashPaths = _fmTrashPaths" in _read(APP_JS))
+    check(
+        "app.js re-exposes fmTrashPaths for the desktop (#212)", "window.fmTrashPaths = _fmTrashPaths" in _read(APP_JS)
+    )
     check("files.js keeps no window.fm* assignments (#212)", "window.fm" not in files_js)
 
     # ── 8. File events: search rows + no duplicate delete toast ────────────
-    check("optimistic removal covers search rows",
-          "'.fm-file-item, .fm-list-row, .fm-search-result'" in files_js)
-    check("delete events do not double-toast",
-          "['delete_soft', 'delete_hard', 'restore', 'extract'].includes(ev.action)" in files_js)
+    check("optimistic removal covers search rows", "'.fm-file-item, .fm-list-row, .fm-search-result'" in files_js)
+    check(
+        "delete events do not double-toast",
+        "['delete_soft', 'delete_hard', 'restore', 'extract'].includes(ev.action)" in files_js,
+    )
 
     # ── 9. Backend primitives ──────────────────────────────────────────────
     worker = _py_function_body(service, "_delete_worker")
@@ -178,12 +183,14 @@ def main() -> int:
     check("trash service exposes finalize_move", bool(re.search(r"def finalize_move\b", trash)))
     check("move_to_trash cleans partial copies", "dest.unlink(missing_ok=True)" in trash)
     check("trash symlinks are not reported as directories", "not os.path.islink(src)" in trash)
-    check("trash authz is shared", bool(re.search(r"def actor_from_claims\b", trash))
-          and bool(re.search(r"def target_owner\b", trash)))
+    check(
+        "trash authz is shared",
+        bool(re.search(r"def actor_from_claims\b", trash)) and bool(re.search(r"def target_owner\b", trash)),
+    )
 
     check("trash worker is op-backed", bool(re.search(r"def _trash_worker\b", service)))
     check("purge worker is op-backed", bool(re.search(r"def _purge_worker\b", service)))
-    check("trash op uses a collision-free reservation", "trash_service.reserve_dest(p, op[\"owner\"])" in service)
+    check("trash op uses a collision-free reservation", 'trash_service.reserve_dest(p, op["owner"])' in service)
 
     for route in ('@router.post("/trash/batch")', '@router.delete("/trash/items")', '@router.delete("/trash/all")'):
         check(f"route {route} exists", route in ops)
