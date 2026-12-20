@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.91] - 2026-12-20
+### Changed
+- Gallery: the router was thinned below 500 lines — private-section and
+  read-data handlers moved into sub-router modules, albums / Photos-ML /
+  media-ops logic into dedicated services. No behaviour change, API
+  responses are identical (#194).
+### Fixed
+- Logging: DDNS service logger name now matches its module path (guard
+  test green again).
+
 ## [2.56.90] - 2026-12-20
 ### Changed
 - Gallery: item filtering/sorting and the facet computations (timeline,
