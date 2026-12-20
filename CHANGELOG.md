@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.7] - 2026-12-20
+### Changed
+- Desktop shell internals: the `window.*` compatibility hooks of the small modules (Packages, Terminal,
+  App Drawer, desktop icon registry) are now module-scoped or documented in `core/globals.js`; dead hooks
+  were removed and closing the app drawer from a desktop pin-drop uses an internal event instead of a
+  global (no behaviour change — #215/#30).
+
 ## [2.57.6] - 2026-12-20
 ### Changed
 - Desktop shell internals: the last inline `onclick` string handlers (topbar theme toggle, login password
