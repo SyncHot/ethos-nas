@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T18:59:34+00:00",
+  "generated_at": "2026-12-20T19:17:50+00:00",
   "latest": {
-    "version": "2.57.13",
-    "git_sha": "a2a8cd2",
-    "git_sha_full": "a2a8cd2349688bb3bd4e401e0544f7f29add28be",
-    "build": 862,
-    "released_at": "2026-12-20T18:59:34+00:00",
-    "notes": "Desktop shell: chrome stylesheet extracted to static/css/desktop.css; primary buttons follow the accent token"
+    "version": "2.57.14",
+    "git_sha": "9ec6c32",
+    "git_sha_full": "9ec6c323b161c91522853caaa13d877d32c9b25d",
+    "build": 864,
+    "released_at": "2026-12-20T19:17:50+00:00",
+    "notes": "Desktop shell: login screen extracted to login.css + js/login.js (index.html <300 lines); terminal status colours follow theme tokens (#232)"
   },
   "releases": [
+    {
+      "version": "2.57.14",
+      "git_sha": "9ec6c32",
+      "git_sha_full": "9ec6c323b161c91522853caaa13d877d32c9b25d",
+      "build": 864,
+      "released_at": "2026-12-20T19:17:50+00:00",
+      "notes": "Desktop shell: login screen extracted to login.css + js/login.js (index.html <300 lines); terminal status colours follow theme tokens (#232)"
+    },
     {
       "version": "2.57.13",
       "git_sha": "a2a8cd2",
@@ -201,14 +209,6 @@
       "build": 790,
       "released_at": "2026-12-20T02:45:18+00:00",
       "notes": "Videos: library scan, metadata and thumbnails behave identically — internals moved to a dedicated service (#195)"
-    },
-    {
-      "version": "2.56.92",
-      "git_sha": "d7de716",
-      "git_sha_full": "d7de716eb98319599230c0f2de4282bf39886fbb",
-      "build": 788,
-      "released_at": "2026-12-20T02:36:36+00:00",
-      "notes": "Videos: transcode streaming moved into a dedicated service shared with the Files transcode layer — playback behaviour and API responses are identical (#196)"
     }
   ]
 }
