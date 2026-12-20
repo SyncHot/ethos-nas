@@ -61,7 +61,7 @@ def _function_body(src: str, name: str) -> str:
         elif src[idx] == "}":
             depth -= 1
             if depth == 0:
-                return src[start:idx + 1]
+                return src[start : idx + 1]
     return src[start:]
 
 
@@ -77,45 +77,50 @@ def main() -> int:
     delete_fn = _function_body(vsrc, "fmVideoDelete")
 
     # 1. One player at a time, cleaned up globally (not just in the window).
-    check("open tears down every stray overlay",
-          "document.querySelectorAll('.fm-video-overlay')" in open_player)
-    check("open pauses/clears stray <video> elements",
-          "v.removeAttribute('src')" in open_player and "v.pause()" in open_player)
-    check("open no longer looks for the overlay inside the window",
-          "winEl.querySelector('.fm-video-overlay')" not in src + vsrc)
+    check("open tears down every stray overlay", "document.querySelectorAll('.fm-video-overlay')" in open_player)
+    check(
+        "open pauses/clears stray <video> elements",
+        "v.removeAttribute('src')" in open_player and "v.pause()" in open_player,
+    )
+    check(
+        "open no longer looks for the overlay inside the window",
+        "winEl.querySelector('.fm-video-overlay')" not in src + vsrc,
+    )
     check("open watches the owning window", "_watchVideoOwnerWindow(root)" in open_player)
 
     # 2. Switching films releases the previous stream first.
-    check("switch clears the previous source",
-          "removeAttribute('src')" in load_current and "vidEl.pause()" in load_current)
+    check(
+        "switch clears the previous source",
+        "removeAttribute('src')" in load_current and "vidEl.pause()" in load_current,
+    )
     clear_at = load_current.find("removeAttribute('src')")
     assign_at = load_current.find("vidEl.src = ")
-    check("teardown happens before the new src is assigned",
-          0 <= clear_at < assign_at, f"clear={clear_at} assign={assign_at}")
+    check(
+        "teardown happens before the new src is assigned",
+        0 <= clear_at < assign_at,
+        f"clear={clear_at} assign={assign_at}",
+    )
 
     # 3. Close and delete fully release the media element.
     check("close clears the source", "removeAttribute('src')" in close_player)
-    check("close removes every overlay",
-          "document.querySelectorAll('.fm-video-overlay')" in close_player)
+    check("close removes every overlay", "document.querySelectorAll('.fm-video-overlay')" in close_player)
     check("close disconnects the window watcher", "_videoRootObserver.disconnect()" in close_player)
     check("close resumes thumbnails", "_fmPumpThumbs()" in close_player)
     check("delete clears the source", "removeAttribute('src')" in delete_fn)
 
     # 4. Owner-window teardown.
     check("watcher uses a MutationObserver", "new MutationObserver" in watcher)
-    check("watcher closes when the root is gone",
-          "root.isConnected" in watcher and "fmCloseVideoPlayer()" in watcher)
+    check("watcher closes when the root is gone", "root.isConnected" in watcher and "fmCloseVideoPlayer()" in watcher)
     check("Files app registers an onAppClose teardown", "onAppClose('files'," in vsrc)
-    check("onAppClose handler is imported",
-          "onAppClose" in vsrc.split("from '../../core/window-manager.js'")[0])
+    check("onAppClose handler is imported", "onAppClose" in vsrc.split("from '../../core/window-manager.js'")[0])
 
     # 5. Thumbnails yield to playback.
-    check("thumbnail pump pauses while playing",
-          "if (_videoPlayer.open) return;" in pump)
-    check("paused video tiles are re-queued",
-          "img.dataset.vidSrc = url" in load_thumb)
-    check("close re-observes thumbnails",
-          "document.querySelectorAll('.fm-container').forEach(c => _fmObserveThumbs(c))" in close_player)
+    check("thumbnail pump pauses while playing", "if (_videoPlayer.open) return;" in pump)
+    check("paused video tiles are re-queued", "img.dataset.vidSrc = url" in load_thumb)
+    check(
+        "close re-observes thumbnails",
+        "document.querySelectorAll('.fm-container').forEach(c => _fmObserveThumbs(c))" in close_player,
+    )
 
     # 6. No aggressive read-ahead on multi-GB files.
     check("video tag uses preload=metadata", 'preload="metadata"' in vsrc)
