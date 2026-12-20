@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T19:17:50+00:00",
+  "generated_at": "2026-12-20T19:32:43+00:00",
   "latest": {
-    "version": "2.57.14",
-    "git_sha": "9ec6c32",
-    "git_sha_full": "9ec6c323b161c91522853caaa13d877d32c9b25d",
-    "build": 864,
-    "released_at": "2026-12-20T19:17:50+00:00",
-    "notes": "Desktop shell: login screen extracted to login.css + js/login.js (index.html <300 lines); terminal status colours follow theme tokens (#232)"
+    "version": "2.57.15",
+    "git_sha": "b4255c1",
+    "git_sha_full": "b4255c1bb4874f69de2b89f247b6b8d8d0b35dfe",
+    "build": 866,
+    "released_at": "2026-12-20T19:32:43+00:00",
+    "notes": "Desktop shell: app icons, context menus, taskbar and command palette render one stroke-icon set instead of decorative emoji — consistent in both themes"
   },
   "releases": [
+    {
+      "version": "2.57.15",
+      "git_sha": "b4255c1",
+      "git_sha_full": "b4255c1bb4874f69de2b89f247b6b8d8d0b35dfe",
+      "build": 866,
+      "released_at": "2026-12-20T19:32:43+00:00",
+      "notes": "Desktop shell: app icons, context menus, taskbar and command palette render one stroke-icon set instead of decorative emoji — consistent in both themes"
+    },
     {
       "version": "2.57.14",
       "git_sha": "9ec6c32",
@@ -201,14 +209,6 @@
       "build": 794,
       "released_at": "2026-12-20T03:05:10+00:00",
       "notes": "Videos: router slimmed below 450 lines via service extraction — no behaviour change, API identical (#197)"
-    },
-    {
-      "version": "2.56.93",
-      "git_sha": "0b41a41",
-      "git_sha_full": "0b41a416353728b02c0d9abc91ebcab3e0f653e4",
-      "build": 790,
-      "released_at": "2026-12-20T02:45:18+00:00",
-      "notes": "Videos: library scan, metadata and thumbnails behave identically — internals moved to a dedicated service (#195)"
     }
   ]
 }
