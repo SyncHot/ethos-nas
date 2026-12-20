@@ -64,7 +64,8 @@ Private section security (PIN + at-rest encryption):
 # Private section      PIN, at-rest encryption, session gates
 # Index                services/gallery_index.py (#192): library state, SQLite
 #                      gallery_index.db, EXIF, incremental rescan (size+mtime)
-# Items data API       pagination / sort / filter helpers for GET /items
+# Items data API       services/gallery_facets.py (#193): filter/sort/facet
+#                      computation; this router keeps the HTTP handlers
 # Endpoints            /api/gallery/*
 # Private PIN          unlock/lock + session-gated media
 # Albums               albums.json named path collections
@@ -86,7 +87,6 @@ import stat
 import time
 from urllib.parse import quote
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Optional
 
@@ -146,16 +146,33 @@ from backend.services.gallery_index import (  # noqa: F401
     _scan_root,
 )
 
+# Facets subsystem (#193): filter/sort helpers and the facet computation of
+# GET /items, /months, /geo, /cameras, /calendar live in the service; the
+# router keeps the HTTP handlers (auth, path scope, query parsing) + thin
+# delegation. Re-exported so existing callers/tests that poke
+# g._blurry_filter / g.BLURRY_SHARPNESS_MAX keep their anchors.
+from backend.services.gallery_facets import (  # noqa: F401
+    BLURRY_SHARPNESS_MAX,
+    _apply_tail_filters,
+    _apply_view_filters,
+    _blurry_filter,
+    _compute_calendar,
+    _compute_cameras,
+    _compute_geo,
+    _compute_months,
+    _day_range_local,
+    _eff_date,
+    _filter_items,
+    _month_key_local,
+    _scoped_items,
+    _sort_items,
+    _tag_filter,
+    _top_folders,
+)
+
 logger = logging.getLogger("ethos-nas.routers.gallery")
 
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
-
-# "Blurry" cutoff for the /items?blurry=1 filter (#177): a photo's Laplacian-
-# variance sharpness score (persisted per row by the analysis pass) below this
-# is low quality. Mirrors the ethos-photos-ml engine's default threshold
-# (ethos-packages#53); the index stores the raw score, so the cutoff stays one
-# tunable constant here.
-BLURRY_SHARPNESS_MAX = 100.0
 
 
 def _load_config() -> dict:
@@ -266,57 +283,8 @@ def _private_item_path(path: str) -> str:
 
 
 # ── Items data API helpers ───────────────────────────────────────────────────
-
-
-def _norm_dir(path: str) -> str:
-    """Absolute path without a trailing separator ('/' stays '/')."""
-    ap = os.path.abspath(os.path.expanduser(path or "/"))
-    return ap if ap == "/" else ap.rstrip(os.sep)
-
-
-def _top_folders(items: List[dict], roots: List[str], base: str = "") -> List[dict]:
-    """Immediate child folders that contain media (facet chips).
-
-    `base` empty → children of the configured roots (top-level library view).
-    `base` set → children of that folder, so facets drill down correctly at
-    any folder depth (previously every view re-listed the roots' children,
-    which made sub-folder navigation point back at itself).  A '.' entry means
-    media sits directly in `base`.
-
-    Single O(n × len(bases)) pass — keeps the endpoint fast on big libraries.
-    """
-    bases = [_norm_dir(base)] if base else [_norm_dir(r) for r in roots]
-    counts = {}  # (base_idx, child_lower) -> [count, display_name]
-    for it in items:
-        # Index paths are already absolute — avoid os.path.abspath per item on
-        # 10k+ libraries (it dominated the endpoint's request time).
-        folder = it["folder"].rstrip(os.sep) or os.sep
-        for i, root in enumerate(bases):
-            root_key = root.rstrip(os.sep) or os.sep
-            if folder == root_key:
-                child = "."
-            else:
-                prefix = root_key if root_key.endswith(os.sep) else root_key + os.sep
-                if not folder.startswith(prefix):
-                    continue
-                # Slice instead of os.path.relpath — relpath normalises the
-                # whole path on every call and dominated request time.
-                child = folder[len(prefix) :].split(os.sep)[0]
-            key = (i, child.lower())
-            entry = counts.get(key)
-            if entry is None:
-                counts[key] = [1, child]
-            else:
-                entry[0] += 1
-            break
-    out: List[dict] = []
-    for i, root in enumerate(bases):
-        kids = {cl: v for (ri, cl), v in counts.items() if ri == i}
-        for cl in sorted(kids, key=str.lower):
-            count, display = kids[cl]
-            full = os.path.join(root, display) if display != "." else root
-            out.append({"path": full, "name": display, "count": count})
-    return out
+# Filter/sort/facet logic moved to services/gallery_facets.py (#193) and is
+# imported (re-exported) at the top of this module.
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -1064,138 +1032,8 @@ async def gallery_private_download(request: Request, path: str = Query(...), ps:
     return FileResponse(enc, media_type="application/octet-stream", filename=os.path.basename(ap) + ENC_SUFFIX)
 
 
-def _filter_items(items: List[dict], folder: str, q: str) -> List[dict]:
-    """Scope by folder and match the query against name, folder path and
-    camera make/model (P0.9 — 'nikon' finds every NIKON shot)."""
-    out = []
-    ql = (q or "").lower()
-    if folder:
-        folder_prefix = folder.rstrip("/") + os.sep
-        for it in items:
-            f = it["folder"]
-            if not (f == folder or f.startswith(folder_prefix)):
-                continue
-            if ql and not (ql in it["name"].lower() or ql in f.lower() or ql in (it.get("camera") or "").lower()):
-                continue
-            out.append(it)
-    else:
-        for it in items:
-            if ql and not (
-                ql in it["name"].lower() or ql in it["folder"].lower() or ql in (it.get("camera") or "").lower()
-            ):
-                continue
-            out.append(it)
-    return out
-
-
-def _eff_date(it: dict) -> float:
-    """Effective date for ordering: EXIF taken date when known, else mtime.
-
-    Always returns a float (0.0 when unknown) — values are coerced so a
-    malformed entry can never poison the date comparisons/sorting."""
-    for v in (it.get("taken"), it.get("modified")):
-        if v is not None:
-            try:
-                return float(v)
-            except (TypeError, ValueError):
-                continue
-    return 0.0
-
-
-def _sort_items(items: List[dict], sort: str) -> List[dict]:
-    spec = {
-        "date_desc": (lambda x: _eff_date(x), True),
-        "date_asc": (lambda x: _eff_date(x), False),
-        "name_asc": (lambda x: x["name"].lower(), False),
-        "size_desc": (lambda x: x["size"], True),
-    }.get(sort, (lambda x: x["modified"], True))
-    key, rev = spec
-    # Stable two-pass: tie-break by name first so equal keys stay neat.
-    items = sorted(items, key=lambda x: x["name"].lower())
-    return sorted(items, key=key, reverse=rev)
-
-
-def _scoped_items(folder: str, view_private: bool, include_videos: bool) -> List[dict]:
-    """Items visible under a given scope (before search) — shared by /items and /months.
-
-    Mirrors the scoping rules of /items: private items only in the private
-    view, recursive folder filter, video toggle. Callers apply `q` on top.
-    """
-    items = _index_state["items"] or []
-    if view_private:
-        # Private view honours the same recursive folder filter as normal views,
-        # so folder navigation works inside the Private section too.
-        scoped = _filter_items([it for it in items if it.get("private")], folder=folder, q="")
-    else:
-        scoped = _filter_items([it for it in items if not it.get("private")], folder=folder, q="")
-    if include_videos is False:
-        scoped = [it for it in scoped if it["type"] == "image"]
-    return scoped
-
-
-def _month_key_local(epoch: float) -> str:
-    """'YYYY-MM' of an epoch timestamp in *local* time (matches UI date labels)."""
-    return datetime.fromtimestamp(epoch or 0.0).strftime("%Y-%m")
-
-
-def _apply_view_filters(
-    items: List[dict], q: str = "", camera: str = "", fav: bool = False, album_id: str = ""
-) -> List[dict]:
-    """Search + camera + album + favourites filters shared by the data endpoints.
-
-    Camera is an exact, case-insensitive match on the indexed EXIF make/model
-    (the UI sends the facet value verbatim).  It is a separate parameter so it
-    composes with free-text search — previously the frontend glued both into a
-    single ``q`` string, which could never match anything.
-    """
-    out = _filter_items(items, "", q)
-    cam = (camera or "").strip().lower()
-    if cam:
-        out = [it for it in out if (it.get("camera") or "").strip().lower() == cam]
-    if album_id:
-        if _find_album(album_id) is None:
-            raise HTTPException(status_code=404, detail="unknown album")
-        aset = _album_path_set(album_id)
-        out = [it for it in out if it["path"] in aset]
-    if fav:
-        out = [it for it in out if it.get("favorite")]
-    return out
-
-
-def _tag_filter(items: List[dict], username: str, tag: str) -> List[dict]:
-    """Keep only items whose per-user cached AI suggestions contain `tag` (#159).
-
-    The tag set comes from the caller's own tags.json store — an empty/unknown
-    tag yields nothing. Private/out-of-scope items are already excluded by the
-    scoping applied before this filter, so a tagged private item can never
-    surface through it.
-    """
-    if not (tag or "").strip():
-        return items
-    paths = photos_ml_service.tagged_paths(username, tag)
-    return [it for it in items if it.get("path") in paths]
-
-
-def _blurry_filter(items: List[dict]) -> List[dict]:
-    """Keep only items the analysis pass scored below BLURRY_SHARPNESS_MAX (#177).
-
-    Unscored items (sharpness NULL — pass not run yet, videos, live-scanned
-    ad-hoc folders) never match: the filter answers "which photos are blurry",
-    not "which were never checked". Pure index read — no engine call, so it
-    can never fail when the ML package is absent (graceful degradation).
-    """
-    out = []
-    for it in items:
-        shp = it.get("sharpness")
-        if shp is None:
-            continue
-        try:
-            score = float(shp)
-        except (TypeError, ValueError):
-            continue  # corrupt row value — treat as unscored, never crash
-        if score < BLURRY_SHARPNESS_MAX:
-            out.append(it)
-    return out
+# Filter/sort/facet helpers (_filter_items … _blurry_filter) moved to
+# services/gallery_facets.py (#193); imported at the top of this module.
 
 
 # ── Albums (P0.8) — JSON store of named path collections ─────────────────────
@@ -1393,21 +1231,6 @@ async def gallery_album_remove(album_id: str, body: AlbumPathsRequest) -> dict:
     return {"ok": True, "removed": before - len(album["paths"])}
 
 
-def _day_range_local(day: str):
-    """'YYYY-MM-DD' → [start, end) epoch range of that local calendar day.
-
-    Returns (None, None) when the argument is empty/unparseable so callers can
-    treat it as 'no filter'.
-    """
-    if not day:
-        return None, None
-    try:
-        first = datetime.strptime(day, "%Y-%m-%d")
-    except ValueError:
-        return None, None
-    return first.timestamp(), (first + timedelta(days=1)).timestamp()
-
-
 @router.get("/items")
 async def gallery_items(
     request: Request,
@@ -1469,18 +1292,8 @@ async def gallery_items(
             for it in (_library(owner).state["items"] or [])
             if it.get("path") in aset and not it.get("private") and not str(it.get("path") or "").endswith(ENC_SUFFIX)
         ]
-        items = _filter_items(items, "", q)
-        cam = (camera or "").strip().lower()
-        if cam:
-            items = [it for it in items if (it.get("camera") or "").strip().lower() == cam]
-        if fav == "1":
-            items = [it for it in items if it.get("favorite")]
-        items = _tag_filter(items, caller, tag)
-        if blurry == "1":
-            items = _blurry_filter(items)
-        dstart, dend = _day_range_local(day)
-        if dstart is not None and dend is not None:
-            items = [it for it in items if dstart <= _eff_date(it) < dend]
+        items = _apply_view_filters(items, q=q, camera=camera, fav=(fav == "1"))
+        items = _apply_tail_filters(items, caller=caller, tag=tag, blurry=(blurry == "1"), day=day)
         total = len(items)
         ordered = _sort_items(items, sort or "date_desc")
         page = ordered[offset : offset + limit]
@@ -1539,20 +1352,22 @@ async def gallery_items(
                 "stale": False,
             }
 
-    items = _index_state["items"] or []
     if folder and (not roots):
         return {"total": 0, "offset": offset, "limit": limit, "items": [], "folders": []}
 
     # Privacy scope: private items are hidden from normal views and only
     # visible in the dedicated Private section (view=private).
-    scoped = _scoped_items(folder, view == "private", include_videos)
-    filtered = _apply_view_filters(scoped, q=q, camera=camera, fav=(fav == "1"), album_id=album)
-    filtered = _tag_filter(filtered, caller, tag)
-    if blurry == "1":
-        filtered = _blurry_filter(filtered)
-    dstart, dend = _day_range_local(day)
-    if dstart is not None and dend is not None:
-        filtered = [it for it in filtered if dstart <= _eff_date(it) < dend]
+    scoped = _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos)
+    filtered = _apply_view_filters(
+        scoped,
+        q=q,
+        camera=camera,
+        fav=(fav == "1"),
+        album_id=album,
+        find_album=_find_album,
+        album_paths=_album_path_set,
+    )
+    filtered = _apply_tail_filters(filtered, caller=caller, tag=tag, blurry=(blurry == "1"), day=day)
     total = len(filtered)
     ordered = _sort_items(filtered, sort)
     page = ordered[offset : offset + limit]
@@ -1593,27 +1408,15 @@ async def gallery_months(
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
     scoped = _apply_view_filters(
-        _scoped_items(folder, view == "private", include_videos), q=q, camera=camera, fav=(fav == "1"), album_id=album
+        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
+        q=q,
+        camera=camera,
+        fav=(fav == "1"),
+        album_id=album,
+        find_album=_find_album,
+        album_paths=_album_path_set,
     )
-
-    buckets: dict[str, list] = {}
-    for it in scoped:
-        key = _month_key_local(_eff_date(it))
-        b = buckets.get(key)
-        if b is None:
-            buckets[key] = [1, 0]
-        else:
-            b[0] += 1
-        if it["type"] == "video":
-            buckets[key][1] += 1
-
-    months = []
-    for key in sorted(buckets, reverse=True):
-        count, videos = buckets[key]
-        y, m = key.split("-")
-        label = datetime(int(y), int(m), 1).strftime("%B %Y")
-        months.append({"month": key, "label": label, "count": count, "videos": videos, "images": count - videos})
-    return {"months": months}
+    return _compute_months(scoped)
 
 
 GEO_DEFAULT_LIMIT = 500
@@ -1640,35 +1443,13 @@ async def gallery_geo(
     _ensure_fresh_index()
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _scoped_items(folder, view_private=False, include_videos=include_videos)
-    geo = [
-        it
-        for it in scoped
-        if it.get("lat") is not None
-        and it.get("lon") is not None
-        and not str(it.get("path") or "").endswith(ENC_SUFFIX)
-    ]
-    total = len(geo)
-    ordered = _sort_items(geo, "date_desc")
-    page = ordered[:limit]
+    scoped = _scoped_items(_index_state["items"] or [], folder, view_private=False, include_videos=include_videos)
+    computed = _compute_geo(scoped, limit)
     return {
-        "total": total,
+        "total": computed["total"],
         "limit": limit,
         "stale": bool(_index_state["scanning"]),
-        "items": [
-            {
-                "path": it["path"],
-                "name": it["name"],
-                "folder": it["folder"],
-                "taken": it.get("taken"),
-                "lat": it["lat"],
-                "lon": it["lon"],
-                "thumb": (
-                    f"/api/files/thumbnail?path={quote(it['path'], safe='')}&size=150&v={int(it.get('modified') or 0)}"
-                ),
-            }
-            for it in page
-        ],
+        "items": computed["items"],
     }
 
 
@@ -1693,17 +1474,14 @@ async def gallery_cameras(
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
     scoped = _apply_view_filters(
-        _scoped_items(folder, view == "private", include_videos), q=q, fav=(fav == "1"), album_id=album
+        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
+        q=q,
+        fav=(fav == "1"),
+        album_id=album,
+        find_album=_find_album,
+        album_paths=_album_path_set,
     )
-
-    counts: dict[str, int] = {}
-    for it in scoped:
-        cam = (it.get("camera") or "").strip()
-        if cam:
-            counts[cam] = counts.get(cam, 0) + 1
-    out = [{"camera": c, "count": n} for c, n in counts.items()]
-    out.sort(key=lambda x: (-x["count"], x["camera"].lower()))
-    return {"cameras": out}
+    return _compute_cameras(scoped)
 
 
 @router.get("/calendar")
@@ -1729,45 +1507,18 @@ async def gallery_calendar(
         if not _session_for(request.query_params.get("ps", ""), user):
             raise HTTPException(status_code=403, detail="pin_required")
 
-    try:
-        first = datetime.strptime(month, "%Y-%m").replace(day=1)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="month must be 'YYYY-MM'")
-    if first.month == 12:
-        nxt_month = datetime(first.year + 1, 1, 1)
-    else:
-        nxt_month = datetime(first.year, first.month + 1, 1)
-
     cfg = _load_config()
     include_videos = bool(cfg["options"].get("include_videos", True))
     scoped = _apply_view_filters(
-        _scoped_items(folder, view == "private", include_videos), q=q, camera=camera, fav=(fav == "1"), album_id=album
+        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
+        q=q,
+        camera=camera,
+        fav=(fav == "1"),
+        album_id=album,
+        find_album=_find_album,
+        album_paths=_album_path_set,
     )
-
-    days: dict[str, list] = {}
-    for it in scoped:
-        d = datetime.fromtimestamp(_eff_date(it))
-        if d < first or d >= nxt_month:
-            continue
-        key = d.strftime("%Y-%m-%d")
-        b = days.get(key)
-        if b is None:
-            b = []
-            days[key] = b
-        b.append(it)
-
-    out_days = []
-    for key in sorted(days):
-        items = sorted(days[key], key=_eff_date)
-        videos = sum(1 for it in items if it["type"] == "video")
-        samples = [
-            {"path": it["path"], "name": it["name"], "type": it["type"], "private": bool(it.get("private"))}
-            for it in items[:3]
-        ]
-        out_days.append(
-            {"date": key, "count": len(items), "videos": videos, "images": len(items) - videos, "samples": samples}
-        )
-    return {"month": month, "days": out_days}
+    return _compute_calendar(scoped, month)
 
 
 # ── Per-file metadata (EXIF) — on demand, not indexed ───────────────────────
