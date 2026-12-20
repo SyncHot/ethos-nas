@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T02:36:36+00:00",
+  "generated_at": "2026-12-20T02:45:18+00:00",
   "latest": {
-    "version": "2.56.92",
-    "git_sha": "d7de716",
-    "git_sha_full": "d7de716eb98319599230c0f2de4282bf39886fbb",
-    "build": 788,
-    "released_at": "2026-12-20T02:36:36+00:00",
-    "notes": "Videos: transcode streaming moved into a dedicated service shared with the Files transcode layer — playback behaviour and API responses are identical (#196)"
+    "version": "2.56.93",
+    "git_sha": "0b41a41",
+    "git_sha_full": "0b41a416353728b02c0d9abc91ebcab3e0f653e4",
+    "build": 790,
+    "released_at": "2026-12-20T02:45:18+00:00",
+    "notes": "Videos: library scan, metadata and thumbnails behave identically — internals moved to a dedicated service (#195)"
   },
   "releases": [
+    {
+      "version": "2.56.93",
+      "git_sha": "0b41a41",
+      "git_sha_full": "0b41a416353728b02c0d9abc91ebcab3e0f653e4",
+      "build": 790,
+      "released_at": "2026-12-20T02:45:18+00:00",
+      "notes": "Videos: library scan, metadata and thumbnails behave identically — internals moved to a dedicated service (#195)"
+    },
     {
       "version": "2.56.92",
       "git_sha": "d7de716",
@@ -201,14 +209,6 @@
       "build": 715,
       "released_at": "2026-12-19T16:34:20+00:00",
       "notes": "Downloads: per-task request headers (Referer/Cookie/Authorization/User-Agent), redirect SSRF guard on every hop, RFC 5987 filename* decoding (#167)"
-    },
-    {
-      "version": "2.56.68",
-      "git_sha": "d95fbf8",
-      "git_sha_full": "d95fbf8ab670639e44745e1e57deb51ef49e8f55",
-      "build": 713,
-      "released_at": "2026-12-19T16:13:24+00:00",
-      "notes": "Downloads: dynamic hoster list — AllDebrid/tb7 domains plus admin custom_hosters feed routing (6h cache); unknown premium hosters no longer mistaken for direct files"
     }
   ]
 }
