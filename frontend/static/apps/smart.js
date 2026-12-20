@@ -25,7 +25,7 @@ export async function renderSmartPage(body) {
         idPrefix: 'smart',
         title: 'SMART Disk Health',
         subtitle: 'Drive health, RAID arrays, temperature and power-on time.',
-        icon: '💿',
+        icon: 'activity',
         sections: [{ id: 'smart', label: 'Disks' }],
         rail: false,
         note: 'SMART data may require root privileges.',

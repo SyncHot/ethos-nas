@@ -41,7 +41,7 @@ export async function renderSharingPage(body) {
         idPrefix: 'sharing',
         title: 'Sharing',
         subtitle: SECTIONS[0].subtitle,
-        icon: '🤝',
+        icon: 'share',
         sections: SECTIONS,
         note: 'Recipients can view and stream shared items — never edit or re-share them.',
     });

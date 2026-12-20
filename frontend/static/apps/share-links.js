@@ -46,7 +46,7 @@ export async function renderShareLinksPage(body) {
         idPrefix: 'share-links',
         title: 'Shared Links',
         subtitle: 'Public, tokenised URLs for files and folders.',
-        icon: '🔗',
+        icon: 'link',
         sections: [{ id: 'links', label: 'Links' }],
         rail: false,
         note: 'Anyone with the URL can download until it expires.',
@@ -156,7 +156,7 @@ async function loadLinks() {
             const album = link.kind === 'album';
             const multi = !album && Array.isArray(link.files) && link.files.length > 0;
             const pathCell = album
-                ? '<span class="ui-tag is-info">📷 Photos album · live</span>'
+                ? `<span class="ui-tag is-info">${uiIcon('camera', 12)} Photos album · live</span>`
                 : multi
                     ? `<span title="${escapeAttr(link.files.join('\n'))}">${link.files.length} photos</span>`
                     : escapeHtml(link.path);

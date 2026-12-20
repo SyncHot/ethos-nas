@@ -104,7 +104,7 @@ export async function renderAccessControlPage(body) {
         idPrefix: 'security',
         title: 'Firewall & Access Control',
         subtitle: 'UFW, blocked traffic and bans.',
-        icon: '🛡️',
+        icon: 'shield',
         sections: SECTIONS,
         note: 'Changes apply immediately to the host firewall.',
     });

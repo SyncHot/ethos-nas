@@ -9,7 +9,7 @@
 //       idPrefix: 'settings',
 //       title: 'Settings',
 //       subtitle: 'Server configuration and per-user preferences.',
-//       icon: '🔧',
+//       icon: 'wrench',   // core/icons.js glyph name (#234)
 //       sections: [
 //           { id: 'overview', label: 'Overview', title: 'System Overview' },
 //           { id: 'users', label: 'Users', title: 'User Accounts' },
@@ -26,6 +26,7 @@
 //   • all dynamic text goes through textContent/escapeHtml; no window globals.
 
 import { escapeAttr, escapeHtml } from './utils.js';
+import { hasUiIcon, uiIcon } from './icons.js';
 
 /**
  * Build the shared shell inside `container` (usually a `.window-body`).
@@ -53,7 +54,7 @@ export function mountShell(container, {
     const railHtml = showRail ? `
         <aside class="ui-rail" data-testid="${prefix}-rail">
             <div class="ui-brand">
-                ${icon ? `<span class="ui-brand-icon" aria-hidden="true">${escapeHtml(icon)}</span>` : ''}
+                ${icon ? `<span class="ui-brand-icon" aria-hidden="true">${hasUiIcon(icon) ? uiIcon(icon, 18) : escapeHtml(icon)}</span>` : ''}
                 <div><strong></strong><small>EthOS</small></div>
             </div>
             <nav class="ui-nav" aria-label="${escapeAttr(title)} sections" data-testid="${prefix}-nav"></nav>

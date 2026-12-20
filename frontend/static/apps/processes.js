@@ -52,7 +52,7 @@ export async function renderProcessesPage(body) {
         idPrefix: 'processes',
         title: 'Process Manager',
         subtitle: 'Running processes and what is eating RAM.',
-        icon: '📋',
+        icon: 'list',
         sections: [{ id: 'processes', label: 'Processes' }],
         rail: false,
         note: 'Killing a service process may break an app.',
@@ -188,7 +188,7 @@ async function _refreshProcList(body) {
                 <td class="path">${proc.pid}</td>
                 <td>
                     <div title="${escapeAttr(proc.cmdline || proc.name)}">${escapeHtml(label)}</div>
-                    ${proc.container ? `<span class="ui-tag is-info">🐳 ${escapeHtml(proc.container)}</span>` : ''}
+                    ${proc.container ? `<span class="ui-tag is-info">${uiIcon('container', 12)} ${escapeHtml(proc.container)}</span>` : ''}
                 </td>
                 <td>${escapeHtml(proc.username || '—')}</td>
                 <td><span class="ui-tag ${cpu > 50 ? 'is-bad' : cpu > 20 ? 'is-warn' : ''}">${cpu.toFixed(1)}%</span></td>
@@ -237,7 +237,7 @@ function _summaryHtml(system, groups) {
         const max = Math.max(...groups.map((item) => Number(item.memory_rss_mb) || 0), 1);
         const percent = Math.round(((Number(group.memory_rss_mb) || 0) / max) * 100);
         return `<div class="ui-list-row">
-            <span class="ui-list-row-main">${group.container ? '🐳' : '⚙️'} ${escapeHtml(group.name)}
+            <span class="ui-list-row-main">${group.container ? uiIcon('container', 14) : uiIcon('settings', 14)} ${escapeHtml(group.name)}
                 <span class="ui-muted">×${Number(group.process_count) || 0}</span></span>
             <span class="ui-bar" style="width:120px;"><span class="ui-bar-fill ${group.container ? 'ok' : 'warn'}" data-width="${percent}" style="display:block;"></span></span>
             <span class="ui-tag">${_mb(group.memory_rss_mb)}</span>

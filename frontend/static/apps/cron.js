@@ -18,7 +18,7 @@ export async function renderCronPage(body) {
         idPrefix: 'cron',
         title: 'Cron Jobs',
         subtitle: 'Scheduled commands from the user crontab.',
-        icon: '⏰',
+        icon: 'clock',
         sections: [{ id: 'cron', label: 'Jobs' }],
         rail: false,
         note: 'Jobs run with the EthOS service user’s permissions.',
@@ -94,7 +94,7 @@ async function loadJobs() {
                 <td data-testid="cron-next-${safe}">${_nextRunLabel(job)}</td>
                 <td><span class="ui-tag ${enabled ? 'is-ok' : 'is-warn'}" data-testid="cron-status-${safe}">${enabled ? 'Active' : 'Disabled'}</span></td>
                 <td class="actions"><div class="ui-row" style="justify-content:flex-end;">
-                    <button class="ui-btn small" data-cron-action="toggle" data-cron-id="${safe}" data-testid="cron-action-${safe}-toggle">${enabled ? '⏸ Disable' : '▶ Enable'}</button>
+                    <button class="ui-btn small" data-cron-action="toggle" data-cron-id="${safe}" data-testid="cron-action-${safe}-toggle">${enabled ? `${uiIcon('pause', 12)} Disable` : `${uiIcon('play', 12)} Enable`}</button>
                     <button class="ui-btn small" data-cron-action="edit" data-cron-id="${safe}" data-testid="cron-action-${safe}-edit">Edit</button>
                     <button class="ui-btn small danger" data-cron-action="delete" data-cron-id="${safe}" data-testid="cron-action-${safe}-delete">Delete</button>
                 </div></td>

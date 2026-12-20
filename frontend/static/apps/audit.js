@@ -113,7 +113,7 @@ export async function renderAuditPage(body) {
         idPrefix: 'audit',
         title: 'Audit Log',
         subtitle: 'Who logged in, deleted or shared what — and when.',
-        icon: '🧾',
+        icon: 'receipt',
         sections: [{ id: 'events', label: 'Events' }],
         rail: false,
         note: 'Events are kept for 90 days (max 5000). Admin-only.',

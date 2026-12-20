@@ -79,7 +79,7 @@ export async function renderSettingsPage(body) {
         idPrefix: 'settings',
         title: 'Settings',
         subtitle: SECTIONS[0].subtitle,
-        icon: '🔧',
+        icon: 'wrench',
         sections: visible,
         note: 'EthOS core configuration. Changes apply immediately.',
     });

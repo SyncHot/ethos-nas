@@ -7,6 +7,7 @@ import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/
 import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
+import { uiIcon } from '../core/icons.js';
 
 let shell = null;
 let _thruStop = null;
@@ -27,7 +28,7 @@ export async function renderNetworkPage(body) {
         idPrefix: 'network',
         title: 'Network',
         subtitle: 'Interfaces, connection and throughput — read-only.',
-        icon: '🌐',
+        icon: 'network',
         sections: [],
         rail: false,
     });
@@ -126,7 +127,7 @@ function _connectionCard(status) {
     return `<section class="ui-panel" data-testid="net-connection-card">
         <div class="ui-toolbar">
             <h2>Connection</h2>
-            ${isAdmin() ? `<button class="ui-btn small" data-open-firewall data-testid="net-firewall-btn">🛡️ Firewall</button>` : ''}
+            ${isAdmin() ? `<button class="ui-btn small" data-open-firewall data-testid="net-firewall-btn">${uiIcon('shield', 13)} Firewall</button>` : ''}
         </div>
         <div class="ui-panel-body"><dl class="ui-kv">${rows.join('')}</dl></div>
     </section>`;

@@ -40,7 +40,7 @@ export async function renderOverviewPage(body) {
         idPrefix: 'overview',
         title: 'System Overview',
         subtitle: 'Live host resources — refreshed every 2 seconds.',
-        icon: '📊',
+        icon: 'chart',
         sections: [{ id: 'overview', label: 'Overview' }],
         rail: false,
         note: 'Live data from /api/system/status.',

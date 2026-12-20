@@ -12,7 +12,7 @@
 //                          app window (Packages banner, Docker box …)
 //
 // Lifecycle: running → done | failed | cancelled. Finished rows stay visible
-// until the user clears them (✓) or closes the panel (×) — failed work never
+// until the user clears them or closes the panel — failed work never
 // disappears on a timer. `retry` adds a Retry button on failed tasks.
 //
 // Events: window `ethos:tasks-changed` with {running, done, failed, cancelled,

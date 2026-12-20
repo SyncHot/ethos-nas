@@ -56,7 +56,7 @@ export async function renderSearchPage(body) {
         idPrefix: 'search',
         title: 'Universal Search',
         subtitle: 'Find files across every mounted volume.',
-        icon: '🔍',
+        icon: 'search',
         sections: [{ id: 'search', label: 'Search' }],
         rail: false,
         note: 'Search walks mounted roots in parallel and reports truncation.',
@@ -279,7 +279,7 @@ function renderRow(item) {
         <span class="ui-muted">${escapeHtml(shortDate(item.modified))}</span>
         <button class="ui-btn small" data-open-files="${escapeAttr(isDir ? item.path : parent)}"
                 data-testid="us-open-files" title="Open in Files">Open folder</button>
-        ${isDir ? '' : `<a href="${escapeAttr(downloadUrl)}" download data-download class="ui-btn small" title="Download">⬇</a>`}
+        ${isDir ? '' : `<a href="${escapeAttr(downloadUrl)}" download data-download class="ui-btn small" title="Download">${uiIcon('download', 13)}</a>`}
     </div>`;
 }
 

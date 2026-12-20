@@ -120,7 +120,7 @@ function _buildShell(body) {
         idPrefix: 'logs',
         title: 'Logs',
         subtitle: 'One viewer for every diagnostic source.',
-        icon: '📜',
+        icon: 'fileText',
         sections: [],
         rail: true,
         railContent: railBody,

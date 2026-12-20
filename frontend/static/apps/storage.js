@@ -27,7 +27,7 @@ export async function renderStoragePage(body) {
         idPrefix: 'storage',
         title: 'Storage',
         subtitle: 'Disks, partitions and removable media.',
-        icon: '💾',
+        icon: 'disk',
         sections: SECTIONS,
         note: 'Formatting and partition changes are destructive.',
     });
@@ -664,8 +664,8 @@ function _snapBrowseHtml(data, mountpoint, snapName, curPath) {
         const rel = curPath ? `${curPath}/${entry.name}` : entry.name;
         const check = `<input type="checkbox" name="sel" value="${escapeAttr(rel)}" data-testid="snap-sel-${escapeAttr(rel)}">`;
         const nameCell = entry.is_dir
-            ? `<a href="#" class="snap-dir-link" data-rel="${escapeAttr(rel)}" style="color:var(--text-1);font-weight:600;">📁 ${escapeHtml(entry.name)}/</a>`
-            : `📄 ${escapeHtml(entry.name)}`;
+            ? `<a href="#" class="snap-dir-link" data-rel="${escapeAttr(rel)}" style="color:var(--text-1);font-weight:600;">${uiIcon('folder', 14)} ${escapeHtml(entry.name)}/</a>`
+            : `${uiIcon('fileText', 14)} ${escapeHtml(entry.name)}`;
         return `<tr>
             <td style="width:28px;">${check}</td>
             <td>${nameCell}</td>

@@ -55,7 +55,7 @@ const PATHS = {
     // Prompt chevron + underscore cursor — the Terminal app / PWA.
     terminal: '<polyline points="4.5 17 10.5 11 4.5 5"/><line x1="12" y1="18.5" x2="19.5" y2="18.5"/>',
     palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.6 0 2-1 1.4-2.2-.7-1.3 0-2.3 1.4-2.3h1.5a3.7 3.7 0 0 0 3.7-3.7A8.5 8.5 0 0 0 12 3.5Z"/><circle cx="8.6" cy="9.6" r=".9"/><circle cx="12" cy="7.7" r=".9"/><circle cx="15.4" cy="9.6" r=".9"/>',
-    // Wrench — Settings (replaces the 🔧 emoji in shell chrome, #229).
+    // Wrench — Settings (replaces the wrench emoji in shell chrome, #229).
     wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/>',
     // List lines — Process Manager.
     list: '<path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
@@ -88,20 +88,24 @@ const PATHS = {
     restore: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/>',
     // Five-point star — Favorite (File Manager, #233).
     star: '<path d="m12 3.6 2.47 5.3 5.83.63-4.32 3.95 1.18 5.74L12 16.3l-5.16 2.92 1.18-5.74-4.32-3.95 5.83-.63Z"/>',
-    // Circle with a cross — error / failed state (replaces ❌, #233).
+    // Circle with a cross — error / failed state (replaces the cross-mark emoji, #233).
     error: '<circle cx="12" cy="12" r="8.5"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/>',
-    // Diagonal ruler — Calculate folder size (replaces 📐, #233).
+    // Diagonal ruler — Calculate folder size (replaces the ruler emoji, #233).
     ruler: '<path d="m3 16.5 13.5-13.5 4.5 4.5L7.5 21Z"/><path d="m7.5 12 2 2M10.5 9l2 2M13.5 6l2 2"/>',
-    // Camera — Set video cover (replaces 📸, #233).
+    // Camera — Set video cover / Photos album (replaces the camera emoji, #233).
     camera: '<path d="M4 8h3.2l1.8-2.5h6L16.8 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.2" r="3.4"/>',
-    // Single person — per-user scope (replaces 👤, #233).
+    // Single person — per-user scope (replaces the person emoji, #233).
     user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>',
-    // Keyboard — shortcuts / Terminal header (replaces ⌨, #233).
+    // Keyboard — shortcuts / Terminal header (replaces the keyboard emoji, #233).
     keyboard: '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M16.5 13.5h.01M9 13.5h6"/>',
-    // Left triangle + bar — previous media item (replaces ◀, #233).
+    // Left triangle + bar — previous media item (replaces the left-triangle symbol, #233).
     skipPrev: '<path d="M18.5 5.5 9.5 12l9 6.5Z"/><path d="M6 5.5v13"/>',
-    // Right triangle + bar — next media item (replaces ▶, #233).
+    // Right triangle + bar — next media item (replaces the right-triangle symbol, #233).
     skipNext: '<path d="m5.5 5.5 9 6.5-9 6.5Z"/><path d="M18 5.5v13"/>',
+    // Corrugated shipping container — Docker/container scope (replaces the whale emoji, #234).
+    container: '<rect x="3" y="7.5" width="18" height="9.5" rx="1.5"/><path d="M7.5 7.5v9.5M12 7.5v9.5M16.5 7.5v9.5"/>',
+    // Power plug — repair ports & devices (replaces the plug emoji, #234).
+    plug: '<path d="M9 7V3.5M15 7V3.5"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0V7Z"/><path d="M12 16v4.5"/>',
 };
 
 const DEFAULT_SIZE = 18;

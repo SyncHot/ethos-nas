@@ -80,7 +80,12 @@ function _icon(pkg, size = 28) {
     if (pkg.icon_url) {
         return `<img src="${escapeAttr(pkg.icon_url)}" alt="" style="width:${size}px;height:${size}px;border-radius:8px;object-fit:cover;">`;
     }
-    return `<span style="font-size:${Math.round(size * 0.8)}px;line-height:1;">${escapeHtml(pkg.icon || '📦')}</span>`;
+    if (pkg.icon) {
+        // Package manifest icon — documented content exception (window-manager
+        // keeps ≤2-char manifest icons); only the empty fallback is chrome.
+        return `<span style="font-size:${Math.round(size * 0.8)}px;line-height:1;">${escapeHtml(pkg.icon)}</span>`;
+    }
+    return uiIcon('package', size);
 }
 
 function _badge(text, cls = 'badge-blue') {
@@ -263,7 +268,7 @@ export async function renderPackagesPage(body) {
         idPrefix: 'packages',
         title: 'Packages',
         subtitle: 'Signed catalog, installed apps and sources.',
-        icon: '📦',
+        icon: 'package',
         sections: TABS.map(({ id, label, title, subtitle }) => ({
             id, label, title, subtitle, testId: `pkg-tab-${id}`,
         })),
@@ -837,7 +842,7 @@ async function _openDetail(pkgId, preset = null) {
         ${canInstall && _needsSetup(detail) ? '<p style="font-size:12px;color:var(--text-2);margin:6px 0 0;">Fill these in before installing — the package will not start without them.</p>' : ''}
         ${canInstall ? _dataDirField(detail, '', '') : ''}
         ${(detail.screenshots || []).length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;">${detail.screenshots.map((url) => `<a href="${escapeAttr(url)}" target="_blank" rel="noopener"><img src="${escapeAttr(url)}" alt="" style="height:90px;border-radius:8px;"></a>`).join('')}</div>` : ''}
-        ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;">📋 Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)">🔌 Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
+        ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('fileText', 13)} Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('plug', 13)} Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
     await showFormModal({
         title: detail.name,
         width: '620px',

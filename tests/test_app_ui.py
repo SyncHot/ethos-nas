@@ -406,6 +406,21 @@ def main() -> int:
     ):
         check(f"icons.js PATHS defines '{glyph}'", re.search(rf"^\s+{glyph}: '<", icons_js_src, re.M) is not None)
 
+    # ── 11. Emoji-regression guard (#234) — apps + core chrome stay emoji-free ───
+    # The long tail of the icon unification: every file under apps/ and core/
+    # is scanned with the same decorative-emoji regex as section 10, so a new
+    # emoji anywhere in the app/core chrome fails the guard. The only exempt
+    # file is the branded tile artwork (documented content exception).
+    icon_exempt = {
+        "frontend/static/core/app-icons.js",  # branded tile art — content, not chrome
+    }
+    for js in sorted(list(APPS.glob("*.js")) + list((STATIC / "core").glob("*.js"))):
+        rel = str(js.relative_to(ROOT))
+        if rel in icon_exempt:
+            continue
+        found = decorative.findall(_read(rel))
+        check(f"{rel} carries no decorative emoji (#234)", not found, "".join(found[:5]))
+
     print()
     if failures:
         print(f"{len(failures)} app-UI check(s) failed")
