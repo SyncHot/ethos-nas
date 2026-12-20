@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:48:27+00:00",
+  "generated_at": "2026-12-20T03:53:27+00:00",
   "latest": {
-    "version": "2.56.99",
-    "git_sha": "8270e47",
-    "git_sha_full": "8270e473d8363c42bf8d7772729096646e89aa59",
-    "build": 807,
-    "released_at": "2026-12-20T03:48:27+00:00",
-    "notes": "Files: search endpoints moved to a dedicated router module (internal, behavior identical)"
+    "version": "2.56.100",
+    "git_sha": "6b9e4d3",
+    "git_sha_full": "6b9e4d318a9604b81b23ba6f9039599f7d0f57fd",
+    "build": 810,
+    "released_at": "2026-12-20T03:53:27+00:00",
+    "notes": "Files: internal split — media/thumbnail endpoints moved to a dedicated router (behavior identical)"
   },
   "releases": [
+    {
+      "version": "2.56.100",
+      "git_sha": "6b9e4d3",
+      "git_sha_full": "6b9e4d318a9604b81b23ba6f9039599f7d0f57fd",
+      "build": 810,
+      "released_at": "2026-12-20T03:53:27+00:00",
+      "notes": "Files: internal split — media/thumbnail endpoints moved to a dedicated router (behavior identical)"
+    },
     {
       "version": "2.56.99",
       "git_sha": "8270e47",
@@ -201,14 +209,6 @@
       "build": 739,
       "released_at": "2026-12-19T21:51:40+00:00",
       "notes": "Users: admins can manage Linux groups and memberships via /api/groups"
-    },
-    {
-      "version": "2.56.75",
-      "git_sha": "b57a37b",
-      "git_sha_full": "b57a37bf9b42e5e2a5a4908e8054a43aa22be5f8",
-      "build": 735,
-      "released_at": "2026-12-19T19:27:50+00:00",
-      "notes": "SMART app: RAID status panel — mdadm array state, degraded detection and per-member roles from /proc/mdstat (#143)"
     }
   ]
 }
