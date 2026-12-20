@@ -47,6 +47,8 @@ def main() -> int:
     packages = _read("backend/routers/packages.py")
     app_js = _read("frontend/static/app.js")
     files_js = _read("frontend/static/apps/files.js")
+    # #238: the Trash view moved to its own module; the guards below follow it.
+    trash_view_js = _read("frontend/static/apps/files/trash.js")
     icons_js = _read("frontend/static/core/app-icons.js")
     trash_path = ROOT / "frontend/static/core/desktop-trash.js"
 
@@ -96,15 +98,18 @@ def main() -> int:
     check("desktop drop zone ignores file drags", "application/x-ethos-fm-items" in registry)
 
     # ── 5. Badge refresh trigger from Files events ───────────────────────
-    check("file events notify the badge", "ethos:trash-changed" in files_js)
+    check("file events notify the badge", "ethos:trash-changed" in trash_view_js)
     check("badge listens for the event", "ethos:trash-changed" in trash_js)
 
     # ── 6. Per-user recycle bin + admin all-users view ────────────────────
     service_js = ROOT / "backend/services/trash_service.py"
     check("per-user trash service exists", service_js.is_file())
-    check("admin all-users toggle wired", "fmTrashToggleScope" in files_js and "fm-trash-scope-toggle" in files_js)
-    check("admin all-users request uses all=1", "'/api/files/trash?all=1'" in files_js)
-    check("admin row actions pass owner=", "?owner=" in files_js)
+    check(
+        "admin all-users toggle wired",
+        "fmTrashToggleScope" in trash_view_js and "fm-trash-scope-toggle" in trash_view_js,
+    )
+    check("admin all-users request uses all=1", "'/api/files/trash?all=1'" in trash_view_js)
+    check("admin row actions pass owner=", "?owner=" in trash_view_js)
     check("trash scoped per window", "_trashScope" in files_js)
     check("trash design doc exists", (ROOT / "docs/trash.md").is_file())
 

@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 FILES_JS = "frontend/static/apps/files.js"
+TRASH_VIEW_JS = "frontend/static/apps/files/trash.js"  # #238: Trash view module
 APP_JS = "frontend/static/app.js"
 DESKTOP_TRASH_JS = "frontend/static/core/desktop-trash.js"
 FILES_SERVICE = "backend/services/files_service.py"
@@ -81,6 +82,7 @@ def main() -> int:
             failures.append(name)
 
     files_js = _read(FILES_JS)
+    trash_view_js = _read(TRASH_VIEW_JS)
     desktop_js = _read(DESKTOP_TRASH_JS)
     service = _read(FILES_SERVICE)
     trash = _read(TRASH_SERVICE)
@@ -122,7 +124,7 @@ def main() -> int:
     for token in ("permission_denied", "not_found", "error: "):
         check(f"reason mapper handles {token!r}", token in _function_body(files_js, "_fmDeleteReason"))
     check("op result summary reports reasons", "_fmReportOpResult" in files_js)
-    check("readErrorDetail is used for HTTP failures", files_js.count("readErrorDetail(resp") >= 4)
+    check("readErrorDetail is used for HTTP failures", (files_js + trash_view_js).count("readErrorDetail(resp") >= 4)
 
     # ── 4. Refresh without leaving the current view ─────────────────────────
     refresh = _function_body(files_js, "_fmRefreshAfterDelete")
@@ -141,14 +143,16 @@ def main() -> int:
     check("task shows the failure reason", "_fmDeleteReason(firstFailed)" in files_js)
 
     # ── 5. Trash view: bulk select + op-backed purge/empty ──────────────────
-    check("trash rows have selection checkboxes", "data-trash-select=" in files_js)
-    check("trash toolbar has a bulk delete button", 'data-testid="fm-trash-delete-selected"' in files_js)
-    check("trash selection is wired without globals", "_fmWireTrashSelection(contentEl)" in files_js)
-    check("bulk purge uses the items op", "'/api/files/trash/items'" in files_js)
-    check("empty trash uses the all op", "'/api/files/trash/all'" in files_js)
-    check("trash purge tracks a 'purge' op", "_trackFileOp(opId, items.length, 'purge'" in files_js)
-    check("empty trash tracks a 'purge' op", "_trackFileOp(opId, total || 1, 'purge'" in files_js)
-    check("trash view is refreshed after purging", "fmOpenTrash();" in _function_body(files_js, "_fmPurgeTrashItems"))
+    check("trash rows have selection checkboxes", "data-trash-select=" in trash_view_js)
+    check("trash toolbar has a bulk delete button", 'data-testid="fm-trash-delete-selected"' in trash_view_js)
+    check("trash selection is wired without globals", "_fmWireTrashSelection(contentEl)" in trash_view_js)
+    check("bulk purge uses the items op", "'/api/files/trash/items'" in trash_view_js)
+    check("empty trash uses the all op", "'/api/files/trash/all'" in trash_view_js)
+    check("trash purge tracks a 'purge' op", "_trackFileOp(opId, items.length, 'purge'" in trash_view_js)
+    check("empty trash tracks a 'purge' op", "_trackFileOp(opId, total || 1, 'purge'" in trash_view_js)
+    check(
+        "trash view is refreshed after purging", "fmOpenTrash();" in _function_body(trash_view_js, "_fmPurgeTrashItems")
+    )
 
     # ── 7. Desktop Trash drop delegates ────────────────────────────────────
     check("desktop drop delegates to fmTrashPaths", "window.fmTrashPaths" in desktop_js)
