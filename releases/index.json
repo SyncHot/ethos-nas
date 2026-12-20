@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T08:57:27+00:00",
+  "generated_at": "2026-12-20T10:16:39+00:00",
   "latest": {
-    "version": "2.57.4",
-    "git_sha": "9bddf07",
-    "git_sha_full": "9bddf076c3fb977b245aff86593767cfcb6c47dd",
-    "build": 832,
-    "released_at": "2026-12-20T08:57:27+00:00",
-    "notes": "Music: search, library state/playlists, catalogs, media relays and downloads moved into services — identical contracts, router slimmed to a thin wiring layer"
+    "version": "2.57.5",
+    "git_sha": "9c24d73",
+    "git_sha_full": "9c24d735a3c3bf5d39a533034e37e2ffb189bac9",
+    "build": 836,
+    "released_at": "2026-12-20T10:16:39+00:00",
+    "notes": "Books PWA: the app opens again after an offline reload — precached modules are served even when Vary: Origin would miss the cache match (#211)"
   },
   "releases": [
+    {
+      "version": "2.57.5",
+      "git_sha": "9c24d73",
+      "git_sha_full": "9c24d735a3c3bf5d39a533034e37e2ffb189bac9",
+      "build": 836,
+      "released_at": "2026-12-20T10:16:39+00:00",
+      "notes": "Books PWA: the app opens again after an offline reload — precached modules are served even when Vary: Origin would miss the cache match (#211)"
+    },
     {
       "version": "2.57.4",
       "git_sha": "9bddf07",
@@ -201,14 +209,6 @@
       "build": 765,
       "released_at": "2026-12-19T23:16:29+00:00",
       "notes": "Security: active sessions management — list signed-in devices and revoke one session immediately (Settings → Security)"
-    },
-    {
-      "version": "2.56.83",
-      "git_sha": "abb0ce8",
-      "git_sha_full": "abb0ce8bab77bce9720c48f4d673155960517b93",
-      "build": 761,
-      "released_at": "2026-12-19T23:03:38+00:00",
-      "notes": "Security: optional TOTP two-factor for login with single-use recovery codes"
     }
   ]
 }
