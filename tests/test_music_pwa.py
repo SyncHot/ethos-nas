@@ -516,7 +516,17 @@ def main() -> int:
                 str(calls[-4:]),
             )
             page.click('[data-testid="music-nav-library"]')
-            check("the library shows the liked playlist", "Liked tracks" in page.inner_text("#mu-content"))
+            # Playlist cards carry `content-visibility: auto` (perf b8b1c75): a
+            # freshly inserted card is not painted until the next frame, so its
+            # innerText stays "" until then. Poll instead of reading once — the
+            # string form of wait_for_function is blocked by the SPA CSP anyway.
+            liked_playlist_seen = False
+            for _ in range(40):
+                if "Liked tracks" in page.inner_text("#mu-content"):
+                    liked_playlist_seen = True
+                    break
+                page.wait_for_timeout(100)
+            check("the library shows the liked playlist", liked_playlist_seen)
             page.click('[data-testid="music-nav-search"]')
 
             rows = []
@@ -1034,7 +1044,15 @@ def main() -> int:
             page.wait_for_selector('[data-act="lib-tab"]', timeout=8000)
             page.click('[data-act="lib-tab"][data-tab="server"]')
             page.wait_for_selector("[data-server-list] .mu-row", timeout=8000)
-            server_rows = page.locator("[data-server-list] .mu-row").all_inner_texts()
+            # Same content-visibility: auto caveat as the liked-playlist check:
+            # rows exist in the DOM immediately but their innerText is "" until
+            # Chromium paints them. Poll until the rows carry rendered text.
+            server_rows = []
+            for _ in range(40):
+                server_rows = page.locator("[data-server-list] .mu-row").all_inner_texts()
+                if any(text.strip() for text in server_rows):
+                    break
+                page.wait_for_timeout(100)
             check(
                 "the NAS library tab lists the server files",
                 any("Plik z NAS" in text for text in server_rows),
