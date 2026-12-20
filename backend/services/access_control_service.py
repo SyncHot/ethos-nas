@@ -29,6 +29,9 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from backend.config import settings
+from backend.services import json_store
+
 logger = logging.getLogger("ethos-nas.services.access_control_service")
 
 UFW_BIN = shutil.which("ufw") or "/usr/sbin/ufw"
@@ -45,6 +48,76 @@ BAN_COMMENT_TOKENS = frozenset({BAN_COMMENT, AUTOBAN_COMMENT})
 #: default-deny input policy and a VPN peer cannot reach sshd.
 DOCKER_COMMENT = "ethos-docker"
 DOCKER_RECONCILE_SECONDS = 300
+#: TCP ports the host's Docker bridge subnets may reach (issue #28). A container
+#: is no longer trusted with *every* host port — only these. 22 = ssh over a
+#: WireGuard tunnel (the known victim case), 445 = Samba, 9000 = the EthOS API.
+#: The operator can extend the list through the Firewall app / `PUT
+#: /api/security/docker-ports`; package health ports are opt-in, not defaults.
+DEFAULT_DOCKER_PORTS = [22, 445, 9000]
+MAX_DOCKER_PORTS = 32
+DOCKER_PORTS_STORE_NAME = "security_docker_ports.json"
+
+_DOCKER_PORTS_STORE = None
+
+
+def _docker_ports_store():
+    """Lazy `<DATA_DIR>/security_docker_ports.json` store (json_store v1)."""
+    global _DOCKER_PORTS_STORE
+    if _DOCKER_PORTS_STORE is None:
+        _DOCKER_PORTS_STORE = json_store.get(
+            settings.DATA_DIR / DOCKER_PORTS_STORE_NAME,
+            lambda: {"ports": list(DEFAULT_DOCKER_PORTS)},
+            version=1,
+        )
+    return _DOCKER_PORTS_STORE
+
+
+def docker_allow_ports() -> list[int]:
+    """TCP ports the host's Docker bridge subnets may reach.
+
+    Falls back to `DEFAULT_DOCKER_PORTS` when the store is missing, corrupt or
+    holds nothing valid — a broken store must never narrow the firewall to zero.
+    """
+    raw = None
+    try:
+        state = _docker_ports_store().load()
+        if isinstance(state, dict):
+            raw = state.get("ports")
+    except Exception:  # noqa: BLE001 — defensive; the fallback keeps rules sane
+        logger.warning("firewall: docker ports store unreadable", exc_info=True)
+    ports: list[int] = []
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            port = int(value)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535 and port not in ports:
+            ports.append(port)
+    return ports or list(DEFAULT_DOCKER_PORTS)
+
+
+def set_docker_allow_ports(ports) -> list[int]:
+    """Validate and persist the Docker allow-port list (issue #28).
+
+    Raises `RuntimeError` on invalid input (the router maps it to HTTP 400).
+    """
+    if not isinstance(ports, (list, tuple)) or not ports:
+        raise RuntimeError("Provide at least one port")
+    if len(ports) > MAX_DOCKER_PORTS:
+        raise RuntimeError(f"At most {MAX_DOCKER_PORTS} ports")
+    cleaned: list[int] = []
+    for value in ports:
+        try:
+            port = int(value)
+        except (TypeError, ValueError):
+            raise RuntimeError(f"Invalid port: {value!r}") from None
+        if not 1 <= port <= 65535:
+            raise RuntimeError(f"Port out of range 1-65535: {port}")
+        if port not in cleaned:
+            cleaned.append(port)
+    _docker_ports_store().save({"ports": cleaned})
+    logger.info("firewall: docker allow ports set to %s", cleaned)
+    return cleaned
 
 SUDO_HINT = "Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
 
@@ -467,10 +540,13 @@ def _user_rules_entries() -> list[dict]:
                 # A rule that names a protocol/port only opens that port, so it must
                 # not be treated as "this whole subnet is already allowed".
                 any_port = not re.search(r"(?:^|\s)(?:-p|--dport|--dports)(?:\s|=)", stripped)
+                dports = re.findall(r"--dports?\s+(\S+)", stripped)
+                ports = sorted({p for group in dports for p in group.split(",") if p.isdigit()})
                 entries.append({
                     "comment": comment,
                     "source": source.group(1) if source else "",
                     "any_port": any_port,
+                    "ports": ports,
                 })
                 comment = ""
     return entries
@@ -558,7 +634,7 @@ def _docker_subnets() -> set[str]:
 
 
 def ufw_ensure_docker_rules() -> list[str]:
-    """Allow the host's own Docker subnets to reach host services (`ethos-docker`).
+    """Allow the host's own Docker subnets to reach a fixed set of host ports.
 
     Docker assigns `192.168.x/20` once `172.17–172.31` is exhausted. A container
     on such a network is treated as *external* by the UFW default-deny input
@@ -566,14 +642,25 @@ def ufw_ensure_docker_rules() -> list[str]:
     case (peers are SNAT-ed to the container subnet, so `ssh` from a phone over the
     tunnel is dropped even though the tunnel is up).
 
-    Idempotent and minimal: adds only the subnets that no other allow rule already
+    Per (subnet, port) pair (issue #28): one `allow from <subnet> to any port <p>
+    proto tcp` rule per configured port instead of a blanket all-ports allow, so a
+    compromised container can only reach the documented admin ports. Legacy
+    blanket `ethos-docker` rules are removed on the next reconcile (migration).
+
+    Idempotent and minimal: adds only the pairs that no other allow rule already
     covers (a hand-written `allow from 172.16.0.0/12` stays the single rule) and
-    drops `ethos-docker` rules for networks that no longer exist or became
-    redundant. Returns the subnets that were added.
+    drops `ethos-docker` rules for networks that no longer exist, ports that left
+    the list, or redundant blanket rules. Returns the "subnet:port" pairs added.
     """
     wanted = _docker_subnets()
+    ports = docker_allow_ports()
     entries = _user_rules_entries()
-    own = {entry["source"] for entry in entries if entry["comment"] == DOCKER_COMMENT}
+    own: set[tuple[str, tuple[str, ...]]] = set()
+    for entry in entries:
+        if entry["comment"] != DOCKER_COMMENT:
+            continue
+        raw_ports = entry.get("ports") or []
+        own.add((str(entry["source"]), tuple(str(p) for p in raw_ports)))
     if not wanted and not own:
         return []
 
@@ -599,30 +686,49 @@ def ufw_ensure_docker_rules() -> list[str]:
                 return True
         return False
 
+    wanted_ports = {str(port) for port in ports}
     added: list[str] = []
-    for subnet in sorted(wanted - own):
+    for subnet in sorted(wanted):
         if _is_covered(subnet):
             logger.debug("firewall: Docker subnet %s is already allowed", subnet)
             continue
-        try:
-            ufw_add_rule(action="allow", protocol="any", port="", source=subnet, comment=DOCKER_COMMENT)
-        except Exception:  # one bad subnet must not abort the firewall change
-            logger.error("firewall: could not allow Docker subnet %s", subnet, exc_info=True)
-            continue
-        logger.info("firewall: allowed Docker subnet %s (%s)", subnet, DOCKER_COMMENT)
-        added.append(subnet)
+        for port in ports:
+            if (subnet, (str(port),)) in own:
+                continue
+            try:
+                ufw_add_rule(action="allow", protocol="tcp", port=str(port),
+                             source=subnet, comment=DOCKER_COMMENT)
+            except Exception:  # one bad subnet must not abort the firewall change
+                logger.error("firewall: could not allow Docker subnet %s port %s",
+                             subnet, port, exc_info=True)
+                continue
+            logger.info("firewall: allowed Docker subnet %s to port %s/tcp (%s)",
+                        subnet, port, DOCKER_COMMENT)
+            added.append(f"{subnet}:{port}")
 
     removed = 0
-    for subnet in sorted(own):
-        if subnet in wanted and not _is_covered(subnet):
+    for subnet, rule_ports in sorted(own):
+        keep = (subnet in wanted and not _is_covered(subnet)
+                and bool(rule_ports) and set(rule_ports) <= wanted_ports)
+        if keep:
             continue
-        try:
-            _ufw(["delete", "allow", "from", subnet], timeout=20)
-        except Exception:  # rule already gone or ufw unavailable
-            logger.error("firewall: could not remove the stale Docker subnet %s", subnet, exc_info=True)
-            continue
-        logger.info("firewall: removed the Docker subnet rule %s", subnet)
-        removed += 1
+        # A legacy blanket rule (no port) is removed as a whole; per-port rules
+        # are deleted with their exact spec so sibling ports survive.
+        tails: list[list[str]] = []
+        if rule_ports:
+            tails = [["to", "any", "port", port, "proto", "tcp"] for port in rule_ports]
+        else:
+            tails = [[]]
+        for tail in tails:
+            try:
+                _ufw(["delete", "allow", "from", subnet] + tail, timeout=20)
+            except Exception:  # rule already gone or ufw unavailable
+                logger.error("firewall: could not remove the stale Docker subnet rule %s%s",
+                             subnet, f":{tail[6]}" if tail else "", exc_info=True)
+                continue
+            removed += 1
+        logger.info("firewall: removed the Docker subnet rule %s%s",
+                    subnet, f" ({', '.join(rule_ports)})" if rule_ports else " (blanket)")
     if added or removed:
         invalidate_block_cache()
     return added

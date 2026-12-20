@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.0] - 2026-12-20
+### Added
+- Firewall & Access Control: a new **Docker subnet access** panel on the UFW tab lists and lets
+  the operator edit the TCP ports the host's own Docker bridge subnets may reach, with add/remove
+  and a confirmation dialog (`GET`/`PUT /api/security/docker-ports`) (#28).
+
+### Changed
+- Security: the `ethos-docker` firewall allowance is narrowed from *all ports* to a documented
+  port list (default **22, 445, 9000/tcp**) — one rule per (subnet, port) instead of a blanket
+  subnet allow, so a compromised container can no longer reach every admin-only host port.
+  Legacy all-ports rules are migrated automatically on the next reconcile (#28).
+
 ## [2.56.102] - 2026-12-20
 ### Changed
 - Internal: the File Manager router slim-down finished — the archive-extract

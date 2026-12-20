@@ -236,7 +236,13 @@ async function loadUfw(isCurrent) {
     shell.view.innerHTML = skeletonRows(6);
     shell.setStatus('Loading UFW rules…');
     try {
-        const data = await apiRequest('/api/security/ufw/rules');
+        const [data, dockerPorts] = await Promise.all([
+            apiRequest('/api/security/ufw/rules'),
+            apiRequest('/api/security/docker-ports').catch((err) => {
+                logError('Security: docker ports unavailable', err?.detail || err?.message);
+                return null;
+            }),
+        ]);
         if (!isCurrent()) return;
         const rules = data.rules || [];
         const defaults = data.defaults || {};
@@ -273,9 +279,11 @@ async function loadUfw(isCurrent) {
                         <thead><tr><th>#</th><th>Action</th><th>Direction</th><th>From</th><th>To</th><th>IPv6</th><th>Comment</th><th class="actions"></th></tr></thead>
                         <tbody>${rows}</tbody>
                     </table></div></div>`
-                : emptyState({ icon: 'shield', title: 'No UFW rules configured', hint: 'Add a rule to allow or deny traffic.' })}`;
+                : emptyState({ icon: 'shield', title: 'No UFW rules configured', hint: 'Add a rule to allow or deny traffic.' })}
+            ${_dockerPortsPanel(dockerPorts)}`;
 
         _wireUfwActions(shell.view);
+        _wireDockerPorts(shell.view);
         shell.view.querySelectorAll('[data-action="delete-rule"]').forEach((button) => {
             button.addEventListener('click', () => _deleteRule(Number(button.dataset.num), button.dataset.comment || ''));
         });
@@ -287,6 +295,94 @@ async function loadUfw(isCurrent) {
         shell.setStatus('Could not read UFW rules', 'error');
         logError('Security: UFW rules unavailable', err?.detail || err?.message);
     }
+}
+
+// ── Docker subnet access (issue #28) ────────────────────────────────────────
+// The host's Docker bridge subnets may reach only the ports listed here
+// (`ethos-docker` rules, reconciled automatically). Operators extend the list
+// for package health ports etc. without hand-writing UFW rules.
+
+function _dockerPortsPanel(dockerPorts) {
+    if (!dockerPorts) return '';
+    const ports = dockerPorts.ports || [];
+    const tags = ports.map((port) => `<span class="ui-tag" data-testid="sec-docker-port-${escapeAttr(String(port))}">
+            ${escapeHtml(String(port))}/tcp
+            <button class="ui-btn small danger" data-action="docker-port-del" data-port="${escapeAttr(String(port))}"
+                    aria-label="Remove port ${escapeAttr(String(port))}" data-testid="sec-docker-port-del-${escapeAttr(String(port))}">×</button>
+        </span>`).join(' ');
+    return `<section class="ui-panel" data-testid="sec-docker-ports">
+        <div class="ui-toolbar"><h2>Docker subnet access</h2><span class="ui-tag is-info">ethos-docker</span></div>
+        <div class="ui-panel-body">
+            <p class="ui-muted">The host's Docker bridge subnets may reach only these host ports (TCP).
+                Rules are reconciled automatically; removing a port deletes its rules on the next sweep.</p>
+            <div class="ui-row" data-testid="sec-docker-port-list">${tags || '<span class="ui-muted">no ports</span>'}</div>
+            <div class="ui-row">
+                <input id="docker-port-input" class="ui-input mono" type="number" min="1" max="65535"
+                       placeholder="Port (e.g. 8090)" aria-label="Docker allow port" data-testid="sec-docker-port-input">
+                <button class="ui-btn small primary" data-action="docker-port-add" data-testid="sec-docker-port-add">${uiIcon('plus', 12)} Add port</button>
+            </div>
+        </div>
+    </section>`;
+}
+
+function _wireDockerPorts(root) {
+    root.querySelector('[data-action="docker-port-add"]')?.addEventListener('click', _addDockerPort);
+    root.querySelectorAll('[data-action="docker-port-del"]').forEach((button) => {
+        button.addEventListener('click', () => _delDockerPort(Number(button.dataset.port)));
+    });
+}
+
+async function _saveDockerPorts(ports) {
+    try {
+        await apiRequest('/api/security/docker-ports', { method: 'PUT', body: { ports } });
+        notify({ kind: 'success', message: 'Docker subnet ports updated' });
+        shell.setActive('ufw');
+    } catch (err) {
+        logError('Security: docker ports update failed', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Could not update the ports' });
+    }
+}
+
+async function _addDockerPort() {
+    const input = shell.view.querySelector('#docker-port-input');
+    const port = Number(input?.value);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        notify({ kind: 'error', message: 'Enter a port between 1 and 65535' });
+        return;
+    }
+    let current = [];
+    try {
+        const data = await apiRequest('/api/security/docker-ports');
+        current = data.ports || [];
+    } catch (err) {
+        logError('Security: docker ports unavailable', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Could not read the ports' });
+        return;
+    }
+    if (current.includes(port)) {
+        notify({ kind: 'error', message: `Port ${port} is already allowed` });
+        return;
+    }
+    await _saveDockerPorts([...current, port]);
+}
+
+async function _delDockerPort(port) {
+    let current = [];
+    try {
+        const data = await apiRequest('/api/security/docker-ports');
+        current = data.ports || [];
+    } catch (err) {
+        logError('Security: docker ports unavailable', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Could not read the ports' });
+        return;
+    }
+    const ok = await showConfirm(
+        'Remove Docker allow port',
+        `Containers will no longer reach host port ${port}/tcp (rules are removed on the next reconcile). Continue?`,
+        { danger: true },
+    );
+    if (!ok) return;
+    await _saveDockerPorts(current.filter((value) => Number(value) !== port));
 }
 
 function _actionTag(action) {

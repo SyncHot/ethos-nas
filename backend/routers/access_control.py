@@ -5,6 +5,8 @@ REST:
 - GET    /api/security/ufw/rules            — list UFW rules
 - POST   /api/security/ufw/rules            — add a UFW rule
 - DELETE /api/security/ufw/rules/{num}      — delete a UFW rule by number
+- GET    /api/security/docker-ports         — TCP ports Docker subnets may reach
+- PUT    /api/security/docker-ports         — replace that port list (reconciles rules)
 - POST   /api/security/ufw/enable           — enable UFW
 - POST   /api/security/ufw/disable          — disable UFW
 - GET    /api/security/failed-logins        — failed logins (?hours=&limit=)
@@ -25,12 +27,17 @@ from pydantic import BaseModel, Field
 from backend.routers.auth import require_admin
 from backend.services import autoban_service
 from backend.services.access_control_service import (
+    DEFAULT_DOCKER_PORTS,
+    MAX_DOCKER_PORTS,
     SUDO_HINT,
     ban_ip,
     ban_ips,
+    docker_allow_ports,
     get_failed_logins,
     list_bans,
     get_firewall_blocks,
+    maybe_ensure_docker_rules,
+    set_docker_allow_ports,
     ufw_add_rule,
     ufw_delete_rule,
     ufw_installed,
@@ -54,6 +61,11 @@ class UfwRuleCreate(BaseModel):
 
 class BanCreate(BaseModel):
     ip: str
+    model_config = {"extra": "forbid"}
+
+
+class DockerPortsBody(BaseModel):
+    ports: list[int] = Field(min_length=1)
     model_config = {"extra": "forbid"}
 
 
@@ -188,6 +200,33 @@ async def add_ufw_rule(body: UfwRuleCreate) -> dict:
             f"{body.action} {target} from {body.source or 'anywhere'}"
             + (f" ({body.comment})" if body.comment else ""))
     return {"status": "added", "num": num, "rule": body.model_dump()}
+
+
+@router.get("/docker-ports")
+async def get_docker_ports() -> dict:
+    """TCP ports the host's Docker bridge subnets may reach (issue #28)."""
+    try:
+        ports = await asyncio.to_thread(docker_allow_ports)
+    except Exception as e:
+        _raise_http(e)
+    return {"ports": ports, "default": DEFAULT_DOCKER_PORTS, "max": MAX_DOCKER_PORTS}
+
+
+@router.put("/docker-ports")
+async def set_docker_ports(body: DockerPortsBody) -> dict:
+    """Replace the Docker allow-port list and reconcile the `ethos-docker` rules."""
+    try:
+        ports = await asyncio.to_thread(set_docker_allow_ports, body.ports)
+        # min_interval=0 bypasses the 300 s throttle but keeps the
+        # ufw-installed + enabled guards, so a disabled firewall is never touched.
+        reconciled = await asyncio.to_thread(maybe_ensure_docker_rules, 0)
+    except Exception as e:
+        _raise_http(e)
+    logger.info("firewall: docker allow ports updated to %s (reconciled %s)",
+                ports, reconciled)
+    _notify("info", "Docker subnet ports updated",
+            f"Containers may reach host ports: {', '.join(str(p) for p in ports)}")
+    return {"status": "updated", "ports": ports, "reconciled": reconciled}
 
 
 @router.delete("/ufw/rules/{num}")

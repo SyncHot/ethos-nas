@@ -72,9 +72,11 @@ is healthy (51820/udp is a Docker-published port, DNAT-ed ahead of UFW).
 
 `ufw_ensure_docker_rules()` (and the throttled `maybe_ensure_docker_rules()`):
 
-- lists this host's **bridge** networks through docker-py and adds `allow from <subnet>` tagged
-  `ethos-docker` for each one (IPv4 only; `host`, `none` and macvlan/ipvlan are skipped — macvlan
-  containers already have LAN addresses and are not SNAT-ed);
+- lists this host's **bridge** networks through docker-py and adds one rule **per (subnet, port)
+  pair** — `allow from <subnet> to any port <p> proto tcp` tagged `ethos-docker` (IPv4 only;
+  `host`, `none` and macvlan/ipvlan are skipped — macvlan containers already have LAN addresses
+  and are not SNAT-ed). A container is **not** trusted with every host port: only the ports in the
+  allow list below (issue #28);
 - removes `ethos-docker` rules whose network no longer exists, so uninstalling a package cannot
   leave a stale allowance behind;
 - runs before `ufw enable`, and is reconciled by the background sweeper every 300 s **only while UFW
@@ -88,9 +90,25 @@ is healthy (51820/udp is a Docker-published port, DNAT-ed ahead of UFW).
   production NAS this settles at two rules (`192.168.16.0/20` VPN, `192.168.0.0/20` Grafana) instead
   of one per Docker network (17).
 
-Known follow-up (TODO): the allowance is currently *all ports*, i.e. the same trust level the
-hand-written `172.16.0.0/12` rule had. Narrowing it to admin ports (22, 445, 9000) is a separate
-decision.
+### Allow-port list (issue #28)
+
+The default list is **22/tcp** (ssh — the WireGuard tunnel case), **445/tcp** (Samba — the
+regression this narrowing must not reintroduce) and **9000/tcp** (the EthOS API). Package health
+ports are *not* defaults: an operator adds them through the UI.
+
+- State: `<DATA_DIR>/security_docker_ports.json` (json_store v1, `{"ports": [...]}`; at least 1,
+  at most 32 ports, each 1–65535). A missing/corrupt store falls back to the defaults — it can
+  never narrow the firewall to zero.
+- API (admin only, same router as everything else here):
+  `GET /api/security/docker-ports` returns `{ports, default, max}`;
+  `PUT /api/security/docker-ports` with `{"ports": [...]}` validates, saves and reconciles the
+  rules immediately (through the throttled sweeper with `min_interval=0`, so a disabled UFW is
+  never touched).
+- UI: the **UFW Firewall** tab has a *Docker subnet access* panel — port tags with remove buttons
+  and an add-port input (`sec-docker-ports`).
+- Migration: legacy blanket `ethos-docker` rules (all ports) are removed automatically on the next
+  reconcile and replaced by the per-port rules; a port that leaves the list has its rules deleted
+  on the next sweep.
 
 ## Auto-ban
 
@@ -167,7 +185,9 @@ splits manual vs auto, expiry and reason.
 ```
 
 `test_firewall_access_control.py` covers status parsing/numbering, validators, ban normalization,
-command building, unban bounding, the journald fallback, caching and PAM/sshd login parsing.
+command building, unban bounding, the journald fallback, caching, PAM/sshd login parsing, the
+docker allow-port store and the per-(subnet, port) `ethos-docker` reconcile (including the legacy
+blanket-rule migration).
 `test_autoban.py` covers the protection rules (including IPv4 multicast), thresholds, distinct-port
 requirement, dry-run, temporary bans, escalation, caps, cooldown, reconcile and the `insert 1`
 command. Both monkeypatch every `ufw`/log call — no root, no firewall changes.

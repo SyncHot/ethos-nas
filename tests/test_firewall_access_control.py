@@ -397,6 +397,8 @@ def test_user_rule_entries_hex_comment():
         check("source captured", entries[1]["source"] == "192.168.16.0/20", str(entries[1]))
         check("port-scoped rule is not 'any port'", entries[1]["any_port"] is False, str(entries[1]))
         check("portless rule is 'any port'", entries[2]["any_port"] is True, str(entries[2]))
+        check("dports captured per rule", entries[1]["ports"] == ["22"], str(entries[1]))
+        check("portless rule has no ports", entries[2]["ports"] == [], str(entries[2]))
         check("comment is bound to its rule, not the next one",
               entries[2]["source"] == "192.168.50.0/24" and entries[2]["comment"] == "ethos-lan")
         known = acs._existing_rule_comments()
@@ -406,48 +408,127 @@ def test_user_rule_entries_hex_comment():
         acs._run = original_run
 
 
+def test_docker_ports_store():
+    print("• docker allow ports store")
+
+    class _FakeStore:
+        def __init__(self, data):
+            self.data = data
+
+        def load(self):
+            return self.data
+
+        def save(self, data):
+            self.data = data
+
+    original = acs._DOCKER_PORTS_STORE
+    fake = _FakeStore({"ports": [22, 445, 9000]})
+    acs._DOCKER_PORTS_STORE = fake
+    try:
+        check("ports read from the store", acs.docker_allow_ports() == [22, 445, 9000])
+        check("set validates and dedupes",
+              acs.set_docker_allow_ports([22, 22, "8090"]) == [22, 8090]
+              and fake.data == {"ports": [22, 8090]}, str(fake.data))
+        for bad in ([], [0], [70000], ["x"], list(range(1, acs.MAX_DOCKER_PORTS + 8))):
+            try:
+                acs.set_docker_allow_ports(bad)
+                check(f"rejects {bad!r}", False, "no error raised")
+            except RuntimeError:
+                check(f"rejects {str(bad)[:24]}…" if len(bad) > 6 else f"rejects {bad!r}", True)
+        fake.data = {"ports": "corrupt"}
+        check("corrupt store falls back to defaults",
+              acs.docker_allow_ports() == acs.DEFAULT_DOCKER_PORTS, str(acs.docker_allow_ports()))
+        fake.data = None
+        check("empty store falls back to defaults",
+              acs.docker_allow_ports() == acs.DEFAULT_DOCKER_PORTS)
+    finally:
+        acs._DOCKER_PORTS_STORE = original
+
+
 def test_docker_rule_reconcile():
     print("• ethos-docker rule reconcile")
     original = (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
-                acs._ufw, acs.invalidate_block_cache)
+                acs._ufw, acs.invalidate_block_cache, acs.docker_allow_ports)
     added, deleted = [], []
     acs._docker_subnets = lambda: {"192.168.16.0/20"}
+    acs.docker_allow_ports = lambda: [22, 445]
     acs._user_rules_entries = lambda: [
-        {"comment": "ethos-docker", "source": "192.168.99.0/24", "any_port": True},   # network is gone
+        # network is gone — legacy blanket rule (no ports)
+        {"comment": "ethos-docker", "source": "192.168.99.0/24", "any_port": True, "ports": []},
     ]
     acs.ufw_add_rule = lambda **kw: added.append(kw) or 1
     acs._ufw = lambda args, timeout=15: deleted.append(list(args)) or ""
     acs.invalidate_block_cache = lambda: None
     try:
         result = acs.ufw_ensure_docker_rules()
-        check("missing subnet added", added and added[0]["source"] == "192.168.16.0/20", str(added))
-        check("added as an all-protocol allow tagged ethos-docker",
-              added[0]["action"] == "allow" and added[0]["protocol"] == "any"
-              and added[0]["port"] == "" and added[0]["comment"] == "ethos-docker", str(added[0]))
-        check("returns what it added", result == ["192.168.16.0/20"], str(result))
-        check("stale network rule removed",
+        check("missing subnet added per port", len(added) == 2
+              and {a["port"] for a in added} == {"22", "445"}, str(added))
+        check("per-port tcp allow tagged ethos-docker",
+              all(a["action"] == "allow" and a["protocol"] == "tcp"
+                  and a["comment"] == "ethos-docker"
+                  and a["source"] == "192.168.16.0/20" for a in added), str(added))
+        check("returns subnet:port pairs", result == ["192.168.16.0/20:22", "192.168.16.0/20:445"],
+              str(result))
+        check("stale legacy blanket rule removed",
               deleted == [["delete", "allow", "from", "192.168.99.0/24"]], str(deleted))
 
         added.clear()
         deleted.clear()
         acs._user_rules_entries = lambda: [
-            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": True}
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": False, "ports": ["22"]},
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": False, "ports": ["445"]},
         ]
         check("idempotent: no duplicate", acs.ufw_ensure_docker_rules() == [] and not added)
         check("idempotent: nothing deleted", not deleted)
+
+        # legacy blanket rule on a wanted subnet is migrated to per-port rules
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": True, "ports": []},
+        ]
+        result = acs.ufw_ensure_docker_rules()
+        check("legacy blanket rule removed (migration)",
+              deleted == [["delete", "allow", "from", "192.168.16.0/20"]], str(deleted))
+        check("legacy blanket rule migrated to per-port rules", len(result) == 2, str(result))
+
+        # a port that left the list has its rule removed; siblings survive
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": False, "ports": ["445"]},
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": False, "ports": ["9000"]},
+        ]
+        result = acs.ufw_ensure_docker_rules()
+        check("port removed from the list -> rule deleted",
+              deleted == [["delete", "allow", "from", "192.168.16.0/20",
+                           "to", "any", "port", "9000", "proto", "tcp"]], str(deleted))
+        check("kept port not re-added, missing port added",
+              result == ["192.168.16.0/20:22"]
+              and [a["port"] for a in added] == ["22"], str(added))
+
+        # a subnet with only some ports covered gets the missing ones added
+        added.clear()
+        deleted.clear()
+        acs._user_rules_entries = lambda: [
+            {"comment": "ethos-docker", "source": "192.168.16.0/20", "any_port": False, "ports": ["22"]},
+        ]
+        result = acs.ufw_ensure_docker_rules()
+        check("missing port of a known subnet added", result == ["192.168.16.0/20:445"], str(result))
 
         added.clear()
         deleted.clear()
         acs._docker_subnets = lambda: set()
         acs._user_rules_entries = lambda: [
-            {"comment": "ethos-docker", "source": "10.9.0.0/24", "any_port": True}
+            {"comment": "ethos-docker", "source": "10.9.0.0/24", "any_port": False, "ports": ["22"]},
         ]
         acs.ufw_ensure_docker_rules()
         check("all networks gone -> rule removed",
-              deleted == [["delete", "allow", "from", "10.9.0.0/24"]], str(deleted))
+              deleted == [["delete", "allow", "from", "10.9.0.0/24",
+                           "to", "any", "port", "22", "proto", "tcp"]], str(deleted))
     finally:
         (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
-         acs._ufw, acs.invalidate_block_cache) = original
+         acs._ufw, acs.invalidate_block_cache, acs.docker_allow_ports) = original
 
 
 def test_maybe_ensure_docker_rules():
@@ -480,12 +561,13 @@ def test_maybe_ensure_docker_rules():
 def test_docker_rule_covered_by_broader_rule():
     print("• a broader allow rule keeps the rule list short")
     original = (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
-                acs._ufw, acs.invalidate_block_cache)
+                acs._ufw, acs.invalidate_block_cache, acs.docker_allow_ports)
     added, deleted = [], []
     acs._docker_subnets = lambda: {"172.18.0.0/16", "192.168.16.0/20"}
+    acs.docker_allow_ports = lambda: [22]
     acs._user_rules_entries = lambda: [
-        {"comment": "", "source": "172.16.0.0/12", "any_port": True},              # hand-written, covers 172.18/16
-        {"comment": "ethos-docker", "source": "172.18.0.0/16", "any_port": True},  # redundant next to it
+        {"comment": "", "source": "172.16.0.0/12", "any_port": True, "ports": []},              # hand-written, covers 172.18/16
+        {"comment": "ethos-docker", "source": "172.18.0.0/16", "any_port": True, "ports": []},  # redundant next to it
     ]
     acs.ufw_add_rule = lambda **kw: added.append(kw) or 1
     acs._ufw = lambda args, timeout=15: deleted.append(list(args)) or ""
@@ -499,7 +581,7 @@ def test_docker_rule_covered_by_broader_rule():
 
         added.clear()
         deleted.clear()
-        acs._user_rules_entries = lambda: [{"comment": "", "source": "10.0.0.0/8", "any_port": True}]
+        acs._user_rules_entries = lambda: [{"comment": "", "source": "10.0.0.0/8", "any_port": True, "ports": []}]
         acs.ufw_ensure_docker_rules()
         check("broad rule removed -> subnets come back",
               [call["source"] for call in added] == ["172.18.0.0/16", "192.168.16.0/20"], str(added))
@@ -508,14 +590,14 @@ def test_docker_rule_covered_by_broader_rule():
         added.clear()
         deleted.clear()
         acs._user_rules_entries = lambda: [
-            {"comment": "ethos-vpn peers to NAS ssh", "source": "192.168.16.0/20", "any_port": False},
+            {"comment": "ethos-vpn peers to NAS ssh", "source": "192.168.16.0/20", "any_port": False, "ports": ["22"]},
         ]
         acs.ufw_ensure_docker_rules()
         check("a 22/tcp-only rule does not cover the subnet",
               "192.168.16.0/20" in [call["source"] for call in added], str(added))
     finally:
         (acs._docker_subnets, acs._user_rules_entries, acs.ufw_add_rule,
-         acs._ufw, acs.invalidate_block_cache) = original
+         acs._ufw, acs.invalidate_block_cache, acs.docker_allow_ports) = original
 
 
 def main():
@@ -530,6 +612,7 @@ def main():
     test_failed_logins()
     test_docker_subnets_parse()
     test_user_rule_entries_hex_comment()
+    test_docker_ports_store()
     test_docker_rule_reconcile()
     test_docker_rule_covered_by_broader_rule()
     test_maybe_ensure_docker_rules()
