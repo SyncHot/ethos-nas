@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T04:59:20+00:00",
+  "generated_at": "2026-12-20T06:05:39+00:00",
   "latest": {
-    "version": "2.57.2",
-    "git_sha": "70bc09c",
-    "git_sha_full": "70bc09c49991080bd6705fa362465b2efbef9bef",
-    "build": 825,
-    "released_at": "2026-12-20T04:59:20+00:00",
-    "notes": "Code Editor: git operations moved to a dedicated service — identical behaviour, faster to test and maintain (#207)"
+    "version": "2.57.3",
+    "git_sha": "7acb1ac",
+    "git_sha_full": "7acb1ac9772fc1dc97180a6034b5968f2ef84dbb",
+    "build": 828,
+    "released_at": "2026-12-20T06:05:39+00:00",
+    "notes": "Code Editor: syntax-check, search/definition and recents moved into services — identical contracts, router slimmed to a thin wiring layer"
   },
   "releases": [
+    {
+      "version": "2.57.3",
+      "git_sha": "7acb1ac",
+      "git_sha_full": "7acb1ac9772fc1dc97180a6034b5968f2ef84dbb",
+      "build": 828,
+      "released_at": "2026-12-20T06:05:39+00:00",
+      "notes": "Code Editor: syntax-check, search/definition and recents moved into services — identical contracts, router slimmed to a thin wiring layer"
+    },
     {
       "version": "2.57.2",
       "git_sha": "70bc09c",
@@ -201,14 +209,6 @@
       "build": 757,
       "released_at": "2026-12-19T22:46:33+00:00",
       "notes": "Settings: manage named API keys — create (shown once), list, revoke; revoked keys get 401 immediately; legacy single-key clients keep working"
-    },
-    {
-      "version": "2.56.81",
-      "git_sha": "0ced45e",
-      "git_sha_full": "0ced45e8e1016e544696b2b55b45c690492a5086",
-      "build": 754,
-      "released_at": "2026-12-19T22:32:22+00:00",
-      "notes": "Settings: admins can manage Linux groups and membership from a new Groups section"
     }
   ]
 }
