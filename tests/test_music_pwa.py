@@ -1339,8 +1339,7 @@ def main() -> int:
                 library_after = sum(1 for _m, path in calls if path == "/api/music/library-file")
                 check(
                     "a missing download is restored from the NAS",
-                    restored["status"] == "done" and restored["source"] == "nas"
-                    and library_after > library_before,
+                    restored["status"] == "done" and restored["source"] == "nas" and library_after > library_before,
                     f"{restored} · stream {stream_before}->{stream_after} · library {library_before}->{library_after}",
                 )
 
@@ -1559,16 +1558,14 @@ def main() -> int:
             )
             check(
                 "swiping left reveals the action strip",
-                isinstance(left, dict) and 'translateX(-' in (opened or ''),
+                isinstance(left, dict) and "translateX(-" in (opened or ""),
                 f"{left} transform={opened!r}",
             )
 
             calls.clear()
             swipe_page.evaluate("document.querySelector('.mu-swipe-act[data-act=\"swipe-queue\"]').click()")
             swipe_page.wait_for_timeout(500)
-            queued = swipe_page.evaluate(
-                "document.getElementById('mu-queue-count')?.textContent || ''"
-            )
+            queued = swipe_page.evaluate("document.getElementById('mu-queue-count')?.textContent || ''")
             check(
                 "a strip action queues the track",
                 str(queued).strip() not in ("", "0"),
@@ -1587,7 +1584,7 @@ def main() -> int:
             )
             check(
                 "a vertical drag scrolls instead of opening the strip",
-                isinstance(vertical, dict) and vertical_transform == '',
+                isinstance(vertical, dict) and vertical_transform == "",
                 f"transform={vertical_transform!r}",
             )
             swipe_page.close()
