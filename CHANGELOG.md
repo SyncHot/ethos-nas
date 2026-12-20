@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.13] - 2026-12-20
+### Changed
+- Desktop shell internals: the desktop/chrome stylesheet (topbar, taskbar, desktop icons, wallpapers,
+  window chrome, app drawer, notification center, modals/toasts, badges/alerts/buttons) moved out of
+  `index.html` into its own `static/css/desktop.css` (code-health split, #230). Rendering is unchanged
+  in both themes; the primary-button colour now follows the `--accent` token.
+
 ## [2.57.12] - 2026-12-20
 ### Changed
 - Files: the file-manager stylesheet moved out of `index.html` into its own `static/css/files.css`
