@@ -102,8 +102,7 @@ class AutobanRunBody(BaseModel):
 def _error_detail(e: Exception) -> str:
     detail = str(e)
     low = detail.lower()
-    if ("password is required" in low or "interactive authentication" in low) \
-            and SUDO_HINT not in detail:
+    if ("password is required" in low or "interactive authentication" in low) and SUDO_HINT not in detail:
         detail = f"{detail} {SUDO_HINT}"
     return detail
 
@@ -122,6 +121,7 @@ def _notify(kind: str, title: str, message: str = "") -> None:
     """Publish a durable Notification Center event (must never break the request)."""
     try:
         from backend.services.notifications_service import emit_event
+
         emit_event(kind, title, message, source="firewall")
     except Exception:  # noqa: BLE001 — notifications are best-effort
         logger.warning("firewall: could not emit notification %r", title, exc_info=True)
@@ -130,8 +130,7 @@ def _notify(kind: str, title: str, message: str = "") -> None:
 @router.get("/status")
 async def security_status() -> dict:
     def _load() -> dict:
-        status: dict = {"ufw": None, "failed_logins_24h": 0,
-                        "blocked_packets_24h": 0, "bans_count": 0}
+        status: dict = {"ufw": None, "failed_logins_24h": 0, "blocked_packets_24h": 0, "bans_count": 0}
         ufw_state: dict | None = None
         try:
             ufw_state = ufw_status()
@@ -153,17 +152,20 @@ async def security_status() -> dict:
             # Reuse the rules already fetched above; parses the (cached) kernel log.
             if ufw_state is not None:
                 status["bans_count"] = len(list_bans(ufw_state["rules"]))
-            status["blocked_packets_24h"] = get_firewall_blocks(
-                hours=24, limit=0, ufw_state=ufw_state)["total_events"]
+            status["blocked_packets_24h"] = get_firewall_blocks(hours=24, limit=0, ufw_state=ufw_state)["total_events"]
         except Exception as e:
             logger.error("security status firewall log: %s", e)
         try:
             status["autoban"] = autoban_service.summary()
         except Exception as e:
             logger.error("security status auto-ban: %s", e)
-            status["autoban"] = {"enabled": False, "dry_run": True,
-                                 "active_bans": 0, "banned_today": 0,
-                                 "last_run_at": None}
+            status["autoban"] = {
+                "enabled": False,
+                "dry_run": True,
+                "active_bans": 0,
+                "banned_today": 0,
+                "last_run_at": None,
+            }
         return status
 
     try:
@@ -194,11 +196,19 @@ async def add_ufw_rule(body: UfwRuleCreate) -> dict:
     except Exception as e:
         _raise_http(e)
     target = f"{body.port or 'any port'}/{body.protocol}" if body.protocol != "any" else (body.port or "any port")
-    logger.info("firewall: rule %s added (%s %s from %s) as #%s",
-                body.action, target, body.protocol, body.source or "anywhere", num)
-    _notify("info", "Firewall rule added",
-            f"{body.action} {target} from {body.source or 'anywhere'}"
-            + (f" ({body.comment})" if body.comment else ""))
+    logger.info(
+        "firewall: rule %s added (%s %s from %s) as #%s",
+        body.action,
+        target,
+        body.protocol,
+        body.source or "anywhere",
+        num,
+    )
+    _notify(
+        "info",
+        "Firewall rule added",
+        f"{body.action} {target} from {body.source or 'anywhere'}" + (f" ({body.comment})" if body.comment else ""),
+    )
     return {"status": "added", "num": num, "rule": body.model_dump()}
 
 
@@ -222,10 +232,10 @@ async def set_docker_ports(body: DockerPortsBody) -> dict:
         reconciled = await asyncio.to_thread(maybe_ensure_docker_rules, 0)
     except Exception as e:
         _raise_http(e)
-    logger.info("firewall: docker allow ports updated to %s (reconciled %s)",
-                ports, reconciled)
-    _notify("info", "Docker subnet ports updated",
-            f"Containers may reach host ports: {', '.join(str(p) for p in ports)}")
+    logger.info("firewall: docker allow ports updated to %s (reconciled %s)", ports, reconciled)
+    _notify(
+        "info", "Docker subnet ports updated", f"Containers may reach host ports: {', '.join(str(p) for p in ports)}"
+    )
     return {"status": "updated", "ports": ports, "reconciled": reconciled}
 
 
@@ -280,8 +290,7 @@ async def firewall_log(
     external: bool = False,
 ) -> dict:
     try:
-        return await asyncio.to_thread(
-            get_firewall_blocks, hours=hours, limit=limit, external_only=external)
+        return await asyncio.to_thread(get_firewall_blocks, hours=hours, limit=limit, external_only=external)
     except Exception as e:
         _raise_http(e)
 
@@ -298,8 +307,11 @@ async def set_ufw_logging(body: UfwLoggingBody) -> dict:
     except Exception as e:
         _raise_http(e)
     logger.info("firewall: UFW packet logging %s", "enabled" if body.enabled else "disabled")
-    _notify("info", "Firewall logging " + ("enabled" if body.enabled else "disabled"),
-            "Blocked packets are recorded" if body.enabled else "Blocked packets are not recorded")
+    _notify(
+        "info",
+        "Firewall logging " + ("enabled" if body.enabled else "disabled"),
+        "Blocked packets are recorded" if body.enabled else "Blocked packets are not recorded",
+    )
     return {"status": "logging", "enabled": body.enabled}
 
 
@@ -329,8 +341,12 @@ async def create_bans_bulk(body: BanBulkBody) -> dict:
     except Exception as e:
         _raise_http(e)
     banned = result.get("banned", 0)
-    logger.warning("firewall: bulk ban — %s banned, %s already, %s failed",
-                   banned, result.get("already", 0), len(result.get("errors") or []))
+    logger.warning(
+        "firewall: bulk ban — %s banned, %s already, %s failed",
+        banned,
+        result.get("already", 0),
+        len(result.get("errors") or []),
+    )
     if banned:
         _notify("warning", "IPs banned", f"{banned} address(es) blocked by UFW.")
     return result
@@ -365,14 +381,13 @@ async def delete_ban(ip: str) -> dict:
     except Exception as e:
         _raise_http(e)
     removed = result.get("removed", 0)
-    logger.warning("firewall: unban %s — %s rule(s) removed (auto=%s)",
-                   ip, removed, result.get("was_auto"))
+    logger.warning("firewall: unban %s — %s rule(s) removed (auto=%s)", ip, removed, result.get("was_auto"))
     _notify("info", "IP unbanned", f"{ip} is no longer blocked ({removed} rule(s) removed).")
-    return {"status": "unbanned", "ip": ip, "removed": removed,
-            "was_auto": bool(result.get("was_auto"))}
+    return {"status": "unbanned", "ip": ip, "removed": removed, "was_auto": bool(result.get("was_auto"))}
 
 
 # ── Auto-ban (temporary, escalating, allowlist-protected) ──
+
 
 @router.get("/autoban")
 async def get_autoban() -> dict:
@@ -391,8 +406,7 @@ async def put_autoban(body: AutobanConfigBody) -> dict:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         _raise_http(e)
-    logger.info("firewall: auto-ban config updated (enabled=%s, dry_run=%s)",
-                config["enabled"], config["dry_run"])
+    logger.info("firewall: auto-ban config updated (enabled=%s, dry_run=%s)", config["enabled"], config["dry_run"])
     if not config["enabled"]:
         state = "Disabled"
     elif config["dry_run"]:
@@ -411,9 +425,12 @@ async def run_autoban(body: AutobanRunBody | None = None) -> dict:
         result = await asyncio.to_thread(autoban_service.run_sweep, apply=apply)
     except Exception as e:
         _raise_http(e)
-    logger.info("firewall: auto-ban run (apply=%s) — %s candidate(s), %s banned",
-                apply, len(result.get("candidates") or []),
-                len(result.get("banned") or []))
+    logger.info(
+        "firewall: auto-ban run (apply=%s) — %s candidate(s), %s banned",
+        apply,
+        len(result.get("candidates") or []),
+        len(result.get("banned") or []),
+    )
     return result
 
 
