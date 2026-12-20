@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.93] - 2026-12-20
+### Changed
+- Videos: the library walk, ffprobe metadata cache and thumbnail pipeline
+  moved out of the router into a dedicated `services/video_library.py` —
+  playback behaviour and API responses are identical (#195).
+
 ## [2.56.92] - 2026-12-20
 ### Changed
 - Videos: transcode streaming moved into a dedicated service shared with the

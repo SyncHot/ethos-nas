@@ -65,7 +65,7 @@ _BOUND_CACHES = (
     ("backend/services/ytdlp_service.py", "stream_cache", "len(stream_cache) >"),
     ("backend/services/sharing_service.py", "_PATH_CACHE", "len(_PATH_CACHE) >"),
     ("backend/services/sharing_service.py", "_INCOMING_CACHE", "len(_INCOMING_CACHE) >"),
-    ("backend/routers/video_station.py", "_LIB_CACHE", "_LIB_CACHE_TTL"),
+    ("backend/services/video_library.py", "_LIB_CACHE", "_LIB_CACHE_TTL"),
 )
 
 

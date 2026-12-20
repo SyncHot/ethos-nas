@@ -27,7 +27,7 @@ os.environ["ETHOS_DATA_DIR"] = os.path.join(_TMP, "data")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend.routers import video_station as vs  # noqa: E402
-from backend.services import path_scope  # noqa: E402
+from backend.services import path_scope, video_library  # noqa: E402
 
 _passed = 0
 _failed = 0
@@ -68,7 +68,8 @@ def _install_fakes(sample: Path) -> None:
         captured["mode"] = mode
         return [sys.executable, "-c", "pass"]  # exits 0 immediately
 
-    vs._probe = fake_probe
+    # #195: probe lives in the library service now — patch it there.
+    video_library.probe = fake_probe
     vs._playback_mode = lambda info, abs_path: "transcode"
     vs._ENGINE = _FakeEngine()
     vs.video_engine.build_transcode_cmd = fake_build
