@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.92] - 2026-12-20
+### Changed
+- Videos: transcode streaming moved into a dedicated service shared with the
+  Files transcode layer — playback behaviour and API responses are identical,
+  dead compatibility wrappers removed (#196).
+
 ## [2.56.91] - 2026-12-20
 ### Changed
 - Gallery: the router was thinned below 500 lines — private-section and

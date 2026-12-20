@@ -58,15 +58,13 @@ import json
 import logging
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import time
-from collections import deque
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 # Shared path sanitizer from the File Manager router (delegates to
@@ -74,14 +72,13 @@ from pydantic import BaseModel, Field
 from backend.config import settings
 from backend.routers.files import _sanitize, _sanitize_read
 from backend.services import (
-    child_limits,
     path_scope,
-    shutdown_state,
     task_registry,
     user_data,
     video_engine,
     video_hls,
     video_render,
+    video_transcode,
 )
 from backend.services import subtitle_service
 from backend.services.metadata import service as metadata_service
@@ -963,54 +960,6 @@ async def stream(path: str = Query(...)) -> FileResponse:
     return FileResponse(abs_path, media_type=media_type)
 
 
-async def _hw_encoder() -> dict:
-    """Compatibility wrapper around the cached engine probe."""
-    st = await _ENGINE.status()
-    return {"encoder": st.get("encoder"), "device": st.get("device"), "reason": st.get("reason", "")}
-
-
-def _transcode_bitrate(width: int, height: int) -> str:
-    return video_engine.bitrate_for(width, height)
-
-
-def _build_transcode_cmd(
-    abs_path: str,
-    info: dict,
-    start: float,
-    hw: str | None,
-    mode: str,
-    track_idx: int,
-    quality: str,
-    audio_bitrate: str,
-    *,
-    decode_hw: bool = False,
-    device: str | None = None,
-) -> list[str]:
-    """Compatibility wrapper — the real builder lives in services/video_engine.py."""
-    return video_engine.build_transcode_cmd(
-        FFMPEG_BIN or "ffmpeg",
-        abs_path,
-        info,
-        start,
-        hw,
-        mode,
-        track_idx,
-        quality,
-        audio_bitrate,
-        decode_hw=decode_hw,
-        device=device,
-        loglevel=settings.FFMPEG_LOGLEVEL,
-    )
-
-
-async def _drain_stderr(stream, sink: deque) -> None:
-    while True:
-        chunk = await stream.read(1 << 16)
-        if not chunk:
-            break
-        sink.append(chunk)
-
-
 @router.get("/transcode")
 async def transcode(
     path: str = Query(...),
@@ -1030,6 +979,10 @@ async def transcode(
     `q` = quality preset (fast|balanced|high), optional — without it the
     account's saved default applies (#161). The player re-requests with a new
     t when seeking past its buffer (a live pipe has no byte-range seek).
+
+    All transcode command construction and streaming plumbing lives in
+    services/video_transcode.py (#196); this endpoint only resolves the
+    request (path scope, probe, playback mode/quality) and delegates.
     """
     abs_path = _sanitize_read(path)
     if not os.path.isfile(abs_path):
@@ -1049,129 +1002,18 @@ async def transcode(
     quality = _resolve_playback_quality(q)
     acodec = acodec if acodec in video_engine.AUDIO_CODECS else "aac"
     cfg_options = _load_config()["options"]
-    audio_bitrate = cfg_options["audio_bitrate"]
-    engine_status = await _ENGINE.status()
-    encoder = engine_status.get("encoder") if mode == "transcode" else None
-    decode_hw = False
-    if mode == "transcode" and encoder and cfg_options.get("hardware_decode", True):
-        decode_hw, _decode_reason = await _ENGINE.can_decode_hw(
-            abs_path,
-            info,
-            encoder,
-            engine_status.get("device"),
-        )
-    cmd = video_engine.build_transcode_cmd(
-        FFMPEG_BIN,
-        abs_path,
-        info,
-        start,
-        encoder,
-        mode,
-        a,
-        quality,
-        audio_bitrate,
-        decode_hw=decode_hw,
-        device=engine_status.get("device"),
-        loglevel=settings.FFMPEG_LOGLEVEL,
+    return await video_transcode.stream(
+        ffmpeg_bin=FFMPEG_BIN,
+        abs_path=abs_path,
+        info=info,
+        start=start,
+        mode=mode,
+        track_idx=a,
+        quality=quality,
+        audio_bitrate=cfg_options["audio_bitrate"],
         acodec=acodec,
-    )
-    hw_tag = encoder or "none"
-    decode_tag = "hw" if decode_hw else "sw"
-    logger.info(
-        "Transcode start | mode=%s hw=%s decode=%s track=%d q=%s acodec=%s input=%s t=%.2f\ncmd: %s",
-        mode,
-        hw_tag,
-        decode_tag,
-        a,
-        quality,
-        acodec,
-        abs_path,
-        start,
-        shlex.join(cmd),
-    )
-
-    if not await video_engine.LIMITER.acquire(timeout=5.0):
-        raise HTTPException(
-            status_code=429, detail="Transcoder is busy — try again in a moment", headers={"Retry-After": "5"}
-        )
-
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *child_limits.wrap(cmd, mem_mb=settings.CHILD_RENDER_MEM_LIMIT_MB),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-    except Exception as exc:
-        await video_engine.LIMITER.release()
-        logger.error("Transcode spawn failed | input=%s: %s", abs_path, exc)
-        raise HTTPException(status_code=502, detail=f"Could not start transcode: {exc}") from exc
-
-    async def _stream():
-        err_tail = deque(maxlen=64)  # 16 KiB chunks → ≤1 MiB of stderr kept
-        drain: asyncio.Task | None = None
-        t0 = time.monotonic()
-        try:
-            if proc.stdout is not None and proc.stderr is not None:
-                drain = asyncio.create_task(_drain_stderr(proc.stderr, err_tail))
-                while True:
-                    chunk = await proc.stdout.read(1 << 16)
-                    if not chunk:
-                        break
-                    if shutdown_state.is_set():
-                        break  # unit stopping — close the body, kill ffmpeg below
-                    yield chunk
-                await proc.wait()
-        finally:
-            if drain is not None:
-                drain.cancel()
-            if proc.returncode is None:  # client went away → kill ffmpeg
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
-            with contextlib.suppress(Exception, asyncio.CancelledError):
-                await proc.wait()
-            await video_engine.LIMITER.release()
-            tail = b"".join(err_tail).decode("utf-8", "replace")[-2000:]
-            elapsed = time.monotonic() - t0
-            if proc.returncode == 0:
-                logger.info(
-                    "Transcode done | mode=%s hw=%s decode=%s input=%s elapsed=%.1fs",
-                    mode,
-                    hw_tag,
-                    decode_tag,
-                    abs_path,
-                    elapsed,
-                )
-            elif proc.returncode is None or proc.returncode < 0:
-                # Killed by us — the client disconnected (seek/close). Normal.
-                logger.info(
-                    "Transcode stopped (client gone) | mode=%s hw=%s decode=%s input=%s elapsed=%.1fs",
-                    mode,
-                    hw_tag,
-                    decode_tag,
-                    abs_path,
-                    elapsed,
-                )
-            else:
-                logger.error(
-                    "Transcode FAILED | mode=%s hw=%s decode=%s input=%s rc=%s elapsed=%.1f\n--- stderr ---\n%s",
-                    mode,
-                    hw_tag,
-                    decode_tag,
-                    abs_path,
-                    proc.returncode,
-                    elapsed,
-                    tail or "(empty)",
-                )
-
-    return StreamingResponse(
-        _stream(),
-        media_type="video/mp4",
-        headers={
-            "Cache-Control": "no-store",
-            "X-Ethos-Mode": mode,
-            "X-Ethos-Encoder": hw_tag,
-            "X-Ethos-Decode": decode_tag,
-        },
+        engine=_ENGINE,
+        hardware_decode_pref=bool(cfg_options.get("hardware_decode", True)),
     )
 
 
