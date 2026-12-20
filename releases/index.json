@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T00:02:45+00:00",
+  "generated_at": "2026-12-20T01:22:30+00:00",
   "latest": {
-    "version": "2.56.87",
-    "git_sha": "608bc0b",
-    "git_sha_full": "608bc0be28acd2ff6d16f96e884fad5d3039b180",
-    "build": 772,
-    "released_at": "2026-12-20T00:02:45+00:00",
-    "notes": "Code Editor: merge commits can be committed with an empty index (resolve-to-ours no longer dead-ends)"
+    "version": "2.56.88",
+    "git_sha": "9c565cb",
+    "git_sha_full": "9c565cbb7d8abd754e1f9d8b3291188cdf139c26",
+    "build": 774,
+    "released_at": "2026-12-20T01:22:30+00:00",
+    "notes": "Remote access: built-in DDNS updater keeps a DNS record on the current public IP (Settings → Remote)"
   },
   "releases": [
+    {
+      "version": "2.56.88",
+      "git_sha": "9c565cb",
+      "git_sha_full": "9c565cbb7d8abd754e1f9d8b3291188cdf139c26",
+      "build": 774,
+      "released_at": "2026-12-20T01:22:30+00:00",
+      "notes": "Remote access: built-in DDNS updater keeps a DNS record on the current public IP (Settings → Remote)"
+    },
     {
       "version": "2.56.87",
       "git_sha": "608bc0b",
@@ -201,14 +209,6 @@
       "build": 702,
       "released_at": "2026-12-18T22:34:48+00:00",
       "notes": "Downloads: local torrent engine provider — magnet/.torrent downloads without a debrid account, via the Torrent Engine package"
-    },
-    {
-      "version": "2.56.63",
-      "git_sha": "31516f0",
-      "git_sha_full": "31516f002fc626b548f67921ddd7762aeafb6eb6",
-      "build": 700,
-      "released_at": "2026-12-18T21:24:05+00:00",
-      "notes": "Downloads: streaming links (YouTube, HLS/DASH) route through the Download Engine package with live progress"
     }
   ]
 }
