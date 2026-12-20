@@ -17,8 +17,9 @@ Two guarantees are covered here:
    sail past ``except OSError`` and the partial file accumulated forever.
    The handler now removes the ``.part`` file and re-raises.
 
-The cancellation half is exercised deterministically: the module-level
-``_append_bytes`` is patched with a slow version so the write loop stays
+The cancellation half is exercised deterministically: the upload module's
+(``backend/routers/files_upload.py``, split from files.py in #198)
+module-level ``_append_bytes`` is patched with a slow version so the write loop stays
 observable, a raw ASGI call drives the endpoint, and the request task is
 cancelled exactly while a chunk append is in flight. No sockets, no races.
 
@@ -157,7 +158,7 @@ def _multipart_body(payload: bytes, filename: str) -> bytes:
 async def part_upload_cancel_e2e() -> None:
     print("Upload handler — cancellation mid-stream leaves no orphan (#17)")
     from fastapi import FastAPI
-    from backend.routers import files as files_mod
+    from backend.routers import files_upload as files_mod
 
     dest_dir = Path(tempfile.mkdtemp(prefix="ethos-part-dest-"))
     payload = b"p" * (3 * 1024 * 1024)  # three 1 MiB write-loop chunks
@@ -176,8 +177,7 @@ async def part_upload_cancel_e2e() -> None:
         }
         return await call_next(request)
 
-    # Same prefix main.py mounts the router under — files.py has a `@router.get("")`
-    # route, which FastAPI rejects when included with an empty prefix.
+    # Same prefix main.py mounts the router under.
     mini.include_router(files_mod.router, prefix="/api/files")
 
     scope = {

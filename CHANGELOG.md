@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.56.101] - 2026-12-20
+### Changed
+- Internal: the File Manager upload endpoint (`POST /api/files/upload`) moved
+  from `routers/files.py` to a dedicated `routers/files_upload.py` module
+  (behavior identical — quota guard, 507 free-space check and cancelled-upload
+  `.part` cleanup unchanged); part of the files.py slim-down series (#198,
+  parent #23).
+
 ## [2.56.100] - 2026-12-20
 ### Changed
 - Internal: the media/thumbnail endpoints (`/thumbnail`, `/video-thumbnail`,

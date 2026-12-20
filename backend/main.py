@@ -61,6 +61,7 @@ from backend.routers.files_media import router as files_media_router
 from backend.routers.files_search import router as files_search_router
 from backend.routers.files_trash import router as files_trash_router
 from backend.routers.files_transcode import router as files_transcode_router
+from backend.routers.files_upload import router as files_upload_router
 from backend.routers.file_events_ws import _setup_event_broadcaster, router as file_events_router
 from backend.routers.access_control import router as access_control_router
 from backend.routers.smart import router as smart_router
@@ -742,6 +743,7 @@ app.include_router(files_media_router, prefix="/api/files", tags=["Files Media"]
 app.include_router(files_search_router, prefix="/api/files", tags=["Files Search"])
 app.include_router(files_trash_router, prefix="/api/files", tags=["Files Trash"])
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
+app.include_router(files_upload_router, prefix="/api/files", tags=["Files Upload"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
