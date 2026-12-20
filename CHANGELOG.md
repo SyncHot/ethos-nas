@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.4] - 2026-12-20
+### Changed
+- Music: search, library state/playlists, catalogs, media relays and download/batch logic moved out of
+  the router into `services/music_*` — identical `/api/music/*` contracts, router now a thin wiring
+  layer (2266 → 455 lines; the residual is the test-pinned SSRF guard) (#24).
+
 ## [2.57.3] - 2026-12-20
 ### Changed
 - Code Editor: syntax-check, project search / go-to-definition and the recent-projects store moved
