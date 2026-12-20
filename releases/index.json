@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T11:25:56+00:00",
+  "generated_at": "2026-12-20T11:37:13+00:00",
   "latest": {
-    "version": "2.57.6",
-    "git_sha": "3a40d1e",
-    "git_sha_full": "3a40d1e68cd65a333aa48becf49fbea735a2836b",
-    "build": 839,
-    "released_at": "2026-12-20T11:25:56+00:00",
-    "notes": "Desktop shell internals: inline onclick handlers replaced with data-action + delegated listeners (core/delegate.js); intentional window.* globals documented in core/globals.js — no behaviour change (#213)"
+    "version": "2.57.7",
+    "git_sha": "3b164bb",
+    "git_sha_full": "3b164bbbd243f30d8ff8fecf05b29235a3df024b",
+    "build": 842,
+    "released_at": "2026-12-20T11:37:13+00:00",
+    "notes": "Desktop shell internals: small-module window.* hooks module-scoped or documented; dead globals removed (no behaviour change)"
   },
   "releases": [
+    {
+      "version": "2.57.7",
+      "git_sha": "3b164bb",
+      "git_sha_full": "3b164bbbd243f30d8ff8fecf05b29235a3df024b",
+      "build": 842,
+      "released_at": "2026-12-20T11:37:13+00:00",
+      "notes": "Desktop shell internals: small-module window.* hooks module-scoped or documented; dead globals removed (no behaviour change)"
+    },
     {
       "version": "2.57.6",
       "git_sha": "3a40d1e",
@@ -201,14 +209,6 @@
       "build": 770,
       "released_at": "2026-12-19T23:44:21+00:00",
       "notes": "Code Editor API: amend previous commit and rebase (start/onto/abort) with rebase state in /git/status"
-    },
-    {
-      "version": "2.56.85",
-      "git_sha": "459c908",
-      "git_sha_full": "459c908f5cfeb319259fdd1d68989eabb56faac7",
-      "build": 767,
-      "released_at": "2026-12-19T23:32:24+00:00",
-      "notes": "Alerts: off-device notification delivery via SMTP and Telegram/Discord webhooks (#140)"
     }
   ]
 }
