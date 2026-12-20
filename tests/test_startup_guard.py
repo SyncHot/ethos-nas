@@ -32,8 +32,7 @@ def test_unclean_stop() -> None:
     original_emit = notifications_service.emit_event
     original_marker = startup_guard._marker
     try:
-        notifications_service.emit_event = (
-            lambda kind, title, message, **kw: events.append((kind, title)))
+        notifications_service.emit_event = lambda kind, title, message, **kw: events.append((kind, title))
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / "started.json"
             startup_guard._marker = lambda: marker
@@ -44,8 +43,7 @@ def test_unclean_stop() -> None:
 
             info = startup_guard.check_previous_run()
             check("a surviving marker means the last run was killed", info is not None)
-            check("the kill is reported once",
-                  events == [("warning", "EthOS was not shut down cleanly")], str(events))
+            check("the kill is reported once", events == [("warning", "EthOS was not shut down cleanly")], str(events))
 
             startup_guard.mark_clean()
             check("a clean stop removes the marker", not marker.exists())
