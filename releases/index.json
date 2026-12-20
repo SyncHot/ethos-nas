@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T10:16:39+00:00",
+  "generated_at": "2026-12-20T11:25:56+00:00",
   "latest": {
-    "version": "2.57.5",
-    "git_sha": "9c24d73",
-    "git_sha_full": "9c24d735a3c3bf5d39a533034e37e2ffb189bac9",
-    "build": 836,
-    "released_at": "2026-12-20T10:16:39+00:00",
-    "notes": "Books PWA: the app opens again after an offline reload — precached modules are served even when Vary: Origin would miss the cache match (#211)"
+    "version": "2.57.6",
+    "git_sha": "3a40d1e",
+    "git_sha_full": "3a40d1e68cd65a333aa48becf49fbea735a2836b",
+    "build": 839,
+    "released_at": "2026-12-20T11:25:56+00:00",
+    "notes": "Desktop shell internals: inline onclick handlers replaced with data-action + delegated listeners (core/delegate.js); intentional window.* globals documented in core/globals.js — no behaviour change (#213)"
   },
   "releases": [
+    {
+      "version": "2.57.6",
+      "git_sha": "3a40d1e",
+      "git_sha_full": "3a40d1e68cd65a333aa48becf49fbea735a2836b",
+      "build": 839,
+      "released_at": "2026-12-20T11:25:56+00:00",
+      "notes": "Desktop shell internals: inline onclick handlers replaced with data-action + delegated listeners (core/delegate.js); intentional window.* globals documented in core/globals.js — no behaviour change (#213)"
+    },
     {
       "version": "2.57.5",
       "git_sha": "9c24d73",
@@ -201,14 +209,6 @@
       "build": 767,
       "released_at": "2026-12-19T23:32:24+00:00",
       "notes": "Alerts: off-device notification delivery via SMTP and Telegram/Discord webhooks (#140)"
-    },
-    {
-      "version": "2.56.84",
-      "git_sha": "06739ba",
-      "git_sha_full": "06739baff0723f5083533af00e07aba8ee9ff0de",
-      "build": 765,
-      "released_at": "2026-12-19T23:16:29+00:00",
-      "notes": "Security: active sessions management — list signed-in devices and revoke one session immediately (Settings → Security)"
     }
   ]
 }
