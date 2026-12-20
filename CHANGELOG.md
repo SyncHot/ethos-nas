@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.3] - 2026-12-20
+### Changed
+- Code Editor: syntax-check, project search / go-to-definition and the recent-projects store moved
+  out of the router into `services/syntax_check_service.py`, `services/code_search_service.py` and
+  `services/editor_projects_service.py` — identical `/check`, `/search`, `/definition` and recents
+  contracts, router now a thin wiring layer (877 → 373 lines) (#208).
+
 ## [2.57.2] - 2026-12-20
 ### Changed
 - Code Editor: the git porcelain (34 `/api/editor/git/*` operations) moved out of the router into
