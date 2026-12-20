@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:22:44+00:00",
+  "generated_at": "2026-12-20T03:26:54+00:00",
   "latest": {
-    "version": "2.56.95",
-    "git_sha": "ecffe2f",
-    "git_sha_full": "ecffe2f7092183ed50089a4e476015573f9d1c6c",
-    "build": 797,
-    "released_at": "2026-12-20T03:22:44+00:00",
-    "notes": "Files: favorites endpoints extracted into files_favorites router — no behaviour change, API identical (#203)"
+    "version": "2.56.96",
+    "git_sha": "0a8072d",
+    "git_sha_full": "0a8072d3f628ce1fa1a630c9cf882481e62361b6",
+    "build": 799,
+    "released_at": "2026-12-20T03:26:54+00:00",
+    "notes": "Files: transcode endpoints moved to a dedicated router module (files.py split) — no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.56.96",
+      "git_sha": "0a8072d",
+      "git_sha_full": "0a8072d3f628ce1fa1a630c9cf882481e62361b6",
+      "build": 799,
+      "released_at": "2026-12-20T03:26:54+00:00",
+      "notes": "Files: transcode endpoints moved to a dedicated router module (files.py split) — no behaviour change"
+    },
     {
       "version": "2.56.95",
       "git_sha": "ecffe2f",
@@ -201,14 +209,6 @@
       "build": 726,
       "released_at": "2026-12-19T19:01:14+00:00",
       "notes": "Power: Wake-on-LAN entries with persisted schedule, Settings UI and send-now action"
-    },
-    {
-      "version": "2.56.71",
-      "git_sha": "62b200c",
-      "git_sha_full": "62b200c74e4470c04415d57a31d845dc92fd5aa1",
-      "build": 720,
-      "released_at": "2026-12-19T18:18:55+00:00",
-      "notes": "Audit Log: admin-only security trail — logins, deletions and sharing changes with filters and 90-day retention"
     }
   ]
 }
