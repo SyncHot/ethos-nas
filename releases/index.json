@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T02:11:47+00:00",
+  "generated_at": "2026-12-20T02:36:36+00:00",
   "latest": {
-    "version": "2.56.91",
-    "git_sha": "9d620a1",
-    "git_sha_full": "9d620a1b2138e05e369ecd586931114079cc67a6",
-    "build": 785,
-    "released_at": "2026-12-20T02:11:47+00:00",
-    "notes": "Gallery: router thinned below 500 lines into sub-routers and services — no behaviour change (#194)"
+    "version": "2.56.92",
+    "git_sha": "d7de716",
+    "git_sha_full": "d7de716eb98319599230c0f2de4282bf39886fbb",
+    "build": 788,
+    "released_at": "2026-12-20T02:36:36+00:00",
+    "notes": "Videos: transcode streaming moved into a dedicated service shared with the Files transcode layer — playback behaviour and API responses are identical (#196)"
   },
   "releases": [
+    {
+      "version": "2.56.92",
+      "git_sha": "d7de716",
+      "git_sha_full": "d7de716eb98319599230c0f2de4282bf39886fbb",
+      "build": 788,
+      "released_at": "2026-12-20T02:36:36+00:00",
+      "notes": "Videos: transcode streaming moved into a dedicated service shared with the Files transcode layer — playback behaviour and API responses are identical (#196)"
+    },
     {
       "version": "2.56.91",
       "git_sha": "9d620a1",
@@ -201,14 +209,6 @@
       "build": 713,
       "released_at": "2026-12-19T16:13:24+00:00",
       "notes": "Downloads: dynamic hoster list — AllDebrid/tb7 domains plus admin custom_hosters feed routing (6h cache); unknown premium hosters no longer mistaken for direct files"
-    },
-    {
-      "version": "2.56.67",
-      "git_sha": "dcac7ba",
-      "git_sha_full": "dcac7ba5de6ec21c04281b4174f7e9e27056a751",
-      "build": 711,
-      "released_at": "2026-12-19T13:59:30+00:00",
-      "notes": "Downloads: Test link probe — check a URL before adding it (size, name, content type, premium-hoster detection)"
     }
   ]
 }
