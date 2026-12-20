@@ -222,7 +222,14 @@ self.addEventListener('fetch', (event) => {
             }
             return response;
         } catch (err) {
-            const cached = await caches.match(request, { ignoreSearch: false });
+            // ignoreVary: the core stamps `Vary: Origin` on every response
+            // (CORSMiddleware), but module scripts are fetched in CORS mode —
+            // with an `Origin` header — while the precache entries were stored
+            // from worker requests without one. Strict Vary matching then misses
+            // and offline reloads serve a broken shell (ethos-nas#211: the Books
+            // app stayed hidden because books.js never loaded). Same-origin shell
+            // assets do not actually vary by Origin, so ignoring it is safe.
+            const cached = await caches.match(request, { ignoreSearch: false, ignoreVary: true });
             if (cached) return cached;
             if (request.mode === 'navigate') {
                 // Each standalone PWA keeps its own shell when the NAS is
@@ -234,7 +241,7 @@ self.addEventListener('fetch', (event) => {
                             : (path === '/books' || path === '/books/') ? path
                                 : (path === '/terminal' || path === '/terminal/') ? path
                                     : '/';
-                const shell = await caches.match(fallback, { ignoreSearch: true });
+                const shell = await caches.match(fallback, { ignoreSearch: true, ignoreVary: true });
                 if (shell) return shell;
             }
             throw err;

@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.5] - 2026-12-20
+### Fixed
+- Books PWA: the app opens again after an offline reload — the service worker now serves precached
+  modules even when the server's `Vary: Origin` header would otherwise miss the cache match, so the
+  shell (and every standalone PWA module graph) boots without a network (#211).
+
 ## [2.57.4] - 2026-12-20
 ### Changed
 - Music: search, library state/playlists, catalogs, media relays and download/batch logic moved out of
