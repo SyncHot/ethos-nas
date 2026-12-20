@@ -61,6 +61,10 @@ def main():
         check("delegate.js delegates via closest()", ".closest(" in src)
         check("delegate.js attaches via addEventListener", "addEventListener" in src)
         check("delegate.js returns a detach function", "removeEventListener" in src)
+        # #212: per-event-type action attributes (data-dblclick-action, …)
+        # resolve before the generic data-action so one element can carry a
+        # different action per event type.
+        check("delegate.js resolves data-<type>-action first", "data-' + type + '-action'" in src)
 
     print()
     print("documented intentional globals")
@@ -110,6 +114,25 @@ def main():
     idx = _read(INDEX_HTML)
     check("index.html theme toggle uses data-action", 'data-action="toggle-theme"' in idx)
     check("index.html password eye uses data-action", 'data-action="toggle-password-visibility"' in idx)
+
+    print()
+    print("files.js delegation (#212)")
+    files_js = _read("frontend/static/apps/files.js")
+    # Inline *string* handlers are `on…="…"` attributes; direct DOM property
+    # assignments (`el.onclick = fn`) are not inline handlers and stay allowed.
+    inline_any = re.compile(
+        r"""\son(?:click|dblclick|contextmenu|input|change|keydown|keyup|blur|focus|submit)\s*=\s*["'`]"""
+    )
+    hits = inline_any.findall(files_js)
+    check("no inline on*= string handlers in apps/files.js", not hits, f"{len(hits)} occurrence(s)")
+    check("files.js imports the delegate helper", "from '../core/delegate.js'" in files_js)
+    check("files.js wires delegated actions per window", "_fmWireActions(" in files_js)
+    fm_window = re.compile(r"window\.fm[A-Za-z_$][\w$]*\s*=")
+    fw_hits = fm_window.findall(files_js)
+    check("no window.fm* assignments remain in files.js", not fw_hits, f"{len(fw_hits)} occurrence(s)")
+    app_src = _read(APP_JS)
+    for name in ("fmNavigateTo", "fmOpenTrash", "fmEmptyTrash", "fmTrashPaths", "fmCloseVideoPlayer"):
+        check(f"app.js re-exposes window.{name} (#212 bridge)", f"window.{name} =" in app_src)
 
     print()
     if failures:

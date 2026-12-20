@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 FILES_JS = "frontend/static/apps/files.js"
+APP_JS = "frontend/static/app.js"
 DESKTOP_TRASH_JS = "frontend/static/core/desktop-trash.js"
 FILES_SERVICE = "backend/services/files_service.py"
 TRASH_SERVICE = "backend/services/trash_service.py"
@@ -153,7 +154,11 @@ def main() -> int:
     check("desktop drop fallback uses the batch endpoint", "/api/files/trash/batch" in desktop_js)
     check("desktop drop no longer fires N requests",
           "Promise.all(items.map(it => apiFetch('/api/files/trash'" not in desktop_js)
-    check("files.js exposes fmTrashPaths for the desktop", "window.fmTrashPaths = fmTrashPaths" in files_js)
+    # #212: files.js no longer assigns window.* — app.js re-exposes the
+    # documented bridges (core/globals.js) for callers outside the module graph.
+    check("app.js re-exposes fmTrashPaths for the desktop (#212)",
+          "window.fmTrashPaths = _fmTrashPaths" in _read(APP_JS))
+    check("files.js keeps no window.fm* assignments (#212)", "window.fm" not in files_js)
 
     # ── 8. File events: search rows + no duplicate delete toast ────────────
     check("optimistic removal covers search rows",

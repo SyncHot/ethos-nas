@@ -27,18 +27,15 @@ import { log as _logDiagnostic } from './core/logger.js';
 import { addNotification, startNotificationPolling, pollUnreadCount, openNotifications } from './core/notification-center.js';
 
 // ── File Manager ──────────────────────────────────────────────────────────────
-// #214: only the bindings app.js still needs are imported. The fm* names with
-// external callers are re-exposed on window below (documented in globals.js);
-// files.js assigns its own remaining fm* exports itself (#212 will revisit).
+// #214/#212: files.js templates declare data-action and wire delegated
+// listeners, so the only fm* names that stay on window are the ones with
+// callers outside the module graph — re-exposed below (documented in
+// core/globals.js).
 import {
-    initFileManager, toggleSidebar as _toggleSidebar,
-    fmNavigateTo as _fmNavigateTo, fmOpenItem as _fmOpenItem,
-    fmNewFolder as _fmNewFolder, fmCopySelected as _fmCopySelected,
-    fmCutSelected as _fmCutSelected, fmPaste as _fmPaste,
-    fmSearch as _fmSearch, fmUploadFiles as _fmUploadFiles,
+    initFileManager, fmNavigateTo as _fmNavigateTo,
+    fmOpenTrash as _fmOpenTrash, fmEmptyTrash as _fmEmptyTrash,
+    fmTrashPaths as _fmTrashPaths, fmCloseVideoPlayer as _fmCloseVideoPlayer,
 } from './apps/files.js';
-
-import { fmToggleHidden as _fmToggleHidden, fmSetViewMode as _fmSetViewMode } from './apps/fm-controls.js';
 
 import { renderProcessesPage } from './apps/processes.js';
 import { renderLogsPage, openLogs } from './apps/logs.js';
@@ -88,22 +85,17 @@ function _openAppWrapper(appId) {
     if (fn) { _openApp(appId, fn); }
 }
 
-// ── File Manager bridges (#214: only the names with external callers stay) ──
-// files.js templates still emit bare-name inline handlers (ondblclick /
-// onclick) for these until #212 converts them to data-action; core/app-links.js
-// and the backup-manager package call window.fmNavigateTo. files.js assigns its
-// own remaining fm* exports itself.
-window.toggleSidebar = _toggleSidebar;
+// ── File Manager bridges (#212: only the names with external callers stay) ──
+// files.js is fully delegated (data-action + core/delegate.js); these names
+// have callers outside the module graph: core/app-links.js and the
+// backup-manager package call window.fmNavigateTo, core/desktop-trash.js calls
+// fmOpenTrash/fmEmptyTrash/fmTrashPaths, and the mobile-shell test closes the
+// video player through window.fmCloseVideoPlayer. Documented in globals.js.
 window.fmNavigateTo = _fmNavigateTo;
-window.fmOpenItem = _fmOpenItem;
-window.fmNewFolder = _fmNewFolder;
-window.fmCopySelected = _fmCopySelected;
-window.fmCutSelected = _fmCutSelected;
-window.fmPaste = _fmPaste;
-window.fmSearch = _fmSearch;
-window.fmUploadFiles = _fmUploadFiles;
-window.fmToggleHidden = _fmToggleHidden;
-window.fmSetViewMode = _fmSetViewMode;
+window.fmOpenTrash = _fmOpenTrash;
+window.fmEmptyTrash = _fmEmptyTrash;
+window.fmTrashPaths = _fmTrashPaths;
+window.fmCloseVideoPlayer = _fmCloseVideoPlayer;
 window.openEditorForPath = (path) => {
     // The editor moved to Packages; reuse its instance when it is loaded.
     if (typeof window.__ethosEditorOpen === 'function') { window.__ethosEditorOpen(path); return; }

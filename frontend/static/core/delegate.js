@@ -19,20 +19,28 @@
 /**
  * Attach one delegated listener for `type` on `root`.
  *
+ * The action name is resolved per element as
+ * `data-<type>-action` first (e.g. `data-dblclick-action`,
+ * `data-contextmenu-action`, #212), falling back to the generic
+ * `data-action`. One element can therefore carry a different action per
+ * event type (select on click, open on dblclick, context menu on
+ * right-click) without the listeners stepping on each other.
+ *
  * @param {EventTarget|null|undefined} root Container that stays mounted for
  *        the page lifetime (re-renders replace its children, not it).
  * @param {string} type Event type to listen for ('click', 'contextmenu', …).
  * @param {string} selector Selector matched with closest() against event.target.
- * @param {Object<string, Function>} map data-action value → handler(event, el, dataset).
+ * @param {Object<string, Function>} map action value → handler(event, el, dataset).
  * @returns {Function} Detach function that removes the listener.
  */
 export function delegate(root, type, selector, map) {
     if (!root || typeof root.addEventListener !== 'function') return () => {};
+    const typedAttr = 'data-' + type + '-action';
     const listener = (event) => {
         const target = event.target;
         const el = target && target.closest ? target.closest(selector) : null;
         if (!el || (root.contains && !root.contains(el))) return;
-        const action = el.getAttribute('data-action');
+        const action = el.getAttribute(typedAttr) || el.getAttribute('data-action');
         if (!action) return;
         const handler = map[action];
         if (typeof handler !== 'function') return;

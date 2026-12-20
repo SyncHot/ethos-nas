@@ -1,5 +1,5 @@
 // EthOS NAS — File Manager App (multi-window Nautilus-style with unified components)
-import { escapeAttr, escapeHtml, formatBytes, getFileIcon, hexToRgb, jsAttr, safeJsStr } from '../core/utils.js';
+import { escapeAttr, escapeHtml, formatBytes, getFileIcon, hexToRgb } from '../core/utils.js';
 import { onAppClose, openWindows } from '../core/window-manager.js';
 import { apiFetch, apiJsonFetch, isAdmin, readErrorDetail } from '../core/api.js';
 import { connectWs } from '../core/ws.js';
@@ -12,6 +12,11 @@ import { openShareDialog } from '../core/share-dialog.js';
 import { fetchIncoming } from '../core/sharing-ui.js';
 import { consumeContext, setContext } from '../core/app-links.js';
 import { isPackageInstalled } from '../core/registry.js';
+import { delegate } from '../core/delegate.js';
+// fm-controls.js owns the hidden-files / view-mode toggles; it imports
+// fmWindowStates from this module, so the cycle is safe (it only reads the
+// state inside function bodies, never at module-evaluation time).
+import { fmToggleHidden, fmSetViewMode } from './fm-controls.js';
 
 export const fmWindowStates = new Map();
 
@@ -217,7 +222,7 @@ function _fmFavoritesHtml(activePath) {
         // are favorites on removable media whose volume is currently offline.
         const missing = f.exists === false ? 'fm-fav-missing' : '';
         const offline = f.exists === false ? ' (not mounted)' : '';
-        return `<div class="fm-sidebar-item ${active} ${missing}" data-path="${escapeAttr(f.path)}" onclick="fmNavigateTo('${safeJsStr(f.path)}')" title="${escapeAttr(f.path)}${offline}"><span class="fm-sidebar-icon" style="background:rgba(245,181,63,0.14);color:#f5b53f;">${svgIcon(FM_STAR_PATH, 16)}</span><span>${escapeHtml(f.name)}</span></div>`;
+        return `<div class="fm-sidebar-item ${active} ${missing}" data-path="${escapeAttr(f.path)}" data-action="fm-navigate" title="${escapeAttr(f.path)}${offline}"><span class="fm-sidebar-icon" style="background:rgba(245,181,63,0.14);color:#f5b53f;">${svgIcon(FM_STAR_PATH, 16)}</span><span>${escapeHtml(f.name)}</span></div>`;
     }).join('');
 }
 
@@ -228,7 +233,7 @@ function _fmSharedHtml(activePath) {
         const path = grant.resource || '';
         const active = activePath === path || (activePath || '').startsWith(path + '/') ? 'active' : '';
         const label = grant.label || path.split('/').filter(Boolean).pop() || path;
-        return `<div class="fm-sidebar-item ${active}" data-path="${escapeAttr(path)}" onclick="fmNavigateTo('${jsAttr(path)}')" title="${escapeAttr(grant.owner + ' · ' + path)}"><span class="fm-sidebar-icon" style="background:rgba(45,212,191,0.14);color:#2dd4bf;">${svgIcon('<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M14.8 14.6c2.9-.4 5.2 1.6 5.2 4.4"/>', 16)}</span><span>${escapeHtml(label)}</span></div>`;
+        return `<div class="fm-sidebar-item ${active}" data-path="${escapeAttr(path)}" data-action="fm-navigate" title="${escapeAttr(grant.owner + ' · ' + path)}"><span class="fm-sidebar-icon" style="background:rgba(45,212,191,0.14);color:#2dd4bf;">${svgIcon('<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M14.8 14.6c2.9-.4 5.2 1.6 5.2 4.4"/>', 16)}</span><span>${escapeHtml(label)}</span></div>`;
     }).join('');
     return rows;
 }
@@ -314,9 +319,76 @@ const _FM_EMPTY_STATE_HTML = '<div class="fm-empty-state">' +
     '<div class="fm-empty-title">This folder is empty</div>' +
     '<div class="fm-empty-sub">Drop files here to upload</div>' +
     '<div style="display:flex;gap:8px;margin-top:6px;">' +
-    '<button class="fm-act-btn fm-empty-create" onclick="fmNewFolder()">＋ New folder</button>' +
-    '<button class="fm-act-btn fm-empty-create" onclick="this.closest(\'.fm-container\').querySelector(\'input.fm-file-input\')?.click()">⬆ Upload files</button>' +
+    '<button class="fm-act-btn fm-empty-create" data-action="fm-new-folder">＋ New folder</button>' +
+    '<button class="fm-act-btn fm-empty-create" data-action="fm-upload-click">⬆ Upload files</button>' +
     '</div></div>';
+
+// ── Delegated actions (#212) ─────────────────────────────────────────────────
+// Templates declare *what* is clickable (data-action and the per-event
+// data-*-action attributes), never how to call it — inline event-handler
+// attributes forced every function they referenced onto window (#30). One
+// listener per event type on the persistent .fm-container replaces them:
+// closest() picks the nearest action element, so nested actions (a crumb
+// inside the path bar) fire exactly once. Input-level events use their own
+// attribute namespaces because a single input can carry several of them.
+function _fmWireActions(root) {
+    delegate(root, 'click', '[data-action]', {
+        'fm-navigate': (_e, el) => fmNavigateTo(el.dataset.path || ''),
+        'fm-select': (e, el) => { e.stopPropagation(); fmSelectItem(el.dataset.name || '', e); },
+        'fm-toggle-sidebar': () => toggleSidebar(),
+        'fm-nav-back': () => fmNavigateBack(),
+        'fm-nav-forward': () => fmNavigateForward(),
+        'fm-pathbar': (e) => fmPathbarClick(e),
+        'fm-path-edit': () => fmStartPathEdit(),
+        'fm-search-clear': () => {
+            const i = root.querySelector('.fm-search-input');
+            if (i) { i.value = ''; fmSearch(); i.focus(); }
+        },
+        'fm-upload-click': () => { const inp = root.querySelector('input.fm-file-input'); if (inp) inp.click(); },
+        'fm-new-folder': () => fmNewFolder(),
+        'fm-copy': () => fmCopySelected(),
+        'fm-cut': () => fmCutSelected(),
+        'fm-paste': () => fmPaste(),
+        'fm-zip': () => fmZipSelected(),
+        'fm-refresh': () => fmRefresh(),
+        'fm-toggle-hidden': () => fmToggleHidden(),
+        'fm-toggle-density': () => fmToggleDensity(),
+        'fm-view-mode': (_e, el) => fmSetViewMode(el.dataset.mode === 'list' ? 'list' : 'grid'),
+        'fm-sort-menu': (e, el) => fmToggleSortMenu(e, el),
+        'fm-star-folder': () => fmToggleCurrentFolderFavorite(),
+        'fm-sort-col': (_e, el) => fmSortBy(el.dataset.col || 'name'),
+        'fm-crumb-more': (e, el) => fmShowCrumbMenu(e, el),
+        'fm-search-open-result': (e, el) => { e.stopPropagation(); fmSearchOpenResult(el.dataset.parent || '/'); },
+        'fm-trash-open': () => fmOpenTrash(),
+        'fm-trash-scope': () => fmTrashToggleScope(),
+        'fm-trash-empty': (_e, el) => fmEmptyTrash(el.dataset.all === 'true'),
+        'fm-trash-restore': (_e, el) => fmTrashRestore(el.dataset.name || '', el.dataset.owner || undefined),
+        'fm-trash-delete': (_e, el) => fmTrashPermanentDelete(el.dataset.name || '', el.dataset.owner || undefined),
+    });
+    delegate(root, 'dblclick', '[data-dblclick-action]', {
+        'fm-open': (e, el) => { e.stopPropagation(); fmOpenItem(el.dataset.name || '', el.dataset.isdir === 'true'); },
+        'fm-search-open-file': (_e, el) => fmSearchOpenFile(el.dataset.path || '', el.dataset.isdir === 'true'),
+    });
+    delegate(root, 'contextmenu', '[data-contextmenu-action]', {
+        'fm-item-context': (e, el) => fmShowItemContextMenu(e, el.dataset.path || '', el.dataset.name || '', el.dataset.isdir === 'true'),
+    });
+    delegate(root, 'keydown', '[data-keydown-action]', {
+        'fm-path-key': (e) => fmPathInputKey(e),
+        'fm-search-key': (e, el) => {
+            if (e.key === 'Enter') fmSearch();
+            else if (e.key === 'Escape') { el.value = ''; fmSearch(); }
+        },
+    });
+    delegate(root, 'input', '[data-input-action]', {
+        'fm-search-input': (_e, el) => fmSearchInput(el),
+    });
+    delegate(root, 'change', '[data-change-action]', {
+        'fm-upload-files': (_e, el) => fmUploadFiles(el.files),
+    });
+    delegate(root, 'focusout', '[data-focusout-action]', {
+        'fm-path-blur': (e) => fmPathInputBlur(e),
+    });
+}
 
 // ── File Manager initialization ──────────────────────────────────────────────
 
@@ -337,7 +409,7 @@ export function initFileManager(body) {
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Shared with me</div><div class="fm-sidebar-shared" data-testid="fm-sidebar-shared"></div>
                     <div class="fm-section-divider"></div>
-                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" style="cursor:pointer;" onclick="fmOpenTrash()" title="Open Trash — drag files here to move them to Trash">🗑 Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
+                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" data-action="fm-trash-open" style="cursor:pointer;" title="Open Trash — drag files here to move them to Trash">🗑 Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Removable</div><div class="fm-sidebar-usb" style="min-height:8px;"></div>
                     <div class="fm-section-divider"></div>
@@ -351,61 +423,61 @@ export function initFileManager(body) {
             <main class="fm-main">
                 <div class="fm-toolbar">
                     <div class="fm-toolbar-nav">
-                        <button class="fm-nav-btn" onclick="toggleSidebar()" title="Toggle sidebar">${svgIcon('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>', 18)}</button>
+                        <button class="fm-nav-btn" data-action="fm-toggle-sidebar" title="Toggle sidebar">${svgIcon('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>', 18)}</button>
                     <div style="width:1px;height:24px;background:var(--fm-border);margin:0 4px;"></div>
-                    <button class="fm-nav-btn" data-testid="fm-nav-back" onclick="fmNavigateBack()" title="Back (Alt+←)" aria-label="Back">${svgIcon('<polyline points="15,4 9,12 15,20"/>', 18)}</button>
-                    <button class="fm-nav-btn" data-testid="fm-nav-forward" onclick="fmNavigateForward()" title="Forward (Alt+→)" aria-label="Forward">${svgIcon('<polyline points="9,4 15,12 9,20"/>', 18)}</button>
-                    <div class="fm-pathbar" data-testid="fm-pathbar" onclick="fmPathbarClick(event)" title="Ctrl+L — type a path">
+                    <button class="fm-nav-btn" data-testid="fm-nav-back" data-action="fm-nav-back" title="Back (Alt+←)" aria-label="Back">${svgIcon('<polyline points="15,4 9,12 15,20"/>', 18)}</button>
+                    <button class="fm-nav-btn" data-testid="fm-nav-forward" data-action="fm-nav-forward" title="Forward (Alt+→)" aria-label="Forward">${svgIcon('<polyline points="9,4 15,12 9,20"/>', 18)}</button>
+                    <div class="fm-pathbar" data-testid="fm-pathbar" data-action="fm-pathbar" title="Ctrl+L — type a path">
                         <div class="fm-path-crumbs fm-breadcrumb" role="navigation" aria-label="Current folder"></div>
-                        <input class="fm-path-input" spellcheck="false" autocomplete="off" aria-label="Path" placeholder="/path/to/folder" onkeydown="fmPathInputKey(event)" onblur="fmPathInputBlur(event)">
-                        <button type="button" class="fm-path-edit" data-testid="fm-path-edit" title="Edit path (Ctrl+L)" aria-label="Edit path" onclick="event.stopPropagation();fmStartPathEdit()">${svgIcon('<path d="M17 3a2.85 2.83 0 114 4L7.5 20.5 2 22l1.5-5.5z"/>', 13)}</button>
+                        <input class="fm-path-input" spellcheck="false" autocomplete="off" aria-label="Path" placeholder="/path/to/folder" data-keydown-action="fm-path-key" data-focusout-action="fm-path-blur">
+                        <button type="button" class="fm-path-edit" data-testid="fm-path-edit" title="Edit path (Ctrl+L)" aria-label="Edit path" data-action="fm-path-edit">${svgIcon('<path d="M17 3a2.85 2.83 0 114 4L7.5 20.5 2 22l1.5-5.5z"/>', 13)}</button>
                     </div>
                         <div class="fm-search-box" role="search">
                             <span style="display:flex;color:var(--fm-secondary);">${svgIcon('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>', 14)}</span>
-                            <input type="text" id="fm-search-input-${winId}" class="fm-search-input" placeholder="Search files..." onkeydown="if(event.key==='Enter')fmSearch();if(event.key==='Escape'){this.value='';fmSearch()}" oninput="fmSearchInput(this)">
-                            <button type="button" class="fm-search-clear" data-testid="fm-search-clear" style="display:none" title="Clear search" onclick="const i=document.getElementById('fm-search-input-${winId}');i.value='';fmSearch();i.focus()">&times;</button>
+                            <input type="text" id="fm-search-input-${winId}" class="fm-search-input" placeholder="Search files..." data-keydown-action="fm-search-key" data-input-action="fm-search-input">
+                            <button type="button" class="fm-search-clear" data-testid="fm-search-clear" style="display:none" title="Clear search" data-action="fm-search-clear">&times;</button>
                         </div>
                     </div>
                     <div class="fm-toolbar-actions">
-                        <button class="fm-nav-btn" data-testid="fm-upload-btn" onclick="this.closest('.fm-container').querySelector('input.fm-file-input')?.click()" title="Upload files">
+                        <button class="fm-nav-btn" data-testid="fm-upload-btn" data-action="fm-upload-click" title="Upload files">
                             ${svgIcon('<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2 2v-4"/><polyline points="17,8 12,3 7,8"/><line x1="12" y1="3" x2="12" y2="15"/>', 16)}
                         </button>
-                        <input type="file" class="fm-file-input" style="display:none" multiple onchange="fmUploadFiles(this.files)">
-                        <button class="fm-nav-btn" data-testid="fm-new-folder-btn" onclick="fmNewFolder()" title="New folder">${svgIcon('<path d="M12 5v14M5 12h14"/>', 16)}</button>
+                        <input type="file" class="fm-file-input" style="display:none" multiple data-change-action="fm-upload-files">
+                        <button class="fm-nav-btn" data-testid="fm-new-folder-btn" data-action="fm-new-folder" title="New folder">${svgIcon('<path d="M12 5v14M5 12h14"/>', 16)}</button>
                         <div style="width:1px;height:20px;background:var(--fm-border);margin:0 3px;"></div>
-                        <button class="fm-nav-btn" data-testid="fm-copy-btn" onclick="fmCopySelected()" title="Copy selected items (Ctrl+C)">
+                        <button class="fm-nav-btn" data-testid="fm-copy-btn" data-action="fm-copy" title="Copy selected items (Ctrl+C)">
                             ${svgIcon('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-cut-btn" onclick="fmCutSelected()" title="Cut selected items (Ctrl+X)">
+                        <button class="fm-nav-btn" data-testid="fm-cut-btn" data-action="fm-cut" title="Cut selected items (Ctrl+X)">
                             ${svgIcon('<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-paste-btn" onclick="fmPaste()" title="Paste from clipboard (Ctrl+V)">
+                        <button class="fm-nav-btn" data-testid="fm-paste-btn" data-action="fm-paste" title="Paste from clipboard (Ctrl+V)">
                             ${svgIcon('<path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-zip-btn" onclick="fmZipSelected()" title="Download selected as ZIP archive">
+                        <button class="fm-nav-btn" data-testid="fm-zip-btn" data-action="fm-zip" title="Download selected as ZIP archive">
                             ${svgIcon('<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-refresh-btn" onclick="fmRefresh()" title="Refresh file list (F5)">${svgIcon('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', 16)}</button>
+                        <button class="fm-nav-btn" data-testid="fm-refresh-btn" data-action="fm-refresh" title="Refresh file list (F5)">${svgIcon('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', 16)}</button>
                         <div class="fm-toolbar-spacer"></div>
-                        <button class="fm-nav-btn ${state._showHidden ? 'active' : ''}" data-testid="fm-toggle-hidden" onclick="fmToggleHidden()" title="${state._showHidden ? 'Hide' : 'Show'} hidden files">
+                        <button class="fm-nav-btn ${state._showHidden ? 'active' : ''}" data-testid="fm-toggle-hidden" data-action="fm-toggle-hidden" title="${state._showHidden ? 'Hide' : 'Show'} hidden files">
                             ${svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-density-btn" onclick="fmToggleDensity()" title="Density: compact (click to change)">
+                        <button class="fm-nav-btn" data-testid="fm-density-btn" data-action="fm-toggle-density" title="Density: compact (click to change)">
                             ${svgIcon('<rect x="3" y="3" width="18" height="4"/><rect x="3" y="10" width="18" height="4"/><rect x="3" y="17" width="18" height="4"/>', 16)}
                         </button>
                         <div style="width:1px;height:20px;background:var(--fm-border);margin:0 3px;"></div>
                         <div class="fm-segmented" role="group" aria-label="View mode">
-                            <button class="fm-seg-btn ${state.viewMode === 'grid' ? 'active' : ''}" data-testid="fm-view-grid" onclick="fmSetViewMode('grid')" title="Grid view">
+                            <button class="fm-seg-btn ${state.viewMode === 'grid' ? 'active' : ''}" data-testid="fm-view-grid" data-action="fm-view-mode" data-mode="grid" title="Grid view">
                                 ${svgIcon('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', 15)}
                             </button>
-                            <button class="fm-seg-btn ${state.viewMode === 'list' ? 'active' : ''}" data-testid="fm-view-list" onclick="fmSetViewMode('list')" title="List view">
+                            <button class="fm-seg-btn ${state.viewMode === 'list' ? 'active' : ''}" data-testid="fm-view-list" data-action="fm-view-mode" data-mode="list" title="List view">
                                 ${svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>', 15)}
                             </button>
                         </div>
-                        <button class="fm-nav-btn" data-testid="fm-sort-btn" onclick="fmToggleSortMenu(event)" title="Sort by: Name — ascending">
+                        <button class="fm-nav-btn" data-testid="fm-sort-btn" data-action="fm-sort-menu" title="Sort by: Name — ascending">
                             ${svgIcon('<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>', 15)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-star-btn" onclick="fmToggleCurrentFolderFavorite()" title="Star / unstar this folder (Ctrl+D)">
+                        <button class="fm-nav-btn" data-testid="fm-star-btn" data-action="fm-star-folder" title="Star / unstar this folder (Ctrl+D)">
                             ${svgIcon('<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>', 16)}
                         </button>
                     </div>
@@ -423,6 +495,9 @@ export function initFileManager(body) {
             </main></div>`;
     const container = body.querySelector('.fm-container');
     if (container && fmWindowStates.has(winId)) Object.assign(fmWindowStates.get(winId), { _rootEl: container });
+    // #212: one set of delegated listeners per window replaces the inline
+    // onclick/ondblclick/… string handlers in every template below.
+    _fmWireActions(container);
     // Upload status chip: uploads are app-wide (one progress panel), so every
     // File Manager window mirrors the same summary; clicking it re-opens the panel.
     const uploadChip = container.querySelector('[data-testid="fm-statusbar-upload"]');
@@ -943,12 +1018,12 @@ async function fmRenderSidebar(root) {
     favsEl.innerHTML = SIDEBAR_FAVORITES.filter(f => f.path !== '/' || _fmIsAdmin()).map(f => {
         const p = (!_fmIsAdmin() && f.path === '/home') ? _fmNonAdminStart() : f.path;
         const act = p === state.path ? 'active' : '';
-        return `<div class="fm-sidebar-item ${act}" data-path="${escapeAttr(p)}" onclick="fmNavigateTo('${jsAttr(p)}')"><span class="fm-sidebar-icon" style="background:rgba(${hexToRgb(f.iconColor)},0.12);color:${f.iconColor};">${svgIcon(f.iconPath, 16)}</span><span>${f.label}</span></div>`;
+        return `<div class="fm-sidebar-item ${act}" data-path="${escapeAttr(p)}" data-action="fm-navigate"><span class="fm-sidebar-icon" style="background:rgba(${hexToRgb(f.iconColor)},0.12);color:${f.iconColor};">${svgIcon(f.iconPath, 16)}</span><span>${f.label}</span></div>`;
     }).join('');
 
-    try { const r = await apiFetch('/api/storage/usb'); if (r.ok) { const d = await r.json(); let usbHtml = ''; if (d.usb_devices && d.usb_devices.length > 0) for (const ud of d.usb_devices) { const np = ud.mountpoint || null; if (!np) continue; const a = state.path === np || state.path.startsWith(np + '/') ? 'active' : ''; usbHtml += `<div class="fm-sidebar-item ${a}" data-path="${escapeAttr(np)}" onclick="fmNavigateTo('${jsAttr(np)}')" title="${escapeAttr(ud.label || ud.model)} — ${escapeAttr(ud.size)}"><span class="fm-sidebar-icon" style="background:rgba(245,158,11,0.15);color:#f59e0b;">${svgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>', 16)}</span><span>${escapeHtml(ud.label || ud.model || `${ud.name} (${ud.size})`)}</span></div>`; } if (usbEl) usbEl.innerHTML = usbHtml || '<div class="fm-sidebar-item fm-empty">No USB devices</div>'; } } catch{}
+    try { const r = await apiFetch('/api/storage/usb'); if (r.ok) { const d = await r.json(); let usbHtml = ''; if (d.usb_devices && d.usb_devices.length > 0) for (const ud of d.usb_devices) { const np = ud.mountpoint || null; if (!np) continue; const a = state.path === np || state.path.startsWith(np + '/') ? 'active' : ''; usbHtml += `<div class="fm-sidebar-item ${a}" data-path="${escapeAttr(np)}" data-action="fm-navigate" title="${escapeAttr(ud.label || ud.model)} — ${escapeAttr(ud.size)}"><span class="fm-sidebar-icon" style="background:rgba(245,158,11,0.15);color:#f59e0b;">${svgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>', 16)}</span><span>${escapeHtml(ud.label || ud.model || `${ud.name} (${ud.size})`)}</span></div>`; } if (usbEl) usbEl.innerHTML = usbHtml || '<div class="fm-sidebar-item fm-empty">No USB devices</div>'; } } catch{}
 
-    try { const r2 = await apiFetch('/api/files/search-roots'); if (r2.ok) { const d2 = await r2.json(); let devHtml = ''; for (const m of (d2.roots || [])) { if (!m.path.startsWith('/mnt/') && !m.path.startsWith('/media/')) continue; const a = state.path === m.path || state.path.startsWith(m.path + '/') ? 'active' : ''; const label = (m.label.split(' (')[0] || m.path); devHtml += `<div class="fm-sidebar-item ${a}" data-path="${escapeAttr(m.path)}" onclick="fmNavigateTo('${jsAttr(m.path)}')" title="${escapeAttr(m.path)}"><span class="fm-sidebar-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6;">${svgIcon('<path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>', 16)}</span><span>${escapeHtml(label)}</span></div>`; } if (devsEl) devsEl.innerHTML = devHtml || '<div class="fm-sidebar-item fm-empty">No mounts</div>'; } } catch{}
+    try { const r2 = await apiFetch('/api/files/search-roots'); if (r2.ok) { const d2 = await r2.json(); let devHtml = ''; for (const m of (d2.roots || [])) { if (!m.path.startsWith('/mnt/') && !m.path.startsWith('/media/')) continue; const a = state.path === m.path || state.path.startsWith(m.path + '/') ? 'active' : ''; const label = (m.label.split(' (')[0] || m.path); devHtml += `<div class="fm-sidebar-item ${a}" data-path="${escapeAttr(m.path)}" data-action="fm-navigate" title="${escapeAttr(m.path)}"><span class="fm-sidebar-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6;">${svgIcon('<path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>', 16)}</span><span>${escapeHtml(label)}</span></div>`; } if (devsEl) devsEl.innerHTML = devHtml || '<div class="fm-sidebar-item fm-empty">No mounts</div>'; } } catch{}
 }
 
 // ── Keyboard item navigation & type-ahead ────────────────────────────────────
@@ -1233,8 +1308,8 @@ export async function fmLoad(path, root) {
         const homeTarget = _fmIsAdmin() ? '/home' : _fmNonAdminStart();
         contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">❌</div><p>${escapeHtml(e.message)}</p>`
             + '<div style="display:flex;gap:8px;margin-top:8px;">'
-            + '<button class="fm-act-btn" onclick="fmRefresh()">↻ Retry</button>'
-            + `<button class="fm-act-btn" onclick="fmNavigateTo('${jsAttr(homeTarget)}')">Go to Home</button>`
+            + '<button class="fm-act-btn" data-action="fm-refresh">↻ Retry</button>'
+            + `<button class="fm-act-btn" data-action="fm-navigate" data-path="${escapeAttr(homeTarget)}">Go to Home</button>`
             + '</div></div>';
     }
 }
@@ -1395,7 +1470,7 @@ const FM_CRUMB_MAX = 4;
 const FM_CRUMB_SEP = '<span class="fm-crumb-sep" aria-hidden="true">›</span>';
 
 function _fmCrumb(name, path, cls = '') {
-    return `<span class="fm-crumb ${cls}" data-path="${escapeAttr(path)}" title="${escapeAttr(path)}" onclick="event.stopPropagation();fmNavigateTo('${safeJsStr(path)}')">${escapeHtml(name)}</span>`;
+    return `<span class="fm-crumb ${cls}" data-path="${escapeAttr(path)}" title="${escapeAttr(path)}" data-action="fm-navigate">${escapeHtml(name)}</span>`;
 }
 
 export function fmBuildBreadcrumb(path, root) {
@@ -1412,7 +1487,7 @@ export function fmBuildBreadcrumb(path, root) {
         const hidden = crumbs.slice(0, crumbs.length - 2);
         const head = crumbs[crumbs.length - 2], tail = crumbs[crumbs.length - 1];
         html += FM_CRUMB_SEP
-            + `<span class="fm-crumb fm-crumb-more" data-crumbs="${escapeAttr(JSON.stringify(hidden))}" title="${hidden.length} more folder${hidden.length === 1 ? '' : 's'} — click to jump" aria-label="${hidden.length} more folders" onclick="event.stopPropagation();fmShowCrumbMenu(event)">…</span>`
+            + `<span class="fm-crumb fm-crumb-more" data-crumbs="${escapeAttr(JSON.stringify(hidden))}" title="${hidden.length} more folder${hidden.length === 1 ? '' : 's'} — click to jump" aria-label="${hidden.length} more folders" data-action="fm-crumb-more">…</span>`
             + FM_CRUMB_SEP + _fmCrumb(head.name, head.path)
             + FM_CRUMB_SEP + _fmCrumb(tail.name, tail.path, 'current');
         return html;
@@ -1422,8 +1497,8 @@ export function fmBuildBreadcrumb(path, root) {
 }
 
 /** "…" in the breadcrumb expands the collapsed middle segments. */
-export function fmShowCrumbMenu(e) {
-    const el = e.currentTarget || e.target;
+export function fmShowCrumbMenu(e, actionEl) {
+    const el = actionEl || e.target;
     let hidden = [];
     try { hidden = JSON.parse(el.getAttribute('data-crumbs') || '[]'); } catch { /* corrupt payload — ignore */ }
     if (!hidden.length) return;
@@ -1525,7 +1600,7 @@ function fmRenderGridView(container, files, path, state) {
         const dot = name.lastIndexOf('.');
         return dot > 0 ? name.slice(dot).toLowerCase() : '';
     }
-    let html = ''; if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<div class="fm-file-item fm-parent-item" data-name=".." data-path="${escapeAttr(pp)}" onclick="event.stopPropagation();fmNavigateTo('${safeJsStr(pp)}')">${getFileIcon('..', 'dir')}<div class="fm-file-name">..</div><div class="fm-file-meta">Parent folder</div></div>`; }
+    let html = ''; if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<div class="fm-file-item fm-parent-item" data-name=".." data-path="${escapeAttr(pp)}" data-action="fm-navigate">${getFileIcon('..', 'dir')}<div class="fm-file-name">..</div><div class="fm-file-meta">Parent folder</div></div>`; }
     files.forEach(f => {
         const sel = state.selected.has(f.name);
         const ext = _getExt(f.path || f.name);
@@ -1546,7 +1621,7 @@ function fmRenderGridView(container, files, path, state) {
         }
         const meta = f.is_dir ? 'Folder' : `${formatBytes(f.size || 0)} · ${_fmShortDate(f.modified)}`;
         const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`;
-        html += `<div class="fm-file-item ${isVid ? 'fm-video-item ' : ''}${sel ? 'selected' : ''}" draggable="true" role="option" aria-selected="${sel}" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" oncontextmenu="event.preventDefault();event.stopPropagation();fmShowItemContextMenu(event,'${jsAttr(f.path||'')}','${safeJsStr(f.name)}',${f.is_dir})" onclick="event.stopPropagation();fmSelectItem('${safeJsStr(f.name)}', event)" ondblclick="event.stopPropagation();fmOpenItem('${safeJsStr(f.name)}', ${f.is_dir})">${iconHtml}${star}<div class="fm-file-name">${escapeHtml(f.name)}</div><div class="fm-file-meta">${meta}</div></div>`;
+        html += `<div class="fm-file-item ${isVid ? 'fm-video-item ' : ''}${sel ? 'selected' : ''}" draggable="true" role="option" aria-selected="${sel}" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context">${iconHtml}${star}<div class="fm-file-name">${escapeHtml(f.name)}</div><div class="fm-file-meta">${meta}</div></div>`;
     });
     container.innerHTML = html || _FM_EMPTY_STATE_HTML;
     _fmObserveThumbs(container);
@@ -1697,20 +1772,20 @@ function fmRenderListView(container, files, path, state) {
     _fmSyncSortUI(container.closest('.fm-container'));  // table must not be a grid item (width:100% collapses otherwise)
     if (files.length === 0) { container.innerHTML = _FM_EMPTY_STATE_HTML; return; }
     let html = `<table class="fm-list-table"><thead><tr>
-        <th class="fm-col-name" onclick="fmSortBy('name')" style="cursor:pointer;">Name${state.sortCol === 'name' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
-        <th class="fm-col-size" onclick="fmSortBy('size')" style="cursor:pointer;">Size${state.sortCol === 'size' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
-        <th class="fm-col-kind" onclick="fmSortBy('kind')" style="cursor:pointer;">Kind${state.sortCol === 'kind' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
-        <th class="fm-col-date" onclick="fmSortBy('date')" style="cursor:pointer;">Modified${state.sortCol === 'date' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
+        <th class="fm-col-name" data-action="fm-sort-col" data-col="name" style="cursor:pointer;">Name${state.sortCol === 'name' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
+        <th class="fm-col-size" data-action="fm-sort-col" data-col="size" style="cursor:pointer;">Size${state.sortCol === 'size' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
+        <th class="fm-col-kind" data-action="fm-sort-col" data-col="kind" style="cursor:pointer;">Kind${state.sortCol === 'kind' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
+        <th class="fm-col-date" data-action="fm-sort-col" data-col="date" style="cursor:pointer;">Modified${state.sortCol === 'date' ? (state.sortAsc ? ' ↑' : ' ↓') : ''}</th>
         <th class="fm-col-owner" style="cursor:default;" title="File owner">Owner</th>
         <th class="fm-col-perm" style="cursor:default;" title="Permission bits (octal)">Perm</th>
     </tr></thead><tbody>`;
-    if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr onclick="event.stopPropagation();fmNavigateTo('${safeJsStr(pp)}')"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td><td class="fm-col-owner">—</td><td class="fm-col-perm">—</td></tr>`; }
+    if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr data-action="fm-navigate" data-path="${escapeAttr(pp)}"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td><td class="fm-col-owner">—</td><td class="fm-col-perm">—</td></tr>`; }
     const sorted = _fmSortFiles(files, state);
-    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" oncontextmenu="event.preventDefault();event.stopPropagation();fmShowItemContextMenu(event,'${jsAttr(f.path||'')}','${safeJsStr(f.name)}',${f.is_dir})" onclick="event.stopPropagation();fmSelectItem('${safeJsStr(f.name)}', event)" ondblclick="event.stopPropagation();fmOpenItem('${safeJsStr(f.name)}', ${f.is_dir})"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
+    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
     html += '</tbody></table>'; container.innerHTML = html || _FM_EMPTY_STATE_HTML;
 }
 
-window.fmSortBy = function(col) {
+function fmSortBy(col) {
     const root = _getActiveFmRoot();
     if (!root) return;
     const state = _getFmStateForRoot(root);
@@ -1719,7 +1794,7 @@ window.fmSortBy = function(col) {
     else { state.sortCol = col; state.sortAsc = true; }
     _fmSaveSortPref(state);
     fmLoad(undefined, root);
-};
+}
 
 const _FM_SORT_LABELS = { name: 'Name', size: 'Size', kind: 'Kind', date: 'Date Modified' };
 
@@ -1743,14 +1818,14 @@ function _fmCloseSortMenu() {
     if (cleanup) cleanup();
 }
 
-window.fmToggleSortMenu = function(e) {
+function fmToggleSortMenu(e, actionEl) {
     e.stopPropagation();
     const root = _getActiveFmRoot(); if (!root) return;
     const state = _getFmStateForRoot(root); if (!state) return;
     if (_fmOpenSortMenu && _fmOpenSortMenu.root === root) { _fmCloseSortMenu(); return; }
     _fmCloseSortMenu();
     _closeContextMenu();  // never show both menus at once
-    const btn = e.currentTarget;
+    const btn = actionEl || e.target;
     const col = state.sortCol || 'name';
     const asc = state.sortAsc !== false;
     const check = svgIcon('<polyline points="20,6 9,17 4,12"/>', 13);
@@ -2495,9 +2570,9 @@ export function fmShowBackgroundContextMenu(e, container) {
 }
 
 function fmShowItemContextMenuOrBackground(e, container) {
-    // Let item-level inline handlers deal with rows; this is the empty-space case.
+    // Item-level delegated handlers (#212) deal with rows; this is the empty-space case.
     const itemEl = _fmItemElFromEvent(e, container);
-    if (itemEl) return;
+    if (itemEl || (e.target.closest && e.target.closest('[data-contextmenu-action="fm-item-context"]'))) return;
     fmShowBackgroundContextMenu(e, container);
 }
 
@@ -2952,13 +3027,8 @@ async function _showProperties(path, isDir) {
     setTimeout(() => document.addEventListener('mousedown', closeOutside), 0);
 }
 
-// Also expose globally for inline onclick handlers in HTML
-window.fmShowItemContextMenu = fmShowItemContextMenu;
-window._renameItem = _renameItem;
-window.fmSelectItem = fmSelectItem;
-window.fmOpenPreview = fmShowPreview;
-window.closePreview = fmClosePreview;
-window.fmZipSelected = fmZipSelected;   // toolbar button uses an inline onclick
+// #212: templates declare data-action / data-*-action and the delegated
+// listeners in _fmWireActions() call these directly — no window.* bridges.
 
 // ── Render selection visuals only ──
 function fmRenderGridItems(explicitRoot) { const root = explicitRoot || _getActiveFmRoot(); if (!root) return; const contentEl = root.querySelector('.fm-content'); if (!contentEl) return; const state = _getFmStateForRoot(root); if (!state) return; const items = contentEl.querySelectorAll('.fm-file-item, .fm-list-row, .fm-search-result'); items.forEach(item => { const n = item.dataset?.name || item.getAttribute('data-name'); if (!n || n === '..') return; const sel = state.selected.has(n); item.classList.toggle('selected', sel); if (item.hasAttribute('role')) item.setAttribute('aria-selected', String(sel)); });
@@ -3219,21 +3289,30 @@ export function fmOpenVideoPlayer(path) {
                     <label data-testid="video-player-left-half" style="display:flex;align-items:center;gap:4px;font-size:12px;color: var(--text-2);cursor:pointer;padding:4px 6px;border-radius:6px;user-select:none;" title="For side-by-side (VR goggles) videos: use only the left half of the frame as the cover, so it doesn't look doubled">
                         <input type="checkbox" id="fm-video-left-half" checked style="accent-color: var(--accent, #3b82f6);"> VR&nbsp;left
                     </label>
-                    <button class="btn-ghost" data-testid="video-player-capture" onclick="fmVideoCapture()" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">📸 Set Cover</button>
-                    <button class="btn-ghost" data-testid="video-player-delete" onclick="fmVideoDelete()" style="font-size:12px;padding:4px 12px;color:#ef4444;" title="Permanently delete file">🗑 Delete</button>
-                    <button class="btn-ghost" data-testid="video-player-close" onclick="fmCloseVideoPlayer()" style="font-size:18px;padding:2px 10px;color: var(--text-2);">✕</button>
+                    <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">📸 Set Cover</button>
+                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:#ef4444;" title="Permanently delete file">🗑 Delete</button>
+                    <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">✕</button>
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;width:100%;max-width:960px;">
-                <button class="btn-ghost" data-testid="video-player-prev" onclick="fmVideoPrev()" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Previous (Left arrow)">◀</button>
+                <button class="btn-ghost" data-testid="video-player-prev" data-action="fm-video-prev" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Previous (Left arrow)">◀</button>
                 <div style="flex:1;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;">
                     <video id="fm-video-element" controls autoplay playsinline preload="metadata" style="width:100%;height:100%;"></video>
                 </div>
-                <button class="btn-ghost" data-testid="video-player-next" onclick="fmVideoNext()" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Next (Right arrow)">▶</button>
+                <button class="btn-ghost" data-testid="video-player-next" data-action="fm-video-next" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Next (Right arrow)">▶</button>
             </div>
         </div>`;
 
     document.body.appendChild(overlay);
+    // #212: the overlay is a body-level layer — one delegated listener replaces
+    // its inline onclick buttons.
+    delegate(overlay, 'click', '[data-action]', {
+        'fm-video-capture': () => fmVideoCapture(),
+        'fm-video-delete': () => fmVideoDelete(),
+        'fm-video-close': () => fmCloseVideoPlayer(),
+        'fm-video-prev': () => fmVideoPrev(),
+        'fm-video-next': () => fmVideoNext(),
+    });
     _videoLoadCurrent();
 
     // Keyboard handlers
@@ -3434,13 +3513,6 @@ export function fmCloseVideoPlayer() {
     else if (needsRefresh) fmLoad();
 }
 
-window.fmOpenVideoPlayer = fmOpenVideoPlayer;
-window.fmCloseVideoPlayer = fmCloseVideoPlayer;
-window.fmVideoPrev = fmVideoPrev;
-window.fmVideoNext = fmVideoNext;
-window.fmVideoDelete = fmVideoDelete;
-window.fmVideoCapture = fmVideoCapture;
-
 // Last line of defence: closing the Files app must never leave a hidden player
 // streaming. (`_notifyClosed` fires only for the last window of the app; the
 // root observer covers closing the owner while another Files window stays open.)
@@ -3479,8 +3551,6 @@ function fmNavigateForward() {
         fmLoad(state.history[state.historyIndex], root);
     }
 }
-window.fmNavigateBack = fmNavigateBack;
-window.fmNavigateForward = fmNavigateForward;
 export function fmRefresh() {
     const root = _getActiveFmRoot(); if (!root) return;
     const state = _getFmStateForRoot(root); if (!state) return;
@@ -3488,12 +3558,10 @@ export function fmRefresh() {
     if (state._searchTerm) { fmSearch(); return; }   // re-run the active search
     fmLoad(state.path, root);                        // reload current directory
 }
-window.fmRefresh = fmRefresh;
 export function fmSearchInput(el) {
     clearTimeout(window.__fmSearchTimer);
     window.__fmSearchTimer = setTimeout(() => fmSearch(), 250);
 }
-window.fmSearchInput = fmSearchInput;
 
 /**
  * Recursive search from the current directory (backend /api/files/search).
@@ -3545,7 +3613,7 @@ export async function fmSearch() {
             '</tr></thead><tbody>';
         for (const r of results) {
             const parent = r.path.substring(0, Math.max(r.path.lastIndexOf('/'), 1)) || '/';
-            html += `<tr class="fm-search-result" data-name="${escapeAttr(r.name)}" data-isdir="${r.is_dir}" data-path="${escapeAttr(r.path)}" onclick="event.stopPropagation();fmSearchOpenResult('${safeJsStr(parent)}')" ondblclick="fmSearchOpenFile('${safeJsStr(r.path)}',${r.is_dir})" oncontextmenu="event.preventDefault();event.stopPropagation();fmShowItemContextMenu(event,'${jsAttr(r.path)}','${safeJsStr(r.name)}',${r.is_dir})" title="Open containing folder">` +
+            html += `<tr class="fm-search-result" data-name="${escapeAttr(r.name)}" data-isdir="${r.is_dir}" data-path="${escapeAttr(r.path)}" data-parent="${escapeAttr(parent)}" data-action="fm-search-open-result" data-dblclick-action="fm-search-open-file" data-contextmenu-action="fm-item-context" title="Open containing folder">` +
                 `<td><span>${r.is_dir ? getFileIcon(r.name, 'dir') : getFileIcon(r.name, 'file')}<span class="fm-file-name-inline">${escapeHtml(r.name)}</span></span></td>` +
                 `<td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(parent)}</td>` +
                 `<td style="text-align:right;font-family:monospace;color: var(--text-2);">${r.is_dir ? '—' : formatBytes(r.size || 0)}</td></tr>`;
@@ -3566,7 +3634,6 @@ export function fmSearchOpenResult(parentPath) {
     state._searchTerm = null;
     fmNavigateTo(parentPath);  // fmLoad exits search view and loads the folder
 }
-window.fmSearchOpenResult = fmSearchOpenResult;
 
 // Double-click on a search result: open the item itself (dir → enter, image → gallery,
 // text/code → preview panel). Other types go to the containing folder where full actions exist.
@@ -3592,7 +3659,6 @@ export function fmSearchOpenFile(path, isDir) {
         fmNavigateTo(parent);
     }
 }
-window.fmSearchOpenFile = fmSearchOpenFile;
 
 // ── Trash View (per-user recycle bin; admins may view every account) ──────────
 export async function fmOpenTrash(scope) {
@@ -3631,7 +3697,7 @@ export async function fmOpenTrash(scope) {
         const itemsEl = root.querySelector('[data-testid="fm-statusbar-items"]');
         if (itemsEl) itemsEl.textContent = `${items.length} item${items.length === 1 ? '' : 's'} in trash`;
         const scopeToggle = isAdmin
-            ? `<button class="fm-act-btn" onclick="fmTrashToggleScope()" data-testid="fm-trash-scope-toggle">${showAll ? '👤 Show only mine' : '👥 Show all users'}</button>`
+            ? `<button class="fm-act-btn" data-action="fm-trash-scope" data-testid="fm-trash-scope-toggle">${showAll ? '👤 Show only mine' : '👥 Show all users'}</button>`
             : '';
         if (items.length === 0) {
             // Keep the admin scope toggle reachable even when this view is empty
@@ -3640,7 +3706,7 @@ export async function fmOpenTrash(scope) {
             return;
         }
         let html = `<div class="fm-trash-toolbar">
-            <button class="fm-act-btn fm-act-danger" onclick="fmEmptyTrash(${showAll})" data-testid="fm-trash-empty">${showAll ? '🗑 Empty All Trash' : '🗑 Empty Trash'}</button>
+            <button class="fm-act-btn fm-act-danger" data-action="fm-trash-empty" data-all="${showAll}" data-testid="fm-trash-empty">${showAll ? '🗑 Empty All Trash' : '🗑 Empty Trash'}</button>
             <button class="fm-act-btn" data-testid="fm-trash-delete-selected" disabled>🗑 Delete selected</button>
             ${scopeToggle}
             <span class="fm-trash-info">${items.length} item${items.length === 1 ? '' : 's'} ${showAll ? 'across all users' : 'in your trash'}</span>
@@ -3655,7 +3721,9 @@ export async function fmOpenTrash(scope) {
         for (const item of items) {
             const safeName = escapeAttr(item.name);
             const owner = String(item.owner || '');
-            const ownerArg = showAll ? `, '${jsAttr(owner)}'` : '';
+            // #212: the owner argument is only passed in the all-users scope
+            // (data-owner stays empty otherwise → handler passes undefined).
+            const ownerAttr = showAll ? escapeAttr(owner) : '';
             const ownerCell = showAll
                 ? `<td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(owner || '—')}</td>`
                 : '';
@@ -3665,8 +3733,8 @@ export async function fmOpenTrash(scope) {
                 ${ownerCell}
                 <td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(item.original_path || '—')}</td>
                 <td style="text-align:right;white-space:nowrap;">
-                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" onclick="fmTrashRestore('${jsAttr(item.name)}'${ownerArg})" style="font-size:11px;padding:3px 8px;color:#22c55e;">↩ Restore</button>
-                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" onclick="fmTrashPermanentDelete('${jsAttr(item.name)}'${ownerArg})" style="font-size:11px;padding:3px 8px;color:#ef4444;">🗑 Delete</button>
+                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#22c55e;">↩ Restore</button>
+                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#ef4444;">🗑 Delete</button>
                 </td>
             </tr>`;
         }
@@ -3824,27 +3892,9 @@ export async function fmEmptyTrash(allUsers = false) {
     finally { if (state) state._deleteBusy = false; }
 }
 
-window.fmOpenTrash = fmOpenTrash;
-window.fmTrashToggleScope = fmTrashToggleScope;
-window.fmTrashRestore = fmTrashRestore;
-window.fmTrashPermanentDelete = fmTrashPermanentDelete;
-window.fmEmptyTrash = fmEmptyTrash;
-// Desktop Trash drop delegates here (same confirmation + op tracking as the app).
-window.fmTrashPaths = fmTrashPaths;
-window.fmToggleFavorite = fmToggleFavorite;
-window.fmToggleCurrentFolderFavorite = fmToggleCurrentFolderFavorite;
-window.fmLoadFavorites = fmLoadFavorites;
-window.fmSetDensity = fmSetDensity;
-window.fmToggleDensity = fmToggleDensity;
-window.fmOpenInNewWindow = fmOpenInNewWindow;
-// Path bar (inline onclick handlers) + keyboard extras
-window.fmStartPathEdit = fmStartPathEdit;
-window.fmPathbarClick = fmPathbarClick;
-window.fmPathInputKey = fmPathInputKey;
-window.fmPathInputBlur = fmPathInputBlur;
-window.fmShowCrumbMenu = fmShowCrumbMenu;
-window.fmShowShortcuts = fmShowShortcuts;
-window.fmToggleQuickLook = fmToggleQuickLook;
+// #212: the desktop Trash drop and the mobile-shell test reach fmOpenTrash /
+// fmEmptyTrash / fmTrashPaths / fmCloseVideoPlayer through the documented
+// window.* bridges that app.js re-exposes (core/globals.js).
 
 // ── File Upload ─────────────────────────────────────────────────────────────
 export async function fmUploadFiles(fileList) {

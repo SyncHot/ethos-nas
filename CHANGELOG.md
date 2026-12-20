@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.9] - 2026-12-20
+### Changed
+- File Manager internals: every inline click handler now uses `data-action` attributes with delegated
+  listeners (`core/delegate.js`); the ~47 `window.fm*` globals are gone — only the documented bridges in
+  `core/globals.js` remain. No behaviour change (#212/#30).
+### Fixed
+- Files: grid/list view switching and the hidden-files toggle work again — the view controls lost their
+  `fmLoad` reference when v2.57.8 removed the window bridges (#214 regression, caught by #212 QA).
+
 ## [2.57.8] - 2026-12-20
 ### Changed
 - Desktop shell internals: `app.js` `window.*` globals reduced from 42 to the documented intentional set in

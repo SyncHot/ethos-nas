@@ -14,10 +14,16 @@
 // intentional set below. Dead bridges (_closeAllWindows, _rawOpenApp,
 // __openWindows/__fmWindowStates, unified-component re-exposes without
 // callers) were removed; fm-controls.js and app.js now import their state
-// directly; packages.js exports its action hooks as module bindings. The
-// remaining entries are the ones with real external callers — files.js inline
-// handlers (until #212), tests, or package UIs loaded as blob modules that
-// share the page's window.
+// directly; packages.js exports its action hooks as module bindings.
+//
+// #212 (#30b) landed: files.js templates declare data-action / data-*-action
+// and one set of delegated listeners per .fm-container (core/delegate.js)
+// replaces every inline onclick/ondblclick/… string handler; all ~47
+// `window.fm*` assignments left the module. The only File Manager bridges
+// that remain are the ones with callers outside the module graph (app.js
+// re-exposes them, files.js no longer touches window). The remaining entries
+// are the ones with real external callers — tests, core modules, or package
+// UIs loaded as blob modules that share the page's window.
 
 /**
  * Documented intentional `window.*` globals (name → metadata).
@@ -60,54 +66,29 @@ export const INTENTIONAL_GLOBALS = Object.freeze({
         owner: 'frontend/static/app.js',
         reason: 'exposed for tests / manual refresh (test_notifications.py)',
     },
-    // ── File Manager bridges (inline handlers in files.js until #212) ──────
-    // files.js templates still emit bare-name inline handlers
-    // (onclick/ondblclick) for these; a bare name in an inline handler
-    // resolves through window, so they cannot be module-scoped until #212
-    // converts the templates to data-action + delegation.
-    toggleSidebar: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
-    },
+    // ── File Manager bridges (#212: external callers only) ────────────────
+    // files.js is fully delegated (data-action + core/delegate.js), so these
+    // are the only fm* names that stay on window — each has a caller outside
+    // the ES-module graph. app.js re-exposes them; files.js never assigns.
     fmNavigateTo: {
         owner: 'frontend/static/app.js',
-        reason: 'core/app-links.js + ethos-packages/backup-manager call it; files.js inline handler until #212',
+        reason: 'core/app-links.js + ethos-packages/backup-manager call it',
     },
-    fmOpenItem: {
+    fmOpenTrash: {
         owner: 'frontend/static/app.js',
-        reason: 'files.js inline ondblclick handler until #212',
+        reason: 'core/desktop-trash.js opens the Trash view; tests drive it',
     },
-    fmNewFolder: {
+    fmEmptyTrash: {
         owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
+        reason: 'core/desktop-trash.js empties the Trash via the app flow',
     },
-    fmCopySelected: {
+    fmTrashPaths: {
         owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
+        reason: 'core/desktop-trash.js drop delegates here (same confirmation + op tracking)',
     },
-    fmCutSelected: {
+    fmCloseVideoPlayer: {
         owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
-    },
-    fmPaste: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
-    },
-    fmSearch: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
-    },
-    fmUploadFiles: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212',
-    },
-    fmToggleHidden: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212 (defined in apps/fm-controls.js)',
-    },
-    fmSetViewMode: {
-        owner: 'frontend/static/app.js',
-        reason: 'files.js inline handler until #212 (defined in apps/fm-controls.js)',
+        reason: 'mobile-shell test tears the player down between checks',
     },
     // ── Cross-repo package bridges ─────────────────────────────────────────
     // Package UIs are loaded as blob modules sharing the page's window, so

@@ -5,7 +5,11 @@
 // window.__openWindows / window.__fmWindowStates bridges (ES module bindings
 // are singletons — no cross-module Map duplication).
 import { openWindows } from '../core/window-manager.js';
-import { fmWindowStates } from './files.js';
+// #212: fmLoad was resolved through window.fmLoad until #214 dropped that
+// bridge; import it explicitly so the view-mode / hidden-files toggles work
+// again (test_files_ux_ui caught the regression). The files.js ↔ fm-controls.js
+// cycle is safe — both sides only read these bindings inside function bodies.
+import { fmWindowStates, fmLoad } from './files.js';
 
 // Helper: get focused File Manager window and its state via files.js's exported fmWindowStates
 // We avoid importing from core/fm-utils.js because files.js maintains its own state Map.
