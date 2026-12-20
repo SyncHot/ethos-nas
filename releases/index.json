@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T19:32:43+00:00",
+  "generated_at": "2026-12-20T19:41:12+00:00",
   "latest": {
-    "version": "2.57.15",
-    "git_sha": "b4255c1",
-    "git_sha_full": "b4255c1bb4874f69de2b89f247b6b8d8d0b35dfe",
-    "build": 866,
-    "released_at": "2026-12-20T19:32:43+00:00",
-    "notes": "Desktop shell: app icons, context menus, taskbar and command palette render one stroke-icon set instead of decorative emoji — consistent in both themes"
+    "version": "2.57.16",
+    "git_sha": "e056228",
+    "git_sha_full": "e0562289102fd3165b88ed981ece10988f4e37b9",
+    "build": 869,
+    "released_at": "2026-12-20T19:41:12+00:00",
+    "notes": "Files and Terminal: decorative emoji replaced with the shared stroke-icon set — one icon module, theme-coloured glyphs in both themes (#233)"
   },
   "releases": [
+    {
+      "version": "2.57.16",
+      "git_sha": "e056228",
+      "git_sha_full": "e0562289102fd3165b88ed981ece10988f4e37b9",
+      "build": 869,
+      "released_at": "2026-12-20T19:41:12+00:00",
+      "notes": "Files and Terminal: decorative emoji replaced with the shared stroke-icon set — one icon module, theme-coloured glyphs in both themes (#233)"
+    },
     {
       "version": "2.57.15",
       "git_sha": "b4255c1",
@@ -201,14 +209,6 @@
       "build": 797,
       "released_at": "2026-12-20T03:22:44+00:00",
       "notes": "Files: favorites endpoints extracted into files_favorites router — no behaviour change, API identical (#203)"
-    },
-    {
-      "version": "2.56.94",
-      "git_sha": "39485c9",
-      "git_sha_full": "39485c9f81270c236709be9624e6265f0c10fc2a",
-      "build": 794,
-      "released_at": "2026-12-20T03:05:10+00:00",
-      "notes": "Videos: router slimmed below 450 lines via service extraction — no behaviour change, API identical (#197)"
     }
   ]
 }
