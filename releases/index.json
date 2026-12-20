@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T01:22:30+00:00",
+  "generated_at": "2026-12-20T01:47:18+00:00",
   "latest": {
-    "version": "2.56.88",
-    "git_sha": "9c565cb",
-    "git_sha_full": "9c565cbb7d8abd754e1f9d8b3291188cdf139c26",
-    "build": 774,
-    "released_at": "2026-12-20T01:22:30+00:00",
-    "notes": "Remote access: built-in DDNS updater keeps a DNS record on the current public IP (Settings → Remote)"
+    "version": "2.56.89",
+    "git_sha": "0f7b96c",
+    "git_sha_full": "0f7b96c9e608f1077034035ccb8fbc56c66d2961",
+    "build": 777,
+    "released_at": "2026-12-20T01:47:18+00:00",
+    "notes": "Gallery: media index moved to a dedicated service module — no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.56.89",
+      "git_sha": "0f7b96c",
+      "git_sha_full": "0f7b96c9e608f1077034035ccb8fbc56c66d2961",
+      "build": 777,
+      "released_at": "2026-12-20T01:47:18+00:00",
+      "notes": "Gallery: media index moved to a dedicated service module — no behaviour change"
+    },
     {
       "version": "2.56.88",
       "git_sha": "9c565cb",
@@ -201,14 +209,6 @@
       "build": 705,
       "released_at": "2026-12-19T06:39:48+00:00",
       "notes": "Downloads: ftp:// and ftps:// links now download through the built-in engine (SIZE/REST resume, speed limits, pause/cancel; anonymous only, PASV-bounce guarded)"
-    },
-    {
-      "version": "2.56.64",
-      "git_sha": "4dbfcec",
-      "git_sha_full": "4dbfcecb7e280492288ca38ffca7e079c2b3656d",
-      "build": 702,
-      "released_at": "2026-12-18T22:34:48+00:00",
-      "notes": "Downloads: local torrent engine provider — magnet/.torrent downloads without a debrid account, via the Torrent Engine package"
     }
   ]
 }
