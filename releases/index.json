@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T01:47:18+00:00",
+  "generated_at": "2026-12-20T01:54:26+00:00",
   "latest": {
-    "version": "2.56.89",
-    "git_sha": "0f7b96c",
-    "git_sha_full": "0f7b96c9e608f1077034035ccb8fbc56c66d2961",
-    "build": 777,
-    "released_at": "2026-12-20T01:47:18+00:00",
-    "notes": "Gallery: media index moved to a dedicated service module — no behaviour change"
+    "version": "2.56.90",
+    "git_sha": "f4b5c8b",
+    "git_sha_full": "f4b5c8bb21c679fa7f33eaa63c755ebb3b78aa14",
+    "build": 781,
+    "released_at": "2026-12-20T01:54:26+00:00",
+    "notes": "Gallery: item filtering/sorting and facet computations moved into a service module — no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.56.90",
+      "git_sha": "f4b5c8b",
+      "git_sha_full": "f4b5c8bb21c679fa7f33eaa63c755ebb3b78aa14",
+      "build": 781,
+      "released_at": "2026-12-20T01:54:26+00:00",
+      "notes": "Gallery: item filtering/sorting and facet computations moved into a service module — no behaviour change"
+    },
     {
       "version": "2.56.89",
       "git_sha": "0f7b96c",
@@ -201,14 +209,6 @@
       "build": 708,
       "released_at": "2026-12-19T08:03:01+00:00",
       "notes": "Downloads: plain direct links (e.g. a .dmg from a software mirror) download through the built-in engine again instead of failing at debrid providers"
-    },
-    {
-      "version": "2.56.65",
-      "git_sha": "2406a2f",
-      "git_sha_full": "2406a2fb2c3172f97fa58f0e12e69efaedb6003d",
-      "build": 705,
-      "released_at": "2026-12-19T06:39:48+00:00",
-      "notes": "Downloads: ftp:// and ftps:// links now download through the built-in engine (SIZE/REST resume, speed limits, pause/cancel; anonymous only, PASV-bounce guarded)"
     }
   ]
 }
