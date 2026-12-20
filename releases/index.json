@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T03:05:10+00:00",
+  "generated_at": "2026-12-20T03:22:44+00:00",
   "latest": {
-    "version": "2.56.94",
-    "git_sha": "39485c9",
-    "git_sha_full": "39485c9f81270c236709be9624e6265f0c10fc2a",
-    "build": 794,
-    "released_at": "2026-12-20T03:05:10+00:00",
-    "notes": "Videos: router slimmed below 450 lines via service extraction — no behaviour change, API identical (#197)"
+    "version": "2.56.95",
+    "git_sha": "ecffe2f",
+    "git_sha_full": "ecffe2f7092183ed50089a4e476015573f9d1c6c",
+    "build": 797,
+    "released_at": "2026-12-20T03:22:44+00:00",
+    "notes": "Files: favorites endpoints extracted into files_favorites router — no behaviour change, API identical (#203)"
   },
   "releases": [
+    {
+      "version": "2.56.95",
+      "git_sha": "ecffe2f",
+      "git_sha_full": "ecffe2f7092183ed50089a4e476015573f9d1c6c",
+      "build": 797,
+      "released_at": "2026-12-20T03:22:44+00:00",
+      "notes": "Files: favorites endpoints extracted into files_favorites router — no behaviour change, API identical (#203)"
+    },
     {
       "version": "2.56.94",
       "git_sha": "39485c9",
@@ -201,14 +209,6 @@
       "build": 720,
       "released_at": "2026-12-19T18:18:55+00:00",
       "notes": "Audit Log: admin-only security trail — logins, deletions and sharing changes with filters and 90-day retention"
-    },
-    {
-      "version": "2.56.70",
-      "git_sha": "6f3f4a7",
-      "git_sha_full": "6f3f4a7c6dac0364fc3268db1504554453040335",
-      "build": 718,
-      "released_at": "2026-12-19T16:53:26+00:00",
-      "notes": "Photos: gallery index gains a sharpness dimension — items API returns per-photo sharpness, ?blurry=1 lists low-sharpness photos, on-demand analysis pass scores via the Photos ML engine"
     }
   ]
 }
