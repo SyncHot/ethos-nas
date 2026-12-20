@@ -25,6 +25,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi import HTTPException
+from pydantic import BaseModel, Field
 
 from backend.config import settings
 from backend.services import path_scope
@@ -1122,3 +1123,96 @@ async def rebase_abort(repo: str) -> dict:
     except GitError as exc:
         logger.error("git rebase abort failed: repo=%s: %s", root, exc)
         return {"ok": False, "detail": str(exc)}
+
+
+# ── Editor git request models (moved here with the porcelain, #208) ─────
+# The editor router binds these as request bodies; they live next to the
+# operations that consume them so routers/editor.py stays a thin wiring layer.
+
+
+class PathsIn(BaseModel):
+    repo: str
+    paths: list[str] = Field(default_factory=list)
+
+
+class CommitIn(BaseModel):
+    repo: str
+    message: str | None = Field(default=None, max_length=4096)
+    amend: bool = False
+
+
+class HunksIn(BaseModel):
+    repo: str
+    path: str
+    hunks: list[int] = Field(default_factory=list)
+    total: int = Field(default=0, ge=0)
+
+
+class RepoIn(BaseModel):
+    repo: str
+
+
+class CloneIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    path: str = Field(min_length=1, max_length=4096)
+    branch: str = ""
+
+
+class BranchIn(BaseModel):
+    repo: str
+    name: str = Field(min_length=1, max_length=255)
+    check_out: bool = False
+
+
+class CheckoutIn(BaseModel):
+    repo: str
+    ref: str = Field(min_length=1, max_length=4096)
+
+
+class BranchDeleteIn(BaseModel):
+    repo: str
+    name: str = Field(min_length=1, max_length=255)
+
+
+class BranchRenameIn(BaseModel):
+    repo: str
+    name: str = Field(min_length=1, max_length=255)
+    new_name: str = Field(min_length=1, max_length=255)
+
+
+class RemoteIn(BaseModel):
+    repo: str
+    name: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class RemoteNameIn(BaseModel):
+    repo: str
+    name: str = Field(min_length=1, max_length=64)
+
+
+class UpstreamIn(BaseModel):
+    repo: str
+    remote: str = Field(min_length=1, max_length=64)
+    branch: str = ""
+
+
+class StashIn(BaseModel):
+    repo: str
+    message: str = ""
+    include_untracked: bool = False
+
+
+class StashRefIn(BaseModel):
+    repo: str
+    index: int = Field(ge=0, le=100000)
+
+
+class MergeIn(BaseModel):
+    repo: str
+    branch: str = Field(min_length=1, max_length=4096)
+
+
+class RebaseIn(BaseModel):
+    repo: str
+    onto: str = Field(min_length=1, max_length=4096)
