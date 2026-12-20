@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.19] - 2026-12-20
+### Changed
+- Files: internal reorganisation — the in-window search moved to its own module; no behaviour change (403db2a, #237).
+
 ## [2.57.18] - 2026-12-20
 ### Changed
 - Files: internal reorganisation — the Trash view moved to its own module; no behaviour change (8fd3eb9, #238).
