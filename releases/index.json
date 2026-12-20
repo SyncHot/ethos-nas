@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T13:08:57+00:00",
+  "generated_at": "2026-12-20T18:40:55+00:00",
   "latest": {
-    "version": "2.57.10",
-    "git_sha": "93b07c4",
-    "git_sha_full": "93b07c4e5601a8b0e2b9411e1dcef31358da85d5",
-    "build": 850,
-    "released_at": "2026-12-20T13:08:57+00:00",
-    "notes": "Files: search debounce moved off window; remaining cross-module globals documented — completes the P3-03 cleanup (#215)"
+    "version": "2.57.11",
+    "git_sha": "09f2f38",
+    "git_sha_full": "09f2f386e60d73800145974f6efe71294d90250b",
+    "build": 855,
+    "released_at": "2026-12-20T18:40:55+00:00",
+    "notes": "File Manager: tapping folders/files now works on phones in landscape, tablets and desktop-site mode (touch detection is input-based, not width-only)"
   },
   "releases": [
+    {
+      "version": "2.57.11",
+      "git_sha": "09f2f38",
+      "git_sha_full": "09f2f386e60d73800145974f6efe71294d90250b",
+      "build": 855,
+      "released_at": "2026-12-20T18:40:55+00:00",
+      "notes": "File Manager: tapping folders/files now works on phones in landscape, tablets and desktop-site mode (touch detection is input-based, not width-only)"
+    },
     {
       "version": "2.57.10",
       "git_sha": "93b07c4",
@@ -201,14 +209,6 @@
       "build": 781,
       "released_at": "2026-12-20T01:54:26+00:00",
       "notes": "Gallery: item filtering/sorting and facet computations moved into a service module — no behaviour change"
-    },
-    {
-      "version": "2.56.89",
-      "git_sha": "0f7b96c",
-      "git_sha_full": "0f7b96c9e608f1077034035ccb8fbc56c66d2961",
-      "build": 777,
-      "released_at": "2026-12-20T01:47:18+00:00",
-      "notes": "Gallery: media index moved to a dedicated service module — no behaviour change"
     }
   ]
 }
