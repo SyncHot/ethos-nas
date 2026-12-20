@@ -13,6 +13,7 @@ import { fetchIncoming } from '../core/sharing-ui.js';
 import { consumeContext, setContext } from '../core/app-links.js';
 import { isPackageInstalled } from '../core/registry.js';
 import { delegate } from '../core/delegate.js';
+import { uiIcon } from '../core/icons.js';
 // fm-controls.js owns the hidden-files / view-mode toggles; it imports
 // fmWindowStates from this module, so the cycle is safe (it only reads the
 // state inside function bodies, never at module-evaluation time).
@@ -286,7 +287,7 @@ function _refreshFmStarBadges(root) {
         if (fav && !star) {
             star = document.createElement('span');
             star.className = 'fm-item-star';
-            star.textContent = '★';
+            star.innerHTML = uiIcon('star', 13);
             (el.querySelector('.fm-list-ic') || el).appendChild(star);
         } else if (!fav && star) {
             star.remove();
@@ -336,8 +337,8 @@ const _FM_EMPTY_STATE_HTML = '<div class="fm-empty-state">' +
     '<div class="fm-empty-title">This folder is empty</div>' +
     '<div class="fm-empty-sub">Drop files here to upload</div>' +
     '<div style="display:flex;gap:8px;margin-top:6px;">' +
-    '<button class="fm-act-btn fm-empty-create" data-action="fm-new-folder">＋ New folder</button>' +
-    '<button class="fm-act-btn fm-empty-create" data-action="fm-upload-click">⬆ Upload files</button>' +
+    `<button class="fm-act-btn fm-empty-create" data-action="fm-new-folder">${uiIcon('plus', 13)} New folder</button>` +
+    `<button class="fm-act-btn fm-empty-create" data-action="fm-upload-click">${uiIcon('arrowUp', 13)} Upload files</button>` +
     '</div></div>';
 
 // ── Delegated actions (#212) ─────────────────────────────────────────────────
@@ -426,7 +427,7 @@ export function initFileManager(body) {
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Shared with me</div><div class="fm-sidebar-shared" data-testid="fm-sidebar-shared"></div>
                     <div class="fm-section-divider"></div>
-                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" data-action="fm-trash-open" style="cursor:pointer;" title="Open Trash — drag files here to move them to Trash">🗑 Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
+                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" data-action="fm-trash-open" style="cursor:pointer;" title="Open Trash — drag files here to move them to Trash">${uiIcon('trash', 14)} Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Removable</div><div class="fm-sidebar-usb" style="min-height:8px;"></div>
                     <div class="fm-section-divider"></div>
@@ -503,12 +504,12 @@ export function initFileManager(body) {
                      role="group" tabindex="0"></div>
                 <div class="fm-drop-zone" data-testid="fm-drop-zone">
                     <div class="fm-drop-zone-content">
-                        <span class="fm-drop-icon">📁</span>
+                        <span class="fm-drop-icon">${uiIcon('folder', 32)}</span>
                         <span class="fm-drop-text">Drop files anywhere to upload</span>
                         <span class="fm-drop-hint">or use the Upload button above</span>
                     </div>
                 </div>
-                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:#f59e0b;">🔒 read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
+                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:#f59e0b;">${uiIcon('lock', 12)} read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
             </main></div>`;
     const container = body.querySelector('.fm-container');
     if (container && fmWindowStates.has(winId)) Object.assign(fmWindowStates.get(winId), { _rootEl: container });
@@ -1249,7 +1250,7 @@ export async function fmLoad(path, root) {
             // Only nudge the trail when it really overflows (CSS ellipsis covers the rest).
             requestAnimationFrame(() => { if (breadcrumbEl.scrollWidth > breadcrumbEl.clientWidth) breadcrumbEl.scrollLeft = breadcrumbEl.scrollWidth; });
         }
-        if (data.error && (!data.files || !data.files.length)) { contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">⚠️</div><p>${escapeHtml(data.error)}</p></div>`; return; }
+        if (data.error && (!data.files || !data.files.length)) { contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">${uiIcon('alert', 44)}</div><p>${escapeHtml(data.error)}</p></div>`; return; }
         let files = data.files || []; const cp = data.path || state.path;
         // A different directory always starts with an empty selection. Keeping
         // names that happen to exist in both places meant Delete could hit a
@@ -1323,9 +1324,9 @@ export async function fmLoad(path, root) {
         }
         // "Go to Home" must never offer '/home' to a non-admin — it is out of scope (#91).
         const homeTarget = _fmIsAdmin() ? '/home' : _fmNonAdminStart();
-        contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">❌</div><p>${escapeHtml(e.message)}</p>`
+        contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">${uiIcon('error', 44)}</div><p>${escapeHtml(e.message)}</p>`
             + '<div style="display:flex;gap:8px;margin-top:8px;">'
-            + '<button class="fm-act-btn" data-action="fm-refresh">↻ Retry</button>'
+            + `<button class="fm-act-btn" data-action="fm-refresh">${uiIcon('refresh', 13)} Retry</button>`
             + `<button class="fm-act-btn" data-action="fm-navigate" data-path="${escapeAttr(homeTarget)}">Go to Home</button>`
             + '</div></div>';
     }
@@ -1406,8 +1407,9 @@ function _fmUpdateSelectionStatus(root, state) {
 }
 
 /**
- * Status-bar upload indicator: "⬆ Uploading 2 · 45%" / "⚠ 1 upload failed" /
- * "✓ 3 uploaded". Fed by the upload engine's ethos:uploads-changed event.
+ * Status-bar upload indicator: "Uploading 2 · 45%" / "1 upload failed" /
+ * "3 uploaded", each prefixed with a core/icons.js glyph (arrowUp/alert/check
+ * chrome, #233). Fed by the upload engine's ethos:uploads-changed event.
  * The percentage is rounded to 5% steps because the footer is a live region —
  * per-chunk updates would flood screen readers.
  */
@@ -1418,19 +1420,24 @@ function _fmRenderUploadChip(root, detail) {
 
     const d = detail || getUploadStatus();
     let text = '';
+    let icon = '';
     let kind = '';
     if (d.active > 0) {
         const pct = Math.floor((d.percent || 0) / 5) * 5;
-        text = `⬆ Uploading ${d.active} · ${pct}%`;
+        icon = uiIcon('arrowUp', 12);
+        text = `Uploading ${d.active} · ${pct}%`;
         kind = 'is-active';
     } else if (d.queued > 0) {
-        text = `⏳ ${d.queued} waiting`;
+        icon = uiIcon('clock', 12);
+        text = `${d.queued} waiting`;
         kind = 'is-active';
     } else if (d.failed > 0) {
-        text = `⚠ ${d.failed} upload${d.failed === 1 ? '' : 's'} failed`;
+        icon = uiIcon('alert', 12);
+        text = `${d.failed} upload${d.failed === 1 ? '' : 's'} failed`;
         kind = 'is-failed';
     } else if (d.completed > 0) {
-        text = `✓ ${d.completed} uploaded`;
+        icon = uiIcon('check', 12);
+        text = `${d.completed} uploaded`;
         kind = 'is-done';
     }
 
@@ -1439,7 +1446,8 @@ function _fmRenderUploadChip(root, detail) {
         chip.style.display = 'none';
         return;
     }
-    if (chip.textContent !== text) chip.textContent = text;
+    const chipHtml = `${icon} ${text}`;
+    if (chip.innerHTML !== chipHtml) chip.innerHTML = chipHtml;
     chip.className = `fm-status-upload ${kind}`.trim();
     chip.style.display = '';
     chip.title = (d.active > 0 || d.queued > 0)
@@ -1627,12 +1635,12 @@ function fmRenderGridView(container, files, path, state) {
         // File Manager always uses the plain 320 px frame: no cinematic size,
         // no face-detection crop (face=0 uses its own cache slot server-side).
         const vidSize = 320;
-        const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : '';
+        const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', 13)}</span>` : '';
         let iconHtml = '';
         if (isImg) {
             iconHtml = `<div class="fm-file-thumb-wrap"><img class="fm-grid-thumb" draggable="false" data-src="/api/files/thumbnail?path=${encodeURIComponent(f.path||'')}&size=${thumbSize}&token=${tk}" alt=""></div>`;
         } else if (isVid) {
-            iconHtml = `<div class="fm-file-thumb-wrap fm-video-thumb"><img class="fm-grid-thumb" draggable="false" data-vid-src="/api/files/video-thumbnail?path=${encodeURIComponent(f.path||'')}&size=${vidSize}&face=0&token=${tk}" alt=""><div class="fm-video-play-badge">▶</div></div>`;
+            iconHtml = `<div class="fm-file-thumb-wrap fm-video-thumb"><img class="fm-grid-thumb" draggable="false" data-vid-src="/api/files/video-thumbnail?path=${encodeURIComponent(f.path||'')}&size=${vidSize}&face=0&token=${tk}" alt=""><div class="fm-video-play-badge">${uiIcon('play', 16)}</div></div>`;
         } else {
             iconHtml = `<div class="fm-file-icon">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}</div>`;
         }
@@ -1798,7 +1806,7 @@ function fmRenderListView(container, files, path, state) {
     </tr></thead><tbody>`;
     if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr data-action="fm-navigate" data-path="${escapeAttr(pp)}"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td><td class="fm-col-owner">—</td><td class="fm-col-perm">—</td></tr>`; }
     const sorted = _fmSortFiles(files, state);
-    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? '<span class="fm-item-star" title="Favorite">★</span>' : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
+    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', 13)}</span>` : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
     html += '</tbody></table>'; container.innerHTML = html || _FM_EMPTY_STATE_HTML;
 }
 
@@ -2995,7 +3003,7 @@ async function _showProperties(path, isDir) {
     // On-demand folder size (#45): /api/files/stat only returns item_count for
     // directories — the recursive byte walk is capped server-side, so it runs
     // when the user asks for it instead of on every Properties open.
-    if (isDir && fileData) rowsHtml += `<span class="fm-props-label"></span><span class="fm-props-value"><button class="fm-act-btn" data-testid="fm-props-calc-size" style="font-size:11px;padding:3px 8px;">📐 Calculate folder size</button></span>`;
+    if (isDir && fileData) rowsHtml += `<span class="fm-props-label"></span><span class="fm-props-value"><button class="fm-act-btn" data-testid="fm-props-calc-size" style="font-size:11px;padding:3px 8px;">${uiIcon('ruler', 13)} Calculate folder size</button></span>`;
     if (modified !== '\u2014') rowsHtml += `<span class="fm-props-label">Modified</span><span class="fm-props-value">${escapeHtml(modified)}</span>`;
     if (owner) rowsHtml += `<span class="fm-props-label">Owner</span><span class="fm-props-value mono">${escapeHtml(owner)}</span>`;
     if (permissions) rowsHtml += `<span class="fm-props-label">Permissions</span><span class="fm-props-value mono">${escapeHtml(permissions)}</span>`;
@@ -3034,7 +3042,7 @@ async function _showProperties(path, isDir) {
             } catch (e) {
                 addNotification(e.message, 'error');
                 calcBtn.disabled = false;
-                calcBtn.textContent = '📐 Calculate folder size';
+                calcBtn.innerHTML = `${uiIcon('ruler', 13)} Calculate folder size`;
             }
         };
     }
@@ -3091,8 +3099,8 @@ function fmShowPreview(path, isDir) {
             <div class="fm-preview-header">
                 <span class="fm-preview-title" data-testid="fm-preview-name">${isDir ? 'Folder' : escapeHtml(fileName)}</span>
                 <div class="fm-preview-actions">
-                    ${canEdit ? '<button class="fm-preview-action" data-testid="fm-preview-edit" title="Open in Code Editor">✎</button>' : ''}
-                    <button class="fm-preview-action" data-testid="fm-preview-download" title="Download">⬇</button>
+                    ${canEdit ? `<button class="fm-preview-action" data-testid="fm-preview-edit" title="Open in Code Editor">${uiIcon('edit', 14)}</button>` : ''}
+                    <button class="fm-preview-action" data-testid="fm-preview-download" title="Download">${uiIcon('download', 14)}</button>
                     <button class="fm-preview-close" data-testid="fm-preview-close" title="Close">&times;</button>
                 </div>
             </div>
@@ -3135,7 +3143,7 @@ function fmShowPreview(path, isDir) {
         body.innerHTML = `<img src="${rawUrl}" alt="${escapeAttr(fileName)}" loading="lazy">`;
     } else if (_AUDIO_EXTS.has(ext)) {
         // Audio preview — the browser plays it inline, no download detour needed
-        body.innerHTML = `<div class="fm-preview-audio"><div class="fm-preview-audio-art">🎵</div>` +
+        body.innerHTML = `<div class="fm-preview-audio"><div class="fm-preview-audio-art">${uiIcon('music', 40)}</div>` +
             `<audio controls autoplay src="${rawUrl}" data-testid="fm-preview-audio"></audio>` +
             `<div class="fm-preview-audio-name">${escapeHtml(fileName)}</div></div>`;
     } else if (ext === '.pdf') {
@@ -3221,7 +3229,7 @@ export function fmShowShortcuts() {
     el.className = 'fm-shortcuts-overlay';
     el.setAttribute('data-testid', 'fm-shortcuts');
     el.innerHTML = `<div class="fm-shortcuts-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
-        <div class="fm-shortcuts-head"><span>⌨ Keyboard shortcuts</span><button class="fm-props-close" data-testid="fm-shortcuts-close" aria-label="Close">&times;</button></div>
+        <div class="fm-shortcuts-head"><span>${uiIcon('keyboard', 14)} Keyboard shortcuts</span><button class="fm-props-close" data-testid="fm-shortcuts-close" aria-label="Close">${uiIcon('close', 14)}</button></div>
         <div class="fm-shortcuts-body">${groups}</div>
     </div>`;
     document.body.appendChild(el);
@@ -3306,17 +3314,17 @@ export function fmOpenVideoPlayer(path) {
                     <label data-testid="video-player-left-half" style="display:flex;align-items:center;gap:4px;font-size:12px;color: var(--text-2);cursor:pointer;padding:4px 6px;border-radius:6px;user-select:none;" title="For side-by-side (VR goggles) videos: use only the left half of the frame as the cover, so it doesn't look doubled">
                         <input type="checkbox" id="fm-video-left-half" checked style="accent-color: var(--accent, #3b82f6);"> VR&nbsp;left
                     </label>
-                    <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">📸 Set Cover</button>
-                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:#ef4444;" title="Permanently delete file">🗑 Delete</button>
-                    <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">✕</button>
+                    <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">${uiIcon('camera', 14)} Set Cover</button>
+                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:#ef4444;" title="Permanently delete file">${uiIcon('trash', 14)} Delete</button>
+                    <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">${uiIcon('close', 16)}</button>
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;width:100%;max-width:960px;">
-                <button class="btn-ghost" data-testid="video-player-prev" data-action="fm-video-prev" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Previous (Left arrow)">◀</button>
+                <button class="btn-ghost" data-testid="video-player-prev" data-action="fm-video-prev" style="padding:8px 12px;color: var(--text-2);display:inline-flex;align-items:center;" title="Previous (Left arrow)">${uiIcon('skipPrev', 22)}</button>
                 <div style="flex:1;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;">
                     <video id="fm-video-element" controls autoplay playsinline preload="metadata" style="width:100%;height:100%;"></video>
                 </div>
-                <button class="btn-ghost" data-testid="video-player-next" data-action="fm-video-next" style="font-size:24px;padding:8px 12px;color: var(--text-2);" title="Next (Right arrow)">▶</button>
+                <button class="btn-ghost" data-testid="video-player-next" data-action="fm-video-next" style="padding:8px 12px;color: var(--text-2);display:inline-flex;align-items:center;" title="Next (Right arrow)">${uiIcon('skipNext', 22)}</button>
             </div>
         </div>`;
 
@@ -3609,7 +3617,7 @@ export async function fmSearch() {
     state.selected.clear();
     state._anchorName = null;
     contentEl.classList.remove('fm-grid');
-    if (breadcrumbEl) breadcrumbEl.innerHTML = `<span class="fm-crumb current" style="color:var(--fm-accent);">🔍 "${escapeHtml(searchTerm)}" in ${escapeHtml(state.path)}</span>`;
+    if (breadcrumbEl) breadcrumbEl.innerHTML = `<span class="fm-crumb current" style="color:var(--fm-accent);">${uiIcon('search', 13)} "${escapeHtml(searchTerm)}" in ${escapeHtml(state.path)}</span>`;
     contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="spinner"></div></div>';
 
     try {
@@ -3624,7 +3632,7 @@ export async function fmSearch() {
         if (itemsEl) itemsEl.textContent = `${results.length} match${results.length === 1 ? '' : 'es'}${data.truncated ? ' (showing first 500)' : ''}`;
 
         if (results.length === 0) {
-            contentEl.innerHTML = `<div class="fm-empty-state"><div class="fm-empty-ic">🔍</div><div class="fm-empty-title">No matches for "${escapeHtml(searchTerm)}"</div></div>`;
+            contentEl.innerHTML = `<div class="fm-empty-state"><div class="fm-empty-ic">${uiIcon('search', 44)}</div><div class="fm-empty-title">No matches for "${escapeHtml(searchTerm)}"</div></div>`;
             return;
         }
 
@@ -3642,7 +3650,7 @@ export async function fmSearch() {
         contentEl.innerHTML = html;
     } catch (e) {
         if (state._searchTerm !== searchTerm) return;
-        contentEl.innerHTML = `<div class="fm-empty-state"><div class="fm-empty-ic">❌</div><p>${escapeHtml(e.message)}</p></div>`;
+        contentEl.innerHTML = `<div class="fm-empty-state"><div class="fm-empty-ic">${uiIcon('error', 44)}</div><p>${escapeHtml(e.message)}</p></div>`;
     }
 }
 
@@ -3705,8 +3713,8 @@ export async function fmOpenTrash(scope) {
     _fmSyncActionButtons(root, state);
     const seq = (state._loadSeq = (state._loadSeq || 0) + 1);
     if (breadcrumbEl) breadcrumbEl.innerHTML = showAll
-        ? '<span class="fm-crumb" style="color:var(--accent);">🗑 Trash — all users</span>'
-        : '<span class="fm-crumb" style="color:var(--accent);">🗑 Trash</span>';
+        ? `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash — all users</span>`
+        : `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash</span>`;
     contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="spinner"></div></div>';
     try {
         const resp = await apiFetch(showAll ? '/api/files/trash?all=1' : '/api/files/trash');
@@ -3717,17 +3725,17 @@ export async function fmOpenTrash(scope) {
         const itemsEl = root.querySelector('[data-testid="fm-statusbar-items"]');
         if (itemsEl) itemsEl.textContent = `${items.length} item${items.length === 1 ? '' : 's'} in trash`;
         const scopeToggle = isAdmin
-            ? `<button class="fm-act-btn" data-action="fm-trash-scope" data-testid="fm-trash-scope-toggle">${showAll ? '👤 Show only mine' : '👥 Show all users'}</button>`
+            ? `<button class="fm-act-btn" data-action="fm-trash-scope" data-testid="fm-trash-scope-toggle">${showAll ? uiIcon('user', 13) + ' Show only mine' : uiIcon('users', 13) + ' Show all users'}</button>`
             : '';
         if (items.length === 0) {
             // Keep the admin scope toggle reachable even when this view is empty
             // (otherwise an empty personal bin could hide other users' items).
-            contentEl.innerHTML = `<div class="fm-trash-toolbar">${scopeToggle}<span class="fm-trash-info">Trash is empty</span></div><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color: var(--text-3);font-size:14px;min-height:160px;"><div style="font-size:40px;margin-bottom:12px;">🗑</div>Trash is empty</div>`;
+            contentEl.innerHTML = `<div class="fm-trash-toolbar">${scopeToggle}<span class="fm-trash-info">Trash is empty</span></div><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color: var(--text-3);font-size:14px;min-height:160px;"><div style="font-size:40px;margin-bottom:12px;">${uiIcon('trash', 40)}</div>Trash is empty</div>`;
             return;
         }
         let html = `<div class="fm-trash-toolbar">
-            <button class="fm-act-btn fm-act-danger" data-action="fm-trash-empty" data-all="${showAll}" data-testid="fm-trash-empty">${showAll ? '🗑 Empty All Trash' : '🗑 Empty Trash'}</button>
-            <button class="fm-act-btn" data-testid="fm-trash-delete-selected" disabled>🗑 Delete selected</button>
+            <button class="fm-act-btn fm-act-danger" data-action="fm-trash-empty" data-all="${showAll}" data-testid="fm-trash-empty">${uiIcon('trash', 13)} ${showAll ? 'Empty All Trash' : 'Empty Trash'}</button>
+            <button class="fm-act-btn" data-testid="fm-trash-delete-selected" disabled>${uiIcon('trash', 13)} Delete selected</button>
             ${scopeToggle}
             <span class="fm-trash-info">${items.length} item${items.length === 1 ? '' : 's'} ${showAll ? 'across all users' : 'in your trash'}</span>
         </div>
@@ -3753,8 +3761,8 @@ export async function fmOpenTrash(scope) {
                 ${ownerCell}
                 <td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(item.original_path || '—')}</td>
                 <td style="text-align:right;white-space:nowrap;">
-                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#22c55e;">↩ Restore</button>
-                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#ef4444;">🗑 Delete</button>
+                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#22c55e;">${uiIcon('undo', 13)} Restore</button>
+                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#ef4444;">${uiIcon('trash', 13)} Delete</button>
                 </td>
             </tr>`;
         }
@@ -3763,7 +3771,7 @@ export async function fmOpenTrash(scope) {
         _fmWireTrashSelection(contentEl);
         root.querySelectorAll('.fm-sidebar-item').forEach(el => el.classList.remove('active'));
     } catch (e) {
-        contentEl.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#ef4444;min-height:150px;"><div style="font-size:32px;margin-bottom:8px;">❌</div><p>${escapeHtml(e.message)}</p></div>`;
+        contentEl.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#ef4444;min-height:150px;"><div style="margin-bottom:8px;">${uiIcon('error', 32)}</div><p>${escapeHtml(e.message)}</p></div>`;
     }
 }
 
@@ -3783,7 +3791,7 @@ function _fmWireTrashSelection(contentEl) {
         const checked = boxes.filter(cb => cb.checked).length;
         if (button) {
             button.disabled = checked === 0;
-            button.textContent = checked ? `🗑 Delete selected (${checked})` : '🗑 Delete selected';
+            button.innerHTML = `${uiIcon('trash', 13)} Delete selected${checked ? ` (${checked})` : ''}`;
         }
         if (all) {
             all.checked = checked > 0 && checked === boxes.length;

@@ -5,6 +5,7 @@ import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
 import { createOsc52Tap } from '../core/osc52-clipboard.js';
 import { attachImagePaste } from '../core/terminal-paste-image.js';
 import { showFormModal } from '../core/modal.js';
+import { uiIcon } from '../core/icons.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
 const SID_KEY = 'ethos-terminal-sid';
@@ -82,6 +83,14 @@ function _el(tag, attrs = {}, ...children) {
     return node;
 }
 
+/** Like _el, but the first child string is parsed as HTML — for uiIcon() SVG
+ *  labels, which cannot go through createTextNode (#233). */
+function _elHtml(tag, attrs = {}, html = '') {
+    const node = _el(tag, attrs);
+    node.innerHTML = html;
+    return node;
+}
+
 export async function renderTerminalPage(body) {
     _disposeAll(); // fresh state per window instance
     _body = body;
@@ -115,14 +124,14 @@ export async function renderTerminalPage(body) {
                 style: 'display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--surface-1);border-bottom:1px solid var(--border);flex-shrink:0;gap:8px;',
             },
                 _el('div', { style: 'display:flex;align-items:center;gap:8px;min-width:0;' },
-                    _el('span', { style: 'font-size:14px;' }, '⌨️'),
+                    _elHtml('span', { style: 'display:inline-flex;align-items:center;color:var(--text-2);' }, uiIcon('keyboard', 16)),
                     _el('span', { style: 'font-weight:600;font-size:13px;color:var(--text-1);white-space:nowrap;' }, 'Terminal'),
                     badge,
                 ),
                 _el('div', { style: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' },
                     _el('button', { class: 'btn-ghost', title: 'Decrease font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => _termFont(-1) }, 'A−'),
                     _el('button', { class: 'btn-ghost', title: 'Increase font size (all tabs)', style: 'font-size:11px;padding:4px 8px;', onclick: () => _termFont(1) }, 'A+'),
-                    _el('button', { class: 'btn-ghost', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', style: 'font-size:11px;padding:4px 10px;', onclick: () => _termClear() }, '🗑 Clear'),
+                    _elHtml('button', { class: 'btn-ghost', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', style: 'font-size:11px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;', onclick: () => _termClear() }, `${uiIcon('trash', 13)} Clear`),
                     statusDot,
                     statusLabel,
                 ),
@@ -353,11 +362,11 @@ function _renderTabs() {
         const label = _el('span', {
             style: 'max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
         }, s.target);
-        const closeBtn = _el('button', {
+        const closeBtn = _elHtml('button', {
             title: 'Close tab',
-            style: 'background:none;border:none;color:var(--text-3);cursor:pointer;font-size:12px;line-height:1;padding:0 2px;',
+            style: 'background:none;border:none;color:var(--text-3);cursor:pointer;font-size:12px;line-height:1;padding:0 2px;display:inline-flex;align-items:center;',
             onclick: (e) => { e.stopPropagation(); _closeSession(s.id); },
-        }, '×');
+        }, uiIcon('close', 12));
         const tab = _el('div', {
             title: `Terminal — ${s.target}`,
             style: `display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;font-family:monospace;background:${active ? 'var(--accent-glow)' : 'transparent'};color:${active ? 'var(--text-1)' : 'var(--text-3)'};border:1px solid ${active ? 'var(--border)' : 'transparent'};`,
@@ -509,7 +518,7 @@ async function _termShowTargetPicker() {
     } catch { containers = null; }
 
     await showFormModal({
-        title: '🔌 Terminal Target',
+        title: 'Terminal Target',
         confirmLabel: 'Connect',
         width: '420px',
         bodyHtml: `
@@ -517,8 +526,8 @@ async function _termShowTargetPicker() {
             <select aria-label="Terminal target" name="target" id="termTargetSelect" autofocus
                 style="width:100%;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;outline:none;">
                 <optgroup label="Host">
-                    <option value="host">🐧 Host shell</option>
-                    <option value="sudo">🔑 Sudo shell</option>
+                    <option value="host">Host shell</option>
+                    <option value="sudo">Sudo shell</option>
                 </optgroup>
                 <optgroup id="termUserGroup" label="Log in as user"></optgroup>
                 <optgroup id="termAgentGroup" label="AI agents"></optgroup>
@@ -545,7 +554,7 @@ async function _termShowTargetPicker() {
                 const opt = document.createElement('option');
                 opt.value = `user:${u.username}`;
                 const suffix = opts && opts.server_user === u.username ? ' (server)' : ' (password)';
-                opt.textContent = `👤 ${u.username}${suffix}`;
+                opt.textContent = `${u.username}${suffix}`;
                 userGroup.append(opt);
             }
             if (opts && opts.sudo_available === false) {
@@ -563,7 +572,7 @@ async function _termShowTargetPicker() {
                 for (const a of agents) {
                     const opt = document.createElement('option');
                     opt.value = `agent:${a.name}`;
-                    opt.textContent = `🤖 ${a.label || a.name}`;
+                    opt.textContent = a.label || a.name;
                     agentGroup.append(opt);
                 }
             }
@@ -579,7 +588,7 @@ async function _termShowTargetPicker() {
                 for (const c of containers) {
                     const opt = document.createElement('option');
                     opt.value = `container:${c.name}`;
-                    opt.textContent = `📦 ${c.name}`;
+                    opt.textContent = c.name;
                     containerGroup.append(opt);
                 }
             }

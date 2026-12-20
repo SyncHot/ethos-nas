@@ -86,6 +86,22 @@ const PATHS = {
     maximize: '<rect x="4.5" y="4.5" width="15" height="15" rx="2"/><path d="M9.5 14.5 14.5 9.5"/><path d="M10 9.5h4.5V14"/>',
     // Two sheets — Restore size (unmaximize).
     restore: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/>',
+    // Five-point star — Favorite (File Manager, #233).
+    star: '<path d="m12 3.6 2.47 5.3 5.83.63-4.32 3.95 1.18 5.74L12 16.3l-5.16 2.92 1.18-5.74-4.32-3.95 5.83-.63Z"/>',
+    // Circle with a cross — error / failed state (replaces ❌, #233).
+    error: '<circle cx="12" cy="12" r="8.5"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/>',
+    // Diagonal ruler — Calculate folder size (replaces 📐, #233).
+    ruler: '<path d="m3 16.5 13.5-13.5 4.5 4.5L7.5 21Z"/><path d="m7.5 12 2 2M10.5 9l2 2M13.5 6l2 2"/>',
+    // Camera — Set video cover (replaces 📸, #233).
+    camera: '<path d="M4 8h3.2l1.8-2.5h6L16.8 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.2" r="3.4"/>',
+    // Single person — per-user scope (replaces 👤, #233).
+    user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>',
+    // Keyboard — shortcuts / Terminal header (replaces ⌨, #233).
+    keyboard: '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M16.5 13.5h.01M9 13.5h6"/>',
+    // Left triangle + bar — previous media item (replaces ◀, #233).
+    skipPrev: '<path d="M18.5 5.5 9.5 12l9 6.5Z"/><path d="M6 5.5v13"/>',
+    // Right triangle + bar — next media item (replaces ▶, #233).
+    skipNext: '<path d="m5.5 5.5 9 6.5-9 6.5Z"/><path d="M18 5.5v13"/>',
 };
 
 const DEFAULT_SIZE = 18;

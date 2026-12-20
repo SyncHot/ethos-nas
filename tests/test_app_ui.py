@@ -372,6 +372,9 @@ def main() -> int:
         "frontend/static/core/window-manager.js",
         "frontend/static/core/command-palette.js",
         "frontend/static/apps/app-drawer.js",
+        # Heavy tail of the icon unification (#233): Files and Terminal.
+        "frontend/static/apps/files.js",
+        "frontend/static/apps/terminal.js",
     )
     decorative = re.compile(
         "[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u25a0-\u25ff\u22a1\u2300-\u23ff\u21a9]"
