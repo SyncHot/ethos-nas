@@ -58,8 +58,10 @@ def test_unclean_stop() -> None:
 
 # (file, cache symbol, bound marker that must appear in that file)
 _BOUND_CACHES = (
-    ("backend/routers/gallery.py", "_priv_thumb_cache", "len(_priv_thumb_cache) >"),
-    ("backend/routers/gallery.py", "_DURATION_CACHE", "len(_DURATION_CACHE) >"),
+    # #194: private-thumb cache moved to the private sub-router; the duration
+    # cache moved to the index service in #192 — guards follow the code.
+    ("backend/routers/gallery_private.py", "_priv_thumb_cache", "len(_priv_thumb_cache) >"),
+    ("backend/services/gallery_index.py", "_DURATION_CACHE", "len(_DURATION_CACHE) >"),
     ("backend/routers/share_links.py", "_THUMB_CACHE", "_THUMB_MAX_ENTRIES"),
     ("backend/routers/music.py", "_search_cache", "SEARCH_CACHE_MAX"),
     ("backend/services/ytdlp_service.py", "stream_cache", "len(stream_cache) >"),

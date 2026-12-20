@@ -1,116 +1,62 @@
 """EthOS NAS — Gallery Router (v4, timeline-style indexing)
 
-Library model:
-- Configured folders (any allowed location) define the media library.
-- A persistent SQLite index (backend/data/gallery_index.db) is maintained by
-  background scans. The first scan walks everything; every later scan is
-  *incremental* — only new or changed files (size+mtime diff) are re-read and
-  EXIF-extracted, deleted files are dropped. Rescans on big libraries stay fast.
-- Images get their EXIF "taken" date at index time (DateTimeOriginal →
-  DateTime fallback), so sorting/grouping follows when the photo was taken,
-  not file mtime — same behaviour as the current Photos apps. Videos use
-  file time. The in-memory copy of the index survives restarts and is
-  refreshed lazily when configured folders change or on explicit POST /rescan.
-- The grid data API (GET /items) serves paginated, sorted, filtered results
-  straight from the index — fast even with hundreds of thousands of files.
+Library model: configured folders define the media library; a persistent
+SQLite index (backend/data/gallery_index.db) is maintained by background
+scans (first scan walks everything, later scans are incremental — size+mtime
+diff). Images get their EXIF "taken" date at index time; videos use file
+time. The grid data API serves paginated, sorted, filtered results straight
+from the index.
 
-REST:
-- GET  /api/gallery/config          — saved folder list + display options
-- POST /api/gallery/config          — save folder list + display options
-- GET  /api/gallery/mounts            — top-level directories (sidebar mount points)
-- GET  /api/gallery/browse?path=... — list subdirectories for the folder picker
-- GET  /api/gallery/rescan-status   — index size, scanning flag, last scan time
-- POST /api/gallery/rescan          — trigger background rescan (idempotent)
-- GET  /api/gallery/items           — paginated media items (the main data API;
-                                       private items hidden unless view=private,
-                                       which requires a valid Private session)
-- GET  /api/gallery/geo             — bounded list of geo-tagged items for the
-                                       map view (index-backed; private items
-                                       never included)
-- POST /api/gallery/sharpness-scan — background sharpness analysis pass (#177)
-- GET  /api/gallery/faces           — face clusters from the Photos ML engine
-                                       package, merged with persisted names
-                                       (private/encrypted members never included;
-                                       empty list when the engine is unreachable)
-- POST /api/gallery/faces/name      — name/rename a cluster (empty name removes
-                                       it); per-user faces.json via json_store
-- GET  /api/gallery/tags?path=...   — AI tag suggestions for one photo (Photos
-                                       ML engine over loopback, cache-first via
-                                       per-user tags.json; private/encrypted
-                                       items never exposed; 503 when the engine
-                                       is unreachable and nothing is cached)
-- GET  /api/gallery/items?tag=...   — `tag` restricts to items whose cached
-                                       AI suggestions contain that tag
-- POST /api/gallery/private         — flag items private/public; making private
-                                       encrypts the file at rest, making public
-                                       decrypts and restores it
-- GET  /api/gallery/scan?paths=...  — legacy one-shot scan (compat with v1 UI)
+Module layout (#194 split of #22) — this router keeps the HTTP handlers and
+thin delegation only:
+- Index                services/gallery_index.py (#192): library state, SQLite
+                       gallery_index.db, EXIF, incremental rescan (size+mtime)
+- Items data API       services/gallery_facets.py (#193): filter/sort/facet
+                       computation; routers/gallery_data.py holds the read
+                       handlers (/items /months /geo /cameras /calendar /meta
+                       /scan)
+- Albums               services/gallery_albums.py: albums.json store ops + CRUD
+- Photos ML            services/gallery_ml.py (#157/#159/#177): faces, tags,
+                       sharpness pass, per-file EXIF meta
+- Media mutations      services/gallery_media.py: trash + favorites
+- Private section      routers/gallery_private.py: PIN, at-rest encryption,
+                       session-gated media (crypto in services/gallery_private.py)
 
-Private section security (PIN + at-rest encryption):
-- POST /api/gallery/private-pin         — set a new PIN (first time) or change it;
-                                          both re-key all encrypted private files
-- GET  /api/gallery/private-pin/status  — whether a PIN is configured
-- POST /api/gallery/private-pin/verify  — check PIN, issue a short-lived Private
-                                          session token (ps_token)
-- GET  /api/gallery/private-media       — decrypted bytes of one private item
-                                          (session-gated; Range-capable via temp file)
-- GET  /api/gallery/private-thumb       — on-the-fly WebP thumbnail (in-memory cache only)
-- GET  /api/gallery/private-download    — the ENCRYPTED blob as an attachment, so a
-                                          downloaded copy of a private item is useless
+REST (all under /api/gallery): config, mounts, browse, rescan-status, rescan,
+sharpness-scan, trash, favorite, albums CRUD, faces, faces/name, tags — plus
+the data and private sub-routers above. See each module's docstring for the
+endpoint lists.
+
+Private section security (PIN + at-rest encryption) — routers/gallery_private.py:
+- POST /private-pin         — set a new PIN (first time) or change it; both
+                              re-key all encrypted private files
+- GET  /private-pin/status  — whether a PIN is configured
+- POST /private-pin/verify  — check PIN, issue a short-lived Private session
+- GET  /private-media       — decrypted bytes of one private item (session-gated)
+- GET  /private-thumb       — on-the-fly WebP thumbnail (in-memory cache only)
+- GET  /private-download    — the ENCRYPTED blob as an attachment
+
+Re-exports below keep existing anchors stable: moments.py (_index_state,
+_ensure_fresh_index, _load_config, _walk_folder_sync), files.py (_run_rescan),
+share_links.py (get_album, album_public_paths) and the tests that poke
+g._scan_root / g._db_connect / g._library / g._blurry_filter / g.ENC_SUFFIX /
+gallery_mod._faces_visible.
 """
 
-# ── Module map — grep a section name, then read only that slice ─────────────
-# Config persistence   gallery_config.json
-# Private section      PIN, at-rest encryption, session gates
-# Index                services/gallery_index.py (#192): library state, SQLite
-#                      gallery_index.db, EXIF, incremental rescan (size+mtime)
-# Items data API       services/gallery_facets.py (#193): filter/sort/facet
-#                      computation; this router keeps the HTTP handlers
-# Endpoints            /api/gallery/*
-# Private PIN          unlock/lock + session-gated media
-# Albums               albums.json named path collections
-# Faces                Photos ML engine loopback + faces.json name store (#157)
-# Tags                 Photos ML engine /tags proxy + tags.json cache (#159)
-# Sharpness            Photos ML engine /sharpness analysis pass (#177)
-# Per-file metadata    on-demand EXIF for the details panel
-
 import asyncio
-import hashlib
-import hmac
-import json
 import logging
-import mimetypes
 import os
-import secrets
-import sqlite3
 import stat
-import time
-from urllib.parse import quote
-from dataclasses import dataclass, field
-from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from PIL import Image
-from starlette.background import BackgroundTask
 
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-# Shared path sanitizer (File Manager) + video-thumb helpers (thumbnail
-# service — the ffmpeg pipeline moved out of files.py, TODO.md P2-03)
-from backend.config import settings
-from backend.routers.files import _sanitize
-from backend.services.thumbnails import _extract_video_frame, _video_fallback_svg
-
-# JWT payload decoder (to bind Private sessions to the logged-in user)
-from backend.routers.auth import _verify_token
-from backend.services import gallery_private, package_client, photos_ml_service
-from backend.services import json_store, path_scope, sharing_service, user_data
-from backend.services import trash_service
-from backend.services import task_registry
+# Shared path sanitizer (File Manager)
+from backend.config import settings  # noqa: F401 — kept for anchor stability
+from backend.routers import gallery_data, gallery_private
+from backend.services import gallery_albums, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
+from backend.services import path_scope
 
 # Index subsystem (#192): per-account library state, SQLite schema + migrations,
 # EXIF extraction and the incremental scan/rescan workers live in the service.
@@ -148,9 +94,9 @@ from backend.services.gallery_index import (  # noqa: F401
 
 # Facets subsystem (#193): filter/sort helpers and the facet computation of
 # GET /items, /months, /geo, /cameras, /calendar live in the service; the
-# router keeps the HTTP handlers (auth, path scope, query parsing) + thin
-# delegation. Re-exported so existing callers/tests that poke
-# g._blurry_filter / g.BLURRY_SHARPNESS_MAX keep their anchors.
+# data sub-router keeps the HTTP handlers. Re-exported so existing
+# callers/tests that poke g._blurry_filter / g.BLURRY_SHARPNESS_MAX keep their
+# anchors.
 from backend.services.gallery_facets import (  # noqa: F401
     BLURRY_SHARPNESS_MAX,
     _apply_tail_filters,
@@ -170,9 +116,28 @@ from backend.services.gallery_facets import (  # noqa: F401
     _top_folders,
 )
 
+# Private-section crypto constants (routers/gallery_private.py owns the
+# handlers; these anchors stay on the main router for tests/callers).
+from backend.services.gallery_private import ENC_SUFFIX, PIN_MIN_LEN, SESSION_TTL  # noqa: F401
+
+# Albums public helpers (share_links.py imports them from this module).
+from backend.services.gallery_albums import album_public_paths, get_album  # noqa: F401
+
+# Data-sub-router anchors (moments.py imports _walk_folder_sync from here).
+from backend.routers.gallery_data import _walk_folder_sync  # noqa: F401
+
+# Photos-ML anchors (tests poke gallery_mod._faces_visible / g._read_meta).
+from backend.services.gallery_ml import _faces_visible, _file_key, _read_meta, _sharpness_state  # noqa: F401
+
 logger = logging.getLogger("ethos-nas.routers.gallery")
 
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
+
+# Private section + read-data endpoints live in sub-router modules (#194) and
+# are included here so they keep the /api/gallery prefix and this router's
+# path-scope dependency.
+router.include_router(gallery_private.router)
+router.include_router(gallery_data.router)
 
 
 def _load_config() -> dict:
@@ -183,119 +148,15 @@ def _save_config(config: dict) -> None:
     _library().config_store.save(config)
 
 
-def _is_allowed_read(abs_path: str) -> bool:
-    """Own scope or a received share — for read-only gallery scans."""
-    try:
-        path_scope.sanitize_read(abs_path)
-        return True
-    except HTTPException:
-        return False
-
-
-# ── Private section: PIN + at-rest encryption ───────────────────────────────
-# Crypto, the encrypted-file format and the ps-token registry live in
-# services/gallery_private.py (TODO.md P2-02); only the request-bound glue —
-# JWT decoding, the PIN config lookup and the index lookup — stays here.
-
-PIN_MIN_LEN = gallery_private.PIN_MIN_LEN
-ENC_SUFFIX = gallery_private.ENC_SUFFIX
-SESSION_TTL = gallery_private.SESSION_TTL
-_priv_sessions = gallery_private.SESSIONS
-_priv_thumb_cache = gallery_private.THUMB_CACHE
-_PRIV_TMP_DIR = gallery_private.PRIV_TMP_DIR
-_pin_hash = gallery_private.pin_hash
-_enc_key = gallery_private.enc_key
-_encrypt_file = gallery_private.encrypt_file
-_decrypt_file = gallery_private.decrypt_file
-_reencrypt_file = gallery_private.reencrypt_file
-_issue_session = gallery_private.issue_session
-_session_for = gallery_private.session_for
-_decrypt_to_tmp = gallery_private.decrypt_to_tmp
-_rm_quiet = gallery_private.rm_quiet
-_private_image_thumb = gallery_private.private_image_thumb
-_private_video_thumb = gallery_private.private_video_thumb
-
-
-def _request_user(request: Request) -> str:
-    """Username of the authenticated caller (JWT via header/cookie/query).
-
-    The auth middleware already validated the token; this only re-decodes it.
-    """
-    token = None
-    auth = request.headers.get("authorization", "")
-    if auth.startswith("Bearer "):
-        token = auth[7:].strip()
-    else:
-        for value in request.cookies.values():
-            if isinstance(value, str) and value.startswith("eyJ"):
-                token = value
-                break
-        if not token:
-            token = (request.query_params.get("token") or "").strip()
-    payload = _verify_token(token or "")
-    return payload["username"] if payload else ""
-
-
-def _resolve_priv_key(request: Request, pin: str, ps_token: str) -> tuple:
-    """Get the AES key for a privacy operation.
-
-    Accepts either an active Private session (ps token) or the PIN itself in
-    the request body. Returns (key, error): error is '' | 'pin_not_set' |
-    'no_session' | 'unauthenticated'.
-    """
-    user = _request_user(request)
-    if not user:
-        return None, "unauthenticated"
-    sess = _session_for(ps_token, user)
-    if sess is not None:
-        return sess["key"], ""
-    pin_cfg = _load_config().get("private_pin") or {}
-    stored_hash = pin_cfg.get("hash", "")
-    if pin and stored_hash:
-        if hmac.compare_digest(_pin_hash(pin, pin_cfg["salt"]), stored_hash):
-            return _enc_key(pin, pin_cfg["enc_salt"]), ""
-    if not stored_hash:
-        return None, "pin_not_set"
-    return None, "no_session"
-
-
-def _require_priv_session(request: Request, ps_token: str) -> tuple[str, bytes]:
-    user = _request_user(request)
-    sess = _session_for(ps_token, user) if user else None
-    if not sess:
-        raise HTTPException(status_code=403, detail="pin_required")
-    return user, sess["key"]
-
-
-def _private_item_path(path: str) -> str:
-    """Validate that `path` is an indexed private item; return its abs path."""
-    ap = os.path.abspath(os.path.expanduser(path or ""))
-    for it in _index_state["items"]:
-        if it.get("private") and it["path"] == ap:
-            return ap
-    raise HTTPException(status_code=404, detail="Not a private item")
-
-
-# ── Index subsystem ─────────────────────────────────────────────────────────────
-# Lives in backend/services/gallery_index.py (#192): per-account library state,
-# SQLite schema + migrations, EXIF extraction and the incremental scan/rescan
-# workers. Imported (and re-exported) at the top of this module.
-
-
-# ── Items data API helpers ───────────────────────────────────────────────────
-# Filter/sort/facet logic moved to services/gallery_facets.py (#193) and is
-# imported (re-exported) at the top of this module.
-
-
-# ── Endpoints ─────────────────────────────────────────────────────────────────
-
-
 def _public_config(cfg: dict) -> dict:
     """Config for API responses — never expose the PIN salt/hash to clients."""
     out = {**cfg}
     pin = cfg.get("private_pin") or {}
     out["private_pin"] = {"set": bool(pin.get("hash"))}
     return out
+
+
+# ── Config endpoints ─────────────────────────────────────────────────────────
 
 
 @router.get("/config")
@@ -363,6 +224,9 @@ async def gallery_save_config(payload: GalleryConfigRequest):
     if payload.folders is not None or "include_videos" in (payload.options or {}):
         task_registry.spawn(_run_rescan(), name="gallery-rescan")
     return {"ok": True, **_public_config(cfg)}
+
+
+# ── Sidebar mount points + folder picker ─────────────────────────────────────
 
 
 @router.get("/mounts")
@@ -440,11 +304,15 @@ async def gallery_browse(
     return await asyncio.to_thread(_subdirs)
 
 
+# ── Rescan status / trigger ──────────────────────────────────────────────────
+
+
 @router.get("/rescan-status")
 async def gallery_rescan_status():
     """Index size / scanning flag — lightweight UI status indicator."""
     cfg = _load_config()
     items = _index_state["items"] or []
+    lib = _library()
     return {
         "items": len(items),
         "private_items": sum(1 for it in items if it.get("private")),
@@ -458,8 +326,8 @@ async def gallery_rescan_status():
         "folders": [f["path"] for f in cfg["folders"]],
         # Sharpness analysis pass (#177) — the Photos UI drives its progress
         # row (core/progress.js) from these two fields.
-        "sharpness_scanning": bool(_library().state.get("sharpness_scanning")),
-        "sharpness_progress": dict(_sharpness_state(_library())),
+        "sharpness_scanning": bool(lib.state.get("sharpness_scanning")),
+        "sharpness_progress": dict(gallery_ml.sharpness_state(lib)),
     }
 
 
@@ -472,79 +340,7 @@ async def gallery_rescan():
     return {"ok": True, "accepted": len(_load_config()["folders"])}
 
 
-# ── Sharpness analysis pass (Photos ML engine /sharpness) — #177 ────────────
-# On-demand background worker that scores unscored library photos through the
-# ethos-photos-ml engine and persists the numeric score in the index (feeds
-# /items?blurry=1). Privacy mirrors /faces and /tags: private-flagged and
-# .ethos.enc items are never sent to the engine. Progress lives in lib.state
-# and is exposed through /rescan-status; the Photos UI drives core/progress.js
-# from it (ethos-packages child ticket).
-
-
-def _sharpness_state(lib: _Library) -> dict:
-    """Progress dict of the sharpness pass (created lazily for old states)."""
-    prog = lib.state.get("sharpness_progress")
-    if not isinstance(prog, dict):
-        prog = {"total": 0, "done": 0, "errors": 0}
-        lib.state["sharpness_progress"] = prog
-    return prog
-
-
-async def _run_sharpness_scan(username: str) -> None:
-    """Score one library's unscored images through the ML engine (#177).
-
-    Background task (task_registry.spawn) under system scope — the worker only
-    sends indexed paths to the loopback engine and writes the account's own
-    SQLite index; it never walks the filesystem. Engine absence aborts the
-    pass gracefully (logged, no crash); per-photo call errors are logged and
-    skipped so one bad file cannot stall the whole library.
-    """
-    lib = _library(username)
-    async with _INDEX_LOCK:
-        if lib.state.get("sharpness_scanning"):
-            return  # a pass is already in flight (double-spawn guard)
-        lib.state["sharpness_scanning"] = True
-        _sharpness_state(lib).update({"total": 0, "done": 0, "errors": 0})
-    conn = _db_connect(lib.db_path)
-    try:
-        rows = conn.execute("SELECT path FROM media WHERE type='image' AND sharpness IS NULL AND private=0").fetchall()
-        targets = [p for (p,) in rows if isinstance(p, str) and p and not p.endswith(ENC_SUFFIX)]
-        prog = _sharpness_state(lib)
-        prog.update({"total": len(targets), "done": 0, "errors": 0})
-        aborted = False
-        with path_scope.system_scope():
-            for path in targets:
-                try:
-                    result = await asyncio.to_thread(photos_ml_service.fetch_sharpness, path)
-                except package_client.PackageUnavailable as exc:
-                    # Engine down/absent — aborting beats hammering it per photo.
-                    logger.error("Photos ML engine unavailable for sharpness pass: %s", exc, exc_info=True)
-                    aborted = True
-                    break
-                except package_client.PackageCallError as exc:
-                    logger.error("Sharpness scoring failed for %s: %s", path, exc, exc_info=True)
-                    prog["errors"] += 1
-                    continue
-                # fetch_sharpness validates the score is a float before returning.
-                conn.execute("UPDATE media SET sharpness=? WHERE path=?", (result["sharpness"], path))
-                conn.commit()
-                prog["done"] += 1
-        if not aborted:
-            # Refresh the in-memory index so /items serves the new scores
-            # without waiting for the next rescan.
-            _load_library_index(lib)
-        logger.info(
-            "Sharpness pass finished for %s: %d scored, %d errors%s",
-            username,
-            prog["done"],
-            prog["errors"],
-            " (engine unavailable — aborted)" if aborted else "",
-        )
-    except Exception as exc:  # noqa: BLE001 — a background worker must never die silently
-        logger.error("Sharpness pass failed for %s: %s", username, exc, exc_info=True)
-    finally:
-        conn.close()
-        lib.state["sharpness_scanning"] = False
+# ── Sharpness analysis pass trigger (#177) — worker in services/gallery_ml.py ─
 
 
 @router.post("/sharpness-scan")
@@ -558,13 +354,10 @@ async def gallery_sharpness_scan() -> dict:
     package absent the pass aborts gracefully — nothing crashes and the blurry
     filter simply stays empty until the engine is available.
     """
-    username = user_data.current_username()
-    lib = _library(username)
-    async with _INDEX_LOCK:
-        if lib.state.get("sharpness_scanning"):
-            return {"ok": True, "accepted": False, "running": True}
-        task_registry.spawn(_run_sharpness_scan(username), name="gallery-sharpness-scan")
-    return {"ok": True, "accepted": True, "running": True}
+    return await gallery_ml.start_sharpness_scan(user_data.current_username(), task_registry.spawn)
+
+
+# ── Trash + favorites (file/DB ops in services/gallery_media.py) ─────────────
 
 
 class GalleryTrashRequest(BaseModel):
@@ -580,79 +373,27 @@ async def gallery_trash(body: GalleryTrashRequest, request: Request) -> dict:
     than the generic /api/files/trash endpoint. Ownership comes from the JWT so
     Photos deletions land in the deleting account's own recycle bin.
     """
-    cfg = _load_config()
-    roots = [f["path"] for f in cfg.get("folders", [])]
-    if not roots:
-        raise HTTPException(status_code=400, detail="No library folders configured")
-    allowed_exts = IMAGE_EXTS | VIDEO_EXTS
     payload = getattr(request.state, "current_user", None) or {}
     owner = str(payload.get("username") or "default")
-    removed: list[str] = []
-    failed: list[dict] = []
-    for p in body.paths[:500]:
-        if not isinstance(p, str) or not p:
-            continue
-        ap = os.path.abspath(os.path.expanduser(p))
-        if not any(ap == r or ap.startswith(r + os.sep) for r in roots):
-            failed.append({"path": p, "error": "outside library"})
-            continue
-        ext = os.path.splitext(ap)[1].lower()
-        if ext not in allowed_exts:
-            failed.append({"path": p, "error": "not a media file"})
-            continue
-        src = ap
-        try:
-            st = os.stat(ap)
-        except OSError:
-            # Private item: the on-disk file is <path>.ethos.enc — trash that.
-            if os.path.isfile(ap + ENC_SUFFIX):
-                src = ap + ENC_SUFFIX
-                try:
-                    st = os.stat(src)
-                except OSError:
-                    failed.append({"path": ap, "error": "not found"})
-                    continue
-            else:
-                failed.append({"path": ap, "error": "not found"})
-                continue
-        if not stat.S_ISREG(st.st_mode):
-            failed.append({"path": ap, "error": "only regular files can be deleted"})
-            continue
-        # Private items are trashed as <name>.ethos.enc.  The metadata must
-        # point at that encrypted filename — restoring the ciphertext under the
-        # plain .jpg name would corrupt the photo and orphan it from the index.
-        meta_original = ap + ENC_SUFFIX if src.endswith(ENC_SUFFIX) else ap
-        try:
-            # Photos/videos can be large and the recycle bin may live on another disk.
-            await asyncio.to_thread(trash_service.move_to_trash, src, owner, meta_original)
-        except (OSError, ValueError) as e:
-            failed.append({"path": ap, "error": str(e)})
-            continue
-        removed.append(ap)
-    if removed:
-        rm = set(removed)
-        _index_state["items"] = [it for it in _index_state["items"] if it["path"] not in rm]
-        conn = sqlite3.connect(_db_path(), timeout=15.0)
-        try:
-            cur = conn.cursor()
-            for ap in removed:
-                cur.execute("DELETE FROM media WHERE path=?", (ap,))
-            conn.commit()
-        finally:
-            conn.close()
-    return {"ok": True, "removed": len(removed), "failed": failed}
-
-
-class GalleryPrivateRequest(BaseModel):
-    paths: list[str] = []
-    private: bool = True
-    pin: str = ""  # the PIN itself (alternative to an active Private session)
-    ps: str = ""  # Private session token from /private-pin/verify
+    return await gallery_media.trash_library_files(body.paths, owner)
 
 
 class GalleryFavoriteRequest(BaseModel):
     paths: list[str] = []
     favorite: bool = True
+
+
+@router.post("/favorite")
+async def gallery_set_favorite(body: GalleryFavoriteRequest) -> dict:
+    """Star/unstar items (Favorites view). Flag only — no file changes.
+
+    Paths must already be in the index; unknown paths come back in `failed`
+    with 'not indexed yet' so the UI can retry after a rescan.
+    """
+    return await gallery_media.set_favorites(body.paths, body.favorite)
+
+
+# ── Albums (P0.8) — store ops + CRUD in services/gallery_albums.py ───────────
 
 
 class AlbumCreateRequest(BaseModel):
@@ -663,454 +404,6 @@ class AlbumPathsRequest(BaseModel):
     paths: list[str] = []
 
 
-def _apply_privacy_files(paths: list, make_private: bool, key: bytes) -> tuple:
-    """Encrypt (make private) or decrypt+restore (make public) files in place.
-
-    Runs in a worker thread.  Returns (done_paths, failed_entries).
-    """
-    done: list[str] = []
-    failed: list[dict] = []
-    for ap in paths:
-        enc = ap + ENC_SUFFIX
-        try:
-            if make_private:
-                if not os.path.isfile(enc):
-                    _encrypt_file(ap, key)  # already encrypted → flag only
-            elif os.path.isfile(enc):
-                _decrypt_file(enc, key)  # legacy unencrypted private: nothing to do
-        except Exception as exc:
-            failed.append({"path": ap, "error": str(exc)})
-            continue
-        done.append(ap)
-    return done, failed
-
-
-@router.post("/private")
-async def gallery_set_private(body: GalleryPrivateRequest, request: Request) -> dict:
-    """Move items to/from the Private section.
-
-    Making private encrypts each file at rest (<path>.ethos.enc); making public
-    decrypts and restores the original.  Both need the AES key, supplied via an
-    active Private session (``ps``) or the PIN itself (``pin``). Only regular
-    media files inside a configured library folder are accepted; unknown paths
-    come back in `failed` with an error.
-    """
-    cfg = _load_config()
-    roots = [f["path"] for f in cfg.get("folders", [])]
-    if not roots:
-        raise HTTPException(status_code=400, detail="No library folders configured")
-    allowed_exts = IMAGE_EXTS | VIDEO_EXTS
-    wanted: set[str] = set()
-    failed: list[dict] = []
-    for p in body.paths[:500]:
-        if not isinstance(p, str) or not p:
-            continue
-        ap = os.path.abspath(os.path.expanduser(p))
-        if not any(ap == r or ap.startswith(r + os.sep) for r in roots):
-            failed.append({"path": p, "error": "outside library"})
-            continue
-        ext = os.path.splitext(ap)[1].lower()
-        if ext not in allowed_exts:
-            failed.append({"path": p, "error": "not a media file"})
-            continue
-        wanted.add(ap)
-    updated = 0
-    indexed: set[str] = set()
-    rows: dict[str, int] = {}
-    if wanted:
-        conn = sqlite3.connect(_db_path(), timeout=15.0)
-        try:
-            cur = conn.cursor()
-            marks = ",".join("?" * len(wanted))
-            rows = {
-                row[0]: row[1]
-                for row in cur.execute(f"SELECT path, private FROM media WHERE path IN ({marks})", tuple(wanted))
-            }
-        finally:
-            conn.close()
-    indexed = set(rows)
-
-    # Do we actually need the key? (encrypting new files / decrypting existing ones)
-    if body.private:
-        need_key = any(os.path.isfile(p) and not os.path.isfile(p + ENC_SUFFIX) for p in indexed)
-    else:
-        need_key = any(rows[p] and os.path.isfile(p + ENC_SUFFIX) for p in indexed)
-
-    key: Optional[bytes] = None
-    if need_key:
-        key, err = _resolve_priv_key(request, body.pin, body.ps)
-        if key is None:
-            status = 409 if err == "pin_not_set" else 403
-            raise HTTPException(status_code=status, detail=err)
-
-    done: list[str] = []
-    if indexed:
-        loop = asyncio.get_running_loop()
-        done, ffailed = await loop.run_in_executor(
-            None, _apply_privacy_files, sorted(indexed), body.private, key or b""
-        )
-        failed.extend(ffailed)
-
-    if done:
-        flag = 1 if body.private else 0
-        conn = sqlite3.connect(_db_path(), timeout=15.0)
-        try:
-            cur = conn.cursor()
-            for ap in sorted(done):
-                cur.execute("UPDATE media SET private=? WHERE path=?", (flag, ap))
-            conn.commit()
-        finally:
-            conn.close()
-    failed.extend({"path": p, "error": "not indexed yet"} for p in sorted(wanted - indexed))
-
-    flag = bool(body.private)
-    done_set = set(done)
-    for it in _index_state["items"]:
-        if it["path"] in done_set:
-            it["private"] = flag
-    return {"ok": True, "updated": len(done), "failed": failed}
-
-
-@router.post("/favorite")
-async def gallery_set_favorite(body: GalleryFavoriteRequest) -> dict:
-    """Star/unstar items (Favorites view). Flag only — no file changes.
-
-    Paths must already be in the index; unknown paths come back in `failed`
-    with 'not indexed yet' so the UI can retry after a rescan.
-    """
-    wanted: set[str] = set()
-    for p in body.paths[:500]:
-        if isinstance(p, str) and p:
-            wanted.add(os.path.abspath(os.path.expanduser(p)))
-    flag = bool(body.favorite)
-    done: list[str] = []
-    if wanted:
-        conn = sqlite3.connect(_db_path(), timeout=15.0)
-        try:
-            cur = conn.cursor()
-            marks = ",".join("?" * len(wanted))
-            indexed = {row[0] for row in cur.execute(f"SELECT path FROM media WHERE path IN ({marks})", tuple(wanted))}
-            if indexed:
-                cur.executemany(
-                    "UPDATE media SET favorite=? WHERE path=?", [(1 if flag else 0, p) for p in sorted(indexed)]
-                )
-                conn.commit()
-            done = sorted(indexed)
-        finally:
-            conn.close()
-    failed = [{"path": p, "error": "not indexed yet"} for p in sorted(wanted - set(done))]
-    done_set = set(done)
-    for it in _index_state["items"]:
-        if it["path"] in done_set:
-            it["favorite"] = flag
-    return {"ok": True, "updated": len(done), "failed": failed}
-
-
-# ── Private PIN management + session-gated media endpoints ───────────────────
-
-
-class PinSetRequest(BaseModel):
-    action: str = "set"  # 'set' (first time) | 'change'
-    new_pin: str = ""
-    old_pin: str = ""
-
-
-class PinVerifyRequest(BaseModel):
-    pin: str = ""
-
-
-@router.get("/private-pin/status")
-async def gallery_private_pin_status() -> dict:
-    """Whether a Private PIN is configured (drives create-vs-enter UI)."""
-    cfg = _load_config()
-    return {"set": bool((cfg.get("private_pin") or {}).get("hash"))}
-
-
-@router.post("/private-pin/verify")
-async def gallery_private_pin_verify(body: PinVerifyRequest, request: Request) -> dict:
-    """Check the PIN and issue a short-lived Private session token.
-
-    The token (ps_token) lives only in server memory for SESSION_TTL seconds
-    and is bound to the logged-in user.  It unlocks view=private listings,
-    private media/thumbnails, and privacy toggles without re-entering the PIN.
-    """
-    user = _request_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="unauthenticated")
-    pin_cfg = _load_config().get("private_pin") or {}
-    if not pin_cfg.get("hash"):
-        raise HTTPException(status_code=409, detail="pin_not_set")
-    if not hmac.compare_digest(_pin_hash(body.pin, pin_cfg["salt"]), pin_cfg["hash"]):
-        raise HTTPException(status_code=403, detail="wrong_pin")
-    key = _enc_key(body.pin, pin_cfg["enc_salt"])
-    return {"ok": True, "ps_token": _issue_session(user, key)}
-
-
-@router.post("/private-pin")
-async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict:
-    """Set the Private PIN (first time) or change it.
-
-    'set': stores PBKDF2 hash + encryption salt, then encrypts any items that
-    were already flagged private but still sit on disk in plaintext.
-    'change': verifies old_pin, re-encrypts every encrypted private file with a
-    key derived from the new PIN (same enc_salt), then updates the stored hash.
-    Both return a fresh ps_token so the UI can continue without another prompt.
-    """
-    user = _request_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="unauthenticated")
-    cfg = _load_config()
-    pin_cfg = dict(cfg.get("private_pin") or {})
-
-    if body.action == "set":
-        if pin_cfg.get("hash"):
-            raise HTTPException(status_code=409, detail="pin_already_set")
-        if len(body.new_pin) < PIN_MIN_LEN:
-            raise HTTPException(status_code=400, detail=f"PIN must be at least {PIN_MIN_LEN} characters")
-        salt = secrets.token_hex(16)
-        enc_salt = secrets.token_hex(16)
-        key = _enc_key(body.new_pin, enc_salt)
-        # Persist the PIN first so it survives a crash mid-migration.
-        pin_cfg.update(salt=salt, hash=_pin_hash(body.new_pin, salt), enc_salt=enc_salt)
-        cfg["private_pin"] = pin_cfg
-        _save_config(cfg)
-        migrated = 0
-        failed_paths: list[str] = []
-        for it in list(_index_state["items"]):
-            if not it.get("private"):
-                continue
-            ap, enc = it["path"], it["path"] + ENC_SUFFIX
-            try:
-                if os.path.isfile(ap) and not os.path.isfile(enc):
-                    await asyncio.to_thread(_encrypt_file, ap, key)
-                    migrated += 1
-            except Exception as exc:
-                logger.warning("PIN set: migration failed for %s: %s", ap, exc)
-                failed_paths.append(ap)
-        if failed_paths:
-            # A plaintext file must never stay flagged private (it would be
-            # served unencrypted via /api/files/raw) — revert those flags.
-            conn = sqlite3.connect(_db_path(), timeout=15.0)
-            try:
-                for ap in failed_paths:
-                    conn.execute("UPDATE media SET private=0 WHERE path=?", (ap,))
-                conn.commit()
-            finally:
-                conn.close()
-            for it in _index_state["items"]:
-                if it["path"] in set(failed_paths):
-                    it["private"] = False
-        return {"ok": True, "ps_token": _issue_session(user, key), "migrated": migrated, "failed": failed_paths}
-
-    if body.action == "change":
-        if not pin_cfg.get("hash"):
-            raise HTTPException(status_code=409, detail="pin_not_set")
-        if not hmac.compare_digest(_pin_hash(body.old_pin, pin_cfg["salt"]), pin_cfg["hash"]):
-            raise HTTPException(status_code=403, detail="wrong_pin")
-        if len(body.new_pin) < PIN_MIN_LEN:
-            raise HTTPException(status_code=400, detail=f"PIN must be at least {PIN_MIN_LEN} characters")
-        old_key = _enc_key(body.old_pin, pin_cfg["enc_salt"])
-        new_key = _enc_key(body.new_pin, pin_cfg["enc_salt"])
-        # Re-key every encrypted private file BEFORE updating the stored hash,
-        # so a crash mid-way leaves the old PIN still valid and files intact.
-        reencrypted = 0
-        done_enc: list[str] = []
-        failed_paths: list[str] = []
-        for it in list(_index_state["items"]):
-            if not it.get("private"):
-                continue
-            enc, ap = it["path"] + ENC_SUFFIX, it["path"]
-            try:
-                if os.path.isfile(enc):
-                    await asyncio.to_thread(_reencrypt_file, enc, old_key, new_key)
-                    done_enc.append(enc)
-                    reencrypted += 1
-            except Exception as exc:
-                logger.warning("PIN change: re-encryption failed for %s: %s", ap, exc)
-                failed_paths.append(ap)
-        if failed_paths:
-            # Roll the already re-keyed files back to the old key so the whole
-            # set stays consistent with the (still stored) old PIN.
-            for enc in done_enc:
-                try:
-                    await asyncio.to_thread(_reencrypt_file, enc, new_key, old_key)
-                except Exception as exc:
-                    logger.error("PIN change: rollback failed for %s: %s", enc, exc)
-            # Aborting keeps the stored hash on the old PIN; any file that was
-            # already re-keyed is recoverable with the new PIN only — refuse to
-            # switch until every file has been converted.
-            raise HTTPException(
-                status_code=500,
-                detail=f"re-encryption failed for {len(failed_paths)} file(s): "
-                f"{', '.join(os.path.basename(p) for p in failed_paths[:3])}",
-            )
-        salt = secrets.token_hex(16)
-        pin_cfg.update(salt=salt, hash=_pin_hash(body.new_pin, salt))
-        cfg["private_pin"] = pin_cfg
-        _save_config(cfg)
-        # Old sessions still hold the old AES key — drop them all.
-        _priv_sessions.clear()
-        return {"ok": True, "ps_token": _issue_session(user, new_key), "reencrypted": reencrypted}
-
-    raise HTTPException(status_code=400, detail="unknown action")
-
-
-@router.get("/private-media")
-async def gallery_private_media(request: Request, path: str = Query(...), ps: str = Query(default="")):
-    """Decrypted bytes of one private item (session-gated).
-
-    Decrypts to a 0600 temp file so Range requests work for videos, then the
-    temp file is deleted as soon as the response finishes.  No plaintext copy
-    is ever persisted.
-    """
-    _user, key = _require_priv_session(request, ps)
-    ap = _private_item_path(path)
-    enc = ap + ENC_SUFFIX
-    if not os.path.isfile(enc):
-        raise HTTPException(status_code=404, detail="Encrypted file missing")
-    loop = asyncio.get_running_loop()
-    try:
-        tmp = await loop.run_in_executor(None, _decrypt_to_tmp, enc, key, ap)
-    except (InvalidTag, ValueError) as exc:
-        raise HTTPException(status_code=409, detail=f"decryption_failed: {exc}")
-    media_type = mimetypes.guess_type(ap)[0] or "application/octet-stream"
-    return FileResponse(tmp, media_type=media_type, background=BackgroundTask(_rm_quiet, tmp))
-
-
-@router.get("/private-thumb")
-async def gallery_private_thumb(
-    request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640), ps: str = Query(default="")
-):
-    """On-the-fly WebP thumbnail for a private item (session-gated).
-
-    Cached in memory only — plaintext derivatives of private media are never
-    written to disk.
-    """
-    _user, key = _require_priv_session(request, ps)
-    ap = _private_item_path(path)
-    enc = ap + ENC_SUFFIX
-    if not os.path.isfile(enc):
-        raise HTTPException(status_code=404, detail="Encrypted file missing")
-    st = os.stat(enc)
-    ck = (ap, size)
-    hit = _priv_thumb_cache.get(ck)
-    if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
-        return Response(content=hit[2], media_type="image/webp")
-
-    loop = asyncio.get_running_loop()
-    ext = os.path.splitext(ap)[1].lower()
-    try:
-        if ext in IMAGE_EXTS:
-            webp: Optional[bytes] = await loop.run_in_executor(None, _private_image_thumb, enc, key, size)
-        else:
-            webp = await asyncio.wait_for(
-                loop.run_in_executor(None, _private_video_thumb, enc, key, ap, size), timeout=90
-            )
-    except (InvalidTag, ValueError) as exc:
-        raise HTTPException(status_code=409, detail=f"decryption_failed: {exc}")
-
-    if webp is None:
-        return _video_fallback_svg(size)
-    if len(_priv_thumb_cache) > 128:
-        _priv_thumb_cache.pop(next(iter(_priv_thumb_cache)))  # evict oldest
-    _priv_thumb_cache[ck] = (st.st_mtime, st.st_size, webp)
-    return Response(content=webp, media_type="image/webp")
-
-
-@router.get("/private-download")
-async def gallery_private_download(request: Request, path: str = Query(...), ps: str = Query(default="")):
-    """Download a private item — serves the ENCRYPTED blob as an attachment.
-
-    A copied/downloaded file is therefore useless without the PIN; in-app
-    viewing (private-media) is the only way to see it decrypted.
-    """
-    _user, _key = _require_priv_session(request, ps)
-    ap = _private_item_path(path)
-    enc = ap + ENC_SUFFIX
-    if not os.path.isfile(enc):
-        raise HTTPException(status_code=404, detail="Encrypted file missing")
-    return FileResponse(enc, media_type="application/octet-stream", filename=os.path.basename(ap) + ENC_SUFFIX)
-
-
-# Filter/sort/facet helpers (_filter_items … _blurry_filter) moved to
-# services/gallery_facets.py (#193); imported at the top of this module.
-
-
-# ── Albums (P0.8) — JSON store of named path collections ─────────────────────
-# Shape: [{"id": "a1b2c3d4e5f6", "name": "Wedding", "paths": [abs paths], "created": epoch}]
-
-ALBUMS_LOCK = asyncio.Lock()
-
-
-def _load_albums() -> list:
-    data = _library().albums_store.load()
-    return [a for a in data if isinstance(a, dict) and a.get("id")] if isinstance(data, list) else []
-
-
-def _save_albums(albums: list) -> None:
-    _library().albums_store.save(albums)
-
-
-def _find_album(album_id: str) -> Optional[dict]:
-    for a in _load_albums():
-        if a.get("id") == album_id:
-            return a
-    return None
-
-
-def _album_path_set(album_id: str) -> set:
-    a = _find_album(album_id)
-    return {p for p in (a or {}).get("paths", []) if isinstance(p, str)}
-
-
-def _albums_for(username: str) -> list:
-    """Albums from an explicit account's store (read-only sharing view)."""
-    data = _library(username).albums_store.load()
-    return [a for a in data if isinstance(a, dict) and a.get("id")] if isinstance(data, list) else []
-
-
-def _album_path_set_for(username: str, album_id: str) -> set:
-    for album in _albums_for(username):
-        if album.get("id") == album_id:
-            return {p for p in (album.get("paths") or []) if isinstance(p, str)}
-    return set()
-
-
-def get_album(album_id: str) -> Optional[dict]:
-    """The caller's album by id — public helper for the share-links router."""
-    return _find_album(album_id)
-
-
-def album_public_paths(username: str, album_id: str) -> list[str]:
-    """Public file paths of one account's Photos album.
-
-    Private items and encrypted blobs are always excluded, and only indexed
-    paths are served (a path that left the index — deleted or made private —
-    never passes). Returns [] when the album does not exist. Public helper
-    consumed by the share-links router for tokenised album URLs (#5).
-    """
-    name = user_data.safe_username(username)
-    lib = _library(name)
-    album = next((a for a in _albums_for(name) if a.get("id") == album_id), None)
-    if album is None:
-        return []
-    indexed = {it["path"]: it for it in (lib.state["items"] or [])}
-    out: list[str] = []
-    seen: set[str] = set()
-    for p in album.get("paths", []):
-        if not isinstance(p, str):
-            continue
-        ap = os.path.abspath(os.path.expanduser(p))
-        if ap in seen:
-            continue
-        it = indexed.get(ap)
-        if it is None or it.get("private") or str(it.get("path") or "").endswith(ENC_SUFFIX):
-            continue
-        seen.add(ap)
-        out.append(ap)
-    return out
-
-
 @router.get("/albums")
 async def gallery_list_albums(owner: str = Query(default="")) -> dict:
     """Album list with live counts.
@@ -1118,627 +411,32 @@ async def gallery_list_albums(owner: str = Query(default="")) -> dict:
     `owner` switches to a read-only shared view: only albums explicitly granted
     to the caller by that account are returned, each tagged `shared: true`.
     """
-    caller = user_data.current_username()
-    if owner and owner != caller:
-        grants = [
-            g for g in sharing_service.list_incoming(caller) if g.get("kind") == "album" and g.get("owner") == owner
-        ]
-        if not grants:
-            raise HTTPException(status_code=403, detail="No albums shared by this user")
-        granted = {str(g.get("resource") or "") for g in grants}
-        indexed = {
-            it["path"]
-            for it in (_library(owner).state["items"] or [])
-            if not it.get("private") and not str(it.get("path") or "").endswith(ENC_SUFFIX)
-        }
-        out = []
-        for album in _albums_for(owner):
-            if album["id"] not in granted:
-                continue
-            paths = [p for p in album.get("paths", []) if isinstance(p, str)]
-            out.append(
-                {
-                    "id": album["id"],
-                    "name": album.get("name", ""),
-                    "count": sum(1 for p in paths if p in indexed),
-                    "created": float(album.get("created") or 0),
-                    "owner": owner,
-                    "shared": True,
-                }
-            )
-        return {"albums": out, "owner": owner}
-
-    indexed = {it["path"] for it in (_index_state["items"] or [])}
-    out = []
-    for a in _load_albums():
-        paths = [p for p in a.get("paths", []) if isinstance(p, str)]
-        out.append(
-            {
-                "id": a["id"],
-                "name": a.get("name", ""),
-                "count": sum(1 for p in paths if p in indexed),
-                "created": float(a.get("created") or 0),
-            }
-        )
-    return {"albums": out}
+    return gallery_albums.list_albums(user_data.current_username(), owner)
 
 
 @router.post("/albums")
 async def gallery_create_album(body: AlbumCreateRequest) -> dict:
-    name = (body.name or "").strip()[:80]
-    if not name:
-        raise HTTPException(status_code=400, detail="name required")
-    async with ALBUMS_LOCK:
-        albums = _load_albums()
-        if any((a.get("name") or "").lower() == name.lower() for a in albums):
-            raise HTTPException(status_code=409, detail="an album with this name exists")
-        album = {"id": secrets.token_hex(6), "name": name, "paths": [], "created": time.time()}
-        albums.append(album)
-        _save_albums(albums)
-    return {"ok": True, "album": {"id": album["id"], "name": album["name"], "count": 0, "created": album["created"]}}
+    return await gallery_albums.create_album(body.name)
 
 
 @router.delete("/albums/{album_id}")
 async def gallery_delete_album(album_id: str) -> dict:
-    async with ALBUMS_LOCK:
-        albums = _load_albums()
-        kept = [a for a in albums if a.get("id") != album_id]
-        if len(kept) == len(albums):
-            raise HTTPException(status_code=404, detail="unknown album")
-        _save_albums(kept)
-    return {"ok": True}
+    return await gallery_albums.delete_album(album_id)
 
 
 @router.post("/albums/{album_id}/add")
 async def gallery_album_add(album_id: str, body: AlbumPathsRequest) -> dict:
     """Add items to an album. Only indexed paths are accepted; the rest come
     back in `failed` so the UI can retry after a rescan."""
-    async with ALBUMS_LOCK:
-        albums = _load_albums()
-        album = next((a for a in albums if a.get("id") == album_id), None)
-        if album is None:
-            raise HTTPException(status_code=404, detail="unknown album")
-        indexed = {it["path"] for it in (_index_state["items"] or [])}
-        have = set(album.get("paths", []))
-        added = 0
-        failed: list[str] = []
-        for p in body.paths[:500]:
-            if not isinstance(p, str) or not p:
-                continue
-            ap = os.path.abspath(os.path.expanduser(p))
-            if ap not in indexed:
-                failed.append(ap)
-                continue
-            if ap not in have:
-                have.add(ap)
-                added += 1
-        album["paths"] = sorted(have)
-        _save_albums(albums)
-    return {"ok": True, "added": added, "failed": failed}
+    return await gallery_albums.add_paths(album_id, body.paths)
 
 
 @router.post("/albums/{album_id}/remove")
 async def gallery_album_remove(album_id: str, body: AlbumPathsRequest) -> dict:
-    async with ALBUMS_LOCK:
-        albums = _load_albums()
-        album = next((a for a in albums if a.get("id") == album_id), None)
-        if album is None:
-            raise HTTPException(status_code=404, detail="unknown album")
-        drop = {os.path.abspath(os.path.expanduser(p)) for p in body.paths[:500] if isinstance(p, str) and p}
-        before = len(album.get("paths", []))
-        album["paths"] = [p for p in album.get("paths", []) if p not in drop]
-        _save_albums(albums)
-    return {"ok": True, "removed": before - len(album["paths"])}
+    return await gallery_albums.remove_paths(album_id, body.paths)
 
 
-@router.get("/items")
-async def gallery_items(
-    request: Request,
-    folder: str = Query(default="", description="Restrict to this folder (recursive). Empty = whole library."),
-    offset: int = Query(default=0, ge=0),
-    limit: int = Query(default=60, ge=1, le=200),
-    sort: str = Query(default="", description="date_desc|date_asc|name_asc|size_desc (empty → config default)"),
-    q: str = Query(default="", description="Case-insensitive filename/folder/camera search."),
-    camera: str = Query(default="", description="Exact camera make/model (composes with q, unlike a merged q string)"),
-    view: str = Query(default="", description="''=normal views (private items hidden) | 'private'=only private items"),
-    day: str = Query(
-        default="",
-        description="'YYYY-MM-DD' — restrict to one local calendar day (effective date). Index-backed scopes only.",
-    ),
-    fav: str = Query(
-        default="",
-        description="'1' — only favorited items (within the current scope; private items still hidden without a session)",
-    ),
-    album: str = Query(
-        default="",
-        description="Album id — restrict to that album's items (private members stay hidden without a Private session)",
-    ),
-    owner: str = Query(default="", description="Read-only shared album: the album owner's username"),
-    tag: str = Query(
-        default="",
-        description="Exact AI tag (case-insensitive) — only items whose cached suggestions contain it.",
-    ),
-    blurry: str = Query(
-        default="",
-        description=(
-            "'1' — only low-sharpness items (scored via the Photos ML engine analysis pass; unscored items never match)"
-        ),
-    ),
-):
-    """Paginated media items straight from the index.
-
-    Returns {total, offset, limit, items:[...], folders:[{path,name,count}]} —
-    `folders` are facet children of the current selection (roots or folder).
-    Lazy triggers a background rescan when the index is empty/stale and tells
-    the client via the `stale` flag while one is in flight.
-
-    view=private additionally requires an active Private session: pass the
-    ps_token from /private-pin/verify as ?ps=… (a plain login is not enough).
-
-    `owner` requires an album grant, ignores `folder`, forbids the private view
-    and reads the owner's index; private/encrypted items are never returned.
-    """
-    caller = user_data.current_username()
-    if owner and owner != caller:
-        if not album:
-            raise HTTPException(status_code=400, detail="album required for a shared view")
-        if view == "private":
-            raise HTTPException(status_code=403, detail="private items are not shared")
-        if not sharing_service.allows_resource(caller, owner, "album", album):
-            raise HTTPException(status_code=404, detail="unknown album")
-        aset = _album_path_set_for(owner, album)
-        items = [
-            it
-            for it in (_library(owner).state["items"] or [])
-            if it.get("path") in aset and not it.get("private") and not str(it.get("path") or "").endswith(ENC_SUFFIX)
-        ]
-        items = _apply_view_filters(items, q=q, camera=camera, fav=(fav == "1"))
-        items = _apply_tail_filters(items, caller=caller, tag=tag, blurry=(blurry == "1"), day=day)
-        total = len(items)
-        ordered = _sort_items(items, sort or "date_desc")
-        page = ordered[offset : offset + limit]
-        return {
-            "total": total,
-            "offset": offset,
-            "limit": limit,
-            "items": [dict(it) for it in page],
-            "folders": [],
-            "stale": False,
-            "owner": owner,
-            "album": album,
-        }
-
-    if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
-            raise HTTPException(status_code=403, detail="pin_required")
-
-    cfg = _load_config()
-    roots = [f["path"] for f in cfg["folders"]]
-
-    # Lazy: kick a background rescan if the index is empty/stale.
-    _ensure_fresh_index()
-
-    if not sort:
-        sort = str(cfg["options"].get("sort", "date_desc"))
-    include_videos = bool(cfg["options"].get("include_videos", True))
-
-    # Ad-hoc folder (e.g. "Open in Gallery" from File Manager) that is not part
-    # of the configured library → live scan instead of the index.
-    if folder:
-        abs_folder = os.path.abspath(os.path.expanduser(folder))
-        under_root = any(abs_folder == r or abs_folder.startswith(r + os.sep) for r in roots)
-        if not under_root and _is_allowed_read(abs_folder):
-            loop = asyncio.get_running_loop()
-            found = await loop.run_in_executor(None, _walk_folder_sync, abs_folder, include_videos)
-            if not include_videos:
-                found = [f for f in found if f["file_type"] != "video"]
-            if q:
-                ql = q.lower()
-                found = [f for f in found if ql in f["name"].lower()]
-            if blurry == "1":
-                # Live-scanned items carry no sharpness scores → uniform
-                # semantics: the filter matches nothing (never a 500).
-                found = _blurry_filter(found)
-            total = len(found)
-            ordered = _sort_items([{**f, "type": f["file_type"]} for f in found], sort)
-            page = ordered[offset : offset + limit]
-            return {
-                "total": total,
-                "offset": offset,
-                "limit": limit,
-                "items": [dict(it) for it in page],
-                "folders": [],
-                "stale": False,
-            }
-
-    if folder and (not roots):
-        return {"total": 0, "offset": offset, "limit": limit, "items": [], "folders": []}
-
-    # Privacy scope: private items are hidden from normal views and only
-    # visible in the dedicated Private section (view=private).
-    scoped = _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos)
-    filtered = _apply_view_filters(
-        scoped,
-        q=q,
-        camera=camera,
-        fav=(fav == "1"),
-        album_id=album,
-        find_album=_find_album,
-        album_paths=_album_path_set,
-    )
-    filtered = _apply_tail_filters(filtered, caller=caller, tag=tag, blurry=(blurry == "1"), day=day)
-    total = len(filtered)
-    ordered = _sort_items(filtered, sort)
-    page = ordered[offset : offset + limit]
-
-    return {
-        "total": total,
-        "offset": offset,
-        "limit": limit,
-        "items": [dict(it) for it in page],
-        # Facets are children of the current folder (or of the library roots
-        # at the top level) and reflect the active search/filters.
-        "folders": _top_folders(filtered, roots, folder),
-        "stale": bool(_index_state["scanning"]),
-    }
-
-
-@router.get("/months")
-async def gallery_months(
-    request: Request,
-    folder: str = Query(default="", description="Restrict to this folder (recursive)."),
-    q: str = Query(default="", description="Case-insensitive filename/folder/camera search."),
-    camera: str = Query(default="", description="Exact camera make/model filter."),
-    view: str = Query(default="", description="''=normal | 'private' (requires ps session)"),
-    fav: str = Query(default="", description="'1' — only favorited items."),
-    album: str = Query(default="", description="Album id filter."),
-):
-    """Per-month item counts for the Timeline view.
-
-    Same scoping as /items (search, camera, favourites, album); months are
-    keyed in local time so labels match what the grid shows. Newest month
-    first.
-    """
-    if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
-            raise HTTPException(status_code=403, detail="pin_required")
-
-    cfg = _load_config()
-    include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(
-        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
-        q=q,
-        camera=camera,
-        fav=(fav == "1"),
-        album_id=album,
-        find_album=_find_album,
-        album_paths=_album_path_set,
-    )
-    return _compute_months(scoped)
-
-
-GEO_DEFAULT_LIMIT = 500
-GEO_MAX_LIMIT = 2000
-
-
-@router.get("/geo")
-async def gallery_geo(
-    folder: str = Query(default="", description="Restrict to this folder (recursive). Empty = whole library."),
-    limit: int = Query(
-        default=GEO_DEFAULT_LIMIT, ge=1, le=GEO_MAX_LIMIT, description=f"Max items returned (1–{GEO_MAX_LIMIT})."
-    ),
-):
-    """Geo-tagged items for the map view — straight from the index, bounded.
-
-    Same scoping as the normal /items views: the caller's configured library
-    only (router-level path scope + per-identity index), private and
-    encrypted items are never returned. No new scanning — reuses the EXIF
-    GPS already extracted at scan time (`media.lat`/`media.lon`).
-
-    Returns {total, limit, stale, items:[{path,name,folder,taken,lat,lon,
-    thumb}]} newest-first; `thumb` is a ready-to-use thumbnail URL.
-    """
-    _ensure_fresh_index()
-    cfg = _load_config()
-    include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _scoped_items(_index_state["items"] or [], folder, view_private=False, include_videos=include_videos)
-    computed = _compute_geo(scoped, limit)
-    return {
-        "total": computed["total"],
-        "limit": limit,
-        "stale": bool(_index_state["scanning"]),
-        "items": computed["items"],
-    }
-
-
-@router.get("/cameras")
-async def gallery_cameras(
-    request: Request,
-    folder: str = Query(default="", description="Restrict to this folder (recursive)."),
-    q: str = Query(default="", description="Case-insensitive filename/camera search."),
-    view: str = Query(default="", description="''=normal | 'private' (requires ps session)"),
-    fav: str = Query(default="", description="'1' — only favorited items."),
-    album: str = Query(default="", description="Album id filter."),
-):
-    """Distinct camera make/model strings with counts, for the Camera facet.
-
-    Returns [{camera, count}] sorted by count desc, then name asc.
-    """
-    if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
-            raise HTTPException(status_code=403, detail="pin_required")
-
-    cfg = _load_config()
-    include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(
-        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
-        q=q,
-        fav=(fav == "1"),
-        album_id=album,
-        find_album=_find_album,
-        album_paths=_album_path_set,
-    )
-    return _compute_cameras(scoped)
-
-
-@router.get("/calendar")
-async def gallery_calendar(
-    request: Request,
-    month: str = Query(..., description="'YYYY-MM' — the month to render"),
-    folder: str = Query(default="", description="Restrict to this folder (recursive)."),
-    view: str = Query(default="", description="''=normal | 'private' (requires ps session)"),
-    q: str = Query(default="", description="Case-insensitive name/folder/camera search."),
-    camera: str = Query(default="", description="Exact camera make/model filter."),
-    fav: str = Query(default="", description="'1' — only favorited items."),
-    album: str = Query(default="", description="Album id filter."),
-):
-    """Per-day item counts for the Calendar view.
-
-    Same scoping as /items (search, camera, favourites, album). Days are keyed
-    in local time; each day carries up to three sample items so the UI can show
-    mini-thumbnails without extra requests. Newest activity first within a day
-    is irrelevant — samples keep date order (oldest first).
-    """
-    if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
-            raise HTTPException(status_code=403, detail="pin_required")
-
-    cfg = _load_config()
-    include_videos = bool(cfg["options"].get("include_videos", True))
-    scoped = _apply_view_filters(
-        _scoped_items(_index_state["items"] or [], folder, view == "private", include_videos),
-        q=q,
-        camera=camera,
-        fav=(fav == "1"),
-        album_id=album,
-        find_album=_find_album,
-        album_paths=_album_path_set,
-    )
-    return _compute_calendar(scoped, month)
-
-
-# ── Per-file metadata (EXIF) — on demand, not indexed ───────────────────────
-
-
-def _read_meta(src: str, orig: str) -> dict:
-    """File + EXIF metadata for one media file (best-effort; never raises).
-
-    `src` is the readable file (decrypted temp for private items), `orig` the
-    on-disk path used for size/date and MIME detection.
-    """
-    meta: dict = {"path": orig}
-    try:
-        st = os.stat(orig) if os.path.exists(orig) else os.stat(src)
-        meta["size"] = int(st.st_size)
-        meta["mtime"] = int(st.st_mtime)
-    except OSError:
-        pass  # probe failure means 'not present'
-    mime = mimetypes.guess_type(orig)[0] or ""
-    if not mime.startswith("image/"):
-        return meta  # videos: basic file info only
-    try:
-        with Image.open(src) as img:
-            w, h = img.size
-            exif = img.getexif()
-            meta["width"] = int(w)
-            meta["height"] = int(h)
-
-            def s(tag):
-                v = exif.get(tag)
-                return str(v).strip() if v is not None else None
-
-            try:
-                eifd = exif.get_ifd(0x8769)  # ExifIFD
-            except Exception:
-                eifd = None
-
-            def es(tag):
-                if eifd is None:
-                    return None
-                v = eifd.get(tag)
-                return str(v).strip() if v is not None else None
-
-            def num(tag, where=0):
-                try:
-                    src_ifd = exif if where == 0 else eifd
-                    if src_ifd is None:
-                        return None
-                    v = src_ifd.get(tag)
-                    return float(v) if v is not None else None
-                except Exception:
-                    return None
-
-            make, model, software = s(0x010F), s(0x0110), s(0x0131)
-            lens_make, lens_model = es(0xA432), es(0xA433)
-            if make:
-                meta["make"] = make
-            if model:
-                meta["model"] = model
-            if software and (not make or software.lower() != make.lower()):
-                meta["software"] = software
-            lens = " ".join(x for x in (lens_make, lens_model) if x).strip()
-            if lens:
-                meta["lens"] = lens
-            aperture = num(0x829D, 1)  # FNumber
-            shutter = num(0x829A, 1)  # ExposureTime (s)
-            iso = num(0x8827, 1)  # ISOSpeedRatings
-            focal = num(0x920A, 1)  # FocalLength (mm)
-            if aperture:
-                meta["aperture"] = round(aperture, 2)
-            if shutter and shutter > 0:
-                meta["shutter_s"] = float(shutter)
-            if iso:
-                meta["iso"] = int(iso)
-            if focal:
-                meta["focal_length_mm"] = round(focal, 1)
-
-            try:
-                gps_ifd = exif.get_ifd(0x8825)  # GPSInfo
-                if gps_ifd is not None:
-                    lat, lon = _gps_decimal(gps_ifd)
-                    if lat is not None and lon is not None:
-                        meta["lat"] = round(lat, 6)
-                        meta["lon"] = round(lon, 6)
-            except Exception:
-                pass  # intentional: a failure here must not break the caller
-    except Exception:
-        pass  # unreadable/corrupt image → basic file info only
-    return meta
-
-
-@router.get("/meta")
-async def gallery_meta(request: Request, path: str = Query(...), ps: str = Query(default="")):
-    """File + EXIF metadata for one item (public, or session-gated private).
-
-    Private items are decrypted to a 0600 temp file just long enough to read
-    the EXIF header; no plaintext copy is persisted. Items in a shared album
-    are readable through the normal read scope.
-    """
-    ap = path_scope.sanitize_read(path or "")
-    loop = asyncio.get_running_loop()
-    tmp = None
-    try:
-        is_priv = any(it.get("private") and it["path"] == ap for it in _index_state["items"])
-        if is_priv:
-            _user, key = _require_priv_session(request, ps)
-            enc = ap + ENC_SUFFIX
-            if not os.path.isfile(enc):
-                raise HTTPException(status_code=404, detail="Encrypted file missing")
-            tmp = await loop.run_in_executor(None, _decrypt_to_tmp, enc, key, ap)
-            src = tmp
-        else:
-            if not os.path.isfile(ap):
-                raise HTTPException(status_code=404, detail="File not found")
-            src = ap
-        return await loop.run_in_executor(None, _read_meta, src, ap)
-    finally:
-        if tmp:
-            _rm_quiet(tmp)
-
-
-@router.get("/scan")
-async def gallery_scan(
-    paths: str = Query(default="", description="Comma-separated directories; empty → use saved config folders"),
-):
-    """Legacy one-shot recursive scan (used by the v1 UI and File Manager)."""
-    cfg = _load_config()
-    include_videos = bool(cfg["options"].get("include_videos", True))
-
-    if paths.strip():
-        raw_paths = [p.strip() for p in paths.split(",") if p.strip()]
-    else:
-        raw_paths = [f["path"] for f in cfg["folders"]]
-
-    all_files = []
-    for raw_path in raw_paths:
-        try:
-            sanitized = _sanitize(raw_path)
-        except HTTPException:
-            continue
-        all_files.extend(_walk_folder_sync(sanitized, include_videos))
-
-    seen = set()
-    unique = []
-    for f in sorted(all_files, key=lambda x: x["modified"], reverse=True):
-        if f["path"] in seen:
-            continue
-        seen.add(f["path"])
-        unique.append(f)
-    # Keep the legacy flat array shape (v1 UI expects a bare JSON list).
-    return unique
-
-
-def _walk_folder_sync(base_path: str, include_videos: bool) -> List[dict]:
-    """Small standalone walker for the legacy /scan endpoint (no state writes)."""
-    results = []
-    abs_path = os.path.abspath(os.path.expanduser(base_path))
-    if not _is_allowed(abs_path) or not os.path.isdir(abs_path):
-        return results
-    try:
-        for dirpath, dirnames, filenames in os.walk(abs_path, followlinks=False):
-            dirnames[:] = [
-                d for d in dirnames if not d.startswith(".") and not os.path.islink(os.path.join(dirpath, d))
-            ]
-            for fname in filenames:
-                if fname.startswith("."):
-                    continue
-                ext = "." + fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
-                if ext not in MEDIA_EXTS or (ext in VIDEO_EXTS and not include_videos):
-                    continue
-                full_path = os.path.join(dirpath, fname)
-                try:
-                    st = os.stat(full_path)
-                except OSError:
-                    continue
-                results.append(
-                    {
-                        "name": fname,
-                        "path": full_path,
-                        "size": int(st.st_size),
-                        "modified": round(float(st.st_mtime), 3),
-                        "is_dir": False,
-                        "file_type": "image" if ext in IMAGE_EXTS else "video",
-                        "folder": dirpath,
-                    }
-                )
-    except PermissionError:
-        pass  # probe failure means 'not present'
-    return results
-
-
-# ── Faces — Photos ML engine loopback + per-user name store (#157) ─────────
-# The engine (ethos-photos-ml, runtime: venv) clusters faces over explicit
-# paths; the core fetches its clusters over loopback, filters every member
-# through the caller's scope BEFORE anything is returned or persisted (private
-# and .ethos.enc items are never exposed — hard rule), merges user-given names
-# from faces.json (content-based matching: engine cluster ids are positional
-# per scan) and degrades gracefully when the engine is not installed/running.
-
-
-def _faces_visible(members: List[str]) -> List[str]:
-    """Cluster members the caller may see: in scope, not encrypted, not private."""
-    items = _index_state["items"] or []
-    private_paths = {it.get("path") for it in items if it.get("private")}
-    out = []
-    for path in members:
-        if not path or path.endswith(ENC_SUFFIX) or path in private_paths:
-            continue
-        try:
-            path_scope.sanitize(path)
-        except HTTPException:
-            continue
-        out.append(path)
-    return out
-
-
-def _faces_thumb(path: str, items_by_path: dict) -> str:
-    """Thumbnail URL for a member, cache-busted by index mtime (same as /geo)."""
-    modified = int((items_by_path.get(path) or {}).get("modified") or 0)
-    return f"/api/files/thumbnail?path={quote(path, safe='')}&size=150&v={modified}"
+# ── Faces + tags (Photos ML engine domain in services/gallery_ml.py) ─────────
 
 
 class GalleryFaceNameRequest(BaseModel):
@@ -1752,43 +450,12 @@ class GalleryFaceNameRequest(BaseModel):
 async def gallery_faces() -> dict:
     """Face clusters for the caller's library, merged with persisted names.
 
-    Returns {engine:{available}, clusters:[{id,name,named,representative,size,
-    faces,members,thumb}]} — biggest clusters first. Private/encrypted/out-of-
-    scope members are filtered out (a cluster whose members are all filtered is
-    skipped entirely); when the engine package is not installed or not running
-    the response degrades to {"engine":{"available":false},"clusters":[]}.
+    Returns {engine:{available}, clusters:[...]} — biggest clusters first.
+    Private/encrypted/out-of-scope members are filtered out; when the engine
+    package is not installed or not running the response degrades to
+    {"engine":{"available":false},"clusters":[]}.
     """
-    _ensure_fresh_index()
-    username = user_data.current_username()
-    try:
-        clusters = await asyncio.to_thread(photos_ml_service.fetch_clusters)
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        # Graceful degradation: the Photos app shows no faces, nothing crashes.
-        logger.error("Photos ML engine unavailable — returning no faces: %s", exc, exc_info=True)
-        return {"engine": {"available": False}, "clusters": []}
-    named = await asyncio.to_thread(photos_ml_service.load_named, username)
-    items_by_path = {it.get("path"): it for it in (_index_state["items"] or [])}
-    out = []
-    for cluster in clusters:
-        members = _faces_visible(cluster["members"])
-        if not members:
-            continue  # every member private/out-of-scope — never expose the cluster
-        representative = cluster["representative"] if cluster["representative"] in members else members[0]
-        match = photos_ml_service.match_name(members, named)
-        out.append(
-            {
-                "id": cluster["id"],
-                "name": (match or {}).get("name", ""),
-                "named": bool(match),
-                "representative": representative,
-                "size": len(members),
-                "faces": cluster["faces"],
-                "members": members,
-                "thumb": _faces_thumb(representative, items_by_path),
-            }
-        )
-    out.sort(key=lambda c: (-c["size"], str(c["representative"])))
-    return {"engine": {"available": True}, "clusters": out}
+    return await gallery_ml.faces_response()
 
 
 @router.post("/faces/name")
@@ -1800,82 +467,16 @@ async def gallery_faces_name(body: GalleryFaceNameRequest) -> dict:
     the name survives rescans/restarts via per-user faces.json. 503 when the
     engine is unreachable, 404 for an unknown or fully-private cluster.
     """
-    _ensure_fresh_index()
-    username = user_data.current_username()
-    try:
-        clusters = await asyncio.to_thread(photos_ml_service.fetch_clusters)
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        logger.error("Photos ML engine unavailable for naming: %s", exc, exc_info=True)
-        raise HTTPException(status_code=503, detail="engine_unavailable") from None
-    cluster = next((c for c in clusters if c.get("id") == body.cluster_id), None)
-    if cluster is None:
-        raise HTTPException(status_code=404, detail="unknown_cluster")
-    members = _faces_visible(cluster["members"])
-    if not members:
-        # Fully private/out-of-scope: behave as unknown rather than leak existence.
-        raise HTTPException(status_code=404, detail="cluster_not_visible")
-    name = body.name.strip()[: photos_ml_service.NAME_MAX_LEN]
-    if not name:
-        removed = await asyncio.to_thread(photos_ml_service.clear_name, username, members)
-        return {"ok": True, "name": "", "removed": removed}
-    representative = cluster["representative"] if cluster["representative"] in members else members[0]
-    entry = await asyncio.to_thread(photos_ml_service.upsert_name, username, name, members, representative)
-    return {"ok": True, "cluster_id": body.cluster_id, "name": entry["name"]}
-
-
-# ── Tags — Photos ML engine /tags proxy + per-user tags.json cache (#159) ────
-# The engine computes suggested tags (mobilenetv2 / imagenet-1k) for one photo
-# and caches them by content key; the core adds a per-user cache so the `?tag=`
-# filter on /items works without querying the engine per item. Privacy mirrors
-# /faces: private-flagged and .ethos.enc items are never exposed, out-of-scope
-# paths are rejected by path_scope, and the engine only ever sees explicit
-# paths that already passed both gates.
-
-
-def _file_key(abs_path: str) -> str:
-    """Content fingerprint (size:mtime) stamping a cached tag entry."""
-    try:
-        st = os.stat(abs_path)
-    except OSError:
-        return ""
-    return f"{st.st_size}:{int(st.st_mtime)}"
+    return await gallery_ml.set_cluster_name(body.cluster_id, body.name)
 
 
 @router.get("/tags")
 async def gallery_tags(path: str = Query(..., description="Absolute path of the photo to tag")) -> dict:
     """AI tag suggestions for one photo — cache-first, engine on miss.
 
-    Returns {path, tags, cached, computed_at}. The per-user tags.json store
-    answers when its content key still matches the file; a miss (or a changed
-    file) proxies the engine over loopback and persists the result. Private-
-    flagged and .ethos.enc items are never exposed (404 — same rule as /faces);
-    out-of-scope paths are rejected by path_scope. 503 engine_unavailable when
-    the engine is unreachable and nothing valid is cached.
+    Returns {path, tags, cached, computed_at}. Private-flagged and .ethos.enc
+    items are never exposed (404 — same rule as /faces); out-of-scope paths are
+    rejected by path_scope. 503 engine_unavailable when the engine is
+    unreachable and nothing valid is cached.
     """
-    username = user_data.current_username()
-    abs_path = os.path.abspath(os.path.expanduser(path or ""))
-    if not abs_path or abs_path.endswith(ENC_SUFFIX):
-        raise HTTPException(status_code=404, detail="not_found")
-    private_paths = {it.get("path") for it in (_index_state["items"] or []) if it.get("private")}
-    if abs_path in private_paths:
-        raise HTTPException(status_code=404, detail="not_found")
-    try:
-        path_scope.sanitize(abs_path)
-    except HTTPException:
-        raise HTTPException(status_code=404, detail="not_found") from None
-
-    key = _file_key(abs_path)
-    cached = (await asyncio.to_thread(photos_ml_service.load_tag_cache, username)).get(abs_path)
-    if cached and cached.get("tags") and (not key or cached.get("key") == key):
-        return {"path": abs_path, "tags": cached["tags"], "cached": True, "computed_at": cached.get("computed_at")}
-
-    try:
-        result = await asyncio.to_thread(photos_ml_service.fetch_tags, abs_path)
-    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
-        # Graceful degradation: the Photos app hides the tag chips, nothing crashes.
-        logger.error("Photos ML engine unavailable for tags: %s", exc, exc_info=True)
-        raise HTTPException(status_code=503, detail="engine_unavailable") from None
-    await asyncio.to_thread(
-        photos_ml_service.cache_tags, username, abs_path, result["tags"], result["computed_at"], key
-    )
-    return {"path": abs_path, "tags": result["tags"], "cached": result["cached"], "computed_at": result["computed_at"]}
+    return await gallery_ml.tag_suggestions(path)
