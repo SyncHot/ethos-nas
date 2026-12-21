@@ -53,6 +53,13 @@ def main() -> int:
         re.search(r"id:\s*'terminal'[\s\S]{0,400}path:\s*'/terminal'", src) is not None,
     )
 
+    # 2c. /notes is on the shelf (#326 — phone channel of the sticky-notes
+    # package; same pattern, appended entry).
+    check(
+        "PWA_APPS carries the /notes entry",
+        re.search(r"id:\s*'notes'[\s\S]{0,400}path:\s*'/notes'", src) is not None,
+    )
+
     # 3. The tab renders through a dedicated renderer wired into _renderContent.
     check("_renderPwa defined", "function _renderPwa(" in src)
     check(

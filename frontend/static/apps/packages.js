@@ -58,6 +58,15 @@ const PWA_APPS = [
         description: 'Your video library on the phone — installable app, offline support and push notifications.',
     },
     {
+        // #326 — phone channel of the `ethos-sticky-notes` package: same store
+        // through the package proxy, Web Push reminders (docs/notes-pwa.md).
+        id: 'notes',
+        name: 'Sticky Notes',
+        path: '/notes',
+        icon: 'edit',
+        description: 'Quick notes and checklists on the phone — shares your Sticky Notes store, offline queue and reminder push notifications.',
+    },
+    {
         // #327 — admin-only by construction (docs/terminal-pwa.md): the card
         // links to /terminal like any other PWA; the page itself shows the
         // "admin access required" state for non-admin accounts.
