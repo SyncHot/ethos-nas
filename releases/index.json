@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:36:41+00:00",
+  "generated_at": "2026-12-21T10:41:29+00:00",
   "latest": {
-    "version": "2.57.53",
-    "git_sha": "7fcf7e8",
-    "git_sha_full": "7fcf7e85ff36941bf3f169b7ef1a19bc6fca6cd6",
-    "build": 986,
-    "released_at": "2026-12-21T10:36:41+00:00",
-    "notes": "Sharing: date columns now show date + hour"
+    "version": "2.57.54",
+    "git_sha": "bb0bb40",
+    "git_sha_full": "bb0bb40b9821b7bb05d2cc3a80b823abdb98a5c4",
+    "build": 988,
+    "released_at": "2026-12-21T10:41:29+00:00",
+    "notes": "Sharing: Access modal opens immediately with a loading skeleton; double-click guarded; load errors surface as error state + notification"
   },
   "releases": [
+    {
+      "version": "2.57.54",
+      "git_sha": "bb0bb40",
+      "git_sha_full": "bb0bb40b9821b7bb05d2cc3a80b823abdb98a5c4",
+      "build": 988,
+      "released_at": "2026-12-21T10:41:29+00:00",
+      "notes": "Sharing: Access modal opens immediately with a loading skeleton; double-click guarded; load errors surface as error state + notification"
+    },
     {
       "version": "2.57.53",
       "git_sha": "7fcf7e8",
@@ -201,14 +209,6 @@
       "build": 910,
       "released_at": "2026-12-21T04:45:27+00:00",
       "notes": "Photos/Moments: Highlights feed (stats, timeline, highlights) now shows the caller's own library instead of always-empty results"
-    },
-    {
-      "version": "2.57.29",
-      "git_sha": "2e1b8fd",
-      "git_sha_full": "2e1b8fda47e08f2f23b76474868daedd6524ca5a",
-      "build": 907,
-      "released_at": "2026-12-21T01:15:17+00:00",
-      "notes": "Desktop shell: app.js slimmed to imports + wiring; package window renderers and topbar metrics extracted — no behaviour change (#239)"
     }
   ]
 }
