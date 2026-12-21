@@ -241,8 +241,38 @@ blocks the setuid escalation sudo relies on, and `ProtectSystem=strict`/`Protect
 `sudo tee /etc/samba/smb.conf` and media writes fail. Any hardening change must therefore be tested on a
 real box with a share edit and a media copy before it ships (TODO.md P5-01).
 
-Safe additions that were considered: `PrivateTmp=yes` (transcodes already live in `DATA_DIR`),
-`LimitNOFILE=65535`, `Restart=always` (already set).
+### 8.0 Hardening matrix (tested on the QA VM, 2026-12-21)
+
+Each candidate was applied as a drop-in on the QA VM, the service restarted and the functional
+surface re-verified (`files`, `media_cache_transcode`, `video_render`, `upload_guard`,
+`samba_accounts_helper`, `firewall_access_control` — 9/9 test files green; share-edit and media
+copy helpers exercised through their guard tests). `systemd-analyze security ethos-nas` improved
+**9.2 UNSAFE → 7.7 EXPOSED**.
+
+| Option | Verdict | Why |
+|---|---|---|
+| `LimitNOFILE=65535`, `Restart=always` | ✅ shipped earlier | see §8.1 |
+| `PrivateTmp=yes` | ✅ shipped | transcodes/exports already live in `DATA_DIR`; the terminal paste path streams through `docker exec -i`, not a shared `/tmp` |
+| `ProtectKernelTunables=yes` | ✅ shipped | nothing in EthOS or its sudo helpers writes `/proc/sys` (host tuning is a separate admin script) |
+| `ProtectKernelModules=yes` | ✅ shipped | no module load/unload; USB mounts use already-loaded drivers |
+| `ProtectControlGroups=yes` | ✅ shipped | package services are managed by systemd itself, not by the service process |
+| `RestrictRealtime=yes`, `LockPersonality=yes`, `ProtectClock=yes`, `ProtectHostname=yes` | ✅ shipped | no realtime scheduling, personality changes, clock sets or hostname changes anywhere in the codebase |
+| `NoNewPrivileges=yes` | ❌ out | blocks the setuid escalation `sudo` relies on (Samba, firewall, USB, power helpers) |
+| `ProtectSystem=strict` / `ProtectHome` | ❌ out | `sudo tee /etc/samba/smb.conf` and media/user-home writes fail |
+| `ProtectSystem=full` | ❌ out | `/usr` read-only breaks `ethos-system-deps` (apt installs write `/usr`) |
+| `RestrictSUIDSGID=yes` | ❌ out | would strip the setuid bit `sudo` needs |
+| `CapabilityBoundingSet` / `AmbientCapabilities` | ❌ out | sudo children inherit the bounding set; firewall/USB helpers need `CAP_NET_ADMIN`/`CAP_SYS_ADMIN` |
+| `PrivateDevices=yes` | ❌ out | USB mount helpers need real device nodes |
+| `SystemCallFilter` | ❌ out | 40+ threads + arbitrary subprocesses (editors, git, npm) make any seccomp allowlist a breakage risk |
+
+The remaining exposure score is dominated by the sudo-helper design itself; closing it would mean
+replacing the setuid helpers with per-operation root daemons — a separate project, not a unit flag.
+
+Existing installs pick the new options up when `setup_scripts/setup_service.sh` rewrites the unit;
+until then a drop-in works: `sudo mkdir -p /etc/systemd/system/ethos-nas.service.d && printf
+'[Service]\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nRestrictRealtime=yes\nLockPersonality=yes\nProtectClock=yes\nProtectHostname=yes\n' |
+sudo tee /etc/systemd/system/ethos-nas.service.d/90-hardening.conf && sudo systemctl daemon-reload
+&& sudo systemctl restart ethos-nas`.
 
 ### 8.1 Resource limits actually shipped
 

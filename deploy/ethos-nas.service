@@ -36,6 +36,19 @@ ManagedOOMPreference=avoid
 OOMPolicy=stop
 # Many sockets (WebSockets, streams) + file handles per package build.
 LimitNOFILE=65535
+# Sandbox hardening tested on the QA VM (matrix: docs/ops.md §8). The service
+# keeps its sudo helpers working — NoNewPrivileges, ProtectSystem,
+# ProtectHome and RestrictSUIDSGID are deliberately NOT set (they break the
+# setuid sudo escalation and media/share writes) — but the kernel-facing
+# surfaces below are never touched by EthOS or its helpers.
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectClock=yes
+ProtectHostname=yes
 # glibc keeps one malloc arena per thread; this service runs 40+ threads and
 # the arenas inflate RSS without improving throughput.
 Environment=MALLOC_ARENA_MAX=2
