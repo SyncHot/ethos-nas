@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:56:40+00:00",
+  "generated_at": "2026-12-21T11:04:20+00:00",
   "latest": {
-    "version": "2.57.56",
-    "git_sha": "e3e76ac",
-    "git_sha_full": "e3e76aca225dd262d23b38a47d3478b30e9120d6",
-    "build": 993,
-    "released_at": "2026-12-21T10:56:40+00:00",
-    "notes": "Security: share links are owner-scoped — non-admins only see and revoke their own links (#278)"
+    "version": "2.57.57",
+    "git_sha": "04a7fe9",
+    "git_sha_full": "04a7fe90037fd5b35157ca519db1a9edc06088be",
+    "build": 996,
+    "released_at": "2026-12-21T11:04:20+00:00",
+    "notes": "Shared Links: table rows follow the shared design-system classes (no visual change)"
   },
   "releases": [
+    {
+      "version": "2.57.57",
+      "git_sha": "04a7fe9",
+      "git_sha_full": "04a7fe90037fd5b35157ca519db1a9edc06088be",
+      "build": 996,
+      "released_at": "2026-12-21T11:04:20+00:00",
+      "notes": "Shared Links: table rows follow the shared design-system classes (no visual change)"
+    },
     {
       "version": "2.57.56",
       "git_sha": "e3e76ac",
@@ -201,14 +209,6 @@
       "build": 923,
       "released_at": "2026-12-21T06:45:14+00:00",
       "notes": "PWA offline downloads: the downloaded notification renders in English (last Polish UI copy from the Music/Books i18n effort)"
-    },
-    {
-      "version": "2.57.32",
-      "git_sha": "03e9d96",
-      "git_sha_full": "03e9d96154ca8cd17cbd274504c3aff873006a96",
-      "build": 919,
-      "released_at": "2026-12-21T06:31:47+00:00",
-      "notes": "Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with 'repository is not signed' — armored keyring, both pinned fingerprints (original + 2025/26 rotation), retry self-heal (#154)"
     }
   ]
 }
