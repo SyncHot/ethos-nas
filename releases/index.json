@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T11:15:03+00:00",
+  "generated_at": "2026-12-21T11:17:59+00:00",
   "latest": {
-    "version": "2.57.58",
-    "git_sha": "645b1a3",
-    "git_sha_full": "645b1a396db4c078bc8c8fb1dc6d04056d635613",
-    "build": 1000,
-    "released_at": "2026-12-21T11:15:03+00:00",
-    "notes": "Universal Search: newer searches now abort stale requests and the Search button shows a busy state"
+    "version": "2.57.59",
+    "git_sha": "9a4ef7e",
+    "git_sha_full": "9a4ef7e81c319fd305052d6230d857dc86da63f4",
+    "build": 1004,
+    "released_at": "2026-12-21T11:17:59+00:00",
+    "notes": "Search: the Retry button on the error card now re-runs the search"
   },
   "releases": [
+    {
+      "version": "2.57.59",
+      "git_sha": "9a4ef7e",
+      "git_sha_full": "9a4ef7e81c319fd305052d6230d857dc86da63f4",
+      "build": 1004,
+      "released_at": "2026-12-21T11:17:59+00:00",
+      "notes": "Search: the Retry button on the error card now re-runs the search"
+    },
     {
       "version": "2.57.58",
       "git_sha": "645b1a3",
@@ -201,14 +209,6 @@
       "build": 929,
       "released_at": "2026-12-21T07:09:44+00:00",
       "notes": "Settings: degraded sections (Groups, Users, Power, Maintenance, About, Health, System) no longer keep the shell pill at Ready — they show a Degraded pill matching the inline error"
-    },
-    {
-      "version": "2.57.34",
-      "git_sha": "c903d63",
-      "git_sha_full": "c903d63dd9859d3ee002e3039a38bd995bb68e63",
-      "build": 926,
-      "released_at": "2026-12-21T07:03:51+00:00",
-      "notes": "Settings: the Retry button on error cards now reloads the section"
     }
   ]
 }
