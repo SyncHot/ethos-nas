@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T07:30:47+00:00",
+  "generated_at": "2026-12-21T07:33:55+00:00",
   "latest": {
-    "version": "2.57.38",
-    "git_sha": "1691718",
-    "git_sha_full": "1691718baa54388833a8e563b14f4cfe2b077070",
-    "build": 938,
-    "released_at": "2026-12-21T07:30:47+00:00",
-    "notes": "Services: EthOS NAS card refreshes on tab entry and with auto-refresh while active (#260)"
+    "version": "2.57.39",
+    "git_sha": "03f5a68",
+    "git_sha_full": "03f5a68bd363d0c5afbded70b69bbe3c3091bab6",
+    "build": 940,
+    "released_at": "2026-12-21T07:33:55+00:00",
+    "notes": "Services: app hidden from non-admin accounts (all endpoints are admin-only) (#259)"
   },
   "releases": [
+    {
+      "version": "2.57.39",
+      "git_sha": "03f5a68",
+      "git_sha_full": "03f5a68bd363d0c5afbded70b69bbe3c3091bab6",
+      "build": 940,
+      "released_at": "2026-12-21T07:33:55+00:00",
+      "notes": "Services: app hidden from non-admin accounts (all endpoints are admin-only) (#259)"
+    },
     {
       "version": "2.57.38",
       "git_sha": "1691718",
@@ -201,14 +209,6 @@
       "build": 866,
       "released_at": "2026-12-20T19:32:43+00:00",
       "notes": "Desktop shell: app icons, context menus, taskbar and command palette render one stroke-icon set instead of decorative emoji — consistent in both themes"
-    },
-    {
-      "version": "2.57.14",
-      "git_sha": "9ec6c32",
-      "git_sha_full": "9ec6c323b161c91522853caaa13d877d32c9b25d",
-      "build": 864,
-      "released_at": "2026-12-20T19:17:50+00:00",
-      "notes": "Desktop shell: login screen extracted to login.css + js/login.js (index.html <300 lines); terminal status colours follow theme tokens (#232)"
     }
   ]
 }
