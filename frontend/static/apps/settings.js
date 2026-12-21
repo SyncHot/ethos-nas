@@ -66,6 +66,9 @@ const CACHE_LABELS = {
 
 let shell = null;
 let navToken = 0;
+// Set by degradeSection() when a renderer catches an API error inline and draws
+// its own card (ticket 256) — renderSection then must not overwrite the pill with Ready.
+let _sectionDegraded = false;
 
 // ════════════════════════════════════════════════════════════════════════════
 // Shell + section routing
@@ -119,10 +122,12 @@ async function renderSection(id) {
     shell.setStatus('Loading…');
     shell.setPill('starting', 'Loading…');
 
+    _sectionDegraded = false;
     try {
         await RENDERERS[id](isCurrent);
         if (!isCurrent()) return;
-        shell.setPill('ready', 'Ready');
+        // A renderer that degraded inline already set status + pill (ticket 256).
+        if (!_sectionDegraded) shell.setPill('ready', 'Ready');
     } catch (err) {
         if (!isCurrent()) return;
         const detail = err?.detail || err?.message || 'Unknown error';
@@ -132,6 +137,14 @@ async function renderSection(id) {
         shell.setPill('offline', 'Error');
         logError(`Settings: could not load ${id}`, detail);
     }
+}
+
+// Inline-degraded sections keep the shell honest (ticket 256): the renderer caught an
+// API error itself and drew an inline card, so the pill must not claim "Ready".
+function degradeSection(text, tone = 'warn') {
+    _sectionDegraded = true;
+    shell.setStatus(text, tone);
+    shell.setPill('offline', 'Degraded');
 }
 
 function _rememberSection(id) {
@@ -189,7 +202,8 @@ async function renderHealth(isCurrent) {
         }
     });
 
-    shell.setStatus(`Updated ${_clock()}`, 'ok');
+    if (health) shell.setStatus(`Updated ${_clock()}`, 'ok');
+    else degradeSection('Health monitor is not reporting.');
 }
 
 function _healthSummary(health) {
@@ -871,8 +885,9 @@ async function renderSystem(isCurrent) {
         _watchOsUpdate();
     }
 
-    shell.setStatus(data ? `${count} package update(s) · ${auto} auto updates` : 'OS update status unavailable',
-        data && !data.error && data.helper ? 'ok' : 'warn');
+    const systemText = data ? `${count} package update(s) · ${auto} auto updates` : 'OS update status unavailable';
+    if (data && !data.error && data.helper) shell.setStatus(systemText, 'ok');
+    else degradeSection(systemText);
 }
 
 async function _installOsImage() {
@@ -1281,8 +1296,9 @@ async function renderMaintenance(isCurrent) {
         }
     });
 
-    shell.setStatus(`Caches are ${usage ? 'reported' : 'unavailable'} · thresholds ${health ? 'loaded' : 'unavailable'}`,
-        usage && health ? 'ok' : 'warn');
+    const maintenanceText = `Caches are ${usage ? 'reported' : 'unavailable'} · thresholds ${health ? 'loaded' : 'unavailable'}`;
+    if (usage && health) shell.setStatus(maintenanceText, 'ok');
+    else degradeSection(maintenanceText);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1375,6 +1391,11 @@ async function renderPower(isCurrent) {
         btn.addEventListener('click', async () => { await _deletePowerEntry(btn.dataset.id, entries); });
     });
     _wireShutdownPolicy(policyView);
+
+    // Inline-catch degradation (ticket 256): keep the pill off "Ready" when a primary
+    // endpoint failed and the card below already reports it.
+    if (!data) degradeSection('Power entries unavailable');
+    else if (isAdmin && !policyView) degradeSection('Shutdown policy unavailable');
 }
 
 // ── Auto-shutdown policy card (ticket 181) ─────────────────────────────────
@@ -1612,7 +1633,7 @@ async function renderUsers(isCurrent) {
                     <p class="ui-muted">Could not load accounts — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>
                 </div>
             </section>`;
-        shell.setStatus('Accounts unavailable', 'bad');
+        degradeSection('Accounts unavailable', 'error');
         return;
     }
     if (!isCurrent()) return;
@@ -2634,8 +2655,9 @@ async function renderAbout(isCurrent) {
     shell.view.querySelector('[data-action="open-logs"]')?.addEventListener('click', () => openLogs({}));
     shell.view.querySelector('[data-action="goto-updates"]')?.addEventListener('click', () => shell.setActive('updates'));
 
-    shell.setStatus(version ? `EthOS ${version.version || ''} · built ${_fmtDate(version.backend_built_at)}` : 'Build identity unavailable',
-        version ? 'ok' : 'warn');
+    if (!version) degradeSection('Build identity unavailable');
+    else if (!doctor) degradeSection('Self-check unavailable');
+    else shell.setStatus(`EthOS ${version.version || ''} · built ${_fmtDate(version.backend_built_at)}`, 'ok');
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2664,7 +2686,7 @@ async function renderGroups(isCurrent) {
                     <p class="ui-muted">Could not load groups — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>
                 </div>
             </section>`;
-        shell.setStatus('Groups unavailable', 'bad');
+        degradeSection('Groups unavailable', 'error');
         return;
     }
     if (!isCurrent()) return;

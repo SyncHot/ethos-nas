@@ -138,6 +138,38 @@ def _check_retry(page, section: str, pattern: str, panel_testid: str) -> None:
     page.unroute(pattern)
 
 
+def _check_degrade_pill(page) -> None:
+    """#256: an inline API failure must flip the shell pill off 'Ready'."""
+    pattern = "**/api/groups"
+
+    def _route(route):
+        route.fulfill(status=500, content_type="application/json", body='{"detail":"blocked for test"}')
+
+    page.route(pattern, _route)
+    page.click('[data-testid="settings-nav-groups"]')
+    page.wait_for_selector('[data-testid="settings-groups-panel"]', timeout=15000)
+    page.wait_for_selector("text=Could not load groups", timeout=15000)
+    pill = page.locator('[data-testid="settings-pill"]').inner_text().strip()
+    check("groups degraded: pill is not 'Ready'", bool(pill) and pill != "Ready", pill)
+    status = page.locator('[data-testid="settings-status"]').inner_text().strip()
+    check("groups degraded: status reports the error", "Groups unavailable" in status, status)
+
+    # Recovery: unblock and revisit — the happy path must show 'Ready' again.
+    page.unroute(pattern)
+    page.click('[data-testid="settings-nav-overview"]')
+    page.wait_for_selector('[data-testid="settings-health-panel"]', timeout=15000)
+    check(
+        "healthy section shows 'Ready'",
+        page.locator('[data-testid="settings-pill"]').inner_text().strip() == "Ready",
+    )
+    page.click('[data-testid="settings-nav-groups"]')
+    page.wait_for_selector('[data-testid="settings-groups-table"]', timeout=15000)
+    check(
+        "groups recovers to 'Ready'",
+        page.locator('[data-testid="settings-pill"]').inner_text().strip() == "Ready",
+    )
+
+
 def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -269,6 +301,10 @@ def main() -> int:
             # error card's Retry button re-renders the section once the API recovers.
             _check_retry(page, "notifications", "**/api/notifications/delivery/config", "delivery-smtp-panel")
             _check_retry(page, "remote", "**/api/ddns/config", "ddns-config-panel")
+
+            # Degraded pill (#256): an inline-caught API error must not leave the
+            # shell pill claiming "Ready".
+            _check_degrade_pill(page)
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 
