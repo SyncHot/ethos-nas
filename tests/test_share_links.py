@@ -417,8 +417,94 @@ def part_b(token) -> int:
     return failures
 
 
+def part_a0_authz() -> int:
+    """In-process authz regression (audit #66 F-authz, issue #278).
+
+    Runs the real app with a temp data dir and minted JWTs (pattern:
+    tests/test_authz_gaps.py) so both accounts are covered without a second
+    PAM account on the server: a non-admin must only see/revoke its own
+    links, an admin sees all, and legacy links without `owner` are
+    admin-only.
+    """
+    import shutil
+    import tempfile
+
+    data = tempfile.mkdtemp(prefix="ethos-sharelinks-authz-")
+    os.environ.update({
+        "ETHOS_DATA_DIR": data,
+        "ETHOS_JWT_SECRET": "share-links-authz-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    })
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from fastapi.testclient import TestClient
+
+    from backend.routers.auth import _create_token
+    from backend.services import share_links_service as svc
+    from backend.main import app
+
+    failures = 0
+    print("Share-link authz (in-process, #278)")
+    admin_hdrs = {"Authorization": "Bearer " + _create_token("1", "sl-admin", "admin")}
+    user_hdrs = {"Authorization": "Bearer " + _create_token("2", "sl-user", "user")}
+
+    # Fixture files inside the temp data dir (service create_link requires an
+    # existing path; ownership is set explicitly, no PAM involved).
+    f_user = os.path.join(data, "user-file.txt")
+    f_admin = os.path.join(data, "admin-file.txt")
+    f_legacy = os.path.join(data, "legacy-file.txt")
+    for p in (f_user, f_admin, f_legacy):
+        with open(p, "w") as fh:
+            fh.write("x")
+
+    l_user = svc.create_link(f_user, name="user-link", owner="sl-user", owner_role="user")
+    l_admin = svc.create_link(f_admin, name="admin-link", owner="sl-admin", owner_role="admin")
+    l_legacy = svc.create_link(f_legacy, name="legacy-link")  # no owner → admin-only
+
+    client = TestClient(app)
+
+    r = client.get("/api/share-links", headers=user_hdrs)
+    code, data_body = r.status_code, r.json()
+    ids = {l["id"] for l in (data_body or {}).get("links", [])}
+    if not check("non-admin GET sees only own links", ids == {l_user["id"]}, f"HTTP {code} ids={ids}"):
+        failures += 1
+
+    r = client.get("/api/share-links", headers=admin_hdrs)
+    code, data_body = r.status_code, r.json()
+    ids = {l["id"] for l in (data_body or {}).get("links", [])}
+    if not check("admin GET sees all links",
+                 {l_user["id"], l_admin["id"], l_legacy["id"]} <= ids, f"HTTP {code}"):
+        failures += 1
+
+    code = client.delete(f"/api/share-links/{l_admin['id']}", headers=user_hdrs).status_code
+    if not check("non-admin DELETE foreign link → 403", code == 403, f"HTTP {code}"):
+        failures += 1
+    code = client.delete(f"/api/share-links/{l_legacy['id']}", headers=user_hdrs).status_code
+    if not check("non-admin DELETE legacy (no owner) link → 403", code == 403, f"HTTP {code}"):
+        failures += 1
+    code = client.delete(f"/api/share-links/{l_user['id']}", headers=user_hdrs).status_code
+    if not check("owner DELETE own link → 200", code == 200, f"HTTP {code}"):
+        failures += 1
+    code = client.delete(f"/api/share-links/{l_legacy['id']}", headers=admin_hdrs).status_code
+    if not check("admin DELETE legacy link → 200", code == 200, f"HTTP {code}"):
+        failures += 1
+    # Foreign link must survive the rejected deletes.
+    r = client.get("/api/share-links", headers=admin_hdrs)
+    ids = {l["id"] for l in r.json().get("links", [])}
+    if not check("foreign + legacy links survive rejected deletes",
+                 l_admin["id"] in ids and l_legacy["id"] not in ids, f"ids={ids}"):
+        failures += 1
+
+    client.close()
+    shutil.rmtree(data, ignore_errors=True)
+    return failures
+
+
 def main() -> int:
     print(f"Public Share Links E2E — {BASE}")
+
+    total = part_a0_authz()
     token = login()
 
     total = part_a(token)

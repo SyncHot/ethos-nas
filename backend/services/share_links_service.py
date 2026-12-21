@@ -317,6 +317,14 @@ def get_by_token(token: str) -> dict | None:
     return None
 
 
+def get_link(link_id: str) -> dict | None:
+    """Look up a link by its internal id (management authz checks)."""
+    store = _load()
+    for link in store["links"]:
+        if link.get("id") == link_id:
+            return dict(link)
+    return None
+
 def delete_link(link_id: str) -> bool:
     """Remove a link by id. Returns True if something was deleted."""
     with _LOCK:

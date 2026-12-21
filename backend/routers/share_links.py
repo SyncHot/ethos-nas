@@ -79,8 +79,16 @@ def _public_url(request: Request, token: str) -> str:
 
 @router.get("")
 async def list_links() -> dict:
-    """All share links, newest first."""
-    return {"links": svc.list_links()}
+    """Share links visible to the caller, newest first.
+
+    Admins see every link; other accounts only see links they created
+    (audit #66 F-authz — public tokens of other users' links must not leak).
+    """
+    username, role = path_scope.current_identity()
+    links = svc.list_links()
+    if role != "admin":
+        links = [l for l in links if str(l.get("owner") or "") == username]
+    return {"links": links}
 
 @router.post("")
 async def create_link(body: ShareLinkCreate, request: Request) -> dict:
@@ -141,7 +149,18 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
 
 @router.delete("/{link_id}")
 async def delete_link(link_id: str) -> dict:
-    """Revoke (delete) a share link."""
+    """Revoke (delete) a share link — owner or admin only (audit #66 F-authz).
+
+    Legacy links created before ownership existed have no `owner` and are
+    admin-only.
+    """
+    username, role = path_scope.current_identity()
+    link = svc.get_link(link_id)
+    if link is None:
+        raise HTTPException(status_code=404, detail="Link not found")
+    if role != "admin" and str(link.get("owner") or "") != username:
+        logger.warning("User %s attempted to revoke foreign share link %s", username, link_id[:8])
+        raise HTTPException(status_code=403, detail="Only the link owner or an admin can revoke this link")
     if not svc.delete_link(link_id):
         raise HTTPException(status_code=404, detail="Link not found")
     emit_event("info", "Share link revoked", f"link {link_id[:8]}… removed", source="share-links")

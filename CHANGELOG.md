@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.56] - 2026-12-21
+### Security
+- Shared Links: `GET /api/share-links` now shows non-admins only their own links (public tokens of other users' links no longer leak), and revoking a link requires being its owner or an admin — legacy links without an owner are admin-only (#278, audit #66 F-authz).
+
 ## [2.57.55] - 2026-12-21
 ### Fixed
 - Shared Links: the Retry button on the list error card now works — clicking it re-fetches the links and restores the table instead of doing nothing (#279).
