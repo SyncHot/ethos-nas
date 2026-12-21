@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.37] - 2026-12-21
+### Fixed
+- Setup: re-running `setup_service.sh` now takes `ETHOS_DATA_DIR` from `/etc/ethos-nas/ethos.env` when writing the update-helper confs, so moving the data directory no longer splits the backend and the privileged update helpers apart (#122).
+
 ## [2.57.36] - 2026-12-21
 ### Added
 - Settings → About self-check (doctor): a new `user-accounts-helper` check probes the installed root helper with a read-only action, so a stale `ethos-user-accounts` that breaks Users/Groups with silent 500s is now reported instead of hidden (#258).
