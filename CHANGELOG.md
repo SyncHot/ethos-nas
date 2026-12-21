@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.27] - 2026-12-21
+### Changed
+- Files: internal reorganisation — grid/list rendering, the thumbnail queue (incl. video thumbnails) and the sort menu moved to their own module; no behaviour change (#244).
+
 ## [2.57.26] - 2026-12-21
 ### Changed
 - Files: internal reorganisation — clipboard copy/cut/paste/undo, background-op tracking and the rename/download helpers moved to their own module; no behaviour change (#247).
