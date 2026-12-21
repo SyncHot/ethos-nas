@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.58] - 2026-12-21
+### Fixed
+- Universal Search: concurrent searches are now sequenced — a newer search aborts the previous request so a late response can never overwrite newer results, and the Search button is disabled while a search runs (no double-submit); type chips expose `aria-pressed` (#282, audit #63 F2).
+
 ## [2.57.57] - 2026-12-21
 ### Changed
 - Shared Links: table rows now use the shared `.ui-*` classes from the design system instead of inline styles (audit #66 F-style consistency; no visual change in light, dark or narrow layouts) (#280).
