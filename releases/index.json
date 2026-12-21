@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:17:06+00:00",
+  "generated_at": "2026-12-21T10:20:11+00:00",
   "latest": {
-    "version": "2.57.50",
-    "git_sha": "a1769be",
-    "git_sha_full": "a1769be4a4da457fa8b0becee8c6f5a9aa97759f",
-    "build": 977,
-    "released_at": "2026-12-21T10:17:06+00:00",
-    "notes": ""
+    "version": "2.57.51",
+    "git_sha": "5df955b",
+    "git_sha_full": "5df955b6178f9a12d9bc092d61ff1d66e4ab7740",
+    "build": 981,
+    "released_at": "2026-12-21T10:20:11+00:00",
+    "notes": "SMART: self-test buttons hidden for non-admin accounts (admin-only action, no more raw 403 toast)"
   },
   "releases": [
+    {
+      "version": "2.57.51",
+      "git_sha": "5df955b",
+      "git_sha_full": "5df955b6178f9a12d9bc092d61ff1d66e4ab7740",
+      "build": 981,
+      "released_at": "2026-12-21T10:20:11+00:00",
+      "notes": "SMART: self-test buttons hidden for non-admin accounts (admin-only action, no more raw 403 toast)"
+    },
     {
       "version": "2.57.50",
       "git_sha": "a1769be",
@@ -201,14 +209,6 @@
       "build": 900,
       "released_at": "2026-12-21T00:31:38+00:00",
       "notes": "Files: internal reorganisation — grid/list rendering, thumbnails and sort menu moved to their own module; no behaviour change"
-    },
-    {
-      "version": "2.57.26",
-      "git_sha": "0fadcf1",
-      "git_sha_full": "0fadcf1b08ed224f638eaa1226481b10b9ef1947",
-      "build": 897,
-      "released_at": "2026-12-21T00:24:01+00:00",
-      "notes": "Files: internal reorganisation — clipboard ops, op tracking and rename/download helpers moved to their own module; no behaviour change (#247)"
     }
   ]
 }
