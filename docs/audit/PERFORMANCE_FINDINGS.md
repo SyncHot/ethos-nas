@@ -184,11 +184,94 @@ No finding beyond P3-F2 (scale hypothesis). This subsystem is well engineered.
 
 ---
 
-## 7. Follow-up measurements (not done, requires isolated instance)
+## 7. Follow-up measurements (measured 2026-12-21, isolated instance)
 
-1. API latency percentiles: `wrk`/`hey` against :9002 with a test JWT for
-   `/api/files/list`, `/api/gallery/items`, `/api/system/status`.
-2. Frontend LCP/INP: browser devtools on :9002 before/after P1-F1.
-3. Gallery scan throughput: time a cold scan of a 50 k-photo tree on :9002.
-4. `EXPLAIN QUERY PLAN` on the production gallery DB (read-only) to confirm the
-   PK/LIKE patterns use indexes.
+All numbers below were measured **2026-12-21 ~14:04 +0100** on qwen4
+(192.168.50.119) against an isolated dev instance — `ETHOS_PORT=9002`,
+`ETHOS_DATA_DIR=/tmp/ethos-bench-data`, `ETHOS_DEBUG=true`; production :9000
+was untouched. Reproduce with (from the repo root):
+
+```bash
+source ~/.config/ethos/test-password.env   # optional; falls back to a dev JWT
+.venv/bin/python scripts/bench_isolated.py --photos 50000 --requests 300 --concurrency 8 --lcp
+```
+
+The script boots/reuses the isolated instance, seeds a synthetic photo tree,
+runs every measurement below and writes the raw JSON to
+`/tmp/ethos-bench-results.json`. (`wrk`/`hey` are not installed on this host;
+the percentiles come from the script's async-httpx bench — 300 requests per
+endpoint, concurrency 8, warm-up excluded.)
+
+### 7.1 API latency percentiles (was item 1)
+
+| Endpoint | p50 | p95 | p99 | mean | max | QPS |
+|---|---|---|---|---|---|---|
+| `GET /api/system/status` | 76.0 ms | 90.5 ms | 95.7 ms | 69.9 ms | 97.3 ms | 114 |
+| `GET /api/files?path=/home/marcin&limit=60` | 11.8 ms | 15.9 ms | 17.8 ms | 11.8 ms | 18.6 ms | 663 |
+| `GET /api/gallery/items?limit=60&sort=date_desc` (50 k-item library) | 386.7 ms | 452.7 ms | 464.0 ms | 350.6 ms | 465.2 ms | 23 |
+
+Notes:
+
+- The original item cited `/api/files/list` — no such route exists; the
+directory listing is `GET /api/files` (router root, `path`/`offset`/`limit`).
+- `/api/gallery/items` re-filters and re-sorts the **whole** in-memory index
+  per request (`_scoped_items` + `_sort_items`, `routers/gallery_data.py`);
+pagination happens after the full sort, so cost grows with library size.
+  A second run on the same tree measured p50 259 ms — the 259–387 ms band is
+  host-load variance, not a code change.
+- `/api/system/status` p50 ~76 ms under concurrency reflects its disk/service
+  probing work; unauthenticated single-shot latency on production was 1.7 ms
+  (§1).
+
+### 7.2 Frontend LCP / INP (was item 2) — baseline *before* P1-F1
+
+Headless Chromium via Playwright (`--lcp`), viewport 1366×768, isolated
+instance, CDN origins reachable:
+
+| Metric | Value |
+|---|---|
+| Login page LCP | 580 ms |
+| Desktop shell LCP (after token injection + reload) | 196 ms |
+| Approximate INP after one scripted click (Event Timing) | ~4 ms |
+
+P1-F1 (vendor Tailwind/CodeMirror, §4) is **not implemented yet** — the login
+LCP still includes the Tailwind Play CDN JIT and cdnjs CodeMirror. These
+numbers are the documented *before* baseline; the *after* half of the original
+item stays open until P1-F1 lands and the same command is re-run.
+
+### 7.3 Gallery cold-scan throughput (was item 3)
+
+50 000 synthetic 64×64 JPEGs (~0.7 kB each, no EXIF payload) in 101
+directories, cold index on the isolated instance:
+
+- **Scan completed in ≤ 2.03 s → ≥ 24 700 files/s** (0.25 s poll granularity;
+  includes `os.walk` + per-file `stat` + EXIF extraction + SQLite upsert).
+
+Caveat, flagged honestly: tiny EXIF-less JPEGs are the fast path of
+`_extract_exif_meta`; real multi-MB camera JPEGs with EXIF/GPS will scan
+slower, and a real library additionally pays thumbnail/sharpness passes that
+this measurement does not cover. Treat this as an upper-bound throughput for
+the indexing pass, not a prediction for a 50 k real-photo library.
+
+### 7.4 EXPLAIN QUERY PLAN (was item 4)
+
+The production `gallery_index.db` lives under `/opt/ethos-nas/backend/data`
+(`drwx------ ethos-nas`) and is not readable without owner-level access, so
+the plans below were measured on the isolated instance's DB — created by the
+same `services/gallery_index.py` schema code, therefore schema-identical.
+Flagged honestly per the acceptance criteria rather than guessed on production.
+
+| Query | Plan (measured) |
+|---|---|
+| PK lookup `WHERE path=?` | `SEARCH media USING INDEX sqlite_autoindex_media_1 (path=?)` ✓ |
+| `_scan_root` per-root load `WHERE path=? OR path LIKE 'root/%'` | `SCAN media` (full table scan) |
+| prefix LIKE alone `WHERE path LIKE 'root/%'` | `SCAN media USING COVERING INDEX sqlite_autoindex_media_1` (full index scan, **not** a range seek) |
+
+Finding: the PK lookup is indexed as expected. The prefix-LIKE patterns do
+**not** get an index range seek — SQLite's default case-insensitive LIKE
+(`case_sensitive_like` off; the app never enables it) cannot be rewritten into
+a binary index range, so every rescan full-scans `media` per configured root.
+On a 50 k-row library that is one full scan per root per rescan — relevant to
+the P3-F2 scale hypothesis. Candidate fixes (not implemented here — this is a
+measurement ticket): an expression index on a normalized prefix column, or
+`PRAGMA case_sensitive_like` plus a range rewrite (`path >= ? AND path < ?`).
