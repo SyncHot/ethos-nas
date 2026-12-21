@@ -33,11 +33,11 @@ from backend.services.notifications_service import emit_event
 logger = logging.getLogger("ethos-nas.services.package_runtime")
 
 VENV_DIRNAME = "venv"
-BUILD_TIMEOUT = 900          # venv + offline pip install
-STOP_TIMEOUT = 8             # SIGTERM grace before SIGKILL
-HEALTH_TIMEOUT = 45          # cold start on a Raspberry Pi is slow
+BUILD_TIMEOUT = 900  # venv + offline pip install
+STOP_TIMEOUT = 8  # SIGTERM grace before SIGKILL
+HEALTH_TIMEOUT = 45  # cold start on a Raspberry Pi is slow
 RESTART_LIMIT = 3
-RESTART_WINDOW = 600         # seconds; the counter resets after this
+RESTART_WINDOW = 600  # seconds; the counter resets after this
 LOG_MAX = 2000
 
 
@@ -55,6 +55,7 @@ _HANDLES: dict[str, _Handle] = {}
 
 
 # ── Paths ───────────────────────────────────────────────────────────────────
+
 
 def venv_dir(package_dir: Path) -> Path:
     return Path(package_dir) / VENV_DIRNAME
@@ -94,6 +95,7 @@ def _service_port(record: dict) -> int:
 # already in use” and Stop/Uninstall cannot reach them. A pidfile written at
 # start (plus the `ETHOS_PACKAGE_ID` env marker) lets the next image stop them.
 
+
 def _run_dir() -> Path:
     return packages_store.PACKAGES_ROOT / "run"
 
@@ -119,8 +121,7 @@ def _clear_pidfile(pkg_id: str) -> None:
 
 def _read_cmdline(pid: int) -> str:
     try:
-        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(
-            errors="replace")
+        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
     except OSError:
         return ""
 
@@ -198,8 +199,7 @@ def cleanup_stale(pkg_id: str) -> bool:
         return False
 
     for pid in pids:
-        logger.warning("Stopping stale package process %s (pid %s) left by an in-place restart",
-                       pkg_id, pid)
+        logger.warning("Stopping stale package process %s (pid %s) left by an in-place restart", pkg_id, pid)
         try:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
@@ -236,6 +236,7 @@ def cleanup_stale(pkg_id: str) -> bool:
 
 # ── Process helpers ─────────────────────────────────────────────────────────
 
+
 def _base_env(pkg_id: str, package_dir: Path, port: int) -> dict:
     state = data_dir(pkg_id)
     (state / "tmp").mkdir(parents=True, exist_ok=True)
@@ -259,12 +260,14 @@ def _base_env(pkg_id: str, package_dir: Path, port: int) -> dict:
 def _pip_env(pkg_id: str, package_dir: Path) -> dict:
     env = _base_env(pkg_id, package_dir, 0)
     # No user/system pip configuration, no index, no network fallback.
-    env.update({
-        "PIP_CONFIG_FILE": os.devnull,
-        "PIP_NO_INDEX": "1",
-        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-        "PIP_NO_INPUT": "1",
-    })
+    env.update(
+        {
+            "PIP_CONFIG_FILE": os.devnull,
+            "PIP_NO_INDEX": "1",
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+            "PIP_NO_INPUT": "1",
+        }
+    )
     return env
 
 
@@ -272,8 +275,11 @@ async def _run(cmd: list[str], *, cwd: Path, env: dict, timeout: int, what: str)
     """Run a command with an argument list (never shell) and a hard timeout."""
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd, cwd=str(cwd), env=env,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+            *cmd,
+            cwd=str(cwd),
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
         )
     except FileNotFoundError as exc:
         raise PackageError(f"{what} failed: executable not found ({exc})", 500) from exc
@@ -306,6 +312,7 @@ def _probe(port: int, path: str) -> bool:
 
 # ── venv build ──────────────────────────────────────────────────────────────
 
+
 async def build(package_dir: Path, record: dict, job_id: str) -> None:
     """Create the private venv and install the wheelhouse, fully offline."""
     from backend.services import package_jobs, package_wheels
@@ -318,7 +325,8 @@ async def build(package_dir: Path, record: dict, job_id: str) -> None:
     running = f"{sys.version_info.major}.{sys.version_info.minor}"
     if required_python and required_python != running:
         raise PackageError(
-            f"Package needs Python {required_python}; this core runs {running}", 409,
+            f"Package needs Python {required_python}; this core runs {running}",
+            409,
         )
 
     wheelhouse = Path(package_dir) / package_wheels.WHEELHOUSE_DIRNAME
@@ -337,8 +345,10 @@ async def build(package_dir: Path, record: dict, job_id: str) -> None:
         shutil.rmtree(target, ignore_errors=True)
     rc, output = await _run(
         [sys.executable, "-m", "venv", str(target)],
-        cwd=Path(package_dir), env=_base_env(pkg_id, Path(package_dir), 0),
-        timeout=300, what="venv creation",
+        cwd=Path(package_dir),
+        env=_base_env(pkg_id, Path(package_dir), 0),
+        timeout=300,
+        what="venv creation",
     )
     if rc != 0:
         logger.error("venv creation failed for %s: %s", pkg_id, output[-400:])
@@ -349,14 +359,25 @@ async def build(package_dir: Path, record: dict, job_id: str) -> None:
         return
 
     command = [
-        str(venv_python(package_dir)), "-m", "pip", "install",
-        "--no-index", f"--find-links={wheelhouse}",
-        "--only-binary", ":all:", "--no-input", "--no-cache-dir",
-        "--disable-pip-version-check", *requirements,
+        str(venv_python(package_dir)),
+        "-m",
+        "pip",
+        "install",
+        "--no-index",
+        f"--find-links={wheelhouse}",
+        "--only-binary",
+        ":all:",
+        "--no-input",
+        "--no-cache-dir",
+        "--disable-pip-version-check",
+        *requirements,
     ]
     rc, output = await _run(
-        command, cwd=Path(package_dir), env=_pip_env(pkg_id, Path(package_dir)),
-        timeout=BUILD_TIMEOUT, what="offline pip install",
+        command,
+        cwd=Path(package_dir),
+        env=_pip_env(pkg_id, Path(package_dir)),
+        timeout=BUILD_TIMEOUT,
+        what="offline pip install",
     )
     tail = " | ".join(line for line in output.strip().splitlines()[-3:])
     if rc != 0:
@@ -367,6 +388,7 @@ async def build(package_dir: Path, record: dict, job_id: str) -> None:
 
 
 # ── Lifecycle ───────────────────────────────────────────────────────────────
+
 
 def is_running(pkg_id: str) -> bool:
     handle = _HANDLES.get(pkg_id)
@@ -429,15 +451,18 @@ async def _supervise(pkg_id: str) -> None:
             message = f"Service exited with code {returncode}; giving up after {RESTART_LIMIT} restarts"
             logger.error("%s: %s", pkg_id, message)
             log_service.record("error", "package-runtime", message, app=f"pkg:{pkg_id}")
-            emit_event("error", f"Package {name} is not running", message, source="packages",
-                       dedupe_key=f"pkg-crash:{pkg_id}")
+            emit_event(
+                "error", f"Package {name} is not running", message, source="packages", dedupe_key=f"pkg-crash:{pkg_id}"
+            )
             return
 
-        logger.warning("%s: service exited (code %s), restart %d/%d",
-                       pkg_id, returncode, restarts, RESTART_LIMIT)
-        log_service.record("warning", "package-runtime",
-                           f"Service exited (code {returncode}); restarting ({restarts}/{RESTART_LIMIT})",
-                           app=f"pkg:{pkg_id}")
+        logger.warning("%s: service exited (code %s), restart %d/%d", pkg_id, returncode, restarts, RESTART_LIMIT)
+        log_service.record(
+            "warning",
+            "package-runtime",
+            f"Service exited (code {returncode}); restarting ({restarts}/{RESTART_LIMIT})",
+            app=f"pkg:{pkg_id}",
+        )
         await asyncio.sleep(2)
         if not record:
             return
@@ -445,8 +470,13 @@ async def _supervise(pkg_id: str) -> None:
             await start(pkg_id, record, supervise=False)
         except PackageError as exc:
             logger.error("Restart failed for %s: %s", pkg_id, exc.detail)
-            emit_event("error", f"Package {name} is not running", exc.detail, source="packages",
-                       dedupe_key=f"pkg-crash:{pkg_id}")
+            emit_event(
+                "error",
+                f"Package {name} is not running",
+                exc.detail,
+                source="packages",
+                dedupe_key=f"pkg-crash:{pkg_id}",
+            )
             return
 
 
@@ -466,8 +496,9 @@ def _service_command(record: dict, python_bin: Path, entry_path: Path) -> list[s
     return cmd
 
 
-async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str] = None,
-                *, supervise: bool = True) -> dict:
+async def start(
+    pkg_id: str, record: Optional[dict] = None, job_id: Optional[str] = None, *, supervise: bool = True
+) -> dict:
     """Launch the package service and wait until its health endpoint answers."""
     if shutdown_state.is_set():
         raise PackageError("The server is shutting down", 503)
@@ -494,8 +525,10 @@ async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str
 
     process = await asyncio.create_subprocess_exec(
         *_service_command(record, python_bin, entry_path),
-        cwd=str(package_dir), env=_base_env(pkg_id, package_dir, port),
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        cwd=str(package_dir),
+        env=_base_env(pkg_id, package_dir, port),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
     _write_pidfile(pkg_id, process.pid)
     handle = _Handle(package_id=pkg_id, process=process, port=port)
@@ -519,11 +552,14 @@ async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str
     if supervise:
         handle.supervisor = asyncio.create_task(_supervise(pkg_id), name=f"pkg-super-{pkg_id}")
     memory_mb = (record.get("python") or {}).get("memory_mb")
-    logger.info("Started package service %s on 127.0.0.1:%s%s",
-                pkg_id, port, f" (memory cap {memory_mb} MiB)" if memory_mb else "")
+    logger.info(
+        "Started package service %s on 127.0.0.1:%s%s",
+        pkg_id,
+        port,
+        f" (memory cap {memory_mb} MiB)" if memory_mb else "",
+    )
     if job_id:
-        log_service.record("info", "package-runtime", f"Service listening on 127.0.0.1:{port}",
-                           app=f"pkg:{pkg_id}")
+        log_service.record("info", "package-runtime", f"Service listening on 127.0.0.1:{port}", app=f"pkg:{pkg_id}")
     return {"package": pkg_id, "status": "running", "port": port}
 
 
@@ -567,8 +603,7 @@ async def shutdown_all() -> None:
     # Concurrently: sequential stops wait STOP_TIMEOUT each, which can push the
     # whole teardown past systemd's TimeoutStopSec on a slow box.
     pkg_ids = list(_HANDLES)
-    results = await asyncio.gather(*(stop(pkg_id) for pkg_id in pkg_ids),
-                                   return_exceptions=True)
+    results = await asyncio.gather(*(stop(pkg_id) for pkg_id in pkg_ids), return_exceptions=True)
     for pkg_id, result in zip(pkg_ids, results):
         if isinstance(result, BaseException):
             logger.error("Could not stop package service %s", pkg_id, exc_info=result)
@@ -597,5 +632,10 @@ async def autostart_all() -> None:
             await start(pkg_id, record)
         except PackageError as exc:
             logger.error("Autostart failed for %s: %s", pkg_id, exc.detail)
-            emit_event("warning", f"Package {record.get('name') or pkg_id} did not start",
-                       exc.detail, source="packages", dedupe_key=f"pkg-autostart:{pkg_id}")
+            emit_event(
+                "warning",
+                f"Package {record.get('name') or pkg_id} did not start",
+                exc.detail,
+                source="packages",
+                dedupe_key=f"pkg-autostart:{pkg_id}",
+            )

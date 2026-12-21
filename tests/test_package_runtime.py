@@ -27,7 +27,10 @@ if _OWN_DATA:
     os.environ["ETHOS_DATA_DIR"] = tempfile.mkdtemp(prefix="ethos-test-runtime-")
 
 from backend.services import (  # noqa: E402
-    package_client, package_runtime, package_wheels, packages_store,
+    package_client,
+    package_runtime,
+    package_wheels,
+    packages_store,
 )
 from backend.services.package_schema import (  # noqa: E402
     PackageError,
@@ -68,13 +71,9 @@ def _build_wheel(directory: Path) -> Path:
     members = {
         "ethos_probe/__init__.py": 'VALUE = "1.0.0"\n',
         f"{dist_info}/METADATA": (
-            "Metadata-Version: 2.1\nName: ethos-probe\nVersion: 1.0.0\n"
-            "Summary: offline test dependency\n"
+            "Metadata-Version: 2.1\nName: ethos-probe\nVersion: 1.0.0\nSummary: offline test dependency\n"
         ),
-        f"{dist_info}/WHEEL": (
-            "Wheel-Version: 1.0\nGenerator: ethos-test\nRoot-Is-Purelib: true\n"
-            "Tag: py3-none-any\n"
-        ),
+        f"{dist_info}/WHEEL": ("Wheel-Version: 1.0\nGenerator: ethos-test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"),
     }
     record = []
     with zipfile.ZipFile(target, "w") as archive:
@@ -104,12 +103,14 @@ def _venv_manifest(**overrides) -> dict:
             "entry": "server/main.py",
             "port": 8093,
             "requirements": ["ethos-probe==1.0.0"],
-            "wheels": [{
-                "url": f"https://example.test/wheels/{WHEEL_NAME}",
-                "sha256": HEX,
-                "arch": "any",
-                "filename": WHEEL_NAME,
-            }],
+            "wheels": [
+                {
+                    "url": f"https://example.test/wheels/{WHEEL_NAME}",
+                    "sha256": HEX,
+                    "arch": "any",
+                    "filename": WHEEL_NAME,
+                }
+            ],
         },
         "ui": {"mode": "native", "entry": "frontend/app.js"},
     }
@@ -119,70 +120,182 @@ def _venv_manifest(**overrides) -> dict:
 
 # ── Schema ──────────────────────────────────────────────────────────────────
 
+
 def test_schema():
     print("Schema")
     normalized = validate_manifest(_venv_manifest())
     check("venv runtime kept", normalized["runtime"] == "venv")
     check("python block normalized", normalized["python"]["entry"] == "server/main.py")
     check("wheel arch kept", normalized["python"]["wheels"][0]["arch"] == "any")
-    check("compose runtime is the default",
-          validate_manifest({
-              "id": "compose-pkg", "name": "C", "version": "1.0.0", "description": "d", "icon": "📦",
-              "compose": {"url": "https://example.test/docker-compose.yml", "sha256": HEX},
-          })["runtime"] == "compose")
-    check("python block rejected on compose runtime", _rejects(lambda: validate_manifest({
-        "id": "compose-pkg", "name": "C", "version": "1.0.0", "description": "d", "icon": "📦",
-        "compose": {"url": "https://example.test/docker-compose.yml", "sha256": HEX},
-        "python": _venv_manifest()["python"],
-    })))
-    check("venv requires python.port", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "port": 0}))))
+    check(
+        "compose runtime is the default",
+        validate_manifest(
+            {
+                "id": "compose-pkg",
+                "name": "C",
+                "version": "1.0.0",
+                "description": "d",
+                "icon": "📦",
+                "compose": {"url": "https://example.test/docker-compose.yml", "sha256": HEX},
+            }
+        )["runtime"]
+        == "compose",
+    )
+    check(
+        "python block rejected on compose runtime",
+        _rejects(
+            lambda: validate_manifest(
+                {
+                    "id": "compose-pkg",
+                    "name": "C",
+                    "version": "1.0.0",
+                    "description": "d",
+                    "icon": "📦",
+                    "compose": {"url": "https://example.test/docker-compose.yml", "sha256": HEX},
+                    "python": _venv_manifest()["python"],
+                }
+            )
+        ),
+    )
+    check(
+        "venv requires python.port",
+        _rejects(lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "port": 0}))),
+    )
     check("venv may have no ui at all", validate_manifest(_venv_manifest(ui=None))["python"]["port"] == 8093)
-    check("venv rejects compose together with python", _rejects(lambda: validate_manifest(_venv_manifest(
-        compose={"url": "https://example.test/docker-compose.yml", "sha256": HEX}))))
+    check(
+        "venv rejects compose together with python",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(compose={"url": "https://example.test/docker-compose.yml", "sha256": HEX})
+            )
+        ),
+    )
     check("unknown runtime rejected", _rejects(lambda: validate_manifest(_venv_manifest(runtime="wasm"))))
-    check("entry must be shipped", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "entry": "server/missing.py"}))))
-    check("requirements reject URLs", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"],
-                "requirements": ["ethos-probe @ https://evil.test/x.whl"]}))))
-    check("requirements reject pip options", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "requirements": ["-e ."]}))))
-    check("requirements reject whitespace specs", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "requirements": ["ethos-probe >= 1"]}))))
-    check("requirements accept comma specs", validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"],
-                "requirements": ["ethos-probe>=1.0,<2"]}))["python"]["requirements"]
-          == ["ethos-probe>=1.0,<2"])
-    check("sdist wheels rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "wheels": [{
-            "url": "https://example.test/ethos_probe-1.0.0.tar.gz",
-            "sha256": HEX, "arch": "any", "filename": "ethos_probe-1.0.0.tar.gz"}]}))))
-    check("wheel filename cannot escape", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "wheels": [{
-            "url": "https://example.test/x.whl", "sha256": HEX,
-            "arch": "any", "filename": "../x.whl"}]}))))
-    check("unknown wheel arch rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "wheels": [{
-            "url": "https://example.test/x.whl", "sha256": HEX,
-            "arch": "riscv64", "filename": "x-1.0-py3-none-any.whl"}]}))))
-    check("empty wheelhouse rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "wheels": []}))))
+    check(
+        "entry must be shipped",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(python={**_venv_manifest()["python"], "entry": "server/missing.py"})
+            )
+        ),
+    )
+    check(
+        "requirements reject URLs",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(
+                    python={**_venv_manifest()["python"], "requirements": ["ethos-probe @ https://evil.test/x.whl"]}
+                )
+            )
+        ),
+    )
+    check(
+        "requirements reject pip options",
+        _rejects(
+            lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "requirements": ["-e ."]}))
+        ),
+    )
+    check(
+        "requirements reject whitespace specs",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(python={**_venv_manifest()["python"], "requirements": ["ethos-probe >= 1"]})
+            )
+        ),
+    )
+    check(
+        "requirements accept comma specs",
+        validate_manifest(
+            _venv_manifest(python={**_venv_manifest()["python"], "requirements": ["ethos-probe>=1.0,<2"]})
+        )["python"]["requirements"]
+        == ["ethos-probe>=1.0,<2"],
+    )
+    check(
+        "sdist wheels rejected",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(
+                    python={
+                        **_venv_manifest()["python"],
+                        "wheels": [
+                            {
+                                "url": "https://example.test/ethos_probe-1.0.0.tar.gz",
+                                "sha256": HEX,
+                                "arch": "any",
+                                "filename": "ethos_probe-1.0.0.tar.gz",
+                            }
+                        ],
+                    }
+                )
+            )
+        ),
+    )
+    check(
+        "wheel filename cannot escape",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(
+                    python={
+                        **_venv_manifest()["python"],
+                        "wheels": [
+                            {"url": "https://example.test/x.whl", "sha256": HEX, "arch": "any", "filename": "../x.whl"}
+                        ],
+                    }
+                )
+            )
+        ),
+    )
+    check(
+        "unknown wheel arch rejected",
+        _rejects(
+            lambda: validate_manifest(
+                _venv_manifest(
+                    python={
+                        **_venv_manifest()["python"],
+                        "wheels": [
+                            {
+                                "url": "https://example.test/x.whl",
+                                "sha256": HEX,
+                                "arch": "riscv64",
+                                "filename": "x-1.0-py3-none-any.whl",
+                            }
+                        ],
+                    }
+                )
+            )
+        ),
+    )
+    check(
+        "empty wheelhouse rejected",
+        _rejects(lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "wheels": []}))),
+    )
 
     # Audit A1 (ethos-nas#292): optional per-package-service memory cap.
-    check("memory_mb normalized", validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "memory_mb": 512}))["python"]["memory_mb"] == 512)
-    check("memory_mb absent means no cap",
-          validate_manifest(_venv_manifest())["python"]["memory_mb"] is None)
-    check("memory_mb below floor rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "memory_mb": 64}))))
-    check("memory_mb above ceiling rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "memory_mb": 999999}))))
-    check("memory_mb non-integer rejected", _rejects(lambda: validate_manifest(_venv_manifest(
-        python={**_venv_manifest()["python"], "memory_mb": "512"}))))
+    check(
+        "memory_mb normalized",
+        validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "memory_mb": 512}))["python"][
+            "memory_mb"
+        ]
+        == 512,
+    )
+    check("memory_mb absent means no cap", validate_manifest(_venv_manifest())["python"]["memory_mb"] is None)
+    check(
+        "memory_mb below floor rejected",
+        _rejects(lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "memory_mb": 64}))),
+    )
+    check(
+        "memory_mb above ceiling rejected",
+        _rejects(lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "memory_mb": 999999}))),
+    )
+    check(
+        "memory_mb non-integer rejected",
+        _rejects(lambda: validate_manifest(_venv_manifest(python={**_venv_manifest()["python"], "memory_mb": "512"}))),
+    )
 
-    check("min version blocks older core", _rejects(lambda: check_min_ethos_version(
-        {"min_ethos_version": "99.0.0"}, "2.0.0")))
+    check(
+        "min version blocks older core",
+        _rejects(lambda: check_min_ethos_version({"min_ethos_version": "99.0.0"}, "2.0.0")),
+    )
     try:
         check_min_ethos_version({"min_ethos_version": "2.0.0"}, "2.0.0")
         check("min version allows equal core", True)
@@ -192,15 +305,18 @@ def test_schema():
 
 # ── Wheelhouse ──────────────────────────────────────────────────────────────
 
+
 def test_wheelhouse():
     print("Wheelhouse")
     arch = package_wheels.host_arch()
     check("host arch known", arch in ("x86_64", "aarch64"), arch)
-    cfg = {"wheels": [
-        {"filename": WHEEL_NAME, "arch": "any"},
-        {"filename": "pkg-1.0-cp314-cp314-manylinux_2_17_aarch64.whl", "arch": "aarch64"},
-        {"filename": "pkg-1.0-cp314-cp314-manylinux_2_17_x86_64.whl", "arch": "x86_64"},
-    ]}
+    cfg = {
+        "wheels": [
+            {"filename": WHEEL_NAME, "arch": "any"},
+            {"filename": "pkg-1.0-cp314-cp314-manylinux_2_17_aarch64.whl", "arch": "aarch64"},
+            {"filename": "pkg-1.0-cp314-cp314-manylinux_2_17_x86_64.whl", "arch": "x86_64"},
+        ]
+    }
     usable = {w["filename"] for w in package_wheels.usable_wheels(cfg)}
     check("pure wheel is always usable", WHEEL_NAME in usable)
     check("only host-arch wheels survive", len(usable) == 2, str(usable))
@@ -208,11 +324,11 @@ def test_wheelhouse():
 
 # ── Build + supervise ───────────────────────────────────────────────────────
 
+
 def test_client():
     print("Client")
     check("unknown package is unavailable", package_client.is_available("not-installed") is False)
-    check("service port needs an installed package",
-          _rejects(lambda: package_client.service_port("not-installed")))
+    check("service port needs an installed package", _rejects(lambda: package_client.service_port("not-installed")))
     check("calls fail closed", _rejects(lambda: package_client.post_json("not-installed", "/x", {})))
     check("health probe fails closed", _rejects(lambda: package_client.get_json("not-installed", "/health")))
 
@@ -248,12 +364,19 @@ def test_service_command():
     plain = package_runtime._service_command(base, Path("/venv/bin/python"), Path("server/main.py"))
     check("no memory_mb means no wrapper", plain == ["/venv/bin/python", "server/main.py"], str(plain))
     capped = package_runtime._service_command(
-        {"python": {**base["python"], "memory_mb": 512}},
-        Path("/venv/bin/python"), Path("server/main.py"))
-    check("memory_mb wraps with the launcher", len(capped) > 2 and capped[-2:] == ["/venv/bin/python", "server/main.py"], str(capped))
+        {"python": {**base["python"], "memory_mb": 512}}, Path("/venv/bin/python"), Path("server/main.py")
+    )
+    check(
+        "memory_mb wraps with the launcher",
+        len(capped) > 2 and capped[-2:] == ["/venv/bin/python", "server/main.py"],
+        str(capped),
+    )
     # argv: [python, -c, <launcher>, <limit_mb>, <nice>, ...cmd]
-    check("launcher carries the limit and nice=0",
-          capped[1] == "-c" and capped[3] == "512" and capped[4] == "0", str(capped))
+    check(
+        "launcher carries the limit and nice=0",
+        capped[1] == "-c" and capped[3] == "512" and capped[4] == "0",
+        str(capped),
+    )
 
 
 def test_runtime():
@@ -266,10 +389,17 @@ def test_runtime():
     wheel_dir = package_dir / package_wheels.WHEELHOUSE_DIRNAME
     state = package_runtime.data_dir(pkg_id)
     record = {
-        "id": pkg_id, "name": "Runtime Probe", "version": "1.0.0", "runtime": "venv",
-        "python": {"entry": "server/main.py", "port": port, "requirements": ["ethos-probe==1.0.0"],
-                   # Audit A1: a declared cap must not break a normal service.
-                   "memory_mb": 512},
+        "id": pkg_id,
+        "name": "Runtime Probe",
+        "version": "1.0.0",
+        "runtime": "venv",
+        "python": {
+            "entry": "server/main.py",
+            "port": port,
+            "requirements": ["ethos-probe==1.0.0"],
+            # Audit A1: a declared cap must not break a normal service.
+            "memory_mb": 512,
+        },
         "healthcheck": {"path": "/health"},
     }
 
@@ -283,29 +413,28 @@ def test_runtime():
         check("status is stopped before start", package_runtime.status(pkg_id) == "stopped")
         await package_runtime.build(package_dir, record, "test-job")
         check("venv python created", package_runtime.venv_python(package_dir).exists())
-        check("wheel installed offline", (package_runtime.venv_python(package_dir).parent /
-                                          "pip").exists())
+        check("wheel installed offline", (package_runtime.venv_python(package_dir).parent / "pip").exists())
 
         await package_runtime.start(pkg_id, record)
         check("status is running", package_runtime.status(pkg_id) == "running")
-        check("service with a memory cap stays healthy",
-              package_runtime.status(pkg_id) == "running")
+        check("service with a memory cap stays healthy", package_runtime.status(pkg_id) == "running")
         check("entry imported the wheel", (state / "probe.txt").read_text(encoding="utf-8") == "1.0.0")
 
         pid_path = package_runtime._pid_file(pkg_id)
         check("pidfile written on start", pid_path.exists())
         first_pid = int(pid_path.read_text(encoding="utf-8"))
-        check("pidfile names the running process",
-              first_pid == package_runtime._HANDLES[pkg_id].process.pid, str(first_pid))
+        check(
+            "pidfile names the running process",
+            first_pid == package_runtime._HANDLES[pkg_id].process.pid,
+            str(first_pid),
+        )
 
         # Simulate `/api/system/restart` (os.execv): the new image has no
         # handles for the still-running children.
         package_runtime._HANDLES.clear()
         await package_runtime.start(pkg_id, record)
-        check("start recovers from an in-place restart",
-              package_runtime.status(pkg_id) == "running")
-        check("stale process was replaced",
-              int(pid_path.read_text(encoding="utf-8")) != first_pid)
+        check("start recovers from an in-place restart", package_runtime.status(pkg_id) == "running")
+        check("stale process was replaced", int(pid_path.read_text(encoding="utf-8")) != first_pid)
 
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request("GET", "/health")
