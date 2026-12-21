@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.35] - 2026-12-21
+### Fixed
+- Settings: a section that degrades inline (e.g. Groups when the account helper fails) no longer keeps the shell pill at "Ready" — it now shows a "Degraded" pill matching the inline error, and recovers to "Ready" once the endpoint answers again (#256).
+
 ## [2.57.34] - 2026-12-21
 ### Fixed
 - Settings: the Retry button on error cards (failed section load, Alerts delivery config, Remote/DDNS) actually reloads the section instead of doing nothing (#257).
