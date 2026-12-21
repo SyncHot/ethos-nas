@@ -67,6 +67,16 @@ const PWA_APPS = [
         description: 'Quick notes and checklists on the phone — shares your Sticky Notes store, offline queue and reminder push notifications.',
     },
     {
+        // #325 — phone channel of the `ethos-books` package: same store as the
+        // desktop Books window, reading/listening with offline support
+        // (docs/books-pwa.md).
+        id: 'books',
+        name: 'Books',
+        path: '/books',
+        icon: 'book',
+        description: 'Read and listen on the phone — EPUB, PDF and audiobooks from your Books library, offline support included.',
+    },
+    {
         // #327 — admin-only by construction (docs/terminal-pwa.md): the card
         // links to /terminal like any other PWA; the page itself shows the
         // "admin access required" state for non-admin accounts.
