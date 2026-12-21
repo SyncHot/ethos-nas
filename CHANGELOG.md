@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.52] - 2026-12-21
+### Fixed
+- Sharing: a failed section load (e.g. "Shared by me") now shows an error card with a working Retry button instead of a dead-end — you can re-probe without switching sections (#275).
+
 ## [2.57.51] - 2026-12-21
 ### Fixed
 - SMART: the Short/Long/Abort self-test buttons are hidden for non-admin accounts — those actions are admin-only on the backend, so non-admins no longer see buttons that end in a raw 403 toast; admins see everything unchanged (#273).
