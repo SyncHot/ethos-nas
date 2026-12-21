@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.44] - 2026-12-21
+### Fixed
+- Videos PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — library tabs (30→44), sort/genre selects (36→44), topbar icon buttons (40→44), the search input and all `.vd-btn` actions incl. sign-in (42→44) and menu items gain a 44 px minimum; a Playwright guard measures every visible control on login/home/menu/search/library in both themes and checks horizontal scroll (#267).
+
 ## [2.57.43] - 2026-12-21
 ### Fixed
 - Music PWA: the sign-in form now actually logs in — the submit handler was only wired after the app started, so on a first visit clicking "Sign in" sent the credentials in the URL (browser history and access logs) and never completed the login; a Playwright regression test now drives the real form (#263).

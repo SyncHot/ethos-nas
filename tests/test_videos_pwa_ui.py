@@ -189,8 +189,89 @@ def main() -> int:
             page.wait_for_selector("#vd-content .vd-card", timeout=30000)
             page.wait_for_function("() => navigator.serviceWorker && navigator.serviceWorker.controller", timeout=30000)
 
-            tabs = page.locator(".vd-tab").all_inner_texts()
+            # #267: .vd-tab is inline-flex now, so innerText separates the label
+            # and its count span with a newline — normalize before matching.
+            tabs = ["".join(t.split()) for t in page.locator(".vd-tab").all_inner_texts()]
             check("library tabs render", len(tabs) == 4 and "Series1" in tabs, str(tabs))
+
+            # #267 — WCAG 2.5.5 touch targets: every visible button/input/select
+            # on the phone surfaces (home, menu, search, library tabs) must expose
+            # a ≥44 px hit area in both themes, with no horizontal scroll. The
+            # player overlay (#vd-player) keeps its denser 38 px control rows by
+            # design — a documented exception (overlay, gesture-driven surface).
+            def measure_targets(pg):
+                return pg.evaluate(
+                    """() => {
+                    const out = [];
+                    for (const el of document.querySelectorAll('button, input, select')) {
+                        if (el.closest('#vd-player')) continue; /* documented exception */
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0) continue;
+                        out.push({
+                            id: el.id || String(el.className).slice(0, 24) || el.tagName,
+                            w: Math.round(r.width * 10) / 10,
+                            h: Math.round(r.height * 10) / 10,
+                        });
+                    }
+                    return {
+                        targets: out,
+                        scrollW: document.documentElement.scrollWidth,
+                        innerW: window.innerWidth,
+                    };
+                }"""
+                )
+
+            def bad_targets(res):
+                return [t for t in res["targets"] if t["h"] < 43.5 or t["w"] < 43.5]
+
+            for theme in ("light", "dark"):
+                page.evaluate("(t) => { document.documentElement.className = t; }", theme)
+                res = measure_targets(page)
+                check(
+                    f"home touch targets ≥44 px ({theme})",
+                    bool(res["targets"]) and not bad_targets(res),
+                    str(bad_targets(res))[:600],
+                )
+                check(
+                    f"no horizontal scroll ({theme})",
+                    res["scrollW"] <= res["innerW"] + 1,
+                    f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+                )
+
+            page.click("#vd-menu-btn")
+            page.wait_for_selector("#vd-menu:not([hidden])", timeout=5000)
+            res = measure_targets(page)
+            check("menu items ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            page.click("#vd-menu-btn")
+
+            # search surface: type a query, results re-render, controls stay ≥44 px
+            page.fill("#vd-search", "Show")
+            page.wait_for_timeout(400)
+            res = measure_targets(page)
+            check("search targets ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            page.fill("#vd-search", "")
+            page.wait_for_timeout(300)
+
+            # library surface: series tab (tabs + sort select) then back to All
+            page.click('[data-tab="series"]')
+            page.wait_for_selector(".vd-select", timeout=5000)
+            res = measure_targets(page)
+            check("library tab targets ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            page.click('[data-tab="all"]')
+            page.wait_for_timeout(300)
+
+            # login surface (fresh context, no token)
+            login_ctx = browser.new_context(viewport={"width": 390, "height": 844})
+            login_page = login_ctx.new_page()
+            login_page.goto(base + "/videos")
+            login_page.wait_for_selector(".vd-login-card", timeout=15000)
+            res = measure_targets(login_page)
+            check(
+                "login targets ≥44 px",
+                bool(res["targets"]) and not bad_targets(res),
+                str(bad_targets(res))[:600],
+            )
+            login_ctx.close()
 
             page.click('[data-tab="series"]')
             page.wait_for_selector('[data-action="show"]', timeout=10000)
