@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T06:31:47+00:00",
+  "generated_at": "2026-12-21T06:45:14+00:00",
   "latest": {
-    "version": "2.57.32",
-    "git_sha": "03e9d96",
-    "git_sha_full": "03e9d96154ca8cd17cbd274504c3aff873006a96",
-    "build": 919,
-    "released_at": "2026-12-21T06:31:47+00:00",
-    "notes": "Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with 'repository is not signed' — armored keyring, both pinned fingerprints (original + 2025/26 rotation), retry self-heal (#154)"
+    "version": "2.57.33",
+    "git_sha": "9a061ce",
+    "git_sha_full": "9a061ce27a9f902a12e4e5636ae13cb8668eb332",
+    "build": 923,
+    "released_at": "2026-12-21T06:45:14+00:00",
+    "notes": "PWA offline downloads: the downloaded notification renders in English (last Polish UI copy from the Music/Books i18n effort)"
   },
   "releases": [
+    {
+      "version": "2.57.33",
+      "git_sha": "9a061ce",
+      "git_sha_full": "9a061ce27a9f902a12e4e5636ae13cb8668eb332",
+      "build": 923,
+      "released_at": "2026-12-21T06:45:14+00:00",
+      "notes": "PWA offline downloads: the downloaded notification renders in English (last Polish UI copy from the Music/Books i18n effort)"
+    },
     {
       "version": "2.57.32",
       "git_sha": "03e9d96",
@@ -201,14 +209,6 @@
       "build": 846,
       "released_at": "2026-12-20T12:58:30+00:00",
       "notes": "Files: inline handlers replaced with delegated data-action listeners; window.fm* globals removed (no behaviour change); grid/list view toggle and hidden-files toggle fixed"
-    },
-    {
-      "version": "2.57.8",
-      "git_sha": "48a70e5",
-      "git_sha_full": "48a70e5c2453695d41aee5f1d9e489a88d211f02",
-      "build": 844,
-      "released_at": "2026-12-20T12:36:11+00:00",
-      "notes": "Desktop shell internals: app.js window.* globals reduced to the documented intentional set; no behaviour change"
     }
   ]
 }
