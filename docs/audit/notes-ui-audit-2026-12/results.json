@@ -1,0 +1,287 @@
+{
+  "checks": [
+    {
+      "name": "no horizontal scroll light/home",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "hit areas >=44px light/home",
+      "ok": false,
+      "detail": "light composer mode toggle (.notes-modes button): 49x21; light composer mode toggle (.notes-modes button): 47x21; light Add button (#notes-add): 60x43; light quick input (#notes-quick-input): 269x43; light search input (#notes-search): 362x38; light filter chip (.notes-chips button): 39x25; light filter chip (.notes-chips button): 57x25; light filter chip (.notes-chips button): 55x25; light filter chip (.notes-chips button): 66x25; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light note action (pin/archive/delete) (.notes-action): 30x30; light checklist checkbox (.notes-item input[type=checkbox]): 18x18; light checklist checkbox (.notes-item input[type=checkbox]): 18x18; light checklist checkbox (.notes-item input[type=checkbox]): 18x18; light checklist checkbox (.notes-item input[type=checkbox]): 18x18; light add-item button (.notes-item-add button): 32x29; light add-item button (.notes-item-add button): 32x29; light menu button (#notes-menu-btn): 34x34"
+    },
+    {
+      "name": "contrast light/home filter chip",
+      "ok": true,
+      "detail": "12.11:1 < 4.5:1 (10px bold)"
+    },
+    {
+      "name": "contrast light/home badge",
+      "ok": true,
+      "detail": "6.63:1 < 4.5:1 (9px bold)"
+    },
+    {
+      "name": "contrast light/home yellow note text",
+      "ok": true,
+      "detail": "6.38:1 < 4.5:1 (14px)"
+    },
+    {
+      "name": "contrast light/home blue note text",
+      "ok": true,
+      "detail": "7.15:1 < 4.5:1 (14px)"
+    },
+    {
+      "name": "contrast light/home brand subtitle",
+      "ok": true,
+      "detail": "5.31:1 < 4.5:1 (9px)"
+    },
+    {
+      "name": "empty state visible light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll light/empty",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "contrast light/empty empty state text",
+      "ok": true,
+      "detail": "5.31:1 < 4.5:1 (12px)"
+    },
+    {
+      "name": "search empty state light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll light/search-empty",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "archive shows archived note light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll light/archive",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "menu opens light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hit areas >=44px light/menu",
+      "ok": false,
+      "detail": "light menu item (.notes-menu button): 196x32; light menu item (.notes-menu button): 196x32; light menu item (.notes-menu button): 196x32; light menu item (.notes-menu button): 196x32"
+    },
+    {
+      "name": "no horizontal scroll light/menu",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "offline banner + cached notes light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll light/offline",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "contrast light/offline offline banner",
+      "ok": true,
+      "detail": "4.96:1 < 4.5:1 (11px)"
+    },
+    {
+      "name": "package-missing status light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll light/package-missing",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "no horizontal scroll dark/home",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "hit areas >=44px dark/home",
+      "ok": false,
+      "detail": "dark composer mode toggle (.notes-modes button): 49x21; dark composer mode toggle (.notes-modes button): 47x21; dark Add button (#notes-add): 60x43; dark quick input (#notes-quick-input): 269x43; dark search input (#notes-search): 362x38; dark filter chip (.notes-chips button): 39x25; dark filter chip (.notes-chips button): 57x25; dark filter chip (.notes-chips button): 55x25; dark filter chip (.notes-chips button): 66x25; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark note action (pin/archive/delete) (.notes-action): 30x30; dark checklist checkbox (.notes-item input[type=checkbox]): 18x18; dark checklist checkbox (.notes-item input[type=checkbox]): 18x18; dark checklist checkbox (.notes-item input[type=checkbox]): 18x18; dark checklist checkbox (.notes-item input[type=checkbox]): 18x18; dark add-item button (.notes-item-add button): 32x29; dark add-item button (.notes-item-add button): 32x29; dark menu button (#notes-menu-btn): 34x34"
+    },
+    {
+      "name": "contrast dark/home filter chip",
+      "ok": true,
+      "detail": "11.82:1 < 4.5:1 (10px bold)"
+    },
+    {
+      "name": "contrast dark/home badge",
+      "ok": true,
+      "detail": "13.13:1 < 4.5:1 (9px bold)"
+    },
+    {
+      "name": "contrast dark/home yellow note text",
+      "ok": true,
+      "detail": "11.88:1 < 4.5:1 (14px)"
+    },
+    {
+      "name": "contrast dark/home blue note text",
+      "ok": true,
+      "detail": "12.31:1 < 4.5:1 (14px)"
+    },
+    {
+      "name": "contrast dark/home brand subtitle",
+      "ok": true,
+      "detail": "7.38:1 < 4.5:1 (9px)"
+    },
+    {
+      "name": "empty state visible dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll dark/empty",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "contrast dark/empty empty state text",
+      "ok": true,
+      "detail": "7.38:1 < 4.5:1 (12px)"
+    },
+    {
+      "name": "search empty state dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll dark/search-empty",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "archive shows archived note dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll dark/archive",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "menu opens dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hit areas >=44px dark/menu",
+      "ok": false,
+      "detail": "dark menu item (.notes-menu button): 196x32; dark menu item (.notes-menu button): 196x32; dark menu item (.notes-menu button): 196x32; dark menu item (.notes-menu button): 196x32"
+    },
+    {
+      "name": "no horizontal scroll dark/menu",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "offline banner + cached notes dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll dark/offline",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "contrast dark/offline offline banner",
+      "ok": true,
+      "detail": "5.91:1 < 4.5:1 (11px)"
+    },
+    {
+      "name": "package-missing status dark",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll dark/package-missing",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "no horizontal scroll light/login",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "hit areas >=44px light/login",
+      "ok": false,
+      "detail": "light login input (.notes-login input): 332x38; light login input (.notes-login input): 332x38; light login submit (.notes-login button[type=submit]): 332x36"
+    },
+    {
+      "name": "contrast light/login login muted text",
+      "ok": true,
+      "detail": "5.98:1 < 4.5:1 (12px)"
+    },
+    {
+      "name": "contrast light/login login label",
+      "ok": true,
+      "detail": "5.98:1 < 4.5:1 (10px bold)"
+    },
+    {
+      "name": "no horizontal scroll dark/login",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "hit areas >=44px dark/login",
+      "ok": false,
+      "detail": "dark login input (.notes-login input): 332x38; dark login input (.notes-login input): 332x38; dark login submit (.notes-login button[type=submit]): 332x36"
+    },
+    {
+      "name": "contrast dark/login login muted text",
+      "ok": true,
+      "detail": "6.92:1 < 4.5:1 (12px)"
+    },
+    {
+      "name": "contrast dark/login login label",
+      "ok": true,
+      "detail": "6.92:1 < 4.5:1 (10px bold)"
+    },
+    {
+      "name": "service worker active + precache",
+      "ok": true,
+      "detail": "{'active': True, 'keys': ['ethos-shell-v15']}"
+    },
+    {
+      "name": "offline cold start renders shell",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "js_errors": [
+    "[light/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[light/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[light/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[light/missing404] console.error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[light/missing404] console.error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[dark/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[dark/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[dark/ok] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+    "[dark/missing404] console.error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[dark/missing404] console.error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[coldstart] console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ]
+}
