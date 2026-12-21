@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T00:31:38+00:00",
+  "generated_at": "2026-12-21T01:02:11+00:00",
   "latest": {
-    "version": "2.57.27",
-    "git_sha": "5fa8d1b",
-    "git_sha_full": "5fa8d1b92a6312f0818c112eeae37d50e44dcb47",
-    "build": 900,
-    "released_at": "2026-12-21T00:31:38+00:00",
-    "notes": "Files: internal reorganisation — grid/list rendering, thumbnails and sort menu moved to their own module; no behaviour change"
+    "version": "2.57.28",
+    "git_sha": "ece0935",
+    "git_sha_full": "ece0935c870da89f1791a6655dac51f3b41526d1",
+    "build": 903,
+    "released_at": "2026-12-21T01:02:11+00:00",
+    "notes": "Files: keyboard shortcuts, breadcrumb/pathbar, directory loader and real-time file events moved to dedicated modules; Enter-on-selection fixed (#246)"
   },
   "releases": [
+    {
+      "version": "2.57.28",
+      "git_sha": "ece0935",
+      "git_sha_full": "ece0935c870da89f1791a6655dac51f3b41526d1",
+      "build": 903,
+      "released_at": "2026-12-21T01:02:11+00:00",
+      "notes": "Files: keyboard shortcuts, breadcrumb/pathbar, directory loader and real-time file events moved to dedicated modules; Enter-on-selection fixed (#246)"
+    },
     {
       "version": "2.57.27",
       "git_sha": "5fa8d1b",
@@ -201,14 +209,6 @@
       "build": 832,
       "released_at": "2026-12-20T08:57:27+00:00",
       "notes": "Music: search, library state/playlists, catalogs, media relays and downloads moved into services — identical contracts, router slimmed to a thin wiring layer"
-    },
-    {
-      "version": "2.57.3",
-      "git_sha": "7acb1ac",
-      "git_sha_full": "7acb1ac9772fc1dc97180a6034b5968f2ef84dbb",
-      "build": 828,
-      "released_at": "2026-12-20T06:05:39+00:00",
-      "notes": "Code Editor: syntax-check, search/definition and recents moved into services — identical contracts, router slimmed to a thin wiring layer"
     }
   ]
 }
