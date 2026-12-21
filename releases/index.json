@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T08:35:51+00:00",
+  "generated_at": "2026-12-21T08:49:23+00:00",
   "latest": {
-    "version": "2.57.42",
-    "git_sha": "25a081e",
-    "git_sha_full": "25a081e407cb7148c3e564e8429b41054bb890ef",
-    "build": 950,
-    "released_at": "2026-12-21T08:35:51+00:00",
-    "notes": "Music PWA: home tile labels now meet WCAG AA contrast in both themes"
+    "version": "2.57.43",
+    "git_sha": "2d1bfb9",
+    "git_sha_full": "2d1bfb9d7bdde36ded69f1294d5dcb3d4873e9da",
+    "build": 952,
+    "released_at": "2026-12-21T08:49:23+00:00",
+    "notes": "Music PWA: the sign-in form now logs in — credentials no longer leak into the URL on first visit (#263)"
   },
   "releases": [
+    {
+      "version": "2.57.43",
+      "git_sha": "2d1bfb9",
+      "git_sha_full": "2d1bfb9d7bdde36ded69f1294d5dcb3d4873e9da",
+      "build": 952,
+      "released_at": "2026-12-21T08:49:23+00:00",
+      "notes": "Music PWA: the sign-in form now logs in — credentials no longer leak into the URL on first visit (#263)"
+    },
     {
       "version": "2.57.42",
       "git_sha": "25a081e",
@@ -201,14 +209,6 @@
       "build": 878,
       "released_at": "2026-12-20T21:16:42+00:00",
       "notes": "Files: internal reorganisation — in-window search moved to its own module; no behaviour change"
-    },
-    {
-      "version": "2.57.18",
-      "git_sha": "b7ec580",
-      "git_sha_full": "b7ec5804b9216a10663886fa1b6acbba4ad053ee",
-      "build": 875,
-      "released_at": "2026-12-20T21:09:16+00:00",
-      "notes": "Files: internal reorganisation — Trash view moved to its own module, no behaviour change"
     }
   ]
 }
