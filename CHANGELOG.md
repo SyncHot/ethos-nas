@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.42] - 2026-12-21
+### Fixed
+- Music PWA: home tile labels now meet WCAG AA contrast (≥4.5:1) in both themes — the Radio and Library tiles use darkened backgrounds (#117a06 / #3b5fc0), measured 5.51:1 and 5.86:1 against the white label, including the hover state (#264).
+
 ## [2.57.41] - 2026-12-21
 ### Fixed
 - Music PWA: touch targets now meet the 44 px minimum (WCAG 2.5.5) — filter chips, library tabs, small buttons and the Settings selects/checkboxes gained a transparent hit-area extension (same technique as the icon buttons) with the visual layout unchanged (#265).

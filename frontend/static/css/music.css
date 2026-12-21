@@ -381,10 +381,11 @@ button { font-family: inherit; }
     overflow: hidden;
 }
 .mu-tile:hover::after { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.08); }
-.mu-tile.tile-radio { background: #148a08; }
+/* Darkened for WCAG AA contrast with the white 14.5 px label (≥4.5:1, also in :hover state). */
+.mu-tile.tile-radio { background: #117a06; }
 .mu-tile.tile-podcasts { background: #8d67ab; }
 .mu-tile.tile-downloads { background: #1db954; color: #08210f; }
-.mu-tile.tile-library { background: #537eec; }
+.mu-tile.tile-library { background: #3b5fc0; }
 
 .mu-row {
     display: flex; align-items: center; gap: 12px;
