@@ -203,6 +203,11 @@ repo/
     toggle); window/port UIs get `?theme=light|dark` appended to the iframe URL (also used by
     “Open in new tab”) and are reloaded when the EthOS toggle changes, falling back to
     `prefers-color-scheme`. See the packages repo's `.github/skills/package-theme/SKILL.md`.
+    Native modules style with **their own palette tokens** (≥ 8 variables, light base +
+    `:root.dark` override): EthOS host variables (`--text-*`/`--surface-*`/`--bg-*`) or a literal
+    palette *instead of* own tokens is contract drift — QA sweep S16 (`scripts/ethos-qa static`)
+    enforces it. Rule: the packages repo's `.github/skills/package-ui/SKILL.md` →
+    “Theme vocabulary — one rule, no drift”.
   - **The window header and taskbar use the manifest identity.** EthOS renders `manifest.name` and
     `manifest.icon_url` in the package window title and taskbar entry (image with the emoji as
     fallback). `name` must be the human-readable product name, never the package id; native modules
