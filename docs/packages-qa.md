@@ -117,7 +117,7 @@ manifest/README/changelog promised a port the user did not get — moving the tw
 at the source. Venv/native services cannot be remapped, so they must never declare a host port that
 is commonly used (they are the `info` rows in the sweep).
 
-### ☐ P1-03 · The Music and Books surfaces are Polish; everything else is English
+### ☑ P1-03 · The Music and Books surfaces are Polish; everything else is English
 The gap is wider than one package: `ethos-music` (185 non-English characters in the module) *and*
 the core PWAs `/music` (`frontend/static/music/music.js`, 94 lines) and `/books`
 (`frontend/static/books/books.js` 52, `frontend/books.html` 18, `offline.js` 14) are written in
@@ -126,6 +126,12 @@ Polish, while `ethos-books`, the shell and the other 23 packages are English. A 
 - **Fix.** One decision for the media surfaces: translate to English, or add a language switch driven
   by the core locale. Do it per surface (Music package, `/music`, `/books`) so each stays reviewable;
   `S18` in `ethos-qa` keeps the packages honest meanwhile.
+- **Resolved (2026-12-21, #40/#132).** Decision: translate to English (no locale switch). Surfaces:
+  `ethos-music` package 1.20.0 (`ethos-packages@86eee1c`), core `/music` (`9c6da79`, #131), core
+  `/books` (`4ea7036`, #130), plus the shared service-worker download notification (`sw.js`, #132).
+  `ethos-qa static` reports **S18 = 0 findings** across all packages; the core PWA modules carry no
+  Polish UI copy (the Polish search *queries* in `view-home.js` stay on purpose — the music engine
+  re-ranks after diacritic folding, and queries are never rendered as copy).
 
 ### ☑ P1-04 · Stable test hooks on the native windows
 The rule in `package-ui/SKILL.md` accepts a `data-testid` **or** a stable action attribute — the

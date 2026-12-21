@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.33] - 2026-12-21
+### Fixed
+- Offline downloads (Music/Books/Videos PWAs): the "downloaded — saved to device" notification now renders in English like the rest of EthOS, closing the last Polish UI copy from the Music/Books i18n effort (#132).
+
 ## [2.57.32] - 2026-12-21
 ### Fixed
 - Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with "repository is not signed" — the helper keeps Docker's signing key armored (apt ignores binary keys in `*.asc`), pins both the original and the 2025/26 rotation fingerprints, and retries after a failed run are self-healing instead of wedged (#154).

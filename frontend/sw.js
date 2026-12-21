@@ -428,7 +428,7 @@ self.addEventListener('backgroundfetchsuccess', (event) => {
                     at: Date.now(),
                 });
             }
-            try { await event.updateUI({ title: 'Pobrano — zapisano na urządzeniu' }); } catch { /* older Chrome */ }
+            try { await event.updateUI({ title: 'Downloaded — saved to device' }); } catch { /* older Chrome */ }
         } catch (error) {
             await bgPutResult({
                 tag, app, ok: false, error: String(error?.message || error), at: Date.now(),
