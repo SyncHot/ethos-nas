@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.48] - 2026-12-21
+### Fixed
+- Storage: role-aware UI for non-admin accounts — the destructive USB action buttons (Mount/Unmount/Rename/Format/Delete/Partition/Initialize) are hidden because those endpoints are admin-only, and the Snapshots tab now shows a clear “Admin access required” message instead of a raw 403 error card; admins see everything unchanged (#271).
+
 ## [2.57.47] - 2026-12-21
 ### Fixed
 - Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — the tab close × (15×13→44×44, tabs gain a 100 px minimum so the label stays a comfortable tap zone), the new-tab + (30→44), the topbar menu button (34→44), all menu rows incl. Sign out/Open desktop (32→44), the command-alerts select (28→44), the login fields + Sign in button and the completion chips; a Playwright guard measures every visible control on login/main/menu/suggestions in both themes and checks horizontal scroll (#270).
