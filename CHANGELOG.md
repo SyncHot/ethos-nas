@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.40] - 2026-12-21
+### Changed
+- Files & Terminal: hardcoded inline colours replaced with theme tokens — read-only badges, storage usage, error/success states and sidebar icon accents now follow the light/dark theme system consistently, and a guard test keeps new loose hex colours out of the Files/Terminal code (#81).
+
 ## [2.57.39] - 2026-12-21
 ### Fixed
 - Services: the app is no longer shown to non-admin accounts — every Services endpoint is admin-only, so the icon/drawer entry was a dead window (#259).
