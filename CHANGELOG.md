@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.29] - 2026-12-21
+### Changed
+- Desktop shell: internal reorganisation — `app.js` is back to imports + wiring (568 → 149 lines); the package window renderers moved to `package-windows.js`, the topbar clock/resource chip to `core/topbar-metrics.js`; no behaviour change (#239).
+
 ## [2.57.28] - 2026-12-21
 ### Changed
 - Files: internal reorganisation — keyboard shortcuts, breadcrumb/pathbar + history navigation, the directory loader/status bar and upload + real-time file events moved to their own modules; no behaviour change (#246).
