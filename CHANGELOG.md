@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.24] - 2026-12-21
+### Changed
+- Files: internal reorganisation — drag & drop (upload + item moves) and marquee selection moved to their own module; no behaviour change (#242).
+
 ## [2.57.23] - 2026-12-21
 ### Changed
 - Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243).
