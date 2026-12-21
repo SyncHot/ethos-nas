@@ -789,6 +789,14 @@ function _installedRow(pkg) {
         </tr>`;
 }
 
+/** Catalog screenshots render through the core icon proxy: the strict CSP
+ *  (`img-src 'self'`) blocks direct loads from raw.githubusercontent.com, the
+ *  same way remote icons are proxied. The link still targets the original. */
+function _screenshotSrc(url) {
+    const u = String(url || '');
+    return u.startsWith('https://') ? `/api/packages/icon?url=${encodeURIComponent(u)}` : u;
+}
+
 /** Catalogue entry merged with its manifest (the detail dialog needs both). */
 async function _fetchDetail(pkg) {
     try {
@@ -841,7 +849,7 @@ async function _openDetail(pkgId, preset = null) {
         ${canInstall ? _settingsFields(detail) : ''}
         ${canInstall && _needsSetup(detail) ? '<p style="font-size:12px;color:var(--text-2);margin:6px 0 0;">Fill these in before installing — the package will not start without them.</p>' : ''}
         ${canInstall ? _dataDirField(detail, '', '') : ''}
-        ${(detail.screenshots || []).length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;">${detail.screenshots.map((url) => `<a href="${escapeAttr(url)}" target="_blank" rel="noopener"><img src="${escapeAttr(url)}" alt="" style="height:90px;border-radius:8px;"></a>`).join('')}</div>` : ''}
+        ${(detail.screenshots || []).length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;">${detail.screenshots.map((url) => `<a href="${escapeAttr(url)}" target="_blank" rel="noopener"><img src="${escapeAttr(_screenshotSrc(url))}" alt="" loading="lazy" style="height:90px;border-radius:8px;"></a>`).join('')}</div>` : ''}
         ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('fileText', 13)} Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('plug', 13)} Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
     await showFormModal({
         title: detail.name,
