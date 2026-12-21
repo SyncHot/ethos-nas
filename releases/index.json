@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:32:29+00:00",
+  "generated_at": "2026-12-21T10:36:41+00:00",
   "latest": {
-    "version": "2.57.52",
-    "git_sha": "e3a91eb",
-    "git_sha_full": "e3a91ebc52c7d2d94e22641784131b6f2b787c5f",
-    "build": 984,
-    "released_at": "2026-12-21T10:32:29+00:00",
-    "notes": "Sharing: a failed section load now shows an error card with a working Retry button"
+    "version": "2.57.53",
+    "git_sha": "7fcf7e8",
+    "git_sha_full": "7fcf7e85ff36941bf3f169b7ef1a19bc6fca6cd6",
+    "build": 986,
+    "released_at": "2026-12-21T10:36:41+00:00",
+    "notes": "Sharing: date columns now show date + hour"
   },
   "releases": [
+    {
+      "version": "2.57.53",
+      "git_sha": "7fcf7e8",
+      "git_sha_full": "7fcf7e85ff36941bf3f169b7ef1a19bc6fca6cd6",
+      "build": 986,
+      "released_at": "2026-12-21T10:36:41+00:00",
+      "notes": "Sharing: date columns now show date + hour"
+    },
     {
       "version": "2.57.52",
       "git_sha": "e3a91eb",
@@ -201,14 +209,6 @@
       "build": 907,
       "released_at": "2026-12-21T01:15:17+00:00",
       "notes": "Desktop shell: app.js slimmed to imports + wiring; package window renderers and topbar metrics extracted — no behaviour change (#239)"
-    },
-    {
-      "version": "2.57.28",
-      "git_sha": "ece0935",
-      "git_sha_full": "ece0935c870da89f1791a6655dac51f3b41526d1",
-      "build": 903,
-      "released_at": "2026-12-21T01:02:11+00:00",
-      "notes": "Files: keyboard shortcuts, breadcrumb/pathbar, directory loader and real-time file events moved to dedicated modules; Enter-on-selection fixed (#246)"
     }
   ]
 }
