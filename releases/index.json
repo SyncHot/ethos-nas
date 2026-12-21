@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T19:10:45+00:00",
+  "generated_at": "2026-12-21T19:26:10+00:00",
   "latest": {
-    "version": "2.57.65",
-    "git_sha": "73edc38",
-    "git_sha_full": "73edc3889aaeff785182f412eb36651ab56ada7c",
-    "build": 1024,
-    "released_at": "2026-12-21T19:10:45+00:00",
-    "notes": "Music: playback phase timing — resolve / first byte / canplay / play logged per track (#304)",
-    "artifact": "dist/v2.57.65.tar.gz",
-    "sha256": "a60e7674cfe13fbe388192245cdc73a0a7306f8ce33b3d3e77c0ac7eb9527f13",
-    "artifact_size": 51575645
+    "version": "2.57.66",
+    "git_sha": "a5392ec",
+    "git_sha_full": "a5392ecde94fee8667162ccfcdfcea86721cb0f8",
+    "build": 1027,
+    "released_at": "2026-12-21T19:26:10+00:00",
+    "notes": "Package Center: new Phone apps shelf with a /videos PWA discovery card (open link, copy install link, add-to-homescreen instructions, per-browser installed marker)",
+    "artifact": "dist/v2.57.66.tar.gz",
+    "sha256": "f734a9dfbd6b68c2af430b031de690c15c29758df9e4bbc094a58f776a044891",
+    "artifact_size": 61917481
   },
   "releases": [
+    {
+      "version": "2.57.66",
+      "git_sha": "a5392ec",
+      "git_sha_full": "a5392ecde94fee8667162ccfcdfcea86721cb0f8",
+      "build": 1027,
+      "released_at": "2026-12-21T19:26:10+00:00",
+      "notes": "Package Center: new Phone apps shelf with a /videos PWA discovery card (open link, copy install link, add-to-homescreen instructions, per-browser installed marker)",
+      "artifact": "dist/v2.57.66.tar.gz",
+      "sha256": "f734a9dfbd6b68c2af430b031de690c15c29758df9e4bbc094a58f776a044891",
+      "artifact_size": 61917481
+    },
     {
       "version": "2.57.65",
       "git_sha": "73edc38",
@@ -219,14 +230,6 @@
       "build": 950,
       "released_at": "2026-12-21T08:35:51+00:00",
       "notes": "Music PWA: home tile labels now meet WCAG AA contrast in both themes"
-    },
-    {
-      "version": "2.57.41",
-      "git_sha": "eaa79f2",
-      "git_sha_full": "eaa79f2c9e27df427b86be07f3baf4f7917846d2",
-      "build": 948,
-      "released_at": "2026-12-21T08:27:13+00:00",
-      "notes": "Music PWA: touch targets now meet the 44 px minimum (WCAG 2.5.5) — chips, tabs and settings controls gained a transparent hit-area extension with unchanged layout"
     }
   ]
 }
