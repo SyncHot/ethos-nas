@@ -90,7 +90,10 @@ Touching `deploy/ethos-update`, `backend/services/update_service.py`,
 
 ## Limits to keep documented
 
-- Git checkouts only; no artifact/tarball transport yet (`TODO.md` P5-13).
+- Git checkouts update via `git reset --hard`; installs without `.git` update via the signed
+  tarball transport (#39): the release index pins `artifact`/`sha256`/`artifact_size` for
+  `releases/dist/v<version>.tar.gz`, and the helper verifies the download against the signed
+  index before swapping the code tree (keeping `.venv` and `DATA_DIR`).
 - Rollback covers code + dependencies, **not** JSON stores; the backend takes a `pre-update` snapshot
   before applying, and a migrated store needs `POST /api/system/config-import` on rollback.
 - One update at a time (`flock`); `git reset --hard` leaves untracked files alone and never touches

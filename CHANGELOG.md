@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.61] - 2026-12-21
+### Added
+- Updates: installs without a git checkout can now update from Settings — every release publishes a signed tarball (`releases/dist/v<version>.tar.gz`) whose sha256 is pinned in the signed index; the update helper verifies it, swaps the code tree while keeping `.venv` and data, and rolls back to a captured backup on failure (#39).
+
 ## [2.57.60] - 2026-12-21
 ### Fixed
 - Package Center: the catalog detail view now shows screenshot previews for packages that ship screenshots (Kanban, Sticky Notes, Tic-Tac-Toe) — images load through the core icon proxy so the strict CSP allows them (#289).
