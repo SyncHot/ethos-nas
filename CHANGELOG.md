@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.50] - 2026-12-21
+### Fixed
+- SMART: a failing `/api/smart/raid` fetch now renders an error card with Retry in the RAID panel instead of silently emptying it (#274).
+
 ## [2.57.49] - 2026-12-21
 ### Added
 - Storage: long USB operations (Format, Partition, Initialize, Relabel, Delete partition) now report through the shared task panel — a progress row appears while `mkfs`/`parted` runs and ends as done or failed (with an error toast), so you always see that the operation is alive (#272).
