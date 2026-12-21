@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T07:09:44+00:00",
+  "generated_at": "2026-12-21T07:14:01+00:00",
   "latest": {
-    "version": "2.57.35",
-    "git_sha": "1439830",
-    "git_sha_full": "143983023b0e2cb3fa63ad48054b76c6062c0bb9",
-    "build": 929,
-    "released_at": "2026-12-21T07:09:44+00:00",
-    "notes": "Settings: degraded sections (Groups, Users, Power, Maintenance, About, Health, System) no longer keep the shell pill at Ready — they show a Degraded pill matching the inline error"
+    "version": "2.57.36",
+    "git_sha": "3fae789",
+    "git_sha_full": "3fae789d286eaa76620acd1a2246e3e370a3b634",
+    "build": 931,
+    "released_at": "2026-12-21T07:14:01+00:00",
+    "notes": "Settings: doctor self-check now verifies the ethos-user-accounts root helper is current, so a stale helper breaking Users/Groups is reported instead of silent"
   },
   "releases": [
+    {
+      "version": "2.57.36",
+      "git_sha": "3fae789",
+      "git_sha_full": "3fae789d286eaa76620acd1a2246e3e370a3b634",
+      "build": 931,
+      "released_at": "2026-12-21T07:14:01+00:00",
+      "notes": "Settings: doctor self-check now verifies the ethos-user-accounts root helper is current, so a stale helper breaking Users/Groups is reported instead of silent"
+    },
     {
       "version": "2.57.35",
       "git_sha": "1439830",
@@ -201,14 +209,6 @@
       "build": 858,
       "released_at": "2026-12-20T18:50:03+00:00",
       "notes": "Files: file-manager stylesheet extracted to static/css/files.css — rendering unchanged, colours tokenized"
-    },
-    {
-      "version": "2.57.11",
-      "git_sha": "09f2f38",
-      "git_sha_full": "09f2f386e60d73800145974f6efe71294d90250b",
-      "build": 855,
-      "released_at": "2026-12-20T18:40:55+00:00",
-      "notes": "File Manager: tapping folders/files now works on phones in landscape, tablets and desktop-site mode (touch detection is input-based, not width-only)"
     }
   ]
 }
