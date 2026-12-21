@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T00:00:47+00:00",
+  "generated_at": "2026-12-21T00:12:04+00:00",
   "latest": {
-    "version": "2.57.24",
-    "git_sha": "1a48aa7",
-    "git_sha_full": "1a48aa7af91636e4fac199199f7ab69b6c4673f9",
-    "build": 891,
-    "released_at": "2026-12-21T00:00:47+00:00",
-    "notes": "Files: internal reorganisation — drag & drop and marquee selection moved to their own module; no behaviour change"
+    "version": "2.57.25",
+    "git_sha": "3515fa9",
+    "git_sha_full": "3515fa9dfccf0792624dcdd3b368f222a69dc7c8",
+    "build": 894,
+    "released_at": "2026-12-21T00:12:04+00:00",
+    "notes": "Files: favorites/shared sidebar, drawer and touch wiring moved to their own module — no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.25",
+      "git_sha": "3515fa9",
+      "git_sha_full": "3515fa9dfccf0792624dcdd3b368f222a69dc7c8",
+      "build": 894,
+      "released_at": "2026-12-21T00:12:04+00:00",
+      "notes": "Files: favorites/shared sidebar, drawer and touch wiring moved to their own module — no behaviour change"
+    },
     {
       "version": "2.57.24",
       "git_sha": "1a48aa7",
@@ -201,14 +209,6 @@
       "build": 823,
       "released_at": "2026-12-20T04:30:29+00:00",
       "notes": "Docker: internal router split into focused services — no API or behaviour change"
-    },
-    {
-      "version": "2.57.0",
-      "git_sha": "90c2f89",
-      "git_sha_full": "90c2f89ef1d22fe6047908b31d7295f7a54da606",
-      "build": 820,
-      "released_at": "2026-12-20T04:22:47+00:00",
-      "notes": "Firewall: Docker bridge subnets now reach only the documented admin ports (22, 445, 9000/tcp) with an operator-editable port list in the Firewall app"
     }
   ]
 }
