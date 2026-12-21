@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T09:48:08+00:00",
+  "generated_at": "2026-12-21T09:59:41+00:00",
   "latest": {
-    "version": "2.57.47",
-    "git_sha": "54213ea",
-    "git_sha_full": "54213ea4863bfbadc95d3d7c11095db75726b790",
-    "build": 965,
-    "released_at": "2026-12-21T09:48:08+00:00",
-    "notes": "Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — tab close/add, menu rows, alerts select, login fields and completion chips"
+    "version": "2.57.48",
+    "git_sha": "f04eb31",
+    "git_sha_full": "f04eb3113ea55e5ad487e4db55436f05c68149c3",
+    "build": 969,
+    "released_at": "2026-12-21T09:59:41+00:00",
+    "notes": "Storage: admin-only USB actions hidden and Snapshots gated with a clear message for non-admin accounts"
   },
   "releases": [
+    {
+      "version": "2.57.48",
+      "git_sha": "f04eb31",
+      "git_sha_full": "f04eb3113ea55e5ad487e4db55436f05c68149c3",
+      "build": 969,
+      "released_at": "2026-12-21T09:59:41+00:00",
+      "notes": "Storage: admin-only USB actions hidden and Snapshots gated with a clear message for non-admin accounts"
+    },
     {
       "version": "2.57.47",
       "git_sha": "54213ea",
@@ -201,14 +209,6 @@
       "build": 891,
       "released_at": "2026-12-21T00:00:47+00:00",
       "notes": "Files: internal reorganisation — drag & drop and marquee selection moved to their own module; no behaviour change"
-    },
-    {
-      "version": "2.57.23",
-      "git_sha": "8e6270b",
-      "git_sha_full": "8e6270b8d839e7b74a3691946cbbee497d2d18c3",
-      "build": 888,
-      "released_at": "2026-12-20T23:47:07+00:00",
-      "notes": "Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243)."
     }
   ]
 }
