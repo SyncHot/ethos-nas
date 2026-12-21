@@ -56,26 +56,31 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 # Temp dir for on-the-fly zip builds (0700, like gallery's private tmp).
 _ZIP_TMP_DIR = Path(settings.DATA_DIR) / ".sharetmp"
-MAX_ZIP_SOURCE_BYTES = 8 * 1024 ** 3   # refuse to zip more than this total
+MAX_ZIP_SOURCE_BYTES = 8 * 1024**3  # refuse to zip more than this total
 THUMB_SIZE = 640
 _THUMB_CACHE: "OrderedDict[tuple, bytes]" = OrderedDict()
 _THUMB_MAX_ENTRIES = 300
 
+
 class ShareLinkCreate(BaseModel):
     path: str | None = Field(None, description="Absolute filesystem path of the file or folder to share")
     paths: list[str] | None = Field(
-        None, max_length=svc.MAX_MULTI_FILES,
-        description="Multiple files → ONE link with a shared gallery page (Photo Station multi-share)")
+        None,
+        max_length=svc.MAX_MULTI_FILES,
+        description="Multiple files → ONE link with a shared gallery page (Photo Station multi-share)",
+    )
     album_id: str | None = Field(
-        None, max_length=64,
-        description="Photos album id → live public gallery link (private items excluded)")
+        None, max_length=64, description="Photos album id → live public gallery link (private items excluded)"
+    )
     name: str | None = Field(None, max_length=200, description="Display label (defaults to basename / 'N photos')")
     expires_in_days: float | None = Field(None, gt=0, description="Optional expiry in days")
     max_downloads: int | None = Field(None, gt=0, description="Optional download cap")
 
+
 def _public_url(request: Request, token: str) -> str:
     base = str(request.base_url).rstrip("/")
     return f"{base}/api/share-links/public/{token}"
+
 
 @router.get("")
 async def list_links() -> dict:
@@ -89,6 +94,7 @@ async def list_links() -> dict:
     if role != "admin":
         links = [l for l in links if str(l.get("owner") or "") == username]
     return {"links": links}
+
 
 @router.post("")
 async def create_link(body: ShareLinkCreate, request: Request) -> dict:
@@ -142,10 +148,13 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
-    emit_event("info", "Share link created", f'"{link["name"]}" — {_public_url(request, link["token"])}', source="share-links")
+    emit_event(
+        "info", "Share link created", f'"{link["name"]}" — {_public_url(request, link["token"])}', source="share-links"
+    )
     out = svc.with_status(link)
     out["url"] = _public_url(request, link["token"])
     return out
+
 
 @router.delete("/{link_id}")
 async def delete_link(link_id: str) -> dict:
@@ -166,6 +175,7 @@ async def delete_link(link_id: str) -> dict:
     emit_event("info", "Share link revoked", f"link {link_id[:8]}… removed", source="share-links")
     return {"ok": True}
 
+
 def _resolve_link(token: str) -> dict:
     """Fetch the link for a public token and enforce expiry / download cap."""
     link = svc.get_by_token(token)
@@ -180,8 +190,7 @@ def _resolve_link(token: str) -> dict:
         # Live resolution: the album's current public items are re-read on
         # every request (private/encrypted excluded), then scope-checked like
         # any other path. An empty or deleted album yields no paths → 410 below.
-        link["files"] = album_public_paths(
-            str(link.get("owner") or ""), str(link.get("album_id") or ""))
+        link["files"] = album_public_paths(str(link.get("owner") or ""), str(link.get("album_id") or ""))
     if not _link_in_scope(link):
         # Paths are re-validated against the creator's current scope on every
         # public request: a link cannot serve a path its creator may not read.
@@ -213,12 +222,12 @@ def _link_in_scope(link: dict) -> bool:
                 # Links created before ownership existed: keep the old shared
                 # roots only, never an arbitrary system path.
                 real = os.path.realpath(p)
-                if not any(real == r or real.startswith(r + os.sep)
-                           for r in ("/home", "/mnt", "/media")):
+                if not any(real == r or real.startswith(r + os.sep) for r in ("/home", "/mnt", "/media")):
                     return False
         return True
     except HTTPException:
         return False
+
 
 def _safe_child(root: str, rel: str) -> str:
     """Join a relative path to the shared root without allowing traversal."""
@@ -230,11 +239,13 @@ def _safe_child(root: str, rel: str) -> str:
         raise HTTPException(status_code=400, detail="Path escapes the shared folder")
     return target
 
+
 # ---------------------------------------------------------------------------
 # Multi-file links (Photo Station multi-share)
 # ---------------------------------------------------------------------------
 
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"}
+
 
 def _multi_entries(link: dict) -> list[dict]:
     """Existing files of a multi link → [{name, path, size, video}] in share order.
@@ -258,19 +269,23 @@ def _multi_entries(link: dict) -> list[dict]:
         if n > 1:
             stem, ext = os.path.splitext(base)
             name = f"{stem} ({n}){ext}"
-        out.append({
-            "name": name,
-            "path": p,
-            "size": int(st.st_size),
-            "video": os.path.splitext(p)[1].lower() in VIDEO_EXTS,
-        })
+        out.append(
+            {
+                "name": name,
+                "path": p,
+                "size": int(st.st_size),
+                "video": os.path.splitext(p)[1].lower() in VIDEO_EXTS,
+            }
+        )
     return out
+
 
 def _multi_entry_by_name(link: dict, file: str) -> dict | None:
     for e in _multi_entries(link):
         if e["name"] == file:
             return e
     return None
+
 
 _FALLBACK_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}">'
@@ -279,10 +294,12 @@ _FALLBACK_SVG = (
     'fill="#64748b" text-anchor="middle">no preview</text></svg>'
 )
 
+
 def _fallback_svg(status_code: int = 200) -> Response:
     return Response(
-        content=_FALLBACK_SVG.format(s=THUMB_SIZE, fs=32).encode(),
-        media_type="image/svg+xml", status_code=status_code)
+        content=_FALLBACK_SVG.format(s=THUMB_SIZE, fs=32).encode(), media_type="image/svg+xml", status_code=status_code
+    )
+
 
 def _thumb_cache_get(key: tuple) -> bytes | None:
     data = _THUMB_CACHE.get(key)
@@ -290,15 +307,18 @@ def _thumb_cache_get(key: tuple) -> bytes | None:
         _THUMB_CACHE.move_to_end(key)
     return data
 
+
 def _thumb_cache_put(key: tuple, data: bytes) -> None:
     _THUMB_CACHE[key] = data
     _THUMB_CACHE.move_to_end(key)
     while len(_THUMB_CACHE) > _THUMB_MAX_ENTRIES:
         _THUMB_CACHE.popitem(last=False)
 
+
 def _image_thumb(path: str) -> bytes | None:
     """Image → square-ish WebP thumbnail (in-memory cache only)."""
     from PIL import Image
+
     try:
         with Image.open(path) as img:
             if img.mode not in ("RGB", "RGBA", "L"):
@@ -310,6 +330,7 @@ def _image_thumb(path: str) -> bytes | None:
     except Exception as exc:
         logger.warning("Thumbnail failed for %s: %s", path, exc)
         return None
+
 
 def _video_thumb(path: str) -> bytes | None:
     """Video → one WebP frame (files.py helper; honors custom covers), read back in memory."""
@@ -330,6 +351,7 @@ def _video_thumb(path: str) -> bytes | None:
                 tmp.unlink()
         except OSError:
             pass  # best-effort cleanup — nothing to report
+
 
 @router.get("/public/{token}", response_model=None)
 async def public_link(token: str):
@@ -382,6 +404,7 @@ async def public_link(token: str):
         "files": files,
     }
 
+
 @router.get("/public/{token}/download")
 async def public_link_file(token: str, file: str = Query(...)) -> FileResponse:
     """Download one file from a shared directory (traversal-safe) or by display
@@ -402,6 +425,7 @@ async def public_link_file(token: str, file: str = Query(...)) -> FileResponse:
         raise HTTPException(status_code=404, detail="File not found in shared folder")
     svc.record_download(link["id"])
     return FileResponse(target, filename=os.path.basename(target))
+
 
 @router.get("/public/{token}/thumb", response_model=None)
 async def public_link_thumb(token: str, file: str = Query(...)):
@@ -427,18 +451,20 @@ async def public_link_thumb(token: str, file: str = Query(...)):
         if data is None:
             return _fallback_svg()
         _thumb_cache_put(key, data)
-    return Response(content=data, media_type="image/webp",
-                    headers={"Cache-Control": "private, max-age=86400"})
+    return Response(content=data, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
 
 def _zip_slug(name: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", (name or "").strip()).strip("-.")
     return slug[:80] or "photos"
+
 
 def _build_zip(entries: list[dict], dest: str) -> None:
     """Write all entries into a zip file (runs in a worker thread)."""
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_STORED) as zf:
         for e in entries:
             zf.write(e["path"], arcname=e["name"])
+
 
 def _cleanup_stale_zips() -> None:
     """Best-effort removal of zip temp files older than an hour (aborted clients)."""
@@ -449,6 +475,7 @@ def _cleanup_stale_zips() -> None:
                 p.unlink(missing_ok=True)
     except OSError:
         pass  # best-effort cleanup — nothing to report
+
 
 @router.get("/public/{token}/zip")
 async def public_link_zip(token: str):
@@ -463,8 +490,8 @@ async def public_link_zip(token: str):
     total = sum(e["size"] for e in entries)
     if total > MAX_ZIP_SOURCE_BYTES:
         raise HTTPException(
-            status_code=413,
-            detail=f"Share is too large to download as a zip ({total / 1024**3:.1f} GiB)")
+            status_code=413, detail=f"Share is too large to download as a zip ({total / 1024**3:.1f} GiB)"
+        )
 
     _ZIP_TMP_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(_ZIP_TMP_DIR, 0o700)
@@ -473,9 +500,12 @@ async def public_link_zip(token: str):
     await asyncio.to_thread(_build_zip, entries, str(dest))
     svc.record_download(link["id"])
     return FileResponse(
-        str(dest), media_type="application/zip",
+        str(dest),
+        media_type="application/zip",
         filename=f"{_zip_slug(link['name'])}.zip",
-        background=BackgroundTask(os.unlink, str(dest)))
+        background=BackgroundTask(os.unlink, str(dest)),
+    )
+
 
 # ---------------------------------------------------------------------------
 # Multi-link gallery page (self-contained: no external assets, works offline)
@@ -599,6 +629,7 @@ lb.onclick = e => {{ if (e.target === lb) closeLb(); }};
 </html>
 """
 
+
 def _multi_page_html(link: dict) -> str:
     """Render the self-contained gallery page for a multi-file link."""
     base = f"/api/share-links/public/{link['token']}"
@@ -606,15 +637,16 @@ def _multi_page_html(link: dict) -> str:
     for e in _multi_entries(link):
         # URL-encode the display name for ?file= (spaces, parens, unicode…)
         fn = quote(e["name"], safe="")
-        items.append({
-            "name": e["name"],
-            "size": e["size"],
-            "video": e["video"],
-            "thumb": f"{base}/thumb?file={fn}",
-            "dl": f"{base}/download?file={fn}",
-        })
+        items.append(
+            {
+                "name": e["name"],
+                "size": e["size"],
+                "video": e["video"],
+                "thumb": f"{base}/thumb?file={fn}",
+                "dl": f"{base}/download?file={fn}",
+            }
+        )
     payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     title = html.escape(link.get("name") or "Shared photos")
-    zipbtn = (f'<a class="zipbtn" href="{base}/zip">⬇ Download all (.zip)</a>'
-              if items else "")
+    zipbtn = f'<a class="zipbtn" href="{base}/zip">⬇ Download all (.zip)</a>' if items else ""
     return _MULTI_PAGE.format(title=title, zipbtn=zipbtn, items=payload)

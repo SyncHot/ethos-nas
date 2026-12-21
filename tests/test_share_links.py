@@ -13,9 +13,11 @@ the form adds a new row.
 Run:  .venv/bin/python tests/test_share_links.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9001 to target a non-default port.
 """
+
 import json
 import os
 from typing import Any
+
 
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
@@ -23,6 +25,8 @@ def _require_test_password() -> str:
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import io
 import sys
 import urllib.error
@@ -84,6 +88,7 @@ def login():
 
 # ── Part A: API E2E ───────────────────────────────────────────────────────────
 
+
 def part_a(token) -> int:
     failures = 0
     print("\nPart A — API")
@@ -140,7 +145,11 @@ def part_a(token) -> int:
         status, raw = http_get(f"{BASE}/api/share-links/public/{dtok}")
         listing = json.loads(raw.decode()) if status == 200 else {}
         names = [f["name"] for f in listing.get("files", [])]
-        if not check("public dir GET → JSON listing", status == 200 and listing.get("kind") == "directory" and "probeB.txt" in names, raw[:200].decode(errors="replace")):
+        if not check(
+            "public dir GET → JSON listing",
+            status == 200 and listing.get("kind") == "directory" and "probeB.txt" in names,
+            raw[:200].decode(errors="replace"),
+        ):
             failures += 1
 
         status, body = http_get(f"{BASE}/api/share-links/public/{dtok}/download?file=probeB.txt")
@@ -218,6 +227,7 @@ def part_a(token) -> int:
 
 # ── Part B: UI (Playwright) ──────────────────────────────────────────────────
 
+
 def part_a2_multi(token) -> int:
     """Multi-file links (Photo Station multi-share): ONE link → gallery page,
     per-file download, thumbnails, and all-as-zip."""
@@ -229,7 +239,8 @@ def part_a2_multi(token) -> int:
     tmpdir = FX.scoped_tmpdir(prefix="ethos-shares-multi-", writable=False)
     d1 = os.path.join(tmpdir, "trip-a")
     d2 = os.path.join(tmpdir, "trip-b")
-    FX.mkdir_p(d1); FX.mkdir_p(d2)
+    FX.mkdir_p(d1)
+    FX.mkdir_p(d2)
 
     def make_png(path, rgb):
         # Build the PNG in memory and drop it wherever FX can reach (#107).
@@ -245,23 +256,31 @@ def part_a2_multi(token) -> int:
 
     created_ids = []
     try:
-        code, link = api("POST", "/api/share-links", token,
-                         {"paths": [f1, f2, f3], "name": "Trip photos",
-                          "expires_in_days": 7})
+        code, link = api(
+            "POST", "/api/share-links", token, {"paths": [f1, f2, f3], "name": "Trip photos", "expires_in_days": 7}
+        )
         if not check("create multi link → 200", code == 200 and isinstance(link, dict), f"HTTP {code} {link}"):
             return failures + 1
         created_ids.append(link["id"])
         tok = link["token"]
         murl = f"{BASE}/api/share-links/public/{tok}"
 
-        if not check("multi link stores files list (3, deduped)", len(link.get("files", [])) == 3 and link.get("path") == "", str(link.get("files"))):
+        if not check(
+            "multi link stores files list (3, deduped)",
+            len(link.get("files", [])) == 3 and link.get("path") == "",
+            str(link.get("files")),
+        ):
             failures += 1
         if not check("custom label kept", link.get("name") == "Trip photos", str(link.get("name"))):
             failures += 1
 
         status, raw = http_get(murl)
         page = raw.decode(errors="replace")
-        if not check("public multi GET (no JWT) → HTML gallery", status == 200 and "<html" in page.lower() and "ITEMS" in page, f"HTTP {status} {page[:150]!r}"):
+        if not check(
+            "public multi GET (no JWT) → HTML gallery",
+            status == 200 and "<html" in page.lower() and "ITEMS" in page,
+            f"HTTP {status} {page[:150]!r}",
+        ):
             failures += 1
         for needle in ("sunset.png", "beach.png", "sunset (2).png", "/zip"):
             if not check(f"gallery page references {needle!r}", needle in page):
@@ -291,6 +310,7 @@ def part_a2_multi(token) -> int:
             failures += 1
         else:
             import io as _io, zipfile as _zf
+
             try:
                 zf = _zf.ZipFile(_io.BytesIO(zbytes))
                 names = set(zf.namelist())
@@ -309,8 +329,7 @@ def part_a2_multi(token) -> int:
         if not check("download counter counts per-file + zip", mine and mine.get("downloads") == 3, str(mine)):
             failures += 1
 
-        code, data = api("POST", "/api/share-links", token,
-                         {"paths": [f1, os.path.join(tmpdir, "missing.png")]})
+        code, data = api("POST", "/api/share-links", token, {"paths": [f1, os.path.join(tmpdir, "missing.png")]})
         if not check("multi with missing file → 400", code == 400, f"HTTP {code}"):
             failures += 1
         code, data = api("POST", "/api/share-links", token, {"paths": []})
@@ -326,6 +345,7 @@ def part_a2_multi(token) -> int:
         FX.rmtree(tmpdir)
 
     return failures
+
 
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
@@ -368,10 +388,13 @@ def part_b(token) -> int:
             # and openApp fired while the session was still unauthenticated (#107).
             try:
                 from ui_wait import wait_for_js
+
                 wait_for_js(
                     page,
                     "() => { const o = document.getElementById('loginOverlay');"
-                    " return !o || o.style.display === 'none'; }", timeout=20_000)
+                    " return !o || o.style.display === 'none'; }",
+                    timeout=20_000,
+                )
                 wait_for_js(page, "() => typeof openApp === 'function'", timeout=20_000)
             except Exception:
                 pass
@@ -389,14 +412,20 @@ def part_b(token) -> int:
             # The status chip is a .ui-tag inside the row (the old .sl-chip
             # class no longer exists in share-links.js).
             chip = page.locator(f'[data-testid="sl-row-{seeded_id}"] .ui-tag')
-            if not check("status chip shows Active", chip.count() > 0 and "Active" in (chip.inner_text() or ""), chip.inner_text() if chip.count() else "no chip"):
+            if not check(
+                "status chip shows Active",
+                chip.count() > 0 and "Active" in (chip.inner_text() or ""),
+                chip.inner_text() if chip.count() else "no chip",
+            ):
                 failures += 1
 
             # Create a second link from the form.
             page.fill('[data-testid="sl-new-path"]', probe)
             page.click('[data-testid="sl-create-btn"]')
             try:
-                page.wait_for_selector('[data-testid^="sl-row-"]:not([data-testid="sl-row-' + seeded_id + '"])', timeout=10_000)
+                page.wait_for_selector(
+                    '[data-testid^="sl-row-"]:not([data-testid="sl-row-' + seeded_id + '"])', timeout=10_000
+                )
                 check("form create adds a new row", True)
             except Exception as e:
                 if not check("form create adds a new row", False, str(e)[:150]):
@@ -430,11 +459,13 @@ def part_a0_authz() -> int:
     import tempfile
 
     data = tempfile.mkdtemp(prefix="ethos-sharelinks-authz-")
-    os.environ.update({
-        "ETHOS_DATA_DIR": data,
-        "ETHOS_JWT_SECRET": "share-links-authz-test-secret",
-        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-    })
+    os.environ.update(
+        {
+            "ETHOS_DATA_DIR": data,
+            "ETHOS_JWT_SECRET": "share-links-authz-test-secret",
+            "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+        }
+    )
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -473,8 +504,7 @@ def part_a0_authz() -> int:
     r = client.get("/api/share-links", headers=admin_hdrs)
     code, data_body = r.status_code, r.json()
     ids = {l["id"] for l in (data_body or {}).get("links", [])}
-    if not check("admin GET sees all links",
-                 {l_user["id"], l_admin["id"], l_legacy["id"]} <= ids, f"HTTP {code}"):
+    if not check("admin GET sees all links", {l_user["id"], l_admin["id"], l_legacy["id"]} <= ids, f"HTTP {code}"):
         failures += 1
 
     code = client.delete(f"/api/share-links/{l_admin['id']}", headers=user_hdrs).status_code
@@ -492,8 +522,11 @@ def part_a0_authz() -> int:
     # Foreign link must survive the rejected deletes.
     r = client.get("/api/share-links", headers=admin_hdrs)
     ids = {l["id"] for l in r.json().get("links", [])}
-    if not check("foreign + legacy links survive rejected deletes",
-                 l_admin["id"] in ids and l_legacy["id"] not in ids, f"ids={ids}"):
+    if not check(
+        "foreign + legacy links survive rejected deletes",
+        l_admin["id"] in ids and l_legacy["id"] not in ids,
+        f"ids={ids}",
+    ):
         failures += 1
 
     client.close()

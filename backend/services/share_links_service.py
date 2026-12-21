@@ -116,6 +116,7 @@ def with_status(link: dict) -> dict:
 
 # ── Public API (all thread-safe) ─────────────────────────────────────────────
 
+
 def _validate_options(expires_in_days, max_downloads) -> tuple[str | None, int | None]:
     """Validate share options → (expires_at ISO Z | None, download cap | None)."""
     if expires_in_days is not None:
@@ -140,8 +141,11 @@ def _validate_options(expires_in_days, max_downloads) -> tuple[str | None, int |
 
     expires_at = None
     if days is not None:
-        expires_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(timespec="seconds").replace("+00:00", "Z")
+        expires_at = (
+            (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(timespec="seconds").replace("+00:00", "Z")
+        )
     return expires_at, limit
+
 
 def create_link(
     path: str,
@@ -190,6 +194,7 @@ def create_link(
 
 
 MAX_MULTI_FILES = 500
+
 
 def create_multi_link(
     paths: list[str],
@@ -246,9 +251,9 @@ def create_multi_link(
         store = _load()
         store["links"].append(link)
         _save(store)
-    logger.info("Multi share link created for %d files (expires=%s max_dl=%s)",
-                len(clean), expires_at, limit)
+    logger.info("Multi share link created for %d files (expires=%s max_dl=%s)", len(clean), expires_at, limit)
     return dict(link)
+
 
 def create_album_link(
     album: dict,
@@ -293,8 +298,7 @@ def create_album_link(
         store = _load()
         store["links"].append(link)
         _save(store)
-    logger.info("Album share link created for album %s (expires=%s max_dl=%s)",
-                album_id, expires_at, limit)
+    logger.info("Album share link created for album %s (expires=%s max_dl=%s)", album_id, expires_at, limit)
     return dict(link)
 
 
@@ -324,6 +328,7 @@ def get_link(link_id: str) -> dict | None:
         if link.get("id") == link_id:
             return dict(link)
     return None
+
 
 def delete_link(link_id: str) -> bool:
     """Remove a link by id. Returns True if something was deleted."""
