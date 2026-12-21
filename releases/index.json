@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:41:29+00:00",
+  "generated_at": "2026-12-21T10:51:30+00:00",
   "latest": {
-    "version": "2.57.54",
-    "git_sha": "bb0bb40",
-    "git_sha_full": "bb0bb40b9821b7bb05d2cc3a80b823abdb98a5c4",
-    "build": 988,
-    "released_at": "2026-12-21T10:41:29+00:00",
-    "notes": "Sharing: Access modal opens immediately with a loading skeleton; double-click guarded; load errors surface as error state + notification"
+    "version": "2.57.55",
+    "git_sha": "efc63da",
+    "git_sha_full": "efc63da5d1b4776805ecd2bb7c5fc127246021ad",
+    "build": 991,
+    "released_at": "2026-12-21T10:51:30+00:00",
+    "notes": "Shared Links: the Retry button on the list error card now reloads the links instead of doing nothing"
   },
   "releases": [
+    {
+      "version": "2.57.55",
+      "git_sha": "efc63da",
+      "git_sha_full": "efc63da5d1b4776805ecd2bb7c5fc127246021ad",
+      "build": 991,
+      "released_at": "2026-12-21T10:51:30+00:00",
+      "notes": "Shared Links: the Retry button on the list error card now reloads the links instead of doing nothing"
+    },
     {
       "version": "2.57.54",
       "git_sha": "bb0bb40",
@@ -201,14 +209,6 @@
       "build": 915,
       "released_at": "2026-12-21T05:49:55+00:00",
       "notes": "Files and apps: error toasts now show the server's real explanation (e.g. permission detail behind a 403) instead of a bare HTTP status"
-    },
-    {
-      "version": "2.57.30",
-      "git_sha": "3e8252a",
-      "git_sha_full": "3e8252a3590541637a1d00ce46861633eec1e7ba",
-      "build": 910,
-      "released_at": "2026-12-21T04:45:27+00:00",
-      "notes": "Photos/Moments: Highlights feed (stats, timeline, highlights) now shows the caller's own library instead of always-empty results"
     }
   ]
 }
