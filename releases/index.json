@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T08:49:23+00:00",
+  "generated_at": "2026-12-21T09:01:49+00:00",
   "latest": {
-    "version": "2.57.43",
-    "git_sha": "2d1bfb9",
-    "git_sha_full": "2d1bfb9d7bdde36ded69f1294d5dcb3d4873e9da",
-    "build": 952,
-    "released_at": "2026-12-21T08:49:23+00:00",
-    "notes": "Music PWA: the sign-in form now logs in — credentials no longer leak into the URL on first visit (#263)"
+    "version": "2.57.44",
+    "git_sha": "9a13ff3",
+    "git_sha_full": "9a13ff3afa13839e35fd949a6cc6b35a84784eac",
+    "build": 955,
+    "released_at": "2026-12-21T09:01:49+00:00",
+    "notes": "Videos PWA: 44 px touch targets (tabs, selects, icon buttons, search, menu) per WCAG 2.5.5 (#267)"
   },
   "releases": [
+    {
+      "version": "2.57.44",
+      "git_sha": "9a13ff3",
+      "git_sha_full": "9a13ff3afa13839e35fd949a6cc6b35a84784eac",
+      "build": 955,
+      "released_at": "2026-12-21T09:01:49+00:00",
+      "notes": "Videos PWA: 44 px touch targets (tabs, selects, icon buttons, search, menu) per WCAG 2.5.5 (#267)"
+    },
     {
       "version": "2.57.43",
       "git_sha": "2d1bfb9",
@@ -201,14 +209,6 @@
       "build": 880,
       "released_at": "2026-12-20T21:30:28+00:00",
       "notes": "Files: context menu extracted to its own module — internal reorganisation, no behaviour change"
-    },
-    {
-      "version": "2.57.19",
-      "git_sha": "55e3eaf",
-      "git_sha_full": "55e3eafc7c59ad41fafd517f97178ff29dc2a56d",
-      "build": 878,
-      "released_at": "2026-12-20T21:16:42+00:00",
-      "notes": "Files: internal reorganisation — in-window search moved to its own module; no behaviour change"
     }
   ]
 }
