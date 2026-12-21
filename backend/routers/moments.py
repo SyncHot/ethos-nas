@@ -43,6 +43,7 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
+
 def _all_items() -> List[dict]:
     """Media items from the gallery index (fresh if needed).
 
@@ -69,8 +70,20 @@ def _month_key(epoch: float) -> str:
 
 def _month_label(key: str) -> str:
     y, m = key.split("-")
-    names = ["January", "February", "March", "April", "May", "June",
-             "July", "August", "September", "October", "November", "December"]
+    names = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ]
     return f"{names[int(m) - 1]} {y}"
 
 
@@ -97,6 +110,7 @@ def _public_item(it: dict) -> dict:
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
+
 
 @router.get("/library")
 async def library():
@@ -131,14 +145,16 @@ async def timeline(per_month: int = Query(default=3, ge=1, le=12)):
     months = []
     for key in sorted(buckets, reverse=True):
         group = sorted(buckets[key], key=_eff_date, reverse=True)
-        months.append({
-            "month": key,
-            "label": _month_label(key),
-            "count": len(group),
-            "videos": sum(1 for g in group if g.get("type") == "video"),
-            "images": sum(1 for g in group if g.get("type") != "video"),
-            "samples": [_public_item(g) for g in group[:per_month]],
-        })
+        months.append(
+            {
+                "month": key,
+                "label": _month_label(key),
+                "count": len(group),
+                "videos": sum(1 for g in group if g.get("type") == "video"),
+                "images": sum(1 for g in group if g.get("type") != "video"),
+                "samples": [_public_item(g) for g in group[:per_month]],
+            }
+        )
     return {"months": months, "total": len(items)}
 
 
@@ -159,8 +175,7 @@ async def highlights(limit: int = Query(default=24, ge=4, le=120)):
 
     by_newest = sorted(items, key=_eff_date, reverse=True)
     by_size = sorted(items, key=lambda x: x.get("size", 0), reverse=True)
-    videos = sorted([x for x in items if x.get("type") == "video"],
-                    key=_eff_date, reverse=True)
+    videos = sorted([x for x in items if x.get("type") == "video"], key=_eff_date, reverse=True)
 
     # One per folder, most recent wins.
     per_folder: Dict[str, dict] = {}
@@ -169,6 +184,7 @@ async def highlights(limit: int = Query(default=24, ge=4, le=120)):
 
     picked: List[dict] = []
     seen = set()
+
     def _add(it):
         if it["path"] in seen:
             return
