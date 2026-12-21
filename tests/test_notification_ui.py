@@ -21,6 +21,7 @@ STATIC = ROOT / "frontend" / "static"
 CORE = "frontend/static/core/notification-center.js"
 INDEX_HTML = "frontend/index.html"
 APP_JS = "frontend/static/app.js"
+PACKAGE_WINDOWS_JS = "frontend/static/package-windows.js"
 WINDOW_MANAGER = "frontend/static/core/window-manager.js"
 INSTRUCTIONS = ".github/instructions/notifications.instructions.md"
 FRONTEND_INSTRUCTIONS = ".github/instructions/frontend.instructions.md"
@@ -49,6 +50,7 @@ def main() -> int:
     core = _read(CORE)
     index_html = _read(INDEX_HTML)
     app_js = _read(APP_JS)
+    packages_js = _read(PACKAGE_WINDOWS_JS)
     window_manager = _read(WINDOW_MANAGER)
 
     # ── 1. Public API ──────────────────────────────────────────────────────
@@ -125,10 +127,12 @@ def main() -> int:
     # ── 6. Package / app integration ───────────────────────────────────────
     check("app.js opens the notification stream on bootstrap",
           "startNotificationPolling()" in app_js and "startNotificationPolling" in app_js)
+    # #239: the native package ctx (notifications/modal/progress pass-throughs)
+    # lives in package-windows.js next to the package window renderers.
     for member in ("toast:", "emit:", "open:"):
-        check(f"native package ctx exposes notifications.{member[:-1]}", member in app_js)
+        check(f"native package ctx exposes notifications.{member[:-1]}", member in packages_js)
     check("package emit posts to the shared endpoint",
-          "'/api/notifications'" in app_js and "package_id: pkg.id" in app_js)
+          "'/api/notifications'" in packages_js and "package_id: pkg.id" in packages_js)
 
     # ── 7. Rules + docs exist so future agents find the system ─────────────
     check("docs/notifications.md exists", (ROOT / DOC).is_file())

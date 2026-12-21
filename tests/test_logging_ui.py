@@ -22,6 +22,7 @@ CORE_LOGGER = "frontend/static/core/logger.js"
 CORE_STREAM = "frontend/static/core/log-stream.js"
 LOGS_APP = "frontend/static/apps/logs.js"
 APP_JS = "frontend/static/app.js"
+PACKAGE_WINDOWS_JS = "frontend/static/package-windows.js"
 ERROR_REPORTER = "frontend/static/core/error-reporter.js"
 WINDOW_MANAGER = "frontend/static/core/window-manager.js"
 INSTRUCTIONS = ".github/instructions/logging.instructions.md"
@@ -50,6 +51,7 @@ def main() -> int:
     stream = _read(CORE_STREAM)
     logs_app = _read(LOGS_APP)
     app_js = _read(APP_JS)
+    package_windows_js = _read(PACKAGE_WINDOWS_JS)
     reporter = _read(ERROR_REPORTER)
     window_manager = _read(WINDOW_MANAGER)
     index_html = _read("frontend/index.html")
@@ -108,9 +110,10 @@ def main() -> int:
           index_html.index("core/error-reporter.js") < index_html.index('src="/static/app.js'))
 
     # ── 5. Package contract ────────────────────────────────────────────────
-    check("native package ctx exposes log()", re.search(r"^\s*log: \(level, message", app_js, re.M) is not None)
-    check("native package ctx exposes logger{}", "logger: {" in app_js and "warn: (message" in app_js)
-    check("package events send package_id", "packageId: pkg.id" in app_js)
+    # #239: the native package ctx lives in package-windows.js (moved out of app.js).
+    check("native package ctx exposes log()", re.search(r"^\s*log: \(level, message", package_windows_js, re.M) is not None)
+    check("native package ctx exposes logger{}", "logger: {" in package_windows_js and "warn: (message" in package_windows_js)
+    check("package events send package_id", "packageId: pkg.id" in package_windows_js)
 
     # ── 6. Backend invariants ──────────────────────────────────────────────
     check("unified store module exists", (ROOT / BACKEND_STORE).is_file())

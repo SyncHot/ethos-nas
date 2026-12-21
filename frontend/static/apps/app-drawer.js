@@ -4,9 +4,11 @@
 // manages which icons live on it.
 
 import { getVisibleApps, addToDesktop, removeFromDesktop, toggleDesktop } from '../core/desktop-layout.js';
-import { getRegistry, refreshDesktopIcons } from '../core/registry.js';
+import { getRegistry, refreshDesktopIcons, setPkgIconData } from '../core/registry.js';
 import { getAppIcon } from '../core/app-icons.js';
 import { uiIcon } from '../core/icons.js';
+import { setPackageIdentity } from '../core/window-manager.js';
+import { refreshPackageRibbons } from '../core/package-ribbon.js';
 
 let _drawerOpen = false;
 let _drawerEl = null;
@@ -42,6 +44,22 @@ export async function refreshDrawerPackages() {
         }));
         if (_drawerOpen) _renderContent();
     } catch (_) {}
+}
+
+// #239 (moved out of app.js): refresh every package-driven surface after
+// install/update/uninstall — desktop icons, window headers/taskbar identity,
+// the drawer list and the right-edge ribbon. Exposed on window by app.js as
+// window.refreshPackageIcons (packages.js cannot import app.js: cycle).
+export async function refreshPackageIcons() {
+    try {
+        const resp = await fetch('/api/packages/desktop-icons');
+        if (!resp.ok) return;
+        const icons = await resp.json();
+        setPkgIconData(icons); // caches + re-renders desktop in pin order
+        setPackageIdentity(icons); // window headers/taskbar use the same name + icon
+        refreshDrawerPackages(); // keep the App Drawer in sync with Packages
+        refreshPackageRibbons().catch(() => {}); // install/update/uninstall may change the ribbon
+    } catch { /* best-effort: dynamic icons are optional */ }
 }
 
 function _matchesQuery(app, q) {

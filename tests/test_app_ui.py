@@ -283,6 +283,10 @@ def main() -> int:
     for section in SETTINGS_SECTIONS:
         check(f"palette knows the {section} settings section", f"['{section}'" in palette_src)
     check("palette is wired in app.js", "initCommandPalette" in _read("frontend/static/app.js"))
+    # #239: app.js is the bootstrap — imports + wiring only; renderers belong
+    # in dedicated modules (package-windows.js, apps/*.js) and widgets in core/*.js.
+    _app_js_lines = len(_read("frontend/static/app.js").splitlines())
+    check("app.js stays slim: imports + wiring (#239)", _app_js_lines < 150, f"{_app_js_lines} lines")
     check(
         "no app parks a share context on window",
         not [name for name in sorted(app_files) if "window.__fmShareCtx" in app_src(name)],
