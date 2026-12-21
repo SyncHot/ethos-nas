@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T01:15:17+00:00",
+  "generated_at": "2026-12-21T04:45:27+00:00",
   "latest": {
-    "version": "2.57.29",
-    "git_sha": "2e1b8fd",
-    "git_sha_full": "2e1b8fda47e08f2f23b76474868daedd6524ca5a",
-    "build": 907,
-    "released_at": "2026-12-21T01:15:17+00:00",
-    "notes": "Desktop shell: app.js slimmed to imports + wiring; package window renderers and topbar metrics extracted — no behaviour change (#239)"
+    "version": "2.57.30",
+    "git_sha": "3e8252a",
+    "git_sha_full": "3e8252a3590541637a1d00ce46861633eec1e7ba",
+    "build": 910,
+    "released_at": "2026-12-21T04:45:27+00:00",
+    "notes": "Photos/Moments: Highlights feed (stats, timeline, highlights) now shows the caller's own library instead of always-empty results"
   },
   "releases": [
+    {
+      "version": "2.57.30",
+      "git_sha": "3e8252a",
+      "git_sha_full": "3e8252a3590541637a1d00ce46861633eec1e7ba",
+      "build": 910,
+      "released_at": "2026-12-21T04:45:27+00:00",
+      "notes": "Photos/Moments: Highlights feed (stats, timeline, highlights) now shows the caller's own library instead of always-empty results"
+    },
     {
       "version": "2.57.29",
       "git_sha": "2e1b8fd",
@@ -201,14 +209,6 @@
       "build": 839,
       "released_at": "2026-12-20T11:25:56+00:00",
       "notes": "Desktop shell internals: inline onclick handlers replaced with data-action + delegated listeners (core/delegate.js); intentional window.* globals documented in core/globals.js — no behaviour change (#213)"
-    },
-    {
-      "version": "2.57.5",
-      "git_sha": "9c24d73",
-      "git_sha_full": "9c24d735a3c3bf5d39a533034e37e2ffb189bac9",
-      "build": 836,
-      "released_at": "2026-12-20T10:16:39+00:00",
-      "notes": "Books PWA: the app opens again after an offline reload — precached modules are served even when Vary: Origin would miss the cache match (#211)"
     }
   ]
 }
