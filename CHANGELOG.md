@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.60] - 2026-12-21
+### Fixed
+- Package Center: the catalog detail view now shows screenshot previews for packages that ship screenshots (Kanban, Sticky Notes, Tic-Tac-Toe) — images load through the core icon proxy so the strict CSP allows them (#289).
+
 ## [2.57.59] - 2026-12-21
 ### Fixed
 - Universal Search: the Retry button on the error card now works — clicking it re-runs the search instead of leaving a dead error state (#281, audit #63 F1).
