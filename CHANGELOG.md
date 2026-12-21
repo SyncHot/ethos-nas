@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.39] - 2026-12-21
+### Fixed
+- Services: the app is no longer shown to non-admin accounts — every Services endpoint is admin-only, so the icon/drawer entry was a dead window (#259).
+
 ## [2.57.38] - 2026-12-21
 ### Fixed
 - Services: the EthOS NAS card now refreshes on every visit to its tab and with the 30 s auto-refresh while the tab is active — the Running/Stopped badge, port and boot state no longer go stale after a restart or enable toggle (#260).

@@ -46,7 +46,7 @@ export function getRegistry() {
 // /api/terminal/options answers 403, GET /api/processes would leak every
 // user's cmdline and the whole Cron router requires admin). The backend still
 // enforces it; this just avoids a dead window.
-const APP_MIN_ROLE = { security: 'admin', terminal: 'admin', processes: 'admin', cron: 'admin', audit: 'admin' };
+const APP_MIN_ROLE = { security: 'admin', terminal: 'admin', processes: 'admin', cron: 'admin', audit: 'admin', services: 'admin' };
 
 export function isAppVisible(appId) {
     return APP_MIN_ROLE[appId] !== 'admin' || isAdmin();

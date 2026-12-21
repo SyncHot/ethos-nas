@@ -39,10 +39,10 @@ def main() -> int:
 
     # Every app whose backend router is admin-only (verify by grepping the
     # router for `dependencies=[Depends(require_admin)]` or per-route guards).
-    expected = {"security", "terminal", "processes", "cron"}
+    expected = {"security", "terminal", "processes", "cron", "audit", "services"}
     missing = expected - admin_apps
     check(
-        "admin-only apps listed in APP_MIN_ROLE (security, terminal, processes, cron)",
+        "admin-only apps listed in APP_MIN_ROLE (security, terminal, processes, cron, audit, services)",
         not missing,
         f"missing: {sorted(missing)}",
     )
