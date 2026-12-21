@@ -530,11 +530,18 @@ button { cursor: pointer; }
     min-height: 34px;
     max-width: 104px;
     padding: 5px 7px;
-    border: 0;
+    border: 1px solid var(--vd-border);
     border-radius: 8px;
+    background: var(--vd-soft);
+    color: var(--vd-text);
+    font-size: 11px;
+}
+/* Player controls sit on the dark player overlay in both themes, so they keep
+   the cinematic styling; selects in the page flow use the theme tokens (#266). */
+.vd-player-row .vd-select {
+    border: 0;
     background: rgba(255, 255, 255, 0.14);
     color: #fff;
-    font-size: 11px;
 }
 .vd-select option { color: #111; }
 
