@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.59] - 2026-12-21
+### Fixed
+- Universal Search: the Retry button on the error card now works — clicking it re-runs the search instead of leaving a dead error state (#281, audit #63 F1).
+
 ## [2.57.58] - 2026-12-21
 ### Fixed
 - Universal Search: concurrent searches are now sequenced — a newer search aborts the previous request so a late response can never overwrite newer results, and the Search button is disabled while a search runs (no double-submit); type chips expose `aria-pressed` (#282, audit #63 F2).
