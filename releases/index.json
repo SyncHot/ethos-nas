@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T11:04:20+00:00",
+  "generated_at": "2026-12-21T11:15:03+00:00",
   "latest": {
-    "version": "2.57.57",
-    "git_sha": "04a7fe9",
-    "git_sha_full": "04a7fe90037fd5b35157ca519db1a9edc06088be",
-    "build": 996,
-    "released_at": "2026-12-21T11:04:20+00:00",
-    "notes": "Shared Links: table rows follow the shared design-system classes (no visual change)"
+    "version": "2.57.58",
+    "git_sha": "645b1a3",
+    "git_sha_full": "645b1a396db4c078bc8c8fb1dc6d04056d635613",
+    "build": 1000,
+    "released_at": "2026-12-21T11:15:03+00:00",
+    "notes": "Universal Search: newer searches now abort stale requests and the Search button shows a busy state"
   },
   "releases": [
+    {
+      "version": "2.57.58",
+      "git_sha": "645b1a3",
+      "git_sha_full": "645b1a396db4c078bc8c8fb1dc6d04056d635613",
+      "build": 1000,
+      "released_at": "2026-12-21T11:15:03+00:00",
+      "notes": "Universal Search: newer searches now abort stale requests and the Search button shows a busy state"
+    },
     {
       "version": "2.57.57",
       "git_sha": "04a7fe9",
@@ -201,14 +209,6 @@
       "build": 926,
       "released_at": "2026-12-21T07:03:51+00:00",
       "notes": "Settings: the Retry button on error cards now reloads the section"
-    },
-    {
-      "version": "2.57.33",
-      "git_sha": "9a061ce",
-      "git_sha_full": "9a061ce27a9f902a12e4e5636ae13cb8668eb332",
-      "build": 923,
-      "released_at": "2026-12-21T06:45:14+00:00",
-      "notes": "PWA offline downloads: the downloaded notification renders in English (last Polish UI copy from the Music/Books i18n effort)"
     }
   ]
 }
