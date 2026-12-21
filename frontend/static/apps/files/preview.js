@@ -65,7 +65,7 @@ export async function _showProperties(path, isDir) {
     if (modified !== '\u2014') rowsHtml += `<span class="fm-props-label">Modified</span><span class="fm-props-value">${escapeHtml(modified)}</span>`;
     if (owner) rowsHtml += `<span class="fm-props-label">Owner</span><span class="fm-props-value mono">${escapeHtml(owner)}</span>`;
     if (permissions) rowsHtml += `<span class="fm-props-label">Permissions</span><span class="fm-props-value mono">${escapeHtml(permissions)}</span>`;
-    if (fileData && fileData.can_write === false) rowsHtml += `<span class="fm-props-label">Access</span><span class="fm-props-value" style="color:#f59e0b;">read-only</span>`;
+    if (fileData && fileData.can_write === false) rowsHtml += `<span class="fm-props-label">Access</span><span class="fm-props-value" style="color:var(--ui-warn);">read-only</span>`;
 
     dialog.innerHTML = `
         <div class="fm-props-header">

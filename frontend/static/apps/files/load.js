@@ -48,7 +48,7 @@ export async function fmLoad(path, root) {
             // Only nudge the trail when it really overflows (CSS ellipsis covers the rest).
             requestAnimationFrame(() => { if (breadcrumbEl.scrollWidth > breadcrumbEl.clientWidth) breadcrumbEl.scrollLeft = breadcrumbEl.scrollWidth; });
         }
-        if (data.error && (!data.files || !data.files.length)) { contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">${uiIcon('alert', 44)}</div><p>${escapeHtml(data.error)}</p></div>`; return; }
+        if (data.error && (!data.files || !data.files.length)) { contentEl.innerHTML = `<div class="fm-empty-state" style="color:var(--ui-bad);"><div class="fm-empty-ic">${uiIcon('alert', 44)}</div><p>${escapeHtml(data.error)}</p></div>`; return; }
         let files = data.files || []; const cp = data.path || state.path;
         // A different directory always starts with an empty selection. Keeping
         // names that happen to exist in both places meant Delete could hit a
@@ -122,7 +122,7 @@ export async function fmLoad(path, root) {
         }
         // "Go to Home" must never offer '/home' to a non-admin — it is out of scope (#91).
         const homeTarget = _fmIsAdmin() ? '/home' : _fmNonAdminStart();
-        contentEl.innerHTML = `<div class="fm-empty-state" style="color:#ef4444;"><div class="fm-empty-ic">${uiIcon('error', 44)}</div><p>${escapeHtml(e.message)}</p>`
+        contentEl.innerHTML = `<div class="fm-empty-state" style="color:var(--ui-bad);"><div class="fm-empty-ic">${uiIcon('error', 44)}</div><p>${escapeHtml(e.message)}</p>`
             + '<div style="display:flex;gap:8px;margin-top:8px;">'
             + `<button class="fm-act-btn" data-action="fm-refresh">${uiIcon('refresh', 13)} Retry</button>`
             + `<button class="fm-act-btn" data-action="fm-navigate" data-path="${escapeAttr(homeTarget)}">Go to Home</button>`
@@ -266,7 +266,7 @@ function _fmRenderStorageFooter(root, disk) {
     const text = el.querySelector('.fm-side-storage-text');
     if (fill) {
         fill.style.width = `${pct.toFixed(1)}%`;
-        fill.style.background = pct >= 90 ? '#e5484d' : (pct >= 75 ? '#f59e0b' : '');
+        fill.style.background = pct >= 90 ? 'var(--ui-bad)' : (pct >= 75 ? 'var(--ui-warn)' : '');
     }
     if (text) text.textContent = total > 0
         ? `${formatBytes(used)} used of ${formatBytes(total)}`

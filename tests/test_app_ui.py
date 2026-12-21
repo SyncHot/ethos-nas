@@ -364,6 +364,32 @@ def main() -> int:
         ", ".join(HEX_COLOUR.findall(terminal_code)[:3]),
     )
 
+    # ── 9b. Files/Terminal app code carries no loose colours (#81) ─────────
+    # The app-ui rule bans hardcoded colours in app code. Files and Terminal are
+    # documented layout exceptions, but their colours live in tokens: semantic
+    # states use --ui-*/--status-* (ethos-ui.css/tokens.css) and the decorative
+    # sidebar category palette uses the documented --fm-cat-* block (files.css).
+    # Zero-tolerance scan so the compliant state cannot regress. Strip whole-line
+    # comments AND trailing `// …` tails first — an issue number like (#228) is
+    # not a colour (#93 lesson); the quote guard keeps string literals intact.
+    RGBA_COLOUR = re.compile(r"rgba?\(\s*\d")
+    EOL_COMMENT = re.compile(r"//[^'\"]*$")
+    fm_js_files = ["frontend/static/apps/files.js", "frontend/static/apps/terminal.js"] + [
+        f"frontend/static/apps/files/{p.name}" for p in sorted((APPS / "files").glob("*.js"))
+    ]
+    for rel in fm_js_files:
+        raw = _read(rel)
+        code_lines = []
+        for line in raw.splitlines():
+            if line.strip().startswith(("//", "*", "/*")):
+                continue
+            code_lines.append(EOL_COMMENT.sub("", line))
+        code_only = "\n".join(code_lines)
+        hex_hits = HEX_COLOUR.findall(code_only)
+        rgba_hits = RGBA_COLOUR.findall(code_only)
+        check(f"{rel} has no hardcoded hex colour (#81)", not hex_hits, ", ".join(hex_hits[:3]))
+        check(f"{rel} has no raw rgb/rgba colour (#81)", not rgba_hits, ", ".join(rgba_hits[:3]))
+
     # ── 10. Icon unification (#229) — one icon module for shell chrome ─────
     # Decorative emoji/symbols never render in the shell core: every glyph is
     # a stroke SVG in core/icons.js PATHS, drawn through uiIcon() so it

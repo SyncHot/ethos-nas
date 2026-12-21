@@ -80,23 +80,23 @@ export function fmOpenVideoPlayer(path) {
     const overlay = document.createElement('div');
     overlay.className = 'fm-video-overlay';
     overlay.innerHTML = `
-        <div class="fm-video-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9000;"></div>
+        <div class="fm-video-backdrop"></div>
         <div class="fm-video-container" style="position:fixed;inset:0;z-index:9001;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 60px;">
             <div class="fm-video-header" style="display:flex;align-items:center;justify-content:space-between;width:100%;max-width:960px;margin-bottom:12px;">
                 <span class="fm-video-filename" data-testid="video-player-name" style="color: var(--text-1);font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
                 <div style="display:flex;gap:8px;align-items:center;">
                     <span data-testid="video-player-counter" style="color: var(--text-2);font-size:13px;"></span>
                     <label data-testid="video-player-left-half" style="display:flex;align-items:center;gap:4px;font-size:12px;color: var(--text-2);cursor:pointer;padding:4px 6px;border-radius:6px;user-select:none;" title="For side-by-side (VR goggles) videos: use only the left half of the frame as the cover, so it doesn't look doubled">
-                        <input type="checkbox" id="fm-video-left-half" checked style="accent-color: var(--accent, #3b82f6);"> VR&nbsp;left
+                        <input type="checkbox" id="fm-video-left-half" checked style="accent-color: var(--accent);"> VR&nbsp;left
                     </label>
                     <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">${uiIcon('camera', 14)} Set Cover</button>
-                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:#ef4444;" title="Permanently delete file">${uiIcon('trash', 14)} Delete</button>
+                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:var(--ui-bad);" title="Permanently delete file">${uiIcon('trash', 14)} Delete</button>
                     <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">${uiIcon('close', 16)}</button>
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;width:100%;max-width:960px;">
                 <button class="btn-ghost" data-testid="video-player-prev" data-action="fm-video-prev" style="padding:8px 12px;color: var(--text-2);display:inline-flex;align-items:center;" title="Previous (Left arrow)">${uiIcon('skipPrev', 22)}</button>
-                <div style="flex:1;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;">
+                <div class="fm-video-stage" style="flex:1;aspect-ratio:16/9;border-radius:8px;overflow:hidden;">
                     <video id="fm-video-element" controls autoplay playsinline preload="metadata" style="width:100%;height:100%;"></video>
                 </div>
                 <button class="btn-ghost" data-testid="video-player-next" data-action="fm-video-next" style="padding:8px 12px;color: var(--text-2);display:inline-flex;align-items:center;" title="Next (Right arrow)">${uiIcon('skipNext', 22)}</button>

@@ -98,6 +98,15 @@
             --fm-accent-hover: #2f76d0;
             --fm-warn: #f59e0b;
             --fm-star: #f5b53f;
+            /* Sidebar shortcut icon categories (#81 — documented decorative
+               palette, theme-invariant like --fm-ext-* above; values identical
+               to the pre-tokenization inline hexes, so both themes render
+               exactly as before. Favorites reuses --fm-star. */
+            --fm-cat-root: #5b9aff;
+            --fm-cat-home: #22c55e;
+            --fm-cat-share: #2dd4bf;
+            --fm-cat-usb: #f59e0b;
+            --fm-cat-device: #3b82f6;
             --fm-contrast: #ffffff;      /* white foreground on accent/dark fills */
             --fp-error: #f87171;         /* file-picker error status */
         }
@@ -182,6 +191,17 @@
             flex-shrink: 0;
         }
         .fm-sidebar-item.active .fm-sidebar-icon { color: var(--fm-accent); }
+        /* Sidebar icon category accents (#81) — soft fills mirror the --fm-ext-*
+           pattern (rgba fill + tokenized foreground). The full ancestor chain
+           keeps these at (0,4,0), ahead of the .active rule above ((0,3,0)),
+           matching the old inline styles which always overrode the active
+           color. Values unchanged. */
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-root { background: rgba(91,154,255,0.12); color: var(--fm-cat-root); }
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-home { background: rgba(34,197,94,0.12); color: var(--fm-cat-home); }
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-favorite { background: rgba(245,181,63,0.14); color: var(--fm-star); }
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-share { background: rgba(45,212,191,0.14); color: var(--fm-cat-share); }
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-usb { background: rgba(245,158,11,0.15); color: var(--fm-cat-usb); }
+        .fm-sidebar .fm-sidebar-item .fm-sidebar-icon.fm-cat-device { background: rgba(59,130,246,0.12); color: var(--fm-cat-device); }
         .fm-sidebar-item.fm-empty { color: var(--fm-secondary); font-size: 11px; font-style: italic; cursor: default; }
         .fm-sidebar-item.fm-empty:hover { background: transparent; }
         .fm-sidebar-item.fm-drop-target { background: var(--fm-selected); color: var(--fm-accent); }
@@ -556,6 +576,12 @@
         .fm-file-thumb-wrap.fm-thumb-missing { background: var(--fm-hover); }
         .fm-file-thumb-wrap.fm-thumb-missing img { display: none; }
         .fm-video-play-badge { position: absolute; right: 5px; bottom: 5px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,0.6); color: var(--fm-contrast); display: flex; align-items: center; justify-content: center; font-size: 10px; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
+        /* Video player scrim (#81) — intentionally darker than --overlay so the
+           media stays the focus; was an inline style in files/video.js. */
+        .fm-video-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 9000; }
+        /* Video stage letterbox (#81) — black in both themes so media frames
+           never flash a surface colour; was an inline style in files/video.js. */
+        .fm-video-stage { background: #000; }
 
         /* Video thumbnails: wider 16:9 frame (always the plain 320 px still) */
         .fm-file-thumb-wrap.fm-video-thumb { aspect-ratio: 16/9; width: calc(var(--fm-icon) * 1.5); height: auto; }

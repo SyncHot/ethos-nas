@@ -85,8 +85,8 @@ export async function fmOpenTrash(scope) {
                 ${ownerCell}
                 <td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(item.original_path || '—')}</td>
                 <td style="text-align:right;white-space:nowrap;">
-                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#22c55e;">${uiIcon('undo', 13)} Restore</button>
-                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:#ef4444;">${uiIcon('trash', 13)} Delete</button>
+                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-ok);">${uiIcon('undo', 13)} Restore</button>
+                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-bad);">${uiIcon('trash', 13)} Delete</button>
                 </td>
             </tr>`;
         }
@@ -95,7 +95,7 @@ export async function fmOpenTrash(scope) {
         _fmWireTrashSelection(contentEl);
         root.querySelectorAll('.fm-sidebar-item').forEach(el => el.classList.remove('active'));
     } catch (e) {
-        contentEl.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#ef4444;min-height:150px;"><div style="margin-bottom:8px;">${uiIcon('error', 32)}</div><p>${escapeHtml(e.message)}</p></div>`;
+        contentEl.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--ui-bad);min-height:150px;"><div style="margin-bottom:8px;">${uiIcon('error', 32)}</div><p>${escapeHtml(e.message)}</p></div>`;
     }
 }
 

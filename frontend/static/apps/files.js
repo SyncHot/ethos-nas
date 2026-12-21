@@ -487,7 +487,7 @@ export function initFileManager(body) {
                         <span class="fm-drop-hint">or use the Upload button above</span>
                     </div>
                 </div>
-                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:#f59e0b;">${uiIcon('lock', 12)} read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
+                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:var(--ui-warn);">${uiIcon('lock', 12)} read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
             </main></div>`;
     const container = body.querySelector('.fm-container');
     if (container && fmWindowStates.has(winId)) Object.assign(fmWindowStates.get(winId), { _rootEl: container });

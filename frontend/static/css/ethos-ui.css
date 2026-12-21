@@ -30,6 +30,7 @@
     --ui-info: #1e40af;
     --ui-info-soft: rgba(37, 99, 235, 0.08);
     --ui-info-border: rgba(37, 99, 235, 0.28);
+    --ui-selection: rgba(60, 110, 245, 0.30); /* terminal text selection (#81; theme-invariant — was inline in apps/terminal.js) */
     --ui-glow-1: rgba(37, 99, 235, 0.07);
     --ui-glow-2: rgba(21, 128, 61, 0.05);
 }

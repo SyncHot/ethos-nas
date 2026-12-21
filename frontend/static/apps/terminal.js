@@ -168,11 +168,14 @@ function _termTheme() {
 
     const cs = getComputedStyle(document.documentElement);
     const v = name => cs.getPropertyValue(name).trim();
+    // #81: every value comes from a token (tokens.css defines --surface-0,
+    // --text-1, --accent and --ui-selection unconditionally, so no literal
+    // fallbacks are needed here).
     return {
-        background: v('--surface-0') || '#111827',
-        foreground: v('--text-1') || '#e2e8f0',
-        cursor: v('--accent') || '#3584e4',
-        selectionBackground: 'rgba(60, 110, 245, 0.30)',
+        background: v('--surface-0'),
+        foreground: v('--text-1'),
+        cursor: v('--accent'),
+        selectionBackground: v('--ui-selection'),
     };
 }
 
@@ -533,7 +536,7 @@ async function _termShowTargetPicker() {
                 <optgroup id="termAgentGroup" label="AI agents"></optgroup>
                 <optgroup id="termContainerGroup" label="Containers (running)"></optgroup>
             </select>
-            <div id="termSudoNote" style="font-size:11px;color:#f59e0b;margin-top:6px;display:none;"></div>
+            <div id="termSudoNote" style="font-size:11px;color:var(--ui-warn);margin-top:6px;display:none;"></div>
             <div id="termDockerNote" style="font-size:11px;color:var(--text-3);margin-top:6px;display:none;">Docker unavailable — container targets disabled.</div>
             <input id="termCustomContainer" name="custom" type="text" placeholder="…or type a container name to connect directly" spellcheck="false"
                 style="width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-0);color:var(--text-1);font-size:13px;font-family:monospace;outline:none;" />`,
