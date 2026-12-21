@@ -123,9 +123,7 @@ def main() -> int:
 
     missing_surfaces = [s for s in REQUIRED_SURFACES if s not in text]
     if missing_surfaces:
-        failures.append(
-            "matrix does not document required surface(s): " + ", ".join(missing_surfaces)
-        )
+        failures.append("matrix does not document required surface(s): " + ", ".join(missing_surfaces))
 
     if failures:
         print("Parity matrix drift check: FAIL\n")
@@ -133,10 +131,7 @@ def main() -> int:
             print(block)
         return 1
 
-    print(
-        f"Parity matrix OK — {len(inventory)} parity endpoints registered, "
-        f"no stale entries, surfaces documented."
-    )
+    print(f"Parity matrix OK — {len(inventory)} parity endpoints registered, no stale entries, surfaces documented.")
     return 0
 
 
