@@ -163,15 +163,14 @@ async function loadLinks() {
             return `<tr data-testid="sl-row-${escapeAttr(link.id)}">
                 <td>
                     <div>${escapeHtml(link.name)}</div>
-                    <p class="ui-muted path" title="${escapeAttr(_linkUrl(link.token))}"
-                       style="font-size:10px;max-width:380px;word-break:break-all;margin:2px 0 0;">${escapeHtml(_linkUrl(link.token))}</p>
+                    <p class="ui-muted path sl-url-cell" title="${escapeAttr(_linkUrl(link.token))}">${escapeHtml(_linkUrl(link.token))}</p>
                 </td>
                 <td class="path">${pathCell}</td>
                 <td>${escapeHtml(_fmtDate(link.created_at))}</td>
                 <td>${escapeHtml(link.expires_at ? _fmtDate(link.expires_at) : 'Never')}</td>
                 <td class="num">${escapeHtml(downloads)}</td>
                 <td><span class="ui-tag ${status.tone}">${status.label}</span></td>
-                <td class="actions"><div class="ui-row" style="justify-content:flex-end;">
+                <td class="actions"><div class="ui-row ui-row-actions-end">
                     <button class="ui-btn small" data-act="copy" data-token="${escapeAttr(link.token)}">Copy</button>
                     <button class="ui-btn small" data-act="open" data-token="${escapeAttr(link.token)}">Open</button>
                     <button class="ui-btn small danger" data-act="del" data-id="${escapeAttr(link.id)}">Delete</button>

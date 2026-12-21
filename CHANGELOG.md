@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.57] - 2026-12-21
+### Changed
+- Shared Links: table rows now use the shared `.ui-*` classes from the design system instead of inline styles (audit #66 F-style consistency; no visual change in light, dark or narrow layouts) (#280).
+
 ## [2.57.56] - 2026-12-21
 ### Security
 - Shared Links: `GET /api/share-links` now shows non-admins only their own links (public tokens of other users' links no longer leak), and revoking a link requires being its owner or an admin — legacy links without an owner are admin-only (#278, audit #66 F-authz).

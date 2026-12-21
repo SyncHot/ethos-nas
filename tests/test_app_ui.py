@@ -226,6 +226,12 @@ def main() -> int:
     )
     check("Settings has no raw white/black text colour", not RAW_COLOUR.search(settings))
 
+    # Share links rows are style-free: the URL cell and row actions use the
+    # .ui-* classes in ethos-ui.css (audit #66 F-style / #280).
+    share_links = (APPS / "share-links.js").read_text(encoding="utf-8")
+    check("share-links.js has no inline style attributes", 'style="' not in share_links)
+    check("share-links.js uses the sl-url-cell class", "sl-url-cell" in share_links)
+
     # ── 6. Every registered app has an icon ───────────────────────────────
     # The desktop grid and the app drawer both fall back to a core/icons.js
     # glyph when a branded tile is missing, so a new app silently ships with

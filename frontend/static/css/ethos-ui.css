@@ -373,6 +373,8 @@
 .ui-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .ui-table .actions { text-align: right; white-space: nowrap; }
 .ui-table .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* Share-links URL cell — was inline in apps/share-links.js (audit #66 F-style / #280). */
+.ui-table .sl-url-cell { font-size: 10px; max-width: 380px; word-break: break-all; margin: 2px 0 0; }
 .ui-table-wrap { overflow-x: auto; }
 
 /* ── Buttons ────────────────────────────────────────────────────────────── */
@@ -415,6 +417,7 @@
 
 /* Small helpers so views never need inline styles (test_app_ui guard). */
 .ui-row-stretch { align-items: stretch; }
+.ui-row-actions-end { justify-content: flex-end; } /* right-aligned row actions (#280) */
 .ui-grow { flex: 1; min-width: 0; }
 .ui-hint { font-size: 11px; line-height: 1.5; }
 .ui-note { font-size: 12px; }
