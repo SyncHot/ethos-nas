@@ -186,7 +186,9 @@ def main() -> int:
             print(log_path.read_text()[-2500:])
             check("isolated instance became ready", False)
             return 1
-        asyncio.run(_ws_checks(base.replace("http://", "ws://"), _token("admin", "cam-admin"), _token("user", "cam-guest")))
+        asyncio.run(
+            _ws_checks(base.replace("http://", "ws://"), _token("admin", "cam-admin"), _token("user", "cam-guest"))
+        )
 
         failed = [item for item in RESULTS if not item[1]]
         print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
