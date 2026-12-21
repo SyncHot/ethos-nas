@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T00:24:01+00:00",
+  "generated_at": "2026-12-21T00:31:38+00:00",
   "latest": {
-    "version": "2.57.26",
-    "git_sha": "0fadcf1",
-    "git_sha_full": "0fadcf1b08ed224f638eaa1226481b10b9ef1947",
-    "build": 897,
-    "released_at": "2026-12-21T00:24:01+00:00",
-    "notes": "Files: internal reorganisation — clipboard ops, op tracking and rename/download helpers moved to their own module; no behaviour change (#247)"
+    "version": "2.57.27",
+    "git_sha": "5fa8d1b",
+    "git_sha_full": "5fa8d1b92a6312f0818c112eeae37d50e44dcb47",
+    "build": 900,
+    "released_at": "2026-12-21T00:31:38+00:00",
+    "notes": "Files: internal reorganisation — grid/list rendering, thumbnails and sort menu moved to their own module; no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.27",
+      "git_sha": "5fa8d1b",
+      "git_sha_full": "5fa8d1b92a6312f0818c112eeae37d50e44dcb47",
+      "build": 900,
+      "released_at": "2026-12-21T00:31:38+00:00",
+      "notes": "Files: internal reorganisation — grid/list rendering, thumbnails and sort menu moved to their own module; no behaviour change"
+    },
     {
       "version": "2.57.26",
       "git_sha": "0fadcf1",
@@ -201,14 +209,6 @@
       "build": 828,
       "released_at": "2026-12-20T06:05:39+00:00",
       "notes": "Code Editor: syntax-check, search/definition and recents moved into services — identical contracts, router slimmed to a thin wiring layer"
-    },
-    {
-      "version": "2.57.2",
-      "git_sha": "70bc09c",
-      "git_sha_full": "70bc09c49991080bd6705fa362465b2efbef9bef",
-      "build": 825,
-      "released_at": "2026-12-20T04:59:20+00:00",
-      "notes": "Code Editor: git operations moved to a dedicated service — identical behaviour, faster to test and maintain (#207)"
     }
   ]
 }
