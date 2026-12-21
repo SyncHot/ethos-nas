@@ -112,7 +112,8 @@ repo/
   "requires": [],
   "conflicts": [],
   "capabilities": ["compose"],
-  "system_requires": []
+  "system_requires": [],
+  "screenshots": []
 }
 ```
 
@@ -215,6 +216,15 @@ repo/
 - `icon_url` is optional; when present it is used by Packages **and** the desktop / App Drawer
   (the public `/api/packages/desktop-icons` endpoint exposes only absolute HTTPS URLs). `icon`
   (emoji) remains the fallback when no image is set.
+- `screenshots` is an optional list of preview images shown in the Package Center detail dialog
+  (`frontend/static/apps/packages.js`). Rules: **HTTPS URLs only** — non-HTTPS entries are dropped
+  by the catalog/detail endpoints — and at most **8** are kept. The detail view renders them
+  through the icon proxy (`/api/packages/icon?url=…`) because the strict CSP (`img-src 'self'`)
+  blocks direct loads from raw.githubusercontent.com; each thumbnail still links to the original.
+- **Screenshot hosting convention** (same as `icon_url`): commit the PNGs in the `ethos-packages`
+  repo under `<pkg>/screenshots/<file>.png` and reference them as
+  `https://raw.githubusercontent.com/SyncHot/ethos-packages/main/<pkg>/screenshots/<file>.png`.
+  Never hotlink external hosts — the URL must stay on the signed repository's raw path.
 - A non-null `scripts` object is rejected with “Lifecycle scripts are not supported for new installs”.
 
 ### Install-time settings (`settings`)
