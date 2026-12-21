@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.69] - 2026-12-21
+### Added
+- Package Center: the “Phone apps” shelf now also carries a discovery card for the `/books` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker; reads and listens to EPUB/PDF/audiobooks from the Books library with offline support (#325).
+
 ## [2.57.68] - 2026-12-21
 ### Added
 - Package Center: the “Phone apps” shelf now also carries a discovery card for the `/notes` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker; shares the Sticky Notes store and reminder push (#326).
