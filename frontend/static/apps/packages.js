@@ -57,6 +57,16 @@ const PWA_APPS = [
         icon: 'video',
         description: 'Your video library on the phone — installable app, offline support and push notifications.',
     },
+    {
+        // #327 — admin-only by construction (docs/terminal-pwa.md): the card
+        // links to /terminal like any other PWA; the page itself shows the
+        // "admin access required" state for non-admin accounts.
+        id: 'terminal',
+        name: 'Terminal',
+        path: '/terminal',
+        icon: 'terminal',
+        description: 'Run a shell, an su session, a container or an AI agent CLI from your phone — installable app with completion notifications (admin accounts only).',
+    },
 ];
 
 // Per-browser "installed on this phone" marker; the NAS cannot see other

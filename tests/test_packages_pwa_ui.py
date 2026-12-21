@@ -47,6 +47,12 @@ def main() -> int:
         re.search(r"id:\s*'videos'[\s\S]{0,200}path:\s*'/videos'", src) is not None,
     )
 
+    # 2b. /terminal is on the shelf (#327 — same pattern, appended entry).
+    check(
+        "PWA_APPS carries the /terminal entry",
+        re.search(r"id:\s*'terminal'[\s\S]{0,400}path:\s*'/terminal'", src) is not None,
+    )
+
     # 3. The tab renders through a dedicated renderer wired into _renderContent.
     check("_renderPwa defined", "function _renderPwa(" in src)
     check(
