@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T05:49:55+00:00",
+  "generated_at": "2026-12-21T06:31:47+00:00",
   "latest": {
-    "version": "2.57.31",
-    "git_sha": "54ef3fb",
-    "git_sha_full": "54ef3fb7eef3bfa3fe2e8084a65a4f53df9b3689",
-    "build": 915,
-    "released_at": "2026-12-21T05:49:55+00:00",
-    "notes": "Files and apps: error toasts now show the server's real explanation (e.g. permission detail behind a 403) instead of a bare HTTP status"
+    "version": "2.57.32",
+    "git_sha": "03e9d96",
+    "git_sha_full": "03e9d96154ca8cd17cbd274504c3aff873006a96",
+    "build": 919,
+    "released_at": "2026-12-21T06:31:47+00:00",
+    "notes": "Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with 'repository is not signed' — armored keyring, both pinned fingerprints (original + 2025/26 rotation), retry self-heal (#154)"
   },
   "releases": [
+    {
+      "version": "2.57.32",
+      "git_sha": "03e9d96",
+      "git_sha_full": "03e9d96154ca8cd17cbd274504c3aff873006a96",
+      "build": 919,
+      "released_at": "2026-12-21T06:31:47+00:00",
+      "notes": "Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with 'repository is not signed' — armored keyring, both pinned fingerprints (original + 2025/26 rotation), retry self-heal (#154)"
+    },
     {
       "version": "2.57.31",
       "git_sha": "54ef3fb",
@@ -201,14 +209,6 @@
       "build": 844,
       "released_at": "2026-12-20T12:36:11+00:00",
       "notes": "Desktop shell internals: app.js window.* globals reduced to the documented intentional set; no behaviour change"
-    },
-    {
-      "version": "2.57.7",
-      "git_sha": "3b164bb",
-      "git_sha_full": "3b164bbbd243f30d8ff8fecf05b29235a3df024b",
-      "build": 842,
-      "released_at": "2026-12-20T11:37:13+00:00",
-      "notes": "Desktop shell internals: small-module window.* hooks module-scoped or documented; dead globals removed (no behaviour change)"
     }
   ]
 }
