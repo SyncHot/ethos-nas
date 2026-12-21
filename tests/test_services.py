@@ -9,6 +9,7 @@ Run:  .venv/bin/python tests/test_services.py
 """
 
 import os
+import time
 
 
 def _require_test_password() -> str:
@@ -171,6 +172,54 @@ def main() -> int:
 
         check_tab("docker", api_counts["containers"])
         check_tab("systemd", api_counts["units"])
+        page.click('[data-testid="services-tab-all"]')
+
+        # ── 5b. EthOS tab freshness (#260) ────────────────────────────────
+        # The card must refetch /api/ethos-nas-service/status on every entry
+        # (not only when the cache is empty) and the 30 s poll must refresh it
+        # while the tab is active.
+        print("Step 5b: EthOS tab freshness")
+        ethos_reqs: list[str] = []
+        page.on(
+            "request",
+            lambda req: ethos_reqs.append(req.url) if "/api/ethos-nas-service/status" in req.url else None,
+        )
+
+        def wait_requests(n: int, timeout_s: float) -> bool:
+            deadline = time.time() + timeout_s
+            while time.time() < deadline:
+                if len(ethos_reqs) >= n:
+                    return True
+                page.wait_for_timeout(250)
+            return False
+
+        page.click('[data-testid="services-tab-ethos"]')
+        wait_for_js(
+            page,
+            "() => !!document.querySelector('[data-testid=ethos-service-card]')"
+            " || !!document.querySelector('#servicesBody .ethos-error')",
+            timeout=15_000,
+        )
+        first = len(ethos_reqs)
+        check("entering ethos tab fetches status", first >= 1, f"requests={first}")
+
+        # Re-enter with a warm cache — the old code skipped the fetch (`!state.ethos`).
+        page.click('[data-testid="services-tab-docker"]')
+        page.wait_for_timeout(300)
+        page.click('[data-testid="services-tab-ethos"]')
+        check(
+            "re-entering ethos tab refetches with warm cache",
+            wait_requests(first + 1, timeout_s=15),
+            f"requests={len(ethos_reqs)}",
+        )
+
+        # Poll cycle (AUTO_REFRESH_MS = 30 s): stay on the ethos tab, one tick.
+        second = len(ethos_reqs)
+        check(
+            "poll refreshes EthOS card while tab active",
+            wait_requests(second + 1, timeout_s=50),
+            f"requests={len(ethos_reqs)}",
+        )
         page.click('[data-testid="services-tab-all"]')
 
         # ── 6. Action buttons present + confirm dialog wiring ──────────────

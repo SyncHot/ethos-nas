@@ -379,7 +379,9 @@ export async function renderServicesPage(body) {
         button.addEventListener('click', () => {
             state.tab = button.dataset.tab;
             _render();
-            if (state.tab === 'ethos' && !state.ethos) _loadEthos();
+            // Always refetch on entry (#260): the badge/port/boot state of the
+            // EthOS NAS service goes stale after restarts or enable toggles.
+            if (state.tab === 'ethos') _loadEthos();
         });
     });
     // One delegated handler: the body is re-rendered on every tab switch, so
@@ -402,7 +404,13 @@ export async function renderServicesPage(body) {
     if (state.tab === 'ethos') await _loadEthos();
 
     if (_autoStop) _autoStop();
-    _autoStop = poll(() => _load(true), AUTO_REFRESH_MS,
+    // The EthOS card is part of the refresh cycle only while its tab is active
+    // (#260) — other tabs must not generate extra /api/ethos-nas-service requests.
+    _autoStop = poll(async () => {
+        const tasks = [_load(true)];
+        if (state.tab === 'ethos') tasks.push(_loadEthos());
+        await Promise.allSettled(tasks);
+    }, AUTO_REFRESH_MS,
         { appId: 'services', immediate: false, name: 'services' });
 }
 

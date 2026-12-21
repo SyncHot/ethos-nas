@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.38] - 2026-12-21
+### Fixed
+- Services: the EthOS NAS card now refreshes on every visit to its tab and with the 30 s auto-refresh while the tab is active — the Running/Stopped badge, port and boot state no longer go stale after a restart or enable toggle (#260).
+
 ## [2.57.37] - 2026-12-21
 ### Fixed
 - Setup: re-running `setup_service.sh` now takes `ETHOS_DATA_DIR` from `/etc/ethos-nas/ethos.env` when writing the update-helper confs, so moving the data directory no longer splits the backend and the privileged update helpers apart (#122).
