@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "name": "login: overlay hidden after submit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "theme: light active for baseline shots",
+      "ok": true,
+      "detail": "data-theme=''"
+    },
+    {
+      "name": "open: search shell mounted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "roots: scope select populated",
+      "ok": true,
+      "detail": "3 options (incl. All volumes)"
+    },
+    {
+      "name": "empty-state: initial hint shown",
+      "ok": true,
+      "detail": "Type a name (or part of it) and press Enter.\nSearch runs acr"
+    },
+    {
+      "name": "search: request completed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "search: results or empty-state rendered",
+      "ok": true,
+      "detail": "186 results for “a” in 0.0s across 1 scope  /home 186 results qa  /home/qa  Dec "
+    },
+    {
+      "name": "recents: chip painted after search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "filters: type chip activates",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty-state: no-match message",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "error-state: error card shown",
+      "ok": true,
+      "detail": "Could not load this view audit-injected Retry"
+    },
+    {
+      "name": "error-state: Retry button present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "error-state: Retry re-runs the search (wireStateActions)",
+      "ok": false,
+      "detail": "retry click left the error card in place (button not wired)"
+    },
+    {
+      "name": "window: maximize resizes",
+      "ok": true,
+      "detail": "{'w': 1100, 'h': 750} -> {'w': 1440, 'h': 900}"
+    },
+    {
+      "name": "window: close removes window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reopen: input value consistent with results pane",
+      "ok": true,
+      "detail": "input='a' pane='22 results for “a” in 0.0s across 1 scope\\n\\n/home\\n2'"
+    },
+    {
+      "name": "console: no unexpected errors",
+      "ok": false,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "pageerror: none",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "pageerrors": []
+}
