@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T12:25:46+00:00",
+  "generated_at": "2026-12-21T12:37:05+00:00",
   "latest": {
-    "version": "2.57.61",
-    "git_sha": "0106653",
-    "git_sha_full": "0106653dea54c924fed14cc99ef1b269843519aa",
-    "build": 1011,
-    "released_at": "2026-12-21T12:25:46+00:00",
-    "notes": "Updates: installs without a git checkout can now update from Settings via a signed tarball with rollback (#39)",
-    "artifact": "dist/v2.57.61.tar.gz",
-    "sha256": "df36aff434cd147d96eb0b632c360209ad9247109cd6eb5b6b045184cf45dc8c",
-    "artifact_size": 10297931
+    "version": "2.57.62",
+    "git_sha": "06a4732",
+    "git_sha_full": "06a47326f3301dc45fd5d537859d38b8f31d3e45",
+    "build": 1014,
+    "released_at": "2026-12-21T12:37:05+00:00",
+    "notes": "Systemd: the NAS service runs with a tested sandbox (private /tmp, read-only kernel interfaces); sudo helpers and all file/media operations verified",
+    "artifact": "dist/v2.57.62.tar.gz",
+    "sha256": "31a9e7277404736d62b7d229c88e3603ac4fe9b3ba7c8e7b2ab93ee26d26a123",
+    "artifact_size": 20602811
   },
   "releases": [
+    {
+      "version": "2.57.62",
+      "git_sha": "06a4732",
+      "git_sha_full": "06a47326f3301dc45fd5d537859d38b8f31d3e45",
+      "build": 1014,
+      "released_at": "2026-12-21T12:37:05+00:00",
+      "notes": "Systemd: the NAS service runs with a tested sandbox (private /tmp, read-only kernel interfaces); sudo helpers and all file/media operations verified",
+      "artifact": "dist/v2.57.62.tar.gz",
+      "sha256": "31a9e7277404736d62b7d229c88e3603ac4fe9b3ba7c8e7b2ab93ee26d26a123",
+      "artifact_size": 20602811
+    },
     {
       "version": "2.57.61",
       "git_sha": "0106653",
@@ -207,14 +218,6 @@
       "build": 938,
       "released_at": "2026-12-21T07:30:47+00:00",
       "notes": "Services: EthOS NAS card refreshes on tab entry and with auto-refresh while active (#260)"
-    },
-    {
-      "version": "2.57.37",
-      "git_sha": "5393adb",
-      "git_sha_full": "5393adb37f778a656d4be869899652e6733421b2",
-      "build": 934,
-      "released_at": "2026-12-21T07:18:06+00:00",
-      "notes": "Setup: re-running setup_service.sh takes ETHOS_DATA_DIR from ethos.env for the update-helper confs, so a DATA_DIR move no longer splits backend and helpers (#122)"
     }
   ]
 }
