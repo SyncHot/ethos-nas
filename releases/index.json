@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T09:08:35+00:00",
+  "generated_at": "2026-12-21T09:29:05+00:00",
   "latest": {
-    "version": "2.57.45",
-    "git_sha": "b250ce6",
-    "git_sha_full": "b250ce68e1ad1dbdae8a67735056a564220b059b",
-    "build": 958,
-    "released_at": "2026-12-21T09:08:35+00:00",
-    "notes": "Videos PWA: library-tab selects readable in the light theme (WCAG AA, was 1.12:1) while player controls keep the cinematic overlay (#266)."
+    "version": "2.57.46",
+    "git_sha": "fff9489",
+    "git_sha_full": "fff948913122c7b6c1f3feac8122ad393ed77b9f",
+    "build": 961,
+    "released_at": "2026-12-21T09:29:05+00:00",
+    "notes": "Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) on modes, chips, note actions, checkbox, inputs and menu"
   },
   "releases": [
+    {
+      "version": "2.57.46",
+      "git_sha": "fff9489",
+      "git_sha_full": "fff948913122c7b6c1f3feac8122ad393ed77b9f",
+      "build": 961,
+      "released_at": "2026-12-21T09:29:05+00:00",
+      "notes": "Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) on modes, chips, note actions, checkbox, inputs and menu"
+    },
     {
       "version": "2.57.45",
       "git_sha": "b250ce6",
@@ -201,14 +209,6 @@
       "build": 885,
       "released_at": "2026-12-20T22:00:00+00:00",
       "notes": "Files: internal reorganisation — preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241)."
-    },
-    {
-      "version": "2.57.21",
-      "git_sha": "203565a",
-      "git_sha_full": "203565a19a22cabebf14b9a56a2373734083e0ff",
-      "build": 882,
-      "released_at": "2026-12-20T21:44:52+00:00",
-      "notes": "Files: internal reorganisation — the video player moved to its own module; no behaviour change"
     }
   ]
 }
