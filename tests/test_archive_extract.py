@@ -102,7 +102,9 @@ def static_checks(failures: list[str]) -> None:
     sys.path.insert(0, ROOT)
     from backend.services import files_service  # noqa: E402
 
-    js = open(os.path.join(ROOT, "frontend/static/apps/files.js"), encoding="utf-8").read()
+    # #246: the WS event handling (including the duplicate-toast exclusion list)
+    # moved to apps/files/events.js — this guard must read the owning module.
+    events_js = open(os.path.join(ROOT, "frontend/static/apps/files/events.js"), encoding="utf-8").read()
     # #243: the ZIP/extract slice (archive ext lists, extract dialog) moved to
     # apps/files/archive.js; the context menu moved to files/contextmenu.js in
     # #236 — the guards below must read the module that owns each probe.
@@ -140,7 +142,7 @@ def static_checks(failures: list[str]) -> None:
     check("context menu offers Extract here", "fm-ctx-extract'" in ctx_js)
     check("context menu offers Extract to…", "fm-ctx-extract-to" in ctx_js)
     check("destination dialog has a folder picker", "pickFolder(" in archive_js and "fm-extract-browse" in archive_js)
-    check("extract is excluded from the duplicate WS toast", "'delete_soft', 'delete_hard', 'restore', 'extract'" in js)
+    check("extract is excluded from the duplicate WS toast", "'delete_soft', 'delete_hard', 'restore', 'extract'" in events_js)
 
     check("no shell=True in the extraction service", "shell=True" not in py)
     check("no shell=True in the files router", "shell=True" not in router)
