@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.28] - 2026-12-21
+### Changed
+- Files: internal reorganisation — keyboard shortcuts, breadcrumb/pathbar + history navigation, the directory loader/status bar and upload + real-time file events moved to their own modules; no behaviour change (#246).
+### Fixed
+- Files: Enter on a selected item opens it again — the keyboard handler referenced a helper that went missing in an earlier module split (#246).
+
 ## [2.57.27] - 2026-12-21
 ### Changed
 - Files: internal reorganisation — grid/list rendering, the thumbnail queue (incl. video thumbnails) and the sort menu moved to their own module; no behaviour change (#244).
