@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T07:03:51+00:00",
+  "generated_at": "2026-12-21T07:09:44+00:00",
   "latest": {
-    "version": "2.57.34",
-    "git_sha": "c903d63",
-    "git_sha_full": "c903d63dd9859d3ee002e3039a38bd995bb68e63",
-    "build": 926,
-    "released_at": "2026-12-21T07:03:51+00:00",
-    "notes": "Settings: the Retry button on error cards now reloads the section"
+    "version": "2.57.35",
+    "git_sha": "1439830",
+    "git_sha_full": "143983023b0e2cb3fa63ad48054b76c6062c0bb9",
+    "build": 929,
+    "released_at": "2026-12-21T07:09:44+00:00",
+    "notes": "Settings: degraded sections (Groups, Users, Power, Maintenance, About, Health, System) no longer keep the shell pill at Ready — they show a Degraded pill matching the inline error"
   },
   "releases": [
+    {
+      "version": "2.57.35",
+      "git_sha": "1439830",
+      "git_sha_full": "143983023b0e2cb3fa63ad48054b76c6062c0bb9",
+      "build": 929,
+      "released_at": "2026-12-21T07:09:44+00:00",
+      "notes": "Settings: degraded sections (Groups, Users, Power, Maintenance, About, Health, System) no longer keep the shell pill at Ready — they show a Degraded pill matching the inline error"
+    },
     {
       "version": "2.57.34",
       "git_sha": "c903d63",
@@ -201,14 +209,6 @@
       "build": 855,
       "released_at": "2026-12-20T18:40:55+00:00",
       "notes": "File Manager: tapping folders/files now works on phones in landscape, tablets and desktop-site mode (touch detection is input-based, not width-only)"
-    },
-    {
-      "version": "2.57.10",
-      "git_sha": "93b07c4",
-      "git_sha_full": "93b07c4e5601a8b0e2b9411e1dcef31358da85d5",
-      "build": 850,
-      "released_at": "2026-12-20T13:08:57+00:00",
-      "notes": "Files: search debounce moved off window; remaining cross-module globals documented — completes the P3-03 cleanup (#215)"
     }
   ]
 }
