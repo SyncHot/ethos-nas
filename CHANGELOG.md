@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.31] - 2026-12-21
+### Fixed
+- Error toasts across the app now show the server's real explanation (e.g. the permission detail behind a 403) instead of a bare "HTTP 403" — Files, Overview, wallpaper, file picker and package ribbons all share one error path (#29).
+
 ## [2.57.30] - 2026-12-21
 ### Fixed
 - Photos/Moments: the Highlights feed (stats, timeline, highlights, month expand) no longer shows "0 memories" — the moments endpoints now resolve the caller's own gallery library instead of always reading an empty default one (#255).
