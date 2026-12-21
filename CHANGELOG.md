@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.36] - 2026-12-21
+### Added
+- Settings → About self-check (doctor): a new `user-accounts-helper` check probes the installed root helper with a read-only action, so a stale `ethos-user-accounts` that breaks Users/Groups with silent 500s is now reported instead of hidden (#258).
+
 ## [2.57.35] - 2026-12-21
 ### Fixed
 - Settings: a section that degrades inline (e.g. Groups when the account helper fails) no longer keeps the shell pill at "Ready" — it now shows a "Degraded" pill matching the inline error, and recovers to "Ready" once the endpoint answers again (#256).

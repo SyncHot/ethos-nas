@@ -540,6 +540,19 @@ def _doctor_checks() -> dict:
         required=False,
     )
 
+    # Root account helper freshness (audit #65 F3): a stale ethos-user-accounts
+    # that lacks list_groups breaks Users/Groups with silent 500s.
+    from backend.services import user_accounts
+
+    probe = user_accounts.helper_readiness()
+    add(
+        "user-accounts-helper",
+        bool(probe.get("ok")),
+        str(probe.get("detail") or ""),
+        "Run: sudo bash setup_scripts/setup_service.sh (reinstalls the current "
+        "ethos-user-accounts helper and its sudoers rule)",
+        required=False,
+    )
     # Privileged configuration applied from the signed release (deploy/ethos-provision).
     import json as _json
 

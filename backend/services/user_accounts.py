@@ -161,6 +161,45 @@ def _call(request: dict) -> dict:
     return response
 
 
+def helper_readiness() -> dict:
+    """Probe the installed root helper with a read-only action (audit #65 F3).
+
+    A stale ``ethos-user-accounts`` that does not know ``list_groups`` breaks
+    Users/Groups with silent 500s ("Unknown account operation"), so the doctor
+    must detect it. Never raises; returns ``{"ok": bool, "detail": str,
+    "stale": bool}`` where ``stale`` marks a helper that lacks the action.
+    """
+    try:
+        result = subprocess.run(
+            _helper_command(),
+            input=json.dumps({"action": "list_groups"}),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        logger.error("Account helper readiness probe timed out", exc_info=True)
+        return {"ok": False, "detail": "probe timed out", "stale": False}
+    except FileNotFoundError:
+        logger.error("Account helper readiness probe: helper not installed", exc_info=True)
+        return {"ok": False, "detail": "helper not installed", "stale": False}
+    if result.returncode == 0:
+        try:
+            response = json.loads(result.stdout)
+        except (TypeError, json.JSONDecodeError):
+            logger.error("Account helper readiness probe returned invalid data")
+            return {"ok": False, "detail": "invalid probe response", "stale": False}
+        if isinstance(response, dict):
+            return {"ok": True, "detail": "list_groups supported", "stale": False}
+        logger.error("Account helper readiness probe returned invalid data")
+        return {"ok": False, "detail": "invalid probe response", "stale": False}
+    stderr = (result.stderr or "").strip()
+    last = stderr.splitlines()[-1] if stderr else f"exit {result.returncode}"
+    stale = "Unknown account operation" in stderr
+    logger.error("Account helper readiness probe failed: %s", last)
+    return {"ok": False, "detail": last, "stale": stale}
+
+
 # ── Validation ───────────────────────────────────────────────────────────────
 
 
