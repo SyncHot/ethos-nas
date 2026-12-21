@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T07:33:55+00:00",
+  "generated_at": "2026-12-21T07:58:35+00:00",
   "latest": {
-    "version": "2.57.39",
-    "git_sha": "03f5a68",
-    "git_sha_full": "03f5a68bd363d0c5afbded70b69bbe3c3091bab6",
-    "build": 940,
-    "released_at": "2026-12-21T07:33:55+00:00",
-    "notes": "Services: app hidden from non-admin accounts (all endpoints are admin-only) (#259)"
+    "version": "2.57.40",
+    "git_sha": "edcceb0",
+    "git_sha_full": "edcceb0f002afbe4a44204b1e1bd8eda51c91ea5",
+    "build": 945,
+    "released_at": "2026-12-21T07:58:35+00:00",
+    "notes": "Files & Terminal: inline colours now follow theme tokens consistently in light and dark"
   },
   "releases": [
+    {
+      "version": "2.57.40",
+      "git_sha": "edcceb0",
+      "git_sha_full": "edcceb0f002afbe4a44204b1e1bd8eda51c91ea5",
+      "build": 945,
+      "released_at": "2026-12-21T07:58:35+00:00",
+      "notes": "Files & Terminal: inline colours now follow theme tokens consistently in light and dark"
+    },
     {
       "version": "2.57.39",
       "git_sha": "03f5a68",
@@ -201,14 +209,6 @@
       "build": 869,
       "released_at": "2026-12-20T19:41:12+00:00",
       "notes": "Files and Terminal: decorative emoji replaced with the shared stroke-icon set — one icon module, theme-coloured glyphs in both themes (#233)"
-    },
-    {
-      "version": "2.57.15",
-      "git_sha": "b4255c1",
-      "git_sha_full": "b4255c1bb4874f69de2b89f247b6b8d8d0b35dfe",
-      "build": 866,
-      "released_at": "2026-12-20T19:32:43+00:00",
-      "notes": "Desktop shell: app icons, context menus, taskbar and command palette render one stroke-icon set instead of decorative emoji — consistent in both themes"
     }
   ]
 }
