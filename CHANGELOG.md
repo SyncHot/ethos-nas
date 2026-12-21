@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.49] - 2026-12-21
+### Added
+- Storage: long USB operations (Format, Partition, Initialize, Relabel, Delete partition) now report through the shared task panel — a progress row appears while `mkfs`/`parted` runs and ends as done or failed (with an error toast), so you always see that the operation is alive (#272).
+
 ## [2.57.48] - 2026-12-21
 ### Fixed
 - Storage: role-aware UI for non-admin accounts — the destructive USB action buttons (Mount/Unmount/Rename/Format/Delete/Partition/Initialize) are hidden because those endpoints are admin-only, and the Snapshots tab now shows a clear “Admin access required” message instead of a raw 403 error card; admins see everything unchanged (#271).
