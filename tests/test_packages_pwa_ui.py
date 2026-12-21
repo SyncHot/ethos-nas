@@ -67,6 +67,13 @@ def main() -> int:
         re.search(r"id:\s*'books'[\s\S]{0,400}path:\s*'/books'", src) is not None,
     )
 
+    # 2e. /music is on the shelf (#323 — phone channel of the ethos-music
+    # package; same pattern, appended entry).
+    check(
+        "PWA_APPS carries the /music entry",
+        re.search(r"id:\s*'music'[\s\S]{0,400}path:\s*'/music'", src) is not None,
+    )
+
     # 3. The tab renders through a dedicated renderer wired into _renderContent.
     check("_renderPwa defined", "function _renderPwa(" in src)
     check(

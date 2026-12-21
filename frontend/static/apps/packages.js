@@ -86,6 +86,16 @@ const PWA_APPS = [
         icon: 'terminal',
         description: 'Run a shell, an su session, a container or an AI agent CLI from your phone — installable app with completion notifications (admin accounts only).',
     },
+    {
+        // #323 — phone channel of the `ethos-music` package: same /api/music
+        // store as the desktop Music window plus offline downloads
+        // (docs/music-pwa.md); the ethos-music APK is retired.
+        id: 'music',
+        name: 'Music',
+        path: '/music',
+        icon: 'music',
+        description: 'Your music library on the phone — playlists, radio and podcasts from your Music collection, offline downloads included.',
+    },
 ];
 
 // Per-browser "installed on this phone" marker; the NAS cannot see other
