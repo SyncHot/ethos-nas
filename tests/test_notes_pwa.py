@@ -23,11 +23,13 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-notes-pwa-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "notes-pwa-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "notes-pwa-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -56,9 +58,12 @@ def main() -> int:
     port = free_port()
     env = {**os.environ, "ETHOS_PORT": str(port)}
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{port}"
     token = _create_token("notes-pwa", "notes-pwa", "admin")
@@ -81,15 +86,19 @@ def main() -> int:
             route.abort("internetdisconnected")
             return
         if suffix == "/settings" and method == "GET":
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps({"settings": {"ribbon_enabled": False, "ribbon_show_completed": True}}))
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"settings": {"ribbon_enabled": False, "ribbon_show_completed": True}}),
+            )
             return
         if suffix == "/reminders/due":
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"reminders": []}))
             return
         if suffix == "/push/key":
-            route.fulfill(status=503, content_type="application/json",
-                          body=json.dumps({"detail": "push is not available"}))
+            route.fulfill(
+                status=503, content_type="application/json", body=json.dumps({"detail": "push is not available"})
+            )
             return
         if suffix == "" and method == "GET":
             route.fulfill(status=200, content_type="application/json", body=json.dumps({"notes": notes}))
@@ -100,33 +109,49 @@ def main() -> int:
             now = "2026-11-22T10:00:00+00:00"
             if body.get("kind") == "checklist":
                 note = {
-                    "id": body.get("client_id") or "sn_aaaaaaaaaaaa", "kind": "checklist",
+                    "id": body.get("client_id") or "sn_aaaaaaaaaaaa",
+                    "kind": "checklist",
                     "text": body.get("text", ""),
-                    "items": [{"id": (body.get("items") or [{}])[0].get("client_id") or "ci_aaaaaaaaaaaa",
-                               "text": (body.get("items") or [{}])[0].get("text", ""), "done": False}],
-                    "color": "yellow", "pinned": False, "archived": False,
-                    "due_at": None, "reminder_at": None, "reminder_fired_at": None,
-                    "created_at": now, "updated_at": now,
+                    "items": [
+                        {
+                            "id": (body.get("items") or [{}])[0].get("client_id") or "ci_aaaaaaaaaaaa",
+                            "text": (body.get("items") or [{}])[0].get("text", ""),
+                            "done": False,
+                        }
+                    ],
+                    "color": "yellow",
+                    "pinned": False,
+                    "archived": False,
+                    "due_at": None,
+                    "reminder_at": None,
+                    "reminder_fired_at": None,
+                    "created_at": now,
+                    "updated_at": now,
                 }
             else:
                 note = {
-                    "id": body.get("client_id") or "sn_bbbbbbbbbbbb", "kind": "note",
-                    "text": body.get("text", ""), "items": [], "color": "blue",
-                    "pinned": False, "archived": False,
-                    "due_at": None, "reminder_at": None, "reminder_fired_at": None,
-                    "created_at": now, "updated_at": now,
+                    "id": body.get("client_id") or "sn_bbbbbbbbbbbb",
+                    "kind": "note",
+                    "text": body.get("text", ""),
+                    "items": [],
+                    "color": "blue",
+                    "pinned": False,
+                    "archived": False,
+                    "due_at": None,
+                    "reminder_at": None,
+                    "reminder_fired_at": None,
+                    "created_at": now,
+                    "updated_at": now,
                 }
             notes.append(note)
-            route.fulfill(status=201, content_type="application/json",
-                          body=json.dumps({"notes": notes, "note": note}))
+            route.fulfill(status=201, content_type="application/json", body=json.dumps({"notes": notes, "note": note}))
             return
         parts = [part for part in suffix.strip("/").split("/") if part]
         if len(parts) == 1 and method == "PUT":
             note = find(parts[0])
             if note:
                 note.update(request.post_data_json or {})
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps({"notes": notes, "note": note}))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"notes": notes, "note": note}))
             return
         if len(parts) == 1 and method == "DELETE":
             notes[:] = [note for note in notes if note["id"] != parts[0]]
@@ -138,26 +163,30 @@ def main() -> int:
             if item:
                 item.update(request.post_data_json or {})
             puts.append(request.post_data_json or {})
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps({"notes": notes, "note": note, "item": item}))
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"notes": notes, "note": note, "item": item}),
+            )
             return
         if len(parts) == 2 and parts[1] == "items" and method == "POST":
             note = find(parts[0])
             body = request.post_data_json or {}
             if note:
-                note.setdefault("items", []).append({
-                    "id": body.get("client_id") or "ci_cccccccccccc",
-                    "text": body.get("text", ""), "done": False,
-                })
-            route.fulfill(status=201, content_type="application/json",
-                          body=json.dumps({"notes": notes, "note": note}))
+                note.setdefault("items", []).append(
+                    {
+                        "id": body.get("client_id") or "ci_cccccccccccc",
+                        "text": body.get("text", ""),
+                        "done": False,
+                    }
+                )
+            route.fulfill(status=201, content_type="application/json", body=json.dumps({"notes": notes, "note": note}))
             return
         if len(parts) == 3 and parts[1] == "items" and method == "DELETE":
             note = find(parts[0])
             if note:
                 note["items"] = [entry for entry in note.get("items", []) if entry["id"] != parts[2]]
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps({"notes": notes, "note": note}))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"notes": notes, "note": note}))
             return
         route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "not found"}))
 
@@ -189,50 +218,66 @@ def main() -> int:
             page.goto(base + "/notes")
             page.locator("#notes-main").wait_for(state="visible", timeout=15000)
             check("authenticated page hides the login card", page.locator("#notes-login").is_hidden())
-            check("manifest link points at the notes app",
-                  page.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href')")
-                  == "/manifest-notes.webmanifest")
+            check(
+                "manifest link points at the notes app",
+                page.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href')")
+                == "/manifest-notes.webmanifest",
+            )
 
             page.fill("#notes-quick-input", "Buy milk")
             page.click("#notes-add")
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 "Array.from(document.querySelectorAll('textarea.notes-note-text')).some(t => t.value === 'Buy milk')",
-                timeout=5000)
-            check("quick add sends a note", posts and posts[0].get("kind") == "note"
-                  and posts[0].get("text") == "Buy milk", json.dumps(posts[:1]))
-            check("quick add uses an idempotent client id",
-                  str(posts[0].get("client_id", "")).startswith("sn_"), str(posts[0].get("client_id")))
+                timeout=5000,
+            )
+            check(
+                "quick add sends a note",
+                posts and posts[0].get("kind") == "note" and posts[0].get("text") == "Buy milk",
+                json.dumps(posts[:1]),
+            )
+            check(
+                "quick add uses an idempotent client id",
+                str(posts[0].get("client_id", "")).startswith("sn_"),
+                str(posts[0].get("client_id")),
+            )
 
             page.click('[data-mode="checklist"]')
             page.fill("#notes-quick-input", "Call mom")
             page.press("#notes-quick-input", "Enter")
-            wait_for_js(page,
-                "Array.from(document.querySelectorAll('input')).some(i => i.value === 'Call mom')",
-                timeout=5000)
-            check("quick add task creates a checklist item",
-                  len(posts) >= 2 and posts[1].get("kind") == "checklist"
-                  and posts[1].get("items", [{}])[0].get("text") == "Call mom",
-                  json.dumps(posts[1] if len(posts) > 1 else {}))
+            wait_for_js(
+                page, "Array.from(document.querySelectorAll('input')).some(i => i.value === 'Call mom')", timeout=5000
+            )
+            check(
+                "quick add task creates a checklist item",
+                len(posts) >= 2
+                and posts[1].get("kind") == "checklist"
+                and posts[1].get("items", [{}])[0].get("text") == "Call mom",
+                json.dumps(posts[1] if len(posts) > 1 else {}),
+            )
 
             page.fill("#notes-search", "milk")
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 """() => {
                     const values = Array.from(document.querySelectorAll(
                         'textarea.notes-note-text, input.notes-note-title, .notes-item input[type=text]'
                     )).map((el) => el.value);
                     return values.includes('Buy milk') && !values.includes('Call mom');
                 }""",
-                timeout=3000)
+                timeout=3000,
+            )
             check("search hides non-matching tasks", True)
             page.fill("#notes-search", "")
             page.wait_for_timeout(150)
 
             # #269 — the checkbox sits in a .notes-check label whose ::after
             # overlay owns the 44 px hit area, so tap the label (as a user does).
-            page.locator('.notes-check').first.click()
+            page.locator(".notes-check").first.click()
             page.wait_for_timeout(250)
-            check("checking an item sends a done update", any(item.get("done") is True for item in puts),
-                  json.dumps(puts))
+            check(
+                "checking an item sends a done update", any(item.get("done") is True for item in puts), json.dumps(puts)
+            )
 
             # #269 — WCAG 2.5.5 touch targets: every visible button/input on the
             # phone surfaces (home, menu, login) must expose a ≥44 px hit area in
@@ -307,24 +352,33 @@ def main() -> int:
             page.locator("#notes-offline").wait_for(state="visible", timeout=3000)
             page.fill("#notes-quick-input", "Offline idea")
             page.click("#notes-add")
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 "Array.from(document.querySelectorAll('input')).some(i => i.value === 'Offline idea')",
-                timeout=5000)
+                timeout=5000,
+            )
             pending = page.evaluate("JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length")
             check("offline add is queued", pending >= 1, str(pending))
 
             mode["offline"] = False
             page.evaluate("window.dispatchEvent(new Event('online'))")
-            wait_for_js(page,
+            wait_for_js(
+                page,
                 "JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length === 0",
-                timeout=5000)
-            check("queued note replays when online",
-                  any(post.get("text") == "Offline idea"
-                      or (post.get("items") or [{}])[0].get("text") == "Offline idea"
-                      for post in posts),
-                  json.dumps([post.get("text") or (post.get("items") or [{}])[0].get("text") for post in posts]))
-            check("outbox drains after replay",
-                  page.evaluate("JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length") == 0)
+                timeout=5000,
+            )
+            check(
+                "queued note replays when online",
+                any(
+                    post.get("text") == "Offline idea" or (post.get("items") or [{}])[0].get("text") == "Offline idea"
+                    for post in posts
+                ),
+                json.dumps([post.get("text") or (post.get("items") or [{}])[0].get("text") for post in posts]),
+            )
+            check(
+                "outbox drains after replay",
+                page.evaluate("JSON.parse(localStorage.getItem('ethos-notes-outbox:notes-pwa') || '[]').length") == 0,
+            )
 
             login_context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
             login_page = login_context.new_page()
