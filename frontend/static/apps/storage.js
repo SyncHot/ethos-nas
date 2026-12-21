@@ -1,7 +1,7 @@
 // EthOS NAS — Storage (rail: Disks · Partitions · USB)
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { uiIcon } from '../core/icons.js';
-import { apiRequest } from '../core/api.js';
+import { apiRequest, isAdmin } from '../core/api.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError } from '../core/logger.js';
@@ -194,6 +194,10 @@ async function loadUsbTab(isCurrent) {
         if (!isCurrent()) return;
         const devices = data.usb_devices || [];
         _usbFilesystems = data.supported_filesystems || [];
+        // Every USB mutation is admin-gated on the backend (require_admin) —
+        // non-admins get read-only metadata, so the action buttons stay hidden
+        // instead of ending in a 403 toast (#271).
+        const canManage = isAdmin();
 
         const cards = devices.map((device) => {
             const sizeLabel = device.size_bytes ? formatBytes(device.size_bytes) : '—';
@@ -219,13 +223,13 @@ async function loadUsbTab(isCurrent) {
                         <span class="ui-tag">${size}</span>
                         ${part.managed ? '<span class="ui-tag is-ok">Persistent</span>' : ''}
                         <span class="ui-list-row-main">${status}</span>
-                        ${mountButton}
-                        ${part.mountable ? `<button class="ui-btn small" data-class="usb-relabel" data-device="${escapeAttr(part.device)}" data-label="${escapeAttr(part.label || '')}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-relabel-${escapeAttr(part.name)}">Rename</button>` : ''}
-                        <button class="ui-btn small" data-class="usb-format" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.name)}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-format-${escapeAttr(part.name)}">Format</button>
-                        <button class="ui-btn small danger" data-class="usb-delete" data-device="${escapeAttr(part.device)}" data-testid="usb-delete-${escapeAttr(part.name)}">Delete</button>
+                        ${canManage ? mountButton : ''}
+                        ${canManage && part.mountable ? `<button class="ui-btn small" data-class="usb-relabel" data-device="${escapeAttr(part.device)}" data-label="${escapeAttr(part.label || '')}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-relabel-${escapeAttr(part.name)}">Rename</button>` : ''}
+                        ${canManage ? `<button class="ui-btn small" data-class="usb-format" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.name)}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-format-${escapeAttr(part.name)}">Format</button>` : ''}
+                        ${canManage ? `<button class="ui-btn small danger" data-class="usb-delete" data-device="${escapeAttr(part.device)}" data-testid="usb-delete-${escapeAttr(part.name)}">Delete</button>` : ''}
                     </div>`;
                 }).join('')
-                : '<p class="ui-callout">No partition table — use Partition or Initialize to set this drive up.</p>';
+                : `<p class="ui-callout">No partition table${canManage ? ' — use Partition or Initialize to set this drive up' : ''}.</p>`;
 
             return `<section class="ui-panel">
                 <div class="ui-toolbar">
@@ -236,10 +240,10 @@ async function loadUsbTab(isCurrent) {
                             <p class="ui-muted path">${escapeHtml(device.device)} · ${sizeLabel}</p>
                         </div>
                     </div>
-                    <div class="ui-row">
+                    ${canManage ? `<div class="ui-row">
                         <button class="ui-btn small" data-class="usb-addpart" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-addpart-${escapeAttr(device.name)}">${uiIcon('plus', 12)} Partition</button>
                         <button class="ui-btn small danger" data-class="usb-init" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-init-${escapeAttr(device.name)}">${uiIcon('refresh', 12)} Initialize</button>
-                    </div>
+                    </div>` : ''}
                 </div>
                 <div class="ui-panel-body ui-list">${partitionRows}</div>
             </section>`;
@@ -579,6 +583,14 @@ function _snapDate(epochSeconds) {
 
 async function loadSnapshotsTab(isCurrent) {
     const content = shell.view;
+    // The whole /api/storage/snapshots* surface is admin-only (require_admin).
+    // Show the Users-tab pattern message instead of firing a request that ends
+    // in a raw 403 error card (#271).
+    if (!isAdmin()) {
+        content.innerHTML = errorState({ detail: 'Admin access required — snapshots are managed by admins only.' });
+        shell.setStatus('');
+        return;
+    }
     content.innerHTML = skeletonRows(4);
     shell.setStatus('Loading snapshots…');
     try {

@@ -354,9 +354,14 @@ def main() -> int:
 
     # The terminal stylesheet rides on tokens.css (--status-*, --on-accent);
     # strip comments first — an issue number like #232 is not a colour (#93).
+    # Trailing `/* … */` tails go too: #270 cites its ticket inline
+    # (`padding: 0; /* #270 — WCAG 2.5.5 */`) and #270 would read as a hex.
+    CSS_COMMENT = re.compile(r"/\*.*?\*/")
     terminal_css = _read("frontend/static/css/terminal.css")
     terminal_code = "\n".join(
-        line for line in terminal_css.splitlines() if not line.strip().startswith(("//", "*", "/*"))
+        CSS_COMMENT.sub("", line)
+        for line in terminal_css.splitlines()
+        if not line.strip().startswith(("//", "*", "/*"))
     )
     check(
         "terminal.css has no hardcoded hex colour",
