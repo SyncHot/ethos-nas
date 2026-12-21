@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.32] - 2026-12-21
+### Fixed
+- Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with "repository is not signed" — the helper keeps Docker's signing key armored (apt ignores binary keys in `*.asc`), pins both the original and the 2025/26 rotation fingerprints, and retries after a failed run are self-healing instead of wedged (#154).
+
 ## [2.57.31] - 2026-12-21
 ### Fixed
 - Error toasts across the app now show the server's real explanation (e.g. the permission detail behind a 403) instead of a bare "HTTP 403" — Files, Overview, wallpaper, file picker and package ribbons all share one error path (#29).
