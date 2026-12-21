@@ -401,13 +401,35 @@ const FIELD_LABEL = 'font-size:12px;color:var(--text-2);opacity:.75;margin-botto
 const FIELD_DANGER = 'margin:0 0 14px;font-size:13px;color:var(--ui-bad);font-weight:600;';
 const FIELD_NOTE = 'margin:12px 0 0;font-size:11px;color:var(--text-3);line-height:1.5;';
 
+// Long mkfs/parted work runs synchronously server-side (backend blocks the
+// response until it finishes) — surface every USB mutation in the shared task
+// panel so the user sees the operation is alive (#272).
+const USB_ACTION_TITLE = {
+    '/api/storage/usb/format': 'Formatting',
+    '/api/storage/usb/relabel': 'Renaming label on',
+    '/api/storage/usb/partition': 'Partitioning',
+    '/api/storage/usb/init': 'Initializing',
+    '/api/storage/usb/delete-partition': 'Deleting partition on',
+};
+
 async function usbPostAction(url, payload, successMessage) {
+    const verb = USB_ACTION_TITLE[url] || 'Working on';
+    const task = startTask({
+        appId: 'storage',
+        title: `${verb} ${payload.device || ''}`.trim(),
+        detail: 'This can take a while for large drives…',
+        testIdPrefix: 'usb-op',
+    });
     try {
         await apiRequest(url, { method: 'POST', body: payload });
+        task.finish('done', { detail: successMessage });
         notify({ kind: 'success', message: successMessage });
     } catch (err) {
-        logError(`Storage: ${url} failed`, err?.detail || err?.message);
-        notify({ kind: 'error', message: err?.detail || err?.message || 'Unknown error' });
+        const msg = err?.detail || err?.message || 'Unknown error';
+        task.finish('failed', { detail: msg });
+        logError(`Storage: ${url} failed`, msg);
+        notify({ kind: 'error', message: msg });
+        _runSection('usb');
         return false;
     }
     _runSection('usb');
