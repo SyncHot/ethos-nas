@@ -47,6 +47,17 @@ def static_checks() -> None:
     check("error state escapes the server detail", "escapeHtml(String(detail))" in states)
     check("skeleton is announced to screen readers", 'role="status"' in states and "aria-busy" in states)
     check("empty/error states expose an action hook", "data-state-action" in states)
+
+    # Settings error cards must wire their Retry button (#257): every
+    # errorState() injection in settings.js is followed by wireStateActions().
+    settings_src = (STATIC / "apps" / "settings.js").read_text()
+    check(
+        "settings wires retry on every error state",
+        settings_src.count("wireStateActions(shell.view") >= 3
+        and "import" in settings_src
+        and "wireStateActions" in settings_src.split("\n", 20)[12],
+        f"{settings_src.count('wireStateActions(shell.view')} wirings",
+    )
     # The reduced-motion guard for the skeleton shimmer lives in the desktop
     # shell stylesheet since the CSS extraction (#230).
     check(

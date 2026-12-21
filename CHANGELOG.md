@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.34] - 2026-12-21
+### Fixed
+- Settings: the Retry button on error cards (failed section load, Alerts delivery config, Remote/DDNS) actually reloads the section instead of doing nothing (#257).
+
 ## [2.57.33] - 2026-12-21
 ### Fixed
 - Offline downloads (Music/Books/Videos PWAs): the "downloaded — saved to device" notification now renders in English like the rest of EthOS, closing the last Polish UI copy from the Music/Books i18n effort (#132).

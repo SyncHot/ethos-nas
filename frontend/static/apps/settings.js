@@ -10,7 +10,7 @@ import { notify } from '../core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from '../core/modal.js';
 import { showRestartOverlay } from '../core/window-manager.js';
 import { startTask } from '../core/progress.js';
-import { skeletonRows, emptyState, errorState } from '../core/states.js';
+import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError, logInfo } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 import { consumeContext } from '../core/app-links.js';
@@ -127,6 +127,7 @@ async function renderSection(id) {
         if (!isCurrent()) return;
         const detail = err?.detail || err?.message || 'Unknown error';
         shell.view.innerHTML = errorState({ detail });
+        wireStateActions(shell.view, { retry: () => renderSection(id) });
         shell.setStatus('Could not load this section', 'error');
         shell.setPill('offline', 'Error');
         logError(`Settings: could not load ${id}`, detail);
@@ -2945,6 +2946,7 @@ async function renderNotifications(isCurrent) {
     } catch (err) {
         logError('Settings: delivery config unavailable', err?.detail || err?.message);
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message });
+        wireStateActions(shell.view, { retry: () => renderSection('notifications') });
         return;
     }
     if (!isCurrent()) return;
@@ -3112,6 +3114,7 @@ async function renderRemote(isCurrent) {
     } catch (err) {
         logError('Settings: DDNS config unavailable', err?.detail || err?.message);
         shell.view.innerHTML = errorState({ detail: err?.detail || err?.message });
+        wireStateActions(shell.view, { retry: () => renderSection('remote') });
         return;
     }
     if (!isCurrent()) return;

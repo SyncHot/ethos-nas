@@ -117,6 +117,27 @@ def open_settings(page, base: str, token: str) -> None:
     page.wait_for_selector('[data-testid="settings-shell"]', timeout=15000)
 
 
+def _check_retry(page, section: str, pattern: str, panel_testid: str) -> None:
+    """Block `pattern`, open `section`, then verify Retry re-renders after recovery (#257)."""
+    blocked = {"on": True}
+
+    def _route(route):
+        if blocked["on"]:
+            route.fulfill(status=500, content_type="application/json", body='{"detail":"blocked for test"}')
+        else:
+            route.fallback()
+
+    page.route(pattern, _route)
+    page.click(f'[data-testid="settings-nav-{section}"]')
+    page.wait_for_selector('.ethos-error [data-state-action="retry"]', timeout=15000)
+    check(f"{section} error card shows Retry", True)
+    blocked["on"] = False
+    page.click('.ethos-error [data-state-action="retry"]')
+    page.wait_for_selector(f'[data-testid="{panel_testid}"]', timeout=20000)
+    check(f"Retry re-renders the {section} section", True)
+    page.unroute(pattern)
+
+
 def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -243,6 +264,11 @@ def main() -> int:
             )
             check("rail collapses to a horizontal strip", direction == "row", direction)
             page.set_viewport_size({"width": 1400, "height": 900})
+
+            # Retry on error cards (#257): block a section endpoint, verify the
+            # error card's Retry button re-renders the section once the API recovers.
+            _check_retry(page, "notifications", "**/api/notifications/delivery/config", "delivery-smtp-panel")
+            _check_retry(page, "remote", "**/api/ddns/config", "ddns-config-panel")
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 
