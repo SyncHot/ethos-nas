@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Optional
 
 from backend.config import settings
-from backend.services import log_service, packages_store, shutdown_state
+from backend.services import child_limits, log_service, packages_store, shutdown_state
 from backend.services.package_schema import PackageError
 from backend.services.notifications_service import emit_event
 
@@ -450,6 +450,22 @@ async def _supervise(pkg_id: str) -> None:
             return
 
 
+def _service_command(record: dict, python_bin: Path, entry_path: Path) -> list[str]:
+    """Build the service launch command, applying the optional memory cap.
+
+    Audit A1 (ethos-nas#292): a package may declare ``python.memory_mb``; the
+    cap then rides the same RLIMIT_AS launcher as the media children
+    (``services/child_limits.py``) — no root, no systemd unit. No field means
+    no cap, so existing packages keep today's behaviour.
+    """
+    cmd = [str(python_bin), str(entry_path)]
+    memory_mb = (record.get("python") or {}).get("memory_mb")
+    if memory_mb:
+        # nice=0: package services are foreground, not background media work.
+        cmd = child_limits.wrap(cmd, mem_mb=int(memory_mb), nice=0)
+    return cmd
+
+
 async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str] = None,
                 *, supervise: bool = True) -> dict:
     """Launch the package service and wait until its health endpoint answers."""
@@ -477,16 +493,19 @@ async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str
         raise PackageError(f"Port {port} is already in use; stop the other service and retry", 409)
 
     process = await asyncio.create_subprocess_exec(
-        str(python_bin), str(entry_path),
+        *_service_command(record, python_bin, entry_path),
         cwd=str(package_dir), env=_base_env(pkg_id, package_dir, port),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     _write_pidfile(pkg_id, process.pid)
     handle = _Handle(package_id=pkg_id, process=process, port=port)
-    handle.readers = [
-        asyncio.create_task(_pipe(pkg_id, process.stdout, "info"), name=f"pkg-out-{pkg_id}"),
-        asyncio.create_task(_pipe(pkg_id, process.stderr, "warning"), name=f"pkg-err-{pkg_id}"),
-    ]
+    # We spawn with stdout/stderr=PIPE, so both streams always exist; the None
+    # guard only satisfies the type checker.
+    if process.stdout is not None and process.stderr is not None:
+        handle.readers = [
+            asyncio.create_task(_pipe(pkg_id, process.stdout, "info"), name=f"pkg-out-{pkg_id}"),
+            asyncio.create_task(_pipe(pkg_id, process.stderr, "warning"), name=f"pkg-err-{pkg_id}"),
+        ]
     _HANDLES[pkg_id] = handle
 
     health = record.get("healthcheck") or {}
@@ -499,7 +518,9 @@ async def start(pkg_id: str, record: Optional[dict] = None, job_id: Optional[str
 
     if supervise:
         handle.supervisor = asyncio.create_task(_supervise(pkg_id), name=f"pkg-super-{pkg_id}")
-    logger.info("Started package service %s on 127.0.0.1:%s", pkg_id, port)
+    memory_mb = (record.get("python") or {}).get("memory_mb")
+    logger.info("Started package service %s on 127.0.0.1:%s%s",
+                pkg_id, port, f" (memory cap {memory_mb} MiB)" if memory_mb else "")
     if job_id:
         log_service.record("info", "package-runtime", f"Service listening on 127.0.0.1:{port}",
                            app=f"pkg:{pkg_id}")

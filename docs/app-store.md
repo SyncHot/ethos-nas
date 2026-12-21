@@ -54,7 +54,9 @@ removed distributions reappears — there is no pending allowlist any more.
 - Install: verified wheels → `<pkg>/.wheelhouse/` → `<pkg>/venv` via
   `pip --no-index --find-links --only-binary :all:`. **No live PyPI, no core-venv mutation.**
 - Run: `<venv>/bin/python <entry>` as the service user, one loopback port, stdout/stderr into the
-  unified log as `pkg:<id>`, bounded restart-on-crash, autostart at boot.
+  unified log as `pkg:<id>`, bounded restart-on-crash, autostart at boot. An optional
+  `python.memory_mb` caps the service's address space through the `child_limits` RLIMIT_AS launcher
+  (opt-in policy: `docs/packages.md` § “Memory caps for package services”, audit A1 / #292).
 - Talk: `services/package_client.py` (sync, used from `asyncio.to_thread`). A missing or stopped
   package raises `PackageUnavailable`, which the router turns into a 503 with an install hint.
 - Dependencies between packages: `requires` is installed depth-first before the target, `conflicts`

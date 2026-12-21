@@ -169,6 +169,18 @@ def test_schema():
     check("empty wheelhouse rejected", _rejects(lambda: validate_manifest(_venv_manifest(
         python={**_venv_manifest()["python"], "wheels": []}))))
 
+    # Audit A1 (ethos-nas#292): optional per-package-service memory cap.
+    check("memory_mb normalized", validate_manifest(_venv_manifest(
+        python={**_venv_manifest()["python"], "memory_mb": 512}))["python"]["memory_mb"] == 512)
+    check("memory_mb absent means no cap",
+          validate_manifest(_venv_manifest())["python"]["memory_mb"] is None)
+    check("memory_mb below floor rejected", _rejects(lambda: validate_manifest(_venv_manifest(
+        python={**_venv_manifest()["python"], "memory_mb": 64}))))
+    check("memory_mb above ceiling rejected", _rejects(lambda: validate_manifest(_venv_manifest(
+        python={**_venv_manifest()["python"], "memory_mb": 999999}))))
+    check("memory_mb non-integer rejected", _rejects(lambda: validate_manifest(_venv_manifest(
+        python={**_venv_manifest()["python"], "memory_mb": "512"}))))
+
     check("min version blocks older core", _rejects(lambda: check_min_ethos_version(
         {"min_ethos_version": "99.0.0"}, "2.0.0")))
     try:
@@ -229,6 +241,21 @@ http.server.HTTPServer(("127.0.0.1", int(os.environ["ETHOS_PACKAGE_PORT"])), Han
 """
 
 
+def test_service_command():
+    """The launch command carries the RLIMIT_AS launcher only when a cap is set."""
+    print("Service command")
+    base = {"python": {"entry": "server/main.py", "port": 8093}}
+    plain = package_runtime._service_command(base, Path("/venv/bin/python"), Path("server/main.py"))
+    check("no memory_mb means no wrapper", plain == ["/venv/bin/python", "server/main.py"], str(plain))
+    capped = package_runtime._service_command(
+        {"python": {**base["python"], "memory_mb": 512}},
+        Path("/venv/bin/python"), Path("server/main.py"))
+    check("memory_mb wraps with the launcher", len(capped) > 2 and capped[-2:] == ["/venv/bin/python", "server/main.py"], str(capped))
+    # argv: [python, -c, <launcher>, <limit_mb>, <nice>, ...cmd]
+    check("launcher carries the limit and nice=0",
+          capped[1] == "-c" and capped[3] == "512" and capped[4] == "0", str(capped))
+
+
 def test_runtime():
     print("Runtime")
     import asyncio
@@ -240,7 +267,9 @@ def test_runtime():
     state = package_runtime.data_dir(pkg_id)
     record = {
         "id": pkg_id, "name": "Runtime Probe", "version": "1.0.0", "runtime": "venv",
-        "python": {"entry": "server/main.py", "port": port, "requirements": ["ethos-probe==1.0.0"]},
+        "python": {"entry": "server/main.py", "port": port, "requirements": ["ethos-probe==1.0.0"],
+                   # Audit A1: a declared cap must not break a normal service.
+                   "memory_mb": 512},
         "healthcheck": {"path": "/health"},
     }
 
@@ -259,6 +288,8 @@ def test_runtime():
 
         await package_runtime.start(pkg_id, record)
         check("status is running", package_runtime.status(pkg_id) == "running")
+        check("service with a memory cap stays healthy",
+              package_runtime.status(pkg_id) == "running")
         check("entry imported the wheel", (state / "probe.txt").read_text(encoding="utf-8") == "1.0.0")
 
         pid_path = package_runtime._pid_file(pkg_id)
@@ -340,6 +371,7 @@ def main() -> int:
         test_schema()
         test_wheelhouse()
         test_client()
+        test_service_command()
         test_runtime()
         test_stale_process_scan()
     finally:

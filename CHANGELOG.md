@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.63] - 2026-12-21
+### Added
+- Packages: optional per-package-service memory cap — a venv package may declare `python.memory_mb` (128–32768 MiB); the service then runs under an address-space limit, so a leaking package degrades to a bounded restart + notification instead of pressuring host RAM. Opt-in only; existing packages keep today's behaviour (#292).
+
 ## [2.57.62] - 2026-12-21
 ### Security
 - Systemd unit: the NAS service now runs with a tested sandbox (private /tmp, read-only kernel tunables/modules/cgroups, no realtime scheduling or personality changes) — `systemd-analyze security` exposure 9.2 UNSAFE → 7.7 EXPOSED; sudo helpers (Samba, firewall, USB, power), file operations, uploads, downloads and transcoding verified on the QA VM (#37).

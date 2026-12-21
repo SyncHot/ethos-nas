@@ -378,6 +378,8 @@ Rules enforced by `package_schema.validate_manifest`:
   `wheels/` directory, then point the entry at
   `https://raw.githubusercontent.com/…/<pkg>/wheels/<file>.whl`. `scripts/ethos-wheels` supports
   `--find-links <dir>` plus `--local-url-base <base>` for exactly this case (Sticky Notes uses it).
+- `python.memory_mb` is optional: an integer 128–32768 (MiB) capping the service's address
+  space. Absent means no cap — see “Memory caps for package services” below.
 - `min_ethos_version` is enforced at install time (409 when the core is older).
 - `requires` is installed first (depth-first, cycle-checked); `conflicts` blocks the install when
 the named package is already present, and uninstalling a package that others require is refused.
@@ -394,13 +396,36 @@ Install/update/uninstall semantics:
    writes absolute paths that would break after the staging move.
 4. `package_runtime.start` launches `<venv>/bin/python <python.entry>` as the service user with
    `ETHOS_PACKAGE_ID`, `ETHOS_PACKAGE_PORT`, `ETHOS_PACKAGE_DIR` and
-   `ETHOS_PACKAGE_DATA_DIR` (`<DATA_DIR>/packages/data/<id>`). stdout/stderr stream into the
+   `ETHOS_PACKAGE_DATA_DIR` (`<DATA_DIR>/packages/data/<id>`). When `python.memory_mb` is set the
+   launch rides the `services/child_limits.py` RLIMIT_AS launcher (same mechanism as the media
+   children; see “Memory caps” below). stdout/stderr stream into the
    unified log store as `pkg:<id>`; the supervisor restarts a crashed service at most 3 times in
    10 minutes, then raises one `error` notification. The core reaches it through
    `services/package_client.py` (loopback only, `python.port`).
 5. Status/start/stop/restart go through `GET /api/packages/{id}/status` and
    `POST /api/packages/{id}/action` exactly like compose packages; installed services are
    restarted on boot by `package_runtime.autostart_all()`.
+
+### Memory caps for package services (audit A1)
+
+Policy decided in ethos-nas#292 (audit finding A1: a runaway package service could pressure the
+host's RAM; the core unit itself is hardened since v2.57.62 / #37):
+
+- **Opt-in per package.** A venv package may declare `python.memory_mb` (integer, 128–32768 MiB).
+  No field → no cap. There is deliberately **no global default**: the audit measured no need yet,
+  and a blanket address-space cap could break VA-heavy services (ML stacks reserve far more virtual
+  address space than resident memory). Packages adopt the cap when their footprint is known;
+  a reasonable starting point for light HTTP services is 512 MiB.
+- **Mechanism.** `package_runtime._service_command` wraps the launch with the existing
+  `services/child_limits.py` launcher: `RLIMIT_AS = memory_mb` applied in the child before `exec`
+  (no root, no per-package systemd unit — venv services are supervised children of the core, not
+  systemd units; compose packages keep Docker's own `mem_limit` semantics).
+- **OOM behaviour.** Exceeding the cap makes the service fail allocations (`MemoryError` /
+  non-zero exit) instead of being picked as the kernel's OOM victim. The supervisor then applies
+  its normal bounded restart (3× in 10 min) and, if the service keeps dying, raises one `error`
+  notification — a leaking package degrades to “not running”, never to host-wide memory pressure.
+- **Guard.** `tests/test_package_runtime.py` covers schema accept/reject, launcher wiring and a
+  real capped service start.
 
 ## Capabilities
 

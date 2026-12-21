@@ -509,12 +509,23 @@ def _validate_python(manifest: dict, runtime: str, files: list[dict]) -> Optiona
     if requires_python and not _REQUIRES_PYTHON_RE.fullmatch(requires_python):
         raise PackageError("python.requires_python must look like '3.14'", 400)
 
+    # Optional per-package-service memory cap (audit A1, ethos-nas#292). Opt-in:
+    # no field means no cap, so existing packages keep today's behaviour and
+    # VA-heavy services (ML stacks) are never capped by a global default.
+    memory_mb = value.get("memory_mb")
+    if memory_mb is not None:
+        if isinstance(memory_mb, bool) or not isinstance(memory_mb, int):
+            raise PackageError("python.memory_mb must be an integer (MiB)", 400)
+        if not 128 <= memory_mb <= 32768:
+            raise PackageError("python.memory_mb must be between 128 and 32768 MiB", 400)
+
     return {
         "entry": entry,
         "port": port,
         "requirements": requirements,
         "wheels": _validate_wheels(wheels_value) if wheels_value else [],
         "requires_python": requires_python or None,
+        "memory_mb": memory_mb,
     }
 
 
