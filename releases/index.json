@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T09:29:05+00:00",
+  "generated_at": "2026-12-21T09:48:08+00:00",
   "latest": {
-    "version": "2.57.46",
-    "git_sha": "fff9489",
-    "git_sha_full": "fff948913122c7b6c1f3feac8122ad393ed77b9f",
-    "build": 961,
-    "released_at": "2026-12-21T09:29:05+00:00",
-    "notes": "Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) on modes, chips, note actions, checkbox, inputs and menu"
+    "version": "2.57.47",
+    "git_sha": "54213ea",
+    "git_sha_full": "54213ea4863bfbadc95d3d7c11095db75726b790",
+    "build": 965,
+    "released_at": "2026-12-21T09:48:08+00:00",
+    "notes": "Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — tab close/add, menu rows, alerts select, login fields and completion chips"
   },
   "releases": [
+    {
+      "version": "2.57.47",
+      "git_sha": "54213ea",
+      "git_sha_full": "54213ea4863bfbadc95d3d7c11095db75726b790",
+      "build": 965,
+      "released_at": "2026-12-21T09:48:08+00:00",
+      "notes": "Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — tab close/add, menu rows, alerts select, login fields and completion chips"
+    },
     {
       "version": "2.57.46",
       "git_sha": "fff9489",
@@ -201,14 +209,6 @@
       "build": 888,
       "released_at": "2026-12-20T23:47:07+00:00",
       "notes": "Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243)."
-    },
-    {
-      "version": "2.57.22",
-      "git_sha": "2f5100e",
-      "git_sha_full": "2f5100e12728f338a80adca96276b9caaf33283d",
-      "build": 885,
-      "released_at": "2026-12-20T22:00:00+00:00",
-      "notes": "Files: internal reorganisation — preview panel, properties dialog and shortcuts sheet moved to their own module; no behaviour change (#241)."
     }
   ]
 }
