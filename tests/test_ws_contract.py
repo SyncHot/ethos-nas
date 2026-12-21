@@ -43,14 +43,21 @@ def main() -> int:
     ]:
         check(f"ws {why}", needle in ws, needle)
 
-    check("no per-app websocket construction left",
-          not any("new WebSocket" in p.read_text()
-                  for p in list((STATIC / "apps").glob("*.js")) + list((STATIC / "core").glob("*.js"))
-                  if p.name != "ws.js"),
-          "an app still calls new WebSocket()")
+    check(
+        "no per-app websocket construction left",
+        not any(
+            "new WebSocket" in p.read_text()
+            for p in list((STATIC / "apps").glob("*.js")) + list((STATIC / "core").glob("*.js"))
+            if p.name != "ws.js"
+        ),
+        "an app still calls new WebSocket()",
+    )
 
-    manual = [p.name for p in list((STATIC / "apps").glob("*.js")) + [STATIC / "app.js"]
-              if re.search(r"['\"`]ws(s)?://", p.read_text()) or "wss: //" in p.read_text()]
+    manual = [
+        p.name
+        for p in list((STATIC / "apps").glob("*.js")) + [STATIC / "app.js"]
+        if re.search(r"['\"`]ws(s)?://", p.read_text()) or "wss: //" in p.read_text()
+    ]
     check("no app builds a ws:// URL by hand", not manual, ", ".join(manual))
 
     # HTTP download links legitimately carry ?token= (they cannot send headers);
@@ -66,11 +73,14 @@ def main() -> int:
     # Regression: the PTY sends Uint8Array frames; JSON.stringify made the shell
     # print `{"0":101,…}` instead of running the command.
     check("send() passes binary frames through", "ArrayBuffer.isView(data)" in ws)
-    check("send() does not stringify typed arrays",
-          "typeof data === 'string' || isBinary ? data : JSON.stringify(data)" in ws)
+    check(
+        "send() does not stringify typed arrays",
+        "typeof data === 'string' || isBinary ? data : JSON.stringify(data)" in ws,
+    )
 
     adopters = sorted(
-        p.name for p in (STATIC / "apps").rglob("*.js")  # rglob: files/*.js submodules count too (#246 split)
+        p.name
+        for p in (STATIC / "apps").rglob("*.js")  # rglob: files/*.js submodules count too (#246 split)
         if "core/ws.js" in p.read_text() or "core/log-stream.js" in p.read_text()
     )
     # Apps with a socket: overview (stats), files (file events), logs (live tail)
@@ -82,8 +92,10 @@ def main() -> int:
     check("overview subscribes to /ws/stats", "connectWs('/ws/stats'" in overview)
     check("overview uses the shared socket helper", "core/ws.js" in overview)
     check("overview no longer polls stats every 2 s", "poll(_tick, 2000" not in overview)
-    check("overview no longer duplicates the throughput chart",
-          "ovNetChart" not in overview and "_loadNetHistory" not in overview)
+    check(
+        "overview no longer duplicates the throughput chart",
+        "ovNetChart" not in overview and "_loadNetHistory" not in overview,
+    )
 
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
