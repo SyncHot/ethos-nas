@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T00:12:04+00:00",
+  "generated_at": "2026-12-21T00:24:01+00:00",
   "latest": {
-    "version": "2.57.25",
-    "git_sha": "3515fa9",
-    "git_sha_full": "3515fa9dfccf0792624dcdd3b368f222a69dc7c8",
-    "build": 894,
-    "released_at": "2026-12-21T00:12:04+00:00",
-    "notes": "Files: favorites/shared sidebar, drawer and touch wiring moved to their own module — no behaviour change"
+    "version": "2.57.26",
+    "git_sha": "0fadcf1",
+    "git_sha_full": "0fadcf1b08ed224f638eaa1226481b10b9ef1947",
+    "build": 897,
+    "released_at": "2026-12-21T00:24:01+00:00",
+    "notes": "Files: internal reorganisation — clipboard ops, op tracking and rename/download helpers moved to their own module; no behaviour change (#247)"
   },
   "releases": [
+    {
+      "version": "2.57.26",
+      "git_sha": "0fadcf1",
+      "git_sha_full": "0fadcf1b08ed224f638eaa1226481b10b9ef1947",
+      "build": 897,
+      "released_at": "2026-12-21T00:24:01+00:00",
+      "notes": "Files: internal reorganisation — clipboard ops, op tracking and rename/download helpers moved to their own module; no behaviour change (#247)"
+    },
     {
       "version": "2.57.25",
       "git_sha": "3515fa9",
@@ -201,14 +209,6 @@
       "build": 825,
       "released_at": "2026-12-20T04:59:20+00:00",
       "notes": "Code Editor: git operations moved to a dedicated service — identical behaviour, faster to test and maintain (#207)"
-    },
-    {
-      "version": "2.57.1",
-      "git_sha": "f9ac936",
-      "git_sha_full": "f9ac9364ce83f6ca16e55bc156f470bbfded21cf",
-      "build": 823,
-      "released_at": "2026-12-20T04:30:29+00:00",
-      "notes": "Docker: internal router split into focused services — no API or behaviour change"
     }
   ]
 }
