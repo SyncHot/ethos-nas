@@ -4,7 +4,6 @@ import { openWindows } from '../core/window-manager.js';
 import { apiFetch, apiJsonFetch, readErrorDetail } from '../core/api.js';
 import { connectWs } from '../core/ws.js';
 import { getUploadStatus, showUploadPanel, startUpload } from '../core/upload-engine.js';
-import { startTask } from '../core/progress.js';
 import { addNotification, toggleNotificationDrawer } from '../core/notification-center.js';
 import { showAlert, showConfirm as showModalConfirm, showPrompt } from '../core/modal.js';
 import { openShareDialog } from '../core/share-dialog.js';
@@ -79,6 +78,22 @@ import {
     fmRenderSidebar, _fmWireTouch, fmSetPendingPath, fmConsumePendingPath,
 } from './files/sidebar.js';
 export { _fmIsFavorite, fmOpenInNewWindow, fmToggleFavorite };
+// #247: the shared clipboard (copy/cut/paste/undo), the background-op tracker
+// and the rename/download helpers live in ./files/ops.js. The keyboard
+// handler, _fmWireActions/_fmSyncActionButtons and files/contextmenu.js,
+// files/trash.js, files/video.js and files/preview.js still reach them through
+// this module, so they are re-exported here (the cycle is safe — see the note
+// in files/ops.js).
+import {
+    _fmClipboard, _fmClipboardEmpty, fmCopySelected, fmCutSelected, fmPaste,
+    fmUndoLastOp, _trackFileOp, _fmReportOpResult, fmRenameSelected,
+    _renameItem, _downloadFile, _copyPathToClipboard,
+} from './files/ops.js';
+export {
+    _fmClipboard, _fmClipboardEmpty, fmCopySelected, fmCutSelected, fmPaste,
+    fmUndoLastOp, _trackFileOp, _fmReportOpResult, fmRenameSelected,
+    _renameItem, _downloadFile, _copyPathToClipboard,
+};
 
 export const fmWindowStates = new Map();
 
@@ -237,12 +252,6 @@ export function _getFmStateForRoot(root) {
 }
 
 // ── Shared clipboard (all Files windows) ──────────────────────────
-// Standard desktop semantics: Ctrl+C / Ctrl+X in one window can be pasted into
-// any other Files window (previously the clipboard lived inside a single
-// window's state, so cross-window copy was impossible without drag & drop).
-export let _fmClipboard = { op: null, paths: [] };
-export function _fmClipboardEmpty() { return !_fmClipboard.op || _fmClipboard.paths.length === 0; }
-function _fmClearClipboard() { _fmClipboard = { op: null, paths: [] }; }
 
 
 const FM_DENSITY_KEY = 'ethos-fm-density';
@@ -1612,166 +1621,6 @@ export function fmDeleteSelected(paths) {
     return fmTrashPaths(targets, root);
 }
 
-// Copy selected items — puts them on the shared clipboard. The actual copy
-// happens on Paste (standard file-manager semantics). No duplicate in place.
-export function fmCopySelected() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (!state || state.selected.size === 0) return addNotification('No items selected', 'info');
-    const paths = _fmResolveSelectedPaths(state, root);
-    _fmClipboard = { op: 'copy', paths };
-    _fmSyncActionButtons(root, state);
-    addNotification(`${paths.length} item(s) copied`, 'success');
-}
-
-// Cut selected items — same as copy but marks for move operation on paste
-export function fmCutSelected() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (!state || state.selected.size === 0) return addNotification('No items selected', 'info');
-    // Store clipboard for paste operation (cut/move mode)
-    const paths = _fmResolveSelectedPaths(state, root);
-    _fmClipboard = { op: 'cut', paths };
-    _fmSyncActionButtons(root, state);
-    addNotification(`${paths.length} item(s) cut`, 'success');  // Visual feedback only — actual move happens on paste
-}
-
-// Paste from the shared clipboard — dispatches to /api/files/copy or /api/files/move
-export function fmPaste() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (!state || _fmClipboardEmpty()) return addNotification('Clipboard is empty', 'info');
-    if (state._pasteBusy) return addNotification('A copy/move operation is already in progress', 'warning');
-    const op = _fmClipboard.op;
-    const opLabel = op === 'cut' ? 'Move' : 'Copy';
-    const sources = [..._fmClipboard.paths];
-    const destDir = state.path;
-    (async () => { try {
-        // Start the background op, then track it via /api/files/ops/{op_id}
-        state._pasteBusy = true;
-        const endpoint = op === 'cut' ? '/api/files/move' : '/api/files/copy';
-        const resp = await apiFetch(endpoint, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({sources, dest_dir: destDir})
-        });
-        if (!resp.ok) { const d = await resp.json().catch(() => ({})); addNotification(d.detail || `HTTP ${resp.status}`, 'error'); return; }
-        const { op_id } = await resp.json();
-        const result = await _trackFileOp(op_id, sources.length, op === 'cut' ? 'move' : 'copy');
-        if (!result) return;  // tracking failed — clipboard kept for retry
-        addNotification(result.failed > 0
-            ? `${opLabel} finished with errors: ${result.succeeded} ok, ${result.failed} failed`
-            : `${result.succeeded} item(s) pasted`, result.failed > 0 ? 'error' : 'success');
-        fmLoad(destDir, root);  // Refresh to show new state
-        _fmClearClipboard();    // Clear clipboard after successful paste
-        _fmSyncActionButtons(root, state);
-    } catch(e) { addNotification(e.message, 'error'); } finally { state._pasteBusy = false; } })();
-}
-
-// Undo the newest move/rename (#45). The backend keeps a small per-user stack
-// (services/file_undo.py); an empty stack answers 404 and a stale one 409 —
-// both are surfaced as-is. The current folder refreshes afterwards.
-export async function fmUndoLastOp() {
-    const root = _getActiveFmRoot(); if (!root) return;
-    try {
-        const resp = await apiFetch('/api/files/undo', { method: 'POST' });
-        const d = await resp.json().catch(() => ({}));
-        if (resp.ok) {
-            addNotification(`Undid ${d.kind === 'rename' ? 'rename' : 'move'} of ${d.undone} item${d.undone === 1 ? '' : 's'}`, 'success');
-            fmLoad(undefined, root);
-        } else if (resp.status === 404) {
-            addNotification('Nothing to undo', 'info');
-        } else {
-            addNotification(d.detail || `HTTP ${resp.status}`, 'error');
-        }
-    } catch (e) { addNotification(e.message, 'error'); }
-}
-
-/**
- * Poll a background file op (copy/move/delete/trash/purge) until it finishes,
- * driving a row in the shared task center (core/progress.js) — the same panel
- * uploads and package jobs use.
- *
- * `deferMs` creates the row only when the operation is not instantly done, so a
- * single small file does not flash a progress row.
- */
-const FM_OP_VERBS = {
-    copy: { running: 'Copying', done: 'Copied' },
-    move: { running: 'Moving', done: 'Moved' },
-    hard_delete: { running: 'Deleting', done: 'Deleted' },
-    trash: { running: 'Moving to Trash', done: 'Moved to Trash' },
-    purge: { running: 'Deleting from Trash', done: 'Deleted from Trash' },
-};
-
-export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs = 0 } = {}) {
-    const verbs = FM_OP_VERBS[action] || { running: 'Working', done: 'Done' };
-    let task = null;
-    const ensureTask = () => {
-        if (!task) {
-            task = startTask({
-                appId: 'files',
-                title: `${verbs.running} ${itemCount} item${itemCount === 1 ? '' : 's'}…`,
-                total: itemCount,
-                testIdPrefix: 'fm-op',
-            });
-        }
-        return task;
-    };
-    let timer = deferMs > 0 ? setTimeout(ensureTask, deferMs) : null;
-    if (deferMs <= 0) ensureTask();
-    try {
-        let delayMs = 400;
-        for (;;) {
-            await new Promise(r => setTimeout(r, delayMs));
-            delayMs = 1000;
-            const resp = await apiFetch(`/api/files/ops/${opId}`);
-            if (!resp.ok) throw new Error(resp.status === 404 ? 'Operation no longer available (server restarted?)' : `HTTP ${resp.status}`);
-            const snap = await resp.json();
-            if (snap.status !== 'running') {
-                if (timer) { clearTimeout(timer); timer = null; }
-                const firstFailed = (snap.details || []).find(d => d.status !== 'ok');
-                ensureTask().finish(snap.failed > 0 ? 'failed' : 'done', {
-                    percent: 100,
-                    detail: snap.failed > 0
-                        ? `${snap.failed} failed — ${_fmDeleteReason(firstFailed)}`
-                        : `${verbs.done} ${snap.succeeded} item${snap.succeeded === 1 ? '' : 's'}`,
-                });
-                return snap;
-            }
-            if (task) {
-                task.update({
-                    percent: snap.percent,
-                    index: snap.index,
-                    total: snap.total,
-                    detail: snap.current || verbs.running,
-                    bytesDone: snap.bytes_done,
-                    bytesTotal: snap.bytes_total,
-                });
-            }
-        }
-    } catch (e) {
-        if (timer) { clearTimeout(timer); timer = null; }
-        addNotification(e.message, 'error');
-        ensureTask().finish('failed', { detail: e.message });
-        return null;
-    } finally {
-        if (timer) clearTimeout(timer);
-    }
-}
-
-/** Human-readable reason for one failed delete/trash entry. */
-function _fmDeleteReason(detail) {
-    if (detail && detail.reason) return detail.reason;
-    const status = String((detail && detail.status) || '');
-    if (status === 'permission_denied') return 'permission denied (the ethos-nas service user cannot remove it)';
-    if (status === 'not_found') return 'no longer exists';
-    if (status.startsWith('error: ')) return status.slice(7);
-    return status || 'failed';
-}
-
-/** One summary toast for a finished delete/trash/purge op, with reasons. */
-export function _fmReportOpResult(result, title, doneVerb) {
-    const failed = (result.details || []).filter(d => d.status !== 'ok');
-    if (!failed.length) {
-        addNotification(`${result.succeeded} item${result.succeeded === 1 ? '' : 's'} ${doneVerb}`, 'success');
-        return;
-    }
-    const reasons = failed.slice(0, 3).map(d => `${d.name}: ${_fmDeleteReason(d)}`).join('; ');
-    const more = failed.length > 3 ? ` (+${failed.length - 3} more)` : '';
-    addNotification(`${title}: ${result.succeeded} ok, ${failed.length} failed — ${reasons}${more}`, 'error');
-}
-
 // Hard delete selected items — confirmation for every delete, op-tracked.
 export async function fmHardDeleteSelected(paths) {
     const root = _getActiveFmRoot(); if (!root) return;
@@ -1829,76 +1678,6 @@ function _fmExt(n) { const i = n.lastIndexOf('.'); return i > 0 ? n.substring(i)
 async function _fmListDir(path) { try { const r = await apiFetch('/api/files?path=' + encodeURIComponent(path)); if (!r.ok) return []; const d = await r.json(); return (d.files || []).map(f => ({ name: f.name, path: f.path })); } catch { return []; } }
 export function fmSelectAll() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (state) { const items = root.querySelectorAll('.fm-content .fm-file-item, .fm-content .fm-list-row'); for (const item of items) { const n = item.dataset?.name || item.getAttribute('data-name'); if (n && n !== '..') state.selected.add(n); } fmRenderGridItems(); } }
 
-// ── Inline Rename (F2 key) ────────────────────────────────────────────────────
-export function fmRenameSelected() {
-    const root = _getActiveFmRoot(); if (!root) return;
-    const state = _getFmStateForRoot(root); if (!state) return;
-    if (state.selected.size !== 1) { addNotification('Select exactly one item to rename', 'info'); return; }
-    const name = [...state.selected][0];
-    // Find the file item element
-    const item = root.querySelector(`.fm-file-item[data-name="${CSS.escape(name)}"], .fm-list-row[data-name="${CSS.escape(name)}"]`);
-    if (!item) return;
-    // Get the name display element
-    const nameEl = item.querySelector('.fm-file-name, td:first-child span:last-child');
-    if (!nameEl || item.classList.contains('fm-renaming')) return;
-    const fullPath = item.getAttribute('data-path') || state.path + '/' + name;
-    item.classList.add('fm-renaming');
-    const origText = nameEl.textContent;
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.value = origText;
-    input.className = 'fm-inline-rename-input';
-    input.style.cssText = 'background:var(--surface-1);border:1px solid var(--accent);border-radius:4px;color: var(--text-1);font-size:13px;padding:2px 6px;width:80%;outline:none;';
-    // Replace name content with input
-    nameEl.textContent = '';
-    nameEl.appendChild(input);
-    input.focus();
-    input.select();
-    // Preselect the base name only (keep the extension) — Nautilus / Finder behaviour.
-    const _dot = origText.lastIndexOf('.');
-    try { input.setSelectionRange(0, _dot > 0 ? _dot : origText.length); } catch { /* not focusable */ }
-
-    let settled = false;
-    const cleanup = () => { input.removeEventListener('keydown', onKey); input.removeEventListener('blur', onBlur); };
-    const finishRename = async (save) => {
-        // One-shot: Enter / Escape is often followed by a blur, and the old code
-        // submitted a second rename request that failed with "Path not found".
-        if (settled) return;
-        settled = true;
-        cleanup();
-        item.classList.remove('fm-renaming');
-        const newName = input.value.trim();
-        if (!save || !newName || newName === origText) { nameEl.textContent = origText; return; }
-        try {
-            const path = item.getAttribute('data-path') || state.path + '/' + origText;
-            const resp = await apiFetch('/api/files/rename', {
-                method: 'PUT',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({path, new_name: newName})
-            });
-            if (resp.ok) {
-                addNotification('Renamed to ' + newName, 'success');
-                fmLoad(undefined, root);
-            } else {
-                const d = await resp.json().catch(() => ({}));
-                addNotification(d.detail || `HTTP ${resp.status}`, 'error');
-                nameEl.textContent = origText;
-            }
-        } catch (e) {
-            addNotification(e.message, 'error');
-            nameEl.textContent = origText;
-        }
-    };
-    const onKey = (ev) => {
-        if (ev.key === 'Enter') { ev.preventDefault(); finishRename(true); }
-        else if (ev.key === 'Escape') { ev.preventDefault(); input.value = origText; finishRename(false); }
-    };
-    // Clicking elsewhere commits the rename (like a desktop file manager).
-    const onBlur = () => setTimeout(() => finishRename(true), 150);
-    input.addEventListener('keydown', onKey);
-    input.addEventListener('blur', onBlur);
-}
-
 // #236: the context menu lives in ./files/contextmenu.js. files.js keeps the
 // menu engine helpers (_closeContextMenu/_fmBuildContextMenu) imported here
 // because the sort menu and the properties dialog close it too; app.js and the
@@ -1910,71 +1689,6 @@ import {
     fmShowItemContextMenuOrBackground, _closeContextMenu, _fmBuildContextMenu,
 } from './files/contextmenu.js';
 export { fmShowItemContextMenu, fmShowBackgroundContextMenu };
-
-export async function _renameItem(name, path) {
-    const root = _getActiveFmRoot();
-    if (!root) return;
-    const state = _getFmStateForRoot(root);
-    if (!state) return;
-    
-    const newName = await showPrompt('Rename', 'New name:', name);
-    if (newName && newName !== name) {
-        try {
-            const resp = await apiFetch('/api/files/rename', {
-                method: 'PUT',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({path, new_name: newName})
-            });
-            if (resp.ok) {
-                addNotification('Renamed successfully', 'success');
-                fmLoad(undefined, root);   // refresh the window the rename started in
-            } else {
-                const d = await resp.json();
-                addNotification(d.detail || `HTTP ${resp.status}`, 'error');
-            }
-        } catch (e) {
-            addNotification(e.message, 'error');
-        }
-    }
-}
-
-export async function _downloadFile(path, token) {
-    try {
-        const url = `/api/files/download?path=${encodeURIComponent(path)}&token=${encodeURIComponent(token)}`;
-        // Use a hidden anchor with direct URL — browser handles full response (Content-Disposition + size) natively
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = path.split('/').filter(Boolean).pop() || 'download';
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { a.remove(); }, 2000);
-    } catch (e) {
-        addNotification(`Download failed: ${e.message}`, 'error');
-    }
-}
-
-export async function _copyPathToClipboard(path) {
-    try {
-        await navigator.clipboard.writeText(path);
-        addNotification('Path copied to clipboard', 'success');
-    } catch {
-        // Fallback for older browsers or non-HTTPS contexts
-        const ta = document.createElement('textarea');
-        ta.value = path;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-            document.execCommand('copy');
-            addNotification('Path copied to clipboard', 'success');
-        } catch {
-            addNotification('Failed to copy path', 'error');
-        }
-        ta.remove();
-    }
-}
 
 // #212: templates declare data-action / data-*-action and the delegated
 // listeners in _fmWireActions() call these directly — no window.* bridges.

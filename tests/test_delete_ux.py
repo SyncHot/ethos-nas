@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES_JS = "frontend/static/apps/files.js"
 CONTEXTMENU_JS = "frontend/static/apps/files/contextmenu.js"  # #236: context menu module
 TRASH_VIEW_JS = "frontend/static/apps/files/trash.js"  # #238: Trash view module
+FM_OPS_JS = "frontend/static/apps/files/ops.js"  # #247: clipboard ops + rename/download module
 APP_JS = "frontend/static/app.js"
 DESKTOP_TRASH_JS = "frontend/static/core/desktop-trash.js"
 FILES_SERVICE = "backend/services/files_service.py"
@@ -85,6 +86,7 @@ def main() -> int:
     files_js = _read(FILES_JS)
     contextmenu_js = _read(CONTEXTMENU_JS)
     trash_view_js = _read(TRASH_VIEW_JS)
+    fm_ops_js = _read(FM_OPS_JS)
     desktop_js = _read(DESKTOP_TRASH_JS)
     service = _read(FILES_SERVICE)
     trash = _read(TRASH_SERVICE)
@@ -106,7 +108,9 @@ def main() -> int:
         and "fmDeleteSelected(exactPath)" in contextmenu_js
         and "fmHardDeleteSelected(exactPath)" in contextmenu_js,
     )
-    check("copy/cut/zip use the path resolver", files_js.count("_fmResolveSelectedPaths(state, root)") >= 4)
+    check(
+        "copy/cut/zip use the path resolver", (files_js + fm_ops_js).count("_fmResolveSelectedPaths(state, root)") >= 4
+    )
 
     # ── 2. One op-tracked batch request, confirmation, guards ───────────────
     trash_fn = _function_body(files_js, "fmTrashPaths")
@@ -124,10 +128,11 @@ def main() -> int:
     check("hard delete guards double submit", "_deleteBusy" in hard_fn)
 
     # ── 3. Failure reasons instead of a bare count ──────────────────────────
-    check("delete reason mapper exists", bool(_function_body(files_js, "_fmDeleteReason")))
+    # #247 moved _fmDeleteReason/_trackFileOp/FM_OP_VERBS to files/ops.js.
+    check("delete reason mapper exists", bool(_function_body(fm_ops_js, "_fmDeleteReason")))
     for token in ("permission_denied", "not_found", "error: "):
-        check(f"reason mapper handles {token!r}", token in _function_body(files_js, "_fmDeleteReason"))
-    check("op result summary reports reasons", "_fmReportOpResult" in files_js)
+        check(f"reason mapper handles {token!r}", token in _function_body(fm_ops_js, "_fmDeleteReason"))
+    check("op result summary reports reasons", "_fmReportOpResult" in fm_ops_js)
     check("readErrorDetail is used for HTTP failures", (files_js + trash_view_js).count("readErrorDetail(resp") >= 4)
 
     # ── 4. Refresh without leaving the current view ─────────────────────────
@@ -138,13 +143,13 @@ def main() -> int:
     check("delete actions no longer call fmLoad()", "fmLoad(" not in trash_fn and "fmLoad(" not in hard_fn)
 
     # ── 4b. Progress goes through the shared task center ────────────────
-    track = _function_body(files_js, "_trackFileOp")
+    track = _function_body(fm_ops_js, "_trackFileOp")
     check("file ops use the shared task center", "startTask({" in track and "testIdPrefix: 'fm-op'" in track)
     check("progress rows can be deferred", "deferMs" in track and "setTimeout(ensureTask, deferMs)" in track)
-    check("op verbs cover trash", "trash: { running: 'Moving to Trash'" in files_js)
-    check("op verbs cover purge", "purge: { running: 'Deleting from Trash'" in files_js)
+    check("op verbs cover trash", "trash: { running: 'Moving to Trash'" in fm_ops_js)
+    check("op verbs cover purge", "purge: { running: 'Deleting from Trash'" in fm_ops_js)
     check("no bespoke progress card remains", "_renderOpProgressCard" not in files_js)
-    check("task shows the failure reason", "_fmDeleteReason(firstFailed)" in files_js)
+    check("task shows the failure reason", "_fmDeleteReason(firstFailed)" in fm_ops_js)
 
     # ── 5. Trash view: bulk select + op-backed purge/empty ──────────────────
     check("trash rows have selection checkboxes", "data-trash-select=" in trash_view_js)

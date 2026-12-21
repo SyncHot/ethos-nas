@@ -140,14 +140,15 @@ def main() -> int:
     # The Docker Manager UI is an `ethos-docker` package now, so its progress
     # wiring is verified by the package's own checks, not from this checkout.
     for rel, prefix, host in (
-        ("frontend/static/apps/files.js", "fm-op", None),
+        # #247: the FM op tracker (testIdPrefix 'fm-op') lives in files/ops.js.
+        ("frontend/static/apps/files/ops.js", "fm-op", None),
         ("frontend/static/core/upload-engine.js", "upload", None),
         ("frontend/static/apps/packages.js", "pkg-job", "host: banner"),
     ):
         src = _read(rel)
         check(
             f"{rel} imports startTask",
-            re.search(r"import \{[^}]*startTask[^}]*\} from '\.\.?/core?/?progress\.js'", src) is not None
+            re.search(r"import \{[^}]*startTask[^}]*\} from '(?:\.\./)+core/progress\.js'", src) is not None
             or "from '../core/progress.js'" in src
             or "from './progress.js'" in src,
         )
