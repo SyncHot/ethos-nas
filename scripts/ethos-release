@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -41,8 +42,12 @@ ROOT = Path(__file__).resolve().parent.parent
 INDEX_PATH = ROOT / "releases" / "index.json"
 SIGNATURE_PATH = ROOT / "releases" / "index.json.sig"
 DEFAULT_KEY = Path.home() / ".ethos-pack" / "ethos-packages" / "repo.key"
+DIST_DIR = ROOT / "releases" / "dist"
 SCHEMA = 1
 MAX_RELEASES = 25
+# Artifact names are derived from the version only — keep them filename-safe so
+# the helper can rebuild the URL from the signed index without a traversal risk.
+_VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
 
 
 def _config_literal(name: str) -> str:
@@ -65,6 +70,37 @@ def _git(*args: str) -> str:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def build_artifact(version: str) -> tuple[str, str, int]:
+    """Create ``releases/dist/v<version>.tar.gz`` from HEAD (#39).
+
+    Installs without a git checkout cannot ``git reset --hard`` to a release,
+    so every published release also ships a plain tree archive. The index
+    signature covers the artifact's sha256/size, which is what lets the root
+    helper (deploy/ethos-update) verify the download against the signed index.
+
+    Returns ``(artifact_relpath, sha256_hex, size_bytes)``.
+    """
+    v = str(version or "").strip()
+    if not _VERSION_RE.match(v):
+        raise SystemExit(f"ERROR: unsafe version for artifact name: {version!r}")
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"v{v}.tar.gz"
+    out = DIST_DIR / name
+    subprocess.run(
+        ["git", "-C", str(ROOT), "archive", "--format=tar.gz",
+         f"--output={out}", "HEAD"],
+        check=True, capture_output=True, timeout=600,
+    )
+    digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    # Only the newest artifact is kept: servers always update to the latest
+    # release, and rollback restores a local backup — old tarballs are dead
+    # weight in the public history.
+    for stale in DIST_DIR.iterdir():
+        if stale.is_file() and stale.name != name:
+            stale.unlink()
+    return f"dist/{name}", digest, out.stat().st_size
 
 
 def _load_existing() -> list[dict]:
@@ -163,6 +199,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
         print("warning: working tree is dirty — the index will point at the last commit",
               file=sys.stderr)
 
+    artifact, artifact_sha256, artifact_size = build_artifact(version)
     entry = {
         "version": version,
         "git_sha": sha,
@@ -170,6 +207,11 @@ def cmd_publish(args: argparse.Namespace) -> int:
         "build": build,
         "released_at": _now(),
         "notes": (args.notes or "").strip(),
+        # Signed tarball transport for non-git installs (#39): the helper
+        # verifies the download against these fields before extracting.
+        "artifact": artifact,
+        "sha256": artifact_sha256,
+        "artifact_size": artifact_size,
     }
     releases = [entry] + [r for r in _load_existing() if r.get("git_sha") != sha][:MAX_RELEASES - 1]
     data = {
@@ -185,6 +227,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
     SIGNATURE_PATH.write_bytes(_sign(payload, Path(args.key).expanduser()))
 
     print(f"published {INDEX_PATH.relative_to(ROOT)}: v{version} · {sha} · build {build}")
+    print(f"artifact {artifact} ({artifact_size} bytes, sha256 {artifact_sha256[:12]}…)")
     print(f"signed   {SIGNATURE_PATH.relative_to(ROOT)}")
     print("\nnext:")
     print(f"  git add releases && git commit -m \"release: v{version}\" && git push")

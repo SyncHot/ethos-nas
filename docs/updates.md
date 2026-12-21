@@ -28,7 +28,10 @@ Published in the repository at `releases/index.json` + `releases/index.json.sig`
     "git_sha_full": "39d271e…",
     "build": 412,
     "released_at": "2026-11-15T12:00:00+00:00",
-    "notes": "What changed, shown in the card"
+    "notes": "What changed, shown in the card",
+    "artifact": "dist/v2.1.0.tar.gz",
+    "sha256": "<hex sha256 of the artifact>",
+    "artifact_size": 1234567
   },
   "releases": [ /* the same shape, newest first, capped at 25 */ ]
 }
@@ -38,6 +41,11 @@ Published in the repository at `releases/index.json` + `releases/index.json.sig`
 index itself is *one ahead* of the indexed release and correctly reports
 "up to date". Runtime cache: `<DATA_DIR>/update/state.json` (json_store,
 schema 1), holding the last result + error.
+
+The `artifact` / `sha256` / `artifact_size` fields (#39) describe the signed
+tarball every release also publishes at `releases/dist/v<version>.tar.gz`.
+The index signature covers them, so a non-git install can verify the download
+against the same pinned key. Only the newest artifact is kept in `dist/`.
 
 ## Trust chain
 
@@ -242,6 +250,30 @@ sudo grep '^ETHOS_DATA_DIR=' /etc/ethos-nas/ethos.env
 git add releases && git commit -m "release: v2.1.0" && git push
 ```
 
+`publish` also builds `releases/dist/v<version>.tar.gz` from HEAD and pins its
+sha256/size in the signed index — that artifact is the update transport for
+installs without a git checkout (see below).
+
+## Tarball installs (no `.git`, #39)
+
+An install created from a source archive has no `.git`, so the helper cannot
+`git reset --hard`. For those installs `deploy/ethos-update` takes a second
+path, gated on the absence of `${INSTALL_DIR}/.git`:
+
+1. Fetch the artifact named by the **signed** index (URL derived from the
+   root-owned `INDEX_URL`, https-only, size-capped) and verify its sha256 —
+   a mismatch fails closed before anything is touched.
+2. Capture the current code tree to `/var/lib/ethos-update/prev.tar`, keeping
+   `.venv` and `DATA_DIR` (which defaults to `<install>/backend/data`).
+3. Overlay-extract the artifact as the repo owner — untracked files, `.venv`
+   and `DATA_DIR` survive; existing files keep their ownership.
+4. Continue with the usual pip install → provision → restart → health probe.
+
+Rollback on any failure wipes the code tree (again keeping `.venv` and
+`DATA_DIR`) and restores `prev.tar`, so a failed tarball update lands back on
+the previous version exactly like the git path. A stale index without an
+artifact field is refused with a clear message — republish first.
+
 ## Status
 
 - [x] Signed release index + `scripts/ethos-release` (publish/verify)
@@ -252,5 +284,5 @@ git add releases && git commit -m "release: v2.1.0" && git push
 - [x] Apply from the UI: helper `deploy/ethos-update`, request file, progress,
       auto-rollback, `POST /api/system/update`, `GET /api/system/update/status`,
       `tests/test_update_helper.py`
-- [ ] Artifact/tarball installs (no `.git`) — refused today
+- [x] Artifact/tarball installs (no `.git`) — signed tarball transport (#39)
 - [ ] Channels (stable/beta) and per-server fleet management

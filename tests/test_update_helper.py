@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / "deploy" / "ethos-update"
 INSTALLER = ROOT / "setup_scripts" / "setup_service.sh"
 CONFIG = ROOT / "backend" / "config.py"
+RELEASE = ROOT / "scripts" / "ethos-release"
 
 _results: list[tuple[str, bool, str]] = []
 
@@ -100,6 +101,64 @@ def main() -> int:
         "curl -fsSL --proto" in helper
         and '"${INDEX_URL}"' in helper
         and "INDEX_URL=" not in helper.split("# ── Signed index")[1],
+    )
+
+    print("\n[tarball transport #39]")
+    check(
+        "non-git installs take a tarball branch instead of being refused",
+        'UPDATE_MODE="tarball"' in helper and "is not a git checkout" not in helper,
+    )
+    check(
+        "artifact URL is derived from the root-owned index URL only",
+        'ARTIFACT_URL="${INDEX_URL%/*}/${ARTIFACT}"' in helper,
+    )
+    check(
+        "artifact path is constrained to dist/*.tar.gz",
+        r"^dist/[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz$" in helper,
+    )
+    check(
+        "artifact sha256 is verified against the signed index (fails closed)",
+        "sha256sum --quiet --status -c" in helper and "artifact sha256 does not match the signed index" in helper,
+    )
+    check(
+        "every download is size-capped (index, signature, artifact)",
+        helper.count("--max-filesize") >= 3,
+        str(helper.count("--max-filesize")),
+    )
+    check(
+        "tarball rollback restores the captured backup tree",
+        'PREV_TAR="${WORK}/prev.tar"' in helper and "wipe_code_tree" in helper and 'tar -xf "${PREV_TAR}"' in helper,
+    )
+    check(
+        "the swap keeps .venv and DATA_DIR",
+        'KEEP_NAMES=(".venv")' in helper and "TAR_EXCLUDES" in helper and "is_ancestor_of_kept" in helper,
+    )
+    check(
+        "the artifact is extracted as the repo owner, not root",
+        'runuser -u "${REPO_OWNER}" -- tar -xzf' in helper,
+    )
+    check(
+        "a stale index without an artifact fails closed on non-git installs",
+        "carries no artifact" in helper,
+    )
+
+    print("\n[release artifact]")
+    release = RELEASE.read_text(encoding="utf-8")
+    check(
+        "publish builds the tarball with git archive",
+        '"archive"' in release and "--format=tar.gz" in release and "HEAD" in release,
+    )
+    check("publish hashes the artifact", "hashlib.sha256" in release)
+    check(
+        "the index pins artifact + sha256 + size (covered by the index signature)",
+        '"artifact": artifact' in release
+        and '"sha256": artifact_sha256' in release
+        and '"artifact_size": artifact_size' in release,
+    )
+    check("only the newest artifact is kept", "stale.unlink()" in release)
+    check(
+        "artifact version is filename-safe (no traversal)",
+        "_VERSION_RE" in release and "unsafe version for artifact name" in release,
     )
 
     print("\n[installer]")
