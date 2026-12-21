@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.25] - 2026-12-21
+### Changed
+- Files: internal reorganisation — favorites/shared sidebar, drawer and touch wiring moved to their own module; no behaviour change (#245).
+
 ## [2.57.24] - 2026-12-21
 ### Changed
 - Files: internal reorganisation — drag & drop (upload + item moves) and marquee selection moved to their own module; no behaviour change (#242).
