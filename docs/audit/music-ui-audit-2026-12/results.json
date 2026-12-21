@@ -1,0 +1,151 @@
+{
+ "errors": [],
+ "failed_requests": [],
+ "checks": [
+  {
+   "name": "phone/home/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/search/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/podcasts/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/radio/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/library/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/downloads/nav-visible",
+   "ok": false,
+   "detail": "nav item not visible"
+  },
+  {
+   "name": "phone/settings/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/home/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/search/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/podcasts/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/radio/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/library/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "phone/downloads/nav-visible",
+   "ok": false,
+   "detail": "nav item not visible"
+  },
+  {
+   "name": "phone/settings/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 390, \"cw\": 390, \"bw\": 390}"
+  },
+  {
+   "name": "tablet/home/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/search/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/podcasts/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/radio/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/library/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/downloads/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/settings/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/home/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/search/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/podcasts/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/radio/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/library/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/downloads/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "tablet/settings/no-hscroll",
+   "ok": true,
+   "detail": "{\"sw\": 1024, \"cw\": 1024, \"bw\": 1024}"
+  },
+  {
+   "name": "offline/cold-start",
+   "ok": true,
+   "detail": "app shell rendered offline"
+  }
+ ]
+}
