@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.67] - 2026-12-21
+### Added
+- Package Center: the “Phone apps” shelf now also carries a discovery card for the `/terminal` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker; admin accounts only, like the terminal itself (#327).
+
 ## [2.57.66] - 2026-12-21
 ### Added
 - Package Center: new “Phone apps” shelf with a discovery card for the `/videos` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker (#324). First step of the PWA shelf pattern from `docs/pwa-apps-inventory.md`.
