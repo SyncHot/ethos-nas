@@ -491,8 +491,12 @@ set -euo pipefail
 SERVICE_USER="__ETHOS_SERVICE_USER__"
 KEYRING="/etc/apt/keyrings/docker.asc"
 SOURCES="/etc/apt/sources.list.d/docker.list"
-# Docker's release signing key, pinned by fingerprint (verified after download).
-KEY_FPR="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+# Docker's release signing keys, pinned by fingerprint (verified after download).
+# Docker rotated its signing key (2025/26): the endpoint now serves the original
+# key plus a new one, and repositories for newer distros (e.g. Ubuntu 26.04
+# "resolute") are signed with the new key. Every key in the download must be one
+# of these — an unpinned key fails the install instead of being trusted.
+KEY_FPRS="9DC858229FC7DD38854AE2D88D81803C0EBFCD88 D3306A018370199E527AE7997EA0A9C3F273FCD8"
 PACKAGES="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -548,20 +552,31 @@ if [ -z "${CODENAME}" ]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
+# Tolerant first refresh: a stale docker.list left by an earlier failed run must
+# not wedge retries (the authoritative update below runs after the keyring and
+# sources file are rewritten). Real failures still surface via curl/apt later.
+apt-get update >/dev/null 2>&1 || echo "ethos-docker-install: warning: initial apt-get update failed; continuing" >&2
 apt-get install -y ca-certificates curl gnupg
 
 install -m 0755 -d /etc/apt/keyrings
 KEY_TMP="$(mktemp)"
 trap 'rm -f "${KEY_TMP}"' EXIT
 curl -fsSL --proto '=https' --tlsv1.2 "https://download.docker.com/linux/${ID}/gpg" -o "${KEY_TMP}"
-GOT_FPR="$(gpg --batch --with-colons --show-keys "${KEY_TMP}" | awk -F: '/^fpr:/{print $10; exit}')"
-if [ "${GOT_FPR}" != "${KEY_FPR}" ]; then
-    echo "ethos-docker-install: Docker repository key fingerprint mismatch (got ${GOT_FPR:-none})" >&2
+GOT_FPRS="$(gpg --batch --with-colons --show-keys "${KEY_TMP}" | awk -F: '/^fpr:/{print $10}')"
+FPR_OK=1
+[ -n "${GOT_FPRS}" ] || FPR_OK=0
+for f in ${GOT_FPRS}; do
+    case " ${KEY_FPRS} " in *" ${f} "*) ;; *) FPR_OK=0 ;; esac
+done
+if [ "${FPR_OK}" != "1" ]; then
+    echo "ethos-docker-install: Docker repository key fingerprint mismatch (got ${GOT_FPRS:-none}; pinned: ${KEY_FPRS})" >&2
     exit 6
 fi
-gpg --batch --yes --dearmor -o "${KEYRING}" "${KEY_TMP}"
-chmod 0644 "${KEYRING}"
+# Keep the key ASCII-armored exactly as Docker serves it: apt only accepts
+# armored keys in a *.asc keyring — a dearmored/binary file there is ignored
+# with "unsupported filetype" and every repository signature check then fails
+# (NO_PUBKEY). Verified on a clean Ubuntu 26.04 VM, issue #154.
+install -m 0644 "${KEY_TMP}" "${KEYRING}"
 rm -f "${KEY_TMP}"
 trap - EXIT
 

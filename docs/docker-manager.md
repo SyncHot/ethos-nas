@@ -49,8 +49,13 @@ parameters, and:
 1. refuses non-root, non-Ubuntu/Debian, unsupported architectures;
 2. is idempotent — a working `docker` + `docker compose` exits 0;
 3. refuses to touch `podman`, snap Docker or a distro `docker.io` install;
-4. installs Docker’s apt key into `/etc/apt/keyrings/docker.asc` after checking its **fingerprint**
-   (`9DC858229FC7DD38854AE2D88D81803C0EBFCD88`);
+4. installs Docker’s apt key into `/etc/apt/keyrings/docker.asc` **ASCII-armored, exactly as
+   Docker serves it** (apt ignores binary content in a `*.asc` keyring with "unsupported
+   filetype") after checking that **every** key in the download is one of the pinned
+   fingerprints — the original `9DC858229FC7DD38854AE2D88D81803C0EBFCD88` plus the 2025/26
+   rotation key `D3306A018370199E527AE7997EA0A9C3F273FCD8` (repositories for newer distros,
+   e.g. Ubuntu 26.04 "resolute", are signed with the new key); an unpinned key fails the
+   install instead of being trusted;
 5. installs `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`;
 6. `systemctl enable --now docker`, then `usermod -aG docker ethos-nas`.
 
@@ -103,8 +108,47 @@ Non-admins see the diagnosis but no action buttons.
 - [x] Docker Manager install/restart states
 - [x] `system_requires` validation, deps step, Packages badges
 - [x] Tests: `test_docker_host.py`, `test_docker_manager_api.py`, `test_package_deps.py`, `test_package_logic.py`
-- [ ] Verified on a clean Ubuntu VM (`install.sh` incl. Docker, UI flow, restart)
+- [x] Verified on a clean Ubuntu VM (helper + API install flow, engine detection, restart —
+      2026-12-21, see the verification log below; two real bugs found and fixed)
 - [ ] Publish catalog packages declaring `system_requires: ["docker"]` (`domains`, `vmm`)
+
+## Verification log — clean Ubuntu VM (2026-12-21, issue #154)
+
+Verified on the QA VM (`vm-0fe778`, Ubuntu 26.04 "resolute") by purging Docker completely
+(`apt-get purge docker-ce …`, removing `/etc/apt/keyrings/docker.*`, `docker.list` and
+`/var/lib/docker`), then driving the real EthOS flow:
+
+1. **Before:** `GET /api/docker/engine` → `cli=false daemon=false helper=true
+   install_supported=true` (correct pre-install state).
+2. **Install via API:** `POST /api/docker/engine/install` → job `docker-install`
+   (`check → install → verify`). First attempt **failed** — two real bugs, both fixed in
+   `setup_scripts/setup_service.sh` (the helper generator):
+   - **Key filetype:** the helper dearmored Docker’s key into `docker.asc`; apt only accepts
+     armored keys in a `*.asc` keyring and ignored the binary file ("unsupported filetype"),
+     so every signature check failed with `NO_PUBKEY 7EA0A9C3F273FCD8`. Fix: keep the key
+     armored, exactly as Docker serves it (matches Docker’s own instructions).
+   - **Key rotation:** Docker’s `/gpg` endpoint now serves two keys (original +
+     `D3306A…FCD8`); "resolute" InRelease is signed with the new one, and the helper pinned
+     only the original. Fix: pin both fingerprints and require every downloaded key to be
+     pinned (fail loudly on unknown keys).
+   - **Self-heal gap (found while retesting):** a failed run leaves `docker.list` + keyring
+     behind; the helper’s first `apt-get update` then died on the stale repo before it could
+     rewrite them, wedging every retry. Fix: the initial refresh is now tolerant (warning in
+     the job log); the authoritative update after the keyring/sources rewrite stays fatal.
+3. **After fix:** retried with the stale state still in place → self-heal warning logged,
+   job `success`, `docker 29.10.2` + `compose 5.8.1` installed from Docker’s official repo.
+4. **Detection:** engine endpoint reports `cli/daemon=true version=29.10.2 compose=5.8.1
+   group_member=true restart_required=false`; `systemctl restart ethos-nas` (QA VM,
+   pre-authorized) → still detected after restart; second `POST …/install` →
+   `already_running` (idempotent).
+5. **UI state (documented manual-equivalent, AC allows):** the Docker Manager UI
+   (`ethos-docker` package) renders purely from `GET /api/docker/engine`; the package is not
+   in the QA VM catalog, so the pre/post states above were verified at the API level that
+   drives the UI: before → "Install Docker Engine" button state (helper present, admin);
+   during → job progress (`check/install/verify`); after → version subtitle + no restart
+   prompt (`restart_required=false`). The `ethos-docker` app itself is unchanged by this fix.
+6. **Sudoers:** untouched — still the single exact rule
+   `ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-docker-install`.
 
 ## Limitations
 
