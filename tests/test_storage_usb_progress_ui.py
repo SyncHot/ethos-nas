@@ -48,24 +48,28 @@ ADMIN = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "user"
 ADMIN_PASS = _require_test_password()
 
 FAKE_USB = {
-    "usb_devices": [{
-        "device": "/dev/sdz",
-        "name": "sdz",
-        "label": "QAUSB",
-        "model": "QA Mock Drive",
-        "size_bytes": 8_000_000_000,
-        "partitions": [{
-            "name": "sdz1",
-            "device": "/dev/sdz1",
-            "label": "QADATA",
-            "fstype": "ext4",
+    "usb_devices": [
+        {
+            "device": "/dev/sdz",
+            "name": "sdz",
+            "label": "QAUSB",
+            "model": "QA Mock Drive",
             "size_bytes": 8_000_000_000,
-            "mountable": True,
-            "mounted": False,
-            "managed": False,
-            "last_mountpoint": "",
-        }],
-    }],
+            "partitions": [
+                {
+                    "name": "sdz1",
+                    "device": "/dev/sdz1",
+                    "label": "QADATA",
+                    "fstype": "ext4",
+                    "size_bytes": 8_000_000_000,
+                    "mountable": True,
+                    "mounted": False,
+                    "managed": False,
+                    "last_mountpoint": "",
+                }
+            ],
+        }
+    ],
     "supported_filesystems": [
         {"name": "ext4", "value": "ext4"},
         {"name": "vfat", "value": "vfat"},
@@ -128,13 +132,14 @@ def main() -> int:
         print(f"  [FAIL] admin login failed ({status})")
         return 1
 
-    held_formats = []   # deferred format POST routes, fulfilled by the test
+    held_formats = []  # deferred format POST routes, fulfilled by the test
     fail_next = {"value": False}
 
     def _route_format(route):
         if fail_next["value"]:
-            route.fulfill(status=500, content_type="application/json",
-                          body=json.dumps({"detail": "mkfs failed (simulated)"}))
+            route.fulfill(
+                status=500, content_type="application/json", body=json.dumps({"detail": "mkfs failed (simulated)"})
+            )
             return
         held_formats.append(route)  # keep the request pending until asserted
 
@@ -151,12 +156,15 @@ def main() -> int:
         def _on_req(req):
             if "/api/storage/usb" in req.url:
                 _usb_calls.append(f"{req.method} {req.url}")
+
         page.on("request", _on_req)
 
         # Mock the USB device list and intercept the format POST — nothing real
         # is touched (the QA VM has no pendrive anyway).
-        page.route("**/api/storage/usb", lambda route: route.fulfill(
-            status=200, content_type="application/json", body=json.dumps(FAKE_USB)))
+        page.route(
+            "**/api/storage/usb",
+            lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(FAKE_USB)),
+        )
         page.route("**/api/storage/usb/format", _route_format)
 
         page.goto(BASE, wait_until="domcontentloaded")
@@ -193,8 +201,11 @@ def main() -> int:
         try:
             page.wait_for_selector('[data-testid="usb-op-item"]', timeout=8000)
             row_cls = page.get_attribute('[data-testid="usb-op-item"]', "class") or ""
-            check("startTask row appears while format POST is pending",
-                  "is-done" not in row_cls and "is-failed" not in row_cls, row_cls)
+            check(
+                "startTask row appears while format POST is pending",
+                "is-done" not in row_cls and "is-failed" not in row_cls,
+                row_cls,
+            )
         except Exception as exc:  # noqa: BLE001
             check("startTask row appears while format POST is pending", False, str(exc)[:160])
 
