@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T04:45:27+00:00",
+  "generated_at": "2026-12-21T05:49:55+00:00",
   "latest": {
-    "version": "2.57.30",
-    "git_sha": "3e8252a",
-    "git_sha_full": "3e8252a3590541637a1d00ce46861633eec1e7ba",
-    "build": 910,
-    "released_at": "2026-12-21T04:45:27+00:00",
-    "notes": "Photos/Moments: Highlights feed (stats, timeline, highlights) now shows the caller's own library instead of always-empty results"
+    "version": "2.57.31",
+    "git_sha": "54ef3fb",
+    "git_sha_full": "54ef3fb7eef3bfa3fe2e8084a65a4f53df9b3689",
+    "build": 915,
+    "released_at": "2026-12-21T05:49:55+00:00",
+    "notes": "Files and apps: error toasts now show the server's real explanation (e.g. permission detail behind a 403) instead of a bare HTTP status"
   },
   "releases": [
+    {
+      "version": "2.57.31",
+      "git_sha": "54ef3fb",
+      "git_sha_full": "54ef3fb7eef3bfa3fe2e8084a65a4f53df9b3689",
+      "build": 915,
+      "released_at": "2026-12-21T05:49:55+00:00",
+      "notes": "Files and apps: error toasts now show the server's real explanation (e.g. permission detail behind a 403) instead of a bare HTTP status"
+    },
     {
       "version": "2.57.30",
       "git_sha": "3e8252a",
@@ -201,14 +209,6 @@
       "build": 842,
       "released_at": "2026-12-20T11:37:13+00:00",
       "notes": "Desktop shell internals: small-module window.* hooks module-scoped or documented; dead globals removed (no behaviour change)"
-    },
-    {
-      "version": "2.57.6",
-      "git_sha": "3a40d1e",
-      "git_sha_full": "3a40d1e68cd65a333aa48becf49fbea735a2836b",
-      "build": 839,
-      "released_at": "2026-12-20T11:25:56+00:00",
-      "notes": "Desktop shell internals: inline onclick handlers replaced with data-action + delegated listeners (core/delegate.js); intentional window.* globals documented in core/globals.js — no behaviour change (#213)"
     }
   ]
 }
