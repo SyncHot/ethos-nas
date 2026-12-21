@@ -224,7 +224,8 @@ async function doSearch() {
         if (!isCurrent()) return; // superseded or aborted — a newer request owns the UI
         state.results = null;
         resultsEl.innerHTML = errorState({ detail: err?.detail || err?.message || 'Search failed' });
-        wireStateActions(resultsEl, { retry: () => doSearch() }); // #281: make the Retry button live
+        // Issue 281: bind the error card's Retry button so it re-runs the search.
+        wireStateActions(resultsEl, { retry: () => doSearch() });
         shell.setStatus('Search failed', 'error');
         logError('Search: request failed', err?.detail || err?.message);
     } finally {
