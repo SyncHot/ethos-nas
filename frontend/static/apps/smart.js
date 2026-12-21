@@ -82,7 +82,8 @@ async function loadRaid({ silent = false } = {}) {
         host.innerHTML = arrays.map(_raidCard).join('');
     } catch (err) {
         if (!shell.root.isConnected) return;
-        host.innerHTML = '';
+        host.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(host, { retry: () => loadRaid() });
         logError('SMART: RAID status unavailable', err?.detail || err?.message);
     }
 }
