@@ -70,7 +70,7 @@ def main() -> int:
           "typeof data === 'string' || isBinary ? data : JSON.stringify(data)" in ws)
 
     adopters = sorted(
-        p.name for p in (STATIC / "apps").glob("*.js")
+        p.name for p in (STATIC / "apps").rglob("*.js")  # rglob: files/*.js submodules count too (#246 split)
         if "core/ws.js" in p.read_text() or "core/log-stream.js" in p.read_text()
     )
     # Apps with a socket: overview (stats), files (file events), logs (live tail)
