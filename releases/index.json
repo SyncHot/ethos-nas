@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T19:40:28+00:00",
+  "generated_at": "2026-12-21T19:45:27+00:00",
   "latest": {
-    "version": "2.57.69",
-    "git_sha": "1b4598e",
-    "git_sha_full": "1b4598ee4d22fb47fdac38238af7a28a5ff033dc",
-    "build": 1037,
-    "released_at": "2026-12-21T19:40:28+00:00",
-    "notes": "",
-    "artifact": "dist/v2.57.69.tar.gz",
-    "sha256": "8cad381d09229030e128b2c3f56d50e18e8c697b5f1f6a8436ecec5b637e94f8",
-    "artifact_size": 92962320
+    "version": "2.57.70",
+    "git_sha": "2f8950e",
+    "git_sha_full": "2f8950ec05bc607ebb0c81c2968f7ed808d8c2b7",
+    "build": 1039,
+    "released_at": "2026-12-21T19:45:27+00:00",
+    "notes": "Area: Package Center — /music PWA discovery card on the Phone apps shelf",
+    "artifact": "dist/v2.57.70.tar.gz",
+    "sha256": "28c21ea1a5c346186dcfa4434afbab22c0fea56f504269eb7d3a6da37c109382",
+    "artifact_size": 103317631
   },
   "releases": [
+    {
+      "version": "2.57.70",
+      "git_sha": "2f8950e",
+      "git_sha_full": "2f8950ec05bc607ebb0c81c2968f7ed808d8c2b7",
+      "build": 1039,
+      "released_at": "2026-12-21T19:45:27+00:00",
+      "notes": "Area: Package Center — /music PWA discovery card on the Phone apps shelf",
+      "artifact": "dist/v2.57.70.tar.gz",
+      "sha256": "28c21ea1a5c346186dcfa4434afbab22c0fea56f504269eb7d3a6da37c109382",
+      "artifact_size": 103317631
+    },
     {
       "version": "2.57.69",
       "git_sha": "1b4598e",
@@ -231,14 +242,6 @@
       "build": 961,
       "released_at": "2026-12-21T09:29:05+00:00",
       "notes": "Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) on modes, chips, note actions, checkbox, inputs and menu"
-    },
-    {
-      "version": "2.57.45",
-      "git_sha": "b250ce6",
-      "git_sha_full": "b250ce68e1ad1dbdae8a67735056a564220b059b",
-      "build": 958,
-      "released_at": "2026-12-21T09:08:35+00:00",
-      "notes": "Videos PWA: library-tab selects readable in the light theme (WCAG AA, was 1.12:1) while player controls keep the cinematic overlay (#266)."
     }
   ]
 }
