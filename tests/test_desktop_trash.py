@@ -47,6 +47,7 @@ def main() -> int:
     packages = _read("backend/routers/packages.py")
     app_js = _read("frontend/static/app.js")
     files_js = _read("frontend/static/apps/files.js")
+    dnd_js = _read("frontend/static/apps/files/dnd.js")
     # #238: the Trash view moved to its own module; the guards below follow it.
     trash_view_js = _read("frontend/static/apps/files/trash.js")
     icons_js = _read("frontend/static/core/app-icons.js")
@@ -92,8 +93,8 @@ def main() -> int:
     # ── 4. Drag & drop contract + the app-pin false positive ──────────────
     check(
         "Trash drop target uses the Files MIME",
-        _mime(trash_js) != "" and _mime(trash_js) == _mime(files_js),
-        f"trash={_mime(trash_js)!r} files={_mime(files_js)!r}",
+        _mime(trash_js) != "" and _mime(trash_js) == _mime(dnd_js),
+        f"trash={_mime(trash_js)!r} dnd={_mime(dnd_js)!r}",
     )
     check("desktop drop zone ignores file drags", "application/x-ethos-fm-items" in registry)
 

@@ -13,7 +13,7 @@ import { apiFetch, getToken } from './api.js';
 import { addNotification } from './notification-center.js';
 import { openWindows, focusWindow, restoreWindowWin } from './window-manager.js';
 
-// Must match FM_DND_MIME in frontend/static/apps/files.js — that drag payload is
+// Must match FM_DND_MIME in frontend/static/apps/files/dnd.js — that drag payload is
 // the JSON array [{name, path, is_dir}] used for cross-window file moves.
 const FM_DND_MIME = 'application/x-ethos-fm-items';
 const TRASH_ICON_SELECTOR = '[data-testid="desktop-icon-trash"]';
