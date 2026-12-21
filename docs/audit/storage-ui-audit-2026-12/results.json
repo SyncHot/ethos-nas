@@ -1,0 +1,110 @@
+{
+  "results": [
+    {
+      "name": "login \u2192 desktop icons",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "openApp('storage') \u2192 window mounted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section disks loads (light)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section partitions loads (light)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section usb loads (light)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section snapshots loads (light)",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "section users loads (light)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section disks loads (dark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section partitions loads (dark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section usb loads (dark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "section snapshots loads (dark)",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "section users loads (dark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "disks refresh re-renders",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "USB devices present for dialog flow",
+      "ok": false,
+      "detail": "no USB device on QA VM \u2014 empty state audited instead (screenshot)"
+    },
+    {
+      "name": "maximize changes window size",
+      "ok": true,
+      "detail": "1100\u21921440"
+    },
+    {
+      "name": "minimize hides window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "taskbar restore un-minimizes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "close removes window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no hardcoded hex colours in storage.js",
+      "ok": false,
+      "detail": "['#144']"
+    },
+    {
+      "name": "no hardcoded rgba() colours in storage.js",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "pageerrors": []
+}
