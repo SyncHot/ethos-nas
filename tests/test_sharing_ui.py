@@ -12,6 +12,7 @@ browser runtime is missing.
 Run:  .venv/bin/python tests/test_sharing_ui.py
 """
 
+import json
 import os
 import shutil
 import socket
@@ -148,6 +149,53 @@ def main() -> int:
             page.click('[data-testid="sharing-nav-incoming"]')
             page.wait_for_selector('[data-testid="sharing-incoming-panel"]', timeout=15000)
             check("incoming section still renders after the error path", True)
+
+            # #276: the Access button must give immediate feedback (modal opens at
+            # once with a skeleton), a double click must not stack a second modal,
+            # and a fetchEffective failure must surface as error state + notify.
+            fake_out = {"grants": [{
+                "id": "g-test", "kind": "path", "resource": "/srv/test",
+                "label": "test folder", "all": True, "recipients": [],
+                "updated_at": "2026-12-21T10:00:00Z",
+            }]}
+            page.route("**/api/sharing/outgoing", lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps(fake_out)))
+            page.click('[data-testid="sharing-nav-outgoing"]')
+            page.wait_for_selector('[data-testid="sharing-access-g-test"]', timeout=15000)
+
+            # Keep the effective endpoint pending: the modal must show a skeleton right away.
+            page.route("**/api/sharing/grants/g-test/effective", lambda route: None)
+            page.click('[data-testid="sharing-access-g-test"]')
+            page.wait_for_selector('[data-testid="ethos-modal"] .ethos-skeleton', timeout=5000)
+            check("Access opens the modal immediately with a skeleton (#276)", True)
+
+            # Double click (synthetic clicks bypass overlay hit-testing) must not stack modals.
+            page.evaluate(
+                "() => { const b = document.querySelector('[data-testid=sharing-access-g-test]');"
+                " if (b) { b.click(); b.click(); } }")
+            page.wait_for_timeout(400)
+            check("double click does not stack a second modal (#276)",
+                  page.locator('[data-testid="ethos-modal"]').count() == 1)
+
+            page.click('[data-testid="ethos-modal-close"]')
+            page.unroute("**/api/sharing/grants/g-test/effective")
+
+            # Error path: reload for fresh module state, then make effective fail with a 500.
+            open_sharing(page, base, token)
+            page.route("**/api/sharing/outgoing", lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps(fake_out)))
+            page.route("**/api/sharing/grants/g-test/effective", lambda route: route.fulfill(
+                status=500, content_type="application/json",
+                body='{"detail":"effective blocked for test"}'))
+            page.click('[data-testid="sharing-nav-outgoing"]')
+            page.wait_for_selector('[data-testid="sharing-access-g-test"]', timeout=15000)
+            page.click('[data-testid="sharing-access-g-test"]')
+            page.wait_for_selector('[data-testid="ethos-modal-body"] .ethos-error', timeout=10000)
+            check("fetch error renders an error state inside the modal (#276)", True)
+            check("fetch error also raises a notification (#276)",
+                  page.locator('[data-testid^="notification-"]').count() >= 1)
+            page.unroute("**/api/sharing/outgoing")
+            page.unroute("**/api/sharing/grants/g-test/effective")
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 

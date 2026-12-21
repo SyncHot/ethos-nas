@@ -147,23 +147,34 @@ async function renderOutgoing(isCurrent) {
 }
 
 /** Show the live effective-permissions report for one outgoing grant. */
+let _accessModalBusy = false;
+
 async function openAccessModal(grant) {
-    if (!grant) return;
+    // Double-click must not stack modals (issue 276).
+    if (!grant || _accessModalBusy) return;
+    _accessModalBusy = true;
+    // Open immediately with a skeleton so the click always gets feedback;
+    // the body is filled once the effective report arrives.
+    const modalPromise = showFormModal({
+        title: `Access — ${grant.label || grant.resource}`,
+        bodyHtml: skeletonRows(4, { ariaLabel: 'Loading access report' }),
+        confirmLabel: 'Close',
+        width: '560px',
+        onSubmit: () => true,
+    });
+    // showFormModal mounts synchronously, so the body element already exists.
+    const body = document.querySelector('[data-testid="ethos-modal-body"]');
     try {
         const report = await fetchEffective(grant.id);
-        await showFormModal({
-            title: `Access — ${grant.label || grant.resource}`,
-            bodyHtml: effectiveTableHtml(report),
-            confirmLabel: 'Close',
-            width: '560px',
-            onSubmit: () => true,
-        });
+        if (body?.isConnected) body.innerHTML = effectiveTableHtml(report);
     } catch (err) {
-        notify({
-            kind: 'error', title: 'Could not load access report',
-            message: err?.detail || err?.message || 'Unknown error',
-        });
+        const detail = err?.detail || err?.message || 'Unknown error';
+        if (body?.isConnected) body.innerHTML = errorState({ detail, retry: false });
+        notify({ kind: 'error', title: 'Could not load access report', message: detail });
+    } finally {
+        _accessModalBusy = false;
     }
+    await modalPromise;
 }
 
 /** Pick a folder or file, then reuse the one shared dialog (Files/Photos/Music use it too). */
