@@ -262,6 +262,15 @@ def main() -> int:
     check("SMART charts the persisted history", "/api/smart/history" in app_src("smart.js"))
     check("SMART can run self-tests", "/self-test" in app_src("smart.js"))
     check("SMART shows the RAID panel", "/api/smart/raid" in app_src("smart.js"))
+    # Role gate (#273): self-test actions are admin-only on the backend
+    # (require_admin) — non-admins must not see the Short/Long/Abort buttons.
+    _detail_src = app_src("smart.js").split("function _detailHtml", 1)[1]
+    check(
+        "SMART hides self-test buttons from non-admins (#273)",
+        "isAdmin" in app_src("smart.js")
+        and "const canTest = isAdmin();" in _detail_src
+        and 'data-selftest="short"' in _detail_src.split("canTest ?", 1)[1],
+    )
     # Silent-fail guard (#274): a /api/smart/raid fetch error must render an
     # error card with Retry, never an empty innerHTML.
     _raid_catch = app_src("smart.js").split("async function loadRaid", 1)[1].split("function _raidCard", 1)[0]

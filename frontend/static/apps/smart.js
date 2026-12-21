@@ -3,7 +3,7 @@
 // series (persisted by the health monitor) and drive-side self-tests. A RAID
 // panel above the disks reports mdadm array state from /proc/mdstat (#143).
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
-import { apiRequest } from '../core/api.js';
+import { apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
@@ -296,6 +296,11 @@ function _detailHtml(name, detail, history, health) {
     const tempSummary = temps.length
         ? `${samples.length} sample(s) · min ${Math.min(...temps)} °C · max ${Math.max(...temps)} °C`
         : 'No samples yet — the health monitor records one per check.';
+    // Self-test actions are admin-only on the backend (require_admin on
+    // POST /api/smart/{device}/self-test) — non-admins must not see the
+    // buttons instead of ending in a raw 403 toast (#273, same pattern as
+    // storage.js #271).
+    const canTest = isAdmin();
     return `<section class="ui-panel" data-testid="smart-detail-panel">
         <div class="ui-toolbar">
             <div>
@@ -303,9 +308,10 @@ function _detailHtml(name, detail, history, health) {
                 <p class="ui-muted">${escapeHtml(detail?.model || '')}${detail?.serial ? ` · ${escapeHtml(detail.serial)}` : ''}${tempNow != null ? ` · ${escapeHtml(String(tempNow))} °C` : ''}</p>
             </div>
             <div class="ui-row">
+                ${canTest ? `
                 <button class="ui-btn small" data-selftest="short" data-selftest-device="${escapeAttr(name)}" data-testid="smart-selftest-short">Short test</button>
                 <button class="ui-btn small" data-selftest="long" data-selftest-device="${escapeAttr(name)}" data-testid="smart-selftest-long">Long test</button>
-                <button class="ui-btn small danger" data-selftest="abort" data-selftest-device="${escapeAttr(name)}" data-testid="smart-selftest-abort">Abort</button>
+                <button class="ui-btn small danger" data-selftest="abort" data-selftest-device="${escapeAttr(name)}" data-testid="smart-selftest-abort">Abort</button>` : ''}
                 <button class="ui-btn small" data-smart-close data-testid="smart-detail-close">Close</button>
             </div>
         </div>
