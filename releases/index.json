@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T12:56:39+00:00",
+  "generated_at": "2026-12-21T13:36:19+00:00",
   "latest": {
-    "version": "2.57.63",
-    "git_sha": "d9c4db1",
-    "git_sha_full": "d9c4db14f7166ca50bef97956dee9816b75addd0",
-    "build": 1017,
-    "released_at": "2026-12-21T12:56:39+00:00",
-    "notes": "Packages: optional per-package-service memory cap (python.memory_mb) — runaway package services are address-space limited instead of pressuring host RAM",
-    "artifact": "dist/v2.57.63.tar.gz",
-    "sha256": "afb104ca9e195a0d7b85ab3798eb6cf9bdce0c41c5543e9a89f509c4e5a9fcdd",
-    "artifact_size": 30915356
+    "version": "2.57.64",
+    "git_sha": "0a49c94",
+    "git_sha_full": "0a49c942fb967e4e7fd4887d561c5d5ca0ff5542",
+    "build": 1022,
+    "released_at": "2026-12-21T13:36:19+00:00",
+    "notes": "Music: YouTube playback no longer fails at random with 'Could not play' — transient resolve failures get one bounded server-side retry (#268)",
+    "artifact": "dist/v2.57.64.tar.gz",
+    "sha256": "2102436259632ed466a855dedeae9fbc55c9e3cea79725c668ed2d4f4b5e6771",
+    "artifact_size": 41243174
   },
   "releases": [
+    {
+      "version": "2.57.64",
+      "git_sha": "0a49c94",
+      "git_sha_full": "0a49c942fb967e4e7fd4887d561c5d5ca0ff5542",
+      "build": 1022,
+      "released_at": "2026-12-21T13:36:19+00:00",
+      "notes": "Music: YouTube playback no longer fails at random with 'Could not play' — transient resolve failures get one bounded server-side retry (#268)",
+      "artifact": "dist/v2.57.64.tar.gz",
+      "sha256": "2102436259632ed466a855dedeae9fbc55c9e3cea79725c668ed2d4f4b5e6771",
+      "artifact_size": 41243174
+    },
     {
       "version": "2.57.63",
       "git_sha": "d9c4db1",
@@ -213,14 +224,6 @@
       "build": 945,
       "released_at": "2026-12-21T07:58:35+00:00",
       "notes": "Files & Terminal: inline colours now follow theme tokens consistently in light and dark"
-    },
-    {
-      "version": "2.57.39",
-      "git_sha": "03f5a68",
-      "git_sha_full": "03f5a68bd363d0c5afbded70b69bbe3c3091bab6",
-      "build": 940,
-      "released_at": "2026-12-21T07:33:55+00:00",
-      "notes": "Services: app hidden from non-admin accounts (all endpoints are admin-only) (#259)"
     }
   ]
 }
