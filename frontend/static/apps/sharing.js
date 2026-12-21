@@ -7,7 +7,7 @@
 import { apiRequest } from '../core/api.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { skeletonRows, errorState } from '../core/states.js';
+import { skeletonRows, errorState, wireStateActions } from '../core/states.js';
 import { mountShell } from '../core/ui-shell.js';
 import { uiIcon } from '../core/icons.js';
 import { logError } from '../core/logger.js';
@@ -64,7 +64,8 @@ async function renderSection(id) {
     } catch (err) {
         if (!isCurrent()) return;
         const detail = err?.detail || err?.message || 'Unknown error';
-        shell.view.innerHTML = errorState({ detail, retry: false });
+        shell.view.innerHTML = errorState({ detail });
+        wireStateActions(shell.view, { retry: () => renderSection(id) });
         shell.setStatus('Could not load sharing', 'error');
         shell.setPill('offline', 'Error');
         logError('Sharing: could not load the section', detail);
