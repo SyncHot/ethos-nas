@@ -100,7 +100,7 @@ button { color: inherit; }
 .notes-pill.ready { color: var(--notes-green); border-color: rgba(21, 128, 61, 0.35); background: var(--notes-green-soft); }
 .notes-pill.offline { color: var(--notes-red); border-color: rgba(185, 28, 28, 0.35); background: var(--notes-red-soft); }
 .notes-icon-btn {
-    width: 34px; height: 34px; padding: 0;
+    width: 44px; height: 44px; padding: 0; /* #269 — WCAG 2.5.5 touch target */
     border: 1px solid var(--notes-border); border-radius: 10px;
     background: var(--notes-card); color: var(--notes-text);
     font-size: 18px; line-height: 1; cursor: pointer;
@@ -124,7 +124,9 @@ button { color: inherit; }
 }
 .notes-menu[hidden] { display: none !important; }
 .notes-menu button, .notes-menu a {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
     width: 100%;
     padding: 9px 10px;
     border: 0;
@@ -158,6 +160,7 @@ button { color: inherit; }
 .notes-login form { display: flex; flex-direction: column; gap: 9px; }
 .notes-login label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--notes-muted); }
 .notes-login input {
+    min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
     padding: 10px 11px;
     border: 1px solid var(--notes-border);
     border-radius: 9px;
@@ -167,6 +170,7 @@ button { color: inherit; }
 }
 .notes-login input:focus { outline: 2px solid var(--notes-accent); outline-offset: 1px; }
 .notes-primary {
+    min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
     padding: 10px 14px;
     border: 1px solid var(--notes-accent-border);
     border-radius: 9px;
@@ -194,6 +198,11 @@ button { color: inherit; }
 .notes-composer { padding: 12px; }
 .notes-modes { display: flex; gap: 5px; margin-bottom: 8px; }
 .notes-modes button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px; /* #269 — WCAG 2.5.5 touch target */
+    min-height: 44px;
     padding: 4px 10px;
     border: 1px solid var(--notes-border);
     border-radius: 999px;
@@ -208,6 +217,7 @@ button { color: inherit; }
 .notes-add-row input {
     flex: 1;
     min-width: 0;
+    min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
     padding: 11px 12px;
     border: 1px solid var(--notes-border);
     border-radius: 10px;
@@ -221,6 +231,7 @@ button { color: inherit; }
 .notes-toolbar { display: flex; flex-direction: column; gap: 8px; }
 .notes-toolbar input[type="search"] {
     width: 100%;
+    min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
     padding: 10px 12px;
     border: 1px solid var(--notes-border);
     border-radius: 10px;
@@ -232,6 +243,11 @@ button { color: inherit; }
 .notes-chips { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
 .notes-chips button {
     flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px; /* #269 — WCAG 2.5.5 touch target */
+    min-height: 44px;
     padding: 6px 11px;
     border: 1px solid var(--notes-border);
     border-radius: 999px;
@@ -287,7 +303,7 @@ button { color: inherit; }
 :root.dark .notes-badge { background: rgba(15, 23, 42, 0.45); border-color: rgba(148, 163, 184, 0.25); }
 .notes-note-actions { display: flex; gap: 3px; flex: none; }
 .notes-action {
-    width: 30px; height: 30px; padding: 0;
+    width: 44px; height: 44px; padding: 0; /* #269 — WCAG 2.5.5 touch target */
     border: 0; border-radius: 8px;
     background: rgba(0, 0, 0, 0.09);
     color: inherit; font-size: 13px; line-height: 1;
@@ -323,6 +339,11 @@ button { color: inherit; }
 .notes-items { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .notes-item { display: flex; align-items: center; gap: 7px; }
 .notes-item input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--notes-accent); cursor: pointer; }
+/* #269 — the 18 px checkbox keeps its visual size inside a label wrapper whose
+ * transparent ::after overlay extends the hit area to 44×44 (Music #265 pattern;
+ * native inputs cannot carry pseudo-elements, so the label owns the overlay). */
+.notes-check { position: relative; display: inline-flex; align-items: center; flex: none; }
+.notes-check::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .notes-item input[type="text"] { flex: 1; min-width: 0; padding: 2px 0; border: 0; outline: none; background: transparent; color: inherit; font-size: 14px; line-height: 1.4; }
 .notes-item.is-done input[type="text"] { text-decoration: line-through; opacity: 0.55; }
 .notes-item-add { display: flex; gap: 6px; margin-top: 6px; }
@@ -332,7 +353,9 @@ button { color: inherit; }
     background: rgba(255, 255, 255, 0.45); color: inherit; font-size: 13px;
 }
 .notes-item-add button {
-    flex: none; padding: 0 11px;
+    flex: none; min-width: 44px; min-height: 44px; /* #269 — WCAG 2.5.5 touch target */
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 11px;
     border: 1px solid rgba(0, 0, 0, 0.16); border-radius: 8px;
     background: rgba(255, 255, 255, 0.5); color: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
 }

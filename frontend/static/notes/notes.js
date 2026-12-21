@@ -371,8 +371,8 @@ function badgesHtml(note) {
 function noteBodyHtml(note) {
     if (note.kind === 'checklist') {
         const items = (note.items || []).map((item) => `<li class="notes-item${item.done ? ' is-done' : ''}">
-            <input type="checkbox" data-action="toggle-item" data-note="${esc(note.id)}" data-item="${esc(item.id)}"
-                ${item.done ? 'checked' : ''} aria-label="Toggle item">
+            <label class="notes-check"><input type="checkbox" data-action="toggle-item" data-note="${esc(note.id)}" data-item="${esc(item.id)}"
+                ${item.done ? 'checked' : ''} aria-label="Toggle item"></label>
             <input type="text" data-field="item-text" data-note="${esc(note.id)}" data-item="${esc(item.id)}"
                 value="${esc(item.text)}" aria-label="Item text" maxlength="500">
             <button type="button" class="notes-action del" data-action="delete-item" data-note="${esc(note.id)}"

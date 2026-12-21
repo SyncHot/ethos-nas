@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.46] - 2026-12-21
+### Fixed
+- Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — Note/Task mode pills (21→44), filter chips (25→44), per-note actions pin/archive/delete (30→44), the checklist checkbox keeps its 18 px look but gains a 44×44 hit area via a label overlay, the add-item button (32→44), the topbar menu button (34→44), search/quick-add inputs (38/43→44) and login fields + menu rows all reach 44 px; a Playwright guard measures every visible control on login/home/menu in both themes and checks horizontal scroll (#269).
+
 ## [2.57.45] - 2026-12-21
 ### Fixed
 - Videos PWA: the sort/genre selects in the library tabs are readable again in the light theme — `.vd-select` now uses the theme tokens (measured 14.16:1 light / 14.04:1 dark, was 1.12:1 white-on-white) while the player controls keep their cinematic overlay; a static contrast guard covers both themes (#266).

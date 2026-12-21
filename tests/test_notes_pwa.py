@@ -227,11 +227,80 @@ def main() -> int:
             page.fill("#notes-search", "")
             page.wait_for_timeout(150)
 
-            checkbox = page.locator('input[type="checkbox"]').first
-            checkbox.check()
+            # #269 — the checkbox sits in a .notes-check label whose ::after
+            # overlay owns the 44 px hit area, so tap the label (as a user does).
+            page.locator('.notes-check').first.click()
             page.wait_for_timeout(250)
             check("checking an item sends a done update", any(item.get("done") is True for item in puts),
                   json.dumps(puts))
+
+            # #269 — WCAG 2.5.5 touch targets: every visible button/input on the
+            # phone surfaces (home, menu, login) must expose a ≥44 px hit area in
+            # both themes, with no horizontal scroll (pattern: #265 Music,
+            # #267 Videos). Documented exceptions: the inline text-editing fields
+            # inside note cards (task title, item text, add-item input) are part
+            # of the text flow — WCAG 2.5.5 "inline" exception; the checklist
+            # checkbox keeps its 18 px visual size and gets its hit area from the
+            # .notes-check label's 44×44 ::after overlay (verified via geometry +
+            # elementFromPoint probes above/below the control).
+            def measure_targets(pg):
+                return pg.evaluate(
+                    """() => {
+                    const inline = (el) => el.matches(
+                        '.notes-note-title, .notes-item input[type="text"], .notes-item-add input');
+                    const out = [];
+                    for (const el of document.querySelectorAll('button, input')) {
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0) continue;
+                        if (inline(el)) continue; /* documented exception */
+                        let ok = r.width >= 43.5 && r.height >= 43.5;
+                        if (el.matches('.notes-check input')) {
+                            const label = el.closest('.notes-check');
+                            const cs = getComputedStyle(label, '::after');
+                            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                            const up = document.elementFromPoint(cx, cy - 20);
+                            const down = document.elementFromPoint(cx, cy + 20);
+                            ok = cs.width === '44px' && cs.height === '44px'
+                                && (up === el || up === label)
+                                && (down === el || down === label);
+                        }
+                        out.push({
+                            id: el.id || String(el.className).slice(0, 24) || el.tagName,
+                            w: Math.round(r.width * 10) / 10,
+                            h: Math.round(r.height * 10) / 10,
+                            ok,
+                        });
+                    }
+                    return {
+                        targets: out,
+                        scrollW: document.documentElement.scrollWidth,
+                        innerW: window.innerWidth,
+                    };
+                }"""
+                )
+
+            def bad_targets(res):
+                return [t for t in res["targets"] if not t["ok"]]
+
+            for theme in ("light", "dark"):
+                page.evaluate("(t) => { document.documentElement.className = t; }", theme)
+                res = measure_targets(page)
+                check(
+                    f"home touch targets ≥44 px ({theme})",
+                    bool(res["targets"]) and not bad_targets(res),
+                    str(bad_targets(res))[:600],
+                )
+                check(
+                    f"no horizontal scroll ({theme})",
+                    res["scrollW"] <= res["innerW"] + 1,
+                    f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+                )
+
+            page.click("#notes-menu-btn")
+            page.locator("#notes-menu:not([hidden])").wait_for(state="visible", timeout=5000)
+            res = measure_targets(page)
+            check("menu items ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            page.click("#notes-menu-btn")
 
             mode["offline"] = True
             page.evaluate("window.dispatchEvent(new Event('offline'))")
@@ -263,6 +332,12 @@ def main() -> int:
             login_page.goto(base + "/notes")
             login_page.locator("#notes-login").wait_for(state="visible", timeout=10000)
             check("without a token the login card is shown", login_page.locator("#notes-main").is_hidden())
+            res = measure_targets(login_page)
+            check(
+                "login targets ≥44 px",
+                bool(res["targets"]) and not bad_targets(res),
+                str(bad_targets(res))[:600],
+            )
             login_context.close()
 
             check("no page errors", not errors, "; ".join(errors[:2]))
