@@ -49,6 +49,11 @@ function _remember(query) {
 
 let shell = null;
 let searchTimer = null;
+// Request sequencing (#282): every doSearch() bumps searchSeq and aborts the
+// previous in-flight fetch, so a late response can never paint over a newer
+// result (no more last-arrival-wins on scope/chip changes).
+let searchSeq = 0;
+let searchAbort = null;
 
 export async function renderSearchPage(body) {
     shell?.destroy();
@@ -74,7 +79,7 @@ export async function renderSearchPage(body) {
         <div class="ui-toolbar">
             <div class="ui-row">
                 ${TYPE_CHIPS.map((chip) => `<button class="ui-btn small${state.type === chip.id ? ' primary' : ''}"
-                    data-type="${chip.id}" data-testid="us-chip-${chip.id}">${chip.label}</button>`).join('')}
+                    data-type="${chip.id}" data-testid="us-chip-${chip.id}" aria-pressed="${state.type === chip.id}">${chip.label}</button>`).join('')}
             </div>
             <div class="ui-row">
                 <label class="ui-field" style="flex-direction:row;align-items:center;gap:6px;">
@@ -120,7 +125,9 @@ export async function renderSearchPage(body) {
             if (state.type === chip.dataset.type) return;
             state.type = chip.dataset.type;
             shell.view.querySelectorAll('[data-type]').forEach((other) => {
-                other.classList.toggle('primary', other.dataset.type === state.type);
+                const active = other.dataset.type === state.type;
+                other.classList.toggle('primary', active);
+                other.setAttribute('aria-pressed', String(active));
             });
             if (state.query.trim()) doSearch();
         });
@@ -175,6 +182,10 @@ async function loadRoots(select) {
 
 async function doSearch() {
     if (!shell) return;
+    // An explicit submit supersedes any pending debounce tick, so Enter/click
+    // never double-fires the same query (#282).
+    clearTimeout(searchTimer);
+    searchTimer = null;
     const input = shell.view.querySelector('#usQuery');
     const query = (input?.value || '').trim();
     if (!query) return;
@@ -189,21 +200,37 @@ async function doSearch() {
     if (state.scope !== 'auto') params.set('roots', state.scope);
     if (state.minSizeMb > 0) params.set('min_size_mb', String(state.minSizeMb));
 
+    // Sequence this request (#282): abort any in-flight search and tag this
+    // one, so only the newest request may render results or touch the button.
+    searchAbort?.abort();
+    const controller = new AbortController();
+    searchAbort = controller;
+    const seq = ++searchSeq;
+    const isCurrent = () => seq === searchSeq && shell?.root.isConnected;
+
+    const goBtn = shell.view.querySelector('#usGoBtn');
+    if (goBtn) goBtn.disabled = true; // no double-submit while a search runs
+
     const started = performance.now();
     try {
-        state.results = await apiRequest(`/api/files/universal-search?${params.toString()}`);
+        state.results = await apiRequest(`/api/files/universal-search?${params.toString()}`, { signal: controller.signal });
+        if (!isCurrent()) return;
         state.elapsedMs = Math.round(performance.now() - started);
-        if (!shell.root.isConnected) return;
         _remember(query);
         _paintRecent();
         shell.view.querySelector('#usResults').innerHTML = renderResults();
         shell.setStatus(`${state.results?.total ?? 0} result(s) in ${(state.elapsedMs / 1000).toFixed(1)}s`, 'ok');
     } catch (err) {
+        if (!isCurrent()) return; // superseded or aborted — a newer request owns the UI
         state.results = null;
-        if (!shell.root.isConnected) return;
         shell.view.querySelector('#usResults').innerHTML = errorState({ detail: err?.detail || err?.message || 'Search failed' });
         shell.setStatus('Search failed', 'error');
         logError('Search: request failed', err?.detail || err?.message);
+    } finally {
+        if (seq === searchSeq) {
+            const btn = shell?.view.querySelector('#usGoBtn');
+            if (btn) btn.disabled = false;
+        }
     }
 }
 
