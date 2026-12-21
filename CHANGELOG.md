@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.53] - 2026-12-21
+### Fixed
+- Sharing: the Updated/Shared date columns now show date + hour, so grants updated several times a day are unambiguous (#277).
+
 ## [2.57.52] - 2026-12-21
 ### Fixed
 - Sharing: a failed section load (e.g. "Shared by me") now shows an error card with a working Retry button instead of a dead-end — you can re-probe without switching sections (#275).

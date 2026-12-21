@@ -22,8 +22,10 @@ export function kindMeta(kind) {
 export function formatWhen(iso) {
     if (!iso) return '—';
     try {
-        return new Date(iso).toLocaleDateString(undefined, {
+        // #277: date + hour so multiple updates on the same day stay unambiguous.
+        return new Date(iso).toLocaleString(undefined, {
             year: 'numeric', month: 'short', day: 'numeric',
+            hour: '2-digit', minute: '2-digit',
         });
     } catch {
         return String(iso);
