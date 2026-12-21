@@ -35,7 +35,7 @@ export function _fmItemElFromEvent(e, container) {
     return (el && container.contains(el)) ? el : null;
 }
 
-function _fmIsDirItem(el) {
+export function _fmIsDirItem(el) {
     return el.getAttribute('data-isdir') === 'true' || el.getAttribute('data-isDir') === 'true';
 }
 

@@ -26,6 +26,7 @@ FILES_JS = "frontend/static/apps/files.js"
 CONTEXTMENU_JS = "frontend/static/apps/files/contextmenu.js"  # #236: context menu module
 TRASH_VIEW_JS = "frontend/static/apps/files/trash.js"  # #238: Trash view module
 FM_OPS_JS = "frontend/static/apps/files/ops.js"  # #247: clipboard ops + rename/download module
+EVENTS_JS = "frontend/static/apps/files/events.js"  # #246: upload queue + file-events WS module
 APP_JS = "frontend/static/app.js"
 DESKTOP_TRASH_JS = "frontend/static/core/desktop-trash.js"
 FILES_SERVICE = "backend/services/files_service.py"
@@ -87,6 +88,7 @@ def main() -> int:
     contextmenu_js = _read(CONTEXTMENU_JS)
     trash_view_js = _read(TRASH_VIEW_JS)
     fm_ops_js = _read(FM_OPS_JS)
+    events_js = _read(EVENTS_JS)
     desktop_js = _read(DESKTOP_TRASH_JS)
     service = _read(FILES_SERVICE)
     trash = _read(TRASH_SERVICE)
@@ -179,9 +181,11 @@ def main() -> int:
 
     # ── 8. File events: search rows + no duplicate delete toast ────────────
     check("optimistic removal covers search rows", "'.fm-file-item, .fm-list-row, .fm-search-result'" in files_js)
+    # #246 moved the file-events WS handler to files/events.js — the guard
+    # reads that module now (same pattern as the #236 contextmenu move).
     check(
         "delete events do not double-toast",
-        "['delete_soft', 'delete_hard', 'restore', 'extract'].includes(ev.action)" in files_js,
+        "['delete_soft', 'delete_hard', 'restore', 'extract'].includes(ev.action)" in events_js,
     )
 
     # ── 9. Backend primitives ──────────────────────────────────────────────

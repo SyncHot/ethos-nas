@@ -242,7 +242,8 @@ def main() -> int:
             for rel in (
                 "frontend/static/core/notification-center.js",
                 "frontend/static/apps/overview.js",
-                "frontend/static/apps/files.js",
+                # #246: the FM file-events socket moved to files/events.js.
+                "frontend/static/apps/files/events.js",
                 "frontend/static/core/log-stream.js",
             ):
                 src = (ROOT / rel).read_text(encoding="utf-8")

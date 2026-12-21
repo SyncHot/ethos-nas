@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ENGINE = "frontend/static/core/upload-engine.js"
 PROGRESS = "frontend/static/core/progress.js"
 FILES_JS = "frontend/static/apps/files.js"
+# #246: the status-bar chrome (upload chip renderer) and the uploads-changed
+# listener moved out of files.js into these modules — the guards below read them.
+FILES_LOAD_JS = "frontend/static/apps/files/load.js"
+FILES_EVENTS_JS = "frontend/static/apps/files/events.js"
 INDEX_HTML = "frontend/index.html"
 # Panel styles live in the shared stylesheet since the CSS extraction.
 STYLES = "frontend/static/css/progress.css"
@@ -140,8 +144,15 @@ def main() -> int:
         is not None,
     )
     check("chip click re-opens the progress panel", "addEventListener('click', () => showUploadPanel())" in files_js)
-    check("chip renderer exists", re.search(r"function _fmRenderUploadChip\b", files_js) is not None)
-    check("files.js listens for ethos:uploads-changed", "window.addEventListener('ethos:uploads-changed'" in files_js)
+    load_js = _read(FILES_LOAD_JS)
+    events_js = _read(FILES_EVENTS_JS)
+    check(
+        "chip renderer exists (#246: files/load.js)", re.search(r"function _fmRenderUploadChip\b", load_js) is not None
+    )
+    check(
+        "uploads-changed listener lives in files/events.js (#246)",
+        "window.addEventListener('ethos:uploads-changed'" in events_js,
+    )
 
     # ── 7. Styles + placeholder ────────────────────────────────────────────
     for cls in (".fm-status-upload", ".task-progress-retry", ".task-progress-head", ".task-progress-summary"):
