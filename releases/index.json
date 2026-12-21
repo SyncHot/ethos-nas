@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T13:36:19+00:00",
+  "generated_at": "2026-12-21T19:10:45+00:00",
   "latest": {
-    "version": "2.57.64",
-    "git_sha": "0a49c94",
-    "git_sha_full": "0a49c942fb967e4e7fd4887d561c5d5ca0ff5542",
-    "build": 1022,
-    "released_at": "2026-12-21T13:36:19+00:00",
-    "notes": "Music: YouTube playback no longer fails at random with 'Could not play' — transient resolve failures get one bounded server-side retry (#268)",
-    "artifact": "dist/v2.57.64.tar.gz",
-    "sha256": "2102436259632ed466a855dedeae9fbc55c9e3cea79725c668ed2d4f4b5e6771",
-    "artifact_size": 41243174
+    "version": "2.57.65",
+    "git_sha": "73edc38",
+    "git_sha_full": "73edc3889aaeff785182f412eb36651ab56ada7c",
+    "build": 1024,
+    "released_at": "2026-12-21T19:10:45+00:00",
+    "notes": "Music: playback phase timing — resolve / first byte / canplay / play logged per track (#304)",
+    "artifact": "dist/v2.57.65.tar.gz",
+    "sha256": "a60e7674cfe13fbe388192245cdc73a0a7306f8ce33b3d3e77c0ac7eb9527f13",
+    "artifact_size": 51575645
   },
   "releases": [
+    {
+      "version": "2.57.65",
+      "git_sha": "73edc38",
+      "git_sha_full": "73edc3889aaeff785182f412eb36651ab56ada7c",
+      "build": 1024,
+      "released_at": "2026-12-21T19:10:45+00:00",
+      "notes": "Music: playback phase timing — resolve / first byte / canplay / play logged per track (#304)",
+      "artifact": "dist/v2.57.65.tar.gz",
+      "sha256": "a60e7674cfe13fbe388192245cdc73a0a7306f8ce33b3d3e77c0ac7eb9527f13",
+      "artifact_size": 51575645
+    },
     {
       "version": "2.57.64",
       "git_sha": "0a49c94",
@@ -216,14 +227,6 @@
       "build": 948,
       "released_at": "2026-12-21T08:27:13+00:00",
       "notes": "Music PWA: touch targets now meet the 44 px minimum (WCAG 2.5.5) — chips, tabs and settings controls gained a transparent hit-area extension with unchanged layout"
-    },
-    {
-      "version": "2.57.40",
-      "git_sha": "edcceb0",
-      "git_sha_full": "edcceb0f002afbe4a44204b1e1bd8eda51c91ea5",
-      "build": 945,
-      "released_at": "2026-12-21T07:58:35+00:00",
-      "notes": "Files & Terminal: inline colours now follow theme tokens consistently in light and dark"
     }
   ]
 }
