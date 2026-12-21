@@ -668,8 +668,10 @@ if [ -f "${UPDATE_SRC}" ]; then
     ENV_DATA_DIR=""
     if [ -r /etc/ethos-nas/ethos.env ]; then
         ENV_DATA_DIR="$(sed -n 's/^[[:space:]]*ETHOS_DATA_DIR=//p' /etc/ethos-nas/ethos.env | tail -n 1)"
-        ENV_DATA_DIR="${ENV_DATA_DIR%\"}"; ENV_DATA_DIR="${ENV_DATA_DIR#\"}"
-        ENV_DATA_DIR="${ENV_DATA_DIR%\'}"; ENV_DATA_DIR="${ENV_DATA_DIR#\'}"
+        ENV_DATA_DIR="${ENV_DATA_DIR%\"}"
+        ENV_DATA_DIR="${ENV_DATA_DIR#\"}"
+        ENV_DATA_DIR="${ENV_DATA_DIR%\'}"
+        ENV_DATA_DIR="${ENV_DATA_DIR#\'}"
     fi
     UPDATE_DATA_DIR="${ENV_DATA_DIR:-${ETHOS_DATA_DIR:-${REPO_DIR}/backend/data}}"
     CONF_TMP="$(mktemp)"
