@@ -3,90 +3,87 @@
 
 Runs in-process against a temp dir — no server needed.
 
+Pytest-shaped (issue #36) and still runnable standalone:
+
+    .venv/bin/python -m pytest tests/test_store_migrations.py
     .venv/bin/python tests/test_store_migrations.py
 """
 
 import json
-import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend.services import json_store  # noqa: E402
 
-_results: list[tuple[str, bool, str]] = []
+
+def test_save_stamps_the_schema_version(tmp_path: Path):
+    path = tmp_path / "widgets.json"
+    store = json_store.get(path, dict, version=2)
+    store.save({"items": []})
+    assert json.loads(path.read_text())["version"] == 2
 
 
-def check(name: str, ok: bool, detail: str = "") -> None:
-    _results.append((name, bool(ok), detail))
-    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
+def test_migration_runs_persists_and_backs_up(tmp_path: Path):
+    path = tmp_path / "legacy.json"
+    path.write_text(json.dumps({"version": 1, "name": "old"}))
+
+    def migrate_v2(old: int, new: int, data: dict) -> dict:
+        data["renamed"] = data.pop("name")
+        data["migrated_from"] = old
+        return data
+
+    store = json_store.get(path, dict, version=2, migrate=migrate_v2)
+    loaded = store.load()
+    assert loaded.get("renamed") == "old" and "name" not in loaded, str(loaded)
+    assert json.loads(path.read_text()).get("version") == 2, "migrator result is persisted"
+    assert any(p.name.startswith("legacy.v1-") for p in tmp_path.iterdir()), (
+        f"pre-migration backup kept: {[p.name for p in tmp_path.iterdir()]}"
+    )
+    assert store.load() == loaded, "second load does not re-migrate"
 
 
-def main() -> int:
-    tmp = Path(tempfile.mkdtemp(prefix="ethos-migrate-"))
-    try:
-        # 1. Fresh store gets the declared version stamped on first save.
-        path = tmp / "widgets.json"
-        store = json_store.get(path, dict, version=2)
-        store.save({"items": []})
-        check("save stamps the schema version", json.loads(path.read_text())["version"] == 2)
+def test_failed_migration_leaves_the_file_untouched(tmp_path: Path):
+    path = tmp_path / "broken.json"
+    original = {"version": 1, "keep": True}
+    path.write_text(json.dumps(original))
 
-        # 2. v1 → v2 migrates, persists and is logged via the new shape.
-        path2 = tmp / "legacy.json"
-        path2.write_text(json.dumps({"version": 1, "name": "old"}))
+    def boom(old: int, new: int, data: dict) -> dict:
+        raise RuntimeError("nope")
 
-        def migrate_v2(old: int, new: int, data: dict) -> dict:
-            data["renamed"] = data.pop("name")
-            data["migrated_from"] = old
-            return data
+    store = json_store.get(path, dict, version=2, migrate=boom)
+    assert store.load() == {}, "failed migration returns the default"
+    assert json.loads(path.read_text()) == original, "failed migration leaves data untouched"
 
-        store2 = json_store.get(path2, dict, version=2, migrate=migrate_v2)
-        loaded = store2.load()
-        check("migrator ran", loaded.get("renamed") == "old" and "name" not in loaded, str(loaded))
-        check("migrator result is persisted", json.loads(path2.read_text()).get("version") == 2)
-        check("pre-migration backup kept",
-              any(p.name.startswith("legacy.v1-") for p in tmp.iterdir()),
-              str([p.name for p in tmp.iterdir()]))
-        check("second load does not re-migrate", store2.load() == loaded)
 
-        # 3. A failing migrator leaves the file untouched.
-        path3 = tmp / "broken.json"
-        original = {"version": 1, "keep": True}
-        path3.write_text(json.dumps(original))
+def test_newer_version_is_refused(tmp_path: Path):
+    path = tmp_path / "future.json"
+    path.write_text(json.dumps({"version": 9, "precious": True}))
+    store = json_store.get(path, dict, version=2)
+    assert store.load() == {}, "newer version is refused"
+    assert json.loads(path.read_text())["precious"] is True, "newer file left intact"
 
-        def boom(old: int, new: int, data: dict) -> dict:
-            raise RuntimeError("nope")
 
-        store3 = json_store.get(path3, dict, version=2, migrate=boom)
-        check("failed migration returns the default", store3.load() == {})
-        check("failed migration leaves data untouched", json.loads(path3.read_text()) == original)
+def test_missing_migrator_is_tolerated(tmp_path: Path):
+    path = tmp_path / "shapeless.json"
+    path.write_text(json.dumps({"version": 1, "value": 7}))
+    store = json_store.get(path, dict, version=2)
+    assert store.load().get("value") == 7, "no migrator still loads the data"
 
-        # 4. Downgrade guard: a newer file is never used or overwritten.
-        path4 = tmp / "future.json"
-        path4.write_text(json.dumps({"version": 9, "precious": True}))
-        store4 = json_store.get(path4, dict, version=2)
-        check("newer version is refused", store4.load() == {})
-        check("newer file left intact", json.loads(path4.read_text())["precious"] is True)
 
-        # 5. Missing migrator is tolerated but warns (no crash, version bumped on next save).
-        path5 = tmp / "shapeless.json"
-        path5.write_text(json.dumps({"version": 1, "value": 7}))
-        store5 = json_store.get(path5, dict, version=2)
-        check("no migrator still loads the data", store5.load().get("value") == 7)
-
-        # 6. Registry report lists versions for /system/doctor.
-        report = {Path(e["path"]).name: e for e in json_store.store_registry_report()}
-        check("registry reports the version", report.get("widgets.json", {}).get("version") == 2)
-        check("registry reports migrators", report.get("legacy.json", {}).get("migrator") is True)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-    failed = [r for r in _results if not r[1]]
-    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
-    return 1 if failed else 0
+def test_registry_reports_versions_and_migrators(tmp_path: Path):
+    # The registry report feeds /system/doctor; create a store here so the
+    # check does not depend on test ordering inside one pytest process.
+    path = tmp_path / "reported.json"
+    json_store.get(path, dict, version=3, migrate=lambda old, new, data: data).save({"x": 1})
+    report = {Path(e["path"]).name: e for e in json_store.store_registry_report()}
+    entry = report.get("reported.json", {})
+    assert entry.get("version") == 3, str(entry)
+    assert entry.get("migrator") is True, str(entry)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import conftest  # noqa: E402  — sibling module; resolves when run as a script
+
+    sys.exit(conftest.run_tests_standalone(sys.modules[__name__]))

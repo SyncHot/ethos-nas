@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Task registry tests — services/task_registry.py (TODO.md P1-06).
 
-Run:
+Pytest-shaped (issue #36) and still runnable standalone:
+
+    .venv/bin/python -m pytest tests/test_task_registry.py
     .venv/bin/python tests/test_task_registry.py
 """
 
@@ -15,59 +17,44 @@ if str(ROOT) not in sys.path:
 
 from backend.services import task_registry  # noqa: E402
 
-_results: list[tuple[str, bool, str]] = []
+
+def test_spawn_outside_a_loop_returns_none():
+    assert task_registry.spawn(asyncio.sleep(0)) is None
 
 
-def check(name: str, ok: bool, detail: str = "") -> None:
-    _results.append((name, bool(ok), detail))
-    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
+async def test_spawn_lifecycle_and_shutdown():
+    done: list[str] = []
 
+    async def quick() -> None:
+        done.append("quick")
 
-def main() -> int:
-    check("spawn outside a loop returns None", task_registry.spawn(asyncio.sleep(0)) is None)
+    async def boom() -> None:
+        raise RuntimeError("expected test failure")
 
-    async def scenario() -> None:
-        done: list[str] = []
+    async def forever() -> None:
+        await asyncio.sleep(3600)
 
-        async def quick() -> None:
-            done.append("quick")
+    t1 = task_registry.spawn(quick(), name="quick")
+    t2 = task_registry.spawn(boom(), name="boom")
+    t3 = task_registry.spawn(forever(), name="forever")
+    assert t1 is not None and t2 is not None and t3 is not None, "spawn returns a task"
+    assert task_registry.pending() >= 2, str(task_registry.pending())
 
-        async def boom() -> None:
-            raise RuntimeError("expected test failure")
+    await asyncio.sleep(0.05)
+    assert done == ["quick"], str(done)
+    assert t2.done(), "failing task finished"
+    assert task_registry.pending() == 1, str(task_registry.pending())
 
-        async def forever() -> None:
-            await asyncio.sleep(3600)
+    cancelled = await task_registry.shutdown(timeout=2)
+    assert cancelled == 1, str(cancelled)
+    assert t3.done() and t3.cancelled(), "cancelled task is done"
+    assert task_registry.pending() == 0, "registry is empty after shutdown"
 
-        t1 = task_registry.spawn(quick(), name="quick")
-        t2 = task_registry.spawn(boom(), name="boom")
-        t3 = task_registry.spawn(forever(), name="forever")
-        check("spawn returns a task", all(t is not None for t in (t1, t2, t3)))
-        check("pending counts live tasks", task_registry.pending() >= 2, str(task_registry.pending()))
-
-        await asyncio.sleep(0.05)
-        check("quick task ran", done == ["quick"], str(done))
-        check("failing task finished", t2.done())
-        check("finished tasks leave the registry", task_registry.pending() == 1,
-              str(task_registry.pending()))
-
-        cancelled = await task_registry.shutdown(timeout=2)
-        check("shutdown cancels the remaining task", cancelled == 1, str(cancelled))
-        check("cancelled task is done", t3.done() and t3.cancelled())
-        check("registry is empty after shutdown", task_registry.pending() == 0)
-
-        # A second shutdown on an empty registry is a no-op.
-        check("idle shutdown returns 0", await task_registry.shutdown(timeout=1) == 0)
-
-    asyncio.run(scenario())
-
-    failed = [r for r in _results if not r[1]]
-    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
-    if failed:
-        for name, _ok, detail in failed:
-            print(f"  FAILED: {name} {detail}")
-        return 1
-    return 0
+    # A second shutdown on an empty registry is a no-op.
+    assert await task_registry.shutdown(timeout=1) == 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import conftest  # noqa: E402  — sibling module; resolves when run as a script
+
+    sys.exit(conftest.run_tests_standalone(sys.modules[__name__]))
