@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILES_JS = "frontend/static/apps/files.js"
 VIDEO_JS = "frontend/static/apps/files/video.js"  # #235: player module
+RENDER_JS = "frontend/static/apps/files/render.js"  # #244: thumbnail queue lives here
 
 _results: list[tuple[str, bool, str]] = []
 
@@ -71,8 +72,9 @@ def main() -> int:
     open_player = _function_body(vsrc, "fmOpenVideoPlayer")
     load_current = _function_body(vsrc, "_videoLoadCurrent")
     close_player = _function_body(vsrc, "fmCloseVideoPlayer")
-    pump = _function_body(src, "_fmPumpThumbs")
-    load_thumb = _function_body(src, "_fmLoadVideoThumb")
+    rsrc = _read(RENDER_JS)  # #244: thumbnail queue moved to files/render.js
+    pump = _function_body(rsrc, "_fmPumpThumbs")
+    load_thumb = _function_body(rsrc, "_fmLoadVideoThumb")
     watcher = _function_body(vsrc, "_watchVideoOwnerWindow")
     delete_fn = _function_body(vsrc, "fmVideoDelete")
 
