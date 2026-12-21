@@ -1,0 +1,95 @@
+{
+  "results": [
+    {
+      "name": "login \u2192 desktop icons",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "openApp('smart') \u2192 window mounted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "initial load: skeleton \u2192 disk content",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RAID panel resolves (empty-state or array cards)",
+      "ok": true,
+      "detail": "{\"empty\": true, \"cards\": 1, \"skeleton\": false}"
+    },
+    {
+      "name": "disk cards rendered / empty-state",
+      "ok": true,
+      "detail": "cards=2 tag='2 disk(s) detected'"
+    },
+    {
+      "name": "detail panel opens (skeleton \u2192 content)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detail 503 \u2192 error card with Retry (VM: virtual disks, smartctl unavailable)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detail close hides panel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "refresh re-renders without stuck skeleton",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "API 500 \u2192 error card with Retry",
+      "ok": true,
+      "detail": "status='Could not read SMART data'"
+    },
+    {
+      "name": "Retry recovers to disk list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "maximize changes window size",
+      "ok": true,
+      "detail": "1100\u21921440"
+    },
+    {
+      "name": "minimize hides window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "taskbar restore un-minimizes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "close removes window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no hardcoded hex colours in smart.js",
+      "ok": false,
+      "detail": "['#143']"
+    },
+    {
+      "name": "no hardcoded rgba() colours in smart.js",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "pageerrors": []
+}
