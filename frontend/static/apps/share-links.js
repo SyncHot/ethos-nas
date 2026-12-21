@@ -2,7 +2,7 @@
 // Public tokenised share URLs for files and folders.
 import { escapeAttr, escapeHtml } from '../core/utils.js';
 import { apiRequest } from '../core/api.js';
-import { skeletonRows, emptyState, errorState } from '../core/states.js';
+import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { uiIcon } from '../core/icons.js';
@@ -183,6 +183,9 @@ async function loadLinks() {
     } catch (err) {
         if (!shell.root.isConnected) return;
         tbody.innerHTML = `<tr><td colspan="7">${errorState({ detail: err?.detail || err?.message || 'Unknown error' })}</td></tr>`;
+        // #279: the error card's Retry button must re-run loadLinks — without
+        // this wiring the button rendered but did nothing (audit #66 F-retry).
+        wireStateActions(tbody, { retry: loadLinks });
         shell.setStatus('Could not read share links', 'error');
         logError('Shared links: list unavailable', err?.detail || err?.message);
     }

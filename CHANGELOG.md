@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.55] - 2026-12-21
+### Fixed
+- Shared Links: the Retry button on the list error card now works — clicking it re-fetches the links and restores the table instead of doing nothing (#279).
+
 ## [2.57.54] - 2026-12-21
 ### Fixed
 - Sharing: the “Access” button now opens its modal immediately with a loading skeleton instead of waiting silently for the effective-permissions report; double-clicking can no longer stack two modals, and load failures show an error state plus a notification (#276).
