@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:51:30+00:00",
+  "generated_at": "2026-12-21T10:56:40+00:00",
   "latest": {
-    "version": "2.57.55",
-    "git_sha": "efc63da",
-    "git_sha_full": "efc63da5d1b4776805ecd2bb7c5fc127246021ad",
-    "build": 991,
-    "released_at": "2026-12-21T10:51:30+00:00",
-    "notes": "Shared Links: the Retry button on the list error card now reloads the links instead of doing nothing"
+    "version": "2.57.56",
+    "git_sha": "e3e76ac",
+    "git_sha_full": "e3e76aca225dd262d23b38a47d3478b30e9120d6",
+    "build": 993,
+    "released_at": "2026-12-21T10:56:40+00:00",
+    "notes": "Security: share links are owner-scoped — non-admins only see and revoke their own links (#278)"
   },
   "releases": [
+    {
+      "version": "2.57.56",
+      "git_sha": "e3e76ac",
+      "git_sha_full": "e3e76aca225dd262d23b38a47d3478b30e9120d6",
+      "build": 993,
+      "released_at": "2026-12-21T10:56:40+00:00",
+      "notes": "Security: share links are owner-scoped — non-admins only see and revoke their own links (#278)"
+    },
     {
       "version": "2.57.55",
       "git_sha": "efc63da",
@@ -201,14 +209,6 @@
       "build": 919,
       "released_at": "2026-12-21T06:31:47+00:00",
       "notes": "Docker Engine provisioning: fresh installs from Docker's official repository no longer fail with 'repository is not signed' — armored keyring, both pinned fingerprints (original + 2025/26 rotation), retry self-heal (#154)"
-    },
-    {
-      "version": "2.57.31",
-      "git_sha": "54ef3fb",
-      "git_sha_full": "54ef3fb7eef3bfa3fe2e8084a65a4f53df9b3689",
-      "build": 915,
-      "released_at": "2026-12-21T05:49:55+00:00",
-      "notes": "Files and apps: error toasts now show the server's real explanation (e.g. permission detail behind a 403) instead of a bare HTTP status"
     }
   ]
 }
