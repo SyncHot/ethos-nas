@@ -8,6 +8,8 @@ Covers docs/logs.md:
   • unknown sources and invalid container names fail with a JSON `error` frame
   • container streams run off the default executor and stop on disconnect
   • the legacy `/ws/logs/system` path uses the same handler
+  • the legacy `/ws/logs/<container>` path streams frames like `?source=container:`
+    (happy path, #115 TG1 — previously only the error frame was tested)
 
     .venv/bin/python tests/test_logs_ws.py
 """
@@ -210,6 +212,18 @@ def _ws_checks(base: str, admin: str, user: str) -> None:
 
         frames = await first_frames(f"{ws_base}/ws/logs/system?path=/var/log/ethos-does-not-exist.log&token={admin}", 1)
         check("legacy /ws/logs/system uses the same JSON contract", frames[0].get("type") == "error", str(frames)[:160])
+
+        # Legacy path form /ws/logs/{container_name} — happy path (#115 TG1).
+        # Runs last: it reuses the fake-docker harness, and the pidfile checks
+        # above must not observe this connection's docker-logs child.
+        frames = await first_frames(f"{ws_base}/ws/logs/test-fake?token={admin}", 1)
+        check(
+            "legacy /ws/logs/<container> streams docker logs lines",
+            frames[0].get("type") == "line"
+            and frames[0].get("source") == "container:test-fake"
+            and "hello test-fake" in str(frames[0].get("line", "")),
+            str(frames)[:160],
+        )
 
     asyncio.run(scenario())
 

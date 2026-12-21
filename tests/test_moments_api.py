@@ -20,6 +20,9 @@ Covers:
      leak into the curation feed.
   C. Isolation — another account sees empty feeds (per-user libraries).
   D. Auth — no JWT → 401.
+  E. Smoke (#115 TG1) — every one of the six moments routes answers with a
+     test-user token: /library, /timeline, /highlights, /stats, /month and
+     /item/{path}; an unknown item path is a clean 404.
 
 Self-cleaning: throwaway DATA_DIR removed at the end.
 
@@ -197,6 +200,43 @@ def test_seeded_feed() -> int:
     return failures
 
 
+def test_route_smoke() -> int:
+    """E. All six routes answer with a test-user token (#115 TG1)."""
+    print("\n[E — all six moments routes smoke]")
+    failures = 0
+    hdr = hdrs(USER)
+    seeded_item = os.path.join(HOME, "photos", "p0.jpg")
+    month_key = time.strftime("%Y-%m")  # p0.jpg is dated "now" → this month
+
+    probes = [
+        ("library", "/api/moments/library", {}),
+        ("timeline", "/api/moments/timeline", {"params": {"per_month": 3}}),
+        ("highlights", "/api/moments/highlights", {}),
+        ("stats", "/api/moments/stats", {}),
+        ("month", "/api/moments/month", {"params": {"month": month_key}}),
+        # The path converter keeps the leading slash: "/item/" + "/tmp/…".
+        ("item", "/api/moments/item/" + seeded_item, {}),
+    ]
+    for name, url, kwargs in probes:
+        r = client.get(url, headers=hdr, **kwargs)
+        if not check(f"{name}: 200 with a test-user token", r.status_code == 200, f"HTTP {r.status_code}"):
+            failures += 1
+
+    r = client.get("/api/moments/library", headers=hdr)
+    body = r.json() if r.status_code == 200 else {}
+    if not check(
+        "library: counts the seeded library, no private item",
+        r.status_code == 200 and body.get("total") == 5 and body.get("counts"),
+        f"HTTP {r.status_code} {json.dumps(body)[:160]}",
+    ):
+        failures += 1
+
+    r = client.get("/api/moments/item/" + os.path.join(HOME, "photos", "nope.jpg"), headers=hdr)
+    if not check("item: unknown path → 404", r.status_code == 404, f"HTTP {r.status_code}"):
+        failures += 1
+    return failures
+
+
 def test_isolation_and_auth() -> int:
     """C/D. Another account sees nothing; no JWT → 401."""
     print("\n[C/D — isolation + auth]")
@@ -238,6 +278,7 @@ def main() -> int:
     try:
         failures += test_wiring()
         failures += test_seeded_feed()
+        failures += test_route_smoke()
         failures += test_isolation_and_auth()
     finally:
         shutil.rmtree(DATA, ignore_errors=True)

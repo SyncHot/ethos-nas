@@ -36,6 +36,7 @@ for t in tests/test_stores.py \
     tests/test_logs_api.py \
     tests/test_logs_ws.py \
     tests/test_stats_ws.py \
+    tests/test_surveillance_ws.py \
     tests/test_security_invariants.py \
     tests/test_router_smoke.py \
     tests/test_video_engine.py \
@@ -92,7 +93,8 @@ for t in tests/test_stores.py \
     tests/test_card_shell.py \
     tests/test_ups_api.py \
     tests/test_shutdown_policy_api.py \
-    tests/test_ddns_api.py; do
+    tests/test_ddns_api.py \
+    tests/test_storage_api.py; do
     echo ""
     echo "=== $t"
     "$PYTHON" "$t"
