@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T19:26:10+00:00",
+  "generated_at": "2026-12-21T19:32:24+00:00",
   "latest": {
-    "version": "2.57.66",
-    "git_sha": "a5392ec",
-    "git_sha_full": "a5392ecde94fee8667162ccfcdfcea86721cb0f8",
-    "build": 1027,
-    "released_at": "2026-12-21T19:26:10+00:00",
-    "notes": "Package Center: new Phone apps shelf with a /videos PWA discovery card (open link, copy install link, add-to-homescreen instructions, per-browser installed marker)",
-    "artifact": "dist/v2.57.66.tar.gz",
-    "sha256": "f734a9dfbd6b68c2af430b031de690c15c29758df9e4bbc094a58f776a044891",
-    "artifact_size": 61917481
+    "version": "2.57.67",
+    "git_sha": "93bea8e",
+    "git_sha_full": "93bea8ece4ab8f4a61c29010d5fc465bda4a9b50",
+    "build": 1031,
+    "released_at": "2026-12-21T19:32:24+00:00",
+    "notes": "Package Center: /terminal PWA card on the Phone apps shelf (#327)",
+    "artifact": "dist/v2.57.67.tar.gz",
+    "sha256": "4f5dffd9c13ceab7183c45a7633bcdb984f78b822fe95ddfcd11b3027fc757aa",
+    "artifact_size": 72262404
   },
   "releases": [
+    {
+      "version": "2.57.67",
+      "git_sha": "93bea8e",
+      "git_sha_full": "93bea8ece4ab8f4a61c29010d5fc465bda4a9b50",
+      "build": 1031,
+      "released_at": "2026-12-21T19:32:24+00:00",
+      "notes": "Package Center: /terminal PWA card on the Phone apps shelf (#327)",
+      "artifact": "dist/v2.57.67.tar.gz",
+      "sha256": "4f5dffd9c13ceab7183c45a7633bcdb984f78b822fe95ddfcd11b3027fc757aa",
+      "artifact_size": 72262404
+    },
     {
       "version": "2.57.66",
       "git_sha": "a5392ec",
@@ -222,14 +233,6 @@
       "build": 952,
       "released_at": "2026-12-21T08:49:23+00:00",
       "notes": "Music PWA: the sign-in form now logs in — credentials no longer leak into the URL on first visit (#263)"
-    },
-    {
-      "version": "2.57.42",
-      "git_sha": "25a081e",
-      "git_sha_full": "25a081e407cb7148c3e564e8429b41054bb890ef",
-      "build": 950,
-      "released_at": "2026-12-21T08:35:51+00:00",
-      "notes": "Music PWA: home tile labels now meet WCAG AA contrast in both themes"
     }
   ]
 }
