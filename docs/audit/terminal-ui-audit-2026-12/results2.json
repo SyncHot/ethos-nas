@@ -1,0 +1,53 @@
+{
+ "results": [
+  {
+   "name": "desktop: `exit` \u2192 status 'shell exited \u2014 pick a target to reconnect'",
+   "ok": true,
+   "detail": "shell exited \u2014 pick a target to reconnect"
+  },
+  {
+   "name": "desktop: window element found with header buttons",
+   "ok": true,
+   "detail": "{\"cls\": \"app-window opening focused\", \"btns\": [\"Close\", \"Minimize\", \"Maximize\", \"Change target (active tab)\", \"Decrease font size (all tabs)\", \"Increase font size (all tabs)\", \"Clear screen (Ctrl+L)\","
+  },
+  {
+   "name": "desktop: maximize enlarges window",
+   "ok": true,
+   "detail": "{\"w\": 1440, \"h\": 900}"
+  },
+  {
+   "name": "desktop: close button removes terminal window (close guard disposes PTY)",
+   "ok": true,
+   "detail": "clicked"
+  },
+  {
+   "name": "pwa[phone]: no horizontal scroll",
+   "ok": true,
+   "detail": "overflow=0px"
+  },
+  {
+   "name": "pwa[phone]: interactive controls \u226544px (WCAG 2.5.5)",
+   "ok": false,
+   "detail": "[{\"sel\": \"#term-menu-btn\", \"w\": 34, \"h\": 34}, {\"sel\": \"#term-tab-add\", \"w\": 30, \"h\": 30}, {\"sel\": \".term-tab-close\", \"w\": 15, \"h\": 13}, {\"sel\": \".term-icon-btn\", \"w\": 34, \"h\": 34}]"
+  },
+  {
+   "name": "pwa[phone]: menu controls \u226544px",
+   "ok": false,
+   "detail": "[{\"id\": \"term-install\", \"w\": 252, \"h\": 32}, {\"id\": \"term-notif\", \"w\": 252, \"h\": 32}, {\"id\": \"term-paste-image\", \"w\": 252, \"h\": 32}, {\"id\": \"term-alerts\", \"w\": 113, \"h\": 28}, {\"id\": \"term-theme\", \"w\": 252, \"h\": 32}, {\"id\": \"term-desktop-link\", \"w\": 252, \"h\": 32}, {\"id\": \"term-logout\", \"w\": 252, \"h\": 32}]"
+  },
+  {
+   "name": "console: no unexpected console.error (401 /api/auth/me pre-login excluded)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pageerror: none",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "console_errors": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:18190/api/auth/me"
+ ],
+ "pageerrors": []
+}

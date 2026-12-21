@@ -1,0 +1,138 @@
+{
+ "results": [
+  {
+   "name": "desktop: login completes, desktop ready",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop[light]: terminal window opens (xterm mounted)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop[light]: WS status reaches connected",
+   "ok": true,
+   "detail": "host"
+  },
+  {
+   "name": "desktop[light]: PTY round-trip (echo \u2192 output)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: target picker modal opens with options",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: picker closes on Escape",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: Alt+N opens a second tab",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: tab close button works",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop[dark]: terminal window opens (xterm mounted)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop[dark]: WS status reaches connected",
+   "ok": true,
+   "detail": "host"
+  },
+  {
+   "name": "desktop[dark]: PTY round-trip (echo \u2192 output)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: window header exposes maximize/close controls",
+   "ok": true,
+   "detail": "['Close', 'Maximize', 'Close tab', 'Close']"
+  },
+  {
+   "name": "pwa[light]: main terminal view renders",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[light]: xterm pane mounted",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[light]: status pill connected",
+   "ok": true,
+   "detail": "shell"
+  },
+  {
+   "name": "pwa[light]: PTY round-trip",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[light]: menu opens",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[light]: new tab via + button",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[dark]: main terminal view renders",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[dark]: xterm pane mounted",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[dark]: status pill connected",
+   "ok": true,
+   "detail": "shell"
+  },
+  {
+   "name": "pwa[dark]: PTY round-trip",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[dark]: menu opens",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pwa[dark]: new tab via + button",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "console: no unexpected console.error",
+   "ok": false,
+   "detail": "Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:18190/api/auth/me"
+  },
+  {
+   "name": "pageerror: none",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "console_errors": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:18190/api/auth/me"
+ ],
+ "pageerrors": []
+}
