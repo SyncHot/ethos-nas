@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T06:45:14+00:00",
+  "generated_at": "2026-12-21T07:03:51+00:00",
   "latest": {
-    "version": "2.57.33",
-    "git_sha": "9a061ce",
-    "git_sha_full": "9a061ce27a9f902a12e4e5636ae13cb8668eb332",
-    "build": 923,
-    "released_at": "2026-12-21T06:45:14+00:00",
-    "notes": "PWA offline downloads: the downloaded notification renders in English (last Polish UI copy from the Music/Books i18n effort)"
+    "version": "2.57.34",
+    "git_sha": "c903d63",
+    "git_sha_full": "c903d63dd9859d3ee002e3039a38bd995bb68e63",
+    "build": 926,
+    "released_at": "2026-12-21T07:03:51+00:00",
+    "notes": "Settings: the Retry button on error cards now reloads the section"
   },
   "releases": [
+    {
+      "version": "2.57.34",
+      "git_sha": "c903d63",
+      "git_sha_full": "c903d63dd9859d3ee002e3039a38bd995bb68e63",
+      "build": 926,
+      "released_at": "2026-12-21T07:03:51+00:00",
+      "notes": "Settings: the Retry button on error cards now reloads the section"
+    },
     {
       "version": "2.57.33",
       "git_sha": "9a061ce",
@@ -201,14 +209,6 @@
       "build": 850,
       "released_at": "2026-12-20T13:08:57+00:00",
       "notes": "Files: search debounce moved off window; remaining cross-module globals documented — completes the P3-03 cleanup (#215)"
-    },
-    {
-      "version": "2.57.9",
-      "git_sha": "bd09bf9",
-      "git_sha_full": "bd09bf9c982ccc1543942e43686dee49376b4bec",
-      "build": 846,
-      "released_at": "2026-12-20T12:58:30+00:00",
-      "notes": "Files: inline handlers replaced with delegated data-action listeners; window.fm* globals removed (no behaviour change); grid/list view toggle and hidden-files toggle fixed"
     }
   ]
 }
