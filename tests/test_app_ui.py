@@ -265,9 +265,12 @@ def main() -> int:
     # Silent-fail guard (#274): a /api/smart/raid fetch error must render an
     # error card with Retry, never an empty innerHTML.
     _raid_catch = app_src("smart.js").split("async function loadRaid", 1)[1].split("function _raidCard", 1)[0]
-    check("SMART RAID fetch errors show a retryable error card (#274)",
-          "errorState(" in _raid_catch and "wireStateActions(host, { retry: () => loadRaid() })" in _raid_catch
-          and "host.innerHTML = '';" not in _raid_catch)
+    check(
+        "SMART RAID fetch errors show a retryable error card (#274)",
+        "errorState(" in _raid_catch
+        and "wireStateActions(host, { retry: () => loadRaid() })" in _raid_catch
+        and "host.innerHTML = '';" not in _raid_catch,
+    )
     check("Cron previews schedules", "/api/cron/preview" in app_src("cron.js"))
     check("Processes can force-kill", "signal=${encodeURIComponent(signal)}" in app_src("processes.js"))
     check("Processes link to container logs", "openLogs({ container:" in app_src("processes.js"))
