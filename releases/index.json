@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T07:18:06+00:00",
+  "generated_at": "2026-12-21T07:30:47+00:00",
   "latest": {
-    "version": "2.57.37",
-    "git_sha": "5393adb",
-    "git_sha_full": "5393adb37f778a656d4be869899652e6733421b2",
-    "build": 934,
-    "released_at": "2026-12-21T07:18:06+00:00",
-    "notes": "Setup: re-running setup_service.sh takes ETHOS_DATA_DIR from ethos.env for the update-helper confs, so a DATA_DIR move no longer splits backend and helpers (#122)"
+    "version": "2.57.38",
+    "git_sha": "1691718",
+    "git_sha_full": "1691718baa54388833a8e563b14f4cfe2b077070",
+    "build": 938,
+    "released_at": "2026-12-21T07:30:47+00:00",
+    "notes": "Services: EthOS NAS card refreshes on tab entry and with auto-refresh while active (#260)"
   },
   "releases": [
+    {
+      "version": "2.57.38",
+      "git_sha": "1691718",
+      "git_sha_full": "1691718baa54388833a8e563b14f4cfe2b077070",
+      "build": 938,
+      "released_at": "2026-12-21T07:30:47+00:00",
+      "notes": "Services: EthOS NAS card refreshes on tab entry and with auto-refresh while active (#260)"
+    },
     {
       "version": "2.57.37",
       "git_sha": "5393adb",
@@ -201,14 +209,6 @@
       "build": 864,
       "released_at": "2026-12-20T19:17:50+00:00",
       "notes": "Desktop shell: login screen extracted to login.css + js/login.js (index.html <300 lines); terminal status colours follow theme tokens (#232)"
-    },
-    {
-      "version": "2.57.13",
-      "git_sha": "a2a8cd2",
-      "git_sha_full": "a2a8cd2349688bb3bd4e401e0544f7f29add28be",
-      "build": 862,
-      "released_at": "2026-12-20T18:59:34+00:00",
-      "notes": "Desktop shell: chrome stylesheet extracted to static/css/desktop.css; primary buttons follow the accent token"
     }
   ]
 }
