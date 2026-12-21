@@ -41,8 +41,39 @@ const TABS = [
     { id: 'available', label: 'Available', title: 'Available Packages', subtitle: 'Signed catalog from every enabled source.' },
     { id: 'installed', label: 'Installed', title: 'Installed Packages', subtitle: 'Services, native windows and engine packages on this NAS.' },
     { id: 'updates', label: 'Updates', title: 'Package Updates', subtitle: 'Versions newer than the installed ones.' },
+    { id: 'pwa', label: 'Phone apps', title: 'Phone Apps', subtitle: 'Installable phone apps (PWAs) served by this NAS.' },
     { id: 'sources', label: 'Sources', title: 'Package Sources', subtitle: 'Signed repositories and their trust level.' },
 ];
+
+// The "Phone apps" shelf (docs/pwa-apps-inventory.md § Decyzja): core PWAs are
+// phone channels, not signed catalog packages — they get a discovery card here
+// instead. #324 establishes the pattern with /videos; #323/#325/#326/#327 add
+// the remaining apps by appending entries (no other change needed).
+const PWA_APPS = [
+    {
+        id: 'videos',
+        name: 'Video Station',
+        path: '/videos',
+        icon: 'video',
+        description: 'Your video library on the phone — installable app, offline support and push notifications.',
+    },
+];
+
+// Per-browser "installed on this phone" marker; the NAS cannot see other
+// devices, so the pin is a local bookmark, not a server state (#324).
+const PWA_PIN_KEY = 'ethos-pwa-pinned';
+
+function _pwaPinned() {
+    try { return JSON.parse(localStorage.getItem(PWA_PIN_KEY) || '[]'); } catch { return []; }
+}
+
+function _pwaSetPinned(id, pinned) {
+    try {
+        const list = new Set(_pwaPinned());
+        if (pinned) list.add(id); else list.delete(id);
+        localStorage.setItem(PWA_PIN_KEY, JSON.stringify([...list]));
+    } catch { /* storage disabled */ }
+}
 
 let shell = null;
 
@@ -420,7 +451,7 @@ function _renderFilterBar() {
 function _syncToolbar() {
     const root = shell?.root;
     if (!root) return;
-    const catalogTab = _pkg.tab !== 'sources';
+    const catalogTab = _pkg.tab !== 'sources' && _pkg.tab !== 'pwa';
     const search = root.querySelector('#pkgSearchWrap');
     if (search) search.hidden = !catalogTab;
     const filters = root.querySelector('#pkgFilterBar');
@@ -463,6 +494,8 @@ function _renderContent() {
         _renderInstalled(content);
     } else if (_pkg.tab === 'updates') {
         _renderUpdates(content);
+    } else if (_pkg.tab === 'pwa') {
+        _renderPwa(content);
     } else if (_pkg.tab === 'sources') {
         _renderSources(content);
     } else {
@@ -540,6 +573,61 @@ function _card(pkg) {
             <p class="ui-muted pkg-card-desc">${escapeHtml(pkg.description || '')}</p>
             <p class="ui-muted pkg-card-meta" title="${escapeAttr(meta)}">${escapeHtml(meta)}</p>
             <div class="pkg-card-foot">${action}</div>
+        </article>`;
+}
+
+// ── Phone apps shelf (#324) ─────────────────────────────────────────────
+// One card per core PWA: open link, copy link, add-to-homescreen instructions
+// and a local "installed" pin. Only shared .ui-*/.pkg-card-* classes — no
+// style injection, no hardcoded colours (docs/app-ui.md).
+function _renderPwa(content) {
+    content.innerHTML = `<div class="ui-grid" data-testid="pkg-pwa-grid">
+        ${PWA_APPS.map(_pwaCard).join('')}</div>
+        <p class="ui-muted">Phone apps are installable web apps served by this NAS — open the link on your phone and add it to the home screen.</p>`;
+    content.querySelectorAll('[data-pwa-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(btn.dataset.pwaCopy);
+            addNotification('Link copied to clipboard', 'success');
+        } catch (err) {
+            logError('Packages: could not copy the app link', err?.detail || err?.message);
+        }
+    }));
+    content.querySelectorAll('[data-pwa-pin]').forEach((btn) => btn.addEventListener('click', () => {
+        const id = btn.dataset.pwaPin;
+        _pwaSetPinned(id, !_pwaPinned().includes(id));
+        _renderContent();
+    }));
+}
+
+function _pwaCard(app) {
+    const url = `${location.origin}${app.path}`;
+    const pinned = _pwaPinned().includes(app.id);
+    return `
+        <article class="ui-panel ui-card pkg-card" data-testid="pkg-pwa-card-${escapeAttr(app.id)}">
+            <div class="pkg-card-head">
+                <div class="ui-card-icon">${uiIcon(app.icon, 26)}</div>
+                <div class="pkg-card-title">
+                    <h2>${escapeHtml(app.name)}</h2>
+                    <div class="pkg-card-caps">
+                        ${pinned ? '<span class="ui-tag is-ok" data-testid="pkg-pwa-installed">Installed on this browser</span>' : ''}
+                        <span class="ui-tag">${escapeHtml(app.path)}</span>
+                    </div>
+                </div>
+            </div>
+            <p class="ui-muted pkg-card-desc">${escapeHtml(app.description)}</p>
+            <div class="pkg-card-foot ui-row">
+                <a class="ui-btn small primary" href="${escapeAttr(app.path)}" target="_blank" rel="noopener" data-testid="pkg-pwa-open-${escapeAttr(app.id)}" title="Open ${escapeAttr(app.path)} in a new tab">${uiIcon('link', 12)} Open</a>
+                <button class="ui-btn small" data-pwa-copy="${escapeAttr(url)}" data-testid="pkg-pwa-copy-${escapeAttr(app.id)}" title="Copy the install link">Copy link</button>
+                <button class="ui-btn small" data-pwa-pin="${escapeAttr(app.id)}" data-testid="pkg-pwa-pin-${escapeAttr(app.id)}">${pinned ? 'Unmark installed' : 'Mark as installed'}</button>
+            </div>
+            <details class="pkg-card-install">
+                <summary>Install on your phone</summary>
+                <ol class="ui-muted">
+                    <li>Open the link above in your phone browser (same network, or through your VPN).</li>
+                    <li>Log in with your EthOS account.</li>
+                    <li>Browser menu → “Add to Home Screen” — the app installs and opens like a native one.</li>
+                </ol>
+            </details>
         </article>`;
 }
 

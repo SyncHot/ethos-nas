@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.66] - 2026-12-21
+### Added
+- Package Center: new “Phone apps” shelf with a discovery card for the `/videos` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker (#324). First step of the PWA shelf pattern from `docs/pwa-apps-inventory.md`.
+
 ## [2.57.65] - 2026-12-21
 ### Added
 - Music: playback phase timing (#304) — every played track logs one line with resolve / first-byte / canplay / play durations (console `[music-perf]` + Logs app as “Music playback phases”), so stream latency can be measured without guessing. Measurement only; playback behaviour is unchanged.
