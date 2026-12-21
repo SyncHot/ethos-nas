@@ -17,6 +17,7 @@ import { getToken } from '../core/api.js';
 import { logError, setLogContext } from '../core/logger.js';
 import * as offline from './offline.js';
 import { authed, showApp, showLogin, startApp } from './state.js';
+import { wirePublicUi } from './wire.js';
 
 setLogContext({ app: 'music' });
 
@@ -27,6 +28,11 @@ if (authed() && getToken()) {
         showLogin('Could not load the app');
     });
 } else {
+    // The login form must be wired before it is shown (#263): without a
+    // submit handler the browser falls back to a native GET and leaks the
+    // credentials into the URL. wirePublicUi() is idempotent (ui.wired
+    // guard), so the later startApp() call will not double-bind.
+    wirePublicUi();
     // Expired session + no network is a normal flight mode, not a sign-out:
     // unlock the Downloads view when finished tracks are on the device.
     offline.initOffline()

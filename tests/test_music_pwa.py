@@ -457,6 +457,32 @@ def main() -> int:
                 page.get_attribute('link[rel="manifest"]', "href") == "/manifest-music.webmanifest",
             )
 
+            # 1b. regression #263 — the login form must actually log in. The
+            # submit handler used to be wired only inside startApp(), so on a
+            # first visit the form fell back to a native GET: credentials in
+            # the URL and no session. Mock /api/auth/login (no PAM user here)
+            # and drive the real form.
+            page.route(
+                "**/api/auth/login",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({"token": token}),
+                ),
+            )
+            page.route("**/api/music/**", handler)
+            page.evaluate("localStorage.setItem('ethos.music.offline.mirrorAck', '1');")
+            page.fill("#mu-username", "music-pwa")
+            page.fill("#mu-password", "definitely-wrong-but-mocked")
+            page.click("#mu-login-submit")
+            page.wait_for_selector('[data-testid="music-app"]', state="visible", timeout=10000)
+            check("form login enters the app (#263)", page.is_visible('[data-testid="music-app"]'))
+            check(
+                "form login keeps credentials out of the URL (#263)",
+                "password=" not in page.url and "username=" not in page.url,
+                page.url,
+            )
+
             # 2. signed-in session (JWT injected like an existing desktop session)
             page.add_init_script(
                 f"localStorage.setItem('token', {json.dumps(token)});"
@@ -476,10 +502,18 @@ def main() -> int:
 
             # 3. search → one mocked result
             page.click('[data-testid="music-nav-search"]')
+            page.wait_for_selector("#mu-search-input", state="visible", timeout=8000)
             page.fill("#mu-search-input", "test")
             page.press("#mu-search-input", "Enter")
-            page.wait_for_selector(".mu-row-title", timeout=8000)
-            check("search renders a track", "Testowy utwór" in page.inner_text("#mu-results"))
+            # Scope to #mu-results: a bare .mu-row-title can also match home
+            # rows while the search view is still painting (#263 flow loads
+            # the app twice, which shifts the paint timing).
+            page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
+            check(
+                "search renders a track",
+                "Testowy utwór" in page.inner_text("#mu-results"),
+                f"url={page.url} results={page.inner_text('#mu-results')[:300]!r} rows={page.locator('.mu-row-title').count()}",
+            )
 
             # 3b. tapping a result plays the whole result list, not one track
             page.wait_for_timeout(600)  # let a debounced re-search finish re-rendering

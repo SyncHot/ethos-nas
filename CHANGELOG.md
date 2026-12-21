@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.43] - 2026-12-21
+### Fixed
+- Music PWA: the sign-in form now actually logs in — the submit handler was only wired after the app started, so on a first visit clicking "Sign in" sent the credentials in the URL (browser history and access logs) and never completed the login; a Playwright regression test now drives the real form (#263).
+
 ## [2.57.42] - 2026-12-21
 ### Fixed
 - Music PWA: home tile labels now meet WCAG AA contrast (≥4.5:1) in both themes — the Radio and Library tiles use darkened backgrounds (#117a06 / #3b5fc0), measured 5.51:1 and 5.86:1 against the white label, including the hover state (#264).
