@@ -18,7 +18,9 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Dict, List
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from backend.services import path_scope
 
 # Reuse the gallery router's media discovery + config so the two apps always
 # agree on what "the library" is.
@@ -31,7 +33,12 @@ from backend.routers.gallery import (
 
 logger = logging.getLogger("ethos-nas.routers.moments")
 
-router = APIRouter()
+# #255 — the moments endpoints read the *caller's* gallery library
+# (gallery_index._library() resolves via path_scope.current_identity()).
+# Without the scope_request dependency the contextvar stays at its empty
+# default, every request resolves to the "default" library and the feed is
+# always empty even when /api/gallery/items serves a populated index.
+router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 
 # ── Shared helpers ────────────────────────────────────────────────────────────

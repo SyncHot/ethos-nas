@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.30] - 2026-12-21
+### Fixed
+- Photos/Moments: the Highlights feed (stats, timeline, highlights, month expand) no longer shows "0 memories" — the moments endpoints now resolve the caller's own gallery library instead of always reading an empty default one (#255).
+
 ## [2.57.29] - 2026-12-21
 ### Changed
 - Desktop shell: internal reorganisation — `app.js` is back to imports + wiring (568 → 149 lines); the package window renderers moved to `package-windows.js`, the topbar clock/resource chip to `core/topbar-metrics.js`; no behaviour change (#239).
