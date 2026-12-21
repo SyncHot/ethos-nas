@@ -92,6 +92,7 @@ const SHELL_URLS = [
     '/static/music/menus.js',
     '/static/music/nav.js',
     '/static/music/net.js',
+    '/static/music/perf.js',
     '/static/music/playback.js',
     '/static/music/player-ui.js',
     '/static/music/state.js',

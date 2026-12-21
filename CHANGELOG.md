@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.65] - 2026-12-21
+### Added
+- Music: playback phase timing (#304) — every played track logs one line with resolve / first-byte / canplay / play durations (console `[music-perf]` + Logs app as “Music playback phases”), so stream latency can be measured without guessing. Measurement only; playback behaviour is unchanged.
+
 ## [2.57.64] - 2026-12-21
 ### Fixed
 - Music: YouTube playback no longer fails at random with “Could not play… Check your connection” — a transient resolve failure (YouTube bot-check, engine hiccup) now gets one bounded retry on the server before the player sees an error (#268).

@@ -11,6 +11,7 @@
 
 import { isEpisode, playSrc, tkey } from './api.js';
 import * as offline from './offline.js';
+import { beginPlaybackPerf } from './perf.js';
 
 /** EQ centre frequencies (Hz) and the device-side preference key. */
 const EQ_BANDS = [60, 250, 1000, 4000, 12000];
@@ -455,13 +456,15 @@ export class Engine {
         this._emit('track');
         this._updateMediaSession();
         this.saveSession();
+        // #304: measure playback phases (resolve → first byte → play). Measurement only.
+        this._perf = beginPlaybackPerf(track, this.audio);
         // HLS radio on a browser without native support needs hls.js.
         if (track.is_live && track.hls) {
             const native = this.audio.canPlayType('application/vnd.apple.mpegurl') !== '';
             if (!native) {
                 const attached = await this._attachHls(playSrc(track));
                 if (seq !== this._seq) return;
-                if (attached) { this.audio.play().catch(() => {}); return; }
+                if (attached) { this._perf?.markResolved(); this.audio.play().catch(() => {}); return; }
             }
         } else {
             this._destroyHls();
@@ -470,6 +473,7 @@ export class Engine {
         try { src = await offline.localAudio(track); } catch { src = null; }
         if (seq !== this._seq) return;                       // another track was chosen
         this.audio.src = src || playSrc(track);
+        this._perf?.markResolved();
         // Only route through WebAudio when the user actually wants EQ/normalisation;
         // a suspended context (no gesture yet) must never silence playback.
         if (this.eq?.on || this.eq?.normalize) this._ensureGraph();

@@ -365,6 +365,31 @@ verification, boot timings (`navigation` entry), service-worker control, the
 last few connection failures (a ring filled by `noteNetworkError`) and the app
 version. “Kopiuj raport” puts the same data on the clipboard for a bug report.
 
+### Playback phase timing (#304)
+
+`frontend/static/music/perf.js` timestamps one playback attempt per track —
+from `_playCurrent()` start to the first `playing` event — and logs the phases
+once, in one line, with the track title/artist:
+
+| Phase | Meaning |
+|---|---|
+| `resolveMs` | request start → stream source resolved (`audio.src` assigned; includes the offline-copy lookup) |
+| `firstByteMs` | request start → first `progress` event on the `<audio>` element (≈ first audio bytes received) |
+| `canplayMs` | request start → `canplay` (enough data buffered to start) |
+| `playMs` | request start → `playing` (audible playback actually began) |
+
+Where to read it:
+
+- **Console:** one `console.info('[music-perf]', …)` line per played track.
+- **Logs app:** a `Music playback phases` info event via `core/logger.js`
+  (`/api/logs/ingest`). The logger's default level is `warning`, so raise it
+  (`localStorage.ethosLogLevel = 'info'`) to see these events in the Logs app.
+
+Measurement only — it never changes playback behaviour, caching or the UI, and
+adds no dependencies. A blocked autoplay (no user gesture yet) means `playing`
+never fires and no line is logged for that attempt; a stream error logs the
+phases collected so far with `–` for the missing ones.
+
 ## Feature parity with the retired APK
 
 | Android app | `/music` PWA |
