@@ -216,6 +216,23 @@ network. A newly seen `git_sha` emits one Notification Center event
 | `ETHOS_EXTENSION_DOWNLOAD_URL` | `…/ethos-nas-chrome-extensions/releases/latest/download/ethos-nas-downloader.zip` | Browser-extension fallback link |
 | `ETHOS_EXTENSION_ZIP_PATH` | *(auto)* | browser-extension zip (file or folder); defaults to `apks/extension/` |
 
+## Moving DATA_DIR (runbook)
+
+`ETHOS_DATA_DIR` lives in `/etc/ethos-nas/ethos.env` (the unit's `EnvironmentFile`),
+but the privileged helpers read their own root-owned confs: `/etc/ethos-nas/update.conf`
+(`deploy/ethos-update`, `deploy/ethos-os-image`, `deploy/ethos-provision`) and
+`/etc/ethos-nas/os-update.conf` (`deploy/ethos-os-update`). After moving the data
+directory, **update both confs** — or simply re-run `setup_scripts/setup_service.sh`,
+which since #122 prefers `ETHOS_DATA_DIR` from `ethos.env` when it rewrites them.
+A stale conf is a split-brain: the backend writes `<DATA_DIR>/update/request.json`
+to the new directory while the helper looks for it in the old one and fails with
+`no update requested` (exit 4). Quick check for drift:
+
+```bash
+sudo grep -H '^DATA_DIR=' /etc/ethos-nas/update.conf /etc/ethos-nas/os-update.conf
+sudo grep '^ETHOS_DATA_DIR=' /etc/ethos-nas/ethos.env
+```
+
 ## Releasing
 
 ```bash

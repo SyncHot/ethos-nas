@@ -101,6 +101,13 @@ def main() -> int:
     check("writes the public key", 'UPDATE_PUBKEY_PEM' in installer and "openssl pkey -pubin -inform DER" in installer)
     check("removes helper/conf/key on uninstall",
           'rm -f "${UPDATE_HELPER_BIN}" "${UPDATE_CONF}" "${UPDATE_PUBKEY_PEM}"' in installer)
+    # DATA_DIR single source of truth (#122): the unit reads ETHOS_DATA_DIR
+    # from /etc/ethos-nas/ethos.env, so the installer must prefer that value
+    # when (re)writing update.conf / os-update.conf — otherwise a DATA_DIR move
+    # splits the backend and the privileged helpers apart.
+    check("helper confs follow ETHOS_DATA_DIR from ethos.env (#122)",
+          "sed -n 's/^[[:space:]]*ETHOS_DATA_DIR=//p' /etc/ethos-nas/ethos.env" in installer
+          and 'UPDATE_DATA_DIR="${ENV_DATA_DIR:-${ETHOS_DATA_DIR:-' in installer)
 
     print("\n[key consistency]")
     match = re.search(r'^RELEASE_PUBKEY_B64 = "([^"]+)"', config, re.MULTILINE)
