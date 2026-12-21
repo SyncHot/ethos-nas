@@ -265,6 +265,56 @@ def main() -> int:
                 empty_rendered = False
             check("empty result set renders the empty state", empty_rendered)
 
+            # ── #281: Retry on the error card re-runs the search ──
+            page.fill('[data-testid="us-query-input"]', "gamma")
+            page.press('[data-testid="us-query-input"]', "Enter")
+            check("failing search request is issued", wait_pending(1))
+            page.evaluate(
+                """() => {
+                    const entry = window.__searchGate.pending.find((p) => !p.settled);
+                    entry.reject(new Error('HTTP 500 injected'));
+                }"""
+            )
+            try:
+                wait_for_js(
+                    page,
+                    """() => document.querySelector('[data-testid="us-results"] .ethos-error [data-state-action="retry"]') !== null""",
+                    timeout=8000,
+                )
+                error_card = True
+            except AssertionError:
+                error_card = False
+            check("error card with a Retry button renders on failure (#281)", error_card)
+            calls_before_retry = page.evaluate("window.__searchGate.calls.length")
+            page.click('[data-testid="us-results"] [data-state-action="retry"]')
+            try:
+                wait_for_js(
+                    page,
+                    f"() => window.__searchGate.calls.length === {calls_before_retry + 1}",
+                    timeout=8000,
+                )
+                retry_issued = True
+            except AssertionError:
+                retry_issued = False
+            check("Retry re-issues the search request (#281)", retry_issued)
+            page.evaluate(
+                """() => {
+                    const entry = window.__searchGate.pending.find((p) => !p.settled);
+                    entry.resolve(new Response(JSON.stringify({ query: 'gamma', total: 0, roots: [], skipped_roots: [] }),
+                        { status: 200, headers: { 'Content-Type': 'application/json' } }));
+                }"""
+            )
+            try:
+                wait_for_js(
+                    page,
+                    "() => !document.querySelector('[data-testid=\"us-results\"] .ethos-error')",
+                    timeout=8000,
+                )
+                error_gone = True
+            except AssertionError:
+                error_gone = False
+            check("error card disappears after a successful retry (#281)", error_gone)
+
             check("no JS errors during the run", not errors, "; ".join(errors[:3]))
 
             browser.close()

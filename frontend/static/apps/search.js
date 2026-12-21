@@ -3,7 +3,7 @@
 // /api/files/search-roots.
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../core/utils.js';
 import { apiRequest, getToken } from '../core/api.js';
-import { errorState } from '../core/states.js';
+import { errorState, wireStateActions } from '../core/states.js';
 import { uiIcon } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
@@ -223,7 +223,8 @@ async function doSearch() {
     } catch (err) {
         if (!isCurrent()) return; // superseded or aborted — a newer request owns the UI
         state.results = null;
-        shell.view.querySelector('#usResults').innerHTML = errorState({ detail: err?.detail || err?.message || 'Search failed' });
+        resultsEl.innerHTML = errorState({ detail: err?.detail || err?.message || 'Search failed' });
+        wireStateActions(resultsEl, { retry: () => doSearch() }); // #281: make the Retry button live
         shell.setStatus('Search failed', 'error');
         logError('Search: request failed', err?.detail || err?.message);
     } finally {
