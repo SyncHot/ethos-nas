@@ -142,7 +142,10 @@ def static_checks(failures: list[str]) -> None:
     check("context menu offers Extract here", "fm-ctx-extract'" in ctx_js)
     check("context menu offers Extract to…", "fm-ctx-extract-to" in ctx_js)
     check("destination dialog has a folder picker", "pickFolder(" in archive_js and "fm-extract-browse" in archive_js)
-    check("extract is excluded from the duplicate WS toast", "'delete_soft', 'delete_hard', 'restore', 'extract'" in events_js)
+    check(
+        "extract is excluded from the duplicate WS toast",
+        "'delete_soft', 'delete_hard', 'restore', 'extract'" in events_js,
+    )
 
     check("no shell=True in the extraction service", "shell=True" not in py)
     check("no shell=True in the files router", "shell=True" not in router)
