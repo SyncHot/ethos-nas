@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T08:27:13+00:00",
+  "generated_at": "2026-12-21T08:35:51+00:00",
   "latest": {
-    "version": "2.57.41",
-    "git_sha": "eaa79f2",
-    "git_sha_full": "eaa79f2c9e27df427b86be07f3baf4f7917846d2",
-    "build": 948,
-    "released_at": "2026-12-21T08:27:13+00:00",
-    "notes": "Music PWA: touch targets now meet the 44 px minimum (WCAG 2.5.5) — chips, tabs and settings controls gained a transparent hit-area extension with unchanged layout"
+    "version": "2.57.42",
+    "git_sha": "25a081e",
+    "git_sha_full": "25a081e407cb7148c3e564e8429b41054bb890ef",
+    "build": 950,
+    "released_at": "2026-12-21T08:35:51+00:00",
+    "notes": "Music PWA: home tile labels now meet WCAG AA contrast in both themes"
   },
   "releases": [
+    {
+      "version": "2.57.42",
+      "git_sha": "25a081e",
+      "git_sha_full": "25a081e407cb7148c3e564e8429b41054bb890ef",
+      "build": 950,
+      "released_at": "2026-12-21T08:35:51+00:00",
+      "notes": "Music PWA: home tile labels now meet WCAG AA contrast in both themes"
+    },
     {
       "version": "2.57.41",
       "git_sha": "eaa79f2",
@@ -201,14 +209,6 @@
       "build": 875,
       "released_at": "2026-12-20T21:09:16+00:00",
       "notes": "Files: internal reorganisation — Trash view moved to its own module, no behaviour change"
-    },
-    {
-      "version": "2.57.17",
-      "git_sha": "e125791",
-      "git_sha_full": "e1257912b8900de786fd85eec61b264cb427b0e5",
-      "build": 872,
-      "released_at": "2026-12-20T19:55:42+00:00",
-      "notes": "App windows: last decorative emoji replaced with shared SVG icons; guard test keeps chrome emoji-free"
     }
   ]
 }
