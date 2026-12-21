@@ -12,7 +12,7 @@
 //   notifications.{toast, emit, open}, log(), logger.{...},
 //   escape.{html, attr, js}, openApp(appId), setDesktopGutter(px).
 
-import { apiFetch, apiJsonFetch, apiRequest, getToken } from './api.js';
+import { apiFetch, apiJsonFetch, apiRequest, getToken, readErrorDetail } from './api.js';
 import { addNotification, openNotifications } from './notification-center.js';
 import { log } from './logger.js';
 import { escapeHtml, escapeAttr, jsAttr } from './utils.js';
@@ -92,7 +92,7 @@ function cleanupMounted() {
 async function mountCandidate(pkg) {
     const host = ensureHost();
     const response = await apiFetch(`${packageBase(pkg)}/ui/${pkg.ui.ribbon.entry}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(await readErrorDetail(response));
     const source = await response.text();
     const blobUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     let module;

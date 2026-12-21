@@ -5,7 +5,7 @@
 // Built-in wallpapers are pure-CSS gradients (.wallpaper-* classes in index.html);
 // "custom" swaps in an uploaded image served from /api/appearance/wallpaper/image.
 
-import { apiFetch, getToken } from './api.js';
+import { apiFetch, getToken, readErrorDetail } from './api.js';
 import { currentLayoutOwner } from './desktop-layout.js';
 
 export const WALLPAPER_IDS = ['aurora', 'dusk', 'meadow', 'tide', 'graphite'];
@@ -129,11 +129,7 @@ export async function uploadCustomWallpaper(file) {
     const form = new FormData();
     form.append('file', file);
     const res = await apiFetch(API_PATH + '/upload', { method: 'POST', body: form });
-    if (!res.ok) {
-        let detail = `HTTP ${res.status}`;
-        try { detail = (await res.json()).detail || detail; } catch (_) {}
-        throw new Error(detail);
-    }
+    if (!res.ok) throw new Error(await readErrorDetail(res));
     _saveLocal(CUSTOM_ID);
     applyWallpaper(CUSTOM_ID);
     return CUSTOM_ID;
@@ -142,7 +138,7 @@ export async function uploadCustomWallpaper(file) {
 /** Reset to the default wallpaper and delete the user's custom image. */
 export async function resetWallpaper() {
     const res = await apiFetch(API_PATH, { method: 'DELETE' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(await readErrorDetail(res));
     _saveLocal(DEFAULT_WALLPAPER);
     applyWallpaper(DEFAULT_WALLPAPER);
     return DEFAULT_WALLPAPER;

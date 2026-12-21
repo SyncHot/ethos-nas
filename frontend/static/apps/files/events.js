@@ -8,7 +8,7 @@
 //
 // Cycle note: every binding from ../files.js and ./load.js is only read inside
 // function bodies, so the cycles are safe (see the note in apps/files.js).
-import { apiFetch } from '../../core/api.js';
+import { apiJsonFetch } from '../../core/api.js';
 import { connectWs } from '../../core/ws.js';
 import { startUpload, getUploadStatus } from '../../core/upload-engine.js';
 import { addNotification } from '../../core/notification-center.js';
@@ -124,9 +124,7 @@ export async function _silentRefetch(root) {
     const seq = state._loadSeq || 0;
 
     try {
-        const resp = await apiFetch(`/api/files?path=${encodeURIComponent(state.path)}`);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
+        const data = await apiJsonFetch(`/api/files?path=${encodeURIComponent(state.path)}`);
         // A navigation/search started while this request was in flight — drop it.
         if ((state._loadSeq || 0) !== seq || state._inTrash || state._searchTerm) return;
 

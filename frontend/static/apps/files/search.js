@@ -6,7 +6,7 @@
 // function bodies, never at module-evaluation time (same pattern as
 // files/trash.js and fm-controls.js).
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../../core/utils.js';
-import { apiFetch } from '../../core/api.js';
+import { apiJsonFetch } from '../../core/api.js';
 import { uiIcon } from '../../core/icons.js';
 import {
     _getActiveFmRoot, _getFmStateForRoot, fmLoad, fmNavigateTo,
@@ -54,9 +54,7 @@ export async function fmSearch() {
     contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="spinner"></div></div>';
 
     try {
-        const resp = await apiFetch(`/api/files/search?q=${encodeURIComponent(searchTerm)}&path=${encodeURIComponent(state.path)}`);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
+        const data = await apiJsonFetch(`/api/files/search?q=${encodeURIComponent(searchTerm)}&path=${encodeURIComponent(state.path)}`);
         // Stale-response guard: user may have cleared or navigated while waiting
         if (state._searchTerm !== searchTerm) return;
         const results = data.results || [];

@@ -9,7 +9,7 @@
 // ../files.js is safe: every binding imported from files.js is only read
 // inside function bodies, never at module-evaluation time (same pattern as
 // files/dnd.js and files/archive.js).
-import { apiFetch } from '../../core/api.js';
+import { apiFetch, readErrorDetail } from '../../core/api.js';
 import { addNotification } from '../../core/notification-center.js';
 import { startTask } from '../../core/progress.js';
 import { showPrompt } from '../../core/modal.js';
@@ -59,7 +59,7 @@ export function fmPaste() { const root = _getActiveFmRoot(); if (!root) return; 
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({sources, dest_dir: destDir})
         });
-        if (!resp.ok) { const d = await resp.json().catch(() => ({})); addNotification(d.detail || `HTTP ${resp.status}`, 'error'); return; }
+        if (!resp.ok) { addNotification(await readErrorDetail(resp), 'error'); return; }
         const { op_id } = await resp.json();
         const result = await _trackFileOp(op_id, sources.length, op === 'cut' ? 'move' : 'copy');
         if (!result) return;  // tracking failed — clipboard kept for retry
@@ -79,14 +79,14 @@ export async function fmUndoLastOp() {
     const root = _getActiveFmRoot(); if (!root) return;
     try {
         const resp = await apiFetch('/api/files/undo', { method: 'POST' });
-        const d = await resp.json().catch(() => ({}));
         if (resp.ok) {
+            const d = await resp.json().catch(() => ({}));
             addNotification(`Undid ${d.kind === 'rename' ? 'rename' : 'move'} of ${d.undone} item${d.undone === 1 ? '' : 's'}`, 'success');
             fmLoad(undefined, root);
         } else if (resp.status === 404) {
             addNotification('Nothing to undo', 'info');
         } else {
-            addNotification(d.detail || `HTTP ${resp.status}`, 'error');
+            addNotification(await readErrorDetail(resp), 'error');
         }
     } catch (e) { addNotification(e.message, 'error'); }
 }
@@ -129,7 +129,7 @@ export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs =
             await new Promise(r => setTimeout(r, delayMs));
             delayMs = 1000;
             const resp = await apiFetch(`/api/files/ops/${opId}`);
-            if (!resp.ok) throw new Error(resp.status === 404 ? 'Operation no longer available (server restarted?)' : `HTTP ${resp.status}`);
+            if (!resp.ok) throw new Error(resp.status === 404 ? 'Operation no longer available (server restarted?)' : await readErrorDetail(resp));
             const snap = await resp.json();
             if (snap.status !== 'running') {
                 if (timer) { clearTimeout(timer); timer = null; }
@@ -235,8 +235,7 @@ export function fmRenameSelected() {
                 addNotification('Renamed to ' + newName, 'success');
                 fmLoad(undefined, root);
             } else {
-                const d = await resp.json().catch(() => ({}));
-                addNotification(d.detail || `HTTP ${resp.status}`, 'error');
+                addNotification(await readErrorDetail(resp), 'error');
                 nameEl.textContent = origText;
             }
         } catch (e) {
@@ -272,8 +271,7 @@ export async function _renameItem(name, path) {
                 addNotification('Renamed successfully', 'success');
                 fmLoad(undefined, root);   // refresh the window the rename started in
             } else {
-                const d = await resp.json();
-                addNotification(d.detail || `HTTP ${resp.status}`, 'error');
+                addNotification(await readErrorDetail(resp), 'error');
             }
         } catch (e) {
             addNotification(e.message, 'error');

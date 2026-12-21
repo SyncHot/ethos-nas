@@ -677,7 +677,7 @@ export function fmOpenItem(name, isDir) {
 }
 export function fmGoUp() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (state && state.path !== '/') { const parent = state.path.substring(0, state.path.lastIndexOf('/')) || '/'; fmNavigateTo(parent); } }
 // Surface the server's error detail (e.g. the permission explanation) instead of a bare HTTP status.
-async function _fmReportError(r) { let d = `HTTP ${r.status}`; try { d = (await r.json()).detail || d; } catch {} addNotification(d, 'error'); }
+async function _fmReportError(r) { addNotification(await readErrorDetail(r), 'error'); }
 export async function fmNewFolder() { const root = _getActiveFmRoot(); if (!root) return; const name = await showPrompt('New Folder', 'Enter folder name:'); if (name) { apiFetch('/api/files/mkdir', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path: _fmJoin(_getFmStateForRoot(root).path, name) }) }).then(r => r.ok ? fmLoad() : _fmReportError(r)).catch(e => addNotification(e.message, 'error')); } }
 export async function fmNewFile() { const root = _getActiveFmRoot(); if (!root) return; const name = await showPrompt('New File', 'Enter file name:'); if (name) { apiFetch('/api/files/touch', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path: _fmJoin(_getFmStateForRoot(root).path, name) }) }).then(r => r.ok ? fmLoad() : _fmReportError(r)).catch(e => addNotification(e.message, 'error')); } }
 

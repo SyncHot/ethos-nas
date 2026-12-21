@@ -5,7 +5,7 @@
 // and the timers self-terminate when the window is closed (isConnected guard)
 // — there is no app-close lifecycle hook in this codebase.
 
-import { apiFetch, isAdmin } from '../core/api.js';
+import { apiJsonFetch, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { connectWs } from '../core/ws.js';
 import { onAppClose } from '../core/window-manager.js';
@@ -183,9 +183,7 @@ function _paintUps(d) {
 async function _loadUps() {
     if (!_rootAlive() || !isAdmin()) return;
     try {
-        const res = await apiFetch('/api/system/ups');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        _paintUps(await res.json());
+        _paintUps(await apiJsonFetch('/api/system/ups'));
     } catch (err) {
         // #100: UPS is optional — log, never break the dashboard.
         logError('Overview: UPS status fetch failed', err?.message || String(err));
@@ -195,9 +193,7 @@ async function _loadUps() {
 async function _tick() {
     if (!_rootAlive()) return _stopOverview();
     try {
-        const res = await apiFetch('/api/system/status');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        _paintStats(await res.json());
+        _paintStats(await apiJsonFetch('/api/system/status'));
         _noteSuccess();
     } catch (err) {
         // #100: never swallow — log and surface staleness via the status pill.
@@ -294,10 +290,8 @@ function _paintStats(s) {
 async function _loadContainers() {
     if (!_rootAlive()) return;
     try {
-        const res = await apiFetch('/api/containers');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = await res.json();
-        const list = d.containers || [];
+        const d = await apiJsonFetch('/api/containers');
+        const list = d?.containers || [];
         const running = list.filter(c => c.status === 'running').length;
         const el = document.getElementById('ovContainers');
         if (el) el.textContent = `${running} running / ${list.length} total`;
@@ -366,9 +360,7 @@ function _paintHealth(health) {
 async function _loadHealth() {
     if (!_rootAlive()) return;
     try {
-        const res = await apiFetch('/api/health/status');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        _paintHealth(await res.json());
+        _paintHealth(await apiJsonFetch('/api/health/status'));
     } catch (err) {
         // #100: health is optional — log, never break the dashboard.
         logError('Overview: health fetch failed', err?.message || String(err));

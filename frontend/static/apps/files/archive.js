@@ -5,7 +5,7 @@
 // read inside function bodies, never at module-evaluation time (same pattern as
 // files/video.js, files/trash.js, files/search.js and files/contextmenu.js).
 import { escapeAttr } from '../../core/utils.js';
-import { apiFetch, isAdmin } from '../../core/api.js';
+import { apiFetch, isAdmin, readErrorDetail } from '../../core/api.js';
 import { startTask } from '../../core/progress.js';
 import { addNotification } from '../../core/notification-center.js';
 import { pickFolder } from '../../core/file-picker.js';
@@ -208,12 +208,11 @@ async function _offerArchiveToolsInstall(data) {
     addNotification('Installing archive tools…', 'info');
     try {
         const resp = await apiFetch(`/api/system/deps/${encodeURIComponent(requirement)}/install`, { method: 'POST' });
-        const out = await resp.json().catch(() => ({}));
         if (resp.ok) {
             addNotification('Archive tools installed', 'success');
             return true;
         }
-        addNotification(out.detail || `HTTP ${resp.status}`, 'error');
+        addNotification(await readErrorDetail(resp), 'error');
     } catch (e) {
         addNotification(e?.message || String(e), 'error');
     }

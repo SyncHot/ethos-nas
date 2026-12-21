@@ -17,7 +17,7 @@
 // Returns the selected absolute path (string), or null on cancel.
 
 import { escapeHtml, escapeAttr, getFileIcon, formatBytes } from './utils.js';
-import { apiFetch } from './api.js';
+import { apiFetch, apiJsonFetch } from './api.js';
 
 let _active = null;    // currently open picker state (only one at a time)
 let _lastPath = '/';   // remember the last browsed directory across pickers
@@ -62,16 +62,8 @@ function _rootFor(dir, roots) {
 
 async function _listDir(p) {
     // Directory listing endpoint (same one Files uses): GET /api/files?path=…
-    const resp = await apiFetch(`/api/files?path=${encodeURIComponent(p)}`);
-    if (!resp.ok) {
-        let detail = `HTTP ${resp.status}`;
-        try {
-            const payload = await resp.json();
-            detail = payload?.detail || payload?.error || detail;
-        } catch { /* non-JSON error body */ }
-        throw new Error(detail);
-    }
-    return resp.json();
+    // ApiError carries the backend `detail` (e.g. the 403 permission explanation).
+    return apiJsonFetch(`/api/files?path=${encodeURIComponent(p)}`);
 }
 
 /* ── Render + lifecycle (one overlay at a time) ─────────────────────────── */

@@ -7,7 +7,7 @@
 // safe: every binding imported from files.js is only read inside function
 // bodies, never at module-evaluation time (same pattern as files/dnd.js).
 import { escapeAttr, escapeHtml, hexToRgb } from '../../core/utils.js';
-import { apiFetch } from '../../core/api.js';
+import { apiFetch, apiJsonFetch } from '../../core/api.js';
 import { fetchIncoming } from '../../core/sharing-ui.js';
 import { addNotification } from '../../core/notification-center.js';
 import { uiIcon } from '../../core/icons.js';
@@ -114,8 +114,7 @@ function _refreshFmStarBadges(root) {
 export async function fmToggleFavorite(path) {
     const starred = !_fmIsFavorite(path);
     try {
-        const resp = await apiFetch('/api/files/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, starred }) });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        await apiJsonFetch('/api/files/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, starred }) });
         addNotification(starred ? `Added to Favorites: ${path}` : `Removed from Favorites: ${path}`, 'success');
     } catch (e) { addNotification(e.message, 'error'); return; }
     await fmLoadFavorites();

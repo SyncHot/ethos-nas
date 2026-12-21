@@ -5,7 +5,7 @@
 // binding imported from files.js is only read inside function bodies, never at
 // module-evaluation time (same pattern as files/trash.js, files/search.js and
 // files/contextmenu.js).
-import { apiFetch } from '../../core/api.js';
+import { apiFetch, readErrorDetail } from '../../core/api.js';
 import { showConfirm as showModalConfirm } from '../../core/modal.js';
 import { addNotification } from '../../core/notification-center.js';
 import { onAppClose } from '../../core/window-manager.js';
@@ -267,9 +267,7 @@ export async function fmVideoCapture() {
             body: JSON.stringify({ path: v.path, t, left_half: leftHalf })
         });
         if (!resp.ok) {
-            let detail = `HTTP ${resp.status}`;
-            try { const d = await resp.json(); if (d.detail) detail = typeof d.detail === 'string' ? d.detail : JSON.stringify(d.detail); } catch {}
-            addNotification(`Cover update failed: ${detail}`, 'error');
+            addNotification(`Cover update failed: ${await readErrorDetail(resp)}`, 'error');
             return;
         }
         addNotification('Cover updated', 'success');

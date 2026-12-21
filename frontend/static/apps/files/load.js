@@ -8,7 +8,7 @@
 //
 // Cycle note: every binding from ../files.js and ./navigation.js is only read
 // inside function bodies, so the cycles are safe (see the note in apps/files.js).
-import { apiFetch } from '../../core/api.js';
+import { apiFetch, apiJsonFetch } from '../../core/api.js';
 import { escapeAttr, escapeHtml, formatBytes } from '../../core/utils.js';
 import { uiIcon } from '../../core/icons.js';
 import { getUploadStatus } from '../../core/upload-engine.js';
@@ -38,16 +38,9 @@ export async function fmLoad(path, root) {
     contentEl.classList.remove('fm-grid');
     contentEl.innerHTML = _fmSkeletonHtml();
     try {
-        const resp = await apiFetch(`/api/files?path=${encodeURIComponent(state.path)}`);
-        if (!resp.ok) {
-            // Surface the server's explanation (permission, not a directory…) instead of "HTTP 404".
-            let detail = `HTTP ${resp.status}`;
-            try { detail = (await resp.json()).detail || detail; } catch { /* non-JSON error body */ }
-            const err = new Error(detail);
-            err.status = resp.status;  // the catch below scope-retries on 403 (#91)
-            throw err;
-        }
-        const data = await resp.json();
+        // ApiError carries the server's explanation (permission, not a directory…)
+        // in `detail` and the status code — the catch below scope-retries on 403 (#91).
+        const data = await apiJsonFetch(`/api/files?path=${encodeURIComponent(state.path)}`);
         if (state._loadSeq !== seq) return;  // superseded by a newer navigation
         state._canWrite = data.can_write !== false;
         if (breadcrumbEl && state && !activeRoot.querySelector('.fm-pathbar.editing')) {

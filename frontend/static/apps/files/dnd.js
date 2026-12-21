@@ -5,7 +5,7 @@
 // (FM_DND_MIME, _fmDragCtx). The import cycle with ../files.js is safe: every
 // binding imported from files.js is only read inside function bodies, never at
 // module-evaluation time (same pattern as files/archive.js and files/preview.js).
-import { apiFetch } from '../../core/api.js';
+import { apiJsonFetch } from '../../core/api.js';
 import { addNotification } from '../../core/notification-center.js';
 import {
     _getFmStateForRoot, fmRenderGridItems, fmTrashPaths, fmLoad, fmUploadFiles,
@@ -225,13 +225,11 @@ export function _initFmItemDnd(container) {
         if (toMove.length === 0) { addNotification('Items are already in this folder', 'info'); return; }
 
         try {
-            const resp = await apiFetch('/api/files/move', {
+            const data = await apiJsonFetch('/api/files/move', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ sources: toMove.map(i => i.path), dest_dir: dest }),
             });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            const data = await resp.json();
             if (data.moved === 0 && data.failed > 0) { addNotification('Move failed', 'error'); return; }
             // Refresh source window (clear selection) and destination window
             const srcRoot = (_fmDragCtx && _fmDragCtx.root) || container;
