@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.47] - 2026-12-21
+### Fixed
+- Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — the tab close × (15×13→44×44, tabs gain a 100 px minimum so the label stays a comfortable tap zone), the new-tab + (30→44), the topbar menu button (34→44), all menu rows incl. Sign out/Open desktop (32→44), the command-alerts select (28→44), the login fields + Sign in button and the completion chips; a Playwright guard measures every visible control on login/main/menu/suggestions in both themes and checks horizontal scroll (#270).
+
 ## [2.57.46] - 2026-12-21
 ### Fixed
 - Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — Note/Task mode pills (21→44), filter chips (25→44), per-note actions pin/archive/delete (30→44), the checklist checkbox keeps its 18 px look but gains a 44×44 hit area via a label overlay, the add-item button (32→44), the topbar menu button (34→44), search/quick-add inputs (38/43→44) and login fields + menu rows all reach 44 px; a Playwright guard measures every visible control on login/home/menu in both themes and checks horizontal scroll (#269).

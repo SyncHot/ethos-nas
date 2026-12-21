@@ -166,6 +166,37 @@ def main() -> int:
         with sync_playwright() as p:
             browser = p.chromium.launch()
 
+            # #270 — WCAG 2.5.5 hit-area guard (pattern: #267 videos / #269 notes).
+            # Every visible button/input/select on the phone surfaces must expose a
+            # ≥44 px bounding box, with no horizontal document scroll. xterm internals
+            # are excluded: the helper textarea is an offscreen key-capture proxy
+            # (opacity 0), not a touch target — same documented-exception idea as the
+            # videos player overlay.
+            def measure_targets(pg):
+                return pg.evaluate(
+                    """() => {
+                    const out = [];
+                    for (const el of document.querySelectorAll('button, input, select')) {
+                        if (el.closest('.xterm')) continue; /* emulator internals */
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0) continue;
+                        out.push({
+                            id: el.id || String(el.className).slice(0, 24) || el.tagName,
+                            w: Math.round(r.width * 10) / 10,
+                            h: Math.round(r.height * 10) / 10,
+                        });
+                    }
+                    return {
+                        targets: out,
+                        scrollW: document.documentElement.scrollWidth,
+                        innerW: window.innerWidth,
+                    };
+                }"""
+                )
+
+            def bad_targets(res):
+                return [t for t in res["targets"] if t["h"] < 43.5 or t["w"] < 43.5]
+
             # ── login gate (no token) ────────────────────────────────────────
             context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
             page = context.new_page()
@@ -173,6 +204,18 @@ def main() -> int:
             page.locator("#term-login").wait_for(state="visible", timeout=15000)
             check("anonymous visitor sees the login card", page.locator("#term-login").is_visible())
             check("anonymous visitor does not see the terminal", page.locator("#term-main").is_hidden())
+            # #270 — login surface: fields + submit + topbar menu button ≥44 px.
+            res = measure_targets(page)
+            check(
+                "login targets ≥44 px",
+                bool(res["targets"]) and not bad_targets(res),
+                str(bad_targets(res))[:600],
+            )
+            check(
+                "no horizontal scroll (login)",
+                res["scrollW"] <= res["innerW"] + 1,
+                f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+            )
             context.close()
 
             # ── non-admin → admin card (options answers 403) ─────────────────
@@ -201,6 +244,29 @@ def main() -> int:
             check("tab bar is rendered", page.locator("#term-tabs").is_visible())
             check("one tab exists for the session", page.locator("#term-tab-list .term-tab").count() == 1)
 
+            # #270 — main surface (tabs with ×/＋ close/add + topbar) in both themes.
+            for theme in ("light", "dark"):
+                page.evaluate("(t) => { document.documentElement.className = t; }", theme)
+                res = measure_targets(page)
+                check(
+                    f"main touch targets ≥44 px ({theme})",
+                    bool(res["targets"]) and not bad_targets(res),
+                    str(bad_targets(res))[:600],
+                )
+                check(
+                    f"no horizontal scroll (main, {theme})",
+                    res["scrollW"] <= res["innerW"] + 1,
+                    f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+                )
+            page.evaluate("() => { document.documentElement.className = 'light'; }")
+            # #270 — menu surface: items + the command-alerts select ≥44 px.
+            page.click("#term-menu-btn")
+            page.wait_for_selector("#term-menu:not([hidden])", timeout=5000)
+            res = measure_targets(page)
+            check("menu items ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            page.click("#term-menu-btn")
+            page.wait_for_selector("#term-menu[hidden]", state="attached", timeout=5000)
+
             # Connected → the pill shows the login name.
             wait_for_js(page, "document.getElementById('term-pill').textContent === 'host'", timeout=15000)
             check("WebSocket session connects", True)
@@ -211,7 +277,11 @@ def main() -> int:
             page.click(".term-pane:not([hidden])")
             page.keyboard.type("printf 'TERM_PWA_%s\\n' OK42")
             page.keyboard.press("Enter")
-            wait_for_js(page, "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('TERM_PWA_OK42')", timeout=15000)
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('TERM_PWA_OK42')",
+                timeout=15000,
+            )
             check("PTY round-trip: command output renders in the terminal", True)
 
             _check_osc52_clipboard(page, base)
@@ -226,15 +296,26 @@ def main() -> int:
             )
             echo_chip = page.locator("#term-suggest .term-suggest-chip", has_text="echo").first
             check("suggestion strip shows command candidates", echo_chip.count() == 1)
+            # #270 — completion chips are tap targets too (phone has no hardware keyboard).
+            res = measure_targets(page)
+            check("suggestion chips ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
             echo_chip.click()
-            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                ".textContent.includes('echo')", timeout=8000)
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('echo')",
+                timeout=8000,
+            )
             check("accepting a chip inserts the completion into the prompt", True)
             page.keyboard.press("Enter")
             # History: the submitted command is recorded and suggested by prefix.
             page.wait_for_timeout(400)
             page.keyboard.type("ech")
-            wait_for_js(page, "() => !!document.querySelector(`#term-suggest .term-suggest-chip[data-kind='history']`)", timeout=8000)
+            wait_for_js(
+                page,
+                "() => !!document.querySelector(`#term-suggest .term-suggest-chip[data-kind='history']`)",
+                timeout=8000,
+            )
             check("recent commands are suggested from history", True)
             page.keyboard.press("Control+C")
 
@@ -287,12 +368,20 @@ def main() -> int:
             wait_for_js(page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=8000)
             check("+ adds a second tab", page.locator("#term-tab-list .term-tab").count() == 2)
             check("no shell-login card is shown", page.locator("#term-shell-login").count() == 0)
-            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                ".textContent.includes('login:')", timeout=15000)
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('login:')",
+                timeout=15000,
+            )
             check("new tab prompts for login inside the terminal", True)
             page.keyboard.type("no_such_user_ethos\r")
-            wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                ".textContent.includes('Login failed')", timeout=15000)
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('Login failed')",
+                timeout=15000,
+            )
             check("failed login retries the prompt in the terminal", True)
 
             # ── session restore: a saved tab list re-attaches both tmux sids ──
@@ -306,14 +395,20 @@ def main() -> int:
                 )
                 page.reload()
                 page.locator("#term-main").wait_for(state="visible", timeout=15000)
-                wait_for_js(page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=15000)
+                wait_for_js(
+                    page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=15000
+                )
                 check("two tabs restore after reload", page.locator("#term-tab-list .term-tab").count() == 2)
                 wait_for_js(page, "document.getElementById('term-pill').textContent === 'tab2'", timeout=15000)
                 check("restored active tab reconnects", True)
                 page.click("#term-tab-list .term-tab:first-child")
                 wait_for_js(page, "document.getElementById('term-pill').textContent === 'host'", timeout=15000)
-                wait_for_js(page, "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                    ".textContent.includes('TERM_PWA_OK42')", timeout=15000)
+                wait_for_js(
+                    page,
+                    "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                    ".textContent.includes('TERM_PWA_OK42')",
+                    timeout=15000,
+                )
                 check("switching back re-attaches the first tab's session", True)
             else:
                 check("tabs persist to localStorage", False, "no saved tab payload")

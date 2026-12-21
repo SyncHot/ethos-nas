@@ -65,7 +65,7 @@ button, select, input { color: inherit; font: inherit; }
 .term-pill.is-bad { color: var(--status-bad); border-color: rgba(185, 28, 28, 0.35); }
 
 .term-icon-btn {
-    width: 34px; height: 34px; padding: 0;
+    width: 44px; height: 44px; padding: 0; /* #270 — WCAG 2.5.5 touch target */
     border: 1px solid var(--border); border-radius: 10px;
     background: var(--surface-0); color: var(--text-1);
     font-size: 18px; line-height: 1; cursor: pointer;
@@ -77,7 +77,7 @@ button, select, input { color: inherit; font: inherit; }
 .term-menu {
     position: absolute;
     right: 12px;
-    top: calc(env(safe-area-inset-top) + 50px);
+    top: calc(env(safe-area-inset-top) + 63px); /* #270 — below the 44 px topbar button (8+44+8+1 border + 2 gap) */
     z-index: 30;
     min-width: 230px;
     padding: 6px;
@@ -91,7 +91,9 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-menu[hidden] { display: none !important; }
 .term-menu button, .term-menu a {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
     width: 100%;
     padding: 9px 10px;
     border: 0;
@@ -118,6 +120,7 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-menu-row select {
     max-width: 130px;
+    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
     padding: 5px 7px;
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -163,9 +166,10 @@ button, select, input { color: inherit; font: inherit; }
 .term-tab {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    min-width: 100px; /* #270 — keeps the label tap zone clear of the 44 px × */
     max-width: 170px;
-    padding: 6px 8px 6px 10px;
+    padding: 0 2px 0 10px; /* #270 — the 44 px close button sets the row height */
     border: 1px solid var(--border);
     border-radius: 9px;
     background: var(--surface-0);
@@ -180,11 +184,14 @@ button, select, input { color: inherit; font: inherit; }
     background: var(--surface-1);
     color: var(--text-1);
 }
-.term-tab-label { overflow: hidden; text-overflow: ellipsis; }
+.term-tab-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .term-tab-close {
-    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px; height: 44px; padding: 0; /* #270 — WCAG 2.5.5 touch target (was 15×13) */
     border: 0;
-    border-radius: 5px;
+    border-radius: 9px;
     background: transparent;
     color: var(--text-3);
     font-size: 13px;
@@ -194,8 +201,8 @@ button, select, input { color: inherit; font: inherit; }
 .term-tab-close:hover { color: var(--status-bad); background: var(--surface-1); }
 .term-tab-add {
     flex: none;
-    width: 30px;
-    height: 30px;
+    width: 44px; /* #270 — WCAG 2.5.5 touch target */
+    height: 44px;
     padding: 0;
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -227,6 +234,7 @@ button, select, input { color: inherit; font: inherit; }
     gap: 4px;
     flex: none;
     max-width: 260px;
+    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
     padding: 5px 9px;
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -290,6 +298,7 @@ button, select, input { color: inherit; font: inherit; }
     text-transform: uppercase; color: var(--text-3);
 }
 #term-login-form input {
+    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
     padding: 10px 11px;
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -302,6 +311,7 @@ button, select, input { color: inherit; font: inherit; }
 }
 
 .term-primary {
+    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
     padding: 10px 14px;
     border: 1px solid var(--accent);
     border-radius: 9px;
