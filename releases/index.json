@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-20T23:47:07+00:00",
+  "generated_at": "2026-12-21T00:00:47+00:00",
   "latest": {
-    "version": "2.57.23",
-    "git_sha": "8e6270b",
-    "git_sha_full": "8e6270b8d839e7b74a3691946cbbee497d2d18c3",
-    "build": 888,
-    "released_at": "2026-12-20T23:47:07+00:00",
-    "notes": "Files: internal reorganisation — ZIP download and archive extraction moved to their own module; no behaviour change (#243)."
+    "version": "2.57.24",
+    "git_sha": "1a48aa7",
+    "git_sha_full": "1a48aa7af91636e4fac199199f7ab69b6c4673f9",
+    "build": 891,
+    "released_at": "2026-12-21T00:00:47+00:00",
+    "notes": "Files: internal reorganisation — drag & drop and marquee selection moved to their own module; no behaviour change"
   },
   "releases": [
+    {
+      "version": "2.57.24",
+      "git_sha": "1a48aa7",
+      "git_sha_full": "1a48aa7af91636e4fac199199f7ab69b6c4673f9",
+      "build": 891,
+      "released_at": "2026-12-21T00:00:47+00:00",
+      "notes": "Files: internal reorganisation — drag & drop and marquee selection moved to their own module; no behaviour change"
+    },
     {
       "version": "2.57.23",
       "git_sha": "8e6270b",
@@ -201,14 +209,6 @@
       "build": 820,
       "released_at": "2026-12-20T04:22:47+00:00",
       "notes": "Firewall: Docker bridge subnets now reach only the documented admin ports (22, 445, 9000/tcp) with an operator-editable port list in the Firewall app"
-    },
-    {
-      "version": "2.56.102",
-      "git_sha": "4fe0a36",
-      "git_sha_full": "4fe0a36c02930e82183ffbc4086e94f942331bd1",
-      "build": 815,
-      "released_at": "2026-12-20T04:07:49+00:00",
-      "notes": "Files: internal slim-down finished — extract endpoint and listing helpers moved out of the core File Manager router (behavior identical)"
     }
   ]
 }
