@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.62] - 2026-12-21
+### Security
+- Systemd unit: the NAS service now runs with a tested sandbox (private /tmp, read-only kernel tunables/modules/cgroups, no realtime scheduling or personality changes) — `systemd-analyze security` exposure 9.2 UNSAFE → 7.7 EXPOSED; sudo helpers (Samba, firewall, USB, power), file operations, uploads, downloads and transcoding verified on the QA VM (#37).
+
 ## [2.57.61] - 2026-12-21
 ### Added
 - Updates: installs without a git checkout can now update from Settings — every release publishes a signed tarball (`releases/dist/v<version>.tar.gz`) whose sha256 is pinned in the signed index; the update helper verifies it, swaps the code tree while keeping `.venv` and data, and rolls back to a captured backup on failure (#39).
