@@ -25,27 +25,27 @@ export function renderSettings() {
             <p>Every track from the playlist is downloaded to this device and disappears when you remove it from all playlists.</p>
             <div class="mu-toggle-row">
                 <span>Download playlists automatically</span>
-                <input type="checkbox" id="mu-auto-offline" ${offline.isAutoDownload() ? 'checked' : ''} aria-label="Download playlists automatically">
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-auto-offline" ${offline.isAutoDownload() ? 'checked' : ''} aria-label="Download playlists automatically"></label>
             </div>
             <div class="mu-toggle-row">
                 <span>Parallel downloads</span>
-                <select id="mu-parallel" class="mu-select" aria-label="How many tracks to download in parallel">
+                <label class="mu-hit"><select id="mu-parallel" class="mu-select" aria-label="How many tracks to download in parallel">
                     ${[1, 2, 4, 6].map((n) => `<option value="${n}" ${offline.downloadParallelism() === n ? 'selected' : ''}>${n}</option>`).join('')}
-                </select>
+                </select></label>
             </div>
             <div class="mu-toggle-row">
                 <span>Wi-Fi only (pause on LTE)</span>
-                <input type="checkbox" id="mu-wifi-only" ${offline.isWifiOnly() ? 'checked' : ''} aria-label="Download only over Wi-Fi">
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-wifi-only" ${offline.isWifiOnly() ? 'checked' : ''} aria-label="Download only over Wi-Fi"></label>
             </div>
             <div class="mu-toggle-row">
                 <span>How many tracks from a playlist to download</span>
-                <select id="mu-prefetch" class="mu-select" aria-label="How many tracks from a playlist to download">
+                <label class="mu-hit"><select id="mu-prefetch" class="mu-select" aria-label="How many tracks from a playlist to download">
                     ${[0, 10, 25, 50, 100].map((n) => `<option value="${n}" ${offline.prefetchPerPlaylist() === n ? 'selected' : ''}>${n === 0 ? 'all' : `pierwsze ${n}`}</option>`).join('')}
-                </select>
+                </select></label>
             </div>
             <div class="mu-toggle-row">
                 <span>Music storage limit (MB, 0 = none)</span>
-                <input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Music storage limit in megabytes">
+                <label class="mu-hit"><input type="number" id="mu-cap" class="mu-select" min="0" step="250" value="${capMb}" aria-label="Music storage limit in megabytes"></label>
             </div>
             <div class="mu-meter" data-storage-meter><i></i></div>
             <p data-storage-text>${esc(storageText())}</p>
@@ -69,17 +69,17 @@ export function renderSettings() {
             <p>Five bands + volume normalisation (WebAudio). ${eq.supported ? '' : 'This browser has no WebAudio — the equaliser is unavailable.'}</p>
             <div class="mu-toggle-row">
                 <span>On</span>
-                <input type="checkbox" id="mu-eq-on" ${eq.on ? 'checked' : ''} aria-label="Equaliser on">
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-eq-on" ${eq.on ? 'checked' : ''} aria-label="Equaliser on"></label>
             </div>
             <div class="mu-toggle-row">
                 <span>Preset</span>
-                <select id="mu-eq-preset" class="mu-select" aria-label="Equaliser preset">
+                <label class="mu-hit"><select id="mu-eq-preset" class="mu-select" aria-label="Equaliser preset">
                     ${Object.entries(EQ_PRESETS).map(([id, preset]) => `<option value="${id}" ${eqPreset === id ? 'selected' : ''}>${esc(preset.label)}</option>`).join('')}
-                </select>
+                </select></label>
             </div>
             <div class="mu-toggle-row">
                 <span>Normalisation</span>
-                <input type="checkbox" id="mu-eq-norm" ${eq.normalize ? 'checked' : ''} aria-label="Volume normalisation">
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-eq-norm" ${eq.normalize ? 'checked' : ''} aria-label="Volume normalisation"></label>
             </div>
         </div>
         <div class="mu-settings-card">

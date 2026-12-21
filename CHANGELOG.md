@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.41] - 2026-12-21
+### Fixed
+- Music PWA: touch targets now meet the 44 px minimum (WCAG 2.5.5) — filter chips, library tabs, small buttons and the Settings selects/checkboxes gained a transparent hit-area extension (same technique as the icon buttons) with the visual layout unchanged (#265).
+
 ## [2.57.40] - 2026-12-21
 ### Changed
 - Files & Terminal: hardcoded inline colours replaced with theme tokens — read-only badges, storage usage, error/success states and sidebar icon accents now follow the light/dark theme system consistently, and a guard test keeps new loose hex colours out of the Files/Terminal code (#81).

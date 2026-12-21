@@ -1304,6 +1304,137 @@ def main() -> int:
                 page.locator('[data-act="verify-downloads"]').count() >= 1,
             )
 
+            # 4d12b. #265 — touch targets: Settings controls, chips and tabs must
+            # expose a ≥44 px hit area (transparent ::after / label strips) while
+            # the visible box stays unchanged. Two-layer measurement:
+            #   1. geometry — the computed pseudo-element really declares the
+            #      extension (inset/size), so control + overlay ≥ 44 px;
+            #   2. real hit test — elementFromPoint inside the control's own
+            #      upward extension resolves to the control itself. Only the
+            #      upward direction is probed: where rows are tighter than 44 px
+            #      (settings rows, wrapped button rows) the downward extensions
+            #      of neighbours overlap and paint order hands the boundary to
+            #      the later control — an accepted WCAG 2.5.5 trade-off, not a
+            #      dead zone (the tap still lands on an interactive target).
+            hit_area = page.evaluate(
+                """() => {
+                const name = (e) => (e == null ? 'null' : e.tagName + '.' + String(e.className).slice(0, 22));
+                const topAt = (x, y) => {
+                    if (y < 0 || y > window.innerHeight || x < 0 || x > window.innerWidth) return 'offscreen';
+                    const els = document.elementsFromPoint(x, y);
+                    return els.length ? els[0] : null;
+                };
+                const selfHit = (el, res) => res !== 'offscreen' && res != null && (res === el || el.contains(res));
+                // Settings: <label class="mu-hit"> strips (8 px) or 44×44 overlay.
+                const settings = [...document.querySelectorAll('.mu-hit')].map((hit) => {
+                    const ctl = hit.querySelector('select, input');
+                    if (!ctl) return { label: '?', ok: false };
+                    hit.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    const cr = ctl.getBoundingClientRect();
+                    const x = cr.left + cr.width / 2;
+                    const up = topAt(x, cr.top - 4);          // mid-strip probe
+                    const isCheck = hit.classList.contains('mu-hit-check');
+                    const cs = getComputedStyle(hit, isCheck ? '::after' : '::before');
+                    const geom = isCheck
+                        ? cs.width === '44px' && cs.height === '44px'
+                        : cs.content !== 'none' && cs.position === 'absolute' && cs.height === '8px';
+                    return { label: ctl.id || '?', ok: selfHit(hit, up) && geom, h: Math.round(cr.height),
+                        up: up === 'offscreen' ? up : name(up), geom };
+                });
+                const smallBtns = [...document.querySelectorAll('.mu-btn.small')]
+                    .filter((b) => b.getBoundingClientRect().width > 0)
+                    .map((b) => {
+                        b.scrollIntoView({ block: 'center', behavior: 'instant' });
+                        const r = b.getBoundingClientRect();
+                        const up = topAt(r.left + r.width / 2, r.top - 3);   // mid-extension probe
+                        const cs = getComputedStyle(b, '::after');
+                        const geom = cs.content !== 'none' && cs.position === 'absolute' && cs.top === '-7px';
+                        return { label: b.dataset.act || '?', ok: selfHit(b, up) && geom, h: Math.round(r.height),
+                            up: up === 'offscreen' ? up : name(up), geom };
+                    });
+                return { settings, smallBtns };
+            }"""
+            )
+            bad_settings = [h for h in hit_area["settings"] if not h["ok"]]
+            check(
+                "Settings selects/checkboxes expose a ≥44 px hit area",
+                hit_area["settings"] and not bad_settings,
+                str(bad_settings or hit_area["settings"])[:1200],
+            )
+            bad_btns = [b for b in hit_area["smallBtns"] if not b["ok"]]
+            check(
+                "Settings small buttons expose a ≥44 px hit area",
+                hit_area["smallBtns"] and not bad_btns,
+                str(bad_btns or hit_area["smallBtns"])[:1200],
+            )
+
+            page.goto(f"{base}/music?view=search", wait_until="domcontentloaded")
+            page.wait_for_selector(".mu-chip", state="visible", timeout=10000)
+            chip_area = page.evaluate(
+                """() => [...document.querySelectorAll('.mu-chip')]
+                .filter((c) => c.getBoundingClientRect().width > 0)
+                .map((c) => {
+                c.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const r = c.getBoundingClientRect();
+                const x = r.left + r.width / 2;
+                const at = (y) => {
+                    if (y < 0 || y > window.innerHeight) return 'offscreen';
+                    const els = document.elementsFromPoint(x, y);
+                    return els.length ? els[0] : null;
+                };
+                // ±2 px: inside the chip's own 4 px extension, clear of the
+                // sub-pixel seam at the very edge and of the next row (chip row
+                // pitch is exactly 44 px, so neighbours tile without overlap).
+                const up = at(r.top - 2);
+                const down = at(r.bottom + 2);
+                const self = (res) => res !== 'offscreen' && res != null && (res === c || c.contains(res));
+                const cs = getComputedStyle(c, '::after');
+                const geom = cs.content !== 'none' && cs.position === 'absolute' && cs.top === '-4px';
+                return { text: (c.textContent || '').trim().slice(0, 20), ok: self(up) && self(down) && geom,
+                    h: Math.round(r.height), geom,
+                    up: up === 'offscreen' ? up : (up ? up.tagName + '.' + String(up.className).slice(0, 22) : 'null'),
+                    down: down === 'offscreen' ? down : (down ? down.tagName + '.' + String(down.className).slice(0, 22) : 'null') };
+            })"""
+            )
+            bad_chips = [c for c in chip_area if not c["ok"]]
+            check(
+                "search chips expose a ≥44 px hit area",
+                chip_area and not bad_chips,
+                str(bad_chips or chip_area)[:1200],
+            )
+
+            page.goto(f"{base}/music?view=library", wait_until="domcontentloaded")
+            page.wait_for_timeout(600)
+            tab_area = page.evaluate(
+                """() => [...document.querySelectorAll('.mu-tab')]
+                .filter((t) => t.getBoundingClientRect().width > 0)
+                .map((t) => {
+                t.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const r = t.getBoundingClientRect();
+                const x = r.left + r.width / 2;
+                const at = (y) => {
+                    if (y < 0 || y > window.innerHeight) return 'offscreen';
+                    const els = document.elementsFromPoint(x, y);
+                    return els.length ? els[0] : null;
+                };
+                const up = at(r.top - 1);   // mid-extension probe (2 px extension)
+                const down = at(r.bottom + 1);
+                const self = (res) => res !== 'offscreen' && res != null && (res === t || t.contains(res));
+                const cs = getComputedStyle(t, '::after');
+                const geom = cs.content !== 'none' && cs.position === 'absolute' && cs.top === '-2px';
+                return { text: (t.textContent || '').trim().slice(0, 20), ok: self(up) && self(down) && geom,
+                    h: Math.round(r.height), geom,
+                    up: up === 'offscreen' ? up : (up ? up.tagName + '.' + String(up.className).slice(0, 22) : 'null'),
+                    down: down === 'offscreen' ? down : (down ? down.tagName + '.' + String(down.className).slice(0, 22) : 'null') };
+            })"""
+            )
+            bad_tabs = [t for t in tab_area if not t["ok"]]
+            check(
+                "library tabs expose a ≥44 px hit area",
+                tab_area and not bad_tabs,
+                str(bad_tabs or tab_area)[:1200],
+            )
+
             # 4d13. a cleared download is restored from the NAS, not from YouTube
             stream_before = sum(1 for _m, path in calls if path == "/api/music/stream")
             library_before = sum(1 for _m, path in calls if path == "/api/music/library-file")

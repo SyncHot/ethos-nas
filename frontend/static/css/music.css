@@ -736,9 +736,31 @@ button { font-family: inherit; }
 .mu-icon-btn { width: 44px; height: 44px; }
 .mu-row-more { width: 44px; height: 44px; }
 .mu-navitem { min-height: 44px; }
-.mu-chip { min-height: 36px; }
+.mu-chip { min-height: 36px; position: relative; }
 .mu-mini-btn,
 .mu-mini-toggle { min-width: 44px; min-height: 44px; }
+
+/* #265 — extend chips/tabs/small buttons to a ≥44 px touch target with a
+ * transparent ::after overlay (the .mu-icon-btn technique): the visible box
+ * and layout rhythm stay identical, only the hit area grows. Native
+ * input/select cannot carry pseudo-elements, so the Settings controls sit in
+ * a <label class="mu-hit"> wrapper whose strips/overlay extend the area and
+ * forward taps to the control via label activation. */
+.mu-chip::after { content: ''; position: absolute; inset: -4px 0; }
+.mu-tab { position: relative; }
+.mu-tab::after { content: ''; position: absolute; inset: -2px 0; }
+.mu-btn.small { position: relative; }
+.mu-btn.small::after { content: ''; position: absolute; inset: -7px 0; }
+.mu-hit { position: relative; display: inline-flex; align-items: center; }
+.mu-hit::before, .mu-hit::after { content: ''; position: absolute; left: 0; right: 0; height: 8px; }
+.mu-hit::before { bottom: 100%; }
+.mu-hit::after { top: 100%; }
+.mu-hit-check::before { display: none; }
+.mu-hit-check::after {
+    left: 50%; right: auto; top: 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+}
 
 /* ── Context banner (offline / NAS unreachable) ─────────────────────────── */
 .mu-banner {
