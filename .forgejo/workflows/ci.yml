@@ -64,6 +64,11 @@ jobs:
       - name: Logging rule (no silent failure paths)
         run: python scripts/check_logging.py
 
+      - name: Parity matrix drift check
+        # docs/parity-matrix.md must match the live endpoint inventory of the
+        # parity domains (AGENTS.md parity rule, issue #150).
+        run: python scripts/check_parity_matrix.py
+
       - name: JavaScript syntax check
         run: |
           fail=0

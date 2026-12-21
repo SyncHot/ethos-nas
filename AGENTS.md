@@ -202,7 +202,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   `docs/music-pwa.md`). Never resurrect the Music APK.
 - **Parity:** every user-facing feature of a phone client must exist in its counterpart — the
   Android APKs (`ethos-moments`, `ethos-video`) and the core PWAs (`/notes`, `/videos`, `/music`);
-  report the parity check.
+  report the parity check. The surface × feature map is `docs/parity-matrix.md`; CI enforces it
+  against the live endpoint inventory (`scripts/check_parity_matrix.py`) — a new endpoint in a
+  parity domain without a matrix update fails the build.
 - **QA order:** UI first (Playwright against the QA VM — see `docs/vm-testing.md`, skill `qa-vm`),
   then API. Native package apps open as `openApp('pkg-<package_id>')`.
 - **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
