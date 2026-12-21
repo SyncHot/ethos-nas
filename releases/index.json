@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T09:59:41+00:00",
+  "generated_at": "2026-12-21T10:07:01+00:00",
   "latest": {
-    "version": "2.57.48",
-    "git_sha": "f04eb31",
-    "git_sha_full": "f04eb3113ea55e5ad487e4db55436f05c68149c3",
-    "build": 969,
-    "released_at": "2026-12-21T09:59:41+00:00",
-    "notes": "Storage: admin-only USB actions hidden and Snapshots gated with a clear message for non-admin accounts"
+    "version": "2.57.49",
+    "git_sha": "651cefa",
+    "git_sha_full": "651cefacd83c4be4879063a1c661ae976b913bba",
+    "build": 972,
+    "released_at": "2026-12-21T10:07:01+00:00",
+    "notes": "Storage: long USB operations (Format/Partition/Initialize/Relabel) now show a progress row in the task panel until they finish"
   },
   "releases": [
+    {
+      "version": "2.57.49",
+      "git_sha": "651cefa",
+      "git_sha_full": "651cefacd83c4be4879063a1c661ae976b913bba",
+      "build": 972,
+      "released_at": "2026-12-21T10:07:01+00:00",
+      "notes": "Storage: long USB operations (Format/Partition/Initialize/Relabel) now show a progress row in the task panel until they finish"
+    },
     {
       "version": "2.57.48",
       "git_sha": "f04eb31",
@@ -201,14 +209,6 @@
       "build": 894,
       "released_at": "2026-12-21T00:12:04+00:00",
       "notes": "Files: favorites/shared sidebar, drawer and touch wiring moved to their own module — no behaviour change"
-    },
-    {
-      "version": "2.57.24",
-      "git_sha": "1a48aa7",
-      "git_sha_full": "1a48aa7af91636e4fac199199f7ab69b6c4673f9",
-      "build": 891,
-      "released_at": "2026-12-21T00:00:47+00:00",
-      "notes": "Files: internal reorganisation — drag & drop and marquee selection moved to their own module; no behaviour change"
     }
   ]
 }
