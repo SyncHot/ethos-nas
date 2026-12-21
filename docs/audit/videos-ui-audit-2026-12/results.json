@@ -1,0 +1,142 @@
+{
+ "results": [
+  {
+   "name": "light/login no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "light/login hit-areas>=44px",
+   "ok": false,
+   "detail": "[{\"sel\": \"#vd-login-submit.vd-btn:BUTTON\", \"w\": 296, \"h\": 42}]"
+  },
+  {
+   "name": "dark/login no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "dark/login hit-areas>=44px",
+   "ok": false,
+   "detail": "[{\"sel\": \"#vd-login-submit.vd-btn:BUTTON\", \"w\": 296, \"h\": 42}]"
+  },
+  {
+   "name": "login/form submits via JS (no creds in URL)",
+   "ok": true,
+   "detail": "http://localhost:18190/videos"
+  },
+  {
+   "name": "offline cold start renders app shell",
+   "ok": true,
+   "detail": "pageerrors=[]"
+  },
+  {
+   "name": "dark/home no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "dark tabs present",
+   "ok": true,
+   "detail": "['all3', 'movies1', 'series1', 'my list0']"
+  },
+  {
+   "name": "dark/movies no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "dark/show-detail no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "dark/movie-sheet no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "dark/search-empty renders something",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "dark/player loads media",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "dark/hit-areas>=44px",
+   "ok": false,
+   "detail": "[{\"sel\": \"#vd-downloads-btn.vd-icon-btn:BUTTON\", \"w\": 40, \"h\": 40}, {\"sel\": \"#vd-menu-btn.vd-icon-btn:BUTTON\", \"w\": 40, \"h\": 40}, {\"sel\": \"#vd-search.:INPUT\", \"w\": 273, \"h\": 42}, {\"sel\": \"#vd-select-btn.vd-btn:BUTTON\", \"w\": 81, \"h\": 42}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 57, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 87, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 81, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 88, \"h\": 30}, {\"sel\": \".vd-select:SELECT\", \"w\": 104, \"h\": 36}]"
+  },
+  {
+   "name": "dark/contrast AA",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "light/home no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "light tabs present",
+   "ok": true,
+   "detail": "['all3', 'movies1', 'series1', 'my list0']"
+  },
+  {
+   "name": "light/movies no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "light/show-detail no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "light/movie-sheet no-hscroll",
+   "ok": true,
+   "detail": "{'sw': 390, 'cw': 390}"
+  },
+  {
+   "name": "light/search-empty renders something",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "light/player loads media",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "light/hit-areas>=44px",
+   "ok": false,
+   "detail": "[{\"sel\": \"#vd-downloads-btn.vd-icon-btn:BUTTON\", \"w\": 40, \"h\": 40}, {\"sel\": \"#vd-menu-btn.vd-icon-btn:BUTTON\", \"w\": 40, \"h\": 40}, {\"sel\": \"#vd-search.:INPUT\", \"w\": 273, \"h\": 42}, {\"sel\": \"#vd-select-btn.vd-btn:BUTTON\", \"w\": 81, \"h\": 42}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 57, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 87, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 81, \"h\": 30}, {\"sel\": \".vd-tab:BUTTON\", \"w\": 88, \"h\": 30}, {\"sel\": \".vd-select:SELECT\", \"w\": 104, \"h\": 36}]"
+  },
+  {
+   "name": "light/contrast AA",
+   "ok": false,
+   "detail": "[{\"sel\": \"vd-select\", \"ratio\": 1.12, \"size\": 11, \"weight\": \"400\"}]"
+  },
+  {
+   "name": "no pageerror across run",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "no console.error across run",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "no failed requests (>=400)",
+   "ok": true,
+   "detail": "[]"
+  }
+ ],
+ "errors": [],
+ "console": [],
+ "failed": []
+}
