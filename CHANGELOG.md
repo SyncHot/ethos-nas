@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.51] - 2026-12-21
+### Fixed
+- SMART: the Short/Long/Abort self-test buttons are hidden for non-admin accounts — those actions are admin-only on the backend, so non-admins no longer see buttons that end in a raw 403 toast; admins see everything unchanged (#273).
+
 ## [2.57.50] - 2026-12-21
 ### Fixed
 - SMART: a failing `/api/smart/raid` fetch now renders an error card with Retry in the RAID panel instead of silently emptying it (#274).
