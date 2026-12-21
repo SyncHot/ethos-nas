@@ -1,15 +1,23 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T10:07:01+00:00",
+  "generated_at": "2026-12-21T10:17:06+00:00",
   "latest": {
-    "version": "2.57.49",
-    "git_sha": "651cefa",
-    "git_sha_full": "651cefacd83c4be4879063a1c661ae976b913bba",
-    "build": 972,
-    "released_at": "2026-12-21T10:07:01+00:00",
-    "notes": "Storage: long USB operations (Format/Partition/Initialize/Relabel) now show a progress row in the task panel until they finish"
+    "version": "2.57.50",
+    "git_sha": "a1769be",
+    "git_sha_full": "a1769be4a4da457fa8b0becee8c6f5a9aa97759f",
+    "build": 977,
+    "released_at": "2026-12-21T10:17:06+00:00",
+    "notes": ""
   },
   "releases": [
+    {
+      "version": "2.57.50",
+      "git_sha": "a1769be",
+      "git_sha_full": "a1769be4a4da457fa8b0becee8c6f5a9aa97759f",
+      "build": 977,
+      "released_at": "2026-12-21T10:17:06+00:00",
+      "notes": ""
+    },
     {
       "version": "2.57.49",
       "git_sha": "651cefa",
@@ -201,14 +209,6 @@
       "build": 897,
       "released_at": "2026-12-21T00:24:01+00:00",
       "notes": "Files: internal reorganisation — clipboard ops, op tracking and rename/download helpers moved to their own module; no behaviour change (#247)"
-    },
-    {
-      "version": "2.57.25",
-      "git_sha": "3515fa9",
-      "git_sha_full": "3515fa9dfccf0792624dcdd3b368f222a69dc7c8",
-      "build": 894,
-      "released_at": "2026-12-21T00:12:04+00:00",
-      "notes": "Files: favorites/shared sidebar, drawer and touch wiring moved to their own module — no behaviour change"
     }
   ]
 }
