@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.64] - 2026-12-21
+### Fixed
+- Music: YouTube playback no longer fails at random with “Could not play… Check your connection” — a transient resolve failure (YouTube bot-check, engine hiccup) now gets one bounded retry on the server before the player sees an error (#268).
+
 ## [2.57.63] - 2026-12-21
 ### Added
 - Packages: optional per-package-service memory cap — a venv package may declare `python.memory_mb` (128–32768 MiB); the service then runs under an address-space limit, so a leaking package degrades to a bounded restart + notification instead of pressuring host RAM. Opt-in only; existing packages keep today's behaviour (#292).

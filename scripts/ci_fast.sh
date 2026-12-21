@@ -57,6 +57,7 @@ for t in tests/test_stores.py \
     tests/test_podcast_feed.py \
     tests/test_music_search_service.py \
     tests/test_music_catalog_api.py \
+    tests/test_music_stream_proxy.py \
     tests/test_pwa_assets.py \
     tests/test_poller.py \
     tests/test_shares_service.py \

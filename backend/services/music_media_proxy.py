@@ -17,7 +17,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -39,6 +39,13 @@ logger = logging.getLogger("ethos-nas.services.music_media_proxy")
 # Google's CDN closes long-lived connections; if the upstream ends before we
 # have delivered the whole file, re-open with a Range from where we stopped.
 MAX_RECONNECTS = 5
+
+# YouTube bot-checks ("Sign in to confirm you're not a bot") and transient
+# engine hiccups hit individual resolve requests at random (#268): one more
+# attempt after a short pause recovers the vast majority before the player
+# ever sees a 502 — without it a single unlucky request ends in "Could not
+# play… Check your connection" even though the next attempt would succeed.
+RESOLVE_RETRY_DELAY_SEC = 1.2
 
 
 def _open_upstream(url: str, range_spec: Optional[str]):
@@ -71,6 +78,32 @@ def _total_size(resp) -> Optional[int]:
     return None
 
 
+async def _resolve_with_retry(video_id: str) -> Tuple[str, str]:
+    """``ytdlp_service.resolve_stream`` with one bounded retry for transient failures.
+
+    A 503 (engine package not installed) is passed through untouched — no
+    retry can help there. Every other failure (bot-check 502 from the engine,
+    a connection reset, …) gets exactly one more attempt after a short pause;
+    if that also fails the original HTTPException surfaces to the client.
+    """
+    try:
+        return await asyncio.to_thread(ytdlp_service.resolve_stream, video_id)
+    except HTTPException as exc:
+        if exc.status_code != 502:
+            raise
+        logger.warning("music stream resolve failed for %r (%s) — retrying once", video_id, exc.detail)
+    except Exception as exc:  # noqa: BLE001 — any transport error is retryable once
+        logger.warning("music stream resolve failed for %r: %s — retrying once", video_id, exc)
+    await asyncio.sleep(RESOLVE_RETRY_DELAY_SEC)
+    try:
+        return await asyncio.to_thread(ytdlp_service.resolve_stream, video_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("music stream resolve failed for %r after retry: %s", video_id, exc)
+        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać strumienia: {exc}") from exc
+
+
 async def stream_response(request: Request, video_id: str):
     """Proxy the audio stream with Range support.
 
@@ -83,13 +116,7 @@ async def stream_response(request: Request, video_id: str):
       the last delivered byte (Google's CDN closes long connections), so the
       client keeps playing instead of hitting a media error.
     """
-    try:
-        upstream_url, ctype = await asyncio.to_thread(ytdlp_service.resolve_stream, video_id)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning("music stream resolve failed for %r: %s", video_id, exc)
-        raise HTTPException(status_code=502, detail=f"Nie udało się pobrać strumienia: {exc}") from exc
+    upstream_url, ctype = await _resolve_with_retry(video_id)
 
     range_header = request.headers.get("range", "")
 
