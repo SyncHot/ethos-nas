@@ -53,6 +53,7 @@ for t in tests/test_stores.py \
     tests/test_taskbar_focus.py \
     tests/test_part_cleanup.py \
     tests/test_frontend_escaping.py \
+    tests/test_frontend_size_budget.py \
     tests/test_podcast_feed.py \
     tests/test_music_search_service.py \
     tests/test_music_catalog_api.py \
