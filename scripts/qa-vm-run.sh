@@ -22,6 +22,11 @@
 #   --force-pip       reinstall requirements even if requirements.txt is unchanged
 #   -h, --help        show this help
 #
+# Wedge guard (issue #341): when the VM API does not answer at startup or after
+# a run, scripts/qa-vm-wedge-guard.sh probes the documented #332 wedge signature
+# (VMM running + guest API 000 + SSH banner stall) and auto-restores the QA VM
+# on a confirmed wedge, logging detection/recovery evidence to the run log.
+#
 # Credentials come from ~/.config/ethos/test-password.env (override with
 # ETHOS_TEST_ENV_FILE): ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD.
 # SSH defaults to the ETHOS_TEST_BASE host on port 18191 (override with
@@ -242,6 +247,7 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLeve
 # Serialize sync/restart/test runs on this host: the QA VM has 2 vCPUs and
 # concurrent sessions corrupt each other's build/fixtures and slow PAM logins.
 LOCK_FILE="${QA_VM_LOCK_FILE:-/tmp/ethos-qa-vm.lock}"
+LOCK_ACQUIRED=0
 if command -v flock >/dev/null 2>&1; then
     exec 9>"$LOCK_FILE" || {
         echo "Cannot open QA VM lock: $LOCK_FILE" >&2; exit 1
@@ -252,9 +258,28 @@ if command -v flock >/dev/null 2>&1; then
             echo "Could not acquire QA VM lock: $LOCK_FILE" >&2; exit 1
         }
     fi
+    LOCK_ACQUIRED=1
 else
     echo "WARNING: flock not found; QA VM runs are not serialized." >&2
 fi
+
+# Issue #341: wedge guard wrapper. qa-vm-ctl.sh restore takes the same QA VM
+# lock this script holds, so release it for the duration of a guard run to
+# avoid deadlocking the child on our own lock (and re-acquire afterwards).
+WEDGE_GUARD="$ROOT/scripts/qa-vm-wedge-guard.sh"
+run_wedge_guard() {
+    local rc=0
+    if [ "$LOCK_ACQUIRED" = "1" ] && command -v flock >/dev/null 2>&1; then
+        flock -u 9 || true
+    fi
+    "$WEDGE_GUARD" "$@" --log "$LOG" || rc=$?
+    if [ "$LOCK_ACQUIRED" = "1" ] && command -v flock >/dev/null 2>&1; then
+        flock 9 || {
+            echo "Could not re-acquire QA VM lock: $LOCK_FILE" >&2; exit 1
+        }
+    fi
+    return "$rc"
+}
 HOST_LOAD="$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo 0)"
 HOST_CPUS="$(nproc 2>/dev/null || echo 1)"
 if awk -v l="$HOST_LOAD" -v c="$HOST_CPUS" 'BEGIN { exit !(l > c) }'; then
@@ -277,6 +302,7 @@ fi
 
 POLL_SECONDS="${QA_VM_POLL_INTERVAL:-5}"
 API_WAIT="${QA_VM_API_WAIT:-180}"
+LOG="${QA_VM_LOG:-/tmp/qa-vm-suite-$(date +%Y%m%d-%H%M%S).log}"
 
 health_code() {
     curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE/api/system/status" || true
@@ -304,8 +330,28 @@ wait_healthy() {
 }
 
 if ! wait_healthy; then
-    echo "QA VM is not answering at $BASE after ${API_WAIT}s (HTTP $(health_code)). Start it via VMM http://127.0.0.1:8095." >&2
-    exit 1
+    # Issue #341: the VM may be wedged (inbound SLIRP stall, docs/vm-testing.md
+    # § "Inbound network-path failure") instead of merely booting — probe the
+    # documented signature and auto-restore once before giving up.
+    echo "== VM API not answering — probing wedge signature ..." >&2
+    wedge_rc=0
+    run_wedge_guard check || wedge_rc=$?
+    if [ "$wedge_rc" = "3" ]; then
+        echo "== Wedge signature detected — auto-restoring the QA VM ..." >&2
+        if run_wedge_guard guard; then
+            echo "== Recovered; waiting for the API again ..." >&2
+            if ! wait_healthy; then
+                echo "QA VM did not come back after wedge recovery (HTTP $(health_code))." >&2
+                exit 1
+            fi
+        else
+            echo "Wedge guard could not recover the QA VM — run ./scripts/qa-vm-ctl.sh status." >&2
+            exit 1
+        fi
+    else
+        echo "QA VM is not answering at $BASE after ${API_WAIT}s (HTTP $(health_code)). Start it via VMM http://127.0.0.1:8095." >&2
+        exit 1
+    fi
 fi
 
 ssh_qa() {
@@ -462,7 +508,6 @@ if [ -n "$TIMEOUT" ]; then
     RUN_ARGS+=(--timeout "$TIMEOUT")
 fi
 
-LOG="${QA_VM_LOG:-/tmp/qa-vm-suite-$(date +%Y%m%d-%H%M%S).log}"
 echo "== Running tests against $BASE (log: $LOG) ..."
 set +e
 ETHOS_TEST_BASE="$BASE" "$PY" run_tests.py "${RUN_ARGS[@]}" 2>&1 | tee "$LOG"
@@ -470,6 +515,17 @@ tests_rc=${PIPESTATUS[0]}
 "$PY" scripts/triage_suite.py "$LOG" --markdown
 triage_rc=$?
 set -e
+# Issue #341: leave the VM healthy for the next session — package installs can
+# wedge the guest mid-run; detect and auto-restore now instead of making the
+# next worker discover it. Never changes tests_rc/triage_rc semantics.
+echo "== Post-run wedge check ..."
+wedge_rc=0
+run_wedge_guard check || wedge_rc=$?
+if [ "$wedge_rc" = "3" ]; then
+    echo "== Wedge detected after run — auto-restoring so the next session starts clean ..." >&2
+    run_wedge_guard guard ||
+        echo "WARNING: post-run wedge recovery failed — run ./scripts/qa-vm-ctl.sh status." >&2
+fi
 
 echo "== Log: $LOG"
 if [ "$tests_rc" -ne 0 ]; then
