@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-21T19:45:27+00:00",
+  "generated_at": "2026-12-22T01:22:53+00:00",
   "latest": {
-    "version": "2.57.70",
-    "git_sha": "2f8950e",
-    "git_sha_full": "2f8950ec05bc607ebb0c81c2968f7ed808d8c2b7",
-    "build": 1039,
-    "released_at": "2026-12-21T19:45:27+00:00",
-    "notes": "Area: Package Center — /music PWA discovery card on the Phone apps shelf",
-    "artifact": "dist/v2.57.70.tar.gz",
-    "sha256": "28c21ea1a5c346186dcfa4434afbab22c0fea56f504269eb7d3a6da37c109382",
-    "artifact_size": 103317631
+    "version": "2.57.71",
+    "git_sha": "fd14396",
+    "git_sha_full": "fd14396c2870a228fd8fef14daa6810e25e4e74a",
+    "build": 1042,
+    "released_at": "2026-12-22T01:22:53+00:00",
+    "notes": "Shares package: share/account deletion confirmation dialog works again (native package modal contract restored after #239)",
+    "artifact": "dist/v2.57.71.tar.gz",
+    "sha256": "6ce2f8eb6e3d4b155a69856d90477ccb114ce42aea8c62d82c0734e19c2c23f7",
+    "artifact_size": 113678382
   },
   "releases": [
+    {
+      "version": "2.57.71",
+      "git_sha": "fd14396",
+      "git_sha_full": "fd14396c2870a228fd8fef14daa6810e25e4e74a",
+      "build": 1042,
+      "released_at": "2026-12-22T01:22:53+00:00",
+      "notes": "Shares package: share/account deletion confirmation dialog works again (native package modal contract restored after #239)",
+      "artifact": "dist/v2.57.71.tar.gz",
+      "sha256": "6ce2f8eb6e3d4b155a69856d90477ccb114ce42aea8c62d82c0734e19c2c23f7",
+      "artifact_size": 113678382
+    },
     {
       "version": "2.57.70",
       "git_sha": "2f8950e",
@@ -234,14 +245,6 @@
       "build": 965,
       "released_at": "2026-12-21T09:48:08+00:00",
       "notes": "Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — tab close/add, menu rows, alerts select, login fields and completion chips"
-    },
-    {
-      "version": "2.57.46",
-      "git_sha": "fff9489",
-      "git_sha_full": "fff948913122c7b6c1f3feac8122ad393ed77b9f",
-      "build": 961,
-      "released_at": "2026-12-21T09:29:05+00:00",
-      "notes": "Notes PWA: touch targets now meet WCAG 2.5.5 (≥44 px) on modes, chips, note actions, checkbox, inputs and menu"
     }
   ]
 }
