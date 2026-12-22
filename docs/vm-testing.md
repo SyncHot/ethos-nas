@@ -327,9 +327,9 @@ three images (`python:3.12-alpine`, `roundcube/roundcubemail:1.7.7-apache`,
 logins staying responsive throughout (guest PSI/D-state stayed at 0).
 
 **Correction (issue #332):** "host-side contention" was not the whole story — the same install
-wedged the guest twice more on 2026-12-22 with the host calm and preflight passing. Issue #332
-showed the trigger is **sustained guest write load against qemu's `cache=writeback` disk** — not
-host memory pressure and not pull concurrency alone; see the next section.
+wedged the guest twice more on 2026-12-22 with the host calm and preflight passing. The follow-up
+`cache=writeback` hypothesis below was itself superseded the same day — see
+*Inbound network-path failure* further down; **host memory pressure is not the QA VM wedge cause.**
 
 ### Sustained guest write load wedges the guest even on a calm host (issue #332)
 
@@ -382,14 +382,73 @@ docker images   # verify all present before POST /api/packages/install
 4. if it wedges: don't burn time on stop/start (it did not recover events 1–3) — go straight to
    `qa-vm-ctl.sh restore` (~40 s; wipes installed packages/images back to the snapshot).
 
+### Inbound network-path failure — the actual #332 wedge mechanism (2026-12-22 session)
+
+The `cache=writeback` hypothesis above is **refuted**: vmm 1.2.4 runs the QA VM disks with
+`cache=none,aio=native` + dedicated iothread and the install still wedged (identical signature).
+Six controlled reproductions on 2026-12-22 (mail-server install job, calm host, preflight OK)
+captured guest-side evidence out-of-band during the wedges. Findings:
+
+- **The guest is fully healthy during a wedge.** A root tracer inside the guest (streaming to a
+  host listener every second, independent of SSH/API) recorded: `systemd(1)` idle in `ep_poll`,
+  `sshd` in `poll_schedule_timeout`, `dockerd`/`containerd` idle in `futex_do_wait`, the EthOS
+  API process (`python -m uvicorn`) in `ep_poll` with **16/65535 open fds**, zero D-state
+  processes, MemAvailable ≈ 5.2 GB, swap untouched, `fork()` canary succeeding every 5 s.
+  `curl http://localhost:9000/api/system/status` **from inside the guest answers (401)** while
+  the same URL via the host forward times out — the service is up; only external reachability dies.
+- **Inbound host forwards never reach the guest.** During wedges the guest's conntrack table
+  stayed frozen (e.g. `122/262144`) although a probe opened a new connection to :18190/:18191
+every ~10 s, and `ss -tn` showed zero SYN-RECV/ESTABLISHED sockets on :9000/:22. New inbound
+  packets are simply not delivered; established guest→host flows keep working (the tracer itself
+  streamed for minutes through a wedge).
+- **qemu is healthy too:** QMP `query-status`/`screendump` respond in milliseconds during wedges,
+  all qemu threads sleep normally (none in D), container CPU throttling `nr_throttled=0`, host PSI ≈ 0.
+  The host-side ESTABLISHED sockets on 18190/18191 are only the host↔qemu-SLIRP leg — SLIRP
+  terminates TCP locally and then fails to deliver the connection into the guest.
+- **Trigger is the install job's docker churn, not raw pull load.** Sequential `docker pull` of
+  the same three mail-server images (~2.2 GB) completed with SSH/API responsive throughout;
+  the wedge hits within ~20–90 s of `POST /api/packages/install`, while compose creates its bridge
+  network/containers (guest dmesg: veth/bridge transitions right before silence; iptables/nft
+  rulesets churn every ~2 s during the window). ufw stays inactive and INPUT policy is ACCEPT —
+  no guest firewall rule blocks the forwards, so the stall is in the **qemu SLIRP hostfwd /
+  virtio-net inbound delivery path**, not in guest networking config.
+
+**What this rules out (all previously suspected):** host memory pressure/swap (#329), qemu
+disk cache mode (writeback vs `cache=none`), guest kernel hang/hung tasks, guest OOM/memory
+exhaustion, fd/PID/thread exhaustion, daemon deadlocks, guest firewall rules, conntrack
+table exhaustion. **None of the preflight signals correlate with the wedge** — it happens on a
+calm host with a healthy guest.
+
+**Detection & recovery (the documented path until the mechanism is fixed):**
+
+1. Symptom: during/after a package install the guest API returns `000` and SSH stalls at banner
+   exchange, while `qa-vm-ctl.sh status` shows qemu running and the host is calm. Do **not** burn
+   time on stop/start (it did not recover any observed wedge) — go straight to
+   `./scripts/qa-vm-ctl.sh restore` (~40 s).
+2. To capture evidence for a future session, run an out-of-band tracer *before* triggering the
+   install (SSH/API die during the wedge, but guest→host outbound keeps working):
+   - host: `python3 -m http.server`-style TCP logger on a free port (accept loop appending
+     timestamped lines to a log file);
+   - guest (root, `nohup`): a ~40-line python loop streaming every second — per-PID
+     `/proc/<pid>/stat` state + `wchan` for `systemd`/`sshd`/`dockerd`/`containerd`/the uvicorn
+     process, `ls /proc/<pid>/fd | wc -l`, `/proc/sys/net/netfilter/nf_conntrack_count`,
+     `ss -tn` SYN-RECV/ESTAB counts for the forwarded ports, a `fork()` canary, and new
+     `dmesg` lines — to the host logger over the guest→host path (`192.168.50.119:<port>`).
+   - The frozen conntrack counter + zero SYN-RECV sockets during a wedge are the signature that
+     pins the failure on inbound delivery (qemu SLIRP), not the guest.
+3. Heavy installs remain risky **regardless of preflight or pre-pull**; schedule them when a
+   wedge + restore (~1 min lost packages/images) is acceptable, and re-check `restore` health
+   (`qa-vm-ctl.sh health`) afterwards.
+
 Before heavy work (package installs with large image pulls):
 
 - run `./scripts/qa-vm-ctl.sh preflight` — checks VM health, the SSH port and host memory
   pressure (MemAvailable / swap / PSI). It exits non-zero on the #329 stall signature
   (PSI memory full > 5 or MemAvailable < 10%): wait for `pressure_guard` to clear or free
   `strata-host`/`llama-server`/`sd-server`, then retry. Elevated-but-calm states only warn.
-  **Note (#332):** a passing preflight does *not* guarantee a calm heavy pull — wedges recurred
-  with preflight OK; always pre-pull images sequentially first (above).
+  **Note (#332, updated):** preflight cannot predict the QA VM wedge at all — the failure mode is
+  a qemu SLIRP inbound stall during install-time docker churn on an otherwise calm host (see
+  above). Preflight stays useful for genuine host-pressure stalls only.
 - if the guest still wedges: check host pressure **first** (`free -h`,
   `cat /proc/pressure/memory`, `journalctl -u ethos-nas | grep pressure_guard`) — a stop/start
   into a pressured host just wedges again. Only after the host is calm, try stop/start; use
