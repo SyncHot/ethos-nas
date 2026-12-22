@@ -230,7 +230,10 @@ def cmd_publish(args: argparse.Namespace) -> int:
     print(f"artifact {artifact} ({artifact_size} bytes, sha256 {artifact_sha256[:12]}…)")
     print(f"signed   {SIGNATURE_PATH.relative_to(ROOT)}")
     print("\nnext:")
-    print(f"  git add releases && git commit -m \"release: v{version}\" && git push")
+    # Only the signed index (+ signature) belongs in git — never `git add releases`,
+    # which would sweep the dist/ tarballs into history (GH001, #336).
+    print(f"  git add {INDEX_PATH.relative_to(ROOT)} {SIGNATURE_PATH.relative_to(ROOT)} && "
+          f"git commit -m \"release: v{version}\" && git push")
     return 0
 
 

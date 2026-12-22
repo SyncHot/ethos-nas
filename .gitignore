@@ -50,6 +50,12 @@ __pycache__/
 .ruff_cache/
 
 # ---------------------------------------------------------------------------
+# Release build artifacts — only the signed index.json (+ .sig) is tracked;
+# tarballs are transport artifacts and must never enter git (GH001, #336).
+# ---------------------------------------------------------------------------
+releases/dist/
+
+# ---------------------------------------------------------------------------
 # QA/agent scratch artifacts that previously leaked into history
 # ---------------------------------------------------------------------------
 qa/
