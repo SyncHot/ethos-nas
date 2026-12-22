@@ -241,8 +241,12 @@ cmd_preflight() {
     # Host-pressure + VM health preflight before heavy QA work (multi-GB docker
     # pulls, package installs). Issue #329: host memory pressure (strata-host /
     # llama-server / sd-server on qwen4) stalls the qemu guest during heavy I/O —
-    # SSH/PAM logins hang while resident processes keep answering. See
-    # docs/vm-testing.md "Host memory pressure stalls the guest".
+    # SSH/PAM logins hang while resident processes keep answering. Issue #332:
+    # wedges ALSO recurred with this preflight passing — the trigger is concurrent
+    # multi-image compose pulls against qemu's cache=writeback disk, so heavy
+    # installs must pre-pull images sequentially regardless of the verdict below.
+    # See docs/vm-testing.md "Host memory pressure stalls the guest" and
+    # "Parallel compose pulls wedge the guest even on a calm host".
     need curl
     local rc=0 state code
     state="$(vmm_state 2>&1 || echo unreachable)"
@@ -286,7 +290,13 @@ cmd_preflight() {
     if [ "$rc" != "0" ]; then
         return "$rc"
     fi
-    echo "PREFLIGHT OK: VM healthy, host calm — safe for heavy docker pulls/installs."
+    # #332: a passing preflight does NOT make concurrent pulls safe — the guest
+    # wedged twice with this state OK. Sequential pre-pull is mandatory.
+    echo "PREFLIGHT OK: VM healthy, host calm — proceed." >&2
+    echo "NOTE (#332): pre-pull heavy-install images SEQUENTIALLY (docker pull one" >&2
+    echo "at a time) before POST /api/packages/install — sustained guest write load" >&2
+    echo "can wedge the guest even from this state, even with images pre-pulled." >&2
+    echo "See docs/vm-testing.md (issue #332)." >&2
 }
 
 cmd_start() {

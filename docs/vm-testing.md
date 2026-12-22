@@ -326,16 +326,75 @@ three images (`python:3.12-alpine`, `roundcube/roundcubemail:1.7.7-apache`,
 `ghcr.io/docker-mailserver/docker-mailserver:17.0.0-r10`) pulled in ~80 s total with SSH/PAM
 logins staying responsive throughout (guest PSI/D-state stayed at 0).
 
+**Correction (issue #332):** "host-side contention" was not the whole story — the same install
+wedged the guest twice more on 2026-12-22 with the host calm and preflight passing. Issue #332
+showed the trigger is **sustained guest write load against qemu's `cache=writeback` disk** — not
+host memory pressure and not pull concurrency alone; see the next section.
+
+### Sustained guest write load wedges the guest even on a calm host (issue #332)
+
+The #329 preflight does **not** cover the real failure mode. On 2026-12-22 the QA VM wedged
+**three times** during the mail-server install (`POST /api/packages/install`), every time with
+`preflight` passing (memavail 16–28 %, PSI memory full ≤ 0.06, host swap chronically 80–89 %):
+
+| # | window | phase | host state at wedge |
+|---|--------|-------|---------------------|
+| 1 | 02:48–02:52 | compose pull (3 images concurrent) | memavail 18 %, psi_mem_full 0.00 |
+| 2 | 03:09–03:12 | compose pull (retry after restore) | memavail 28 %, psi_mem_full 0.06 |
+| 3 | 03:23–03:25 | **compose up — all images pre-pulled locally** | memavail 16 %, psi_io ≤ 0.6, Dirty ~3 MB |
+
+Wedge #3 is the decisive one. After a clean **sequential** pre-pull of all three images
+(`ghcr.io/docker-mailserver/docker-mailserver:17.0.0-r10`, `roundcube/roundcubemail:1.7.7-apache`,
+`python:3.12-alpine`; ~2.2 GB in ~2.5 min, no wedge — host PSI io peaked ~2.2, guest SSH/PAM
+responsive throughout), the install's `compose up` phase still froze the guest within ~1 min.
+Host telemetry during wedge #3: qemu **idle at ~8.7 % CPU** while the guest was fully unresponsive
+(API `000`, SSH banner timeout > 90 s), host PSI io/mem ≈ 0, host Dirty ~2–3 MB — and qemu RSS
+had grown **1.8 → 2.7 → 4.0 GB** across the run (the 6 GB guest's writeback cache).
+
+**What this rules in/out:**
+
+- *not* host memory pressure alone — all three wedges happened with PSI memory full ≈ 0 and
+  MemAvailable ≥ 16 %;
+- *not* pull concurrency alone — wedge #3 had zero pulls left, yet still froze;
+- the common factor is **sustained guest write load against qemu's `cache=writeback` disk**:
+  guest pages accumulate in the host page cache charged to qemu (RSS → 2/3 of guest RAM), and
+  under the chronic swap pressure the virtio-blk/writeback path stalls with the vCPUs idle.
+  Guest-side confirmation (console/QMP `screendump` captured during a wedge) needs VMM-engine
+  tooling; the structural fix is the VMM disk cache mode (`cache=none`/`directsync` + iothread),
+  tracked in **ethos-packages** as a child of ethos-nas#332. Until it lands, heavy compose
+  installs on the QA VM carry wedge risk **regardless of preflight or pre-pull**.
+
+**Mitigations that do help (recommended, but not a guarantee):**
+
+1. `./scripts/qa-vm-ctl.sh preflight` first — a HARD fail still means wait/restore;
+2. pre-pull every image the package compose references **one at a time** (avoids the pull-phase
+   wedges of events 1–2 and makes the install itself faster):
+
+```bash
+# inside the guest: pull the package compose images sequentially, then install
+for img in $(grep -hE '^\s*image:' /path/to/package/docker-compose.yml | awk '{print $2}' | sort -u); do
+  docker pull "$img" || exit 1
+done
+docker images   # verify all present before POST /api/packages/install
+```
+
+3. run heavy installs in a calm host window and watch `qemu_rss_kb` + host PSI while the job runs;
+4. if it wedges: don't burn time on stop/start (it did not recover events 1–3) — go straight to
+   `qa-vm-ctl.sh restore` (~40 s; wipes installed packages/images back to the snapshot).
+
 Before heavy work (package installs with large image pulls):
 
 - run `./scripts/qa-vm-ctl.sh preflight` — checks VM health, the SSH port and host memory
   pressure (MemAvailable / swap / PSI). It exits non-zero on the #329 stall signature
   (PSI memory full > 5 or MemAvailable < 10%): wait for `pressure_guard` to clear or free
   `strata-host`/`llama-server`/`sd-server`, then retry. Elevated-but-calm states only warn.
+  **Note (#332):** a passing preflight does *not* guarantee a calm heavy pull — wedges recurred
+  with preflight OK; always pre-pull images sequentially first (above).
 - if the guest still wedges: check host pressure **first** (`free -h`,
   `cat /proc/pressure/memory`, `journalctl -u ethos-nas | grep pressure_guard`) — a stop/start
   into a pressured host just wedges again. Only after the host is calm, try stop/start; use
-  `restore` as the last resort.
+  `restore` as the last resort (a stop/start did **not** recover the #332 wedges — only
+  `restore` did).
 - never `cp` a snapshot over `disk0.qcow2` while the VM is running — use
   `qa-vm-ctl.sh restore` (it stops the VM first, then copies).
 
