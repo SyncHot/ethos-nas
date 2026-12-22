@@ -242,11 +242,13 @@ cmd_preflight() {
     # pulls, package installs). Issue #329: host memory pressure (strata-host /
     # llama-server / sd-server on qwen4) stalls the qemu guest during heavy I/O —
     # SSH/PAM logins hang while resident processes keep answering. Issue #332:
-    # wedges ALSO recurred with this preflight passing — the trigger is concurrent
-    # multi-image compose pulls against qemu's cache=writeback disk, so heavy
-    # installs must pre-pull images sequentially regardless of the verdict below.
-    # See docs/vm-testing.md "Host memory pressure stalls the guest" and
-    # "Parallel compose pulls wedge the guest even on a calm host".
+    # wedges ALSO recurred with this preflight passing — the real mechanism was
+    # a qemu SLIRP inbound-delivery stall during install-time docker churn
+    # (guest healthy, host forwards never delivered; resolved 2026-12-22 by the
+    # tap/bridge guest networking, ethos-packages#73). The wedge risk below only
+    # applies when ethos-vmm runs in SLIRP fallback mode (VMM_NET_MODE != tap).
+    # See docs/vm-testing.md "Inbound network-path failure" and "Resolution —
+    # tap/bridge guest networking".
     need curl
     local rc=0 state code
     state="$(vmm_state 2>&1 || echo unreachable)"
@@ -290,13 +292,15 @@ cmd_preflight() {
     if [ "$rc" != "0" ]; then
         return "$rc"
     fi
-    # #332: a passing preflight does NOT make concurrent pulls safe — the guest
-    # wedged twice with this state OK. Sequential pre-pull is mandatory.
+    # #332: with the tap/bridge path up (VMM_NET_MODE=tap) heavy installs no
+    # longer wedge the guest (verified 2026-12-23, mail-server install, zero
+    # inbound probe failures). The SLIRP fallback still has the inbound stall,
+    # so check the VMM net mode before heavy installs.
     echo "PREFLIGHT OK: VM healthy, host calm — proceed." >&2
-    echo "NOTE (#332): pre-pull heavy-install images SEQUENTIALLY (docker pull one" >&2
-    echo "at a time) before POST /api/packages/install — sustained guest write load" >&2
-    echo "can wedge the guest even from this state, even with images pre-pulled." >&2
-    echo "See docs/vm-testing.md (issue #332)." >&2
+    echo "NOTE (#332): heavy installs are safe on the tap/bridge path; the old" >&2
+    echo "SLIRP inbound stall is gone. If ethos-vmm ever falls back to SLIRP" >&2
+    echo "(VMM_NET_MODE != tap), install-time docker churn can wedge the guest —" >&2
+    echo "re-apply the tap overlay (docs/vm-testing.md, ethos-packages#73)." >&2
 }
 
 cmd_start() {

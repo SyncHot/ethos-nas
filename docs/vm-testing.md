@@ -472,6 +472,20 @@ consecutive samples**; guest DHCP/DNS/outbound stayed healthy throughout. The
 earlier SLIRP-mode probe window (single contiguous failure block) is the only
 downtime in the log.
 
+**Verification #332 close-out (2026-12-22 23:55 – 2026-12-23 00:05 host time, QA VM):**
+the mail-server install that originally wedged the guest twice (#332 events 1–2)
+was re-run on the tap path with all three images pre-pulled sequentially
+(~60 s total). `POST /api/packages/install` (mail-server 1.0.1) completed with
+job status `success` in ~10 s and the inbound probe (**179/179 samples clean**:
+API `401` + SSH banner every 2 s across the whole install and container-start
+window — zero failures). All three containers (mail, api, webmail) reached
+`healthy`. One **package-side** gap surfaced (not a VM wedge, tracked separately
+in ethos-packages): a fresh mail-server install crash-loops the `mail` container
+until the first mailbox exists — docker-mailserver v17 refuses to start Dovecot
+with zero accounts (`setup email add` fixes it; after adding one account all
+three containers went `healthy`). The guest never became unreachable at any
+point: the #332 wedge signature is gone on the tap path.
+
 **Detection & recovery (SLIRP fallback mode; the tap path above supersedes it
 on the QA VM):**
 
