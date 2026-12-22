@@ -419,6 +419,20 @@ exhaustion, fd/PID/thread exhaustion, daemon deadlocks, guest firewall rules, co
 table exhaustion. **None of the preflight signals correlate with the wedge** — it happens on a
 calm host with a healthy guest.
 
+**QEMU version upgrade does NOT fix it (refuted 2026-12-22, ethos-packages#73).** The
+bookworm-backports QEMU upgrade (`da74dd2`, deployed by recreating `ethos-vmm` at 12:56 UTC;
+QA VM now runs **QEMU 10.0.2**) was validated with a controlled reproduction: after a clean
+snapshot restore the guest was healthy (API 401, SSH OK), then `POST /api/packages/install`
+(mail-server) at 17:26 local wedged inbound delivery **~70 s later** — 48 consecutive
+`api=000` probe failures over ~4 min, while the out-of-band guest tracer kept streaming every
+second (`fork()` canary OK), guest conntrack expired 171→2 (zero new inbound connections ever
+reached netfilter), `ss` showed zero SYN-RECV throughout, and the qemu process stayed alive but
+near-idle (vCPU +0.5 % over 6 s; QMP screendump responsive). That is the identical #332
+signature on the 10.0 series — the stall is **not** specific to the frozen 7.2 SLIRP. Do not
+retry the version-upgrade direction; the wedge guard below remains the mitigation. (The vmm
+`bootstrap.sh` comment claiming the backports upgrade fixes the stall should be corrected with
+the next vmm change; 10.0.2 itself is otherwise harmless and stays deployed.)
+
 **Detection & recovery (the documented path until the mechanism is fixed):**
 
 **Automated guard (issue #341):** `scripts/qa-vm-wedge-guard.sh` probes this signature
