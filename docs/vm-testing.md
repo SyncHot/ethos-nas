@@ -442,7 +442,11 @@ private bridge inside the container netns — qemu only moves frames, inbound
 delivery is kernel netfilter/bridging (PREROUTING DNAT per forwarded port,
 replacing hostfwd), and dnsmasq serves guest DHCP/DNS with a pinned MAC→IP
 lease. `-netdev user` (SLIRP) remains as the automatic fallback when the tap
-prerequisites are missing, and `VMM_NET_MODE=slirp` forces it.
+prerequisites are missing, and `VMM_NET_MODE=slirp` forces it. Apply on the
+QA VM host (`.119`, docker via `sg docker -c …`):
+`cd ~/apps/compose/ethos-packages/vmm && docker compose -f docker-compose.yml
+-f docker-compose.tap.yml up -d --force-recreate` — a recreate **without**
+the overlay reverts the engine to SLIRP.
 
 Two compounding bugs surfaced during live verification and are fixed in vmm
 (`802736e`, `4bdf6a2`, `2300164`):
