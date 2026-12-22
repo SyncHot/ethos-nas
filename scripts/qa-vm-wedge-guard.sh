@@ -126,7 +126,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ "$ACTION" = "--dry-run" ] && ACTION="check"
-[ -n "$ACTION" ] || { usage >&2; exit 2; }
+[ -n "$ACTION" ] || {
+    usage >&2; exit 2
+}
 
 log_line() {
     local line="qa-vm-wedge-guard $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"
