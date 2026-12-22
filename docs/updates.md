@@ -43,9 +43,15 @@ index itself is *one ahead* of the indexed release and correctly reports
 schema 1), holding the last result + error.
 
 The `artifact` / `sha256` / `artifact_size` fields (#39) describe the signed
-tarball every release also publishes at `releases/dist/v<version>.tar.gz`.
-The index signature covers them, so a non-git install can verify the download
-against the same pinned key. Only the newest artifact is kept in `dist/`.
+tarball `publish` builds at `releases/dist/v<version>.tar.gz`. The index
+signature covers them, so a non-git install can verify the download against
+the same pinned key. Only the newest artifact is kept in `dist/`.
+
+**The tarball is never committed to git (#331).** Release artifacts exceed
+GitHub's 100 MiB per-file limit and once blocked every mirror push (GH001);
+`releases/dist/` is gitignored (#336) and only `index.json` + `.sig` belong in
+the index commit. Hosting the artifact for non-git installs is out-of-band
+(see *Tarball installs* below).
 
 ## Trust chain
 
@@ -247,18 +253,30 @@ sudo grep '^ETHOS_DATA_DIR=' /etc/ethos-nas/ethos.env
 # after the feature commit is on master
 .venv/bin/python scripts/ethos-release publish --notes "What changed"
 .venv/bin/python scripts/ethos-release verify
-git add releases && git commit -m "release: v2.1.0" && git push
+git add releases/index.json releases/index.json.sig \
+  && git commit -m "release: v2.1.0" && git push
 ```
+
+Never `git add releases` — it would sweep the `dist/` tarball into history
+(gitignored since #336; GH001, #331).
 
 `publish` also builds `releases/dist/v<version>.tar.gz` from HEAD and pins its
 sha256/size in the signed index — that artifact is the update transport for
-installs without a git checkout (see below).
+installs without a git checkout (see below). It stays **local only**: the
+tarball is not committed to either remote (#331).
 
 ## Tarball installs (no `.git`, #39)
 
 An install created from a source archive has no `.git`, so the helper cannot
 `git reset --hard`. For those installs `deploy/ethos-update` takes a second
-path, gated on the absence of `${INSTALL_DIR}/.git`:
+path, gated on the absence of `${INSTALL_DIR}/.git`.
+
+> **Artifact hosting (#331):** the tarball is no longer committed to git, so
+> it is not served from the mirror next to `index.json`. Before updating a
+> non-git install, place the locally built `releases/dist/v<version>.tar.gz`
+> where `INDEX_URL` resolves (same directory as the index) out-of-band —
+> otherwise the fetch 404s and the update fails closed. Git-checkout installs
+> (the supported path) are unaffected.
 
 1. Fetch the artifact named by the **signed** index (URL derived from the
    root-owned `INDEX_URL`, https-only, size-capped) and verify its sha256 —

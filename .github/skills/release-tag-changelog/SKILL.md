@@ -107,10 +107,13 @@ Release notes: one user-facing line, present tense, `Area: what changed`.
 .venv/bin/python scripts/ethos-release verify
 # OK: signature valid — vX.Y.Z · <sha> · build N · M release(s)
 
-git add releases && git commit -m "release: vX.Y.Z" && git push origin master && git push github master
+git add releases/index.json releases/index.json.sig \
+  && git commit -m "release: vX.Y.Z" && git push origin master && git push github master
 ```
 
-The index commit contains **only** `releases/`. Do not "fix" the one-build offset.
+The index commit contains **only** `releases/index.json` + `.sig` — never
+`git add releases`: the `dist/` tarball is gitignored and must stay out of
+git (GitHub's 100 MiB limit, GH001 — #331/#336). Do not "fix" the one-build offset.
 
 ## 6. Tag the released sha and push the tag
 
