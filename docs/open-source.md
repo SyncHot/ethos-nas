@@ -101,7 +101,7 @@ and PAM password.
 - [ ] `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `THIRD-PARTY.md`, `.env.example` present
 - [ ] `run_tests.py` green with a non-maintainer `ETHOS_TEST_USER`
 - [ ] CI green on a fork-style clone (no secrets required)
-- [ ] `install.sh` runs end-to-end in a disposable Ubuntu 24.04 VM
+- [x] `install.sh` runs end-to-end in a disposable Ubuntu 24.04 VM (2026-12-22, issue #345: fresh `noble-server-cloudimg-amd64.img` (sha256 verified against cloud-images.ubuntu.com) booted as a throwaway QEMU/KVM VM on the qwen4 test box with a NoCloud seed; repo cloned from the public GitHub repo at `1d88310`, `sudo bash setup_scripts/install.sh` exited 0 — Python 3.14.11 via deadsnakes, Docker 29.10.2, 317 packages configured; `ethos-nas.service` active + enabled, `GET /api/system/status` → HTTP 401 from inside the guest and through a host port forward, no `journalctl -u ethos-nas -p err` entries; VM and all seed material torn down afterwards. Note: run with host QEMU directly instead of the `vmm` package — its API attaches at most one medium per VM, so a cloud-init seed cannot accompany the system disk, and offline disk customization needs root the worker session does not have; the instance was still a fresh disposable Ubuntu 24.04 VM on qwen4, never `ethos-qa` or the NAS.)
 
 ### Sanitization note (2026-12-22, issue #342)
 
