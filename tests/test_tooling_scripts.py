@@ -229,8 +229,17 @@ def main() -> int:
         result = _run_cmd([str(QA_CTL), "--help"])
         check(
             "qa-vm-ctl help lists lifecycle commands",
-            all(word in result.stdout for word in ("status", "restore", "ssh", "install-key")),
+            all(word in result.stdout for word in ("status", "restore", "ssh", "install-key", "preflight")),
             result.stdout,
+        )
+        # Issue #329: host memory pressure on qwen4 stalls the QA VM guest during
+        # heavy docker I/O — preflight must check VM health and host PSI/memory.
+        check(
+            "qa-vm-ctl preflight checks host memory pressure (#329)",
+            "cmd_preflight" in ctl_source
+            and "/proc/pressure/memory" in ctl_source
+            and "preflight) cmd_preflight" in ctl_source,
+            "missing host-pressure preflight",
         )
 
     if failures:

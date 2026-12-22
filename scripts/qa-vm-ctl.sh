@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QA VM lifecycle helper — safe status/health/start/stop/restore/setup/ssh for ethos-qa.
+# QA VM lifecycle helper — safe status/health/start/stop/restore/setup/ssh/preflight for ethos-qa.
 #
 # Usage:
 #   scripts/qa-vm-ctl.sh status              # VMM state, :18190 health, SSH port, zombies
@@ -9,6 +9,7 @@
 #   scripts/qa-vm-ctl.sh setup               # install SSH key + UMask=000 drop-in, restart
 #   scripts/qa-vm-ctl.sh install-key         # create/install ~/.ssh/ethos-qa on the guest
 #   scripts/qa-vm-ctl.sh ssh [command...]    # SSH as qa (key preferred, password fallback)
+#   scripts/qa-vm-ctl.sh preflight           # VM health + host memory pressure check (#329)
 #
 # Env: ETHOS_TEST_ENV_FILE, ETHOS_TEST_BASE, ETHOS_TEST_USER, ETHOS_TEST_PASSWORD,
 #      QA_VM_ID (vm-0fe778), VMM_URL (http://127.0.0.1:8095),
@@ -236,6 +237,58 @@ cmd_health() {
     return 1
 }
 
+cmd_preflight() {
+    # Host-pressure + VM health preflight before heavy QA work (multi-GB docker
+    # pulls, package installs). Issue #329: host memory pressure (strata-host /
+    # llama-server / sd-server on qwen4) stalls the qemu guest during heavy I/O —
+    # SSH/PAM logins hang while resident processes keep answering. See
+    # docs/vm-testing.md "Host memory pressure stalls the guest".
+    need curl
+    local rc=0 state code
+    state="$(vmm_state 2>&1 || echo unreachable)"
+    code="$(health_code)"
+    echo "vm: state=$state health=HTTP ${code:-000} ($BASE)"
+    if [ "$state" != "running" ] || { [ "$code" != "401" ] && [ "$code" != "200" ]; }; then
+        echo "PREFLIGHT FAIL: VM not healthy — recover with stop/start or restore first." >&2
+        rc=1
+    fi
+    if timeout 8 bash -c "exec 3<>/dev/tcp/$SSH_HOST/$SSH_PORT" 2>/dev/null; then
+        echo "vm: ssh port open"
+    else
+        echo "PREFLIGHT FAIL: SSH port $SSH_HOST:$SSH_PORT closed/timeout." >&2
+        rc=1
+    fi
+    local memtot memavail swaptot swapfree mem_pct swap_pct psi
+    memtot=$(awk '/^MemTotal/{print $2}' /proc/meminfo)
+    memavail=$(awk '/^MemAvailable/{print $2}' /proc/meminfo)
+    swaptot=$(awk '/^SwapTotal/{print $2}' /proc/meminfo)
+    swapfree=$(awk '/^SwapFree/{print $2}' /proc/meminfo)
+    psi=$(awk '/^some/{print $2}' /proc/pressure/memory 2>/dev/null | cut -d= -f2)
+    [ -n "$psi" ] || psi=0
+    mem_pct=$(awk -v a="$memavail" -v t="$memtot" 'BEGIN{printf "%.0f", (t>0)?a*100/t:0}')
+    swap_pct=$(awk -v u="$swaptot" -v f="$swapfree" 'BEGIN{printf "%.0f", (u>0)?(u-f)*100/u:0}')
+    echo "host: memavail=${mem_pct}% swap_used=${swap_pct}% psi_mem_full_avg10=$psi"
+    # HARD = the #329 stall signature: PSI memory full > 5 (incident showed ~12)
+    # or almost no memory left. Elevated-but-calm states (high swap, low
+    # MemAvailable, PSI ~0) only warn — the guest stayed responsive there.
+    local hard=0
+    [ "$mem_pct" -lt 10 ] && hard=1
+    awk -v p="$psi" 'BEGIN{exit !(p>5)}' && hard=1
+    if [ "$hard" = "1" ]; then
+        echo "PREFLIGHT FAIL: host under HARD memory pressure — the QA VM guest can wedge" >&2
+        echo "during heavy docker I/O (#329). Wait for pressure to clear or free" >&2
+        echo "strata-host/llama-server/sd-server, then retry. See docs/vm-testing.md." >&2
+        return 1
+    fi
+    if [ "$mem_pct" -lt 30 ] || [ "$swap_pct" -gt 30 ] || awk -v p="$psi" 'BEGIN{exit !(p>1)}'; then
+        echo "PREFLIGHT WARNING: host memory pressure elevated — heavy pulls may be slow." >&2
+    fi
+    if [ "$rc" != "0" ]; then
+        return "$rc"
+    fi
+    echo "PREFLIGHT OK: VM healthy, host calm — safe for heavy docker pulls/installs."
+}
+
 cmd_start() {
     need curl
     local state
@@ -417,6 +470,7 @@ case "$action_cmd" in
 -h | --help | help) usage ;;
 status) cmd_status "$@" ;;
 health) cmd_health "$@" ;;
+preflight) cmd_preflight "$@" ;;
 start) cmd_start "$@" ;;
 stop) cmd_stop "$@" ;;
 restart)

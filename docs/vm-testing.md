@@ -312,6 +312,33 @@ API. Before installing a heavy package:
   test (`docker update --restart=no <container>` / `docker compose down`), or audit via console/VNC
   (host port 32769).
 
+### Host memory pressure stalls the guest (issue #329)
+
+The QA VM shares qwen4 with the heavy LLM/agent stack (`strata-host` ~15 GB, `llama-server`,
+`sd-server`). When host RAM runs out (2026-12-22 incident: swap 62–79%, PSI memory full ~12,
+`pressure_guard` HARD events at 01:12 and 01:49), qemu's guest pages get swapped out and
+virtio-blk writes to `disk0.qcow2` stall — the guest **wedges during heavy docker I/O**
+(multi-GB `docker pull`): resident processes (EthOS HTTP) keep answering from RAM while
+fork/PAM-heavy paths (sshd banner exchange, logins) hang for minutes. A hard stop/start into the
+same pressured host wedges again; only a calm-host boot recovered it. The fault is **host-side
+contention, not the guest kernel/overlay2** — on 2026-12-22 ~02:10, with the host calm, the same
+three images (`python:3.12-alpine`, `roundcube/roundcubemail:1.7.7-apache`,
+`ghcr.io/docker-mailserver/docker-mailserver:17.0.0-r10`) pulled in ~80 s total with SSH/PAM
+logins staying responsive throughout (guest PSI/D-state stayed at 0).
+
+Before heavy work (package installs with large image pulls):
+
+- run `./scripts/qa-vm-ctl.sh preflight` — checks VM health, the SSH port and host memory
+  pressure (MemAvailable / swap / PSI). It exits non-zero on the #329 stall signature
+  (PSI memory full > 5 or MemAvailable < 10%): wait for `pressure_guard` to clear or free
+  `strata-host`/`llama-server`/`sd-server`, then retry. Elevated-but-calm states only warn.
+- if the guest still wedges: check host pressure **first** (`free -h`,
+  `cat /proc/pressure/memory`, `journalctl -u ethos-nas | grep pressure_guard`) — a stop/start
+  into a pressured host just wedges again. Only after the host is calm, try stop/start; use
+  `restore` as the last resort.
+- never `cp` a snapshot over `disk0.qcow2` while the VM is running — use
+  `qa-vm-ctl.sh restore` (it stops the VM first, then copies).
+
 ### Baseline restore belongs *between* batches
 
 Restoring `disk0.clean-v2.56.14.qcow2` → `disk0.qcow2` + start (see [Snapshots and rollback](#snapshots-and-rollback))
