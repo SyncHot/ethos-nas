@@ -11,6 +11,7 @@ Run:
 
 import os
 import pwd
+import re
 import shutil
 import sys
 import tempfile
@@ -44,20 +45,55 @@ def _status(path: str, username: str, role: str) -> int:
         return exc.status_code
 
 
-def _static_checks() -> None:
-    print("\n[static]")
-    routers = ROOT / "backend" / "routers"
+_GUARD_MARKERS = ("scope_request", "require_admin", "require_role")
+
+
+def _find_offenders(sources: dict[str, str]) -> list[str]:
+    """Router files that touch the filesystem scope without mounting a guard.
+
+    A sub-router included into a guarded parent via ``include_router(x.router)``
+    inherits the guard — FastAPI applies the parent router's ``dependencies`` to
+    every included route (the #194 gallery split relies on this).
+    """
+    inherited: set[str] = set()
+    for name, src in sources.items():
+        if not any(marker in src for marker in _GUARD_MARKERS):
+            continue
+        for match in re.finditer(r"include_router\((\w+)\.router\b", src):
+            inherited.add(match.group(1) + ".py")
     offenders = []
-    for file in routers.glob("*.py"):
-        src = file.read_text(encoding="utf-8")
+    for name, src in sources.items():
         uses_scope = "path_scope.sanitize" in src or "from backend.routers.files import _sanitize" in src
         if not uses_scope:
             continue
-        if "scope_request" in src or "require_admin" in src or "require_role" in src:
+        if any(marker in src for marker in _GUARD_MARKERS) or name in inherited:
             continue
-        offenders.append(file.name)
+        offenders.append(name)
+    return offenders
+
+
+def _static_checks() -> None:
+    print("\n[static]")
+    routers = ROOT / "backend" / "routers"
+    sources = {f.name: f.read_text(encoding="utf-8") for f in routers.glob("*.py")}
+    offenders = _find_offenders(sources)
     check("filesystem routers mount scope_request (or are admin-only)",
           not offenders, ", ".join(offenders))
+
+    # Self-check: the scan must still flag a genuinely unscoped filesystem
+    # router and must not regress on the inherited-sub-router pattern (#347).
+    synthetic = {
+        "parent.py": (
+            "from backend.services import path_scope\n"
+            "router.include_router(child.router)\n"
+            "router = APIRouter(dependencies=[Depends(path_scope.scope_request)])\n"
+        ),
+        "child.py": "from backend.services import path_scope\npath_scope.sanitize(p)\n",
+        "orphan.py": "from backend.services import path_scope\npath_scope.sanitize(p)\n",
+    }
+    synthetic_offenders = _find_offenders(synthetic)
+    check("guard still flags an unscoped filesystem router",
+          synthetic_offenders == ["orphan.py"], ", ".join(synthetic_offenders))
 
     stray_roots = []
     svc = ROOT / "backend" / "services"
