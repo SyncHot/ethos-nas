@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-22T03:09:56+00:00",
+  "generated_at": "2026-12-22T17:17:07+00:00",
   "latest": {
-    "version": "2.57.72",
-    "git_sha": "258955d",
-    "git_sha_full": "258955d5c0e1dea819289b9e5e0aacea0fa41255",
-    "build": 1045,
-    "released_at": "2026-12-22T03:09:56+00:00",
-    "notes": "Cron: run-now endpoint, per-job execution history and last_run in the job list — scheduled runs fire through a logging wrapper",
-    "artifact": "dist/v2.57.72.tar.gz",
-    "sha256": "5ac72958dcb50baa33aaf0c66c9156871ac8405af49f3317c068e71b84799113",
-    "artifact_size": 124050059
+    "version": "2.57.73",
+    "git_sha": "7222a74",
+    "git_sha_full": "7222a74ea09b4601208514fb8ce20d2f4de01448",
+    "build": 1064,
+    "released_at": "2026-12-22T17:17:07+00:00",
+    "notes": "Packages: compose installs preflight every published host port before download/deploy and clean up containers from a failed attempt, so retries work",
+    "artifact": "dist/v2.57.73.tar.gz",
+    "sha256": "ee46b14ddb2d9f4280756a055f41e173de8f2575d118310fadf5ebb57e158b8e",
+    "artifact_size": 10359265
   },
   "releases": [
+    {
+      "version": "2.57.73",
+      "git_sha": "7222a74",
+      "git_sha_full": "7222a74ea09b4601208514fb8ce20d2f4de01448",
+      "build": 1064,
+      "released_at": "2026-12-22T17:17:07+00:00",
+      "notes": "Packages: compose installs preflight every published host port before download/deploy and clean up containers from a failed attempt, so retries work",
+      "artifact": "dist/v2.57.73.tar.gz",
+      "sha256": "ee46b14ddb2d9f4280756a055f41e173de8f2575d118310fadf5ebb57e158b8e",
+      "artifact_size": 10359265
+    },
     {
       "version": "2.57.72",
       "git_sha": "258955d",
@@ -240,14 +251,6 @@
       "build": 972,
       "released_at": "2026-12-21T10:07:01+00:00",
       "notes": "Storage: long USB operations (Format/Partition/Initialize/Relabel) now show a progress row in the task panel until they finish"
-    },
-    {
-      "version": "2.57.48",
-      "git_sha": "f04eb31",
-      "git_sha_full": "f04eb3113ea55e5ad487e4db55436f05c68149c3",
-      "build": 969,
-      "released_at": "2026-12-21T09:59:41+00:00",
-      "notes": "Storage: admin-only USB actions hidden and Snapshots gated with a clear message for non-admin accounts"
     }
   ]
 }
