@@ -421,6 +421,16 @@ calm host with a healthy guest.
 
 **Detection & recovery (the documented path until the mechanism is fixed):**
 
+**Automated guard (issue #341):** `scripts/qa-vm-wedge-guard.sh` probes this signature
+(VMM running + guest API `000` + SSH banner stall, confirmed over bounded consecutive probe
+rounds) and auto-triggers `qa-vm-ctl.sh restore` + a health re-check, logging detection/recovery
+timestamps to the run log (`--log`, default `/tmp/qa-vm-wedge-guard.log`).
+`scripts/qa-vm-run.sh` runs it automatically in two places: when the VM API does not answer at
+startup (instead of failing immediately) and after every test run (so a wedged guest is recovered
+before the next session inherits it). Use `check` / `--dry-run` to probe without restoring.
+Regression coverage with injectable probe failures: `tests/test_qa_vm_wedge_guard.py`. The manual
+steps below remain the fallback when the guard itself fails or you drive installs by hand.
+
 1. Symptom: during/after a package install the guest API returns `000` and SSH stalls at banner
    exchange, while `qa-vm-ctl.sh status` shows qemu running and the host is calm. Do **not** burn
    time on stop/start (it did not recover any observed wedge) — go straight to
