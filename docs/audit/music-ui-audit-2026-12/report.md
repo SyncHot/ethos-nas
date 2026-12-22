@@ -6,7 +6,7 @@ Endpointy: `/api/auth/{login,logout}`, `/api/music/*`.
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), lokalne HEAD
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), lokalne HEAD
   (`e41714e`, drzewo czyste).
 - Playwright (Chromium): phone 390×844 (is_mobile, touch, dsf=2) i tablet 1024×768; wszystkie
   7 widoków (home / search / podcasts / radio / library / downloads / settings) × oba motywy

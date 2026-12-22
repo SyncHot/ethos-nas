@@ -9,7 +9,7 @@ Endpointy: `GET /api/smart`, `/api/smart/raid`, `/api/smart/history`, `/api/smar
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), build
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), build
   v2.57.48 — od v2.57.48 do HEAD (`8d2576d`, v2.57.49+2) nie zmieniono żadnego pliku
   powierzchni SMART ani shella (`git diff --name-only v2.57.48..HEAD` → tylko `storage.js`
   + artefakty wydania), więc UI na VM odpowiada kodowi HEAD dla tej powierzchni.

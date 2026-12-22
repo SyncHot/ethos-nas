@@ -8,7 +8,7 @@ Endpointy: `GET /api/files/search-roots`, `GET /api/files/universal-search`
 `GET /api/files/download?token=` (konwencja repo dla media).
 
 ## Metodologia
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), build HEAD
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), build HEAD
   v2.57.57 — tree czysty, brak zmian powierzchni Search od ostatniego release.
   Token przez realny login w UI (`#loginOverlay`).
 - Playwright (Chromium, Python sync API): desktop 1440×900. Zrzuty w `shots/`: main × light/dark,

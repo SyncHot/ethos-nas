@@ -7,7 +7,7 @@ Endpointy: `/api/auth/login`, proxy pakietu
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), lokalne HEAD
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), lokalne HEAD
   (`0e8263e`, drzewo czyste). Token przez realny `POST /api/auth/login` + `localStorage`.
 - API pakietu sticky-notes mockowane na warstwie sieci (Playwright `page.route`) — dokładnie ta
   sama technika, co w gardedzy `tests/test_notes_pwa.py`; pakiet nie jest zainstalowany na QA VM, a

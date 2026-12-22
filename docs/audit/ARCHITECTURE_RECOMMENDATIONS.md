@@ -35,7 +35,7 @@ Gaps worth closing (small):
 
 ## A2 — DATA_DIR lives inside the code checkout — MEDIUM (ops risk)
 
-Production currently runs from `/home/marcin/apps/compose/ethos-nas` with
+Production currently runs from `/home/<user>/apps/compose/ethos-nas` with
 `ETHOS_DATA_DIR=backend/data` (2.2 GB, incl. package venvs, git-ignored). Risks:
 
 - `git clean`/reset/checkout mistakes can touch state that lives beside code;

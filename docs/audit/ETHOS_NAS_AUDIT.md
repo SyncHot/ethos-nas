@@ -83,7 +83,7 @@ tests/               189 script-style test files (~80 pytest-style funcs; the re
 
 Key runtime facts observed on the live host:
 
-- Production runs from this checkout (`/home/marcin/apps/compose/ethos-nas`),
+- Production runs from this checkout (`/home/<user>/apps/compose/ethos-nas`),
   `ETHOS_DATA_DIR=backend/data` (2.2 GB, contains package venvs — see
   `ARCHITECTURE_RECOMMENDATIONS.md` §A2).
 - systemd unit: dedicated `ethos-nas` user, `MemoryMin/High`, `OOMPolicy=stop`,

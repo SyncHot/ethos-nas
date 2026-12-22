@@ -187,7 +187,7 @@ No finding beyond P3-F2 (scale hypothesis). This subsystem is well engineered.
 ## 7. Follow-up measurements (measured 2026-12-21, isolated instance)
 
 All numbers below were measured **2026-12-21 ~14:04 +0100** on qwen4
-(192.168.50.119) against an isolated dev instance — `ETHOS_PORT=9002`,
+(192.168.x.x) against an isolated dev instance — `ETHOS_PORT=9002`,
 `ETHOS_DATA_DIR=/tmp/ethos-bench-data`, `ETHOS_DEBUG=true`; production :9000
 was untouched. Reproduce with (from the repo root):
 
@@ -207,7 +207,7 @@ endpoint, concurrency 8, warm-up excluded.)
 | Endpoint | p50 | p95 | p99 | mean | max | QPS |
 |---|---|---|---|---|---|---|
 | `GET /api/system/status` | 76.0 ms | 90.5 ms | 95.7 ms | 69.9 ms | 97.3 ms | 114 |
-| `GET /api/files?path=/home/marcin&limit=60` | 11.8 ms | 15.9 ms | 17.8 ms | 11.8 ms | 18.6 ms | 663 |
+| `GET /api/files?path=/home/<user>&limit=60` | 11.8 ms | 15.9 ms | 17.8 ms | 11.8 ms | 18.6 ms | 663 |
 | `GET /api/gallery/items?limit=60&sort=date_desc` (50 k-item library) | 386.7 ms | 452.7 ms | 464.0 ms | 350.6 ms | 465.2 ms | 23 |
 
 Notes:

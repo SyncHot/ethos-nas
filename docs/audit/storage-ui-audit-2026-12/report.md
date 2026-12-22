@@ -7,7 +7,7 @@ Endpointy: `/api/storage/{disks,partitions,usb}`, `/api/storage/usb/*` (POST, ad
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), build
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), build
   v2.57.46 — od v2.57.46 do HEAD (`d7e4c79`, v2.57.47) nie zmieniono żadnego pliku powierzchni
   Storage (`git diff --name-only v2.57.46..HEAD` → tylko terminal docs/css/tests + wersja),
   więc UI na VM odpowiada kodowi HEAD dla tej powierzchni. Token przez realny login w UI

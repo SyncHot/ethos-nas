@@ -96,12 +96,25 @@ and PAM password.
 ## Checklist before the first public push
 
 - [ ] `git ls-files | grep -E '^backend/data/|users\.json$|\.test_token|^\.env$|\.pyc$'` → empty
-- [ ] `grep -rE '/home/[a-z]+|192\.168\.[0-9]+\.' --exclude-dir=.git --exclude-dir=.venv --exclude-dir=data .` → nothing personal
-- [ ] `gitleaks detect --source . --no-git` → clean
+- [x] `grep -rE '/home/[a-z]+|192\.168\.[0-9]+\.' --exclude-dir=.git --exclude-dir=.venv --exclude-dir=data .` → nothing personal (2026-12-22: real `/home/marcin` paths and host LAN IPs sanitized from `docs/agent-chat.md` + `docs/audit/**` to `/home/<user>` / `192.168.x.x`; remaining grep hits are functional — service accounts (`/home/ethos-nas`, `/home/runner`, `/home/qa`, `/home/ethos-vm`), test-fixture users and product default subnets, see note below)
+- [x] `gitleaks detect --source . --no-git` → clean (2026-12-22: gitleaks 8.21.2, `no leaks found`; config `.gitleaks.toml` allowlists only known test fixtures / public CDN tokens; the untracked gitignored `nohup.out` runtime log that held real JWTs was deleted as a leak)
 - [ ] `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `THIRD-PARTY.md`, `.env.example` present
 - [ ] `run_tests.py` green with a non-maintainer `ETHOS_TEST_USER`
 - [ ] CI green on a fork-style clone (no secrets required)
 - [ ] `install.sh` runs end-to-end in a disposable Ubuntu 24.04 VM
+
+### Sanitization note (2026-12-22, issue #342)
+
+Sanitized: real `/home/marcin/...` paths (`docs/agent-chat.md`,
+`docs/audit/ARCHITECTURE_RECOMMENDATIONS.md`, `docs/audit/ETHOS_NAS_AUDIT.md`,
+`docs/audit/PERFORMANCE_FINDINGS.md`) and host LAN IPs in `docs/audit/**`
+reports → generic `/home/<user>` / `192.168.x.x` placeholders.
+
+Deliberately kept (functional, not personal): service-account paths
+(`/home/ethos-nas`, `/home/runner`, `/home/qa`, `/home/ethos-vm`), test-fixture
+users, product default subnets in code/docs (camera discovery, firewall), and
+QA-VM infrastructure IPs in `AGENTS.md` / `scripts/qa-vm-*` / `docs/vm-testing.md`
+(workflow-critical per the repo hard rules).
 
 ## Credentials to rotate regardless of the publish strategy
 

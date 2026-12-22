@@ -8,7 +8,7 @@ Endpointy: `/api/terminal/{options,complete,history,paste-image}`, WS `/ws/termi
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), build
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), build
   v2.57.45 — od v2.57.45 do HEAD (`301f6c9`) nie zmianiono żadnego pliku Terminala
   (`git diff --name-only v2.57.45..HEAD` → tylko `notes.css` + docs), więc UI na VM
   odpowiada kodowi HEAD. Token przez realny login w UI (`#loginOverlay` / formularz PWA).

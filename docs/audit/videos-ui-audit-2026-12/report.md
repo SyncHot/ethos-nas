@@ -6,7 +6,7 @@ Endpointy: `/api/auth/login`, `/api/files/raw`, `/api/videos/{bootstrap,config,d
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik `qa` (admin), lokalne HEAD
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik `qa` (admin), lokalne HEAD
   (`eefd14c`, drzewo czyste). Fixture: 3 media ffmpeg (2 odcinki serialu + film + .srt) w
   `/tmp/vd-audit-media` na VM, roots ustawione przez `POST /api/videos/config` (bootstrap total=3).
 - Playwright (Chromium): phone 390×844 (is_mobile, touch, dsf=2); widoki: login / home (półki) /

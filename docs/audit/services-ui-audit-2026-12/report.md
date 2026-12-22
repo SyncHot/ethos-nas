@@ -6,7 +6,7 @@ modal, notification-center, poller, registry) · Endpointy: `/api/containers`, `
 
 ## Metodologia
 
-- Środowisko: QA VM `ethos-qa` (192.168.50.119, `:18190`), użytkownik admin `qa`, lokalne HEAD
+- Środowisko: QA VM `ethos-qa` (192.168.x.x, `:18190`), użytkownik admin `qa`, lokalne HEAD
   (`faf90d7`, drzewo czyste).
 - Playwright (Chromium, 1440×900): login → drawer → okno Services; wszystkie 4 zakładki
   (All / Containers / Systemd / EthOS NAS) × oba motywy (light/dark, przełącznik topbara);

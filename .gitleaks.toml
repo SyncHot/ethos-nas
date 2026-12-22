@@ -1,0 +1,33 @@
+# gitleaks configuration for the public repo gate
+# (`gitleaks detect --source . --no-git`, see docs/open-source.md checklist).
+#
+# Every allowlist entry below is a *false positive on fixture/public data* —
+# nothing here may hide a real secret. Test files are published anyway, so a
+# real credential in them would be caught by GitHub secret scanning; this list
+# only pins the known fake values so the local gate stays deterministic.
+
+title = "ethos-nas"
+
+[allowlist]
+description = "Known test fixtures and public CDN data — not secrets"
+
+paths = [
+  # Public Firebase Storage tokens embedded in radio station logo URLs
+  # (shipped data, not credentials).
+  '''backend/radio_stations\.json''',
+  # Download-provider tests: fake AllDebrid/TorBox keys ("ADKEY-…", "tb7-pw").
+  '''tests/test_download_link_fallback\.py''',
+  '''tests/test_download_providers\.py''',
+  # Log-redaction probe strings ("token=abcdef123456 password=hunter2 …")
+  # and the fake Bearer header the redaction test feeds to the logger.
+  '''tests/test_log_service\.py''',
+  # RFC 6238 appendix-B base32 test vector for TOTP.
+  '''tests/test_totp\.py''',
+  # False positive: `last_access -= mgr3.replace_idle + 5` (arithmetic, not a key).
+  '''tests/test_video_hls\.py''',
+]
+
+regexes = [
+  # RFC 6238 test vector (base32 of "12345678901234567890"), also used above.
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+]
