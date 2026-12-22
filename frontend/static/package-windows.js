@@ -13,6 +13,7 @@ import { escapeHtml, escapeAttr, jsAttr } from './core/utils.js';
 import { apiFetch, apiJsonFetch, apiRequest } from './core/api.js';
 import { addNotification, openNotifications } from './core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from './core/modal.js';
+import { showConfirm as showUnifiedConfirm } from './core/unified-confirm.js';
 import { startTask } from './core/progress.js';
 import { log as logDiagnostic } from './core/logger.js';
 import { pickFile, pickFolder } from './core/file-picker.js';
@@ -26,6 +27,40 @@ import { resolveDefaultTerminalTarget as _resolveTerminalTarget } from './core/t
 import { fetchLogs as _fetchLogs } from './core/log-stream.js';
 import { _pkgAction, _pkgWatchJob, renderPackagesPage } from './apps/packages.js';
 import { openLogs } from './apps/logs.js';
+
+// Native packages call ctx.modal.confirm in two live styles (#330):
+//   1. unified-confirm object form — ({title, message, okText, cancelText,
+//      onConfirm, onCancel}) → returns the dialog element so the package can
+//      wire its own close/cancel handling (ethos-shares, backup-manager,
+//      download-manager, cleaner, kanban, music, editor, velvet, vpn).
+//   2. modal.js positional form — (title, message[, {confirmLabel, danger}])
+//      awaited as Promise<boolean> (ethos-surveillance, ethos-books,
+//      ethos-kanban, ethos-photos).
+// #239 moved this ctx into package-windows.js and wired both to the modal.js
+// showConfirm, which broke style 1 (a Promise has no querySelector and no
+// unified-confirm-* testids ever rendered). The wrapper keeps both contracts;
+// the dialog itself is always the unified confirm singleton.
+function _pkgConfirm(title, message, opts) {
+    if (typeof title === 'object' && title !== null) {
+        return showUnifiedConfirm(title);
+    }
+    const callback = typeof opts === 'function' ? opts : null;
+    const options = (typeof opts === 'object' && opts !== null) ? opts : {};
+    return new Promise((resolve) => {
+        const dialog = showUnifiedConfirm({
+            title,
+            message,
+            okText: options.confirmLabel || options.okText,
+            cancelText: options.cancelLabel || options.cancelText,
+            onConfirm: () => { resolve(true); if (callback) callback(); },
+            onCancel: () => resolve(false),
+        });
+        // The × button closes without firing onCancel — resolve it as cancel.
+        dialog.querySelector('[data-testid="unified-confirm-close"]')?.addEventListener(
+            'click', () => resolve(false), { once: true },
+        );
+    });
+}
 
 // ── Generic package window renderer (for dynamic pkg-* apps from desktop icons) ─
 async function _renderNativePackage(pkg, container) {
@@ -69,7 +104,7 @@ async function _renderNativePackage(pkg, container) {
             },
             // Shared UI so native packages do not hand-roll progress bars or modals.
             progress: { startTask },
-            modal: { confirm: showConfirm, alert: showAlert, form: showFormModal },
+            modal: { confirm: _pkgConfirm, alert: showAlert, form: showFormModal },
             // User-to-user sharing (docs/sharing.md): one dialog for every app.
             share: { open: openShareDialog },
             escape: { html: escapeHtml, attr: escapeAttr, js: jsAttr },

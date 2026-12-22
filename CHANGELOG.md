@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.71] - 2026-12-22
+### Fixed
+- Shares package: deleting a share or Samba account again opens the confirmation dialog — the #239 refactor wired `ctx.modal.confirm` to the wrong modal implementation, so object-form confirmations (Shares, Backup Manager, Download Manager and others) never appeared (#330).
+
 ## [2.57.70] - 2026-12-21
 ### Added
 - Package Center: the “Phone apps” shelf now also carries a discovery card for the `/music` PWA — open link, copy install link, add-to-homescreen instructions and a per-browser “installed” marker; playlists, radio and podcasts from the Music collection with offline downloads (#323).
