@@ -161,6 +161,116 @@ def _preflight_ports(manifest: dict, pkg_id: str) -> None:
     logger.debug("Package %s: ports %s are free", pkg_id, ports)
 
 
+def _published_ports(compose: dict) -> list[int]:
+    """Every host port a compose document publishes, in file order (#348).
+
+    Covers the short syntax (``"8096:80"``, ``"127.0.0.1:8096:80"``, ranges
+    like ``"8090-8095:80"``), protocol suffixes (``/udp``) and the long syntax
+    (``{published: "8096", target: 80}``). Entries without a host side (a bare
+    container port publishes on a random host port) are skipped. Ranges wider
+    than 1024 ports are ignored — no real package publishes that many.
+    """
+    ports: list[int] = []
+
+    def _add(port: int) -> None:
+        if 0 < port < 65536 and port not in ports:
+            ports.append(port)
+
+    def _add_host_side(host: str) -> None:
+        host = host.strip()
+        if not host:
+            return
+        if "-" in host:
+            lo, _, hi = host.partition("-")
+            try:
+                start, end = int(lo), int(hi)
+            except ValueError:
+                return
+            if 0 < start <= end < 65536 and end - start <= 1024:
+                for port in range(start, end + 1):
+                    _add(port)
+            return
+        if host.isdigit():
+            _add(int(host))
+
+    services = (compose or {}).get("services") or {}
+    for service in services.values():
+        for spec in (service or {}).get("ports") or []:
+            if isinstance(spec, dict):
+                _add_host_side(str(spec.get("published") or ""))
+                continue
+            if not isinstance(spec, str):
+                continue
+            body = spec.split("/", 1)[0]  # drop the /udp, /tcp protocol suffix
+            parts = body.split(":")
+            if len(parts) < 2:
+                continue  # container port only — random host port
+            _add_host_side(parts[-2])
+    return ports
+
+
+async def _preflight_compose_ports(manifest: dict, pkg_id: str) -> None:
+    """Fail a compose install before download/deploy when a published port is taken (#348).
+
+    `_preflight_ports` only knows the manifest's ui/healthcheck ports, and a
+    compose package re-maps those (`_port_plan`). Every *other* published host
+    port (mail-server's SMTP 25/465/587, IMAPS 993, webmail 8096, …) has no
+    re-map path: a collision would die inside `docker compose up` with a raw
+    docker bind error after the files were deployed. Fetch the compose file
+    first and check all of its published ports here instead.
+    """
+    compose = manifest.get("compose")
+    url = compose.get("url") if isinstance(compose, dict) else ""
+    url = url or str(manifest.get("compose_url") or "")
+    if not url:
+        return  # `compose: true` or no compose — nothing to parse before staging
+    try:
+        data = await asyncio.to_thread(package_repo.get_bytes, url, settings.PACKAGES_MAX_ARTIFACT_BYTES)
+        compose_doc = yaml.safe_load(data) or {}
+    except (PackageError, OSError, yaml.YAMLError) as exc:
+        # Staging re-downloads and verifies the file; a fetch problem there
+        # surfaces the real error, so the preflight stays best-effort.
+        logger.warning("Package %s: compose port preflight skipped (%s)", pkg_id, exc)
+        return
+    skip = set()
+    for section in ("ui", "healthcheck"):
+        try:
+            port = int((manifest.get(section) or {}).get("port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        if port:
+            skip.add(port)
+    for port in _published_ports(compose_doc):
+        if port in skip:
+            continue  # `_port_plan` re-maps a busy ui/healthcheck port instead
+        if package_ports.port_free(port):
+            continue
+        owner = package_ports.port_owner(port)
+        where = f" by {owner}" if owner else ""
+        logger.warning("Package %s: compose publishes busy port %d%s", pkg_id, port, where)
+        raise PackageError(
+            f"Port {port} is already used{where}. {manifest.get('name') or pkg_id} "
+            f"publishes it in docker-compose.yml — free the port or stop that container first.",
+            409,
+        )
+    logger.debug("Package %s: all published compose ports are free", pkg_id)
+
+
+async def _cleanup_failed_containers(pkg_id: str, compose_path: Path, job_id: str) -> None:
+    """Best-effort `docker compose down` after a failed install (#348).
+
+    A failed `pull`/`up -d` can leave containers from the attempt running (a
+    partially started `up -d` keeps what came up before the failure), and those
+    block the retry with name/port conflicts. Volumes are kept — only the
+    containers go, so a retry after freeing the port is idempotent.
+    """
+    try:
+        await _compose(pkg_id, compose_path, "down", "--remove-orphans")
+        package_jobs.log(job_id, "cleaned up containers from the failed attempt")
+    except PackageError as exc:
+        logger.warning("Package %s: post-failure container cleanup failed: %s", pkg_id, exc.detail)
+
+
 def _reserved_ports(pkg_id: str) -> set:
     """Host ports the *other* installed packages claim, so two installs cannot
     pick the same remapped port."""
@@ -1180,9 +1290,14 @@ async def install(
     if manifest.get("data"):
         data_folder = validate_data_dir(pkg_id, data_dir)
     _preflight_disk(pkg_id)
-    # A compose package can be re-mapped to a free port (`_port_plan`); a venv or
-    # native one cannot — EthOS starts that process on the exact port itself.
-    if not manifest.get("compose"):
+    if manifest.get("compose") or manifest.get("compose_url"):
+        # Every published compose port (not just ui/healthcheck) must be free
+        # before a byte is downloaded — a collision would otherwise surface as
+        # a raw docker bind error after deploy (#348).
+        await _preflight_compose_ports(manifest, pkg_id)
+    else:
+        # A venv or native package cannot be re-mapped (`_port_plan` only works
+        # for compose) — EthOS starts that process on the exact port itself.
         _preflight_ports(manifest, pkg_id)
     package_jobs.set_step(job_id, "requires")
     await _ensure_requires(manifest, job_id)
@@ -1239,6 +1354,7 @@ async def install(
         try:
             await _compose_pull(pkg_id, compose_path, job_id)
         except PackageError:
+            await _cleanup_failed_containers(pkg_id, compose_path, job_id)
             packages_store.remove_package(pkg_id)
             _discard_dir(target, "failed")
             raise
@@ -1246,6 +1362,7 @@ async def install(
         try:
             await _compose(pkg_id, compose_path, "up", "-d")
         except PackageError as exc:
+            await _cleanup_failed_containers(pkg_id, compose_path, job_id)
             packages_store.remove_package(pkg_id)
             _discard_dir(target, "failed")
             raise PackageError(f"Service failed to start: {exc.detail}", exc.status) from exc

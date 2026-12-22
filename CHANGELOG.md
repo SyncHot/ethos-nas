@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.73] - 2026-12-22
+### Fixed
+- Package Center: installing a compose package now checks **every** host port its docker-compose.yml publishes (SMTP/IMAPS/webmail and friends, not just the UI port) before anything is downloaded or deployed — a collision fails with a readable message naming the port and the container holding it instead of a raw docker bind error after deploy; a failed install also removes the containers the attempt created, so retrying after freeing the port works (#348).
+
 ## [2.57.72] - 2026-12-22
 ### Added
 - Cron: managed jobs now track their executions — run a job on demand (`POST /api/cron/{id}/run`), browse recent history (`GET /api/cron/{id}/runs`) and see the last result (`last_run`) right in the job list; scheduled runs fire through a logging wrapper so both manual and timed runs are recorded, capped at the last 50 per job (#334).
