@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-22T01:22:53+00:00",
+  "generated_at": "2026-12-22T03:09:56+00:00",
   "latest": {
-    "version": "2.57.71",
-    "git_sha": "fd14396",
-    "git_sha_full": "fd14396c2870a228fd8fef14daa6810e25e4e74a",
-    "build": 1042,
-    "released_at": "2026-12-22T01:22:53+00:00",
-    "notes": "Shares package: share/account deletion confirmation dialog works again (native package modal contract restored after #239)",
-    "artifact": "dist/v2.57.71.tar.gz",
-    "sha256": "6ce2f8eb6e3d4b155a69856d90477ccb114ce42aea8c62d82c0734e19c2c23f7",
-    "artifact_size": 113678382
+    "version": "2.57.72",
+    "git_sha": "258955d",
+    "git_sha_full": "258955d5c0e1dea819289b9e5e0aacea0fa41255",
+    "build": 1045,
+    "released_at": "2026-12-22T03:09:56+00:00",
+    "notes": "Cron: run-now endpoint, per-job execution history and last_run in the job list — scheduled runs fire through a logging wrapper",
+    "artifact": "dist/v2.57.72.tar.gz",
+    "sha256": "5ac72958dcb50baa33aaf0c66c9156871ac8405af49f3317c068e71b84799113",
+    "artifact_size": 124050059
   },
   "releases": [
+    {
+      "version": "2.57.72",
+      "git_sha": "258955d",
+      "git_sha_full": "258955d5c0e1dea819289b9e5e0aacea0fa41255",
+      "build": 1045,
+      "released_at": "2026-12-22T03:09:56+00:00",
+      "notes": "Cron: run-now endpoint, per-job execution history and last_run in the job list — scheduled runs fire through a logging wrapper",
+      "artifact": "dist/v2.57.72.tar.gz",
+      "sha256": "5ac72958dcb50baa33aaf0c66c9156871ac8405af49f3317c068e71b84799113",
+      "artifact_size": 124050059
+    },
     {
       "version": "2.57.71",
       "git_sha": "fd14396",
@@ -237,14 +248,6 @@
       "build": 969,
       "released_at": "2026-12-21T09:59:41+00:00",
       "notes": "Storage: admin-only USB actions hidden and Snapshots gated with a clear message for non-admin accounts"
-    },
-    {
-      "version": "2.57.47",
-      "git_sha": "54213ea",
-      "git_sha_full": "54213ea4863bfbadc95d3d7c11095db75726b790",
-      "build": 965,
-      "released_at": "2026-12-21T09:48:08+00:00",
-      "notes": "Terminal PWA: touch targets now meet WCAG 2.5.5 (≥44 px) — tab close/add, menu rows, alerts select, login fields and completion chips"
     }
   ]
 }
