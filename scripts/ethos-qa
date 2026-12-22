@@ -283,13 +283,23 @@ def check_package(pkg_dir: Path, manifest: dict, base_url: str, version: tuple[i
             report.add("S18", "warn", pkg_id,
                        f"{polish} character(s) of non-English copy in the native UI — the rest of "
                        "EthOS is English")
-        own_vars = set(re.findall(r"(--[a-z][a-z0-9-]{2,})\s*:", source))
+        # S16 analyses the whole native UI surface: the entry plus the package's
+        # static stylesheets (frontend/*.css). Packages such as ethos-photos keep
+        # their entire palette in a static stylesheet (ethos-nas#253 removed the
+        # runtime <style> injection), so an entry-only analysis misses it and
+        # reports a false "no palette tokens" error (ethos-packages#65).
+        theme_source = source
+        css_dir = pkg_dir / "frontend"
+        if css_dir.is_dir():
+            for css_file in sorted(css_dir.glob("*.css")):
+                theme_source += "\n" + css_file.read_text(encoding="utf-8", errors="replace")
+        own_vars = set(re.findall(r"(--[a-z][a-z0-9-]{2,})\s*:", theme_source))
         # A palette pair is either dark overrides on a light base or light overrides
         # on a dark base (the Code Editor workbench is dark by default).
         has_switch = bool(re.search(
-            r"(?:\.dark\b|\.light\b|prefers-color-scheme:\s*dark)", source))
-        host_tokens = len(re.findall(r"var\(--(?:text|surface|border|accent|bg)-", source))
-        hexes = len(set(re.findall(r"#[0-9a-fA-F]{3,8}\b", source)))
+            r"(?:\.dark\b|\.light\b|prefers-color-scheme:\s*dark)", theme_source))
+        host_tokens = len(re.findall(r"var\(--(?:text|surface|border|accent|bg)-", theme_source))
+        hexes = len(set(re.findall(r"#[0-9a-fA-F]{3,8}\b", theme_source)))
         if len(own_vars) >= 8:
             row["theme"] = f"own tokens ({len(own_vars)})" + (" + 2 themes" if has_switch else "")
             if not has_switch:
