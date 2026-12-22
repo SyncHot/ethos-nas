@@ -1,22 +1,29 @@
 """EthOS NAS — Cron Job Manager Router
 
 REST:
-- GET    /api/cron          — list all cron jobs from crontab
-- POST   /api/cron          — add a new cron job
-- PUT    /api/cron/{job_id} — update an existing cron job
-- DELETE /api/cron/{job_id} — remove a cron job
+- GET    /api/cron              — list all cron jobs from crontab (+ last_run)
+- POST   /api/cron              — add a new cron job
+- PUT    /api/cron/{job_id}     — update an existing cron job
+- DELETE /api/cron/{job_id}     — remove a cron job
+- GET    /api/cron/{job_id}/runs — recent execution history for a job (#334)
+- POST   /api/cron/{job_id}/run  — execute the job now and record the result (#334)
 
 Uses ``crontab -l`` and ``crontab -`` to read/write the user crontab.
 Each managed job is tagged with ``# ETHOS-CRON:{job_id}:{enabled}`` in the crontab.
+Jobs created/updated through the API are scheduled through the logging wrapper
+(:mod:`backend.services.cron_runner`) so scheduled runs land in the execution
+history stored by :mod:`backend.services.cron_runs` (#334).
 """
 
-import asyncio, json, logging, re, uuid, subprocess, shlex, tempfile
+import asyncio, json, logging, re, uuid, subprocess, shlex, tempfile, sys
+from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from backend.config import settings
 from backend.routers.auth import require_admin
-from backend.services import cron_schedule
+from backend.services import cron_runs, cron_schedule
 
 logger = logging.getLogger("ethos-nas.routers.cron")
 # Cron entries execute arbitrary commands as the service user — admin-only.
@@ -38,12 +45,14 @@ _CRON_WRITE_FAILED = (
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
+
 class CronJobCreate(BaseModel):
-    schedule: str   # e.g. "0 2 * * *"
-    command: str    # e.g. "/usr/bin/backup.sh"
+    schedule: str  # e.g. "0 2 * * *"
+    command: str  # e.g. "/usr/bin/backup.sh"
     comment: str = ""
     enabled: bool = True
     model_config = {"extra": "forbid"}
+
 
 class CronJobUpdate(BaseModel):
     schedule: Optional[str] = None
@@ -52,22 +61,50 @@ class CronJobUpdate(BaseModel):
     enabled: Optional[bool] = None
     model_config = {"extra": "forbid"}
 
+
 # ── Crontab parsing ───────────────────────────────────────────────────────────
 
 _CRON_LINE_RE = re.compile(
-    r'^(?P<schedule>(?:[0-9*,/\-]+|@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly))\s+'
-    r'(?:[0-9*,/\-]+\s+){3,4}[0-9*,/\-]+)'
-    r'\s+(?P<command>.+)$'
+    r"^(?P<schedule>(?:[0-9*,/\-]+|@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly))\s+"
+    r"(?:[0-9*,/\-]+\s+){3,4}[0-9*,/\-]+)"
+    r"\s+(?P<command>.+)$"
 )
 
-_ETHOS_MARKER_RE = re.compile(r'^#\s*ETHOS-CRON:(?P<job_id>[a-f0-9\-]+):(?P<enabled>true|false)$')
-_ETHOS_MARKER_FMT = lambda job_id, enabled: f'# ETHOS-CRON:{job_id}:{"true" if enabled else "false"}'
+_ETHOS_MARKER_RE = re.compile(r"^#\s*ETHOS-CRON:(?P<job_id>[a-f0-9\-]+):(?P<enabled>true|false)$")
+_ETHOS_MARKER_FMT = lambda job_id, enabled: f"# ETHOS-CRON:{job_id}:{'true' if enabled else 'false'}"
+
+# A managed job scheduled through the logging wrapper (#334). The crontab line
+# carries only the job id — the real command lives in the cron_runs store.
+_RUNNER_CMD_RE = re.compile(r"cron_runner\.py\s+(?P<job_id>[a-f0-9\-]+)\s*$")
+
+
+def _runner_command(job_id: str) -> str:
+    """The crontab command line that fires `job_id` through the wrapper.
+
+    Cron runs with a minimal environment and an arbitrary cwd, so the line is
+    fully absolute: interpreter, script path and ``ETHOS_DATA_DIR`` (the same
+    data dir the service uses — the wrapper must write its run record there).
+    """
+    script = Path(__file__).resolve().parents[1] / "services" / "cron_runner.py"
+    python = sys.executable or "python3"
+    return " ".join(
+        [
+            f"ETHOS_DATA_DIR={shlex.quote(str(settings.DATA_DIR))}",
+            shlex.quote(python),
+            shlex.quote(str(script)),
+            job_id,
+        ]
+    )
+
 
 def _read_crontab() -> str:
     """Return the crontab text, or empty string if no crontab exists."""
     try:
         result = subprocess.run(
-            ["crontab", "-l"], capture_output=True, text=True, timeout=10,
+            ["crontab", "-l"],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         if result.returncode == 0:
             # rstrip so the trailing newline of `crontab -l` output doesn't
@@ -87,8 +124,11 @@ def _write_crontab(content: str) -> bool:
     """Write content to the user crontab. Returns True on success."""
     try:
         proc = subprocess.Popen(
-            ["crontab", "-"], stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ["crontab", "-"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
         stdout, stderr = proc.communicate(input=content, timeout=10)
         if proc.returncode != 0:
@@ -147,13 +187,23 @@ def _parse_crontab(text: str) -> list[dict]:
                     # and must survive round-trips intact.
                     cmd = cron_match.group("command").strip()
                     sched = cron_match.group("schedule").strip()
-                    jobs.append({
-                        "id": job_id,
-                        "schedule": sched,
-                        "command": cmd,
-                        "comment": comment,
-                        "enabled": enabled,
-                    })
+                    # Wrapper-scheduled jobs (#334): the crontab line only
+                    # carries the job id; recover the real command from the
+                    # store. Missing entry (legacy/unwrapped, lost store) →
+                    # empty command and "no runs yet".
+                    runner_match = _RUNNER_CMD_RE.search(cmd)
+                    if runner_match:
+                        cmd = cron_runs.get_command(job_id) or ""
+                    jobs.append(
+                        {
+                            "id": job_id,
+                            "schedule": sched,
+                            "command": cmd,
+                            "comment": comment,
+                            "enabled": enabled,
+                            "wrapped": bool(runner_match),
+                        }
+                    )
         i += 1
     return jobs
 
@@ -198,6 +248,11 @@ def _serialize_crontab(text: str, jobs: list[dict]) -> str:
         comment = (job.get("comment") or "").strip()
         enabled = job.get("enabled", True)
 
+        # Jobs whose command is recorded in the cron_runs store fire through
+        # the logging wrapper (#334); everything else keeps its raw line.
+        if cron_runs.get_command(job["id"]):
+            cmd = _runner_command(job["id"])
+
         if comment:
             new_lines.append(f"# {comment}")
         new_lines.append(_ETHOS_MARKER_FMT(job["id"], enabled))
@@ -211,12 +266,14 @@ def _serialize_crontab(text: str, jobs: list[dict]) -> str:
 
 # ── API endpoints ─────────────────────────────────────────────────────────────
 
+
 @router.get("")
 async def list_cron_jobs() -> list[dict]:
     """List all EthOS-managed cron jobs from the user crontab.
 
-    Each job also carries ``description`` (human wording) and ``next_run``
-    (ISO timestamp, ``None`` for ``@reboot`` or an unparseable legacy entry).
+    Each job also carries ``description`` (human wording), ``next_run``
+    (ISO timestamp, ``None`` for ``@reboot`` or an unparseable legacy entry)
+    and ``last_run`` (most recent execution record or ``None``, #334).
     """
     text = await asyncio.to_thread(_read_crontab)
     jobs = _parse_crontab(text)
@@ -224,6 +281,7 @@ async def list_cron_jobs() -> list[dict]:
         runs = cron_schedule.next_runs(job.get("schedule", ""), 1)
         job["description"] = cron_schedule.describe(job.get("schedule", ""))
         job["next_run"] = runs[0].isoformat() if runs else None
+        job["last_run"] = cron_runs.last_run(job["id"])
     return jobs
 
 
@@ -266,12 +324,17 @@ async def add_cron_job(body: CronJobCreate) -> dict:
         "enabled": body.enabled,
     }
 
+    # Record the command BEFORE serializing so the crontab line fires through
+    # the logging wrapper (#334); roll the record back if the write fails.
+    cron_runs.set_command(new_job["id"], new_job["command"])
+
     async with _CRON_LOCK:
         text = await asyncio.to_thread(_read_crontab)
         jobs = _parse_crontab(text)
         jobs.append(new_job)
         new_text = _serialize_crontab(text, jobs)
         if not await asyncio.to_thread(_write_crontab, new_text):
+            cron_runs.remove_job(new_job["id"])
             raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
     logger.info("Added cron job %s: %s", new_job["id"], new_job["command"])
@@ -294,6 +357,7 @@ async def update_cron_job(job_id: str, body: CronJobUpdate) -> dict:
         if not found:
             raise HTTPException(status_code=404, detail=f"Cron job {job_id} not found")
 
+        old_command = found["command"]
         if body.schedule is not None:
             try:
                 cron_schedule.validate(body.schedule)
@@ -307,8 +371,14 @@ async def update_cron_job(job_id: str, body: CronJobUpdate) -> dict:
         if body.enabled is not None:
             found["enabled"] = body.enabled
 
+        # Any update wraps the job: record the (possibly new) command BEFORE
+        # serializing so the crontab line fires through the wrapper (#334);
+        # roll back if the write fails.
+        cron_runs.set_command(job_id, found["command"])
+
         new_text = _serialize_crontab(text, jobs)
         if not await asyncio.to_thread(_write_crontab, new_text):
+            cron_runs.set_command(job_id, old_command)
             raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
     logger.info("Updated cron job %s", job_id)
@@ -332,5 +402,43 @@ async def delete_cron_job(job_id: str) -> dict:
         if not await asyncio.to_thread(_write_crontab, new_text):
             raise HTTPException(status_code=500, detail=_CRON_WRITE_FAILED)
 
+    cron_runs.remove_job(job_id)
+
     logger.info("Deleted cron job %s", job_id)
     return {"ok": True, "deleted": job_id}
+
+
+@router.get("/{job_id}/runs")
+async def list_cron_runs(job_id: str, limit: int = 20) -> dict:
+    """Recent execution history for a managed job, newest first (#334)."""
+    text = await asyncio.to_thread(_read_crontab)
+    jobs = _parse_crontab(text)
+    if not any(j["id"] == job_id for j in jobs):
+        raise HTTPException(status_code=404, detail=f"Cron job {job_id} not found")
+    return {"job_id": job_id, "runs": cron_runs.history(job_id, limit)}
+
+
+@router.post("/{job_id}/run")
+async def run_cron_job_now(job_id: str) -> dict:
+    """Execute the job command now and record the result (#334).
+
+    Runs as the service user through ``sh -c`` (argument list), captures
+    truncated stdout/stderr, exit code and duration, persists the run record
+    and returns it. Admin-only via the router dependency.
+    """
+    text = await asyncio.to_thread(_read_crontab)
+    jobs = _parse_crontab(text)
+    job = next((j for j in jobs if j["id"] == job_id), None)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Cron job {job_id} not found")
+
+    command = cron_runs.get_command(job_id) or (job.get("command") or "")
+    if not command.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="No command recorded for this job — re-save it through the API to enable runs",
+        )
+
+    record = await asyncio.to_thread(cron_runs.run_job, job_id, command, "manual")
+    logger.info("Run-now requested for cron job %s (exit=%s)", job_id, record.get("exit_code"))
+    return record

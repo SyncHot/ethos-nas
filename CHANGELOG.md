@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.72] - 2026-12-22
+### Added
+- Cron: managed jobs now track their executions — run a job on demand (`POST /api/cron/{id}/run`), browse recent history (`GET /api/cron/{id}/runs`) and see the last result (`last_run`) right in the job list; scheduled runs fire through a logging wrapper so both manual and timed runs are recorded, capped at the last 50 per job (#334).
+
 ## [2.57.71] - 2026-12-22
 ### Fixed
 - Shares package: deleting a share or Samba account again opens the confirmation dialog — the #239 refactor wired `ctx.modal.confirm` to the wrong modal implementation, so object-form confirmations (Shares, Backup Manager, Download Manager and others) never appeared (#330).
