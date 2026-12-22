@@ -430,10 +430,46 @@ reached netfilter), `ss` showed zero SYN-RECV throughout, and the qemu process s
 near-idle (vCPU +0.5 % over 6 s; QMP screendump responsive). That is the identical #332
 signature on the 10.0 series — the stall is **not** specific to the frozen 7.2 SLIRP. Do not
 retry the version-upgrade direction; the wedge guard below remains the mitigation. (The vmm
-`bootstrap.sh` comment claiming the backports upgrade fixes the stall should be corrected with
-the next vmm change; 10.0.2 itself is otherwise harmless and stays deployed.)
+`bootstrap.sh` comment claiming the backports upgrade fixes the stall was corrected in vmm
+`91e6d6f`; 10.0.2 itself is otherwise harmless and stays deployed.)
 
-**Detection & recovery (the documented path until the mechanism is fixed):**
+### Resolution — tap/bridge guest networking (ethos-packages#73, deployed 2026-12-22)
+
+The SLIRP inbound path is gone from the QA VM: `ethos-vmm` now runs with the
+docker-compose **tap overlay** (`vmm/docker-compose.tap.yml`: `/dev/net/tun`,
+`NET_ADMIN`, `VMM_NET_MODE=tap`) and the engine builds a per-VM tap on a
+private bridge inside the container netns — qemu only moves frames, inbound
+delivery is kernel netfilter/bridging (PREROUTING DNAT per forwarded port,
+replacing hostfwd), and dnsmasq serves guest DHCP/DNS with a pinned MAC→IP
+lease. `-netdev user` (SLIRP) remains as the automatic fallback when the tap
+prerequisites are missing, and `VMM_NET_MODE=slirp` forces it.
+
+Two compounding bugs surfaced during live verification and are fixed in vmm
+(`802736e`, `4bdf6a2`, `2300164`):
+
+- **Docker address-pool collision.** The first bridge subnet (172.30.0.0/24)
+  sat inside docker's default pool (172.17.0.0/16 .. 172.31.0.0/16). A guest
+  compose network grabbed a pool /16 containing the host-side source IP of
+  DNAT'd inbound traffic; the guest treated that IP as local on its own docker
+  bridge and the replies never left — the guest looked wedged from the host
+  while being fully healthy (the mirror image of the SLIRP signature).
+  The bridge subnet is now **10.200.0.0/24**, outside any default pool.
+- **Return path.** Only guest egress was masqueraded; container→guest traffic
+  kept the docker-side source. A POSTROUTING rule now masquerades everything
+  leaving through `ethosbr0`, keeping the conversation on-link and inside
+  conntrack. Stale persisted leases from an older subnet are reassigned
+  (`netops.in_pool`).
+
+**Verification (2026-12-22, QA VM):** with the tap path up, three consecutive
+package installs (`domains`, `ethos-monitor`, `ethos-sync` — each creating a
+fresh guest docker bridge network) completed with an out-of-band inbound probe
+(:18190 API + :18191 SSH banner, 2 s interval) at **zero failures across 212
+consecutive samples**; guest DHCP/DNS/outbound stayed healthy throughout. The
+earlier SLIRP-mode probe window (single contiguous failure block) is the only
+downtime in the log.
+
+**Detection & recovery (SLIRP fallback mode; the tap path above supersedes it
+on the QA VM):**
 
 **Automated guard (issue #341):** `scripts/qa-vm-wedge-guard.sh` probes this signature
 (VMM running + guest API `000` + SSH banner stall, confirmed over bounded consecutive probe
