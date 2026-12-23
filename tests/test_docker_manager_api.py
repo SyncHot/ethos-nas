@@ -93,7 +93,11 @@ def main() -> int:
     check(
         "engine status is admin-only", '@router.get("/docker/engine", dependencies=[Depends(require_admin)])' in source
     )
-    check("engine job endpoint exists", '@router.get("/docker/engine/jobs/{job_id}")' in source)
+    # Engine job polling is admin-only like every other /api/docker/* route (#398).
+    check(
+        "engine job endpoint exists and is admin-only",
+        '@router.get("/docker/engine/jobs/{job_id}", dependencies=[Depends(require_admin)])' in source,
+    )
 
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
@@ -126,8 +130,13 @@ def main() -> int:
         status, _ = _call(base, "POST", "/api/docker/engine/install", user)
         check("user cannot install the engine (403)", status == 403, str(status))
 
+        status, _ = _call(base, "GET", "/api/docker/engine/jobs/job_doesnotexist", user)
+        check("user cannot poll engine jobs (403)", status == 403, str(status))
+
+        # A real job would trigger apt on the host, so admin access is proven by
+        # the 404-vs-403 distinction: admin passes the gate and reaches the handler.
         status, _ = _call(base, "GET", "/api/docker/engine/jobs/job_doesnotexist", admin)
-        check("unknown engine job is 404", status == 404, str(status))
+        check("unknown engine job is 404 for admin (gate passed)", status == 404, str(status))
 
         status, body = _call(base, "GET", "/api/docker/engine", admin)
         check("admin can read engine status", status == 200, str(status))

@@ -130,7 +130,7 @@ async def docker_engine_install() -> dict:
     return {"job_id": job["id"]}
 
 
-@router.get("/docker/engine/jobs/{job_id}")
+@router.get("/docker/engine/jobs/{job_id}", dependencies=[Depends(require_admin)])
 async def docker_engine_job(job_id: str) -> dict:
     """Poll an engine installation job (same shape as a package job)."""
     job = package_jobs.get(job_id)
