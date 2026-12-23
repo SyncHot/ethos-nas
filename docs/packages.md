@@ -529,7 +529,7 @@ registry ids in `backend/services/system_deps.py`; anything else is rejected at 
 | `docker` | `docker` | `docker.io` | Installed on demand through `ethos-docker-install`; **never** auto-removed (shared by every compose package) |
 | `samba` | `smbd`, `testparm`, `smbpasswd` | `samba` | Installed with the package through `ethos-system-deps`; removed again when the last package that needs it goes away |
 | `archive-tools` | `bsdtar`, `7z` | `libarchive-tools 7zip` | **Optional**: installs `bsdtar` (`.7z`, `.rar`, `.zst`, `.lz4`) and 7-Zip (split volumes, encrypted archives) for File Manager and Download Manager extraction; a missing tool never fails an install/update, and the ownership is released like Samba's |
-| `nfs-kernel-server` | `exportfs`, `rpc.nfsd` | `nfs-kernel-server` | Offered by the NFS Exports card (Storage → NFS) when the server tooling is missing; installed through `ethos-system-deps` on admin confirmation, then `exportfs -r` re-applies `/etc/exports`. **Never** auto-removed (shared infrastructure, like Docker) |
+| `nfs-kernel-server` | `exportfs`, `rpc.nfsd` | `nfs-kernel-server` | Offered by the NFS Exports card in the `ethos-shares` package (Package Center → Shares → NFS) when the server tooling is missing; installed through `ethos-system-deps` on admin confirmation, then `exportfs -r` re-applies `/etc/exports`. **Never** auto-removed (shared infrastructure, like Docker) |
 
 ```json
 { "system_requires": ["samba"] }
@@ -579,7 +579,7 @@ an arbitrary package name:
 consolidated `/etc/sudoers.d/ethos-nas` is written only by `setup_scripts/setup_service.sh`. If a new
 `system_requires` id is added to `SYSTEM_DEPS_IDS` but **not** to the `sudoers` list in
 `provision.json`, hosts updated through the normal update path never get its NOPASSWD rule: the
-helper call dies with `sudo: a password is required` and the NFS card (Storage → NFS) used to show
+helper call dies with `sudo: a password is required` and the NFS card in the `ethos-shares` package used to show
 only a generic “Failed to install the NFS server”. This happened with `nfs-kernel-server` (#357 →
 #377); `tests/test_provision_helper.py` now fails when an installer id has no matching
 install+remove rule in `provision.json`.
