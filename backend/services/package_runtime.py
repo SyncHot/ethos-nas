@@ -14,6 +14,7 @@ dependencies (opencv, yt-dlp, …) out of ``.venv`` — see docs/app-store.md.
 import asyncio
 import logging
 import os
+import re
 import shutil
 import signal
 import socket
@@ -39,6 +40,11 @@ HEALTH_TIMEOUT = 45  # cold start on a Raspberry Pi is slow
 RESTART_LIMIT = 3
 RESTART_WINDOW = 600  # seconds; the counter resets after this
 LOG_MAX = 2000
+
+# uvicorn/werkzeug-style access log line: `127.0.0.1 "GET /health HTTP/1.1" 200 -`
+_HTTP_ACCESS_RE = re.compile(r'"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+\S+(?:\s+HTTP/[\d.]+)?"\s+(\d{3})')
+_ERROR_TOKENS = ("ERROR", "CRITICAL", "FATAL", "TRACEBACK (MOST RECENT CALL LAST)")
+_WARN_TOKENS = ("WARNING", "WARN")
 
 
 @dataclass
@@ -445,14 +451,43 @@ def status(pkg_id: str) -> str:
     return "running" if is_running(pkg_id) else "stopped"
 
 
-async def _pipe(pkg_id: str, stream: asyncio.StreamReader, level: str) -> None:
+def classify_pipe_level(text: str) -> str:
+    """Classify one package stdout/stderr line before it hits the log store.
+
+    Many services (uvicorn/werkzeug, …) write routine access logs to stderr;
+    recording every stderr line as ``warning`` flooded the Log Viewer with
+    ``200``/healthcheck noise and buried genuine failures (#391). Rules:
+
+    * HTTP access lines are classified by status: 5xx → ``error``,
+      4xx → ``warning``, 2xx/3xx (incl. health probes) → ``info``;
+    * ERROR/CRITICAL/FATAL/Traceback markers → ``error``;
+    * WARNING/WARN markers → ``warning``;
+    * anything else → ``info`` (routine stderr no longer counts as warning).
+    """
+    match = _HTTP_ACCESS_RE.search(text)
+    if match:
+        status = int(match.group(1))
+        if status >= 500:
+            return "error"
+        if status >= 400:
+            return "warning"
+        return "info"
+    upper = text.upper()
+    if any(token in upper for token in _ERROR_TOKENS):
+        return "error"
+    if any(token in upper for token in _WARN_TOKENS):
+        return "warning"
+    return "info"
+
+
+async def _pipe(pkg_id: str, stream: asyncio.StreamReader) -> None:
     while True:
         line = await stream.readline()
         if not line:
             return
         text = line.decode(errors="replace").strip()
         if text:
-            log_service.record(level, "package-runtime", text[:LOG_MAX], app=f"pkg:{pkg_id}")
+            log_service.record(classify_pipe_level(text), "package-runtime", text[:LOG_MAX], app=f"pkg:{pkg_id}")
 
 
 async def _wait_healthy(pkg_id: str, port: int, path: str, process: asyncio.subprocess.Process) -> None:
@@ -617,8 +652,8 @@ async def start(
     # guard only satisfies the type checker.
     if process.stdout is not None and process.stderr is not None:
         handle.readers = [
-            asyncio.create_task(_pipe(pkg_id, process.stdout, "info"), name=f"pkg-out-{pkg_id}"),
-            asyncio.create_task(_pipe(pkg_id, process.stderr, "warning"), name=f"pkg-err-{pkg_id}"),
+            asyncio.create_task(_pipe(pkg_id, process.stdout), name=f"pkg-out-{pkg_id}"),
+            asyncio.create_task(_pipe(pkg_id, process.stderr), name=f"pkg-err-{pkg_id}"),
         ]
     _HANDLES[pkg_id] = handle
 

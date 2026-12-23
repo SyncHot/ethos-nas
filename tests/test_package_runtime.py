@@ -623,6 +623,111 @@ def test_stale_process_scan():
         shutil.rmtree(package_dir, ignore_errors=True)
 
 
+def test_log_classification():
+    print("Package log classification (#391)")
+    classify = package_runtime.classify_pipe_level
+    # Routine access logs (uvicorn/werkzeug style) are no longer warnings.
+    check(
+        "uvicorn 200 access line -> info",
+        classify('127.0.0.1:51234 "GET /health HTTP/1.1" 200 -') == "info",
+        classify('127.0.0.1:51234 "GET /health HTTP/1.1" 200 -'),
+    )
+    check(
+        "werkzeug 200 API access line -> info",
+        classify('127.0.0.1 - - [23/Dec/2026 18:00:00] "GET /api/sticky-notes/items HTTP/1.1" 200 -') == "info",
+    )
+    check(
+        "POST 201 -> info",
+        classify('"POST /api/music/search HTTP/1.1" 201 -') == "info",
+    )
+    check(
+        "3xx redirect access line -> info",
+        classify('"GET /old HTTP/1.1" 301 -') == "info",
+    )
+    # Genuine failures keep their severity.
+    check(
+        "500 access line -> error",
+        classify('"GET /api/x HTTP/1.1" 500 -') == "error",
+    )
+    check(
+        "404 access line -> warning",
+        classify('"GET /missing HTTP/1.1" 404 -') == "warning",
+    )
+    check(
+        "ERROR marker -> error",
+        classify("2026-12-23 18:00:01 ERROR failed to open database") == "error",
+    )
+    check(
+        "Traceback -> error",
+        classify("Traceback (most recent call last):") == "error",
+    )
+    check(
+        "CRITICAL marker -> error",
+        classify("CRITICAL: out of memory") == "error",
+    )
+    check(
+        "WARNING marker -> warning",
+        classify("WARNING: yt-dlp is stale") == "warning",
+    )
+    # Everything else (tables, banners, plain stderr chatter) is routine info.
+    check(
+        "plain stderr table output -> info",
+        classify("Download Results: 3 items") == "info",
+    )
+    check(
+        "startup banner -> info",
+        classify("Uvicorn running on http://127.0.0.1:8096") == "info",
+    )
+
+    # End to end through _pipe: stderr lines are recorded with the classified
+    # level, not blindly as warning.
+    import asyncio
+
+    captured = []
+
+    class _FakeLogService:
+        def record(self, level, source, message, detail="", app=None):
+            captured.append((level, message))
+
+    real_log_service = package_runtime.log_service
+    package_runtime.log_service = _FakeLogService()
+    try:
+
+        class _FakeStream:
+            def __init__(self, lines):
+                self._lines = [line.encode() + b"\n" for line in lines] + [b""]
+
+            async def readline(self):
+                return self._lines.pop(0)
+
+        stream = _FakeStream(
+            [
+                '127.0.0.1 "GET /health HTTP/1.1" 200 -',
+                '"GET /api/x HTTP/1.1" 500 -',
+                "Traceback (most recent call last):",
+                "Download Results: ok",
+            ]
+        )
+        # _FakeStream quacks like asyncio.StreamReader.readline(); the type
+        # checker cannot see that through the fake.
+        asyncio.run(package_runtime._pipe("ethos-test-pipe", stream))  # type: ignore[arg-type]
+    finally:
+        package_runtime.log_service = real_log_service
+
+    levels = [level for level, _ in captured]
+    check(
+        "_pipe records healthcheck 200 as info",
+        ("info", '127.0.0.1 "GET /health HTTP/1.1" 200 -') in captured,
+        str(captured),
+    )
+    check(
+        "_pipe records 500 as error and Traceback as error",
+        levels.count("error") == 2 and "warning" not in levels,
+        str(captured),
+    )
+    check("_pipe records every line", len(captured) == 4, str(captured))
+
+
 def main() -> int:
     try:
         test_schema()
@@ -632,6 +737,7 @@ def main() -> int:
         test_runtime()
         test_venv_port_remap()
         test_stale_process_scan()
+        test_log_classification()
     finally:
         if _OWN_DATA:
             shutil.rmtree(os.environ.get("ETHOS_DATA_DIR", ""), ignore_errors=True)
