@@ -199,8 +199,35 @@ def test_add_rule_commands():
 
         acs.ufw_add_rule(action="allow", protocol="udp", port="53", source="192.168.1.10", comment="dns server")
         check(
-            "source + comment as separate argv items",
-            cmds[-1] == ["allow", "53/udp", "from", "192.168.1.10", "comment", "dns server"],
+            "source + port uses `from … to any port … proto …` (ufw 0.36 syntax, #392)",
+            cmds[-1]
+            == [
+                "allow",
+                "from",
+                "192.168.1.10",
+                "to",
+                "any",
+                "port",
+                "53",
+                "proto",
+                "udp",
+                "comment",
+                "dns server",
+            ],
+            cmds[-1],
+        )
+
+        acs.ufw_add_rule(action="allow", protocol="tcp", port="22", source="192.168.16.0/20")
+        check(
+            "source + port without comment",
+            cmds[-1] == ["allow", "from", "192.168.16.0/20", "to", "any", "port", "22", "proto", "tcp"],
+            cmds[-1],
+        )
+
+        acs.ufw_add_rule(action="deny", protocol="any", source="8.8.8.8", position=1)
+        check(
+            "source without port keeps the ban form `deny from <ip>`",
+            cmds[-1] == ["insert", "1", "deny", "from", "8.8.8.8"],
             cmds[-1],
         )
 

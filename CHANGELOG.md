@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.23] - 2026-12-23
+### Fixed
+
+- Firewall: reguły UFW dla podsieci Docker z podanym źródłem i portem (np. `ethos-docker` 22/445/9000) mają teraz poprawną składnię `allow from <podsieć> to any port <port> proto tcp` — UFW 0.36 odrzucało wcześniejsze `allow <port>/tcp from <źródło>` ("Wrong number of arguments"), przez co reguły nie były dodawane, a reconcile powtarzał błąd w pętli (#392).
+
 ## [2.58.22] - 2026-12-23
 ### Fixed
 

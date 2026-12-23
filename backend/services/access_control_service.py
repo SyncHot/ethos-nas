@@ -463,6 +463,13 @@ def ufw_add_rule(
         if port:
             raise RuntimeError("ICMP rules cannot specify a port")
         cmd.extend(["proto", "icmp"])
+    elif source and port:
+        # UFW 0.36 rejects `allow <port>/<proto> from <src>` with "Wrong number
+        # of arguments" — with a source the port must follow
+        # `from … to any port … proto …` (issue #392, confirmed via ufw --dry-run).
+        cmd.extend(["from", source, "to", "any", "port", port])
+        if protocol != "any":
+            cmd.extend(["proto", protocol])
     else:
         spec = ""
         if port and protocol != "any":
@@ -471,8 +478,8 @@ def ufw_add_rule(
             spec = port
         if spec:
             cmd.append(spec)
-    if source:
-        cmd.extend(["from", source])
+        if source:
+            cmd.extend(["from", source])
     if comment:
         cmd.extend(["comment", comment])
     if position is not None:
