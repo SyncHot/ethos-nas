@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T16:36:25+00:00",
+  "generated_at": "2026-12-23T17:05:47+00:00",
   "latest": {
-    "version": "2.58.15",
-    "git_sha": "9f30d2a",
-    "git_sha_full": "9f30d2a1cf3f6ad9258fd461ba7a55a34a7d7a86",
-    "build": 1123,
-    "released_at": "2026-12-23T16:36:25+00:00",
-    "notes": "Code Editor: open diff now opens the Git Diff window on first use in a fresh session",
-    "artifact": "dist/v2.58.15.tar.gz",
-    "sha256": "6936a136077deda06688858ca7a11a82d9f618431c18695ef6f8dee0ab3e9662",
-    "artifact_size": 10416079
+    "version": "2.58.16",
+    "git_sha": "9476ca5",
+    "git_sha_full": "9476ca516ed3554134a35ffa0ac90d3947e8965c",
+    "build": 1125,
+    "released_at": "2026-12-23T17:05:47+00:00",
+    "notes": "Music PWA: non-downloaded podcast episodes play through the NAS audio proxy (#384)",
+    "artifact": "dist/v2.58.16.tar.gz",
+    "sha256": "bf51f34872751e19a04f843c73768328d6a793bd946e75eb7c1c9ac7df1333c7",
+    "artifact_size": 10417068
   },
   "releases": [
+    {
+      "version": "2.58.16",
+      "git_sha": "9476ca5",
+      "git_sha_full": "9476ca516ed3554134a35ffa0ac90d3947e8965c",
+      "build": 1125,
+      "released_at": "2026-12-23T17:05:47+00:00",
+      "notes": "Music PWA: non-downloaded podcast episodes play through the NAS audio proxy (#384)",
+      "artifact": "dist/v2.58.16.tar.gz",
+      "sha256": "bf51f34872751e19a04f843c73768328d6a793bd946e75eb7c1c9ac7df1333c7",
+      "artifact_size": 10417068
+    },
     {
       "version": "2.58.15",
       "git_sha": "9f30d2a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.69.tar.gz",
       "sha256": "8cad381d09229030e128b2c3f56d50e18e8c697b5f1f6a8436ecec5b637e94f8",
       "artifact_size": 92962320
-    },
-    {
-      "version": "2.57.68",
-      "git_sha": "4c4fb85",
-      "git_sha_full": "4c4fb854e56e077e9fa7a4d531ef50bbd6031b6b",
-      "build": 1034,
-      "released_at": "2026-12-21T19:36:56+00:00",
-      "notes": "Package Center: /notes PWA discovery card on the Phone apps shelf",
-      "artifact": "dist/v2.57.68.tar.gz",
-      "sha256": "25cc2cc6f3cb688974239c780a79d0d0f7117bb53c97e8d88d198228230504cc",
-      "artifact_size": 82610446
     }
   ]
 }
