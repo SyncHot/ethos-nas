@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.18] - 2026-12-23
+### Fixed
+
+- Docker Manager: `GET /api/docker/engine/jobs/{job_id}` wymaga teraz roli admin (`require_admin`) — spójnie z pozostałymi trasami `/api/docker/*`; niu-admin dostaje 403 zamiast móc odpytywać status zadania instalacji silnika (#398).
+
 ## [2.58.17] - 2026-12-23
 ### Fixed
 
