@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T01:31:32+00:00",
+  "generated_at": "2026-12-23T02:49:25+00:00",
   "latest": {
-    "version": "2.57.76",
-    "git_sha": "f3a4866",
-    "git_sha_full": "f3a4866b75d130d03ba612c3b28228fed1fdf174",
-    "build": 1076,
-    "released_at": "2026-12-23T01:31:32+00:00",
-    "notes": "Packages: compose cpus/mem_limit pins above host capacity now fail in preflight with an actionable message instead of a raw docker error",
-    "artifact": "dist/v2.57.76.tar.gz",
-    "sha256": "105ff12c836b77c5ae8f0bbeabf83695388bd6ea191ba909e6e92e06e112b134",
-    "artifact_size": 10365934
+    "version": "2.58.0",
+    "git_sha": "bcb66db",
+    "git_sha_full": "bcb66db68dfaf60c0b7d55bd7c7a16b54799714f",
+    "build": 1079,
+    "released_at": "2026-12-23T02:49:25+00:00",
+    "notes": "Storage: new NFS tab (admin) to add, enable/disable and delete EthOS-managed NFS exports with validated client specs and safe /etc/exports writes",
+    "artifact": "dist/v2.58.0.tar.gz",
+    "sha256": "daa6882fa2b5a74aff3f511d35b52658970e70f4151730802ded85e151794eb5",
+    "artifact_size": 10379138
   },
   "releases": [
+    {
+      "version": "2.58.0",
+      "git_sha": "bcb66db",
+      "git_sha_full": "bcb66db68dfaf60c0b7d55bd7c7a16b54799714f",
+      "build": 1079,
+      "released_at": "2026-12-23T02:49:25+00:00",
+      "notes": "Storage: new NFS tab (admin) to add, enable/disable and delete EthOS-managed NFS exports with validated client specs and safe /etc/exports writes",
+      "artifact": "dist/v2.58.0.tar.gz",
+      "sha256": "daa6882fa2b5a74aff3f511d35b52658970e70f4151730802ded85e151794eb5",
+      "artifact_size": 10379138
+    },
     {
       "version": "2.57.76",
       "git_sha": "f3a4866",
@@ -252,14 +263,6 @@
       "build": 986,
       "released_at": "2026-12-21T10:36:41+00:00",
       "notes": "Sharing: date columns now show date + hour"
-    },
-    {
-      "version": "2.57.52",
-      "git_sha": "e3a91eb",
-      "git_sha_full": "e3a91ebc52c7d2d94e22641784131b6f2b787c5f",
-      "build": 984,
-      "released_at": "2026-12-21T10:32:29+00:00",
-      "notes": "Sharing: a failed section load now shows an error card with a working Retry button"
     }
   ]
 }
