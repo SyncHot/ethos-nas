@@ -53,7 +53,7 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def make_repo(port: int) -> Path:
+def make_repo(port: int, lan_port: int) -> Path:
     repo = TMP / "repo"
     pkg = repo / "demo-pkg"
     pkg.mkdir(parents=True, exist_ok=True)
@@ -102,6 +102,46 @@ def make_repo(port: int) -> Path:
             }
         ],
     }
+    # Third package (#359): a window UI exposed on the LAN with no login of
+    # its own — installing it must carry an explicit ack or be refused.
+    lan = repo / "lan-pkg"
+    lan.mkdir(parents=True, exist_ok=True)
+    (lan / "hello.txt").write_text("hello lan package\n", encoding="utf-8")
+    lan_manifest = {
+        "schema": 2,
+        "id": "lan-pkg",
+        "name": "LAN Package",
+        "version": "1.0.0",
+        "description": "Files-only package with an unauthenticated LAN panel",
+        "icon": "🌐",
+        "category": "tools",
+        "author": "Test",
+        "ui": {"mode": "window", "port": lan_port, "path": "/", "expose": "lan", "auth": "none"},
+        "files": [
+            {
+                "url": f"http://127.0.0.1:{port}/lan-pkg/hello.txt",
+                "sha256": sha(lan / "hello.txt"),
+                "path": "hello.txt",
+                "mode": 420,
+            }
+        ],
+    }
+    lan_manifest_path = lan / "manifest.json"
+    lan_manifest_path.write_text(json.dumps(lan_manifest), encoding="utf-8")
+    index["packages"].append(
+        {
+            "id": "lan-pkg",
+            "name": "LAN Package",
+            "version": "1.0.0",
+            "description": "Files-only package with an unauthenticated LAN panel",
+            "icon": "🌐",
+            "category": "tools",
+            "author": "Test",
+            "manifest_url": f"http://127.0.0.1:{port}/lan-pkg/manifest.json",
+            "manifest_sha256": sha(lan_manifest_path),
+            "channel": "stable",
+        }
+    )
     (repo / "index.json").write_text(json.dumps(index), encoding="utf-8")
     return repo
 
@@ -147,7 +187,7 @@ def main() -> int:
     repo = TMP / "repo"
     repo.mkdir(parents=True, exist_ok=True)
     httpd = start_http(repo, repo_port)
-    make_repo(repo_port)
+    make_repo(repo_port, free_port())
     proc = start_app(
         app_port,
         {
@@ -276,6 +316,35 @@ def main() -> int:
         check("app data purged on request", not state_dir.exists())
         status, body = request("GET", "/api/packages")
         check("package removed", body.get("items") == [], str(body))
+
+        # #359: a manifest exposing its window UI on the LAN with no login of
+        # its own is refused without an explicit ack; with it the job runs.
+        status, body = request("POST", "/api/packages/install", {"package_id": "lan-pkg"})
+        check(
+            "lan+none install without ack is refused (400)",
+            status == 400 and "ack_open_port" in str(body.get("detail", "")),
+            f"{status} {body}",
+        )
+        status, body = request("POST", "/api/packages/install", {"package_id": "lan-pkg", "ack_open_port": True})
+        check("lan+none install with ack creates a job", status == 200 and body.get("job_id"), f"{status} {body}")
+        lan_job = body.get("job_id")
+        job = {}
+        for _ in range(80):
+            status, job = request("GET", f"/api/packages/jobs/{lan_job}")
+            if job.get("status") in ("success", "failed", "cancelled"):
+                break
+            time.sleep(0.25)
+        check("ack'd lan install succeeds", job.get("status") == "success", str(job.get("error") or job))
+        status, body = request("DELETE", "/api/packages/lan-pkg?remove_data=1")
+        lan_uninstall = body.get("job_id")
+        for _ in range(80):
+            status, job = request("GET", f"/api/packages/jobs/{lan_uninstall}")
+            if job.get("status") in ("success", "failed"):
+                break
+            time.sleep(0.25)
+        check("lan package uninstalled again", job.get("status") == "success", str(job.get("error") or job))
+        status, body = request("GET", "/api/packages")
+        check("installed list empty after lan cleanup", body.get("items") == [], str(body))
 
         orphan = TMP / "data/packages/data/gone-pkg"
         orphan.mkdir(parents=True, exist_ok=True)

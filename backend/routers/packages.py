@@ -109,6 +109,10 @@ class InstallRequest(BaseModel):
     settings: dict[str, str] = {}
     # Host folder for the package's data; empty/None means the default.
     data_dir: Optional[str] = None
+    # Explicit consent for a manifest that exposes its window UI on the LAN
+    # with no login of its own (`ui.expose: "lan"` + `ui.auth: "none"`).
+    # Required for those packages, else the install is refused (400, #359).
+    ack_open_port: bool = False
 
 
 class AddSourceRequest(BaseModel):
@@ -532,8 +536,21 @@ async def install_package(req: InstallRequest) -> dict:
         entry = await package_repo.get_catalog_entry(req.package_id)
         if req.source and entry.get("source") != req.source:
             raise PackageError("Package is not available from the selected source", 409)
+        manifest = await package_repo.fetch_manifest(entry)
     except PackageError as exc:
         raise _http_error(exc) from None
+    # Defense in depth (#359): shipping an unauthenticated panel on the LAN is
+    # a conscious decision — refuse without the explicit ack, whatever client
+    # sent the request.
+    ui = manifest.get("ui") or {}
+    if ui.get("expose") == "lan" and ui.get("auth") != "package" and not req.ack_open_port:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{req.package_id} exposes port {ui.get('port')} on the LAN without a login; "
+                "resend with ack_open_port=true to confirm you understand this"
+            ),
+        )
     return _start_job(
         "install", req.package_id, lambda job_id: package_installer.install(entry, job_id, req.settings, req.data_dir)
     )

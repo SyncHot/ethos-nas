@@ -62,7 +62,7 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def make_repo(port: int, demo_port: int, setup_port: int) -> Path:
+def make_repo(port: int, demo_port: int, setup_port: int, consent_port: int) -> Path:
     repo = TMP / "repo"
     pkg = repo / "demo-pkg"
     pkg.mkdir(parents=True, exist_ok=True)
@@ -134,6 +134,33 @@ def make_repo(port: int, demo_port: int, setup_port: int) -> Path:
     setup_manifest_path = setup / "manifest.json"
     setup_manifest_path.write_text(json.dumps(setup_manifest), encoding="utf-8")
 
+    # Third package (#359): a window UI exposed on the LAN with no login of
+    # its own — the card Install must open the consent dialog, not fire blind.
+    consent = repo / "consent-pkg"
+    consent.mkdir(parents=True, exist_ok=True)
+    (consent / "hello.txt").write_text("hello consent package\n", encoding="utf-8")
+    consent_manifest = {
+        "schema": 2,
+        "id": "consent-pkg",
+        "name": "Consent Package",
+        "version": "1.0.0",
+        "description": "Test package with an unauthenticated LAN panel",
+        "icon": "🌐",
+        "category": "tools",
+        "author": "Test",
+        "ui": {"mode": "window", "scheme": "http", "port": consent_port, "path": "/", "expose": "lan", "auth": "none"},
+        "files": [
+            {
+                "url": f"http://127.0.0.1:{port}/consent-pkg/hello.txt",
+                "sha256": sha(consent / "hello.txt"),
+                "path": "hello.txt",
+                "mode": 420,
+            }
+        ],
+    }
+    consent_manifest_path = consent / "manifest.json"
+    consent_manifest_path.write_text(json.dumps(consent_manifest), encoding="utf-8")
+
     index = {
         "schema": 2,
         "name": "Test Repo",
@@ -162,6 +189,18 @@ def make_repo(port: int, demo_port: int, setup_port: int) -> Path:
                 "manifest_sha256": sha(setup_manifest_path),
                 "channel": "stable",
             },
+            {
+                "id": "consent-pkg",
+                "name": "Consent Package",
+                "version": "1.0.0",
+                "description": "Unauthenticated LAN panel — needs an install ack",
+                "icon": "🌐",
+                "category": "tools",
+                "author": "Test",
+                "manifest_url": f"http://127.0.0.1:{port}/consent-pkg/manifest.json",
+                "manifest_sha256": sha(consent_manifest_path),
+                "channel": "stable",
+            },
         ],
     }
     (repo / "index.json").write_text(json.dumps(index), encoding="utf-8")
@@ -184,7 +223,7 @@ def bump_repo(version: str) -> None:
 
 def main() -> int:
     app_port, repo_port = free_port(), free_port()
-    repo = make_repo(repo_port, free_port(), free_port())
+    repo = make_repo(repo_port, free_port(), free_port(), free_port())
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(repo))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", repo_port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -320,6 +359,75 @@ def main() -> int:
             )
             page.unroute("**/api/packages/install")
             page.unroute("**/api/packages/jobs/setup-job")
+
+            # #359: a package whose window UI sits on the LAN without a login
+            # must not install from the card without an explicit ack.
+            captured_consent: list[dict] = []
+
+            def _capture_consent(route):
+                captured_consent.append(json.loads(route.request.post_data or "{}"))
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({"job_id": "consent-job"}),
+                )
+
+            def _fake_consent_job(route):
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps(
+                        {
+                            "id": "consent-job",
+                            "kind": "install",
+                            "package_id": "consent-pkg",
+                            "status": "success",
+                            "progress": 100,
+                            "step": "done",
+                            "step_index": 1,
+                            "step_total": 1,
+                            "log": ["done"],
+                        }
+                    ),
+                )
+
+            page.route("**/api/packages/install", _capture_consent)
+            page.route("**/api/packages/jobs/consent-job", _fake_consent_job)
+
+            page.locator('[data-testid="pkg-install-consent-pkg"]').click()
+            ack = page.locator('[data-testid="pkg-ack-open-port"]')
+            ack.wait_for(timeout=10000)
+            check("card install of a lan+none package opens the consent dialog", not captured_consent)
+            page.locator('[data-testid="modal-form-ok"]').click()
+            wait_for_js(
+                page,
+                "() => document.body.innerText.includes('Tick the box')",
+                timeout=5000,
+            )
+            check("the consent checkbox is required before any job starts", not captured_consent)
+            ack.check()
+            page.locator('[data-testid="modal-form-ok"]').click()
+            for _ in range(60):
+                if captured_consent:
+                    break
+                page.wait_for_timeout(100)
+            consent_body = captured_consent[0] if captured_consent else {}
+            check(
+                "the ack'd card install carries ack_open_port",
+                consent_body.get("package_id") == "consent-pkg" and consent_body.get("ack_open_port") is True,
+                json.dumps(consent_body),
+            )
+            # The intercepted job settles on its own — wait for its success
+            # toast before lifting the routes. Unrouting early would orphan the
+            # job's status polling and leave the grid disabled (#359).
+            wait_for_js(
+                page,
+                "() => document.body.innerText.includes('Consent Package: success')",
+                timeout=20000,
+            )
+            check("the ack'd install runs to completion", True)
+            page.unroute("**/api/packages/install")
+            page.unroute("**/api/packages/jobs/consent-job")
 
             install = page.locator('[data-testid="pkg-install-demo-pkg"]')
             install.wait_for(timeout=20000)

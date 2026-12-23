@@ -731,6 +731,17 @@ function _needsSetup(pkg) {
     return _settingDefs(pkg).some((def) => def.required && !def.default);
 }
 
+/**
+ * A window UI exposed on the LAN with no login of its own (`ui.auth` not
+ * "package") is reachable by anyone on the network — installing one must be a
+ * conscious decision, so every install path routes through the consent dialog
+ * (the ack checkbox), never fires blind (issue 359).
+ */
+function _needsPortConsent(detail) {
+    return !!(detail.ui && detail.ui.mode === 'window'
+        && detail.ui.expose === 'lan' && detail.ui.auth !== 'package');
+}
+
 /** First missing or too-short value, as a message for the setup dialog. */
 function _settingsProblem(pkg, values) {
     for (const def of _settingDefs(pkg)) {
@@ -957,8 +968,7 @@ async function _openDetail(pkgId, preset = null) {
     const canUninstall = _pkg.isAdmin && detail.installed && !canUpdate;
     // A window UI with no login is reachable by anyone who can open the port;
     // installing one must be a conscious decision, not a surprise.
-    const needsPortConsent = !!(detail.ui && detail.ui.mode === 'window'
-        && detail.ui.expose === 'lan' && detail.ui.auth !== 'package');
+    const needsPortConsent = _needsPortConsent(detail);
     const confirmLabel = canUpdate ? `Update to v${detail.version}` : (canInstall ? 'Install' : (canUninstall ? 'Uninstall' : 'Close'));
     const body = `
         <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
@@ -1023,7 +1033,8 @@ async function _openDetail(pkgId, preset = null) {
                     }
                     await _startJob(canUpdate ? 'update' : 'install', detail,
                         canInstall ? _collectSettings(detail, values) : null,
-                        canInstall ? String(values.pkg_data_dir || '').trim() : null);
+                        canInstall ? String(values.pkg_data_dir || '').trim() : null,
+                        values.ack_open_port === true);
                     return true;
                 } catch (err) {
                     setError(err.detail || err.message);
@@ -1060,6 +1071,12 @@ async function _install(pkgId) {
     // Settings) when the package needs a value only the admin can give.
     const detail = _needsSetup(pkg) ? null : await _fetchDetail(pkg);
     if (!detail || _needsSetup(detail)) {
+        await _openDetail(pkg.id, detail);
+        return;
+    }
+    // An unauthenticated LAN panel is never a default (#359): route through the
+    // detail dialog, which enforces the ack checkbox, instead of firing blind.
+    if (_needsPortConsent(detail)) {
         await _openDetail(pkg.id, detail);
         return;
     }
@@ -1175,13 +1192,16 @@ async function _updateAll() {
     }
 }
 
-async function _startJob(kind, pkg, settings, dataDir) {
+async function _startJob(kind, pkg, settings, dataDir, ackOpenPort) {
     if (_pkg.job) {
         const current = JOB_TITLES[_pkg.job.kind] || 'Operation';
         throw new Error(`${current} ${_pkg.job.name} is still running`);
     }
     const installBody = { package_id: pkg.id, source: pkg.source };
     if (settings && Object.keys(settings).length) installBody.settings = settings;
+    // Server-side defense in depth (#359): a lan+none manifest is refused
+    // without this explicit ack.
+    if (kind === 'install' && ackOpenPort) installBody.ack_open_port = true;
     const folder = String(dataDir || '').trim();
     if (folder) installBody.data_dir = folder;
     const response = kind === 'install'
