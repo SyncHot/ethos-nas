@@ -209,6 +209,13 @@ here as an exact backtick path. **CI fails on drift in either direction.**
 - `/api/videos/tmdb/test` — GET
 - `/api/videos/transcode` — GET
 
+## Commercial NAS parity audit
+
+A separate axis of "parity" — ethos-nas vs Synology DSM / QNAP QTS / TerraMaster TOS — is
+documented in [`docs/audit/2026-12-23-parity-synology-qnap-terramaster.md`](audit/2026-12-23-parity-synology-qnap-terramaster.md)
+(ticket #351). Hard gaps found there are tracked as feature tickets (#354 iSCSI, #355 NFS);
+this matrix stays the Android ⇄ web map and is not changed by that audit.
+
 ## Maintenance rules
 
 1. New endpoint in a parity domain → add it to the inventory **and** to the
