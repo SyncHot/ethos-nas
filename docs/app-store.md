@@ -59,6 +59,11 @@ removed distributions reappears — there is no pending allowlist any more.
   (opt-in policy: `docs/packages.md` § “Memory caps for package services”, audit A1 / #292).
 - Talk: `services/package_client.py` (sync, used from `asyncio.to_thread`). A missing or stopped
   package raises `PackageUnavailable`, which the router turns into a 503 with an install hint.
+- Photos ML feed (#381): after every successful gallery rescan the core pushes the library's
+  **visible** photo paths to `ethos-photos-ml` (`POST /scan`, chunked at 20 000 paths) and starts
+  the sharpness pass, so the Faces and Blurred panels populate without a manual trigger. Private,
+  `.ethos.enc` and out-of-scope items are filtered before the loopback call; an absent or busy
+  engine degrades silently (the rescan still succeeds).
 - Dependencies between packages: `requires` is installed depth-first before the target, `conflicts`
   blocks the install, and uninstalling a package that others require is refused.
 - Uninstall: stop the process, delete `<pkg>/` (venv included), keep `<DATA_DIR>/packages/data/<id>`.
@@ -69,7 +74,8 @@ removed distributions reappears — there is no pending allowlist any more.
 | id | port | owns | consumed by |
 |---|---|---|---|
 | `ethos-music-engine` | 8096 | yt-dlp search/resolve/download | `routers/music.py` (`/api/music/*`, Android `ethos-music`) |
-| `ethos-media-enhance` | 8106 | OpenCV face detection | Photos video thumbnails (`face=1`; Files passes `face=0`) |
+| `ethos-media-enhance` | 8108 | OpenCV face detection | Photos video thumbnails (`face=1`; Files passes `face=0`) |
+| `ethos-photos-ml` | 8104 | Face clustering (YuNet/SFace) + AI tags + sharpness scores | core `/api/gallery/faces`, tag suggestions and the Blurred filter |
 | `ethos-kanban` | 8098 | boards + native UI | its own window (`user_access: true`) |
 | `ethos-sticky-notes` | 8099 | per-account notes + native UI | its own window (`user_access: true`) |
 | `ethos-books` | 8089 | per-account library metadata, covers, progress + native UI | its own window (`user_access: true`); book bytes come from `/api/files/raw` and are saved with `/api/files/download` |

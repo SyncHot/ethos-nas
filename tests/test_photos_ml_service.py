@@ -57,6 +57,7 @@ def check(name, ok, detail=""):
 
 _CLUSTERS: list = []
 _SHARPNESS: dict = {}
+_SCANNED: list = []  # path batches received by POST /scan + /tag-scan (#381)
 
 
 class _StubEngine(http.server.BaseHTTPRequestHandler):
@@ -73,6 +74,24 @@ class _StubEngine(http.server.BaseHTTPRequestHandler):
             return
         payload = json.dumps(body).encode()
         self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler API (#381)
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            body = {}
+        paths = body.get("paths") if isinstance(body, dict) else None
+        if self.path not in ("/scan", "/tag-scan") or not isinstance(paths, list):
+            self.send_error(404)
+            return
+        _SCANNED.extend(paths)
+        payload = json.dumps({"accepted": len(paths)}).encode()
+        self.send_response(202)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
@@ -323,10 +342,139 @@ def test_faces_visible():
         gallery_mod._index_state["items"] = []
 
 
+def test_push_scan():
+    """#381 — the POST /scan + /tag-scan client contract (feed after rescan)."""
+    with _StubbedEngine():
+        _SCANNED.clear()
+        accepted = photos_ml_service.push_scan(["/home/u/a.jpg", "/home/u/b.jpg"])
+        check("push_scan: returns engine accepted count", accepted == 2, str(accepted))
+        check("push_scan: engine received the paths", _SCANNED == ["/home/u/a.jpg", "/home/u/b.jpg"], str(_SCANNED))
+        _SCANNED.clear()
+        accepted = photos_ml_service.push_tag_scan(["/home/u/c.jpg"])
+        check("push_tag_scan: routes to /tag-scan", accepted == 1 and _SCANNED == ["/home/u/c.jpg"], str(_SCANNED))
+
+    # unusable payload → PackageCallError (caller degrades, never crashes)
+    class _BadScanEngine(_StubEngine):
+        def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler API
+            payload = b'{"accepted": "lots"}'
+            self.send_response(202)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, fmt, *args):  # noqa: A002
+            pass
+
+    with _StubbedEngine(_BadScanEngine):
+        try:
+            photos_ml_service.push_scan(["/home/u/a.jpg"])
+            check("push_scan: unusable payload rejected", False, "no exception")
+        except package_client.PackageCallError:
+            check("push_scan: unusable payload rejected", True)
+
+    # busy engine (409) → PackageCallError — the rescan feed must degrade
+    class _BusyScanEngine(_StubEngine):
+        def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler API
+            self.send_error(409, "scan already running")
+
+        def log_message(self, fmt, *args):  # noqa: A002
+            pass
+
+    with _StubbedEngine(_BusyScanEngine):
+        try:
+            photos_ml_service.push_scan(["/home/u/a.jpg"])
+            check("push_scan: busy engine (409) raises", False, "no exception")
+        except package_client.PackageCallError:
+            check("push_scan: busy engine (409) raises", True)
+
+    # not installed / not running → PackageUnavailable (graceful degradation)
+    package_client.is_available = lambda pkg_id: False
+    try:
+        photos_ml_service.push_scan(["/home/u/a.jpg"])
+        check("push_scan: engine unavailable raises", False, "no exception")
+    except package_client.PackageUnavailable:
+        check("push_scan: engine unavailable raises", True)
+    finally:
+        package_client.is_available = _ORIG_AVAILABLE
+        package_client.service_port = _ORIG_PORT
+        _SCANNED.clear()
+
+
+def test_feed_after_rescan():
+    """#381 regression — a rescan feeds only visible paths to the engine.
+
+    Fails before #381 (no feed existed): private, .ethos.enc, out-of-scope and
+    non-image rows must NEVER reach the engine; the sharpness pass must be
+    started for the library afterwards.
+    """
+    import asyncio
+
+    from backend.services import gallery_index, gallery_ml
+
+    username = os.environ.get("ETHOS_TEST_USER") or os.environ.get("USER") or "tester"
+    home = path_scope.home_dir(username)
+    visible = os.path.join(home, "widoczne.jpg")
+    private = os.path.join(home, "prywatna.jpg")
+    encrypted = os.path.join(home, "zaszyfrowane" + gallery_ml.ENC_SUFFIX)
+    outside = "/etc/passwd.jpg"
+
+    lib = gallery_index._library(username)
+    conn = gallery_index._db_connect(lib.db_path)
+    try:
+        conn.execute("DELETE FROM media")
+        rows = [
+            (visible, "widoczne.jpg", home, 10, 1.0, "image", 0),
+            (private, "prywatna.jpg", home, 10, 1.0, "image", 1),
+            (encrypted, "zaszyfrowane.enc", home, 10, 1.0, "image", 0),
+            (outside, "passwd.jpg", "/etc", 10, 1.0, "image", 0),
+            (os.path.join(home, "film.mp4"), "film.mp4", home, 10, 1.0, "video", 0),
+        ]
+        # Static SQL with fully bound parameters — no string interpolation.
+        for path_, name_, folder_, size_, mtime_, type_, private_ in rows:
+            conn.execute(
+                "INSERT INTO media(path,name,folder,size,mtime,type,private) VALUES(?,?,?,?,?,?,?)",
+                (path_, name_, folder_, size_, mtime_, type_, private_),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    spawned: list = []
+
+    def _spawn(coro, name=None):
+        spawned.append(name)
+        coro.close()  # the pass itself is covered by its own tests (#177)
+
+    with _StubbedEngine():
+        _SCANNED.clear()
+        asyncio.run(gallery_ml.feed_engine_after_rescan(username, "user", _spawn))
+        check(
+            "feed: only the visible in-scope image reaches the engine",
+            _SCANNED == [visible],
+            str(_SCANNED),
+        )
+        check("feed: sharpness pass started after feeding", spawned == ["gallery-sharpness-scan"], str(spawned))
+
+    # engine absent → silent degradation, nothing sent, no crash (#157 contract)
+    package_client.is_available = lambda pkg_id: False
+    try:
+        asyncio.run(gallery_ml.feed_engine_after_rescan(username, "user", _spawn))
+        check("feed: engine unavailable degrades silently", True)
+    except Exception as exc:  # noqa: BLE001
+        check("feed: engine unavailable degrades silently", False, str(exc))
+    finally:
+        package_client.is_available = _ORIG_AVAILABLE
+        package_client.service_port = _ORIG_PORT
+        _SCANNED.clear()
+
+
 def main() -> int:
     try:
         test_fetch_clusters()
         test_fetch_sharpness()
+        test_push_scan()
+        test_feed_after_rescan()
         test_name_persistence()
         test_match_name()
         test_faces_visible()

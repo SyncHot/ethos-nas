@@ -137,6 +137,42 @@ def fetch_sharpness(path: str) -> dict:
     }
 
 
+# ── feeding the engine (POST /scan, /tag-scan) — #381 ───────────────────────
+
+# Engine contract: a scan request carries at most this many paths per call;
+# larger libraries are fed in chunks by the caller (gallery_ml.feed_engine).
+PHOTOS_ML_MAX_PATHS = 20000
+
+
+def _push(route: str, paths: list) -> int:
+    """POST a path batch to the engine; returns the accepted count.
+
+    Raises ``package_client.PackageUnavailable`` / ``PackageCallError`` (a busy
+    engine answers 409) — callers degrade gracefully (logged, rescan still
+    succeeds), never crash.
+    """
+    data = package_client.post_json(PKG_ID, route, {"paths": [str(p) for p in paths]}, timeout=ENGINE_TIMEOUT)
+    accepted = data.get("accepted") if isinstance(data, dict) else None
+    if not isinstance(accepted, int):
+        raise package_client.PackageCallError(f"Engine {route} returned an unusable payload")
+    return accepted
+
+
+def push_scan(paths: list) -> int:
+    """Feed photo paths to the engine's face-clustering scan (POST /scan).
+
+    The engine answers ``202 {"accepted": N}`` and processes incrementally
+    (mtime+size state), so re-feeding unchanged paths is cheap. Returns the
+    number of paths the engine accepted.
+    """
+    return _push("/scan", paths)
+
+
+def push_tag_scan(paths: list) -> int:
+    """Feed photo paths to the engine's tag-suggestion job (POST /tag-scan)."""
+    return _push("/tag-scan", paths)
+
+
 def _tag_store(username: str):
     return user_data.user_store("tags.json", dict, version=1, username=user_data.safe_username(username))
 

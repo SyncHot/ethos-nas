@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.13] - 2026-12-23
+### Fixed
+
+- Photos: the Faces and Blurred Images panels no longer stay empty forever — after every library rescan the core now feeds the visible photo paths to the Photos ML engine and starts the sharpness pass automatically, so face clusters and blur scores populate without a manual trigger (#381).
+
 ## [2.58.12] - 2026-12-23
 ### Fixed
 

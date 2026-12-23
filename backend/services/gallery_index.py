@@ -619,6 +619,14 @@ async def _run_rescan() -> None:
         await asyncio.get_running_loop().run_in_executor(None, _do_scan, cfg, name, role)
         lib.loaded_config_signature = sig
         logger.info("Gallery rescan complete for %s: %d items", name, len(lib.state["items"]))
+        # Feed the Photos ML engine so Faces/Blurred panels populate (#381).
+        # Lazy import: gallery_ml imports this module at load time.
+        from backend.services import gallery_ml  # noqa: PLC0415
+
+        try:
+            await gallery_ml.feed_engine_after_rescan(name, role, task_registry.spawn)
+        except Exception as exc:  # noqa: BLE001 — the feed must never fail the rescan
+            logger.error("Photos ML feed after rescan failed for %s: %s", name, exc, exc_info=True)
     except Exception as exc:
         logger.error("Gallery rescan failed for %s: %s", name, exc)
     finally:

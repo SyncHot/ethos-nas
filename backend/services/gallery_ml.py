@@ -301,6 +301,65 @@ async def start_sharpness_scan(username: str, spawn) -> dict:
     return {"ok": True, "accepted": True, "running": True}
 
 
+# ── Post-rescan engine feed — #381 ────────────────────────────────────────
+
+
+async def feed_engine_after_rescan(username: str, role: str, spawn) -> None:
+    """Feed one library's visible photo paths to the Photos ML engine (#381).
+
+    Called after a successful rescan (gallery_index._run_rescan). Without this
+    push the engine never sees any path and the Faces/Blurred panels stay empty
+    forever. The engine is optional: absence/unavailability degrades silently
+    (logged) and the rescan result is unaffected.
+
+    Only paths the owner may actually see are sent — private-flagged items,
+    .ethos.enc artefacts and anything outside the owner's path scope are
+    filtered BEFORE the loopback call (hard rule: the engine never learns a
+    private path). Batches are chunked to PHOTOS_ML_MAX_PATHS; a busy engine
+    (409) or a mid-feed failure logs and stops feeding — the sharpness pass is
+    still started for whatever the index already holds.
+    """
+    if not package_client.is_available(photos_ml_service.PKG_ID):
+        logger.info("Photos ML engine not running — skipping post-rescan feed for %s", username)
+        return
+    lib = _library(username)
+    conn = _db_connect(lib.db_path)
+    try:
+        rows = conn.execute("SELECT path FROM media WHERE type='image' AND private=0").fetchall()
+    finally:
+        conn.close()
+    visible: List[str] = []
+    for (path,) in rows:
+        if not path or path.endswith(ENC_SUFFIX):
+            continue
+        try:
+            path_scope.sanitize_for(path, username, role)
+        except HTTPException:
+            continue  # out of the owner's scope — never offered to the engine
+        visible.append(path)
+    if not visible:
+        logger.info("No visible photos to feed the Photos ML engine for %s", username)
+        return
+    chunk_size = photos_ml_service.PHOTOS_ML_MAX_PATHS
+    fed = 0
+    with path_scope.system_scope():
+        for start in range(0, len(visible), chunk_size):
+            chunk = visible[start : start + chunk_size]
+            try:
+                accepted = await asyncio.to_thread(photos_ml_service.push_scan, chunk)
+            except package_client.PackageUnavailable as exc:
+                logger.error("Photos ML engine unavailable during rescan feed: %s", exc, exc_info=True)
+                return
+            except package_client.PackageCallError as exc:
+                # 409 (scan already running) or a bad payload — degrade, never crash.
+                logger.warning("Photos ML scan feed stopped for %s: %s", username, exc)
+                return
+            fed += accepted
+    logger.info("Fed %d photo paths to the Photos ML engine for %s (%d accepted)", len(visible), username, fed)
+    # Score whatever the index still lacks — the blurred filter needs these.
+    await start_sharpness_scan(username, spawn)
+
+
 # ── Per-file metadata (EXIF) — on demand, not indexed ───────────────────────
 
 
