@@ -893,7 +893,10 @@ async function loadNfsTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-panel" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                 ${statusTag}
-                ${!status.nfs_installed ? `<span class="ui-muted" style="font-size:12px;">Install with: <code class="ui-code">${escapeHtml(status.install_hint || 'sudo apt install nfs-kernel-server')}</code></span>` : ''}
+                ${!status.nfs_installed
+                    ? `<span class="ui-muted" style="font-size:12px;">The NFS server package is missing — EthOS can install it through its privileged helper.</span>
+                       <button class="ui-btn small primary" data-install-nfs data-testid="storage-nfs-install">${uiIcon('download', 12)} Install NFS server</button>`
+                    : ''}
                 <span style="flex:1;"></span>
                 <button class="ui-btn small" data-refresh-nfs data-testid="storage-refresh-nfs">${uiIcon('refresh', 12)} Refresh</button>
                 <button class="ui-btn small primary" data-add-nfs data-testid="storage-add-nfs">Add export</button>
@@ -905,6 +908,7 @@ async function loadNfsTab(isCurrent) {
                 : emptyState({ icon: 'disk', title: 'No NFS exports', hint: 'Add an export to share a directory over NFS.' })}`;
 
         content.querySelector('[data-refresh-nfs]')?.addEventListener('click', () => _runSection('nfs'));
+        content.querySelector('[data-install-nfs]')?.addEventListener('click', _nfsInstallServer);
         content.querySelector('[data-add-nfs]')?.addEventListener('click', () => _nfsForm(null));
         content.querySelectorAll('[data-nfs-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
             try {
@@ -927,6 +931,38 @@ async function loadNfsTab(isCurrent) {
         shell.setStatus('');
         wireStateActions(content, { retry: () => _runSection('nfs') });
     }
+}
+
+// #357 — install nfs-kernel-server through the privileged helper. Admin-only
+// endpoint; a second call is a no-op while the server is already present.
+async function _nfsInstallServer() {
+    const ok = await showConfirm(
+        'Install NFS server',
+        'Install the nfs-kernel-server package through EthOS\'s privileged helper (ethos-system-deps)? The service starts afterwards and /etc/exports is reloaded. No other host software is touched.',
+    );
+    if (!ok) return;
+    const task = startTask({
+        appId: 'storage',
+        title: 'Installing NFS server…',
+        detail: 'apt-get install nfs-kernel-server — this can take a few minutes',
+        testIdPrefix: 'nfs-install',
+    });
+    try {
+        const result = await apiRequest('/api/shares/nfs/install-server', { method: 'POST' });
+        task.finish('done', {
+            percent: 100,
+            detail: result.already_installed ? 'NFS server was already installed' : 'nfs-kernel-server installed',
+        });
+        notify({
+            kind: 'success',
+            message: result.already_installed ? 'NFS server is already installed' : 'NFS server installed',
+        });
+    } catch (err) {
+        task.finish('failed', { detail: err?.detail || err?.message || 'Install failed' });
+        logError('Storage: NFS server install failed', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'NFS server install failed' });
+    }
+    _runSection('nfs'); // re-validate the card — the “NFS server missing” state must be gone
 }
 
 // Split a comma-separated client list on commas that are OUTSIDE parentheses,

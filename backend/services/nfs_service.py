@@ -368,3 +368,37 @@ def get_status() -> dict:
         "active": active,
         "config_path": EXPORTS_FILE if os.path.exists(EXPORTS_FILE) else None,
     }
+
+
+def install_server() -> dict:
+    """Install the NFS server host package through the privileged helper (#357).
+
+    Idempotent by design: when ``exportfs``/``rpc.nfsd`` are already present
+    nothing runs at all — no apt, no service restart, no sudoers change (the
+    rules themselves come from ``setup_scripts/setup_service.sh``, one per
+    (action, id)). After a real install ``exportfs -r`` re-reads
+    /etc/exports into the kernel so pre-existing entries go live immediately.
+
+    Raises :class:`~backend.services.package_schema.PackageError` when the
+    helper is unavailable or the install fails; the router maps that to HTTP.
+    """
+    from backend.services import system_deps
+
+    if _nfs_status()["installed"]:
+        return {"ok": True, "already_installed": True, "status": get_status()}
+
+    system_deps.install("nfs-kernel-server")
+    reloaded = True
+    try:
+        _apply_exports()
+    except RuntimeError as exc:
+        # The server is installed; a failed reload only means /etc/exports was
+        # not (re-)read into the kernel — the card re-validates either way.
+        logger.error("NFS server installed but exportfs -r failed: %s", exc)
+        reloaded = False
+    return {
+        "ok": True,
+        "already_installed": False,
+        "exports_reloaded": reloaded,
+        "status": get_status(),
+    }

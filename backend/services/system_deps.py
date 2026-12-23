@@ -82,6 +82,17 @@ SYSTEM_REQUIREMENTS: dict[str, dict] = {
         "provisionable": False,
         "optional": True,
     },
+    "nfs-kernel-server": {
+        # The NFS Exports card (Storage → NFS) offers this install when the
+        # server tooling is missing (#357). bins mirror nfs_service._nfs_status.
+        # Shared infrastructure like docker: never auto-removed on uninstall.
+        "label": "NFS kernel server",
+        "bins": ("exportfs", "rpc.nfsd"),
+        "apt": "nfs-kernel-server",
+        "serviceable": True,
+        "autoremove": False,
+        "provisionable": False,
+    },
 }
 
 # Requirements EthOS installed itself. Only these may ever be removed again —

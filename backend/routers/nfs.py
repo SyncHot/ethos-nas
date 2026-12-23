@@ -31,6 +31,7 @@ from backend.services.nfs_service import (
     delete_export,
     get_exports,
     get_status,
+    install_server,
     update_export,
 )
 
@@ -69,6 +70,38 @@ async def api_list_nfs_exports() -> dict:
     except Exception:
         logger.error("Failed to list NFS exports", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to list NFS exports")
+
+
+@router.post("/install-server")
+async def api_install_nfs_server() -> dict:
+    """Install the NFS server through the privileged helper (admin, #357).
+
+    Nothing is installed without this explicit admin call; a second call is a
+    no-op while the server is present. After a real install ``exportfs -r``
+    re-applies /etc/exports and the fresh host status comes back so the NFS
+    card can re-validate instead of showing the 503 “NFS server missing”.
+    """
+    from backend.services.package_schema import PackageError
+
+    try:
+        result = await asyncio.to_thread(install_server)
+    except PackageError as exc:
+        logger.error("NFS server install refused (%s)", exc.detail)
+        raise HTTPException(status_code=exc.status or 500, detail=exc.detail) from exc
+    except Exception:
+        logger.error("Failed to install the NFS server", exc_info=True)
+        emit_event("error", "NFS server install failed", "See the EthOS logs for details", source="nfs")
+        raise HTTPException(status_code=500, detail="Failed to install the NFS server") from None
+    if result.get("already_installed"):
+        emit_event("info", "NFS server already installed", "No action was needed", source="nfs")
+    else:
+        emit_event(
+            "success",
+            "NFS server installed",
+            "nfs-kernel-server is ready — exports can be applied now",
+            source="nfs",
+        )
+    return result
 
 
 @router.post("", status_code=201)

@@ -144,6 +144,7 @@ def test_api():
         "update_export": nfs_router.update_export,
         "delete_export": nfs_router.delete_export,
         "get_status": nfs_router.get_status,
+        "install_server": nfs_router.install_server,
     }
     calls = []
     stub_export = {"id": "exp1", "path": "/mnt/data", "clients": ["10.0.0.1"], "enabled": True}
@@ -246,6 +247,37 @@ def test_api():
         response = client.post("/api/shares/nfs", headers=admin, json={"path": "/mnt/data", "clients": ["10.0.0.1"]})
         check("invalid path maps to 400", response.status_code == 400)
 
+        # #357 — install-server endpoint: authZ on every tier + error mapping.
+        response = client.post("/api/shares/nfs/install-server")
+        check("anonymous install rejected", response.status_code == 401)
+        response = client.post("/api/shares/nfs/install-server", headers=user)
+        check("non-admin install rejected", response.status_code == 403)
+
+        install_calls = []
+
+        def _install_stub():
+            install_calls.append(1)
+            return {"ok": True, "already_installed": False, "exports_reloaded": True, "status": {"nfs_installed": True}}
+
+        nfs_router.install_server = _install_stub
+        response = client.post("/api/shares/nfs/install-server", headers=admin)
+        check(
+            "admin can install the NFS server",
+            response.status_code == 200 and response.json().get("ok") is True and install_calls,
+        )
+
+        def _refuse_install():
+            from backend.services.package_schema import PackageError
+
+            raise PackageError("helper unavailable — run setup_service.sh", 503)
+
+        nfs_router.install_server = _refuse_install
+        response = client.post("/api/shares/nfs/install-server", headers=admin)
+        check(
+            "install failure maps to its status with the detail",
+            response.status_code == 503 and "setup_service" in response.json().get("detail", ""),
+        )
+
         # Route precedence: /api/shares/nfs must not be captured by /api/shares/{name}.
         nfs_router.get_exports = original["get_exports"]
         nfs_router.add_export = _add
@@ -256,10 +288,87 @@ def test_api():
             setattr(nfs_router, name, fn)
 
 
+def test_install_server():
+    """install_server() (#357): idempotent, reloads exports, propagates PackageError."""
+    from backend.services import system_deps
+    from backend.services.package_schema import PackageError
+
+    calls = []
+    orig = {
+        "install": system_deps.install,
+        "apply": nfs_service._apply_exports,
+        "probe": nfs_service._nfs_status,
+        "status": nfs_service.get_status,
+    }
+    missing_probe = {
+        "installed": False,
+        "kernel_ready": False,
+        "missing_tools": ["exportfs", "rpc.nfsd"],
+        "install_hint": "sudo apt install nfs-kernel-server",
+    }
+    installed_probe = {"installed": True, "kernel_ready": True, "missing_tools": [], "install_hint": ""}
+
+    def _fake_install(requirement, job_id=None, package_id=None):
+        calls.append(("install", requirement))
+
+    nfs_service._nfs_status = lambda: dict(missing_probe)
+    nfs_service.get_status = lambda: {"nfs_installed": True, "active": True}
+    nfs_service._apply_exports = lambda: calls.append("reload")
+    system_deps.install = _fake_install
+    try:
+        result = nfs_service.install_server()
+        check(
+            "install_server installs the registry id then reloads",
+            calls == [("install", "nfs-kernel-server"), "reload"],
+            str(calls),
+        )
+        check(
+            "fresh install reports ok with reloaded exports",
+            result["ok"] and result["already_installed"] is False and result["exports_reloaded"] is True,
+        )
+
+        # Idempotent: server present → nothing runs at all (no apt, no restart).
+        calls.clear()
+        nfs_service._nfs_status = lambda: dict(installed_probe)
+        result = nfs_service.install_server()
+        check("second install is a no-op", calls == [] and result["already_installed"] is True)
+
+        # A failed exportfs reload does not fail the install.
+        calls.clear()
+        nfs_service._nfs_status = lambda: dict(missing_probe)
+
+        def _boom():
+            raise RuntimeError("exportfs -r failed")
+
+        nfs_service._apply_exports = _boom
+        result = nfs_service.install_server()
+        check(
+            "reload failure is reported but the install stays ok",
+            calls == [("install", "nfs-kernel-server")] and result["ok"] and result["exports_reloaded"] is False,
+        )
+
+        # Helper unavailable → PackageError propagates (the router maps it to HTTP).
+        def _refuse(requirement, job_id=None, package_id=None):
+            raise PackageError("helper missing — run setup_service.sh", 503)
+
+        system_deps.install = _refuse
+        try:
+            nfs_service.install_server()
+            check("PackageError propagates from install_server", False, "no exception")
+        except PackageError:
+            check("PackageError propagates from install_server", True)
+    finally:
+        system_deps.install = orig["install"]
+        nfs_service._apply_exports = orig["apply"]
+        nfs_service._nfs_status = orig["probe"]
+        nfs_service.get_status = orig["status"]
+
+
 def main() -> int:
     test_validation()
     test_rendering()
     test_api()
+    test_install_server()
     shutil.rmtree(DATA_DIR, ignore_errors=True)
     failed = [name for name, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

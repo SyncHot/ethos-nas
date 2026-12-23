@@ -44,6 +44,13 @@ check("archive-tools requires bsdtar and 7z",
       set(system_deps.SYSTEM_REQUIREMENTS["archive-tools"]["bins"]) == {"bsdtar", "7z"})
 check("archive-tools is optional",
       system_deps.SYSTEM_REQUIREMENTS["archive-tools"].get("optional") is True)
+check("nfs-kernel-server is a known requirement", "nfs-kernel-server" in system_deps.SYSTEM_REQUIREMENTS)
+check("nfs-kernel-server probes exportfs + rpc.nfsd",
+      set(system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"]["bins"]) == {"exportfs", "rpc.nfsd"})
+check("nfs-kernel-server install hint is the apt command",
+      system_deps.install_hint("nfs-kernel-server") == "sudo apt install nfs-kernel-server")
+check("nfs-kernel-server is never auto-removed (shared infrastructure)",
+      system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"].get("autoremove") is False)
 check("required requirements stay mandatory",
       not system_deps.SYSTEM_REQUIREMENTS["samba"].get("optional"))
 check("probe marks optional ids", system_deps.probe_one("archive-tools")["optional"] is True)
