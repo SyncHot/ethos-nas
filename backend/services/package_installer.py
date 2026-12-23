@@ -242,8 +242,8 @@ def _published_ports(compose: dict, env: Optional[Mapping[str, str]] = None) -> 
     return ports
 
 
-async def _preflight_compose_ports(manifest: dict, pkg_id: str) -> None:
-    """Fail a compose install before download/deploy when a published port is taken (#348).
+async def _preflight_compose_ports(manifest: dict, pkg_id: str, extra_skip: Optional[set[int]] = None) -> None:
+    """Fail a compose install/update before download/deploy when a published port is taken (#348, #363).
 
     `_preflight_ports` only knows the manifest's ui/healthcheck ports, and a
     compose package re-maps those (`_port_plan`). Every *other* published host
@@ -251,6 +251,10 @@ async def _preflight_compose_ports(manifest: dict, pkg_id: str) -> None:
     re-map path: a collision would die inside `docker compose up` with a raw
     docker bind error after the files were deployed. Fetch the compose file
     first and check all of its published ports here instead.
+
+    `extra_skip` carries ports the existing record already remaps (update:
+    the generated override publishes the remapped port, not the compose one),
+    so a stable remap never blocks an update (#363).
     """
     compose = manifest.get("compose")
     url = compose.get("url") if isinstance(compose, dict) else ""
@@ -273,6 +277,7 @@ async def _preflight_compose_ports(manifest: dict, pkg_id: str) -> None:
             port = 0
         if port:
             skip.add(port)
+    skip |= set(extra_skip or ())
     for port in _published_ports(compose_doc):
         if port in skip:
             continue  # `_port_plan` re-maps a busy ui/healthcheck port instead
@@ -1593,6 +1598,13 @@ async def update(pkg_id: str, job_id: str) -> None:
     check_min_ethos_version(manifest, APP_VERSION)
     _installable(manifest)
     _preflight_disk(pkg_id)
+    if manifest.get("compose") or manifest.get("compose_url"):
+        # Same guard as install (#348): every published port of the *new*
+        # compose must be free before the download/deploy burns hours of work —
+        # a collision would otherwise die at `up` with a raw docker bind error
+        # after the directory was already swapped (#363). Ports the existing
+        # override remaps are skipped: the override publishes the remapped one.
+        await _preflight_compose_ports(manifest, pkg_id, extra_skip=set(_recorded_mapping(old)))
     package_jobs.set_step(job_id, "requires")
     await _ensure_requires(manifest, job_id)
     manifest, staging = await _stage_package(entry, job_id, manifest)
@@ -1670,15 +1682,22 @@ async def update(pkg_id: str, job_id: str) -> None:
     except PackageError as exc:
         logger.error("Update %s failed; rolling back: %s", pkg_id, exc.detail)
         await package_runtime.stop(pkg_id)
+        if compose_path is not None:
+            # Best-effort before the backup goes back (#363): containers from
+            # the failed attempt would otherwise stay on the host and block the
+            # retry after the conflicting port is freed.
+            await _cleanup_failed_containers(pkg_id, compose_path, job_id)
         _discard_dir(target, "failed")
         if backup.exists():
             shutil.move(str(backup), str(target))
         packages_store.replace_package(old)
+        rollback_error: Optional[str] = None
         if _runtime(old) == "venv":
             try:
                 await package_runtime.start(pkg_id, old)
             except PackageError as rollback_exc:
                 logger.error("Rollback start failed for %s: %s", pkg_id, rollback_exc.detail)
+                rollback_error = rollback_exc.detail
         elif compose_file(pkg_id):
             rollback_path = compose_file(pkg_id)
             if rollback_path is not None:
@@ -1686,6 +1705,17 @@ async def update(pkg_id: str, job_id: str) -> None:
                     await _compose(pkg_id, rollback_path, "up", "-d")
                 except PackageError as rollback_exc:
                     logger.error("Rollback start failed for %s: %s", pkg_id, rollback_exc.detail)
+                    rollback_error = rollback_exc.detail
+        if rollback_error:
+            # The files are back but the service is not running — never report
+            # that as a plain restore (#363). The live `docker compose ps`
+            # probe stays the source of truth for the package status.
+            raise PackageError(
+                f"Update failed and the previous version did not start either: {exc.detail} "
+                f"(rollback error: {rollback_error}). The old files are restored but the service "
+                f"is down — free the conflicting port and start {pkg_id} again.",
+                exc.status,
+            ) from exc
         raise PackageError(f"Update failed; previous version restored: {exc.detail}", exc.status) from exc
 
     shutil.rmtree(backup, ignore_errors=True)

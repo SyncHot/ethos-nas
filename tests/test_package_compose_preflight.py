@@ -21,6 +21,11 @@ so a retry after freeing the port is idempotent.
 and `start`/`restart` must preflight the published ports before `up -d` and
 clean up partial containers when `up` fails anyway.
 
+#363 extends both guards to the **update** path: a busy published port fails
+the update before the download/deploy (naming the port owner), a failed
+`up` removes the attempt's containers before the backup is restored, and a
+rollback whose service never comes up no longer claims a plain restore.
+
 In-process: the compose runner, the repository fetch and the stager are stubbed,
 so this test asserts ordering (preflight before staging), the 409 message, the
 cleanup call and the rollback — without network, Docker or a server.
@@ -145,6 +150,11 @@ def _new_job():
     return package_jobs.create("install", PKG)
 
 
+async def _catalog_stub(_pkg_id):
+    # A newer version than the installed fixture (v1.0.0) so `update` proceeds.
+    return {"id": PKG, "name": "Preflight Demo", "version": "2.0.0", "source": ENTRY["source"]}
+
+
 def _reset():
     package_jobs._ACTIVE_PACKAGES.discard(PKG)
     if packages_store.get_package(PKG):
@@ -248,6 +258,7 @@ def main() -> int:
     _orig_compose = package_installer._compose
     _orig_fetch = package_repo.fetch_manifest
     _orig_bytes = package_repo.get_bytes
+    _orig_catalog = package_repo.get_catalog_entry
     try:
         package_installer._stage_package = _stage_stub()
         package_repo.fetch_manifest = _fetch_stub
@@ -417,11 +428,92 @@ def main() -> int:
         job = _new_job()
         asyncio.run(package_installer.install(dict(ENTRY), job["id"]))
         check("compose fetch failure does not block the install path", packages_store.get_package(PKG) is not None)
+
+        # --- 6. update preflights, cleans up on a failed `up` (#363) ------------
+        package_repo.get_bytes = _bytes_stub  # section 5 left the fetch broken
+        package_repo.get_catalog_entry = _catalog_stub
+        _reset()
+        calls.clear()
+        stage_calls["n"] = 0
+        job = _new_job()
+        asyncio.run(package_installer.install(dict(ENTRY), job["id"]))
+        check(
+            "fixture installed at v1.0.0 for the update tests",
+            (packages_store.get_package(PKG) or {}).get("version") == "1.0.0",
+        )
+
+        # 6a. a busy published port fails the update BEFORE download/deploy ----
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", 0))
+            busy = sock.getsockname()[1]
+            _busy_port_holder["port"] = busy  # the new compose publishes it too
+            calls.clear()
+            stage_calls["n"] = 0
+            job = _new_job()
+            try:
+                asyncio.run(package_installer.update(PKG, job["id"]))
+                check("update collision raises", False, "update completed despite a busy port")
+            except PackageError as exc:
+                check(
+                    "update collision raises",
+                    exc.status == 409 and str(busy) in exc.detail and "already used" in exc.detail,
+                    f"{exc.status} {exc.detail}",
+                )
+            check("nothing was staged for the colliding update", stage_calls["n"] == 0, str(stage_calls))
+            check("no compose command ran for the colliding update", calls == [], str(calls))
+            check(
+                "the installed version survived the blocked update",
+                (packages_store.get_package(PKG) or {}).get("version") == "1.0.0",
+            )
+
+        # 6b. a failed `up` cleans up before the backup goes back; retry works --
+        _busy_port_holder["port"] = 0  # preflight passes; the failure is at `up`
+        calls.clear()
+        stage_calls["n"] = 0
+        up_failures = 1  # only the new version's `up` fails — the rollback up succeeds
+        job = _new_job()
+        try:
+            asyncio.run(package_installer.update(PKG, job["id"]))
+            check("failed update raises", False, "update completed despite a failing up")
+        except PackageError as exc:
+            check("failed update raises", True)
+            check(
+                "successful rollback still says previous version restored",
+                "previous version restored" in exc.detail and "did not start" not in exc.detail,
+                exc.detail,
+            )
+        check(
+            "containers from the failed attempt are removed before the rollback",
+            ("down", "--remove-orphans") in calls
+            and calls.index(("down", "--remove-orphans")) > calls.index(("up", "-d")),
+            str(calls),
+        )
+        check(
+            "record rolled back to the previous version",
+            (packages_store.get_package(PKG) or {}).get("version") == "1.0.0",
+        )
+
+        # 6c. a rollback whose service never comes up is not reported as success
+        calls.clear()
+        up_failures = 99  # every `up` fails — the rollback start fails too
+        job = _new_job()
+        try:
+            asyncio.run(package_installer.update(PKG, job["id"]))
+            check("failed update with failed rollback raises", False, "update completed despite failing ups")
+        except PackageError as exc:
+            check(
+                "rollback failure does not claim a plain restore",
+                "did not start" in exc.detail and "previous version restored:" not in exc.detail,
+                exc.detail,
+            )
+        up_failures = 0
     finally:
         package_installer._stage_package = _orig_stage
         package_installer._compose = _orig_compose
         package_repo.fetch_manifest = _orig_fetch
         package_repo.get_bytes = _orig_bytes
+        package_repo.get_catalog_entry = _orig_catalog
         _reset()
         shutil.rmtree(TMP, ignore_errors=True)
 
