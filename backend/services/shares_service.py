@@ -626,25 +626,39 @@ def _apply_config(config: configparser.ConfigParser) -> None:
     _write_config(config)
     try:
         _reload_samba()
+        return
     except Exception:
         logger.error("Samba config reload failed; restoring prior config state", exc_info=True)
+
+    # Reload failed — roll the config file back. Note: smbd keeps running with the
+    # previously *loaded* config in every branch below, so a failed restore-reload
+    # never loses share state; only the on-disk file can truly fail to restore.
+    def _restore_previous() -> None:
         if previous is not None:
-            try:
-                _write_smb_content(previous)
-                _reload_samba()
-            except Exception:
-                logger.error("Failed to restore previous Samba config", exc_info=True)
-                raise RuntimeError("Samba reload failed and previous config could not be restored") from None
+            _write_smb_content(previous)
         else:
-            try:
-                defaults = configparser.ConfigParser()
-                defaults["global"] = {}
-                _write_config(defaults)
-                _reload_samba()
-            except Exception:
-                logger.error("Failed to restore Samba defaults after reload failure", exc_info=True)
-                raise RuntimeError("Samba reload failed and prior config state could not be restored") from None
-        raise RuntimeError("Samba config reload failed; prior config state was restored") from None
+            defaults = configparser.ConfigParser()
+            defaults["global"] = {}
+            _write_config(defaults)
+
+    try:
+        _restore_previous()
+    except Exception:
+        logger.error("Failed to restore previous Samba config", exc_info=True)
+        raise RuntimeError(
+            "Samba config reload failed and the previous config could not be restored"
+        ) from None
+
+    # File restored; try to reload so the service picks the old config back up.
+    try:
+        _reload_samba()
+    except Exception:
+        logger.error("Samba config restored but service reload failed", exc_info=True)
+        raise RuntimeError(
+            "Samba config was restored, but the service reload failed — "
+            "check sudoers/systemctl availability (smbd keeps running with the previous config)"
+        ) from None
+    raise RuntimeError("Samba config reload failed; prior config state was restored") from None
 
 
 def _reload_samba() -> None:
@@ -672,16 +686,31 @@ def _reload_samba() -> None:
     candidates = [
         unit for unit, *paths in service_files if any(os.path.exists(path) for path in paths)
     ]
+    # sudoers pins an absolute systemctl path computed at install time
+    # (setup_scripts/setup_service.sh); a bare `systemctl` resolved via PATH may not
+    # match that rule, so try the known absolute paths alongside the bare name.
+    systemctl_bins = [
+        path
+        for path in ("/usr/bin/systemctl", "/usr/local/sbin/systemctl")
+        if os.path.exists(path)
+    ]
+    if "systemctl" not in systemctl_bins:
+        systemctl_bins.append("systemctl")
+
     for unit in candidates or ["smbd", "samba"]:
-        for command in (["systemctl", "reload", unit], ["sudo", "-n", "systemctl", "reload", unit]):
-            try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
-            except (FileNotFoundError, subprocess.TimeoutExpired):
-                logger.error("Samba reload command failed (unit=%s)", unit, exc_info=True)
-                continue
-            if result.returncode == 0:
-                logger.info("Samba configuration reloaded (unit=%s)", unit)
-                return
+        for bin_path in systemctl_bins:
+            for command in (
+                [bin_path, "reload", unit],
+                ["sudo", "-n", bin_path, "reload", unit],
+            ):
+                try:
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                except (FileNotFoundError, subprocess.TimeoutExpired):
+                    logger.error("Samba reload command failed (unit=%s)", unit, exc_info=True)
+                    continue
+                if result.returncode == 0:
+                    logger.info("Samba configuration reloaded (unit=%s)", unit)
+                    return
     logger.error("Could not reload Samba using available service units")
     raise RuntimeError("Samba config was not applied; could not reload the Samba service")
 

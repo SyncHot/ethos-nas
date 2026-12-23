@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.6] - 2026-12-23
+### Fixed
+
+- Sharing: a failed Samba reload no longer reports "previous config could not be restored" — when the config file was rolled back but only `systemctl reload` failed, the error now says the config was restored and the service reload failed (check sudoers/systemctl availability); smbd keeps running with the previous config either way (#360). The reload also tries the absolute systemctl paths pinned in sudoers (`/usr/bin/systemctl`, `/usr/local/sbin/systemctl`) alongside the bare name, so install-time-path drift cannot silently break share updates.
+
 ## [2.58.5] - 2026-12-23
 ### Fixed
 

@@ -114,6 +114,100 @@ def main():
         ss._samba_status = original_status
         ss.subprocess.run = original_run
 
+    # 8. Reload fails, file restores but the restore-reload also fails →
+    #    distinct accurate error (config restored, reload failed), not "could not be restored"
+    original_conf = ss.SMB_CONF
+    original_write = ss._write_config
+    original_reload = ss._reload_samba
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            ss.SMB_CONF = os.path.join(td, "smb.conf")
+            with open(ss.SMB_CONF, "w", encoding="utf-8") as f:
+                f.write("previous config\n")
+            ss._write_config = lambda _config: ss._write_smb_content("candidate config\n")
+            reload_calls = []
+
+            def fail_always():
+                reload_calls.append(True)
+                raise RuntimeError("reload failed")
+
+            ss._reload_samba = fail_always
+            try:
+                ss._apply_config(_cfg({"path": "/tmp"}))
+                assert False, "expected reload failure"
+            except RuntimeError as exc:
+                msg = str(exc)
+                assert "was restored" in msg and "reload failed" in msg, msg
+                assert "could not be restored" not in msg, msg
+            with open(ss.SMB_CONF, encoding="utf-8") as f:
+                assert f.read() == "previous config\n"
+            assert len(reload_calls) == 2
+    finally:
+        ss.SMB_CONF = original_conf
+        ss._write_config = original_write
+        ss._reload_samba = original_reload
+
+    # 9. Reload fails AND the file cannot be restored → "could not be restored"
+    original_conf = ss.SMB_CONF
+    original_reload = ss._reload_samba
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            ss.SMB_CONF = os.path.join(td, "smb.conf")
+            with open(ss.SMB_CONF, "w", encoding="utf-8") as f:
+                f.write("previous config\n")
+
+            def fail_reload():
+                raise RuntimeError("reload failed")
+
+            ss._reload_samba = fail_reload
+            original_write_smb = ss._write_smb_content
+            write_calls = []
+
+            def fail_write(content):
+                write_calls.append(True)
+                if len(write_calls) > 1:  # first call = candidate write, second = restore
+                    raise PermissionError("cannot write")
+                return original_write_smb(content)
+
+            ss._write_smb_content = fail_write
+            try:
+                ss._apply_config(_cfg({"path": "/tmp"}))
+                assert False, "expected restore failure"
+            except RuntimeError as exc:
+                assert "could not be restored" in str(exc), str(exc)
+            finally:
+                ss._write_smb_content = original_write_smb
+    finally:
+        ss.SMB_CONF = original_conf
+        ss._reload_samba = original_reload
+
+    # 10. _reload_samba tries absolute systemctl paths (sudoers pins an install-time path)
+    original_run = ss.subprocess.run
+    original_exists = os.path.exists
+    try:
+        recorded = []
+
+        def fake_run(command, **_kwargs):
+            recorded.append(list(command))
+            if command and command[0] == "testparm":
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr="boom")
+
+        ss.subprocess.run = fake_run
+        os.path.exists = lambda _p: True  # every unit file + systemctl path "exists"
+        try:
+            ss._reload_samba()
+            assert False, "expected reload failure"
+        except RuntimeError:
+            pass  # expected — the assert False above fails if no error is raised
+        flat = [c for cmd in recorded for c in cmd]
+        assert "/usr/bin/systemctl" in flat, recorded
+        assert "/usr/local/sbin/systemctl" in flat, recorded
+        assert "systemctl" in flat, recorded  # bare name still tried as fallback
+    finally:
+        ss.subprocess.run = original_run
+        os.path.exists = original_exists
+
     print("OK — shares_service guest-write auto-fix tests passed")
 
 
