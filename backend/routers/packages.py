@@ -524,7 +524,14 @@ async def delete_orphan_data(pkg_id: str) -> dict:
 
 
 def _start_job(kind: str, pkg_id: str, work) -> dict:
-    job = package_jobs.create(kind, pkg_id)
+    # create() raises PackageError(409) when another operation is already
+    # running for this package and PackageError(503) under hard memory
+    # pressure — map both onto clean HTTP responses instead of leaking a 500
+    # + traceback through ASGI (#365).
+    try:
+        job = package_jobs.create(kind, pkg_id)
+    except PackageError as exc:
+        raise _http_error(exc) from None
     if not package_jobs.start(job, work):
         raise HTTPException(status_code=500, detail="Could not start the package task")
     return {"job_id": job["id"], "job": job}
