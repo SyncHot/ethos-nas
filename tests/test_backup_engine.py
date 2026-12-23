@@ -352,6 +352,132 @@ def main() -> int:
         shutil.rmtree(project_root, ignore_errors=True)
         shutil.rmtree(docker_ws, ignore_errors=True)
 
+    print("\n[14] untagged image does not crash discovery or the docker run (#396)")
+    # a) discovery skips images without RepoTags instead of inventing `<sha256:...>`
+    import types as _types
+
+    class _FakeImage:
+        def __init__(self, tags, short_id, image_id):
+            self.tags = tags
+            self.short_id = short_id
+            self.id = image_id
+
+    class _FakeContainer:
+        def __init__(self, name, labels, image):
+            self.name = name
+            self.attrs = {"Config": {"Labels": labels}, "Mounts": []}
+            self.image = image
+
+    class _FakeContainers:
+        def __init__(self, items):
+            self._items = items
+
+        def list(self, all=True):  # noqa: A002 - docker-py signature
+            return self._items
+
+    class _FakeClient:
+        def __init__(self, items):
+            self.containers = _FakeContainers(items)
+
+    fake_docker_mod = _types.ModuleType("docker")
+    untagged_img = _FakeImage([], "sha256:1b668429b351", "sha256:1b668429b351")
+    tagged_img = _FakeImage(["demo:latest"], "sha256:aaaa1111", "sha256:aaaa1111")
+    setattr(
+        fake_docker_mod,
+        "from_env",
+        lambda: _FakeClient(
+            [
+                _FakeContainer("demo-1", {"com.docker.compose.project": "demo"}, tagged_img),
+                _FakeContainer("ghost-1", {"com.docker.compose.project": "demo"}, untagged_img),
+            ]
+        ),
+    )
+    real_docker_module = sys.modules.get("docker")
+    sys.modules["docker"] = fake_docker_mod
+    try:
+        from backend.services import backup_docker as _backup_docker
+
+        discovered_fake = _backup_docker.discover_projects_sync()
+        check("discovery returns the compose project", len(discovered_fake) == 1, str(discovered_fake))
+        tags_found = [image["tag"] for image in (discovered_fake[0]["images"] if discovered_fake else [])]
+        check("untagged image skipped by discovery", tags_found == ["demo:latest"], str(tags_found))
+    finally:
+        if real_docker_module is None:
+            sys.modules.pop("docker", None)
+        else:
+            sys.modules["docker"] = real_docker_module
+
+    # b) a failing image export warns and keeps the rest of the project/run alive
+    img_root = tempfile.mkdtemp(prefix="bm-img-src-")
+    img_ws = tempfile.mkdtemp(prefix="bm-img-ws-")
+    os.makedirs(os.path.join(img_root, "demo"))
+    img_schedule = make_schedule(
+        img_root,
+        img_ws,
+        type="docker-compose",
+        options={"include_volumes": False, "include_images": True},
+    )
+    img_discovered = [
+        {
+            "name": "demo",
+            "working_dir": os.path.join(img_root, "demo"),
+            "containers": ["demo-1"],
+            "volumes": [],
+            "images": [{"tag": "demo:latest", "id": "sha256:aaaa"}, {"tag": "ghost", "id": "sha256:1b66"}],
+        }
+    ]
+    real_discover2 = backup_engine.backup_docker.discover_projects
+    real_pick2 = backup_engine.backup_docker.pick_projects
+    real_rsync2 = backup_engine._rsync  # noqa: SLF001
+    real_save2 = backup_engine.backup_docker.link_or_save_image
+
+    async def fake_discover2(source=None):
+        return img_discovered
+
+    def fake_pick2(schedule, projects):
+        return list(projects), []
+
+    async def fake_rsync2(
+        schedule, source, dest, *, op, link_dest=None, delete=False, dry_run=False, detail="", extra=None
+    ):
+        return 0, "Number of regular files transferred: 1\nTotal file size: 3 bytes\n"
+
+    async def fake_save2(tag, image_id, out_path, previous, op):
+        if tag == "ghost":
+            raise RuntimeError(f"Image export failed for {tag}: Error response from daemon: invalid reference format")
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        with open(out_path, "wb") as handle:
+            handle.write(b"tar")
+        return {"tag": tag, "file": os.path.basename(out_path), "size": 3, "sha256": "x"}
+
+    backup_engine.backup_docker.discover_projects = fake_discover2
+    backup_engine.backup_docker.pick_projects = fake_pick2
+    backup_engine._rsync = fake_rsync2  # noqa: SLF001
+    backup_engine.backup_docker.link_or_save_image = fake_save2
+    try:
+        img_op = OperationHandle("img-iso", "backup", img_schedule, "manual")
+        snapshot = __import__("asyncio").run(
+            backup_engine._snapshot_docker(img_schedule, img_ws, None, img_op)  # noqa: SLF001
+        )
+        entries = snapshot["docker"]["projects"]
+        check("project survives a failed image export", [entry["name"] for entry in entries] == ["demo"], str(entries))
+        saved_tags = [image["tag"] for image in (entries[0]["images"] if entries else [])]
+        check("healthy image still saved", saved_tags == ["demo:latest"], str(saved_tags))
+        warnings_text = " ".join(snapshot.get("warnings") or [])
+        check("failed image reported as warning", "ghost" in warnings_text, warnings_text)
+        check(
+            "failed image does not fail the project",
+            not snapshot["docker"]["failed"],
+            str(snapshot["docker"]["failed"]),
+        )
+    finally:
+        backup_engine.backup_docker.discover_projects = real_discover2
+        backup_engine.backup_docker.pick_projects = real_pick2
+        backup_engine._rsync = real_rsync2  # noqa: SLF001
+        backup_engine.backup_docker.link_or_save_image = real_save2
+        shutil.rmtree(img_root, ignore_errors=True)
+        shutil.rmtree(img_ws, ignore_errors=True)
+
     shutil.rmtree(src, ignore_errors=True)
     shutil.rmtree(dst, ignore_errors=True)
     shutil.rmtree(target, ignore_errors=True)

@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.19] - 2026-12-23
+### Fixed
+
+- Backup Manager: obraz bez tagu (dangling) nie wywraca już całego backupu — discovery pomija taki obraz z warningiem zamiast tworzyć niepoprawny referenc `<sha256:...>`, a błąd eksportu jednego obrazu w projekcie compose jest raportowany jako warning i backup kontynuuje (#396).
+
 ## [2.58.18] - 2026-12-23
 ### Fixed
 

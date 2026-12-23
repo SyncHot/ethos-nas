@@ -80,8 +80,18 @@ def discover_projects_sync(source: Optional[str] = None) -> list[dict]:
             image = container.image
             if image is None:  # image may have been removed while listing
                 continue
-            tag = image.tags[0] if image.tags else f"<{image.short_id}>"
-            entry["images"][tag] = image.id
+            if not image.tags:
+                # Untagged/dangling images cannot be exported by reference
+                # (`docker save <sha256:...>` → "invalid reference format"), and a
+                # synthetic `<...>` tag is not a valid docker reference either.
+                # Skip them with a warning instead of crashing the whole backup (#396).
+                logger.warning(
+                    "Skipping untagged image %s of container %s — no RepoTags to save by",
+                    image.short_id,
+                    container.name,
+                )
+                continue
+            entry["images"][image.tags[0]] = image.id
         except Exception:  # image may have been removed while listing
             logger.debug("Could not resolve image for %s", container.name, exc_info=True)
 

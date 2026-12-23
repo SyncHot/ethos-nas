@@ -364,10 +364,11 @@ async def _snapshot_docker(
             )
         except OpCancelled:
             raise
-        except (BackupError, DockerUnavailable, OSError) as exc:
+        except (BackupError, DockerUnavailable, OSError, RuntimeError) as exc:
             # One unreadable project must not throw away the whole run: v2 aborted
             # the entire schedule on the first bad project, so a single root-owned
             # folder produced a failed backup every night *and* no restore point.
+            # RuntimeError covers docker export failures (save_image/archive_volume).
             # Record it, drop this project's partial payload and keep going.
             logger.error("Backup %s: compose project %s failed: %s", schedule.get("id"), name, exc)
             await asyncio.to_thread(shutil.rmtree, os.path.join(workspace, "projects", safe_name(name)), True)
@@ -378,10 +379,11 @@ async def _snapshot_docker(
             totals[key] += result["stats"].get(key, 0)
     if not entries:
         raise BackupError(f"All {len(projects)} compose project(s) failed: " + "; ".join(failed[:5]))
+    image_warnings = [str(item) for entry in entries for item in (entry.get("image_warnings") or [])]
     return {
         "stats": totals,
         "docker": {"projects": entries, "failed": failed},
-        "warnings": [f"compose project skipped — {item}" for item in failed],
+        "warnings": [f"compose project skipped — {item}" for item in failed] + image_warnings,
     }
 
 
@@ -421,6 +423,7 @@ async def _snapshot_project(
 
     volumes = []
     images = []
+    image_warnings: list[str] = []
     stopped: list[str] = []
     try:
         if options.get("include_volumes", True) and project.get("volumes"):
@@ -441,9 +444,23 @@ async def _snapshot_project(
                 filename = safe_name(image["tag"].replace("/", "__")) + ".tar"
                 archive = os.path.join(base, "images", filename)
                 op.set_phase("images", f"saving {image['tag']}")
-                info = await backup_docker.link_or_save_image(
-                    image["tag"], image.get("id") or "", archive, previous_images.get(image["tag"]), op
-                )
+                try:
+                    info = await backup_docker.link_or_save_image(
+                        image["tag"], image.get("id") or "", archive, previous_images.get(image["tag"]), op
+                    )
+                except (RuntimeError, OSError) as exc:
+                    # One broken image export (e.g. an untagged/dangling image the
+                    # daemon refuses to save) must not take down the whole project —
+                    # record a warning and keep the remaining images (#396).
+                    logger.error(
+                        "Backup %s: image %s of compose project %s failed: %s",
+                        schedule.get("id"),
+                        image["tag"],
+                        name,
+                        exc,
+                    )
+                    image_warnings.append(f"{name}: image {image['tag']} skipped — {exc}")
+                    continue
                 info["id"] = image.get("id") or info.get("id", "")
                 images.append(info)
                 if not info.get("reused"):
@@ -460,6 +477,7 @@ async def _snapshot_project(
             "containers": project.get("containers") or [],
             "volumes": volumes,
             "images": images,
+            "image_warnings": image_warnings,
         },
         "stats": stats,
     }
