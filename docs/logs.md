@@ -132,6 +132,39 @@ ctx.logger.warn('Cache empty');
 - A port/iframe package UI runs on another origin and cannot be captured by the reporter; use
   `ctx.log` in native UIs and container logs otherwise.
 
+## Error logging contract
+
+Every user-visible failure must leave one event in this store — the Log Viewer is where a report
+is reproduced. If an action shows a toast/error banner or ends in a failed playback/save/upload,
+it must call the logger at the failure site, not only update local UI state.
+
+| Layer | Call | Example |
+|---|---|---|
+| Frontend app | `logError` / `logWarn` | `logError('Music playback failed', JSON.stringify({ id, title, source, error, probe_status }))` |
+| Backend router/service | module `logger.error(..., exc_info=True)` | `logger.error("Backup %s failed: %s", schedule_id, exc, exc_info=True)` |
+| Package backend | stdout/stderr with level marker or `logger` | `logger.exception("Scan failed: %s", exc)` / `print("ERROR: ...")` (`package-runtime` forwards it to `pkg:<id>`) |
+| Package/native UI | `ctx.log('error', message, detail)` | `ctx.log('error', 'Install failed', err.message)` |
+
+Rules:
+
+- Log at the failure site, once per failed operation; include the context needed to reproduce
+  (app/track/file/job id, operation, path or target, HTTP status/error code, offline/network state).
+- Never put tokens, passwords, API keys or credential-bearing request bodies in `message`/`detail`.
+- Frontend `logError` is above the default `warning` threshold; `logInfo` is dropped unless the
+  user raises `ethosLogLevel`. Uncaught errors/rejections and `console.error`/`console.warn` are
+  captured automatically, but **handled failures** (caught exceptions shown as toasts) need an
+  explicit call.
+- Package access-log lines (e.g. `GET /health 200`) are not errors; `package-runtime` classifies
+  them as info. Real error lines (`4xx/5xx`, `ERROR`, tracebacks) stay warning/error.
+- Do not log every click; log failures and state transitions you would need to explain a user report.
+
+Review checklist for a new or changed app/package:
+
+- [ ] Every `catch` or `if (!ok)` that changes what the user sees logs error/warn with context.
+- [ ] Playback/upload/download/install failures include the target id and server/probe status.
+- [ ] Package backend failures log errors (with traceback) so they show under `pkg:<id>`.
+- [ ] Open Log Viewer → filter `browser:<app>` or `pkg:<id>` → reproduce → the event appears.
+
 ## What apps and packages must not do
 
 - No second log store, file, ring buffer or history list outside `log_service.py`.

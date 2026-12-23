@@ -57,6 +57,21 @@ ctx.logger.warn('Cache empty');
 - Domain datasets (scan results, job history) are not logs and may stay package-local.
 - Port/iframe package UIs run on another origin and are not captured — use `ctx.log` or stdout.
 
+## Error logging contract (mandatory)
+
+A handled failure that the user sees (toast, error banner, failed playback/save/upload/install) must
+leave a row in the unified store — never only local UI state.
+
+- Frontend: call `logError('Action failed', detail)` (or `logWarn` for degraded) with the target id,
+  operation, path/status and error text. Caught failures need an explicit call; `console.error`
+  only captures what is actually logged there.
+- Backend/package: `logger.error("...: %s", exc, exc_info=True)`; packages use
+  `ctx.log('error', ...)` or stderr lines (`ERROR:`/traceback) which `package-runtime` forwards to
+  `pkg:<id>`.
+- Never log secrets. Do not log routine 2xx access lines (e.g. `/health`) or every click.
+- Verify by reproducing the failure, then filtering Log Viewer by `browser:<app>` / `pkg:<id>` /
+  `core`: the error must be visible with enough context to reproduce it.
+
 ## Levels
 
 `debug` (memory only) · `info` (state transitions) · `warning` (degraded, handled) · `error`
