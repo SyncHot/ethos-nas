@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T22:17:19+00:00",
+  "generated_at": "2026-12-23T22:21:14+00:00",
   "latest": {
-    "version": "2.58.25",
-    "git_sha": "ceaffdb",
-    "git_sha_full": "ceaffdbead849b75520748b3f2a563b131862637",
-    "build": 1150,
-    "released_at": "2026-12-23T22:17:19+00:00",
-    "notes": "Logs: Log Viewer sources show manifest package names (raw id in tooltip, id fallback for unknown packages)",
-    "artifact": "dist/v2.58.25.tar.gz",
-    "sha256": "9856acdddfe7b58930a180c7e4852d2ced4a998bc1292590f6c9ab609e415db9",
-    "artifact_size": 10437150
+    "version": "2.58.26",
+    "git_sha": "3d94723",
+    "git_sha_full": "3d94723c86647406f0897b717e3b7898609b28c2",
+    "build": 1154,
+    "released_at": "2026-12-23T22:21:14+00:00",
+    "notes": "Music: nieudane odtwarzanie loguje błąd w Log Viewer (browser:music) z kontekstem utworu i źródła",
+    "artifact": "dist/v2.58.26.tar.gz",
+    "sha256": "6caf90c2cdf3ef49573ee7c10560a91f4b1310d81a2031a82081e56cead61587",
+    "artifact_size": 10438058
   },
   "releases": [
+    {
+      "version": "2.58.26",
+      "git_sha": "3d94723",
+      "git_sha_full": "3d94723c86647406f0897b717e3b7898609b28c2",
+      "build": 1154,
+      "released_at": "2026-12-23T22:21:14+00:00",
+      "notes": "Music: nieudane odtwarzanie loguje błąd w Log Viewer (browser:music) z kontekstem utworu i źródła",
+      "artifact": "dist/v2.58.26.tar.gz",
+      "sha256": "6caf90c2cdf3ef49573ee7c10560a91f4b1310d81a2031a82081e56cead61587",
+      "artifact_size": 10438058
+    },
     {
       "version": "2.58.25",
       "git_sha": "ceaffdb",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.2.tar.gz",
       "sha256": "db1c1a73dfd0d26e015214d4c816027c97e0971dbf01d4f7ec62897ee4bf948e",
       "artifact_size": 10383543
-    },
-    {
-      "version": "2.58.1",
-      "git_sha": "6cf78e4",
-      "git_sha_full": "6cf78e454e7d2f7443847af2923df3002f51416f",
-      "build": 1081,
-      "released_at": "2026-12-23T03:30:25+00:00",
-      "notes": "Package Center: orphan data delete tolerates container-created uid-owned dirs and reports leftovers instead of a bare 500",
-      "artifact": "dist/v2.58.1.tar.gz",
-      "sha256": "09cf8a37308bf3d86115cec0ff356437140e7aad36fc97aebe4347a92d4215a5",
-      "artifact_size": 10380711
     }
   ]
 }
