@@ -207,9 +207,7 @@ def main() -> int:
             label_error = page.evaluate(
                 "() => document.getElementById('mu-player-label').classList.contains('mu-error')"
             )
-            mini_error = page.evaluate(
-                "() => document.getElementById('mu-mini').classList.contains('mu-error')"
-            )
+            mini_error = page.evaluate("() => document.getElementById('mu-mini').classList.contains('mu-error')")
             check("the player label carries the error styling", bool(label_error))
             check("the mini player carries the error styling", bool(mini_error))
 
