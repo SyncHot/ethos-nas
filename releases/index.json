@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T13:37:27+00:00",
+  "generated_at": "2026-12-23T13:51:29+00:00",
   "latest": {
-    "version": "2.58.13",
-    "git_sha": "77f8cce",
-    "git_sha_full": "77f8cceaedf1685be7e44d0003e320a28f061719",
-    "build": 1116,
-    "released_at": "2026-12-23T13:37:27+00:00",
-    "notes": "Photos: Faces and Blurred panels populate automatically — the core feeds the Photos ML engine after every rescan",
-    "artifact": "dist/v2.58.13.tar.gz",
-    "sha256": "6b9e5858072c86771725fb34e46f604a75a78d568481fa4fbd223fcbab2e53fa",
-    "artifact_size": 10411232
+    "version": "2.58.14",
+    "git_sha": "34a998f",
+    "git_sha_full": "34a998fdf6524b70963c887dedcfd663d89f9304",
+    "build": 1119,
+    "released_at": "2026-12-23T13:51:29+00:00",
+    "notes": "NFS: the Install NFS server button works on hosts updated through the normal update path, and install failures now report the real cause (#377)",
+    "artifact": "dist/v2.58.14.tar.gz",
+    "sha256": "5395d24d058109ddafb72b2ed5d063c172b35c6bef03a543571a2febc44bd670",
+    "artifact_size": 10413289
   },
   "releases": [
+    {
+      "version": "2.58.14",
+      "git_sha": "34a998f",
+      "git_sha_full": "34a998fdf6524b70963c887dedcfd663d89f9304",
+      "build": 1119,
+      "released_at": "2026-12-23T13:51:29+00:00",
+      "notes": "NFS: the Install NFS server button works on hosts updated through the normal update path, and install failures now report the real cause (#377)",
+      "artifact": "dist/v2.58.14.tar.gz",
+      "sha256": "5395d24d058109ddafb72b2ed5d063c172b35c6bef03a543571a2febc44bd670",
+      "artifact_size": 10413289
+    },
     {
       "version": "2.58.13",
       "git_sha": "77f8cce",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.67.tar.gz",
       "sha256": "4f5dffd9c13ceab7183c45a7633bcdb984f78b822fe95ddfcd11b3027fc757aa",
       "artifact_size": 72262404
-    },
-    {
-      "version": "2.57.66",
-      "git_sha": "a5392ec",
-      "git_sha_full": "a5392ecde94fee8667162ccfcdfcea86721cb0f8",
-      "build": 1027,
-      "released_at": "2026-12-21T19:26:10+00:00",
-      "notes": "Package Center: new Phone apps shelf with a /videos PWA discovery card (open link, copy install link, add-to-homescreen instructions, per-browser installed marker)",
-      "artifact": "dist/v2.57.66.tar.gz",
-      "sha256": "f734a9dfbd6b68c2af430b031de690c15c29758df9e4bbc094a58f776a044891",
-      "artifact_size": 61917481
     }
   ]
 }
