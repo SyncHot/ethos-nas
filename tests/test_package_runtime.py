@@ -357,6 +357,134 @@ http.server.HTTPServer(("127.0.0.1", int(os.environ["ETHOS_PACKAGE_PORT"])), Han
 """
 
 
+REMAP_ENTRY = """\
+import http.server, os
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def log_message(self, *args):
+        pass
+
+http.server.HTTPServer(("127.0.0.1", int(os.environ["ETHOS_PACKAGE_PORT"])), Handler).serve_forever()
+"""
+
+
+def test_venv_port_remap():
+    """#375: a venv package whose declared port is busy is re-mapped, not failed."""
+    print("Venv port remap")
+    import asyncio
+
+    from backend.services import package_ports
+
+    pkg_id = "ethos-remap-probe"
+    squatter = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    squatter.bind(("127.0.0.1", 0))
+    squatter.listen(1)
+    busy = squatter.getsockname()[1]
+
+    def _record(port):
+        return {"id": pkg_id, "runtime": "venv", "python": {"port": port}}
+
+    try:
+        # Free declared port → used unchanged.
+        free_port = _free_port()
+        port, remap = package_runtime.plan_service_port(pkg_id, _record(free_port))
+        check("a free declared port is used unchanged", port == free_port and remap is None, f"{port} {remap}")
+
+        # Busy declared port → re-mapped to a free port nearby.
+        port, remap = package_runtime.plan_service_port(pkg_id, _record(busy))
+        check(
+            "a busy port is re-mapped",
+            remap is not None and remap["from"] == busy and remap["to"] != busy,
+            str(remap),
+        )
+        check("the remapped port is free", package_ports.port_free(port))
+
+        # Sticky: the previous target wins while it stays free.
+        keep = _free_port()
+        port, remap = package_runtime.plan_service_port(pkg_id, _record(busy), previous={"from": 4321, "to": keep})
+        check(
+            "the previous remap is sticky across updates",
+            port == keep and remap == {"from": busy, "to": keep, "reserved": [keep]},
+            f"{port} {remap}",
+        )
+
+        # Ports reserved by other installed packages are skipped.
+        first = package_runtime.plan_service_port(pkg_id, _record(busy))[0]
+        packages_store.add_package(
+            {
+                "id": "ethos-remap-other",
+                "name": "Other",
+                "version": "1.0.0",
+                "runtime": "compose",
+                "ui": {"mode": "window", "port": first},
+            }
+        )
+        try:
+            second, _ = package_runtime.plan_service_port(pkg_id, _record(busy))
+            check(
+                "a port reserved by another package is skipped",
+                second != first and package_ports.port_free(second),
+                f"{second} vs {first}",
+            )
+        finally:
+            packages_store.remove_package("ethos-remap-other")
+
+        # End to end: the service starts on the remapped port, record persists.
+        start_pkg = "ethos-remap-start"
+        package_dir = packages_store.package_dir(start_pkg)
+        (package_dir / "server").mkdir(parents=True, exist_ok=True)
+        (package_dir / "server" / "main.py").write_text(REMAP_ENTRY, encoding="utf-8")
+        record = {
+            "id": start_pkg,
+            "name": "Remap Start",
+            "version": "1.0.0",
+            "runtime": "venv",
+            "python": {"entry": "server/main.py", "port": busy, "requirements": []},
+            "healthcheck": {"path": "/"},
+        }
+        packages_store.add_package(record)
+
+        async def scenario():
+            await package_runtime.build(package_dir, record, "test-job")
+            result = await package_runtime.start(start_pkg, record, "test-job")
+            try:
+                check("the service starts while the declared port is busy", result["port"] != busy, str(result))
+                stored = packages_store.get_package(start_pkg) or {}
+                remap = stored.get("port_remap") or {}
+                check(
+                    "the record carries the remap",
+                    remap.get("from") == busy and remap.get("to") == result["port"],
+                    str(stored.get("port_remap")),
+                )
+                check(
+                    "the record's service port follows the remap",
+                    (stored.get("python") or {}).get("port") == result["port"],
+                )
+                conn = http.client.HTTPConnection("127.0.0.1", result["port"], timeout=5)
+                conn.request("GET", "/")
+                response = conn.getresponse()
+                response.read()
+                conn.close()
+                check("the health endpoint answers on the remapped port", response.status == 200)
+            finally:
+                await package_runtime.stop(start_pkg)
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            packages_store.remove_package(start_pkg)
+            shutil.rmtree(package_dir, ignore_errors=True)
+            shutil.rmtree(package_runtime.data_dir(start_pkg), ignore_errors=True)
+    finally:
+        squatter.close()
+
+
 def test_service_command():
     """The launch command carries the RLIMIT_AS launcher only when a cap is set."""
     print("Service command")
@@ -502,6 +630,7 @@ def main() -> int:
         test_client()
         test_service_command()
         test_runtime()
+        test_venv_port_remap()
         test_stale_process_scan()
     finally:
         if _OWN_DATA:

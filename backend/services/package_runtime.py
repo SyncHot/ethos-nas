@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Optional
 
 from backend.config import settings
-from backend.services import child_limits, log_service, packages_store, shutdown_state
+from backend.services import child_limits, log_service, package_ports, packages_store, shutdown_state
 from backend.services.package_schema import PackageError
 from backend.services.notifications_service import emit_event
 
@@ -299,6 +299,52 @@ def _port_in_use(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+def plan_service_port(pkg_id: str, record: dict, *, previous: Optional[dict] = None) -> tuple[int, Optional[dict]]:
+    """Effective service port for a venv package — re-map a busy one (#375).
+
+    Mirrors the compose ``_port_plan`` behaviour for ``runtime: venv``: when the
+    declared port is taken (another package's remap, a dev server, …) the
+    service moves to a free port nearby instead of failing the install/update
+    with "Port N is already in use". The previous remap target is sticky while
+    it stays free, ports reserved by other installed packages are skipped, and
+    only an exhausted range raises 409. Returns ``(port, port_remap)``;
+    ``port_remap`` is ``None`` when the declared port could be used unchanged.
+    """
+    declared = _service_port(record)
+    reserved = package_ports.reserved_ports(pkg_id)
+    try:
+        keep = int((previous or {}).get("to") or 0)
+    except (TypeError, ValueError):
+        keep = 0
+    if keep and keep != declared and keep not in reserved and package_ports.port_free(keep):
+        # Sticky: the URL the user already opened keeps working across updates.
+        new_port = keep
+    elif not package_ports.port_free(declared) or declared in reserved:
+        try:
+            new_port = package_ports.allocate_port(declared, reserved=reserved | {declared})
+        except ValueError:
+            owner = package_ports.port_owner(declared)
+            where = f" by {owner}" if owner else ""
+            raise PackageError(
+                f"Port {declared} is already used{where} and no free port was found nearby. "
+                f"Free the port or stop that service first.",
+                409,
+            ) from None
+    else:
+        return declared, None
+    if new_port == declared:
+        return declared, None
+    owner = package_ports.port_owner(declared)
+    logger.info(
+        "Package %s: service port %d is in use%s — starting on %d instead",
+        pkg_id,
+        declared,
+        f" by {owner}" if owner else "",
+        new_port,
+    )
+    return new_port, {"from": declared, "to": new_port, "reserved": [new_port]}
+
+
 def _probe(port: int, path: str) -> bool:
     url = f"http://127.0.0.1:{port}{path if path.startswith('/') else '/' + path}"
     try:
@@ -496,6 +542,40 @@ def _service_command(record: dict, python_bin: Path, entry_path: Path) -> list[s
     return cmd
 
 
+def _remap_busy_port(pkg_id: str, record: dict, port: int, job_id: Optional[str]) -> tuple[dict, int]:
+    """Re-map a busy service port and persist the effective one (#375).
+
+    The record keeps the new ``python.port`` (plus ``port_remap``) so the window,
+    the proxy and the health probe all follow — exactly like the compose override
+    does. Returns the updated record and the port to launch on.
+    """
+    new_port, remap = plan_service_port(pkg_id, record, previous=record.get("port_remap"))
+    if not remap:
+        return record, port
+    record = {
+        **record,
+        "python": {**(record.get("python") or {}), "port": new_port},
+        "port_remap": remap,
+    }
+    ui_cfg = record.get("ui")
+    if isinstance(ui_cfg, dict) and ui_cfg.get("port"):
+        record = {**record, "ui": {**ui_cfg, "port": new_port}}
+    try:
+        packages_store.replace_package(record)
+    except PackageError:
+        # The service still starts on the free port; only the persisted record
+        # lags (e.g. a synthetic record that was never installed).
+        logger.warning("Could not persist the remapped port for %s", pkg_id, exc_info=True)
+    if job_id:
+        log_service.record(
+            "warning",
+            "package-runtime",
+            f"Port {remap['from']} is in use — service moved to 127.0.0.1:{new_port}",
+            app=f"pkg:{pkg_id}",
+        )
+    return record, new_port
+
+
 async def start(
     pkg_id: str, record: Optional[dict] = None, job_id: Optional[str] = None, *, supervise: bool = True
 ) -> dict:
@@ -521,7 +601,8 @@ async def start(
 
     port = _service_port(record)
     if await asyncio.to_thread(_port_in_use, port):
-        raise PackageError(f"Port {port} is already in use; stop the other service and retry", 409)
+        # A busy declared port is re-mapped instead of failing the start (#375).
+        record, port = _remap_busy_port(pkg_id, record, port, job_id)
 
     process = await asyncio.create_subprocess_exec(
         *_service_command(record, python_bin, entry_path),

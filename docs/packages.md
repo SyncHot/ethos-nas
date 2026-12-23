@@ -146,10 +146,15 @@ repo/
       window iframe, the package proxy and health probes read the record, so
       everything follows automatically; the container keeps listening on its own
       port and only the host side changes. A recorded remap is sticky across
-      updates, so the URL the user opened keeps working. Venv/native packages
-      cannot be remapped (EthOS starts the process itself) — those still fail
-      with “Port 3000 is already used by <container>”. Implementation:
-      `services/package_ports.py` + `_port_plan` in `services/package_installer.py`.
+      updates, so the URL the user opened keeps working. `runtime: "venv"`
+      packages get the same treatment (#375): EthOS starts the process itself,
+      so when `python.port` is busy it launches on a free port nearby instead
+      and records `python.port` + `port_remap: {from, to, reserved}` (sticky
+      across updates, skipping ports reserved by other packages). Only native
+      packages still fail with “Port 3000 is already used by <container>”.
+      Implementation: `services/package_ports.py` + `_port_plan` in
+      `services/package_installer.py` (compose) and `plan_service_port` in
+      `services/package_runtime.py` (venv).
       If the port is lost later (a boot race with another compose project),
       Package Center's **Repair ports & devices** action
       (`POST /api/packages/<id>/repair-ports`, admin) re-plans the mapping,
@@ -366,6 +371,9 @@ Rules enforced by `package_schema.validate_manifest`:
 
 - `runtime: "venv"` requires `python` with a `port` (the loopback service port); it may not
   declare `compose`. A `python` block on a compose package is rejected. `ui` is optional.
+  A busy `python.port` is re-mapped at install/update/start like a compose port (#375):
+  the service launches on a free port nearby and the record carries the effective
+  `python.port` + `port_remap`.
 - `python.entry` must be listed in `files[]` (same rule as a native UI entry).
 - `python.requirements` are plain `name` / `name<op>version` strings: no URLs, no `@`, no
   whitespace, no pip options, at most 100 entries. `requires_python` (e.g. `3.14`) is enforced

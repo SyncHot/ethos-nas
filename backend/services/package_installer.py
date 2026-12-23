@@ -452,21 +452,8 @@ async def _cleanup_failed_containers(pkg_id: str, compose_path: Path, job_id: Op
 
 def _reserved_ports(pkg_id: str) -> set:
     """Host ports the *other* installed packages claim, so two installs cannot
-    pick the same remapped port."""
-    reserved = set()
-    for record in packages_store.load_installed():
-        if str(record.get("id")) == pkg_id:
-            continue
-        for section in ("ui", "healthcheck"):
-            try:
-                port = int((record.get(section) or {}).get("port") or 0)
-            except (TypeError, ValueError):
-                port = 0
-            if port:
-                reserved.add(port)
-        for port in (record.get("port_remap") or {}).get("reserved") or []:
-            reserved.add(int(port))
-    return reserved
+    pick the same remapped port. Shared with the venv runtime (#375)."""
+    return package_ports.reserved_ports(pkg_id)
 
 
 def _read_compose(package_dir: Path) -> Optional[dict]:
@@ -1490,9 +1477,11 @@ async def install(
         # before a byte is downloaded — a collision would otherwise surface as
         # a raw docker bind error after deploy (#348).
         await _preflight_compose_ports(manifest, pkg_id)
-    else:
-        # A venv or native package cannot be re-mapped (`_port_plan` only works
-        # for compose) — EthOS starts that process on the exact port itself.
+    elif str(manifest.get("runtime") or "") != "venv":
+        # A venv package re-maps a busy service port at start (#375), so a
+        # collision must not fail the install before a byte is downloaded.
+        # Native packages have no service process EthOS can move — keep the
+        # hard check for those.
         _preflight_ports(manifest, pkg_id)
     package_jobs.set_step(job_id, "requires")
     await _ensure_requires(manifest, job_id)
@@ -1586,6 +1575,27 @@ async def install(
     )
 
 
+def _apply_venv_remap(pkg_id: str, record: dict, previous: Optional[dict], job_id: str) -> dict:
+    """Sticky service-port remap for a venv update (#375).
+
+    When the new manifest declares a port that is busy again, the service goes
+    back to the port the user already opened (``previous.to``) instead of moving
+    once more; ``plan_service_port`` raises 409 only when no free port exists,
+    which the caller's rollback path handles.
+    """
+    new_port, remap = package_runtime.plan_service_port(pkg_id, record, previous=previous)
+    if not remap:
+        return record
+    record = {
+        **record,
+        "python": {**(record.get("python") or {}), "port": new_port},
+        "port_remap": remap,
+    }
+    packages_store.replace_package(record)
+    package_jobs.log(job_id, f"host port {remap['from']} is busy — service will start on {new_port} instead")
+    return record
+
+
 async def update(pkg_id: str, job_id: str) -> None:
     check_pkg_id(pkg_id)
     old = packages_store.get_package(pkg_id)
@@ -1675,6 +1685,7 @@ async def update(pkg_id: str, job_id: str) -> None:
             package_jobs.set_step(job_id, "start")
             await _compose(pkg_id, compose_path, "up", "-d")
         elif _runtime(record) == "venv":
+            record = _apply_venv_remap(pkg_id, record, old.get("port_remap"), job_id)
             package_jobs.set_step(job_id, "venv")
             await package_runtime.build(target, record, job_id)
             package_jobs.set_step(job_id, "start")

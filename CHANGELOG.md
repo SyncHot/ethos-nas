@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.10] - 2026-12-23
+### Fixed
+
+- Packages: a `venv` package whose declared service port is already taken (e.g. by another package's port remap) now installs/updates/starts on a free port nearby instead of failing with "Port N is already in use" — the record carries the effective port and `port_remap`, sticky across updates like compose packages (#375).
+
 ## [2.58.9] - 2026-12-23
 ### Fixed
 

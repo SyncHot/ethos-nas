@@ -115,6 +115,35 @@ def port_owner(port: int) -> str:
     return ""
 
 
+def reserved_ports(pkg_id: str) -> set[int]:
+    """Host ports the *other* installed packages claim, so two installs cannot
+    pick the same remapped port.
+
+    Every declared service port of the other records (``ui``/``healthcheck`` for
+    compose packages, ``python`` for venv packages) plus every recorded
+    ``port_remap.reserved`` entry is off limits for this one.
+    """
+    from backend.services import packages_store  # local import: avoid a load-time cycle
+
+    reserved: set[int] = set()
+    for record in packages_store.load_installed():
+        if str(record.get("id")) == pkg_id:
+            continue
+        for section in ("ui", "healthcheck", "python"):
+            try:
+                port = int((record.get(section) or {}).get("port") or 0)
+            except (TypeError, ValueError):
+                port = 0
+            if port:
+                reserved.add(port)
+        for port in (record.get("port_remap") or {}).get("reserved") or []:
+            try:
+                reserved.add(int(port))
+            except (TypeError, ValueError):
+                continue
+    return reserved
+
+
 def allocate_port(preferred: int, *, reserved: Iterable[int] = (), limit: int = SCAN_LIMIT) -> int:
     """First free port at or above `preferred`, skipping already-reserved ones.
 
