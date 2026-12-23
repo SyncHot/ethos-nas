@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T22:12:28+00:00",
+  "generated_at": "2026-12-23T22:17:19+00:00",
   "latest": {
-    "version": "2.58.24",
-    "git_sha": "80f429c",
-    "git_sha_full": "80f429cdaeb50fe95bbade968ad109b22a02dc1c",
-    "build": 1148,
-    "released_at": "2026-12-23T22:12:28+00:00",
-    "notes": "Packages: routine package access logs (2xx/3xx, healthchecks) no longer flood the Log Viewer as warnings — real errors keep error/warning levels",
-    "artifact": "dist/v2.58.24.tar.gz",
-    "sha256": "378fc3f9ba1b05c5702994283231eb2ef88d4aaf88833a6b4efed131216ffb80",
-    "artifact_size": 10436245
+    "version": "2.58.25",
+    "git_sha": "ceaffdb",
+    "git_sha_full": "ceaffdbead849b75520748b3f2a563b131862637",
+    "build": 1150,
+    "released_at": "2026-12-23T22:17:19+00:00",
+    "notes": "Logs: Log Viewer sources show manifest package names (raw id in tooltip, id fallback for unknown packages)",
+    "artifact": "dist/v2.58.25.tar.gz",
+    "sha256": "9856acdddfe7b58930a180c7e4852d2ced4a998bc1292590f6c9ab609e415db9",
+    "artifact_size": 10437150
   },
   "releases": [
+    {
+      "version": "2.58.25",
+      "git_sha": "ceaffdb",
+      "git_sha_full": "ceaffdbead849b75520748b3f2a563b131862637",
+      "build": 1150,
+      "released_at": "2026-12-23T22:17:19+00:00",
+      "notes": "Logs: Log Viewer sources show manifest package names (raw id in tooltip, id fallback for unknown packages)",
+      "artifact": "dist/v2.58.25.tar.gz",
+      "sha256": "9856acdddfe7b58930a180c7e4852d2ced4a998bc1292590f6c9ab609e415db9",
+      "artifact_size": 10437150
+    },
     {
       "version": "2.58.24",
       "git_sha": "80f429c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.1.tar.gz",
       "sha256": "09cf8a37308bf3d86115cec0ff356437140e7aad36fc97aebe4347a92d4215a5",
       "artifact_size": 10380711
-    },
-    {
-      "version": "2.58.0",
-      "git_sha": "bcb66db",
-      "git_sha_full": "bcb66db68dfaf60c0b7d55bd7c7a16b54799714f",
-      "build": 1079,
-      "released_at": "2026-12-23T02:49:25+00:00",
-      "notes": "Storage: new NFS tab (admin) to add, enable/disable and delete EthOS-managed NFS exports with validated client specs and safe /etc/exports writes",
-      "artifact": "dist/v2.58.0.tar.gz",
-      "sha256": "daa6882fa2b5a74aff3f511d35b52658970e70f4151730802ded85e151794eb5",
-      "artifact_size": 10379138
     }
   ]
 }
