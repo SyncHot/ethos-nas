@@ -7,6 +7,7 @@ guard that keeps smb.conf untouched when Samba is absent.
 
 Run: .venv/bin/python tests/test_system_deps.py
 """
+
 import os
 import sys
 import tempfile
@@ -20,49 +21,61 @@ sys.path.insert(0, str(ROOT))
 
 from backend.services import docker_host, shares_service, system_deps  # noqa: E402
 from backend.services.package_schema import (  # noqa: E402
-    PACKAGE_SYSTEM_REQUIRES, PackageError,
+    PACKAGE_SYSTEM_REQUIRES,
+    PackageError,
 )
 
 results = []
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 
 
 print("Registry")
-check("allowlist is derived from the registry",
-      PACKAGE_SYSTEM_REQUIRES == frozenset(system_deps.SYSTEM_REQUIREMENTS))
+check("allowlist is derived from the registry", PACKAGE_SYSTEM_REQUIRES == frozenset(system_deps.SYSTEM_REQUIREMENTS))
 check("samba is a known requirement", "samba" in system_deps.SYSTEM_REQUIREMENTS)
-check("samba needs smbd + testparm",
-      set(system_deps.SYSTEM_REQUIREMENTS["samba"]["bins"]) == {"smbd", "testparm", "smbpasswd"})
-check("only docker is provisionable",
-      {k for k, v in system_deps.SYSTEM_REQUIREMENTS.items() if v.get("provisionable")} == {"docker"})
+check(
+    "samba needs smbd + testparm",
+    set(system_deps.SYSTEM_REQUIREMENTS["samba"]["bins"]) == {"smbd", "testparm", "smbpasswd"},
+)
+check(
+    "only docker is provisionable",
+    {k for k, v in system_deps.SYSTEM_REQUIREMENTS.items() if v.get("provisionable")} == {"docker"},
+)
 check("archive-tools is a known requirement", "archive-tools" in system_deps.SYSTEM_REQUIREMENTS)
-check("archive-tools installs libarchive-tools + 7-Zip",
-      system_deps.install_hint("archive-tools") == "sudo apt install libarchive-tools 7zip")
-check("archive-tools requires bsdtar and 7z",
-      set(system_deps.SYSTEM_REQUIREMENTS["archive-tools"]["bins"]) == {"bsdtar", "7z"})
-check("archive-tools is optional",
-      system_deps.SYSTEM_REQUIREMENTS["archive-tools"].get("optional") is True)
+check(
+    "archive-tools installs libarchive-tools + 7-Zip",
+    system_deps.install_hint("archive-tools") == "sudo apt install libarchive-tools 7zip",
+)
+check(
+    "archive-tools requires bsdtar and 7z",
+    set(system_deps.SYSTEM_REQUIREMENTS["archive-tools"]["bins"]) == {"bsdtar", "7z"},
+)
+check("archive-tools is optional", system_deps.SYSTEM_REQUIREMENTS["archive-tools"].get("optional") is True)
 check("nfs-kernel-server is a known requirement", "nfs-kernel-server" in system_deps.SYSTEM_REQUIREMENTS)
-check("nfs-kernel-server probes exportfs + rpc.nfsd",
-      set(system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"]["bins"]) == {"exportfs", "rpc.nfsd"})
-check("nfs-kernel-server install hint is the apt command",
-      system_deps.install_hint("nfs-kernel-server") == "sudo apt install nfs-kernel-server")
-check("nfs-kernel-server is never auto-removed (shared infrastructure)",
-      system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"].get("autoremove") is False)
-check("required requirements stay mandatory",
-      not system_deps.SYSTEM_REQUIREMENTS["samba"].get("optional"))
+check(
+    "nfs-kernel-server probes exportfs + rpc.nfsd",
+    set(system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"]["bins"]) == {"exportfs", "rpc.nfsd"},
+)
+check(
+    "nfs-kernel-server install hint is the apt command",
+    system_deps.install_hint("nfs-kernel-server") == "sudo apt install nfs-kernel-server",
+)
+check(
+    "nfs-kernel-server is never auto-removed (shared infrastructure)",
+    system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"].get("autoremove") is False,
+)
+check("required requirements stay mandatory", not system_deps.SYSTEM_REQUIREMENTS["samba"].get("optional"))
 check("probe marks optional ids", system_deps.probe_one("archive-tools")["optional"] is True)
-check("install hint is the apt command",
-      system_deps.install_hint("samba") == "sudo apt install samba")
+check("install hint is the apt command", system_deps.install_hint("samba") == "sudo apt install samba")
 check("unknown requirement has no hint", system_deps.install_hint("nginx") == "")
 
 print("Probe")
 probe = system_deps.probe(["samba", "docker", "samba"])
 check("probe deduplicates ids", [item["id"] for item in probe] == ["samba", "docker"])
-check("probe reports label and tools",
-      probe[0]["label"] == "Samba" and isinstance(probe[0]["missing_tools"], list))
+check("probe reports label and tools", probe[0]["label"] == "Samba" and isinstance(probe[0]["missing_tools"], list))
 check("probe tolerates None", system_deps.probe(None) == [])
 unknown = system_deps.probe_one("nvidia")
 check("unknown id reports not ok", unknown["ok"] is False and unknown["error"])
@@ -74,10 +87,11 @@ system_deps.has_binary = lambda name: False
 system_deps.helper_available = lambda: False
 try:
     missing = system_deps.missing(["samba"])
-    check("missing() surfaces the unsatisfied requirement",
-          len(missing) == 1 and missing[0]["id"] == "samba")
-    check("missing_tools lists every binary when none exist",
-          missing[0]["missing_tools"] == ["smbd", "testparm", "smbpasswd"])
+    check("missing() surfaces the unsatisfied requirement", len(missing) == 1 and missing[0]["id"] == "samba")
+    check(
+        "missing_tools lists every binary when none exist",
+        missing[0]["missing_tools"] == ["smbd", "testparm", "smbpasswd"],
+    )
 
     print("ensure()")
     try:
@@ -86,8 +100,7 @@ try:
     except PackageError as exc:
         check("ensure raises 503", exc.status == 503, f"status={exc.status}")
         check("detail names the missing binaries", "smbd" in exc.detail, exc.detail[:120])
-        check("detail carries the install command", "sudo apt install samba" in exc.detail,
-              exc.detail[:160])
+        check("detail carries the install command", "sudo apt install samba" in exc.detail, exc.detail[:160])
 
     # Optional extras (archive tools) are recommended, not required: a missing
     # tool must never fail an install, but the helper is used when present.
@@ -103,8 +116,9 @@ try:
     system_deps.helper_available = lambda: True
     try:
         system_deps.ensure(["archive-tools"], "job", "download-manager")
-        check("optional requirement is installed when the helper is ready",
-              installs == ["archive-tools"], str(installs))
+        check(
+            "optional requirement is installed when the helper is ready", installs == ["archive-tools"], str(installs)
+        )
     finally:
         system_deps.install = _orig_install
         system_deps.helper_available = lambda: False
@@ -125,8 +139,11 @@ try:
     print("Samba service guard")
     status = shares_service.get_status()
     check("status reports samba_installed", status["samba_installed"] is False, str(status))
-    check("status lists missing tools", status["missing_tools"] == ["smbd", "testparm", "smbpasswd"],
-          str(status["missing_tools"]))
+    check(
+        "status lists missing tools",
+        status["missing_tools"] == ["smbd", "testparm", "smbpasswd"],
+        str(status["missing_tools"]),
+    )
     check("status carries the install hint", status["install_hint"] == "sudo apt install samba")
 
     try:
