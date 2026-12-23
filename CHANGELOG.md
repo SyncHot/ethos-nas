@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.26] - 2026-12-23
+### Fixed
+
+- Music PWA: nieudane odtwarzanie utworu zostawia teraz czytelny wpis błędu w Log Viewer (`browser:music`, „Music playback failed”) z kontekstem utworu, źródła, probe streamu i stanu sieci — bez tokenów; wcześniej awaria kończyła się tylko toastem (#389).
+
 ## [2.58.25] - 2026-12-23
 ### Fixed
 
