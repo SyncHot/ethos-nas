@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T03:30:25+00:00",
+  "generated_at": "2026-12-23T03:55:35+00:00",
   "latest": {
-    "version": "2.58.1",
-    "git_sha": "6cf78e4",
-    "git_sha_full": "6cf78e454e7d2f7443847af2923df3002f51416f",
-    "build": 1081,
-    "released_at": "2026-12-23T03:30:25+00:00",
-    "notes": "Package Center: orphan data delete tolerates container-created uid-owned dirs and reports leftovers instead of a bare 500",
-    "artifact": "dist/v2.58.1.tar.gz",
-    "sha256": "09cf8a37308bf3d86115cec0ff356437140e7aad36fc97aebe4347a92d4215a5",
-    "artifact_size": 10380711
+    "version": "2.58.2",
+    "git_sha": "528517e",
+    "git_sha_full": "528517e9ee7ab62093ecdb1bf4be8381e6945291",
+    "build": 1085,
+    "released_at": "2026-12-23T03:55:35+00:00",
+    "notes": "NFS: the NFS Exports card can install nfs-kernel-server through the privileged helper",
+    "artifact": "dist/v2.58.2.tar.gz",
+    "sha256": "db1c1a73dfd0d26e015214d4c816027c97e0971dbf01d4f7ec62897ee4bf948e",
+    "artifact_size": 10383543
   },
   "releases": [
+    {
+      "version": "2.58.2",
+      "git_sha": "528517e",
+      "git_sha_full": "528517e9ee7ab62093ecdb1bf4be8381e6945291",
+      "build": 1085,
+      "released_at": "2026-12-23T03:55:35+00:00",
+      "notes": "NFS: the NFS Exports card can install nfs-kernel-server through the privileged helper",
+      "artifact": "dist/v2.58.2.tar.gz",
+      "sha256": "db1c1a73dfd0d26e015214d4c816027c97e0971dbf01d4f7ec62897ee4bf948e",
+      "artifact_size": 10383543
+    },
     {
       "version": "2.58.1",
       "git_sha": "6cf78e4",
@@ -258,14 +269,6 @@
       "build": 991,
       "released_at": "2026-12-21T10:51:30+00:00",
       "notes": "Shared Links: the Retry button on the list error card now reloads the links instead of doing nothing"
-    },
-    {
-      "version": "2.57.54",
-      "git_sha": "bb0bb40",
-      "git_sha_full": "bb0bb40b9821b7bb05d2cc3a80b823abdb98a5c4",
-      "build": 988,
-      "released_at": "2026-12-21T10:41:29+00:00",
-      "notes": "Sharing: Access modal opens immediately with a loading skeleton; double-click guarded; load errors surface as error state + notification"
     }
   ]
 }
