@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.9] - 2026-12-23
+### Fixed
+
+- System logs: the "Memory pressure HARD" warning no longer floods journalctl and /api/logs while the box hovers at the memory threshold — it is throttled to at most one line per 15 minutes; low-memory notifications are unchanged (#367).
+
 ## [2.58.8] - 2026-12-23
 ### Fixed
 

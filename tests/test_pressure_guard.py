@@ -113,10 +113,76 @@ async def test_transitions() -> None:
         pressure_guard.reset()
 
 
+class _LogRecorder:
+    """Minimal logger stand-in recording warning/info/error calls (issue #367)."""
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+        self.infos: list[str] = []
+        self.errors: list[str] = []
+
+    def warning(self, msg: str, *args: object) -> None:
+        self.warnings.append(msg % args if args else msg)
+
+    def info(self, msg: str, *args: object) -> None:
+        self.infos.append(msg % args if args else msg)
+
+    def error(self, msg: str, *args: object, **kwargs: object) -> None:
+        self.errors.append(msg % args if args else msg)
+
+
+def test_hard_log_throttle() -> None:
+    """HARD warning logs at most 1×/15 min while flapping; notifications unchanged (#367)."""
+    original_collect = pressure_guard._collect
+    original_emit = pressure_guard.emit_event
+    original_logger = pressure_guard.logger
+    try:
+        recorder = _LogRecorder()
+        events: list[tuple[str, str]] = []
+        pressure_guard.logger = recorder
+        pressure_guard.emit_event = (
+            lambda kind, title, message, **kw: events.append((kind, title)))
+        pressure_guard.reset()
+
+        # First HARD entry always logs.
+        pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
+        pressure_guard.refresh(force=True)
+        check("first hard entry logs one warning", len(recorder.warnings) == 1,
+              str(recorder.warnings))
+
+        # Flapping inside the throttle window must not log again…
+        pressure_guard._collect = lambda: snap("ok", 40.0)
+        pressure_guard.refresh(force=True)
+        pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
+        pressure_guard.refresh(force=True)
+        check("flapping hard within the window does not re-log",
+              len(recorder.warnings) == 1, str(recorder.warnings))
+
+        # …but notifications keep firing on every transition (dedupe unchanged).
+        check("notifications still fire per hard transition",
+              events.count(("warning", "Low memory — heavy tasks paused")) == 2,
+              str(events))
+
+        # After the window elapsed, a new hard entry logs again.
+        pressure_guard._last_hard_log -= pressure_guard._HARD_LOG_MIN_INTERVAL_SECONDS + 1
+        pressure_guard._collect = lambda: snap("ok", 40.0)
+        pressure_guard.refresh(force=True)
+        pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
+        pressure_guard.refresh(force=True)
+        check("hard entry after the window logs again", len(recorder.warnings) == 2,
+              str(recorder.warnings))
+    finally:
+        pressure_guard._collect = original_collect
+        pressure_guard.emit_event = original_emit
+        pressure_guard.logger = original_logger
+        pressure_guard.reset()
+
+
 def main() -> int:
     test_classify()
     test_read_psi()
     asyncio.run(test_transitions())
+    test_hard_log_throttle()
 
     failed = [name for name, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

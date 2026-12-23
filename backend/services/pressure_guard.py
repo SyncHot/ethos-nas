@@ -39,8 +39,15 @@ LEVEL_SOFT = "soft"
 LEVEL_HARD = "hard"
 
 _MIN_REFRESH_SECONDS = 2.0  # a burst of requests must not hammer /proc
+# The HARD-pressure WARNING is throttled: under chronic pressure the level can
+# flap around the threshold (the box shares RAM with llama-server, the QA VM
+# and agents) and one line per OK→HARD transition floods journalctl and
+# /api/logs (audit F3, issue #367 — 401 warnings in 4 days). At most one line
+# per window; notifications stay deduped by their own key, unchanged.
+_HARD_LOG_MIN_INTERVAL_SECONDS = 900.0  # 15 min
 
 _lock = threading.Lock()
+_last_hard_log: float = 0.0  # time.time() of the last HARD warning log (throttle)
 _snapshot: dict = {"level": LEVEL_OK, "available_pct": 100.0, "available_bytes": 0,
                    "total_bytes": 0, "used_pct": 0.0, "swap_pct": 0.0,
                    "psi_some": 0.0, "psi_full": 0.0, "at": 0.0}
@@ -130,6 +137,7 @@ def top_consumers(limit: int = 3) -> list[dict]:
 
 
 def _notify_transition(previous: str, current: str, snap: dict) -> None:
+    global _last_hard_log
     if current == previous:
         return
     if current == LEVEL_HARD:
@@ -141,7 +149,10 @@ def _notify_transition(previous: str, current: str, snap: dict) -> None:
                    "until it recovers.")
         if top:
             message += f" Biggest processes: {top}."
-        logger.warning("Memory pressure HARD — heavy work paused: %s", message)
+        now = time.time()
+        if now - _last_hard_log >= _HARD_LOG_MIN_INTERVAL_SECONDS:
+            _last_hard_log = now
+            logger.warning("Memory pressure HARD — heavy work paused: %s", message)
         emit_event("warning", "Low memory — heavy tasks paused", message,
                    source="system", dedupe_key="memory-pressure")
     elif previous == LEVEL_HARD:
@@ -270,7 +281,8 @@ async def stop() -> None:
 
 def reset() -> None:
     """Tests only: forget the snapshot so the next refresh re-reads the box."""
-    global _snapshot
+    global _snapshot, _last_hard_log
+    _last_hard_log = 0.0
     with _lock:
         _snapshot = {"level": LEVEL_OK, "available_pct": 100.0, "available_bytes": 0,
                      "total_bytes": 0, "used_pct": 0.0, "swap_pct": 0.0,
