@@ -11,6 +11,7 @@ zero P0/P1 — jedno zachowanie zapisane jako znane P3 (QA-004).
 .venv/bin/python tests/qa_music_deep.py             # cała macierz (~2 min)
 .venv/bin/python tests/qa_music_deep.py --area af   # wybrane obszary
 .venv/bin/python run_tests.py --filter music        # regresja funkcjonalna (91 asercji)
+.venv/bin/python tests/test_music_play_src.py     # regresja #384: playSrc → proxy dla zewnętrznego audio
 ```
 
 ## Macierz wykonania
@@ -62,6 +63,9 @@ nieobsłużonego `pageerror`.
 - **Warstwy**: panel zadań (`z 9989`) nie zasłania już dolnych pozycji arkusza (arkusz `9995`,
   odtwarzacz `9990`).
 - **Pobrania**: audio w OPFS, brak automatycznego usuwania, `verifyAll` leczy braki.
+- **CSP a proxy mediów (#384, v2.58.16)**: niepobrane enklouzy podcastów grają przez
+  `/api/music/episode-audio?url=…&token=…` (guard `tests/test_music_play_src.py`); zewnętrzne
+  `<audio src="https://…">` jest blokowane przez CSP `media-src`.
 
 ## Zakres nieobjęty (świadomie)
 

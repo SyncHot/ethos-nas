@@ -393,6 +393,57 @@ adds no dependencies. A blocked autoplay (no user gesture yet) means `playing`
 never fires and no line is logged for that attempt; a stream error logs the
 phases collected so far with `–` for the missing ones.
 
+## Troubleshooting / Maintenance
+
+### Wyszukane utwory z YouTube nie grają (`Sign in to confirm you're not a bot`)
+
+Objaw: kliknięcie wyniku w `/music` nic nie odtwarza, a w logu core (`/api/logs`,
+`journalctl -u ethos-nas`) powtarza się `music stream resolve failed …` /
+`ERROR: [youtube] <ID>: Sign in to confirm you're not a bot.` Przyczyna: przestarzały **yt-dlp**
+przypięty w prywatnym venv pakietu `ethos-music-engine`. Core nie ma własnego yt-dlp ani
+auto-updatera (`requirements.txt` go nie zawiera, Settings nie ma przycisku aktualizacji).
+
+Diagnostyka:
+
+```bash
+curl -s http://127.0.0.1:8096/health      # wersja / yt_dlp zgłoszona przez silnik
+journalctl -u ethos-nas --since '1 hour ago' | grep -E 'music stream resolve failed|Sign in to confirm'
+grep -n 'yt-dlp==' ~/apps/compose/ethos-packages/ethos-music-engine/manifest.json \
+                    ~/apps/compose/ethos-packages/ethos-download-engine/manifest.json
+```
+
+Naprawa (obie silniki aktualizujemy razem — muszą mieć **ten sam** pin yt-dlp i hash wheelhouse):
+
+1. Sprawdź najnowszy wheel `yt_dlp-<ver>-py3-none-any.whl` na PyPI (URL + sha256) i przetestuj go w
+   tymczasowym venv na wcześniej failującym video ID (np. przez `POST /resolve` silnika).
+2. W `ethos-packages`: bump `version` + `changelog` w `ethos-music-engine` i `ethos-download-engine`,
+   podmień `python.requirements` (`yt-dlp==<ver>`) oraz wpis w `python.wheels[]` (URL, filename,
+   sha256, `arch: "any"`); szczegółowa procedura: `ethos-packages/AGENTS.md` → „yt-dlp pin”.
+3. `ethos-pack build`, `readme`, `lint`, `sign`, `verify`; testy repo (w tym
+   `tests/test_ytdlp_version_sync.py`) i silników; commit + push na oba remoty.
+4. Operator klika **Package Center → Update** (Music Engine i Download Engine). Agent nie instaluje
+   pakietów na produkcji (update-only).
+5. Po aktualizacji sprawdź `/health` na `:8096` i `:8103` — nowa wersja yt-dlp; powtórz nieudany utwór.
+
+Uwaga: pojedyncze utwory nadal mogą wymagać cookies/loginu YouTube (np. treści z ograniczeniami
+wiekowymi); wtedy sprawdź log silnika pakietu, nie tylko core.
+
+### Niepobrane odcinki podcastów / zewnętrzne audio nie grają (CSP)
+
+CSP strony PWA (`backend/main.py`, nagłówek `Content-Security-Policy`) ma
+`media-src 'self' blob: http://localhost:* http://127.0.0.1:*` — przeglądarka **zablokuje** każde
+`<audio src="https://…">` z zewnętrznego CDN. Dlatego:
+
+- `playSrc()` w `frontend/static/music/api.js` opakowuje zewnętrzny `http(s)://` URL (enklouzy
+  podcastów, shared audio; poza `is_live`) w same-origin proxy
+  `/api/music/episode-audio?url=…` (token dokłada `withToken`) z SSRF guardem, Range i limitem
+  rozmiaru;
+- utwory z YouTube idą przez `/api/music/stream`, a pobrane pliki grają z `blob:` (OPFS).
+
+Nie poszerzaj CSP o `https:` — to omija guardy proxy i osłabia stronę. Regresję pilnuje
+`tests/test_music_play_src.py` (oraz `tests/test_music_pwa.py`); nowe źródło audio przepuszczaj
+przez proxy albo `blob:`.
+
 ## Feature parity with the retired APK
 
 | Android app | `/music` PWA |
