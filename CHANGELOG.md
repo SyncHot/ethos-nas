@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.5] - 2026-12-23
+### Fixed
+
+- Package Center: updating a compose package now checks its published ports before the download/deploy and fails with "Port N is already used by X" instead of burning the whole update and dying inside `docker compose up` (#363). A failed update removes the containers from the attempt before restoring the backup, so a retry after freeing the port passes, and a rollback whose service never comes up no longer claims "previous version restored".
+
 ## [2.58.4] - 2026-12-23
 ### Fixed
 
