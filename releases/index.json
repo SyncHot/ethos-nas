@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T00:05:59+00:00",
+  "generated_at": "2026-12-23T00:23:26+00:00",
   "latest": {
-    "version": "2.57.74",
-    "git_sha": "b4214b6",
-    "git_sha_full": "b4214b614b9c37d4f344805efa9235fa2f5a2519",
-    "build": 1070,
-    "released_at": "2026-12-23T00:05:59+00:00",
-    "notes": "Package Center: packages publishing privileged ports (mail-server SMTP/IMAPS) install again — the port preflight no longer misreads a free privileged port as busy for the unprivileged service user (#352)",
-    "artifact": "dist/v2.57.74.tar.gz",
-    "sha256": "db70d3fd5aebe1ffde0b9e999e591a0451c843d85740c7c6627589fc776ced5c",
-    "artifact_size": 10362088
+    "version": "2.57.75",
+    "git_sha": "bd85430",
+    "git_sha_full": "bd8543030a976e5d9c055f04024410bd75309e59",
+    "build": 1073,
+    "released_at": "2026-12-23T00:23:26+00:00",
+    "notes": "Files (mobile): tap on folder/file opens it in the default phone card layout (#350)",
+    "artifact": "dist/v2.57.75.tar.gz",
+    "sha256": "e8a2dba64a9db247ea46847431895f2d4d1e04b2826543d8c3ce5bd3e3a35f56",
+    "artifact_size": 10363906
   },
   "releases": [
+    {
+      "version": "2.57.75",
+      "git_sha": "bd85430",
+      "git_sha_full": "bd8543030a976e5d9c055f04024410bd75309e59",
+      "build": 1073,
+      "released_at": "2026-12-23T00:23:26+00:00",
+      "notes": "Files (mobile): tap on folder/file opens it in the default phone card layout (#350)",
+      "artifact": "dist/v2.57.75.tar.gz",
+      "sha256": "e8a2dba64a9db247ea46847431895f2d4d1e04b2826543d8c3ce5bd3e3a35f56",
+      "artifact_size": 10363906
+    },
     {
       "version": "2.57.74",
       "git_sha": "b4214b6",
@@ -246,14 +257,6 @@
       "build": 981,
       "released_at": "2026-12-21T10:20:11+00:00",
       "notes": "SMART: self-test buttons hidden for non-admin accounts (admin-only action, no more raw 403 toast)"
-    },
-    {
-      "version": "2.57.50",
-      "git_sha": "a1769be",
-      "git_sha_full": "a1769be4a4da457fa8b0becee8c6f5a9aa97759f",
-      "build": 977,
-      "released_at": "2026-12-21T10:17:06+00:00",
-      "notes": ""
     }
   ]
 }
