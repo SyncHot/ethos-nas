@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T20:49:21+00:00",
+  "generated_at": "2026-12-23T20:54:52+00:00",
   "latest": {
-    "version": "2.58.19",
-    "git_sha": "c2e972c",
-    "git_sha_full": "c2e972c080c980ebe61463c62903dfc385f998b1",
-    "build": 1136,
-    "released_at": "2026-12-23T20:49:21+00:00",
-    "notes": "Backup: untagged image no longer crashes the whole backup run",
-    "artifact": "dist/v2.58.19.tar.gz",
-    "sha256": "9be505e064aa4f8815108edbc8f1b689a9a50e38fa25998915eff3bb98210de9",
-    "artifact_size": 10425687
+    "version": "2.58.20",
+    "git_sha": "ca05619",
+    "git_sha_full": "ca05619df0c1c074a68737b0b5efc5a5f89cd015",
+    "build": 1138,
+    "released_at": "2026-12-23T20:54:52+00:00",
+    "notes": "Logs: restart/aktualizacja core nie zaśmieja już Log Viewera błędem ASGI przy zamykaniu strumieni logów",
+    "artifact": "dist/v2.58.20.tar.gz",
+    "sha256": "cdd229fe5acff9536374f9706f1cafde44d1aaba41f2bdbce55bff67e6005986",
+    "artifact_size": 10427332
   },
   "releases": [
+    {
+      "version": "2.58.20",
+      "git_sha": "ca05619",
+      "git_sha_full": "ca05619df0c1c074a68737b0b5efc5a5f89cd015",
+      "build": 1138,
+      "released_at": "2026-12-23T20:54:52+00:00",
+      "notes": "Logs: restart/aktualizacja core nie zaśmieja już Log Viewera błędem ASGI przy zamykaniu strumieni logów",
+      "artifact": "dist/v2.58.20.tar.gz",
+      "sha256": "cdd229fe5acff9536374f9706f1cafde44d1aaba41f2bdbce55bff67e6005986",
+      "artifact_size": 10427332
+    },
     {
       "version": "2.58.19",
       "git_sha": "c2e972c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.73.tar.gz",
       "sha256": "ee46b14ddb2d9f4280756a055f41e173de8f2575d118310fadf5ebb57e158b8e",
       "artifact_size": 10359265
-    },
-    {
-      "version": "2.57.72",
-      "git_sha": "258955d",
-      "git_sha_full": "258955d5c0e1dea819289b9e5e0aacea0fa41255",
-      "build": 1045,
-      "released_at": "2026-12-22T03:09:56+00:00",
-      "notes": "Cron: run-now endpoint, per-job execution history and last_run in the job list — scheduled runs fire through a logging wrapper",
-      "artifact": "dist/v2.57.72.tar.gz",
-      "sha256": "5ac72958dcb50baa33aaf0c66c9156871ac8405af49f3317c068e71b84799113",
-      "artifact_size": 124050059
     }
   ]
 }
