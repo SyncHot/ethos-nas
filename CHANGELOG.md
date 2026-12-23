@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.27] - 2026-12-23
+### Changed
+
+- Storage: zakładka NFS usunięta z aplikacji Storage — eksporty NFS obsługuje wyłącznie pakiet `ethos-shares` (Package Center → Shares → NFS); rdzeniowe API `/api/shares/nfs*` bez zmian (#399).
+
 ## [2.58.26] - 2026-12-23
 ### Fixed
 
