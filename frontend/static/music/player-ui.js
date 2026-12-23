@@ -2,6 +2,7 @@
 // Split 1:1 out of music.js; behaviour is unchanged.
 
 import { notify } from '../core/notification-center.js';
+import { logError } from '../core/logger.js';
 import { engine } from './player.js';
 import { json, tkey, fmtDur, artUrl, isEpisode, playSrc } from './api.js';
 import * as offline from './offline.js';
@@ -318,23 +319,40 @@ export function wireEngine() {
         noteNetworkError();
         const key = track ? tkey(track) : '';
         let message = `Could not play “${track?.title || 'the track'}”. Check your connection and try again.`;
+        let probeNote = '';
         // Streaming tracks go through the NAS proxy: probe it once so a missing
         // Music Engine (503 ENGINE_MISSING) surfaces its install instruction
         // instead of the generic “check your connection” (#378).
         if (track && track.id && !track.file_url) {
             try {
                 const probe = await fetch(playSrc(track), { method: 'HEAD' });
+                probeNote = `probe ${probe.status}`;
                 if (probe.status === 503) {
                     const body = await probe.json().catch(() => null);
                     if (body && typeof body.detail === 'string' && body.detail) message = body.detail;
                 }
-            } catch { /* probe unavailable — keep the generic message */ }
+            } catch (error) {
+                probeNote = `probe failed (${String(error?.message || error)})`;
+            }
         }
         if (!engine.current || tkey(engine.current) === key) {
             ui.playError = { key, message };
             updatePlayer();
             updateMini();
         }
+        // One Log Viewer entry per failure (#389) — context only; never the
+        // stream URL itself (playSrc carries the JWT via ?token=).
+        let source = 'stream';
+        if (track?.file_url) source = 'file';
+        else if (track && isEpisode(track)) source = 'episode';
+        logError('Music playback failed', [
+            `id=${track?.id || '?'}`,
+            `title=${track?.title || '?'}`,
+            `source=${source}`,
+            `error=${message}`,
+            probeNote,
+            `network=${ui.net || (navigator.onLine ? 'unknown' : 'offline')}`,
+        ].filter(Boolean).join(' · '));
         notify({ kind: 'error', title: 'Playback failed', message });
     });
 }

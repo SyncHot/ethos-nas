@@ -223,6 +223,44 @@ def main() -> int:
             )
             check("selecting another track clears the playback error state", bool(cleared))
 
+            # #389: the failure must leave a trace in the Log Viewer — the PWA
+            # reports it through core/logger.js as a browser:music error entry.
+            log_entry = None
+            deadline = time.time() + 20
+            while time.time() < deadline and not log_entry:
+                try:
+                    req = urllib.request.Request(
+                        f"{base}/api/logs?limit=100",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        entries = (json.loads(resp.read().decode()) or {}).get("entries") or []
+                    log_entry = next(
+                        (
+                            entry
+                            for entry in entries
+                            if entry.get("source") == "browser:music"
+                            and entry.get("message") == "Music playback failed"
+                        ),
+                        None,
+                    )
+                except Exception:  # noqa: BLE001 — server still flushing
+                    pass
+                if not log_entry:
+                    page.wait_for_timeout(500)
+            check(
+                "the failure is logged as a browser:music error entry",
+                bool(log_entry),
+                "no 'Music playback failed' entry in /api/logs",
+            )
+            if log_entry:
+                detail = str(log_entry.get("detail") or "")
+                check(
+                    "the log entry carries track context and no token",
+                    "vid12345678" in detail and "token=" not in detail,
+                    f"detail={detail[:200]!r}",
+                )
+
             check("no uncaught page errors", not errors, "; ".join(errors))
             browser.close()
 
