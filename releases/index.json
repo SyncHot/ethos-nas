@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T03:55:35+00:00",
+  "generated_at": "2026-12-23T05:41:45+00:00",
   "latest": {
-    "version": "2.58.2",
-    "git_sha": "528517e",
-    "git_sha_full": "528517e9ee7ab62093ecdb1bf4be8381e6945291",
-    "build": 1085,
-    "released_at": "2026-12-23T03:55:35+00:00",
-    "notes": "NFS: the NFS Exports card can install nfs-kernel-server through the privileged helper",
-    "artifact": "dist/v2.58.2.tar.gz",
-    "sha256": "db1c1a73dfd0d26e015214d4c816027c97e0971dbf01d4f7ec62897ee4bf948e",
-    "artifact_size": 10383543
+    "version": "2.58.3",
+    "git_sha": "70cbeaa",
+    "git_sha_full": "70cbeaa649e1e6e4cde2519917e6ee2c85bfb1ec",
+    "build": 1089,
+    "released_at": "2026-12-23T05:41:45+00:00",
+    "notes": "Packages: installing a package that exposes its panel on the LAN without a login now always asks for explicit port confirmation — from the card too, not just the detail dialog",
+    "artifact": "dist/v2.58.3.tar.gz",
+    "sha256": "2650072c5938576f98bdbc2fa7e7f2489c83658a960a62575f1b3e69a5463efe",
+    "artifact_size": 10385486
   },
   "releases": [
+    {
+      "version": "2.58.3",
+      "git_sha": "70cbeaa",
+      "git_sha_full": "70cbeaa649e1e6e4cde2519917e6ee2c85bfb1ec",
+      "build": 1089,
+      "released_at": "2026-12-23T05:41:45+00:00",
+      "notes": "Packages: installing a package that exposes its panel on the LAN without a login now always asks for explicit port confirmation — from the card too, not just the detail dialog",
+      "artifact": "dist/v2.58.3.tar.gz",
+      "sha256": "2650072c5938576f98bdbc2fa7e7f2489c83658a960a62575f1b3e69a5463efe",
+      "artifact_size": 10385486
+    },
     {
       "version": "2.58.2",
       "git_sha": "528517e",
@@ -261,14 +272,6 @@
       "build": 993,
       "released_at": "2026-12-21T10:56:40+00:00",
       "notes": "Security: share links are owner-scoped — non-admins only see and revoke their own links (#278)"
-    },
-    {
-      "version": "2.57.55",
-      "git_sha": "efc63da",
-      "git_sha_full": "efc63da5d1b4776805ecd2bb7c5fc127246021ad",
-      "build": 991,
-      "released_at": "2026-12-21T10:51:30+00:00",
-      "notes": "Shared Links: the Retry button on the list error card now reloads the links instead of doing nothing"
     }
   ]
 }
