@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.3] - 2026-12-23
+### Fixed
+
+- Package Center: installing a package that exposes its panel on the LAN without a login (`ui.expose: "lan"` + `ui.auth: "none"`) now always asks for explicit port confirmation — including the one-click Install on the package card, which used to skip the consent dialog (#359). The server also refuses such installs without the acknowledgement flag.
+
 ## [2.58.2] - 2026-12-23
 ### Added
 
