@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.16] - 2026-12-23
+### Fixed
+
+- Music PWA: niepobrane odcinki podcastów znów się odtwarzają — enklouzy idą przez proxy audio NAS (`/api/music/episode-audio?url=…`) zamiast bezpośredniego CDN, który blokował CSP `media-src` (#384).
+
 ## [2.58.15] - 2026-12-23
 ### Fixed
 

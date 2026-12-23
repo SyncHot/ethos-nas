@@ -68,13 +68,18 @@ export function withToken(url) {
 
 /**
  * Source for the `<audio>` element. Offline copies are resolved by player.js
- * first; this is the online fallback. Podcast enclosures are public URLs and
- * play directly, everything else streams through the NAS proxy.
+ * first; this is the online fallback. Podcast enclosures (and shared direct
+ * audio URLs) go through the NAS audio proxy — the page CSP only allows
+ * `media-src 'self' blob:`, so a bare CDN URL would be blocked in the browser
+ * (#384). YouTube tracks already stream through `/api/music/stream`.
  */
 export function playSrc(track) {
     if (!track) return '';
-    const url = track.file_url || (track.id ? `/api/music/stream?video_id=${encodeURIComponent(track.id)}` : '');
+    let url = track.file_url || (track.id ? `/api/music/stream?video_id=${encodeURIComponent(track.id)}` : '');
     if (!url) return '';
+    if (/^https?:\/\//i.test(url) && !track.is_live) {
+        url = `/api/music/episode-audio?url=${encodeURIComponent(url)}`;
+    }
     return url.startsWith('/') ? withToken(url) : url;
 }
 

@@ -204,6 +204,9 @@ migration is idempotent and free after the first start.
   player closes on swipe down or `Escape`.
 - A downloaded copy is preferred; if the stream breaks mid-track the engine
   switches to the local Blob instead of stopping.
+- Niepobrany odcinek podcastu gra przez same-origin proxy NAS
+  `/api/music/episode-audio?url=…` (z tokenem), a nie bezpośrednio z CDN — CSP
+  `media-src 'self' blob: …` blokuje zewnętrzne `<audio src>` (#384).
 - The session (queue, index, position, modes, rate) survives a reload in
   `ethos.music.session`; a restored session waits for the first play so opening
   the app never triggers a yt-dlp run.
