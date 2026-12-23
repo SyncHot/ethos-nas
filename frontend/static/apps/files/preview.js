@@ -13,7 +13,7 @@ import { _closeContextMenu } from './contextmenu.js';
 import { _videoPlayer, fmOpenVideoPlayer, fmCloseVideoPlayer } from './video.js';
 import {
     _getActiveFmRoot, _getFmStateForRoot, _fmIsTextFile, _fmResolveSelectedPath,
-    _IMAGE_EXTS, _AUDIO_EXTS, _VIDEO_EXTS, openEditorForPath, _downloadFile,
+    _IMAGE_EXTS, _AUDIO_EXTS, _VIDEO_EXTS, openEditorForPath, _downloadFile, _fmOverlayHost,
 } from '../files.js';
 
 export async function _showProperties(path, isDir) {
@@ -22,7 +22,8 @@ export async function _showProperties(path, isDir) {
     
     const root = _getActiveFmRoot();
     if (!root) return;
-    const winEl = root.closest('.app-window');
+    // #350: card shell has no .app-window — host the dialog on the FM container.
+    const winEl = _fmOverlayHost(root);
     if (!winEl) return;
 
     let fileData = null;
@@ -124,9 +125,10 @@ function _isPreviewableFile(fileType, name) {
 
 export function fmShowPreview(path, isDir) {
     if (_previewState.open && _previewState.currentPath === path) { fmClosePreview(); return; }
-    // Target the specific FM window via the active root's parent app-window
+    // Target the specific FM window via the active root's overlay host
+    // (#350: card shell hosts on the FM container — no .app-window there).
     const root = _getActiveFmRoot();
-    const winEl = root ? root.closest('.app-window') : document.querySelector('.app-window');
+    const winEl = _fmOverlayHost(root);
     if (!winEl) return;
     
     // Remove any existing preview
@@ -208,9 +210,10 @@ export function fmShowPreview(path, isDir) {
 }
 
 function fmClosePreview() {
-    // Target the specific FM window via the active root's parent app-window
+    // Target the specific FM window via the active root's overlay host
+    // (#350: must match fmShowPreview's host or the overlay would leak).
     const root = _getActiveFmRoot();
-    const winEl = root ? root.closest('.app-window') : document.querySelector('.app-window');
+    const winEl = _fmOverlayHost(root);
     if (!winEl) return;
     const overlay = winEl.querySelector('.fm-preview-overlay');
     if (overlay) {

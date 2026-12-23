@@ -425,6 +425,66 @@ def main() -> int:
                 finally:
                     ctx2.close()
 
+                # ── 7b. Card shell (default phone layout, #152): tap opens items (#350) ──
+                # 'auto' — the default variant — renders cards below 768 px, so this
+                # is the layout a real phone actually gets. Cards are not registered
+                # in openWindows, so _getActiveFmRoot() needs its card-shell fallback;
+                # without it every tap silently did nothing here (#350).
+                ctx3 = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
+                ctx3.add_init_script(
+                    f"localStorage.setItem('token', {json.dumps(token)});"
+                    f"localStorage.setItem('ethos-fm-last-path', {json.dumps(fixture)});"
+                )
+                page3 = ctx3.new_page()
+                cdp3 = ctx3.new_cdp_session(page3)
+                errs3: list[str] = []
+                page3.on("pageerror", lambda e: errs3.append(str(e)))
+                try:
+                    page3.goto(BASE, wait_until="domcontentloaded", timeout=90_000)
+                    page3.wait_for_selector("#taskbar", state="attached", timeout=45_000)
+                    wait_for_js(page3, "typeof window.openApp === 'function'", timeout=45_000)
+                    page3.evaluate("window.openApp('files')")
+                    # #shell-cards is created lazily by _ensureGrid() with the first
+                    # card — wait for the Files card itself instead.
+                    card = '[data-testid="shell-card-files"]'
+                    page3.wait_for_selector(f"{card} .fm-file-item", timeout=20_000)
+                    page3.wait_for_timeout(400)
+
+                    def tap3(sel: str):
+                        pos = page3.evaluate(JS_CENTER, sel)
+                        if not pos:
+                            raise AssertionError(f"no element for {sel}")
+                        cdp3.send(
+                            "Input.dispatchTouchEvent",
+                            {"type": "touchStart", "touchPoints": [{"x": pos["x"], "y": pos["y"]}]},
+                        )
+                        time.sleep(0.05)
+                        cdp3.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+                    # Tap a folder → navigate into it.
+                    tap3(f'{card} .fm-file-item[data-name="subdir"]')
+                    page3.wait_for_timeout(700)
+                    crumb3 = page3.locator(f"{card} .fm-breadcrumb").first.text_content() or ""
+                    check("card shell: single tap navigates into a folder (#350)", "subdir" in crumb3, crumb3)
+
+                    # Back out, then tap a file → preview panel (or Photos package).
+                    page3.locator(f'{card} [data-testid="fm-nav-back"]').click()
+                    page3.wait_for_timeout(600)
+                    tap3(f'{card} .fm-file-item[data-name="photo.png"]')
+                    try:
+                        opened3 = page3.wait_for_selector(
+                            '[data-testid="fm-preview-panel"], [data-testid^="window-pkg-ethos-photos"]', timeout=6_000
+                        )
+                        check("card shell: single tap opens a file (#350)", opened3 is not None)
+                    except Exception:
+                        check("card shell: single tap opens a file (#350)", False, "no preview panel")
+                    if page3.locator('[data-testid="fm-preview-panel"]').count():
+                        page3.locator('[data-testid="fm-preview-close"]').click()
+                        page3.wait_for_timeout(250)
+                    check("card shell: no uncaught page errors", not errs3, "; ".join(errs3[:3]))
+                finally:
+                    ctx3.close()
+
                 # ── 8. No unexpected JS errors ───────────────────────────────
                 check("no uncaught page errors", not page_errors, "; ".join(page_errors[:3]))
                 real = [m for m in console_errors if not any(b in m.lower() for b in _BENIGN_CONSOLE)]

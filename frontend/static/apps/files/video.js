@@ -42,7 +42,8 @@ function _watchVideoOwnerWindow(root) {
 export function fmOpenVideoPlayer(path) {
     const root = _getActiveFmRoot(); if (!root) return;
     const state = _getFmStateForRoot(root); if (!state) return;
-    if (!root.closest('.app-window')) return;
+    // #350: no .app-window guard — the card shell (default phone layout) has
+    // no app window, and the player overlay mounts on document.body anyway.
 
     // Collect video files from current directory
     const _videoExts = ['.mp4','.mkv','.mov','.avi','.webm','.flv','.m4v','.wmv','.ts','.mts'];

@@ -268,12 +268,39 @@ function _getFocusedWindowId() {
 }
 
 export function _getActiveFmRoot() {
-    const winId = _getFocusedWindowId(); if (!winId) return null;
-    const w = openWindows.get(winId); if (!w) return null;
-    return w.element.querySelector('.fm-container') || w.element;
+    const winId = _getFocusedWindowId();
+    if (winId) {
+        const w = openWindows.get(winId);
+        if (w) return w.element.querySelector('.fm-container') || w.element;
+    }
+    // #350: the card-shell variant (#152 — the default on phone viewports)
+    // renders apps into `.shell-card-body` and never registers them in
+    // `openWindows`, so the window lookup above finds nothing and every FM
+    // action that resolves its root through here (tap-to-open, selection,
+    // navigation, breadcrumb, WS refresh) silently did nothing on phones.
+    // Fall back to the focused card's container; with exactly one mounted FM
+    // container (the single-window phone case) use that one.
+    const focusedCard = document.querySelector('.shell-card.is-focused .fm-container');
+    if (focusedCard) return focusedCard;
+    const all = document.querySelectorAll('.fm-container');
+    return all.length === 1 ? all[0] : null;
 }
 
 export const svgIcon = (path, size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+
+/**
+ * Mount host for FM overlays (preview panel, properties dialog).
+ * Classic shell: the app window. Card shell (#350): cards live inside
+ * `#shell-cards` (`position: fixed; z-index: 90` — below the topbar's 100),
+ * so an overlay mounted in a card is trapped under the topbar and its close
+ * button becomes unclickable. Fall back to `document.body` instead: the
+ * overlays are fixed/absolute with z ≥ 4500, so they render viewport-wide
+ * above the topbar from there (same host the video player already uses).
+ */
+export function _fmOverlayHost(root) {
+    if (!root) return document.querySelector('.app-window');
+    return root.closest('.app-window') || document.body;
+}
 
 export function _getFmStateForRoot(root) {
     const winId = root?.dataset?.fmWin || (root?.closest && root.closest('[data-fm-win]')?.dataset?.fmWin);
@@ -595,7 +622,10 @@ export function fmSelectItem(name, e) {
 }
 
 function _getImageIndex(fullPath) {
-    const state = _getFocusedWindowId() ? _getFmState(_getFocusedWindowId()) : null;
+    // #350: resolve through the active root so the card shell (no openWindows
+    // entry) also opens the gallery at the tapped image instead of index 0.
+    const _root = _getActiveFmRoot();
+    const state = _root ? _getFmStateForRoot(_root) : null;
     if (state?._imagePaths && state._imagePaths.length > 0) {
         return state._imagePaths.indexOf(fullPath);
     }
