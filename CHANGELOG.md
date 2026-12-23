@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.7] - 2026-12-23
+### Fixed
+
+- App updates: an APK update manifest the service user cannot read (bad permissions on `apks/`) no longer answers `GET /api/app/version` with a misleading 500 "Corrupt update manifest" — it now returns 503 "Update manifest unreadable" with an actionable ERROR log pointing at the apks directory permissions (#366). Genuinely corrupt JSON still reports 500 Corrupt.
+
 ## [2.58.6] - 2026-12-23
 ### Fixed
 

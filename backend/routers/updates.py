@@ -210,9 +210,24 @@ async def get_app_version(
 
     try:
         info = json.loads(manifest.read_text())
-    except (json.JSONDecodeError, OSError) as exc:
+    except PermissionError as exc:
+        # Audit #362 F2: the manifest exists but the service user cannot read
+        # it (bad ownership on apks/). That is a server-side permissions
+        # problem, not a corrupt file — report 503 with an actionable log
+        # instead of a misleading 500 "Corrupt update manifest".
+        logger.error(
+            "Update manifest %s exists but is not readable by the service user "
+            "(%s); fix ownership/permissions of the apks directory",
+            manifest,
+            exc,
+        )
+        raise HTTPException(status_code=503, detail="Update manifest unreadable")
+    except json.JSONDecodeError as exc:
         logger.error("Could not parse update manifest %s: %s", apk, exc)
         raise HTTPException(status_code=500, detail="Corrupt update manifest")
+    except OSError as exc:
+        logger.error("Update manifest %s could not be read: %s", manifest, exc)
+        raise HTTPException(status_code=503, detail="Update manifest unreadable")
 
     return {
         "app": app,
