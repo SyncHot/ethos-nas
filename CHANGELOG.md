@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.22] - 2026-12-23
+### Fixed
+
+- Settings: brak wdrożonego APK (np. EthOS Photos) nie generuje już ostrzeżenia przy każdym otwarciu — serwer loguje je raz na aplikację, a wiersz APK pokazuje neutralny stan "Not deployed" zamiast mylącego "No build info" / błędu w konsoli (#393).
+
 ## [2.58.21] - 2026-12-23
 ### Fixed
 
