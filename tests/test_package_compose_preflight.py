@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Compose port preflight + failed-install container cleanup (#348).
 
+Also covers the host resource-cap preflight (#353): a compose service pinning
+`cpus`/`mem_limit` above host capacity must fail with an actionable error before
+deploy instead of a raw docker CPU-range error at the start step.
+
 `_preflight_ports` only knew the manifest's ui/healthcheck ports and was never
 run for compose packages, so a collision on any *other* published host port
 (mail-server's SMTP 25/465/587, IMAPS 993, webmail 8096, …) died inside
@@ -148,6 +152,43 @@ def main() -> int:
         "parser reads short, IP-bound, range, udp and long syntax",
         ports == [25, 465, 8090, 8091, 8092, 8096, 9099],
         str(ports),
+    )
+
+    # --- 0b. resource caps above host capacity fail before deploy (#353) -------
+    over_cap = "services:\n  plex:\n    image: example.test/plex:1.0.5\n    cpus: 3.0\n    mem_limit: 6g\n"
+    try:
+        package_installer._check_compose_resource_caps(over_cap, PKG, host_cpus=2, host_mem_bytes=4 * 1024**3)
+        check("over-capacity cpus/mem_limit raises", False, "no error for cpus 3.0 on a 2-CPU/4 GiB host")
+    except PackageError as exc:
+        check("over-capacity cpus/mem_limit raises", True)
+        check(
+            "error names service, field and host capacity",
+            exc.status == 409
+            and "plex" in exc.detail
+            and "cpus: 3.0" in exc.detail
+            and "2 CPU" in exc.detail
+            and "mem_limit: 6g" in exc.detail
+            and "4.0 GiB" in exc.detail,
+            f"{exc.status} {exc.detail}",
+        )
+    within_cap = "services:\n  app:\n    image: example.test/app:1.0.0\n    cpus: 2.0\n    mem_limit: 2g\n"
+    try:
+        package_installer._check_compose_resource_caps(within_cap, PKG, host_cpus=2, host_mem_bytes=4 * 1024**3)
+        check("caps within host capacity pass", True)
+    except PackageError as exc:
+        check("caps within host capacity pass", False, str(exc))
+    check(
+        "mem_limit parser reads docker sizes",
+        package_installer._parse_mem_limit("3g") == 3 * 1024**3
+        and package_installer._parse_mem_limit("512m") == 512 * 1024**2
+        and package_installer._parse_mem_limit("1.5g") == int(1.5 * 1024**3)
+        and package_installer._parse_mem_limit(2048) == 2048
+        and package_installer._parse_mem_limit("bogus") is None
+        and package_installer._parse_mem_limit(None) is None,
+    )
+    check(
+        "malformed YAML stays with enforce_compose (no resource error)",
+        package_installer._check_compose_resource_caps("services: [oops", PKG, host_cpus=1, host_mem_bytes=1) is None,
     )
 
     _orig_stage = package_installer._stage_package

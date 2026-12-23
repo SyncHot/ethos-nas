@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yaml
 
@@ -254,6 +254,115 @@ async def _preflight_compose_ports(manifest: dict, pkg_id: str) -> None:
             409,
         )
     logger.debug("Package %s: all published compose ports are free", pkg_id)
+
+
+def _host_cpu_count() -> int:
+    """CPUs the Docker daemon can schedule against (#353).
+
+    `docker compose` rejects a service pinning more CPUs than the host has
+    (`range of CPUs is from 0.01 to 2.00, as there are only 2 CPUs available`),
+    so the preflight compares against the same number.
+    """
+    try:
+        return len(os.sched_getaffinity(0)) or os.cpu_count() or 1
+    except (AttributeError, OSError, ValueError):
+        return os.cpu_count() or 1
+
+
+def _host_mem_bytes() -> int:
+    """Total host RAM in bytes from /proc/meminfo; 0 when unreadable (#353).
+
+    0 means "unknown" — the memory check is then skipped rather than guessing.
+    """
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError) as exc:
+        logger.debug("Could not read MemTotal for the resource preflight", exc_info=True)
+    return 0
+
+
+_MEM_UNITS = {"": 1, "b": 1, "k": 1024, "m": 1024**2, "g": 1024**3, "t": 1024**4}
+
+
+def _parse_mem_limit(value: Any) -> Optional[int]:
+    """Docker memory string (``3g``, ``512m``, ``1.5g``, plain bytes) → bytes.
+
+    Returns None for values that are not a recognisable size, so the check
+    stays best-effort and `docker compose` itself reports malformed input.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    text = str(value).strip().lower()
+    if not text:
+        return None
+    unit = text[-1] if text[-1] in _MEM_UNITS else ""
+    number = text[:-1] if unit else text
+    try:
+        parsed = float(number)
+    except ValueError:
+        return None
+    if parsed <= 0:
+        return None
+    return int(parsed * _MEM_UNITS[unit])
+
+
+def _check_compose_resource_caps(
+    compose_text: str,
+    pkg_id: str,
+    host_cpus: Optional[int] = None,
+    host_mem_bytes: Optional[int] = None,
+) -> None:
+    """Fail before deploy when a service pins more cpus/mem_limit than the host has (#353).
+
+    plex/jellyfin pin `cpus: 3.0` for real NAS hosts; on a smaller machine
+    (the 2-vCPU QA VM included) `docker compose up` dies with a raw docker CPU
+    range error at the start step. Name the offending service, field, requested
+    value and host capacity instead — clamping would silently change resource
+    semantics, so an early actionable error is the safer default.
+    """
+    try:
+        compose_doc = yaml.safe_load(compose_text) or {}
+    except yaml.YAMLError:
+        return  # `enforce_compose` reports the malformed YAML with the real error
+    if not isinstance(compose_doc, dict):
+        return
+    services = compose_doc.get("services")
+    if not isinstance(services, dict):
+        return
+    cpus_cap = host_cpus if host_cpus is not None else _host_cpu_count()
+    mem_cap = host_mem_bytes if host_mem_bytes is not None else _host_mem_bytes()
+    problems: list[str] = []
+    for name, service in services.items():
+        if not isinstance(service, dict):
+            continue
+        cpus = service.get("cpus")
+        if cpus is not None:
+            try:
+                cpus_value = float(cpus)
+            except (TypeError, ValueError):
+                cpus_value = None  # malformed — docker compose reports it
+            if cpus_value is not None and cpus_value > cpus_cap:
+                problems.append(f"service {name!r} pins cpus: {cpus} but the host has only {cpus_cap} CPU(s)")
+        mem_limit = service.get("mem_limit")
+        if mem_limit is not None and mem_cap:
+            mem_bytes = _parse_mem_limit(mem_limit)
+            if mem_bytes is not None and mem_bytes > mem_cap:
+                problems.append(
+                    f"service {name!r} pins mem_limit: {mem_limit} but the host has only "
+                    f"{mem_cap / 1024**3:.1f} GiB of RAM"
+                )
+    if problems:
+        logger.warning("Package %s: compose resource caps exceed the host: %s", pkg_id, "; ".join(problems))
+        raise PackageError(
+            f"{pkg_id} cannot run on this host: "
+            + "; ".join(problems)
+            + ". Lower cpus/mem_limit in docker-compose.yml or install on a larger host.",
+            409,
+        )
 
 
 async def _cleanup_failed_containers(pkg_id: str, compose_path: Path, job_id: str) -> None:
@@ -1251,8 +1360,13 @@ async def _stage_package(entry: dict, job_id: str, manifest: Optional[dict] = No
     package_jobs.set_step(job_id, "policy")
     compose_path = staging / "docker-compose.yml"
     if compose_path.exists():
+        compose_text = compose_path.read_text(encoding="utf-8")
+        # Host resource caps are checked before deploy for both install and
+        # update: a `cpus`/`mem_limit` pin above host capacity would otherwise
+        # surface as a raw docker error at the start step (#353).
+        _check_compose_resource_caps(compose_text, pkg_id)
         warnings = enforce_compose(
-            compose_path.read_text(encoding="utf-8"),
+            compose_text,
             manifest.get("capabilities"),
             package_id=pkg_id,
             package_dir=staging,
