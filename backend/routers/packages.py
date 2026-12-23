@@ -8,7 +8,6 @@ import asyncio
 import logging
 import mimetypes
 import re
-import shutil
 import threading
 import urllib.error
 import urllib.request
@@ -487,17 +486,25 @@ async def delete_orphan_data(pkg_id: str) -> dict:
         raise _http_error(exc) from None
     path = packages_store.data_dir(pkg_id)
     freed = packages_store.dir_size(path)
-    try:
-        shutil.rmtree(path)
-    except OSError as exc:
-        logger.warning("Could not delete every file in %s: %s", path, exc)
-    if path.exists():
-        raise HTTPException(500, "Could not delete every file in the package data directory")
+    # Tolerant delete (#358): container-created uid-owned 0700 dirs cannot be
+    # removed by the service user — delete what is deletable, report the rest.
+    leftovers = packages_store.remove_tree_tolerant(path)
     core = package_state.purge(pkg_id)
     if core:
         freed += core["size_bytes"]
-        if core["errors"]:
-            raise HTTPException(500, "Could not delete every file in the core state")
+        for kept in core["errors"]:
+            leftovers.append({"path": kept, "error": "core state could not be deleted"})
+    if leftovers:
+        logger.warning("Partly deleted orphan data for %s: %d path(s) kept", pkg_id, len(leftovers))
+        emit_event(
+            "warning",
+            "Package data partly deleted",
+            f"{pkg_id}: removed {freed // 1024} KiB but {len(leftovers)} path(s) are owned by the "
+            "package container's uid and could not be deleted — see the orphan row for details",
+            source="packages",
+            dedupe_key=f"pkg-orphan-partial:{pkg_id}",
+        )
+        return {"deleted": pkg_id, "size_bytes": freed, "partial": True, "leftovers": leftovers}
     logger.info("Deleted orphan package data for %s (%d bytes)", pkg_id, freed)
     emit_event(
         "info",

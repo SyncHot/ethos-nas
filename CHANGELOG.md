@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.1] - 2026-12-23
+### Fixed
+
+- Package Center: deleting unused package data no longer fails with a bare 500 when a container created uid-owned `0700` directories (e.g. Grafana, uid 472) — everything deletable is removed and the response, notification and orphan row report exactly which paths stayed and why; `uninstall(remove_data=1)` shares the same tolerant delete helper (#358).
+
 ## [2.58.0] - 2026-12-23
 ### Added
 

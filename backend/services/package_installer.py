@@ -1700,10 +1700,12 @@ async def uninstall(
             logger.warning("Kept data folder %s for %s: no ownership marker (%s)", state_dir, pkg_id, detail)
         else:
             freed = packages_store.dir_size(state_dir)
-            shutil.rmtree(state_dir, ignore_errors=True)
-            if state_dir.exists():
-                package_jobs.log(job_id, f"warning: could not delete every file in {state_dir}")
-                logger.warning("Package data for %s was only partly deleted: %s", pkg_id, state_dir)
+            # Tolerant delete (#358): report each kept path instead of failing.
+            leftovers = packages_store.remove_tree_tolerant(state_dir)
+            if leftovers:
+                for item in leftovers:
+                    package_jobs.log(job_id, f"warning: kept {item['path']} — {item['error']}")
+                logger.warning("Package data for %s was only partly deleted: %d path(s) kept", pkg_id, len(leftovers))
             else:
                 package_jobs.log(job_id, f"deleted {freed} bytes of package data")
         # A UI-only package (Cameras) keeps its configuration in the core, not

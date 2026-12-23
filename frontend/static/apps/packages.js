@@ -874,8 +874,18 @@ async function _purgeOrphan(pkgId) {
         { danger: true, confirmLabel: 'Delete' });
     if (!ok) return;
     try {
-        await apiJsonFetch(`/api/packages/orphans/${encodeURIComponent(pkgId)}`, { method: 'DELETE' });
-        addNotification(`Deleted leftover data for ${pkgId}`, 'success');
+        const res = await apiJsonFetch(`/api/packages/orphans/${encodeURIComponent(pkgId)}`, { method: 'DELETE' });
+        if (res && res.partial) {
+            // #358: container-created uid-owned dirs survive the purge — surface
+            // what stayed instead of a silent success.
+            const kept = (res.leftovers || []).map((item) => item.path).join(', ');
+            addNotification(
+                `Partly deleted data for ${pkgId}: ${kept || 'some files'} could not be removed (owned by the package container's uid)`,
+                'warning'
+            );
+        } else {
+            addNotification(`Deleted leftover data for ${pkgId}`, 'success');
+        }
         _renderContent();
     } catch (err) {
         addNotification(err.detail || err.message, 'error');

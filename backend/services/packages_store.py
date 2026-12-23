@@ -176,6 +176,35 @@ def dir_size(path: Path) -> int:
     return total
 
 
+def remove_tree_tolerant(path: Path) -> list[dict]:
+    """Delete `path` recursively, tolerating per-entry failures (#358).
+
+    Containers running as a fixed non-root uid (Grafana = 472) create runtime
+    subdirectories with mode 0700; inside a default-ACL folder the kernel masks
+    inherited entries, so the EthOS service user can neither chmod nor unlink
+    them. Instead of failing the whole purge with a bare 500, delete everything
+    that is deletable and report what stayed: returns
+    ``[{"path": str, "error": str}, ...]`` — empty means fully deleted.
+    """
+    if not path.exists() and not path.is_symlink():
+        return []
+    leftovers: dict[str, str] = {}
+
+    def _onerror(func, target, exc_info):
+        exc = exc_info[1] if exc_info else None
+        if isinstance(exc, FileNotFoundError):
+            return  # raced with another deleter; the entry is already gone
+        leftovers.setdefault(str(target), str(exc) or getattr(func, "__name__", "delete failed"))
+
+    try:
+        shutil.rmtree(path, onerror=_onerror)
+    except OSError as exc:  # rmtree itself failed before reaching entries
+        leftovers.setdefault(str(path), str(exc))
+    if not leftovers and path.exists():
+        leftovers[str(path)] = "directory still exists after deletion"
+    return [{"path": entry, "error": error} for entry, error in leftovers.items()]
+
+
 # ── Sources ─────────────────────────────────────────────────────────────────
 
 def load_sources() -> list[dict]:

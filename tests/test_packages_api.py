@@ -243,6 +243,28 @@ def main() -> int:
         check("orphan data deleted", status == 200 and not orphan.exists(), f"{status} {body}")
         status, body = request("GET", "/api/packages/orphans")
         check("orphan list is empty afterwards", body.get("orphans") == [], str(body))
+
+        # #358: a container-created uid-owned 0700 subdir cannot be unlinked by
+        # the service user — the purge must delete what it can and report the
+        # rest as a partial success instead of a bare 500. Simulated with a
+        # mode-0500 dir (non-root only: root ignores permission bits).
+        locked = TMP / "data/packages/data/locked-pkg"
+        inner = locked / "inner"
+        inner.mkdir(parents=True)
+        (inner / "db.sqlite").write_text("x", encoding="utf-8")
+        (locked / "keep.log").write_text("y", encoding="utf-8")
+        if os.geteuid() != 0:
+            inner.chmod(0o500)  # r-x: its contents cannot be unlinked
+            status, body = request("DELETE", "/api/packages/orphans/locked-pkg")
+            check("partial orphan delete is not a 500", status == 200 and body.get("partial") is True,
+                  f"{status} {body}")
+            kept_paths = [item.get("path") for item in body.get("leftovers", [])]
+            check("leftover reports the undeletable dir", any(str(inner) in (p or "") for p in kept_paths),
+                  str(body))
+            check("deletable sibling removed", not (locked / "keep.log").exists(), str(kept_paths))
+            inner.chmod(0o700)  # let the temp-dir cleanup delete it
+        else:
+            print("  [SKIP] locked-dir simulation needs a non-root user (root ignores mode bits)")
     finally:
         proc.terminate()
         try:
