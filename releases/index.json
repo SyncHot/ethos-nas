@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T20:37:29+00:00",
+  "generated_at": "2026-12-23T20:49:21+00:00",
   "latest": {
-    "version": "2.58.18",
-    "git_sha": "b3fafe5",
-    "git_sha_full": "b3fafe5735f194604db9fb72717009f8f7c6ce7f",
-    "build": 1133,
-    "released_at": "2026-12-23T20:37:29+00:00",
-    "notes": "",
-    "artifact": "dist/v2.58.18.tar.gz",
-    "sha256": "40fba15299038c4d5ff930c5ab8662bbe5363fcd34c8c0d1b05be026a5cc8e07",
-    "artifact_size": 10423938
+    "version": "2.58.19",
+    "git_sha": "c2e972c",
+    "git_sha_full": "c2e972c080c980ebe61463c62903dfc385f998b1",
+    "build": 1136,
+    "released_at": "2026-12-23T20:49:21+00:00",
+    "notes": "Backup: untagged image no longer crashes the whole backup run",
+    "artifact": "dist/v2.58.19.tar.gz",
+    "sha256": "9be505e064aa4f8815108edbc8f1b689a9a50e38fa25998915eff3bb98210de9",
+    "artifact_size": 10425687
   },
   "releases": [
+    {
+      "version": "2.58.19",
+      "git_sha": "c2e972c",
+      "git_sha_full": "c2e972c080c980ebe61463c62903dfc385f998b1",
+      "build": 1136,
+      "released_at": "2026-12-23T20:49:21+00:00",
+      "notes": "Backup: untagged image no longer crashes the whole backup run",
+      "artifact": "dist/v2.58.19.tar.gz",
+      "sha256": "9be505e064aa4f8815108edbc8f1b689a9a50e38fa25998915eff3bb98210de9",
+      "artifact_size": 10425687
+    },
     {
       "version": "2.58.18",
       "git_sha": "b3fafe5",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.72.tar.gz",
       "sha256": "5ac72958dcb50baa33aaf0c66c9156871ac8405af49f3317c068e71b84799113",
       "artifact_size": 124050059
-    },
-    {
-      "version": "2.57.71",
-      "git_sha": "fd14396",
-      "git_sha_full": "fd14396c2870a228fd8fef14daa6810e25e4e74a",
-      "build": 1042,
-      "released_at": "2026-12-22T01:22:53+00:00",
-      "notes": "Shares package: share/account deletion confirmation dialog works again (native package modal contract restored after #239)",
-      "artifact": "dist/v2.57.71.tar.gz",
-      "sha256": "6ce2f8eb6e3d4b155a69856d90477ccb114ce42aea8c62d82c0734e19c2c23f7",
-      "artifact_size": 113678382
     }
   ]
 }
