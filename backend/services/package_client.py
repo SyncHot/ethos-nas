@@ -30,7 +30,16 @@ class PackageUnavailable(Exception):
 
 
 class PackageCallError(Exception):
-    """The package service answered with an error or an unusable payload."""
+    """The package service answered with an error or an unusable payload.
+
+    ``code`` carries the upstream HTTP status when the failure came from an
+    HTTPError answer (e.g. 409 = busy) — callers may map it to their own API
+    status; it is None for non-HTTP failures.
+    """
+
+    def __init__(self, message: str, code: Optional[int] = None):
+        super().__init__(message)
+        self.code = code
 
 
 def _record(pkg_id: str) -> Optional[dict]:
@@ -56,8 +65,7 @@ def service_port(pkg_id: str) -> int:
     return port
 
 
-def _request(pkg_id: str, method: str, path: str, body: Optional[bytes],
-             content_type: str, timeout: int) -> bytes:
+def _request(pkg_id: str, method: str, path: str, body: Optional[bytes], content_type: str, timeout: int) -> bytes:
     if not is_available(pkg_id):
         raise PackageUnavailable(f"Package {pkg_id!r} is not running")
     url = f"http://127.0.0.1:{service_port(pkg_id)}{path if path.startswith('/') else '/' + path}"
@@ -73,9 +81,8 @@ def _request(pkg_id: str, method: str, path: str, body: Optional[bytes],
             detail = exc.read(2000).decode(errors="replace").strip()
         except OSError:
             logger.debug("Package %s error body unreadable", pkg_id, exc_info=True)
-        logger.warning("Package %s %s %s failed (HTTP %s): %s",
-                       pkg_id, method, path, exc.code, detail[:300])
-        raise PackageCallError(detail[:300] or f"HTTP {exc.code}") from None
+        logger.warning("Package %s %s %s failed (HTTP %s): %s", pkg_id, method, path, exc.code, detail[:300])
+        raise PackageCallError(detail[:300] or f"HTTP {exc.code}", code=exc.code) from None
     except (urllib.error.URLError, OSError) as exc:
         logger.warning("Package %s %s %s unreachable: %s", pkg_id, method, path, exc)
         raise PackageUnavailable(f"Package {pkg_id!r} is not reachable") from None
@@ -93,12 +100,13 @@ def get_json(pkg_id: str, path: str, timeout: int = DEFAULT_TIMEOUT, **query) ->
 def post_json(pkg_id: str, path: str, payload: dict, timeout: int = DEFAULT_TIMEOUT) -> Any:
     body = json.dumps(payload).encode()
     return _decode(
-        _request(pkg_id, "POST", path, body, "application/json", timeout), pkg_id, path,
+        _request(pkg_id, "POST", path, body, "application/json", timeout),
+        pkg_id,
+        path,
     )
 
 
-def post_bytes(pkg_id: str, path: str, data: bytes, content_type: str,
-               timeout: int = DEFAULT_TIMEOUT) -> Any:
+def post_bytes(pkg_id: str, path: str, data: bytes, content_type: str, timeout: int = DEFAULT_TIMEOUT) -> Any:
     return _decode(_request(pkg_id, "POST", path, data, content_type, timeout), pkg_id, path)
 
 

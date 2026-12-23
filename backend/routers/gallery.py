@@ -354,7 +354,36 @@ async def gallery_sharpness_scan() -> dict:
     package absent the pass aborts gracefully — nothing crashes and the blurry
     filter simply stays empty until the engine is available.
     """
-    return await gallery_ml.start_sharpness_scan(user_data.current_username(), task_registry.spawn)
+    return await gallery_ml.start_sharpness_scan(
+        user_data.current_username(), task_registry.spawn, role=path_scope.current_identity()[1]
+    )
+
+
+# ── Photos ML explicit scan + status (#405) — workers in services/gallery_ml.py ─
+
+
+@router.post("/ml/scan")
+async def gallery_ml_scan() -> dict:
+    """Explicitly feed the library's visible photos to the Photos ML engine.
+
+    Idempotent analysis trigger (#405): pushes every private-free, unencrypted,
+    in-scope image to the engine's face scan and starts the sharpness pass
+    regardless of the feed outcome. 503 ``engine_unavailable`` when the engine
+    package is absent/not running, 409 ``scan_busy`` when a scan is already
+    running; an empty library answers ok with fed=0. Progress is readable from
+    GET /ml/status.
+    """
+    username, role = path_scope.current_identity()
+    return await gallery_ml.start_ml_scan(username, role, task_registry.spawn)
+
+
+@router.get("/ml/status")
+async def gallery_ml_status() -> dict:
+    """Photos-ML progress snapshot: engine availability, face-scan job state,
+    sharpness pass progress and scored/unscored analysis counters (#405).
+    Degrades to ``engine.available=false`` when the engine package is absent.
+    """
+    return await gallery_ml.ml_status()
 
 
 # ── Trash + favorites (file/DB ops in services/gallery_media.py) ─────────────

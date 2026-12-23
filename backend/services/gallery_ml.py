@@ -15,6 +15,10 @@ What lives here:
 - Sharpness pass (#177): the background worker scoring unscored library
   photos through the engine and persisting scores in the index, plus its
   progress state and the start/report entry point.
+- Explicit ML scan + status (#405): `start_ml_scan` feeds every visible
+  library image to the engine's face scan on demand (rescan no longer feeds —
+  engines installed after a rescan would never see the library otherwise) and
+  `ml_status` reports engine/faces/sharpness/analysis progress.
 - Per-file metadata: on-demand EXIF reading for the details panel (`read_meta`).
 
 Privacy mirrors everywhere: private-flagged and .ethos.enc items are never
@@ -229,7 +233,34 @@ def sharpness_state(lib) -> dict:
 _sharpness_state = sharpness_state
 
 
-async def run_sharpness_scan(username: str) -> None:
+def _visible_image_paths(username: str, role: str) -> List[str]:
+    """Library image paths the owner may actually see (#405 shared filter).
+
+    One visibility gate for every engine-facing worker: private-flagged items,
+    .ethos.enc artefacts and anything outside the owner's path scope are
+    dropped BEFORE any loopback call (hard rule: the engine never learns a
+    private or out-of-scope path). Used by both the explicit scan feed and the
+    sharpness pass.
+    """
+    lib = _library(username)
+    conn = _db_connect(lib.db_path)
+    try:
+        rows = conn.execute("SELECT path FROM media WHERE type='image' AND private=0").fetchall()
+    finally:
+        conn.close()
+    visible: List[str] = []
+    for (path,) in rows:
+        if not path or path.endswith(ENC_SUFFIX):
+            continue
+        try:
+            path_scope.sanitize_for(path, username, role)
+        except HTTPException:
+            continue  # out of the owner's scope — never offered to the engine
+        visible.append(path)
+    return visible
+
+
+async def run_sharpness_scan(username: str, role: str = "user") -> None:
     """Score one library's unscored images through the ML engine (#177).
 
     Background task (task_registry.spawn) under system scope — the worker only
@@ -246,8 +277,9 @@ async def run_sharpness_scan(username: str) -> None:
         sharpness_state(lib).update({"total": 0, "done": 0, "errors": 0})
     conn = _db_connect(lib.db_path)
     try:
-        rows = conn.execute("SELECT path FROM media WHERE type='image' AND sharpness IS NULL AND private=0").fetchall()
-        targets = [p for (p,) in rows if isinstance(p, str) and p and not p.endswith(ENC_SUFFIX)]
+        # Shared visibility filter (#405): private/encrypted/out-of-scope rows
+        # are dropped here exactly like in the explicit scan feed.
+        targets = _visible_image_paths(username, role)
         prog = sharpness_state(lib)
         prog.update({"total": len(targets), "done": 0, "errors": 0})
         aborted = False
@@ -286,7 +318,7 @@ async def run_sharpness_scan(username: str) -> None:
         lib.state["sharpness_scanning"] = False
 
 
-async def start_sharpness_scan(username: str, spawn) -> dict:
+async def start_sharpness_scan(username: str, spawn, role: str = "user") -> dict:
     """Start (or report) the background sharpness analysis pass (#177).
 
     `spawn` is the task_registry.spawn callable (injected to keep this service
@@ -297,67 +329,127 @@ async def start_sharpness_scan(username: str, spawn) -> dict:
     async with _INDEX_LOCK:
         if lib.state.get("sharpness_scanning"):
             return {"ok": True, "accepted": False, "running": True}
-        spawn(run_sharpness_scan(username), name="gallery-sharpness-scan")
+        spawn(run_sharpness_scan(username, role), name="gallery-sharpness-scan")
     return {"ok": True, "accepted": True, "running": True}
 
 
-# ── Post-rescan engine feed — #381 ────────────────────────────────────────
+# ── Explicit Photos-ML scan + status (#405) — POST /ml/scan, GET /ml/status ──
+# The post-rescan feed of #381 was removed: an engine installed AFTER the last
+# rescan never saw the library (Faces/Blurred stayed empty forever). Analysis
+# is now an explicit, idempotent action — the Photos UI (or an operator) calls
+# POST /api/gallery/ml/scan, which feeds every visible image and starts the
+# sharpness pass; GET /api/gallery/ml/status reports progress.
 
 
-async def feed_engine_after_rescan(username: str, role: str, spawn) -> None:
-    """Feed one library's visible photo paths to the Photos ML engine (#381).
+async def start_ml_scan(username: str, role: str, spawn) -> dict:
+    """Explicitly feed the library's visible photos to the engine (#405).
 
-    Called after a successful rescan (gallery_index._run_rescan). Without this
-    push the engine never sees any path and the Faces/Blurred panels stay empty
-    forever. The engine is optional: absence/unavailability degrades silently
-    (logged) and the rescan result is unaffected.
-
-    Only paths the owner may actually see are sent — private-flagged items,
-    .ethos.enc artefacts and anything outside the owner's path scope are
-    filtered BEFORE the loopback call (hard rule: the engine never learns a
-    private path). Batches are chunked to PHOTOS_ML_MAX_PATHS; a busy engine
-    (409) or a mid-feed failure logs and stops feeding — the sharpness pass is
-    still started for whatever the index already holds.
+    The sharpness pass starts FIRST so it runs regardless of the face-feed
+    outcome. Then every visible image (private/encrypted/out-of-scope dropped
+    by :func:`_visible_image_paths`) is pushed to the engine's face scan in
+    PHOTOS_ML_MAX_PATHS chunks. 503 ``engine_unavailable`` when the engine is
+    not installed/running, 409 ``scan_busy`` when a scan is already running;
+    an empty or fully-private library is a successful no-op (fed=0).
     """
-    if not package_client.is_available(photos_ml_service.PKG_ID):
-        logger.info("Photos ML engine not running — skipping post-rescan feed for %s", username)
-        return
-    lib = _library(username)
-    conn = _db_connect(lib.db_path)
+    sharpness = await start_sharpness_scan(username, spawn, role=role)
     try:
-        rows = conn.execute("SELECT path FROM media WHERE type='image' AND private=0").fetchall()
-    finally:
-        conn.close()
-    visible: List[str] = []
-    for (path,) in rows:
-        if not path or path.endswith(ENC_SUFFIX):
-            continue
-        try:
-            path_scope.sanitize_for(path, username, role)
-        except HTTPException:
-            continue  # out of the owner's scope — never offered to the engine
-        visible.append(path)
+        status = await asyncio.to_thread(photos_ml_service.fetch_status)
+    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
+        logger.error("Photos ML engine unavailable for explicit scan: %s", exc, exc_info=True)
+        raise HTTPException(status_code=503, detail="engine_unavailable") from None
+    if status.get("state") == "scanning":
+        raise HTTPException(status_code=409, detail="scan_busy")
+    visible = _visible_image_paths(username, role)
+    fed = 0
+    accepted = 0
     if not visible:
         logger.info("No visible photos to feed the Photos ML engine for %s", username)
-        return
-    chunk_size = photos_ml_service.PHOTOS_ML_MAX_PATHS
-    fed = 0
-    with path_scope.system_scope():
-        for start in range(0, len(visible), chunk_size):
-            chunk = visible[start : start + chunk_size]
-            try:
-                accepted = await asyncio.to_thread(photos_ml_service.push_scan, chunk)
-            except package_client.PackageUnavailable as exc:
-                logger.error("Photos ML engine unavailable during rescan feed: %s", exc, exc_info=True)
-                return
-            except package_client.PackageCallError as exc:
-                # 409 (scan already running) or a bad payload — degrade, never crash.
-                logger.warning("Photos ML scan feed stopped for %s: %s", username, exc)
-                return
-            fed += accepted
-    logger.info("Fed %d photo paths to the Photos ML engine for %s (%d accepted)", len(visible), username, fed)
-    # Score whatever the index still lacks — the blurred filter needs these.
-    await start_sharpness_scan(username, spawn)
+    else:
+        chunk_size = photos_ml_service.PHOTOS_ML_MAX_PATHS
+        with path_scope.system_scope():
+            for start in range(0, len(visible), chunk_size):
+                chunk = visible[start : start + chunk_size]
+                try:
+                    accepted += await asyncio.to_thread(photos_ml_service.push_scan, chunk)
+                except package_client.PackageUnavailable as exc:
+                    logger.error("Photos ML engine unavailable during scan feed: %s", exc, exc_info=True)
+                    raise HTTPException(status_code=503, detail="engine_unavailable") from None
+                except package_client.PackageCallError as exc:
+                    if getattr(exc, "code", None) == 409:
+                        # Engine went busy between the status check and the push.
+                        raise HTTPException(status_code=409, detail="scan_busy") from None
+                    # Any other engine error — degrade, keep what was fed.
+                    logger.warning("Photos ML scan feed stopped for %s: %s", username, exc)
+                    break
+                fed += len(chunk)
+    if fed:
+        logger.info("Fed %d photo paths to the Photos ML engine for %s (%d accepted)", fed, username, accepted)
+    return {"ok": True, "engine": {"available": True}, "fed": fed, "accepted": accepted, "sharpness": sharpness}
+
+
+async def ml_status() -> dict:
+    """Photos-ML progress snapshot for the caller (#405 — GET /ml/status).
+
+    Returns ``{engine:{available,state,...}, faces:{state,processed,total},
+    sharpness:{scanning,total,done,errors}, analysis:{images,scored,unscored,
+    needs_analysis}}``. Degrades to ``engine.available=false`` when the engine
+    package is absent; the index counters stay accurate either way.
+    """
+    _ensure_fresh_index()
+    username = user_data.current_username()
+    lib = _library(username)
+    try:
+        engine = await asyncio.to_thread(photos_ml_service.fetch_status)
+        available = True
+    except (package_client.PackageUnavailable, package_client.PackageCallError) as exc:
+        logger.error("Photos ML engine status unavailable: %s", exc, exc_info=True)
+        engine = {}
+        available = False
+    prog = sharpness_state(lib)
+    conn = _db_connect(lib.db_path)
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(sharpness IS NOT NULL), 0) FROM media"
+            " WHERE type='image' AND private=0 AND path NOT LIKE ?",
+            (f"%{ENC_SUFFIX}",),
+        ).fetchone()
+    finally:
+        conn.close()
+    images = int(row[0] or 0)
+    scored = int(row[1] or 0)
+    unscored = max(images - scored, 0)
+    engine_total = int(engine.get("total") or 0)
+    engine_processed = int(engine.get("processed") or 0)
+    return {
+        "engine": {
+            "available": available,
+            "state": engine.get("state", ""),
+            "processed": engine_processed,
+            "total": engine_total,
+            "images": int(engine.get("images") or 0),
+            "tagged_images": int(engine.get("tagged_images") or 0),
+            "last_run_at": float(engine.get("last_run_at") or 0.0),
+            "last_error": engine.get("last_error", ""),
+        },
+        # Face-clustering progress = the engine's scan job (state/processed/total).
+        "faces": {
+            "state": engine.get("state", "") if available else "unavailable",
+            "processed": engine_processed if available else 0,
+            "total": engine_total if available else 0,
+        },
+        "sharpness": {
+            "scanning": bool(lib.state.get("sharpness_scanning")),
+            "total": int(prog.get("total") or 0),
+            "done": int(prog.get("done") or 0),
+            "errors": int(prog.get("errors") or 0),
+        },
+        "analysis": {
+            "images": images,
+            "scored": scored,
+            "unscored": unscored,
+            "needs_analysis": bool(unscored > 0) or (available and engine_total > engine_processed),
+        },
+    }
 
 
 # ── Per-file metadata (EXIF) — on demand, not indexed ───────────────────────

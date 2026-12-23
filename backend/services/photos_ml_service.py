@@ -137,6 +137,38 @@ def fetch_sharpness(path: str) -> dict:
     }
 
 
+# ── engine job status (GET /status) — #405 ─────────────────────────────────
+
+
+def fetch_status() -> dict:
+    """Engine job/state snapshot from ``GET /status``.
+
+    Returns ``{state, processed, total, images, tagged_images, last_run_at,
+    last_error}`` — ``state`` is the face-scan job state (``idle``/``scanning``).
+    Raises ``package_client.PackageUnavailable`` / ``PackageCallError`` —
+    callers degrade gracefully (503 / unavailable), never crash.
+    """
+    data = package_client.get_json(PKG_ID, "/status", timeout=ENGINE_TIMEOUT)
+    if not isinstance(data, dict):
+        raise package_client.PackageCallError("Engine /status returned an unusable payload")
+
+    def _count(value: Any) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+
+    return {
+        "state": str(data.get("state") or ""),
+        "processed": _count(data.get("processed")),
+        "total": _count(data.get("total")),
+        "images": _count(data.get("images")),
+        "tagged_images": _count(data.get("tagged_images")),
+        "last_run_at": _as_float(data.get("last_run_at")),
+        "last_error": str(data.get("last_error") or ""),
+    }
+
+
 # ── feeding the engine (POST /scan, /tag-scan) — #381 ───────────────────────
 
 # Engine contract: a scan request carries at most this many paths per call;

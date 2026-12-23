@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.21] - 2026-12-23
+### Fixed
+
+- Photos: puste zakładki Faces/Blurred po instalacji silnika Photos ML — analizy nie uruchamia się już automatycznie przy rescanie, tylko jawnym `POST /api/gallery/ml/scan` (feed wyłącznie widocznych zdjęć + pass sharpness); nowy `GET /api/gallery/ml/status` pokazuje stan silnika, postęp twarzy, sharpness i liczniki scored/unscored (#405).
+
 ## [2.58.20] - 2026-12-23
 ### Fixed
 
