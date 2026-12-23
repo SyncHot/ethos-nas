@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T13:11:43+00:00",
+  "generated_at": "2026-12-23T13:37:27+00:00",
   "latest": {
-    "version": "2.58.12",
-    "git_sha": "905fd34",
-    "git_sha_full": "905fd34ef6f4c7f190ffafe60a539bf69eddeeb2",
-    "build": 1113,
-    "released_at": "2026-12-23T13:11:43+00:00",
-    "notes": "Music: playing a track without the Music Engine installed now shows an install-instruction toast and a visible Playback-failed player state instead of silence (#378)",
-    "artifact": "dist/v2.58.12.tar.gz",
-    "sha256": "298cd0e350f4a57cddd9c38f5010f6c6dc8e4ab5cf34a87db3dbd81553147305",
-    "artifact_size": 10407987
+    "version": "2.58.13",
+    "git_sha": "77f8cce",
+    "git_sha_full": "77f8cceaedf1685be7e44d0003e320a28f061719",
+    "build": 1116,
+    "released_at": "2026-12-23T13:37:27+00:00",
+    "notes": "Photos: Faces and Blurred panels populate automatically — the core feeds the Photos ML engine after every rescan",
+    "artifact": "dist/v2.58.13.tar.gz",
+    "sha256": "6b9e5858072c86771725fb34e46f604a75a78d568481fa4fbd223fcbab2e53fa",
+    "artifact_size": 10411232
   },
   "releases": [
+    {
+      "version": "2.58.13",
+      "git_sha": "77f8cce",
+      "git_sha_full": "77f8cceaedf1685be7e44d0003e320a28f061719",
+      "build": 1116,
+      "released_at": "2026-12-23T13:37:27+00:00",
+      "notes": "Photos: Faces and Blurred panels populate automatically — the core feeds the Photos ML engine after every rescan",
+      "artifact": "dist/v2.58.13.tar.gz",
+      "sha256": "6b9e5858072c86771725fb34e46f604a75a78d568481fa4fbd223fcbab2e53fa",
+      "artifact_size": 10411232
+    },
     {
       "version": "2.58.12",
       "git_sha": "905fd34",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.66.tar.gz",
       "sha256": "f734a9dfbd6b68c2af430b031de690c15c29758df9e4bbc094a58f776a044891",
       "artifact_size": 61917481
-    },
-    {
-      "version": "2.57.65",
-      "git_sha": "73edc38",
-      "git_sha_full": "73edc3889aaeff785182f412eb36651ab56ada7c",
-      "build": 1024,
-      "released_at": "2026-12-21T19:10:45+00:00",
-      "notes": "Music: playback phase timing — resolve / first byte / canplay / play logged per track (#304)",
-      "artifact": "dist/v2.57.65.tar.gz",
-      "sha256": "a60e7674cfe13fbe388192245cdc73a0a7306f8ce33b3d3e77c0ac7eb9527f13",
-      "artifact_size": 51575645
     }
   ]
 }
