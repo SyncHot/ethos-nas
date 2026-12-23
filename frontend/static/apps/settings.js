@@ -486,22 +486,33 @@ async function _fillApkRows(isCurrent) {
 
     const results = await Promise.all(APK_APPS.map(async (app) => {
         try {
-            return { app, data: await apiRequest(`/api/app/version?app=${app.id}`) };
+            return { app, data: await apiRequest(`/api/app/version?app=${app.id}`), missing: false };
         } catch (err) {
+            if (err?.status === 404) {
+                // APK not deployed on this server — an expected deployment
+                // state, not a failure (ticket 393): render a neutral disabled row
+                // and stay quiet instead of logging an error per open.
+                return { app, data: null, missing: true };
+            }
             logError(`Settings: version for ${app.id} unavailable`, err?.detail || err?.message);
-            return { app, data: null };
+            return { app, data: null, missing: false };
         }
     }));
     if (!isCurrent()) return;
 
-    tbody.innerHTML = results.map(({ app, data }) => {
-        const version = data
-            ? `<span class="ui-tag is-ok">v${escapeHtml(data.version_name || '?')} · code ${escapeHtml(String(data.version_code ?? '?'))}</span>`
-            : '<span class="ui-tag is-warn">No build info</span>';
+    tbody.innerHTML = results.map(({ app, data, missing }) => {
+        let version;
+        if (data) {
+            version = `<span class="ui-tag is-ok">v${escapeHtml(data.version_name || '?')} · code ${escapeHtml(String(data.version_code ?? '?'))}</span>`;
+        } else if (missing) {
+            version = '<span class="ui-tag" title="No APK is deployed on this server — build and publish it to enable downloads">Not deployed</span>';
+        } else {
+            version = '<span class="ui-tag is-warn">Unavailable</span>';
+        }
         const link = data
             ? `<a class="ui-btn small" data-testid="${escapeAttr(app.linkTestId)}"
                     href="${escapeAttr(_withToken(data.url || `/api/app/download?app=${app.id}`))}">${uiIcon('download', 11)} Download</a>`
-            : `<span class="ui-btn small" aria-disabled="true" data-testid="${escapeAttr(app.linkTestId)}">${uiIcon('download', 11)} Download</span>`;
+            : `<span class="ui-btn small" aria-disabled="true" data-testid="${escapeAttr(app.linkTestId)}"${missing ? ' title="No APK is deployed on this server"' : ''}>${uiIcon('download', 11)} Download</span>`;
         return `<tr>
             <td>${uiIcon(app.icon, 13)} ${escapeHtml(app.label)}</td>
             <td>${version}</td>

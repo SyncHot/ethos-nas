@@ -64,6 +64,26 @@ def _retired(app: str) -> None:
         raise HTTPException(status_code=404, detail=detail)
 
 
+# Ticket #393: Settings and stale APK clients poll this endpoint on every
+# open/install; a missing APK is an expected deployment state, not an incident.
+# Log the miss once per app (warning), then drop to debug so events.jsonl
+# stays readable instead of filling with one line per page view.
+_MISSING_APK_LOGGED: set[str] = set()
+
+
+def _log_missing_apk(app: str, apk: Path) -> None:
+    if app not in _MISSING_APK_LOGGED:
+        _MISSING_APK_LOGGED.add(app)
+        logger.warning(
+            "APK for %r not found at %s — answering 404; build/publish the APK "
+            "to silence this (further misses log at debug level)",
+            app,
+            apk,
+        )
+    else:
+        logger.debug("APK for %r still missing at %s", app, apk)
+
+
 # ── Browser extension zip ────────────────────────────────────────────────────
 
 EXTENSION_APP = "extension"
@@ -195,7 +215,7 @@ async def get_app_version(
     apk = _apk_path(app)
     if not apk.is_file():
         # Never leak the deploy layout to an unauthenticated caller.
-        logger.warning("APK for %r not found at %s", app, apk)
+        _log_missing_apk(app, apk)
         raise HTTPException(status_code=404, detail="APK not available")
 
     manifest = apk.parent / (apk.name + ".update.json")
@@ -260,7 +280,7 @@ async def download_apk(
         )
     apk = _apk_path(app)
     if not apk.is_file():
-        logger.warning("APK for %r not found at %s", app, apk)
+        _log_missing_apk(app, apk)
         raise HTTPException(status_code=404, detail="APK not available")
     return FileResponse(
         path=apk,
