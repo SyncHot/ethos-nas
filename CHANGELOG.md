@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.14] - 2026-12-23
+### Fixed
+
+- NFS: the “Install NFS server” button on Storage → NFS now works on hosts updated through the normal update path — the missing `nfs-kernel-server` sudoers rule ships via the provisioning manifest (`deploy/provision.json`), which core updates re-apply automatically (#377).
+- NFS: install failures report the real cause (e.g. a missing/stale sudoers rule with the exact fix) instead of a generic “Failed to install the NFS server” (#377).
+- NFS: reinstalling after the package was removed really runs apt again — the helper’s installed-check no longer passes for `config-files` leftovers (#377).
+
 ## [2.58.13] - 2026-12-23
 ### Fixed
 
