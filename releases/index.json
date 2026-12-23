@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T21:02:33+00:00",
+  "generated_at": "2026-12-23T21:53:07+00:00",
   "latest": {
-    "version": "2.58.21",
-    "git_sha": "2fcb0a9",
-    "git_sha_full": "2fcb0a9a931cf8575eda213afd1338413746471b",
-    "build": 1140,
-    "released_at": "2026-12-23T21:02:33+00:00",
-    "notes": "Photos: jawny POST /api/gallery/ml/scan + GET /api/gallery/ml/status — Faces/Blurred da się zasilić po instalacji silnika; rescan nie analizuje automatycznie",
-    "artifact": "dist/v2.58.21.tar.gz",
-    "sha256": "7818d38f09c403e04023b207914374097134a5bbd602c7bb90bc822db93907b7",
-    "artifact_size": 10431124
+    "version": "2.58.22",
+    "git_sha": "b1fbdfc",
+    "git_sha_full": "b1fbdfc8a593493f51fff4ccd1bdde300dcccf40",
+    "build": 1143,
+    "released_at": "2026-12-23T21:53:07+00:00",
+    "notes": "Settings: missing APK no longer spams warnings — logged once per app, neutral 'Not deployed' row",
+    "artifact": "dist/v2.58.22.tar.gz",
+    "sha256": "f3818c2481a00300cdbf11700dde133c5d5d14af9e7e8943076efdb353019e7b",
+    "artifact_size": 10433459
   },
   "releases": [
+    {
+      "version": "2.58.22",
+      "git_sha": "b1fbdfc",
+      "git_sha_full": "b1fbdfc8a593493f51fff4ccd1bdde300dcccf40",
+      "build": 1143,
+      "released_at": "2026-12-23T21:53:07+00:00",
+      "notes": "Settings: missing APK no longer spams warnings — logged once per app, neutral 'Not deployed' row",
+      "artifact": "dist/v2.58.22.tar.gz",
+      "sha256": "f3818c2481a00300cdbf11700dde133c5d5d14af9e7e8943076efdb353019e7b",
+      "artifact_size": 10433459
+    },
     {
       "version": "2.58.21",
       "git_sha": "2fcb0a9",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.75.tar.gz",
       "sha256": "e8a2dba64a9db247ea46847431895f2d4d1e04b2826543d8c3ce5bd3e3a35f56",
       "artifact_size": 10363906
-    },
-    {
-      "version": "2.57.74",
-      "git_sha": "b4214b6",
-      "git_sha_full": "b4214b614b9c37d4f344805efa9235fa2f5a2519",
-      "build": 1070,
-      "released_at": "2026-12-23T00:05:59+00:00",
-      "notes": "Package Center: packages publishing privileged ports (mail-server SMTP/IMAPS) install again — the port preflight no longer misreads a free privileged port as busy for the unprivileged service user (#352)",
-      "artifact": "dist/v2.57.74.tar.gz",
-      "sha256": "db70d3fd5aebe1ffde0b9e999e591a0451c843d85740c7c6627589fc776ced5c",
-      "artifact_size": 10362088
     }
   ]
 }
