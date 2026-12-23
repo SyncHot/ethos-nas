@@ -409,7 +409,7 @@ def main() -> int:
         page.wait_for_selector(".em-menu .em-menuitem")
         page.evaluate(
             "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".find(b => /polub/i.test(b.textContent)).click()"
+            ".find(b => /like/i.test(b.textContent)).click()"
         )
         page.wait_for_timeout(400)
         after = page.evaluate("document.querySelector('.em-content').scrollTop")
@@ -978,7 +978,7 @@ def main() -> int:
         page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # back to episode 1
         page.wait_for_timeout(400)
         resumed = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
-        check("replaying the episode announces the resume point", "Resumed" in resumed, resumed[-120:])
+        check("replaying the episode announces the resume point", "Resuming" in resumed, resumed[-120:])
 
         page.evaluate("document.querySelectorAll('.em-row')[0].querySelector('.hidden-idx').click()")
         page.wait_for_selector(".em-menu .em-menuitem")
@@ -1281,11 +1281,11 @@ def main() -> int:
             return { role: fp.getAttribute('role'), modal: fp.getAttribute('aria-modal'), label: fp.getAttribute('aria-label') };
         })()""")
         check("the player is announced as a dialog",
-              dialog == {"role": "dialog", "modal": "true", "label": "Odtwarzacz"}, str(dialog))
+              dialog == {"role": "dialog", "modal": "true", "label": "Player"}, str(dialog))
         focused = a11y.evaluate("document.activeElement?.getAttribute('data-testid')")
         check("opening the player moves focus inside it", focused == "em-fp-collapse", str(focused))
         live = a11y.evaluate("document.querySelector('[data-testid=em-live]')?.textContent || ''")
-        check("the live region announces the track", live.startswith("Odtwarzam"), live[:60])
+        check("the live region announces the track", live.startswith("Playing:"), live[:60])
 
         a11y.click("[data-testid=em-fp-queue]")
         a11y.wait_for_selector(".em-queuepanel", timeout=5000)
@@ -1309,7 +1309,7 @@ def main() -> int:
         a11y.keyboard.press("?")
         a11y.wait_for_selector("[data-testid=em-shortcuts]", timeout=5000)
         listed = a11y.evaluate("document.querySelector('[data-testid=em-shortcuts]').textContent")
-        check("the shortcut list mentions M", "M" in listed and "wycisz" in listed, listed[-60:])
+        check("the shortcut list mentions M", "M" in listed and "mute" in listed, listed[-60:])
         a11y.keyboard.press("Escape")
         a11y.wait_for_timeout(120)
 
