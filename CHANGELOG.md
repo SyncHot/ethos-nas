@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.74] - 2026-12-23
+### Fixed
+- Package Center: packages that publish privileged ports (mail-server's SMTP 25/465/587, IMAPS 993) install again — the port preflight no longer reports a free privileged port as "already used" when EthOS runs as the unprivileged service user; it now falls back to a listener check instead of a bind probe (#352).
+
 ## [2.57.73] - 2026-12-22
 ### Fixed
 - Package Center: installing a compose package now checks **every** host port its docker-compose.yml publishes (SMTP/IMAPS/webmail and friends, not just the UI port) before anything is downloaded or deployed — a collision fails with a readable message naming the port and the container holding it instead of a raw docker bind error after deploy; a failed install also removes the containers the attempt created, so retrying after freeing the port works (#348).

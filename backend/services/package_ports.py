@@ -20,6 +20,7 @@ The container keeps listening on its own port; only the published one changes.
 
 from __future__ import annotations
 
+import errno
 import logging
 import socket
 import subprocess
@@ -35,19 +36,59 @@ OVERRIDE_NAME = "docker-compose.override.yml"
 SCAN_LIMIT = 60
 
 
+#: Ports below this need CAP_NET_BIND_SERVICE; EthOS runs as the unprivileged
+#: `ethos-nas` service user, so a bind probe there cannot tell "free" from
+#: "held by root" for them (#352).
+PRIVILEGED_PORT_LIMIT = 1024
+
+
+def _listening_ports() -> set[int]:
+    """TCP ports with a LISTEN socket, parsed from `/proc/net/tcp{,6}`.
+
+    The unprivileged fallback for the bind probe: the kernel exposes every
+    listening socket regardless of which user owns it, so this answers "is
+    anything holding the port" without binding it. State `0A` is TCP_LISTEN.
+    """
+    ports: set[int] = set()
+    for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[1:]
+        except OSError:
+            logger.debug("cannot read %s for the port listener check", path, exc_info=True)
+            continue
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 4 or parts[3] != "0A":
+                continue
+            try:
+                ports.add(int(parts[1].rsplit(":", 1)[1], 16))
+            except (IndexError, ValueError):
+                continue
+    return ports
+
+
 def port_free(port: int) -> bool:
     """True when nothing on the host holds `port` on the wildcard address.
 
     Docker publishes on 0.0.0.0 by default, so a listener bound to 127.0.0.1
     (a dev server) still makes the bind fail — hence the wildcard probe.
+
+    EthOS runs as the unprivileged `ethos-nas` service user, so binding a
+    port < 1024 fails with EACCES even when nothing holds it (#352: every
+    mail-server install died on "Port 25 is already used"). For privileged
+    ports the probe falls back to a listener check over `/proc/net/tcp{,6}`;
+    a genuinely taken port still reports busy (and `port_owner` names it).
     """
     if not 1 <= int(port) <= 65535:
         return False
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        try:
-            probe.bind(("0.0.0.0", int(port)))
-        except OSError:
-            return False
+    port = int(port)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("0.0.0.0", port))
+    except OSError as exc:
+        if exc.errno == errno.EACCES and port < PRIVILEGED_PORT_LIMIT:
+            return port not in _listening_ports()
+        return False
     return True
 
 
