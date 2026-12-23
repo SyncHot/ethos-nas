@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.2] - 2026-12-23
+### Added
+
+- NFS Exports: when the NFS server is missing, the card now offers an **Install NFS server** button — after confirmation EthOS installs `nfs-kernel-server` through its privileged helper (`ethos-system-deps`, one argument-exact sudoers rule per action, no wildcard), reloads `/etc/exports` with `exportfs -r` and re-validates the card instead of showing a manual apt hint (#357).
+
 ## [2.58.1] - 2026-12-23
 ### Fixed
 
