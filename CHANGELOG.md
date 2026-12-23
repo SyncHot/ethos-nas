@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.20] - 2026-12-23
+### Fixed
+
+- Log Viewer: restart/aktualizacja core przy otwartym streamie logów nie loguje już „Exception in ASGI application" — anulowanie zadania przy graceful shutdown zamyka strumień cicho i sprząta proces `tail`/`journalctl`/`docker logs` (#395).
+
 ## [2.58.19] - 2026-12-23
 ### Fixed
 

@@ -144,6 +144,9 @@ async def _stream_app(websocket: WebSocket) -> None:
         # Clients may send {"type":"ping"}; anything else is ignored.
         while True:
             await websocket.receive_text()
+    except asyncio.CancelledError:
+        # Graceful shutdown cancels the handler task — end quietly, no ASGI error (#395).
+        logger.info("Logs WS (app) cancelled during shutdown")
     except WebSocketDisconnect:
         logger.info("Logs WS (app) connection closed")
     except Exception:
@@ -197,6 +200,10 @@ async def _stream_file(websocket: WebSocket, path: str) -> None:
             if sent >= _MAX_LINES:
                 await _send(websocket, {"type": "truncated", "sent": sent})
                 break
+    except asyncio.CancelledError:
+        # Graceful shutdown cancels the handler task mid-`tail -f` — end quietly,
+        # reap the subprocess in `finally`, never surface as an ASGI error (#395).
+        logger.info("File log stream cancelled during shutdown: %s", real)
     except WebSocketDisconnect:
         logger.info("File log stream disconnected: %s", real)
     except Exception as exc:  # noqa: BLE001
@@ -262,6 +269,10 @@ async def _stream_journal(websocket: WebSocket, unit: str) -> None:
                 websocket,
                 {"type": "error", "detail": f"journalctl exited {proc.returncode}"},
             )
+    except asyncio.CancelledError:
+        # Graceful shutdown cancels the handler task mid-`journalctl -f` — end
+        # quietly, reap the subprocess in `finally` (#395).
+        logger.info("Journal stream cancelled during shutdown")
     except WebSocketDisconnect:
         logger.info("Journal stream disconnected")
     except Exception as exc:  # noqa: BLE001
@@ -401,7 +412,9 @@ async def _stream_container(websocket: WebSocket, name: str) -> None:
         elif not disconnected:
             await _send(websocket, {"type": "end", "detail": "container is no longer running"})
     except asyncio.CancelledError:
-        raise
+        # Graceful shutdown cancels the handler task mid-`docker logs --follow` —
+        # end quietly; `finally` kills and reaps the subprocess (#395).
+        logger.info("Container log stream cancelled during shutdown: %s", name)
     except Exception as exc:  # noqa: BLE001
         logger.error("Container log stream failed for %s", name, exc_info=True)
         await _send(websocket, {"type": "error", "detail": str(exc)})

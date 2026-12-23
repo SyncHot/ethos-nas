@@ -10,6 +10,8 @@ Covers docs/logs.md:
   • the legacy `/ws/logs/system` path uses the same handler
   • the legacy `/ws/logs/<container>` path streams frames like `?source=container:`
     (happy path, #115 TG1 — previously only the error frame was tested)
+  • cancelling a streaming task mid-`tail -f` ends quietly and reaps the
+    subprocess — no `Exception in ASGI application` on graceful shutdown (#395)
 
     .venv/bin/python tests/test_logs_ws.py
 """
@@ -228,7 +230,84 @@ def _ws_checks(base: str, admin: str, user: str) -> None:
     asyncio.run(scenario())
 
 
+def _cancellation_checks() -> None:
+    """#395 — task cancellation (graceful shutdown) must end quietly.
+
+    Drives `logs_ws._stream_file` directly with a stub WebSocket: cancel the
+    handler task after the first line and assert the task completes without
+    raising (no CancelledError leak into ASGI), the socket is closed, and the
+    `tail` subprocess is reaped. Other stream errors keep their error frame —
+    covered by the live checks above (`missing file`, `outside allowlist`).
+    """
+    import sys as _sys
+
+    if str(ROOT) not in _sys.path:
+        _sys.path.insert(0, str(ROOT))
+    from backend.routers import logs_ws
+
+    class _StubWebSocket:
+        def __init__(self) -> None:
+            self.frames: list[dict] = []
+            self.closed = False
+
+        async def accept(self) -> None:
+            pass
+
+        async def send_text(self, data: str) -> None:
+            self.frames.append(json.loads(data))
+
+        async def close(self, code: int = 1000, reason: str | None = None) -> None:
+            self.closed = True
+
+    async def scenario() -> None:
+        real_spawn = asyncio.create_subprocess_exec
+        spawned: list = []
+
+        async def recording_spawn(*args, **kwargs):
+            proc = await real_spawn(*args, **kwargs)
+            spawned.append(proc)
+            return proc
+
+        logs_ws.asyncio.create_subprocess_exec = recording_spawn  # type: ignore[assignment]
+        try:
+            with tempfile.TemporaryDirectory(prefix="ethos-logs-cancel-") as tmp:
+                path = os.path.join(tmp, "stream.log")
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("line one\n" * 5)
+                ws = _StubWebSocket()
+                # The stub implements the WebSocket surface _stream_file uses;
+                # it is not a real fastapi WebSocket instance.
+                task = asyncio.create_task(logs_ws._stream_file(ws, path))  # type: ignore[arg-type]
+                for _ in range(100):
+                    if any(frame.get("type") == "line" for frame in ws.frames):
+                        break
+                    await asyncio.sleep(0.05)
+                got_line = any(frame.get("type") == "line" for frame in ws.frames)
+
+                task.cancel()
+                try:
+                    await asyncio.wait_for(task, 5)
+                    finished_quietly = True
+                except asyncio.CancelledError:
+                    finished_quietly = False
+                except Exception:  # noqa: BLE001 — any other leak fails the check
+                    finished_quietly = False
+
+                reaped = bool(spawned) and spawned[0].returncode is not None
+                error_frames = [f for f in ws.frames if f.get("type") == "error"]
+                check(
+                    "file stream cancellation ends quietly and reaps tail (#395)",
+                    got_line and finished_quietly and reaped and ws.closed and not error_frames,
+                    f"line={got_line} quiet={finished_quietly} reaped={reaped} closed={ws.closed}",
+                )
+        finally:
+            logs_ws.asyncio.create_subprocess_exec = real_spawn  # type: ignore[assignment]
+
+    asyncio.run(scenario())
+
+
 def main() -> int:
+    _cancellation_checks()
     port = _free_port()
     tmp = Path(tempfile.mkdtemp(prefix="ethos-logs-ws-"))
     base = f"http://127.0.0.1:{port}"
