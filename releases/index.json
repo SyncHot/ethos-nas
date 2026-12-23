@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T09:23:19+00:00",
+  "generated_at": "2026-12-23T09:31:43+00:00",
   "latest": {
-    "version": "2.58.7",
-    "git_sha": "c4a6772",
-    "git_sha_full": "c4a67722dd19d8e3def21a1b35cd069daeaca784",
-    "build": 1100,
-    "released_at": "2026-12-23T09:23:19+00:00",
-    "notes": "App updates: unreadable APK update manifest returns 503 with an actionable log instead of a misleading 500 Corrupt",
-    "artifact": "dist/v2.58.7.tar.gz",
-    "sha256": "c97f007b1f7cb202bd515cc9ffcade7bb8d67d66321b9ca1f35eaa02569dc800",
-    "artifact_size": 10396352
+    "version": "2.58.8",
+    "git_sha": "5570a78",
+    "git_sha_full": "5570a782e127516c3c9ebc0e31bbab19e53ba116",
+    "build": 1103,
+    "released_at": "2026-12-23T09:31:43+00:00",
+    "notes": "Packages: starting an operation while another runs for the same package now answers a clean 409/503 instead of a 500 traceback",
+    "artifact": "dist/v2.58.8.tar.gz",
+    "sha256": "da2c42cb6b430ac0f82d9b3dffb8d6a9740e31a861b3000ab23ee744d762514f",
+    "artifact_size": 10397747
   },
   "releases": [
+    {
+      "version": "2.58.8",
+      "git_sha": "5570a78",
+      "git_sha_full": "5570a782e127516c3c9ebc0e31bbab19e53ba116",
+      "build": 1103,
+      "released_at": "2026-12-23T09:31:43+00:00",
+      "notes": "Packages: starting an operation while another runs for the same package now answers a clean 409/503 instead of a 500 traceback",
+      "artifact": "dist/v2.58.8.tar.gz",
+      "sha256": "da2c42cb6b430ac0f82d9b3dffb8d6a9740e31a861b3000ab23ee744d762514f",
+      "artifact_size": 10397747
+    },
     {
       "version": "2.58.7",
       "git_sha": "c4a6772",
@@ -276,14 +287,6 @@
       "artifact": "dist/v2.57.61.tar.gz",
       "sha256": "df36aff434cd147d96eb0b632c360209ad9247109cd6eb5b6b045184cf45dc8c",
       "artifact_size": 10297931
-    },
-    {
-      "version": "2.57.60",
-      "git_sha": "c9e9aeb",
-      "git_sha_full": "c9e9aeb33302572d77f6db9aa6ab7ba9f24d4818",
-      "build": 1007,
-      "released_at": "2026-12-21T11:42:59+00:00",
-      "notes": "Package Center: catalog detail shows screenshot previews for packages that ship them"
     }
   ]
 }
