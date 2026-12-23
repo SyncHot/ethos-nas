@@ -26,7 +26,9 @@
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install archive-tools",
-    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove archive-tools"
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove archive-tools",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install nfs-kernel-server",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove nfs-kernel-server"
   ],
   "confs": [
     {

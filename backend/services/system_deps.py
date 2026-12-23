@@ -278,6 +278,21 @@ def _run_helper(action: str, requirement: str, job_id: Optional[str]) -> None:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()[-400:] or f"exit {proc.returncode}"
         logger.error("System dependency helper failed (%s %s): %s", action, requirement, detail)
+        # A missing/stale sudoers rule is the most common host-side failure
+        # (#377: nfs-kernel-server was added to setup_service.sh but not to
+        # deploy/provision.json, so hosts updated via ethos-update never got
+        # the NOPASSWD rule and sudo answered "a password is required").
+        # Surface it as the actionable cause instead of a raw sudo error.
+        lowered = detail.lower()
+        markers = ("password is required", "may not run", "sudo:")
+        if any(marker in lowered for marker in markers):
+            raise RuntimeError(
+                f"{action} {requirement} was refused by sudo — the NOPASSWD rule for "
+                f"`ethos-system-deps {action} {requirement}` is missing or stale on this host. "
+                "Fix: run `sudo bash setup_scripts/setup_service.sh` once on the NAS (core "
+                "updates re-apply deploy/provision.json automatically). "
+                f"Helper output: {detail}"
+            ) from None
         raise RuntimeError(f"{action} {requirement} failed: {detail}")
 
 

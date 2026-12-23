@@ -172,6 +172,40 @@ if system_deps.has_binary("smbd"):
 else:
     print("  [SKIP] Samba is not installed on this host")
 
+print("Helper failure translation (#377)")
+
+
+class _FakeProc:
+    def __init__(self, rc, out, err):
+        self.returncode = rc
+        self.stdout = out
+        self.stderr = err
+
+
+_orig_run = system_deps.subprocess.run
+try:
+    # A missing/stale sudoers rule must surface as an actionable cause.
+    system_deps.subprocess.run = lambda *a, **k: _FakeProc(1, "", "sudo: a password is required\n")
+    try:
+        system_deps._run_helper("install", "nfs-kernel-server", None)
+        check("sudo refusal raises", False)
+    except RuntimeError as exc:
+        msg = str(exc)
+        check(
+            "sudo refusal is translated to an actionable cause",
+            "NOPASSWD rule" in msg and "setup_service.sh" in msg,
+            msg[:160],
+        )
+    # A genuine apt failure keeps the raw helper detail.
+    system_deps.subprocess.run = lambda *a, **k: _FakeProc(1, "", "E: Unable to locate package nfs-kernel-server\n")
+    try:
+        system_deps._run_helper("install", "nfs-kernel-server", None)
+        check("apt failure raises", False)
+    except RuntimeError as exc:
+        check("apt failure keeps the raw detail", "Unable to locate package" in str(exc), str(exc)[:160])
+finally:
+    system_deps.subprocess.run = _orig_run
+
 failed = [name for name, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
 if failed:

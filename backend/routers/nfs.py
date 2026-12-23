@@ -88,6 +88,12 @@ async def api_install_nfs_server() -> dict:
     except PackageError as exc:
         logger.error("NFS server install refused (%s)", exc.detail)
         raise HTTPException(status_code=exc.status or 500, detail=exc.detail) from exc
+    except RuntimeError as exc:
+        # The helper (or exportfs) failed with a real cause — e.g. a missing
+        # sudoers rule (#377). Surface it instead of a generic "failed".
+        logger.error("NFS server install failed: %s", exc)
+        emit_event("error", "NFS server install failed", str(exc)[:300], source="nfs")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     except Exception:
         logger.error("Failed to install the NFS server", exc_info=True)
         emit_event("error", "NFS server install failed", "See the EthOS logs for details", source="nfs")

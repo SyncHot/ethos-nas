@@ -37,6 +37,8 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install archive-tools",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove archive-tools",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install nfs-kernel-server",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove nfs-kernel-server",
 ]
 
 EXPECTED_HELPERS = {
@@ -123,6 +125,21 @@ def main() -> int:
     check("unit source", (manifest.get("unit") or {}).get("source") == "deploy/ethos-nas.service")
     check("exact sudoers rules", manifest.get("sudoers") == EXPECTED_RULES)
     check("no wildcards in rules", not any(ch in rule for rule in manifest["sudoers"] for ch in "*?#"))
+
+    # Anti-drift (#377): every system-deps id declared by the installer must
+    # also carry install+remove rules here — ethos-update applies ONLY this
+    # manifest, so an id missing from it never reaches updated hosts.
+    setup_text = INSTALLER.read_text(encoding="utf-8")
+    ids_match = re.search(r'^SYSTEM_DEPS_IDS="([^"]*)"', setup_text, re.MULTILINE)
+    check("installer declares SYSTEM_DEPS_IDS", ids_match is not None)
+    if ids_match:
+        for req in ids_match.group(1).split():
+            rules = manifest.get("sudoers", [])
+            check(
+                f"provision.json covers `{req}` (install+remove)",
+                any(f"ethos-system-deps install {req}" in rule for rule in rules)
+                and any(f"ethos-system-deps remove {req}" in rule for rule in rules),
+            )
     confs = manifest.get("confs") or []
     check("one OS update conf", len(confs) == 1 and confs[0].get("destination") == "/etc/ethos-nas/os-update.conf")
     check(

@@ -53,7 +53,17 @@ export DEBIAN_FRONTEND=noninteractive
 
 case "${ACTION}" in
     install)
-        if dpkg -s ${PKGS} >/dev/null 2>&1; then
+        # `dpkg -s` also succeeds for `config-files`/`deinstall` leftovers, so
+        # require the exact installed status of every package (#377): after an
+        # `apt-get remove` the helper must really reinstall, not no-op.
+        need_install=0
+        # shellcheck disable=SC2086  # PKGS is an allowlisted literal, word-split on purpose
+        for pkg in ${PKGS}; do
+            if [ "$(dpkg-query -W -f='${Status}' "${pkg}" 2>/dev/null)" != "install ok installed" ]; then
+                need_install=1
+            fi
+        done
+        if [ "${need_install}" -eq 0 ]; then
             echo "${PROG}: ${REQ} already installed (${PKGS})"
             echo "RESULT=ok"
             exit 0

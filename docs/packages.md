@@ -572,6 +572,22 @@ an arbitrary package name:
   need the same tool reuse the probe (`shares_service.require_samba()`), so the app and the catalog
   can never disagree.
 
+### Known failure mode — missing sudoers rule after an update (#377)
+
+`deploy/ethos-update` re-applies privileged configuration **only** from `deploy/provision.json`
+(via `/usr/local/bin/ethos-provision`, file `/etc/sudoers.d/ethos-nas-provided`). The installer's
+consolidated `/etc/sudoers.d/ethos-nas` is written only by `setup_scripts/setup_service.sh`. If a new
+`system_requires` id is added to `SYSTEM_DEPS_IDS` but **not** to the `sudoers` list in
+`provision.json`, hosts updated through the normal update path never get its NOPASSWD rule: the
+helper call dies with `sudo: a password is required` and the NFS card (Storage → NFS) used to show
+only a generic “Failed to install the NFS server”. This happened with `nfs-kernel-server` (#357 →
+#377); `tests/test_provision_helper.py` now fails when an installer id has no matching
+install+remove rule in `provision.json`.
+
+**Recovery on an affected host:** run `sudo bash setup_scripts/setup_service.sh` once (or apply any
+core update — provisioning re-applies the signed manifest automatically). The API now answers with
+the actionable cause (`… NOPASSWD rule … is missing or stale …`) instead of a bare failure.
+
 ## Official source on fresh installs
 
 If no sources are configured, startup seeds one **pinned** source so a new EthOS install can browse
