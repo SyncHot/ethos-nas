@@ -122,6 +122,7 @@ def data_dir(pkg_id: str) -> Path:
 
 # ── Global defaults ─────────────────────────────────────────────────────────
 
+
 def load_settings() -> dict:
     data = _SETTINGS.load()
     return data if isinstance(data, dict) else {}
@@ -207,6 +208,7 @@ def remove_tree_tolerant(path: Path) -> list[dict]:
 
 # ── Sources ─────────────────────────────────────────────────────────────────
 
+
 def load_sources() -> list[dict]:
     data = _SOURCES.load()
     items = data.get("sources") if isinstance(data, dict) else None
@@ -216,7 +218,8 @@ def load_sources() -> list[dict]:
     raw = data if isinstance(data, list) else []
     return [
         {"url": url, "name": url, "public_key": "", "key_id": "", "trust": "unverified", "enabled": True}
-        for url in raw if isinstance(url, str)
+        for url in raw
+        if isinstance(url, str)
     ]
 
 
@@ -256,37 +259,44 @@ def ensure_default_source() -> bool:
     key_id = hashlib.sha256(raw_key).hexdigest()[:16]
     sources = load_sources()
     if not sources:
-        save_sources([{
-            "url": url,
-            "name": str(settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
-            "public_key": key,
-            "key_id": key_id,
-            "trust": "pinned",
-            "enabled": True,
-        }])
+        save_sources(
+            [
+                {
+                    "url": url,
+                    "name": str(settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
+                    "public_key": key,
+                    "key_id": key_id,
+                    "trust": "pinned",
+                    "enabled": True,
+                }
+            ]
+        )
         logger.info("Seeded pinned package source %s", url)
         return True
 
     changed = False
     official = next((s for s in sources if s.get("url") == url), None)
     if official is None:
-        sources.append({
-            "url": url,
-            "name": str(settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
-            "public_key": key,
-            "key_id": key_id,
-            "trust": "pinned",
-            "enabled": True,
-        })
+        sources.append(
+            {
+                "url": url,
+                "name": str(settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
+                "public_key": key,
+                "key_id": key_id,
+                "trust": "pinned",
+                "enabled": True,
+            }
+        )
         changed = True
     elif official.get("trust") != "pinned" or official.get("public_key") != key:
-        official.update({
-            "trust": "pinned",
-            "public_key": key,
-            "key_id": key_id,
-            "name": official.get("name") or str(
-                settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
-        })
+        official.update(
+            {
+                "trust": "pinned",
+                "public_key": key,
+                "key_id": key_id,
+                "name": official.get("name") or str(settings.PACKAGES_DEFAULT_SOURCE_NAME or "Official packages"),
+            }
+        )
         changed = True
     if changed:
         save_sources(sources)
@@ -295,6 +305,7 @@ def ensure_default_source() -> bool:
 
 
 # ── Migration ───────────────────────────────────────────────────────────────
+
 
 def _archive_legacy(path: Path) -> None:
     """Rename a migrated legacy store so it cannot be re-imported later."""
@@ -332,11 +343,13 @@ def migrate_legacy() -> dict:
         except (OSError, ValueError):
             raw = None
         if isinstance(raw, list) and raw and not load_sources():
-            save_sources([
-                {"url": url, "name": url, "public_key": "", "key_id": "",
-                 "trust": "unverified", "enabled": True}
-                for url in raw if isinstance(url, str)
-            ])
+            save_sources(
+                [
+                    {"url": url, "name": url, "public_key": "", "key_id": "", "trust": "unverified", "enabled": True}
+                    for url in raw
+                    if isinstance(url, str)
+                ]
+            )
             logger.info("Migrated %d legacy registry source(s)", len(raw))
         if isinstance(raw, list):
             _archive_legacy(OLD_SOURCES_FILE)
@@ -372,5 +385,9 @@ def migrate_legacy() -> dict:
             logger.warning("Both legacy and new package dirs exist for %s; leaving legacy in place", pkg_id)
 
     default_source = ensure_default_source()
-    return {"moved": moved, "installed": len(load_installed()),
-            "sources": len(load_sources()), "default_source": default_source}
+    return {
+        "moved": moved,
+        "installed": len(load_installed()),
+        "sources": len(load_sources()),
+        "default_source": default_source,
+    }

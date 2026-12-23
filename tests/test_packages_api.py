@@ -7,6 +7,7 @@ the installed record, then uninstalls it.
 
 Run: .venv/bin/python tests/test_packages_api.py
 """
+
 import functools
 import hashlib
 import http.server
@@ -35,6 +36,8 @@ sys.path.insert(0, str(ROOT))
 from backend.routers.auth import _create_token  # noqa: E402
 
 results = []
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
@@ -56,8 +59,13 @@ def make_repo(port: int) -> Path:
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "hello.txt").write_text("hello package\n", encoding="utf-8")
     manifest = {
-        "schema": 2, "id": "demo-pkg", "name": "Demo Package", "version": "1.0.0",
-        "description": "Files-only test package", "icon": "📦", "category": "tools",
+        "schema": 2,
+        "id": "demo-pkg",
+        "name": "Demo Package",
+        "version": "1.0.0",
+        "description": "Files-only test package",
+        "icon": "📦",
+        "category": "tools",
         "author": "Test",
         # Remote icons are proxied through the core (strict CSP blocks direct
         # raw.githubusercontent loads); only allow-listed hosts survive.
@@ -65,23 +73,34 @@ def make_repo(port: int) -> Path:
         # A window UI needs no native module and no signed source; it is enough
         # to give the package a desktop icon contract to test.
         "ui": {"mode": "window", "port": 18099, "path": "/"},
-        "files": [{
-            "url": f"http://127.0.0.1:{port}/demo-pkg/hello.txt",
-            "sha256": sha(pkg / "hello.txt"), "path": "hello.txt", "mode": 420,
-        }],
+        "files": [
+            {
+                "url": f"http://127.0.0.1:{port}/demo-pkg/hello.txt",
+                "sha256": sha(pkg / "hello.txt"),
+                "path": "hello.txt",
+                "mode": 420,
+            }
+        ],
     }
     manifest_path = pkg / "manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     index = {
-        "schema": 2, "name": "Test Repo",
-        "packages": [{
-            "id": "demo-pkg", "name": "Demo Package", "version": "1.0.0",
-            "description": "Files-only test package", "icon": "📦", "category": "tools",
-            "author": "Test",
-            "manifest_url": f"http://127.0.0.1:{port}/demo-pkg/manifest.json",
-            "manifest_sha256": sha(manifest_path),
-            "channel": "stable",
-        }],
+        "schema": 2,
+        "name": "Test Repo",
+        "packages": [
+            {
+                "id": "demo-pkg",
+                "name": "Demo Package",
+                "version": "1.0.0",
+                "description": "Files-only test package",
+                "icon": "📦",
+                "category": "tools",
+                "author": "Test",
+                "manifest_url": f"http://127.0.0.1:{port}/demo-pkg/manifest.json",
+                "manifest_sha256": sha(manifest_path),
+                "channel": "stable",
+            }
+        ],
     }
     (repo / "index.json").write_text(json.dumps(index), encoding="utf-8")
     return repo
@@ -98,7 +117,11 @@ def start_app(port: int, env_extra: dict) -> subprocess.Popen:
     env = {**os.environ, "ETHOS_PORT": str(port), **env_extra}
     return subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
 
 
@@ -125,20 +148,29 @@ def main() -> int:
     repo.mkdir(parents=True, exist_ok=True)
     httpd = start_http(repo, repo_port)
     make_repo(repo_port)
-    proc = start_app(app_port, {
-        "ETHOS_DATA_DIR": str(TMP / "data"),
-        "ETHOS_JWT_SECRET": "pkg-api-test-secret",
-        "ETHOS_PACKAGES_ALLOW_INSECURE": "1",
-        "ETHOS_PACKAGES_ALLOW_PRIVATE": "1",
-    })
+    proc = start_app(
+        app_port,
+        {
+            "ETHOS_DATA_DIR": str(TMP / "data"),
+            "ETHOS_JWT_SECRET": "pkg-api-test-secret",
+            "ETHOS_PACKAGES_ALLOW_INSECURE": "1",
+            "ETHOS_PACKAGES_ALLOW_PRIVATE": "1",
+        },
+    )
     base = f"http://127.0.0.1:{app_port}"
     token = _create_token("pkg-test", "pkg-test", "admin")
 
     def request(method, path, body=None):
         data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(base + path, data=data, method=method, headers={
-            "Authorization": "Bearer " + token, "Content-Type": "application/json",
-        })
+        req = urllib.request.Request(
+            base + path,
+            data=data,
+            method=method,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json",
+            },
+        )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return resp.status, json.loads(resp.read() or b"{}")
@@ -155,10 +187,15 @@ def main() -> int:
         status, body = request("GET", "/api/packages")
         check("list installed", status == 200 and body.get("items") == [], f"{status} {body}")
 
-        status, body = request("POST", "/api/packages/registry/sources", {
-            "url": f"http://127.0.0.1:{repo_port}/index.json",
-            "name": "Test repo", "trust": "unverified",
-        })
+        status, body = request(
+            "POST",
+            "/api/packages/registry/sources",
+            {
+                "url": f"http://127.0.0.1:{repo_port}/index.json",
+                "name": "Test repo",
+                "trust": "unverified",
+            },
+        )
         check("add source", status == 200, f"{status} {body}")
 
         status, body = request("GET", "/api/packages/registry/browse")
@@ -175,8 +212,7 @@ def main() -> int:
                 break
             time.sleep(0.25)
         check("install job succeeded", job.get("status") == "success", str(job.get("error") or job))
-        check("install job reports progress", job.get("progress") == 100 and job.get("step_total", 0) > 0,
-              str(job))
+        check("install job reports progress", job.get("progress") == 100 and job.get("step_total", 0) > 0, str(job))
 
         status, body = request("GET", "/api/packages")
         installed = {p.get("id"): p for p in body.get("items", [])}
@@ -192,23 +228,32 @@ def main() -> int:
 
         status, body = request("GET", "/api/packages/desktop-icons")
         icon_entry = next((p for p in body if p.get("id") == "demo-pkg"), {})
-        check("desktop icons expose proxied icon_url",
-              icon_entry.get("icon_url", "").startswith("/api/packages/icon?url=https"), str(body))
+        check(
+            "desktop icons expose proxied icon_url",
+            icon_entry.get("icon_url", "").startswith("/api/packages/icon?url=https"),
+            str(body),
+        )
 
         status, body = request("GET", "/api/packages/demo-pkg/status")
-        check("files-only status is ready",
-              status == 200 and body.get("status") == "ready" and body.get("runtime") == "files",
-              f"{status} {body}")
+        check(
+            "files-only status is ready",
+            status == 200 and body.get("status") == "ready" and body.get("runtime") == "files",
+            f"{status} {body}",
+        )
 
         status, body = request("GET", "/api/packages/demo-pkg/uninstall-preview")
         check("uninstall preview answers", status == 200 and body.get("id") == "demo-pkg", f"{status} {body}")
-        check("files-only preview has no compose artefacts",
-              body.get("has_compose") is False and body.get("volumes") == [] and body.get("images") == [],
-              str(body))
+        check(
+            "files-only preview has no compose artefacts",
+            body.get("has_compose") is False and body.get("volumes") == [] and body.get("images") == [],
+            str(body),
+        )
         app_data = body.get("data") or {}
-        check("preview reports app data size",
-              app_data.get("size_bytes", 0) > 0 and str(app_data.get("path", "")).endswith("demo-pkg"),
-              str(app_data))
+        check(
+            "preview reports app data size",
+            app_data.get("size_bytes", 0) > 0 and str(app_data.get("path", "")).endswith("demo-pkg"),
+            str(app_data),
+        )
 
         status, body = request("POST", "/api/packages/nope/repair-ports")
         check("repair-ports on an unknown package → 404", status == 404, f"{status} {body}")
@@ -227,8 +272,7 @@ def main() -> int:
                 break
             time.sleep(0.25)
         check("uninstall succeeded", job.get("status") == "success", str(job.get("error") or job))
-        check("uninstall job reports progress", job.get("progress") == 100,
-              str(job))
+        check("uninstall job reports progress", job.get("progress") == 100, str(job))
         check("app data purged on request", not state_dir.exists())
         status, body = request("GET", "/api/packages")
         check("package removed", body.get("items") == [], str(body))
@@ -256,11 +300,11 @@ def main() -> int:
         if os.geteuid() != 0:
             inner.chmod(0o500)  # r-x: its contents cannot be unlinked
             status, body = request("DELETE", "/api/packages/orphans/locked-pkg")
-            check("partial orphan delete is not a 500", status == 200 and body.get("partial") is True,
-                  f"{status} {body}")
+            check(
+                "partial orphan delete is not a 500", status == 200 and body.get("partial") is True, f"{status} {body}"
+            )
             kept_paths = [item.get("path") for item in body.get("leftovers", [])]
-            check("leftover reports the undeletable dir", any(str(inner) in (p or "") for p in kept_paths),
-                  str(body))
+            check("leftover reports the undeletable dir", any(str(inner) in (p or "") for p in kept_paths), str(body))
             check("deletable sibling removed", not (locked / "keep.log").exists(), str(kept_paths))
             inner.chmod(0o700)  # let the temp-dir cleanup delete it
         else:
