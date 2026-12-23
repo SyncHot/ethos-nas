@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.12] - 2026-12-23
+### Fixed
+
+- Music: playing a track without the Music Engine installed (or while it is down) no longer fails silently — the `/music` PWA shows a toast with the install instruction and the player switches to a visible "Playback failed" state instead of pretending to play (#378).
+
 ## [2.58.11] - 2026-12-23
 ### Fixed
 

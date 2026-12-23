@@ -73,6 +73,7 @@ export const ui = {
     historySent: new Map(),
     verify: null,           // last "Check downloads" result
     errors: [],             // ring of network failures for the diagnostics view
+    playError: null,        // { key, message } — last playback failure for the current track (#378)
     warmed: new Set(),      // video ids whose stream URL is already being resolved
     diagReport: '',
     appVersion: '',

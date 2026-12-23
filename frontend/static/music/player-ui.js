@@ -3,7 +3,7 @@
 
 import { notify } from '../core/notification-center.js';
 import { engine } from './player.js';
-import { json, tkey, fmtDur, artUrl, isEpisode } from './api.js';
+import { json, tkey, fmtDur, artUrl, isEpisode, playSrc } from './api.js';
 import * as offline from './offline.js';
 import { prunePlayedEpisodes } from './actions.js';
 import { FALLBACK_ART, els, esc, htmlList, openSheet, promptText, sheetButton, toast } from './dom.js';
@@ -65,7 +65,13 @@ export function updateMini() {
         }).catch(() => {});
     }
     els.miniTitle.textContent = track.title || '';
-    els.miniSub.textContent = track.artist || (isEpisode(track) ? 'Episode' : '');
+    // A playback failure replaces the artist line so the mini player never
+    // looks like it is playing fine (#378).
+    const miniError = ui.playError && ui.playError.key === key ? ui.playError : null;
+    els.miniSub.textContent = miniError
+        ? miniError.message
+        : (track.artist || (isEpisode(track) ? 'Episode' : ''));
+    els.mini.classList.toggle('mu-error', !!miniError);
     els.miniPlay.textContent = engine.isPlaying ? '❚❚' : '▶';
     if (els.miniPrev) els.miniPrev.disabled = engine.queue.length < 2;
     if (els.miniNext) els.miniNext.disabled = engine.queue.length < 2;
@@ -97,7 +103,13 @@ export function updatePlayer() {
     }
     els.playerTitle.textContent = track.title || '';
     els.playerSub.textContent = track.artist || (isEpisode(track) ? 'Podcast episode' : '');
-    els.playerLabel.textContent = track.is_live ? 'Live radio' : isEpisode(track) ? 'Episode' : 'Playing';
+    const playError = ui.playError && ui.playError.key === key ? ui.playError : null;
+    let label = 'Playing';
+    if (track.is_live) label = 'Live radio';
+    else if (isEpisode(track)) label = 'Episode';
+    if (playError) label = 'Playback failed';
+    els.playerLabel.textContent = label;
+    els.playerLabel.classList.toggle('mu-error', !!playError);
     els.live.hidden = !track.is_live;
     els.seek.disabled = !!track.is_live;
     els.like.classList.toggle('on', store.liked.some((item) => tkey(item) === tkey(track)));
@@ -106,8 +118,8 @@ export function updatePlayer() {
     els.shuffle.setAttribute('aria-pressed', String(engine.shuffle));
     els.repeat.classList.toggle('on', engine.repeat !== 'off');
     els.repeat.setAttribute('aria-pressed', String(engine.repeat !== 'off'));
-    els.repeat.title = engine.repeat === 'off' ? 'Repeat off'
-        : engine.repeat === 'all' ? 'Repeat all' : 'Repeat one track';
+    const repeatTitles = { off: 'Repeat off', all: 'Repeat all', one: 'Repeat one track' };
+    els.repeat.title = repeatTitles[engine.repeat] || repeatTitles.off;
     const episode = isEpisode(track) && !track.is_live;
     els.skipBack.hidden = !episode;
     els.skipFwd.hidden = !episode;
@@ -264,7 +276,7 @@ export function warmUpcomingTracks() {
 export function playbackKeys() {
     const keys = [];
     if (engine.current) keys.push(tkey(engine.current));
-    (engine.queue || []).forEach((track) => { keys.push(tkey(track)); });
+    for (const track of (engine.queue || [])) keys.push(tkey(track));
     return keys;
 }
 
@@ -272,6 +284,7 @@ export function wireEngine() {
     if (ui.engineWired) return;
     ui.engineWired = true;
     engine.on('track', () => {
+        ui.playError = null;                 // a new track clears the last failure (#378)
         applyRateFor(engine.current);
         updatePlayer();
         updateMini();
@@ -285,7 +298,11 @@ export function wireEngine() {
         if (track) prunePlayedEpisodes(track).catch(() => {});
     });
     engine.on('rate', () => paintRateChip());
-    engine.on('playing', () => { updatePlayer(); updateMini(); });
+    engine.on('playing', () => {
+        if (engine.isPlaying) ui.playError = null;   // real playback clears the error state
+        updatePlayer();
+        updateMini();
+    });
     engine.on('time', (data) => updateProgress(data || {}));
     engine.on('queue', () => { renderQueue(); offline.prioritise(playbackKeys()); warmUpcomingTracks(); });
     engine.on('mode', () => updatePlayer());
@@ -297,13 +314,28 @@ export function wireEngine() {
             message: `Skipped ${count} ${count === 1 ? 'track' : 'tracks'} that are not on the phone.`,
         });
     });
-    engine.on('error', ({ track } = {}) => {
+    engine.on('error', async ({ track } = {}) => {
         noteNetworkError();
-        notify({
-            kind: 'error',
-            title: 'Playing',
-            message: `Could not play “${track?.title || 'the track'}”. Check your connection and try again.`,
-        });
+        const key = track ? tkey(track) : '';
+        let message = `Could not play “${track?.title || 'the track'}”. Check your connection and try again.`;
+        // Streaming tracks go through the NAS proxy: probe it once so a missing
+        // Music Engine (503 ENGINE_MISSING) surfaces its install instruction
+        // instead of the generic “check your connection” (#378).
+        if (track && track.id && !track.file_url) {
+            try {
+                const probe = await fetch(playSrc(track), { method: 'HEAD' });
+                if (probe.status === 503) {
+                    const body = await probe.json().catch(() => null);
+                    if (body && typeof body.detail === 'string' && body.detail) message = body.detail;
+                }
+            } catch { /* probe unavailable — keep the generic message */ }
+        }
+        if (!engine.current || tkey(engine.current) === key) {
+            ui.playError = { key, message };
+            updatePlayer();
+            updateMini();
+        }
+        notify({ kind: 'error', title: 'Playback failed', message });
     });
 }
 
