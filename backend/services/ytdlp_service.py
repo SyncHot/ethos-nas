@@ -25,7 +25,10 @@ from backend.services import music_library, package_client, pressure_guard, task
 logger = logging.getLogger("ethos-nas.services.ytdlp_service")
 
 MUSIC_ENGINE = "ethos-music-engine"
-ENGINE_MISSING = 'Silnik muzyczny nie jest zainstalowany — zainstaluj pakiet "Music Engine" w Packages.'
+# The /music PWA is English-first, so this detail is ONE English sentence with
+# the install instruction; clients show it as-is and must not append a second
+# instruction on top (issue #379 — duplicated, mixed-language toast).
+ENGINE_MISSING = 'Music Engine is not installed — install the "Music Engine" package from Packages.'
 
 # Resolved stream URLs expire on YouTube's side; keep them short-lived.
 STREAM_CACHE_TTL_SEC = 30 * 60

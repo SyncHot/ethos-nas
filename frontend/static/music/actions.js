@@ -257,7 +257,9 @@ export async function downloadPlaylistToNas() {
         notify({
             kind: 'error',
             title: 'Downloading to the NAS',
-            message: `${errorText(error)}. Install the music engine from Packages → Music Engine.`,
+            // The backend detail already carries the install instruction when
+            // the engine is missing — never append a second one (#379).
+            message: errorText(error),
         });
         return;
     }

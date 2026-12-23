@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.11] - 2026-12-23
+### Fixed
+
+- Music: the "engine not installed" message on the download path is now a single English sentence with the install instruction — no more duplicated Polish+English toast in the `/music` PWA (#379).
+
 ## [2.58.10] - 2026-12-23
 ### Fixed
 
