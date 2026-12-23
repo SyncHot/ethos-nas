@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.75] - 2026-12-23
+### Fixed
+
+- Files (mobile): tapping a folder or file now opens it in the default phone layout (card grid) — previously taps did nothing there, because the card shell kept the File Manager actions without a window host (#350).
+
 ## [2.57.74] - 2026-12-23
 ### Fixed
 - Package Center: packages that publish privileged ports (mail-server's SMTP 25/465/587, IMAPS 993) install again — the port preflight no longer reports a free privileged port as "already used" when EthOS runs as the unprivileged service user; it now falls back to a listener check instead of a bind probe (#352).
