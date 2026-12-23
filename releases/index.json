@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T21:58:52+00:00",
+  "generated_at": "2026-12-23T22:12:28+00:00",
   "latest": {
-    "version": "2.58.23",
-    "git_sha": "06e39e4",
-    "git_sha_full": "06e39e46bd780a7bdae4e82f46082a5996dde023",
-    "build": 1145,
-    "released_at": "2026-12-23T21:58:52+00:00",
-    "notes": "Firewall: reguły UFW dla podsieci Docker (źródło+port) mają poprawną składnię — reconcile dodaje reguły bez błędu 'Wrong number of arguments'",
-    "artifact": "dist/v2.58.23.tar.gz",
-    "sha256": "0da170e3dd9f2a82864cdcfe50cae8f9ff8cf9a989d947f7cb2f934d9cd05727",
-    "artifact_size": 10434031
+    "version": "2.58.24",
+    "git_sha": "80f429c",
+    "git_sha_full": "80f429cdaeb50fe95bbade968ad109b22a02dc1c",
+    "build": 1148,
+    "released_at": "2026-12-23T22:12:28+00:00",
+    "notes": "Packages: routine package access logs (2xx/3xx, healthchecks) no longer flood the Log Viewer as warnings — real errors keep error/warning levels",
+    "artifact": "dist/v2.58.24.tar.gz",
+    "sha256": "378fc3f9ba1b05c5702994283231eb2ef88d4aaf88833a6b4efed131216ffb80",
+    "artifact_size": 10436245
   },
   "releases": [
+    {
+      "version": "2.58.24",
+      "git_sha": "80f429c",
+      "git_sha_full": "80f429cdaeb50fe95bbade968ad109b22a02dc1c",
+      "build": 1148,
+      "released_at": "2026-12-23T22:12:28+00:00",
+      "notes": "Packages: routine package access logs (2xx/3xx, healthchecks) no longer flood the Log Viewer as warnings — real errors keep error/warning levels",
+      "artifact": "dist/v2.58.24.tar.gz",
+      "sha256": "378fc3f9ba1b05c5702994283231eb2ef88d4aaf88833a6b4efed131216ffb80",
+      "artifact_size": 10436245
+    },
     {
       "version": "2.58.23",
       "git_sha": "06e39e4",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.0.tar.gz",
       "sha256": "daa6882fa2b5a74aff3f511d35b52658970e70f4151730802ded85e151794eb5",
       "artifact_size": 10379138
-    },
-    {
-      "version": "2.57.76",
-      "git_sha": "f3a4866",
-      "git_sha_full": "f3a4866b75d130d03ba612c3b28228fed1fdf174",
-      "build": 1076,
-      "released_at": "2026-12-23T01:31:32+00:00",
-      "notes": "Packages: compose cpus/mem_limit pins above host capacity now fail in preflight with an actionable message instead of a raw docker error",
-      "artifact": "dist/v2.57.76.tar.gz",
-      "sha256": "105ff12c836b77c5ae8f0bbeabf83695388bd6ea191ba909e6e92e06e112b134",
-      "artifact_size": 10365934
     }
   ]
 }
