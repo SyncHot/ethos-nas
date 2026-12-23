@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T09:31:43+00:00",
+  "generated_at": "2026-12-23T09:36:52+00:00",
   "latest": {
-    "version": "2.58.8",
-    "git_sha": "5570a78",
-    "git_sha_full": "5570a782e127516c3c9ebc0e31bbab19e53ba116",
-    "build": 1103,
-    "released_at": "2026-12-23T09:31:43+00:00",
-    "notes": "Packages: starting an operation while another runs for the same package now answers a clean 409/503 instead of a 500 traceback",
-    "artifact": "dist/v2.58.8.tar.gz",
-    "sha256": "da2c42cb6b430ac0f82d9b3dffb8d6a9740e31a861b3000ab23ee744d762514f",
-    "artifact_size": 10397747
+    "version": "2.58.9",
+    "git_sha": "0b1b03c",
+    "git_sha_full": "0b1b03c45832775d9fdea9681780cbab49e9907c",
+    "build": 1105,
+    "released_at": "2026-12-23T09:36:52+00:00",
+    "notes": "System logs: Memory pressure HARD warning throttled to 1x/15 min while the box hovers at the memory threshold; notifications unchanged (#367)",
+    "artifact": "dist/v2.58.9.tar.gz",
+    "sha256": "779d9afdca897cccbc32afacb167581076db5e01aff45e9ae7ec68c98caaf82a",
+    "artifact_size": 10399130
   },
   "releases": [
+    {
+      "version": "2.58.9",
+      "git_sha": "0b1b03c",
+      "git_sha_full": "0b1b03c45832775d9fdea9681780cbab49e9907c",
+      "build": 1105,
+      "released_at": "2026-12-23T09:36:52+00:00",
+      "notes": "System logs: Memory pressure HARD warning throttled to 1x/15 min while the box hovers at the memory threshold; notifications unchanged (#367)",
+      "artifact": "dist/v2.58.9.tar.gz",
+      "sha256": "779d9afdca897cccbc32afacb167581076db5e01aff45e9ae7ec68c98caaf82a",
+      "artifact_size": 10399130
+    },
     {
       "version": "2.58.8",
       "git_sha": "5570a78",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.62.tar.gz",
       "sha256": "31a9e7277404736d62b7d229c88e3603ac4fe9b3ba7c8e7b2ab93ee26d26a123",
       "artifact_size": 20602811
-    },
-    {
-      "version": "2.57.61",
-      "git_sha": "0106653",
-      "git_sha_full": "0106653dea54c924fed14cc99ef1b269843519aa",
-      "build": 1011,
-      "released_at": "2026-12-21T12:25:46+00:00",
-      "notes": "Updates: installs without a git checkout can now update from Settings via a signed tarball with rollback (#39)",
-      "artifact": "dist/v2.57.61.tar.gz",
-      "sha256": "df36aff434cd147d96eb0b632c360209ad9247109cd6eb5b6b045184cf45dc8c",
-      "artifact_size": 10297931
     }
   ]
 }
