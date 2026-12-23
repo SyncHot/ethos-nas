@@ -75,13 +75,13 @@ window.fmCloseVideoPlayer = _fmCloseVideoPlayer;
 window.openEditorForPath = (path) => {
     if (typeof window.__ethosEditorOpen === 'function') { window.__ethosEditorOpen(path); return; }
     if (path) window.__fmEditorCtx = { path };
-    _openAppWrapper('editor');
+    window.openApp('editor');
 };
 window.openGitDiffFor = (repo, path, side = 'changes') => {
     if (!repo) return;
     if (typeof window.__ethosGitDiffOpen === 'function') { window.__ethosGitDiffOpen(repo, path, side); return; }
     window.__gitDiffRequest = { repo, path, side };
-    _openAppWrapper('git-diff');
+    window.openApp('git-diff');
 };
 
 // ── Render desktop + dynamic icons ────────────────────────────────────────────

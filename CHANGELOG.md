@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.15] - 2026-12-23
+### Fixed
+
+- Code Editor → Source Control: “open diff” now opens the Git Diff window on first use in a fresh session — the hand-off no longer goes through a dead app wrapper left over from when Git Diff and the Code Editor moved to Packages (#383).
+
 ## [2.58.14] - 2026-12-23
 ### Fixed
 
