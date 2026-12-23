@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.57.76] - 2026-12-23
+### Fixed
+
+- Package installs: compose services pinning more `cpus`/`mem_limit` than the host has now fail in preflight with a message naming the service, field and host capacity — instead of a raw docker CPU-range error at the start step (plex/jellyfin on small hosts, #353).
+
 ## [2.57.75] - 2026-12-23
 ### Fixed
 
