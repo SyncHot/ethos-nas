@@ -88,6 +88,36 @@ Docs-only and CI-only changes skip the VM. Three-tier flow and category list:
    packages such as ethos-editor need no runtime.
 8. Report: tests run, results, synced revision, VM caveats. Only when green: push and release.
 
+## ethos-packages gate — `--repo ethos-packages` (issue #373)
+
+The orchestrator requires the same level-1 evidence (`N/M test files passed`, zero failures) before
+closing **ethos-packages** runtime tickets. Produce it with the same runner, from the ethos-nas repo:
+
+```bash
+cd ~/apps/compose/ethos-nas
+./scripts/qa-vm-run.sh --repo ethos-packages --wip   # candidate tree; drop --wip for HEAD
+```
+
+What it does (same lock/SSH/credentials as the ethos-nas path, qwen4 only):
+
+1. Syncs the ethos-packages tree (`~/apps/compose/ethos-packages`; override `ETHOS_PACKAGES_REPO`)
+   to `~/ethos-packages` on the VM as user `qa` — no root, `.git` never shipped.
+2. Runs `.github/scripts/validate_repo.py` (signed-repo integrity) with the ethos-nas venv python
+   (has cryptography + PyYAML); a failure fails the gate.
+3. Runs every repo `test_*.py` on the VM in its documented invocation style — unittest-style via
+   discovery from the repo root, script-style directly from its own directory — with one retry for
+   intermittent guest-load flakes. The suite is small (~1 min) so it always runs fully:
+   `--filter` is rejected, `--changed` is a no-op.
+4. Prints `N/M test files passed(, K skipped)` — the exact format `run_tests.py` emits and the
+   orchestrator's evidence detection recognizes; non-zero exit when any file or validate_repo fails.
+
+Excluded from the VM run (documented inline in the script): `tests/test_compat.py` (resolves pinned
+refs through the full `.git` history — 100 MB, never synced; host pre-check:
+`python3 tests/test_compat.py` from ethos-packages) and `vmm/tests/test_edit.py` (hardcodes vcpu=4;
+the engine caps vcpu at `os.cpu_count()` and the QA VM has 2 vCPUs — deterministic environment
+failure, passes on ≥4-core hosts). The ethos-nas API health/APP_VERSION checks and the post-run
+wedge check do not apply (SSH is the transport; no package installs happen).
+
 ## Full-suite triage (VM mode)
 
 `run_tests.py` marks a file PASS from its exit code alone. A script that prints `[FAIL]`/`[ABORT]`

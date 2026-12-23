@@ -127,6 +127,33 @@ explicit, else derived from `ETHOS_TEST_BASE` hostname + `ETHOS_TEST_SSH_PORT` (
 requires `sshpass` on the test host. Guest scripts run under `umask 000` so the `ethos-nas` service
 user can operate on fixtures created by `qa` (see the UMask caveat below).
 
+### ethos-packages gate — `--repo ethos-packages` (issue #373)
+
+The orchestrator (`ticket-loop`) requires level-1 evidence of `N/M test files passed` before closing
+tickets with runtime changes in **ethos-packages** too. The same runner produces it:
+
+```bash
+cd ~/apps/compose/ethos-nas
+./scripts/qa-vm-run.sh --repo ethos-packages --wip    # candidate tree; drop --wip for HEAD
+```
+
+It syncs the ethos-packages tree (`~/apps/compose/ethos-packages`, override `ETHOS_PACKAGES_REPO`)
+to `~/ethos-packages` on the VM as user `qa` (no root, `.git` never shipped), runs
+`.github/scripts/validate_repo.py` with the ethos-nas venv python (cryptography + PyYAML), then runs
+every repo `test_*.py` on the VM in its documented invocation style (unittest-style via discovery
+from the repo root; script-style directly from its own directory) with one retry for intermittent
+guest-load flakes. It prints `N/M test files passed(, K skipped)` — the exact format `run_tests.py`
+emits and the orchestrator's evidence detection recognizes — and exits non-zero when any file or
+validate_repo fails. The suite is small (~1 min), so it always runs fully: `--filter` is rejected,
+`--changed` is a no-op, and the ethos-nas API health/APP_VERSION checks plus the post-run wedge check
+do not apply (SSH is the transport; no package installs happen).
+
+Two files are excluded from the VM run (documented inline in the script): `tests/test_compat.py`
+(resolves pinned refs through the full `.git` history — 100 MB, never synced; host pre-check:
+`python3 tests/test_compat.py` from ethos-packages) and `vmm/tests/test_edit.py` (hardcodes vcpu=4;
+the engine caps vcpu at `os.cpu_count()` and the QA VM has 2 vCPUs — deterministic environment
+failure, passes on ≥4-core hosts).
+
 ## Syncing current code into the VM (manual fallback)
 
 `scripts/qa-vm-run.sh` performs this automatically; use these steps only when the script cannot run.

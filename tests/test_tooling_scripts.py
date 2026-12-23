@@ -182,6 +182,22 @@ def main() -> int:
             "QA_VM_POLL_INTERVAL:-5" in run_source and "wait_healthy" in run_source and "VERSION_WAIT" in run_source,
             "missing bounded 5s API polling",
         )
+        # Issue #373: the ethos-packages level-1 gate path must exist and emit
+        # the same "N/M test files passed" summary the orchestrator recognizes.
+        check(
+            "qa-vm-run help documents --repo (#373)",
+            "--repo" in result.stdout and "ethos-packages" in result.stdout,
+            "missing --repo docs in qa-vm-run help",
+        )
+        check(
+            "qa-vm-run packages gate emits the orchestrator summary (#373)",
+            "run_packages_gate" in run_source
+            and "ethos-packages" in run_source
+            and "validate_repo.py" in run_source
+            and "test files passed" in run_source
+            and "tests/test_compat.py" in run_source,
+            "missing ethos-packages level-1 gate path",
+        )
         ctl_source = QA_CTL.read_text(encoding="utf-8")
         check(
             "qa-vm-ctl serializes lifecycle actions and polls every 5s",
