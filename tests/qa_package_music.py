@@ -34,22 +34,32 @@ from pathlib import Path
 
 PKG = Path.home() / "apps/compose/ethos-packages/ethos-music/frontend/app.js"
 
+
 # 1x1 transparent PNG — keeps artwork present without a network round-trip.
 def wav_seconds(seconds: float = 30.0, rate: int = 8000) -> bytes:
     """Tiny silent WAV — gives the <audio> element a real duration."""
     frames = int(rate * seconds)
     data = b"\x00\x00" * frames
-    header = (b"RIFF" + (36 + len(data)).to_bytes(4, "little") + b"WAVEfmt "
-              + (16).to_bytes(4, "little") + (1).to_bytes(2, "little")
-              + (1).to_bytes(2, "little") + rate.to_bytes(4, "little")
-              + rate.to_bytes(4, "little") + (1).to_bytes(2, "little")
-              + (8).to_bytes(2, "little") + b"data" + len(data).to_bytes(4, "little") + data)
+    header = (
+        b"RIFF"
+        + (36 + len(data)).to_bytes(4, "little")
+        + b"WAVEfmt "
+        + (16).to_bytes(4, "little")
+        + (1).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + rate.to_bytes(4, "little")
+        + rate.to_bytes(4, "little")
+        + (1).to_bytes(2, "little")
+        + (8).to_bytes(2, "little")
+        + b"data"
+        + len(data).to_bytes(4, "little")
+        + data
+    )
     return header
 
 
 PIXEL = (
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
-    "nGNgYAgAAAIAAQDJ6gAAAABJRU5ErkJggg=="
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYAgAAAIAAQDJ6gAAAABJRU5ErkJggg=="
 )
 
 PAGE = """<!doctype html>
@@ -110,21 +120,35 @@ def mock_state() -> dict:
     return {
         "liked": [track(i, "like") for i in range(2000)],
         "playlists": [
-            {"id": f"pl{k}", "name": f"Playlista {k}",
-             "tracks": [track(k * 1000 + i, f"p{k}") for i in range(500)]}
+            {"id": f"pl{k}", "name": f"Playlista {k}", "tracks": [track(k * 1000 + i, f"p{k}") for i in range(500)]}
             for k in range(8)
         ],
         "history": [track(i, "hist") for i in range(50)],
         "podcasts": {
-            "subscribed": [{"id": "pod1", "title": "Podcast QA",
-                            "rss_url": "https://example.invalid/feed.xml", "cover": PIXEL}],
-            "episodes": {"pod1": [
-                {"id": "ep1", "title": "Odcinek 1", "artist": "Autor", "dur": 600,
-                 "thumb": PIXEL, "podcast_id": "pod1",
-                 "chapters_url": "https://example.invalid/chapters.json"},
-                {"id": "ep2", "title": "Odcinek 2", "artist": "Autor", "dur": 600,
-                 "thumb": PIXEL, "podcast_id": "pod1"},
-            ]},
+            "subscribed": [
+                {"id": "pod1", "title": "Podcast QA", "rss_url": "https://example.invalid/feed.xml", "cover": PIXEL}
+            ],
+            "episodes": {
+                "pod1": [
+                    {
+                        "id": "ep1",
+                        "title": "Odcinek 1",
+                        "artist": "Autor",
+                        "dur": 600,
+                        "thumb": PIXEL,
+                        "podcast_id": "pod1",
+                        "chapters_url": "https://example.invalid/chapters.json",
+                    },
+                    {
+                        "id": "ep2",
+                        "title": "Odcinek 2",
+                        "artist": "Autor",
+                        "dur": 600,
+                        "thumb": PIXEL,
+                        "podcast_id": "pod1",
+                    },
+                ]
+            },
         },
     }
 
@@ -134,9 +158,15 @@ def mock_stations(n: int = 180) -> dict:
     return {
         "categories": cats,
         "stations": [
-            {"id": f"s{i}", "name": f"Stacja {i}", "category": cats[i % len(cats)],
-             "city": "Warszawa", "logo": PIXEL, "stream_url": f"http://example.invalid/{i}.m3u8",
-             "tags": ["muzyka", "radio"]}
+            {
+                "id": f"s{i}",
+                "name": f"Stacja {i}",
+                "category": cats[i % len(cats)],
+                "city": "Warszawa",
+                "logo": PIXEL,
+                "stream_url": f"http://example.invalid/{i}.m3u8",
+                "tags": ["muzyka", "radio"],
+            }
             for i in range(n)
         ],
     }
@@ -146,12 +176,19 @@ def mock_library(n: int = 30) -> dict:
     items = []
     for i in range(n):
         name = f"utwor-{i}.m4a"
-        items.append({
-            "name": name, "title": f"Z dysku {i}", "artist": f"Artysta {i % 5}",
-            "thumbnail": PIXEL, "duration": 200 + i, "video_id": f"vid{i:08d}",
-            "size": 4_000_000, "modified": 1_700_000_000,
-            "url": f"/api/music/library-file?name={name}",
-        })
+        items.append(
+            {
+                "name": name,
+                "title": f"Z dysku {i}",
+                "artist": f"Artysta {i % 5}",
+                "thumbnail": PIXEL,
+                "duration": 200 + i,
+                "video_id": f"vid{i:08d}",
+                "size": 4_000_000,
+                "modified": 1_700_000_000,
+                "url": f"/api/music/library-file?name={name}",
+            }
+        )
     return {"items": items, "dir": "/mnt/music", "count": n, "total": n}
 
 
@@ -160,9 +197,14 @@ def mock_podcasts(n: int = 240) -> dict:
     return {
         "categories": cats,
         "items": [
-            {"name": f"Podcast {i}", "author": f"Autor {i % 9}", "category": cats[i % len(cats)],
-             "rss_url": f"https://example.invalid/{i}.xml", "cover_url": PIXEL,
-             "episode_count": 10 + i % 40}
+            {
+                "name": f"Podcast {i}",
+                "author": f"Autor {i % 9}",
+                "category": cats[i % len(cats)],
+                "rss_url": f"https://example.invalid/{i}.xml",
+                "cover_url": PIXEL,
+                "episode_count": 10 + i % 40,
+            }
             for i in range(n)
         ],
         "total": n,
@@ -237,8 +279,7 @@ def build_router(page) -> None:
             if MODE["state_delay"]:
                 time.sleep(MODE["state_delay"])
             if MODE["state_fail"]:
-                route.fulfill(status=500, headers={"Content-Type": "application/json"},
-                              body=b'{"detail": "boom"}')
+                route.fulfill(status=500, headers={"Content-Type": "application/json"}, body=b'{"detail": "boom"}')
                 return
             state = mock_state()
             if MODE["state_title_suffix"] and state["playlists"]:
@@ -247,8 +288,7 @@ def build_router(page) -> None:
         elif path == "/api/sharing/incoming":
             body = {"grants": []}
         elif "/export/zip" in path:
-            route.fulfill(status=200, headers={"Content-Type": "application/zip"},
-                          body=b"PK\x03\x04")
+            route.fulfill(status=200, headers={"Content-Type": "application/zip"}, body=b"PK\x03\x04")
             return
         elif path.endswith("/order") or path.endswith("/import-m3u"):
             try:
@@ -257,13 +297,17 @@ def build_router(page) -> None:
                 BODIES.append((path, {}))
             body = {"matched": ["A", "B"], "unmatched": ["C"]} if path.endswith("/import-m3u") else {}
         elif path == "/api/music/chapters":
-            body = {"chapters": [{"start": 0, "title": "Wstęp"},
-                                 {"start": 300, "title": "Środek"}, {"start": 480, "title": "Koniec"}]}
+            body = {
+                "chapters": [
+                    {"start": 0, "title": "Wstęp"},
+                    {"start": 300, "title": "Środek"},
+                    {"start": 480, "title": "Koniec"},
+                ]
+            }
         elif path == "/api/music/library":
             if MODE["library_fail_once"]:
                 MODE["library_fail_once"] = False
-                route.fulfill(status=500, headers={"Content-Type": "application/json"},
-                              body=b'{"detail": "boom"}')
+                route.fulfill(status=500, headers={"Content-Type": "application/json"}, body=b'{"detail": "boom"}')
                 return
             body = mock_library()
         elif path == "/api/music/library-file":
@@ -297,11 +341,15 @@ def build_router(page) -> None:
                 start = int(match.group(1))
                 end = int(match.group(2)) if match.group(2) else len(audio) - 1
                 end = min(end, len(audio) - 1)
-                route.fulfill(status=206, headers={
-                    "Content-Type": "audio/wav",
-                    "Accept-Ranges": "bytes",
-                    "Content-Range": f"bytes {start}-{end}/{len(audio)}",
-                }, body=audio[start:end + 1])
+                route.fulfill(
+                    status=206,
+                    headers={
+                        "Content-Type": "audio/wav",
+                        "Accept-Ranges": "bytes",
+                        "Content-Range": f"bytes {start}-{end}/{len(audio)}",
+                    },
+                    body=audio[start : end + 1],
+                )
                 return
             route.fulfill(status=200, headers={"Content-Type": "audio/wav", "Accept-Ranges": "bytes"}, body=audio)
             return
@@ -375,7 +423,11 @@ def main() -> int:
         page.evaluate(JS_HELPERS)
         boot_ms = page.evaluate("window.__bootMs")
 
-        check("boot renders the app", page.evaluate("!!document.querySelector('.em-root')"), f"{boot_ms:.0f} ms in-page, {wall:.0f} ms wall")
+        check(
+            "boot renders the app",
+            page.evaluate("!!document.querySelector('.em-root')"),
+            f"{boot_ms:.0f} ms in-page, {wall:.0f} ms wall",
+        )
         check("boot under 1,5 s with a 2 000-like library", boot_ms < 1500, f"{boot_ms:.0f} ms")
 
         # ── Library tab: 8 playlists × 500 tracks ────────────────────────────
@@ -398,8 +450,7 @@ def main() -> int:
         page.evaluate("document.querySelector('.em-content').scrollTop = 1e6")
         page.wait_for_timeout(500)
         grown_rows = page.evaluate("__qs('.em-row')")
-        check("scrolling appends the next list chunk", grown_rows > rows,
-              f"{rows} -> {grown_rows} rows")
+        check("scrolling appends the next list chunk", grown_rows > rows, f"{rows} -> {grown_rows} rows")
         page.evaluate("document.querySelector('.em-content').scrollTop = 0")
 
         # ── Scroll survives a re-render triggered by an action ───────────────
@@ -413,8 +464,11 @@ def main() -> int:
         )
         page.wait_for_timeout(400)
         after = page.evaluate("document.querySelector('.em-content').scrollTop")
-        check("scroll position survives a like/unlike re-render", abs(after - before) < 40,
-              f"{before:.0f} -> {after:.0f} px")
+        check(
+            "scroll position survives a like/unlike re-render",
+            abs(after - before) < 40,
+            f"{before:.0f} -> {after:.0f} px",
+        )
 
         # ── Full player: rebuilds + listener growth on VOD tracks ────────────
         page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -423,7 +477,7 @@ def main() -> int:
         page.wait_for_timeout(150)
         page.evaluate("document.querySelectorAll('.em-row')[0].click()")  # play a track
         page.wait_for_timeout(150)
-        page.evaluate("document.querySelector('.em-mini').click()")      # open full player
+        page.evaluate("document.querySelector('.em-mini').click()")  # open full player
         page.wait_for_selector("[data-testid=em-fp-next]", timeout=5000)
 
         cdp = page.context.new_cdp_session(page)
@@ -452,8 +506,11 @@ def main() -> int:
         )
         grown = listeners()
         check("10 track changes rebuild the player at most 11 times", rebuilt <= 11, f"{rebuilt} rebuilds")
-        check("no window-listener growth across 10 track changes", grown - base_listeners <= 2,
-              f"{base_listeners} -> {grown}")
+        check(
+            "no window-listener growth across 10 track changes",
+            grown - base_listeners <= 2,
+            f"{base_listeners} -> {grown}",
+        )
         page.evaluate("document.querySelector('[data-testid=em-fp-collapse]')?.click()")
         page.wait_for_timeout(100)
 
@@ -476,8 +533,11 @@ def main() -> int:
         )
         page.wait_for_timeout(250)
         rendered = page.evaluate("__qs('.em-row')")
-        check("8 keystrokes in the radio filter under 60 ms (debounced)", 0 <= type_ms < 60,
-              f"{type_ms:.0f} ms, {rendered} rows after the debounce")
+        check(
+            "8 keystrokes in the radio filter under 60 ms (debounced)",
+            0 <= type_ms < 60,
+            f"{type_ms:.0f} ms, {rendered} rows after the debounce",
+        )
 
         # ── Search: 50 results ───────────────────────────────────────────────
         page.evaluate("__click('[data-testid=em-nav-1]')")
@@ -503,8 +563,7 @@ def main() -> int:
         page.wait_for_timeout(600)
         cards = page.evaluate("__qs('[data-podcast-url]')")
         covers = page.evaluate("__qs('[data-podcast-url] .em-card-cover')")
-        check("podcast grid renders covers for every card", cards > 0 and covers == cards,
-              f"{covers}/{cards} covers")
+        check("podcast grid renders covers for every card", cards > 0 and covers == cards, f"{covers}/{cards} covers")
 
         # ── NAS library section (browse what was downloaded) ─────────────────
         page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -514,12 +573,13 @@ def main() -> int:
 
         page.evaluate("__click('[data-testid=em-nas-play]')")
         page.wait_for_timeout(150)
-        check("play-all on the NAS list starts playback",
-              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+        check(
+            "play-all on the NAS list starts playback",
+            page.evaluate("document.querySelector('.em-mini').style.display") == "flex",
+        )
 
         page.evaluate(
-            "document.querySelectorAll('[data-testid=em-nas-library] .em-row')[0]"
-            ".querySelector('.hidden-idx').click()"
+            "document.querySelectorAll('[data-testid=em-nas-library] .em-row')[0].querySelector('.hidden-idx').click()"
         )
         page.wait_for_selector(".em-menu .em-menuitem")
         page.evaluate(
@@ -528,8 +588,11 @@ def main() -> int:
         )
         page.wait_for_timeout(400)
         after_rows = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
-        check("deleting a NAS track removes it from the list", after_rows == nas_rows - 1,
-              f"{nas_rows} -> {after_rows} rows")
+        check(
+            "deleting a NAS track removes it from the list",
+            after_rows == nas_rows - 1,
+            f"{nas_rows} -> {after_rows} rows",
+        )
 
         # ── Playlist rename (parity with the phone app) ──────────────────────
         page.evaluate("__click('[data-playlist-id]')")
@@ -545,12 +608,17 @@ def main() -> int:
         page.evaluate("document.querySelector('.em-row').focus()")
         role = page.evaluate("document.querySelector('.em-row').getAttribute('role')")
         tabindex = page.evaluate("document.querySelector('.em-row').tabIndex")
-        check("a row is a real button for the keyboard", role == "button" and tabindex == 0,
-              f"role={role} tabIndex={tabindex}")
+        check(
+            "a row is a real button for the keyboard",
+            role == "button" and tabindex == 0,
+            f"role={role} tabIndex={tabindex}",
+        )
         page.keyboard.press("Enter")
         page.wait_for_timeout(200)
-        check("Enter on a focused row starts playback",
-              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+        check(
+            "Enter on a focused row starts playback",
+            page.evaluate("document.querySelector('.em-mini').style.display") == "flex",
+        )
 
         # ── Playback rate chip ───────────────────────────────────────────────
         page.evaluate("document.querySelector('.em-mini').click()")
@@ -560,8 +628,11 @@ def main() -> int:
         page.wait_for_timeout(80)
         rate_after = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
         stored = page.evaluate("localStorage.getItem('ethos.music.rate')")
-        check("the speed chip cycles and persists", rate_before != rate_after and stored == "1.25",
-              f"{rate_before} -> {rate_after}, stored {stored}")
+        check(
+            "the speed chip cycles and persists",
+            rate_before != rate_after and stored == "1.25",
+            f"{rate_before} -> {rate_after}, stored {stored}",
+        )
         page.keyboard.press("Escape")
         page.wait_for_timeout(100)
 
@@ -574,8 +645,11 @@ def main() -> int:
         page.keyboard.press("ArrowRight")
         page.wait_for_timeout(120)
         second_title = page.evaluate("document.querySelector('.em-track-title')?.textContent")
-        check("ArrowRight skips to the next track", second_title and second_title != first_title,
-              f"{first_title} -> {second_title}")
+        check(
+            "ArrowRight skips to the next track",
+            second_title and second_title != first_title,
+            f"{first_title} -> {second_title}",
+        )
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
         check("Escape closes the full player", page.evaluate("__qs('.em-full')") == 0)
@@ -590,8 +664,10 @@ def main() -> int:
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
         check("Escape closes the rename dialog", page.evaluate("__qs('[data-testid=em-rename-input]')") == 0)
-        check("focus returns to the button that opened the dialog",
-              page.evaluate("document.activeElement?.getAttribute('data-testid')") == "em-playlist-rename")
+        check(
+            "focus returns to the button that opened the dialog",
+            page.evaluate("document.activeElement?.getAttribute('data-testid')") == "em-playlist-rename",
+        )
 
         # ── Settings: the shared folder picker fills the path ─────────────────
         page.evaluate("__click('[data-testid=em-nav-5]')")
@@ -623,12 +699,15 @@ def main() -> int:
         page.evaluate("__click('[data-testid=em-nav-4]')")
         page.wait_for_timeout(500)
         library_after = CALLS.count("/api/music/library")
-        check("a download invalidates the cached NAS list", library_after > library_before,
-              f"{library_before} -> {library_after} GET /library")
+        check(
+            "a download invalidates the cached NAS list",
+            library_after > library_before,
+            f"{library_before} -> {library_after} GET /library",
+        )
 
         # ── The library retries when /state failed ───────────────────────────
         MODE["state_fail"] = True
-        page2 = context.new_page()   # same context, fresh JS realm
+        page2 = context.new_page()  # same context, fresh JS realm
         page2.on("pageerror", lambda e: errors.append(str(e)))
         # No cached copy: the retry card is the only way back in.
         page2.add_init_script("try { localStorage.removeItem('ethos.music.stateCache'); } catch (e) {}")
@@ -641,8 +720,10 @@ def main() -> int:
         MODE["state_fail"] = False
         page2.click("[data-testid=em-retry-load]")
         page2.wait_for_timeout(600)
-        check("retry loads the library without reopening the window",
-              page2.evaluate("__qs('[data-testid=em-load-failed]')") == 0)
+        check(
+            "retry loads the library without reopening the window",
+            page2.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
+        )
         page2.close()
 
         # ── Podcast chapters (parity with the phone app) ─────────────────────
@@ -654,8 +735,7 @@ def main() -> int:
         page.evaluate("document.querySelector('.em-row .hidden-idx').click()")
         page.wait_for_selector(".em-menu .em-menuitem")
         chapter_item = page.evaluate(
-            "Array.from(document.querySelectorAll('.em-menu .em-menuitem'))"
-            ".some(b => /Chapters/.test(b.textContent))"
+            "Array.from(document.querySelectorAll('.em-menu .em-menuitem')).some(b => /Chapters/.test(b.textContent))"
         )
         check("an episode with a chapters URL offers the chapter list", chapter_item)
         page.evaluate(
@@ -667,8 +747,10 @@ def main() -> int:
         check("the chapter dialog lists every chapter", chapters == 3, f"{chapters} chapters")
         page.evaluate("document.querySelectorAll('[data-testid=em-chapters] button')[1].click()")
         page.wait_for_timeout(300)
-        check("picking a chapter starts playback, not the raw episode",
-              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+        check(
+            "picking a chapter starts playback, not the raw episode",
+            page.evaluate("document.querySelector('.em-mini').style.display") == "flex",
+        )
 
         # ── NAS library filter ───────────────────────────────────────────────
         page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -680,8 +762,9 @@ def main() -> int:
         page.wait_for_timeout(300)
         filtered = page.evaluate("__qs('[data-testid=em-nas-library] .em-row')")
         total_rows = 30
-        check("the NAS filter narrows the downloaded list", 0 < filtered < total_rows,
-              f"{filtered} of {total_rows} rows")
+        check(
+            "the NAS filter narrows the downloaded list", 0 < filtered < total_rows, f"{filtered} of {total_rows} rows"
+        )
         page.evaluate("""(() => {
             const f = document.querySelector('[data-testid=em-nas-search]');
             f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true }));
@@ -698,22 +781,32 @@ def main() -> int:
         page.wait_for_timeout(900)
         order_calls = [b for path, b in BODIES if path.endswith("/order")]
         keys = order_calls[-1].get("keys", []) if order_calls else []
-        check("moving a playlist row persists the new key order",
-              bool(order_calls) and len(keys) == 500 and keys[0].startswith("p0") and keys[1].startswith("p0"),
-              f"{len(order_calls)} PATCH, first keys {keys[:2]}")
+        check(
+            "moving a playlist row persists the new key order",
+            bool(order_calls) and len(keys) == 500 and keys[0].startswith("p0") and keys[1].startswith("p0"),
+            f"{len(order_calls)} PATCH, first keys {keys[:2]}",
+        )
 
         page.set_input_files(
             "[data-testid=em-pl-import-file]",
-            files=[{"name": "lista.m3u", "mimeType": "audio/x-mpegurl",
-                    "buffer": b"#EXTM3U\n#EXTINF:1,A\nhttps://youtu.be/vid1\n#EXTINF:1,B\nhttps://youtu.be/vid2\n"}],
+            files=[
+                {
+                    "name": "lista.m3u",
+                    "mimeType": "audio/x-mpegurl",
+                    "buffer": b"#EXTM3U\n#EXTINF:1,A\nhttps://youtu.be/vid1\n#EXTINF:1,B\nhttps://youtu.be/vid2\n",
+                }
+            ],
         )
         page.wait_for_timeout(600)
         toasts = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
         check("M3U import reports how many tracks matched", "Added 2 tracks" in toasts, toasts[:120])
 
         import_calls = [b for path, b in BODIES if path.endswith("/import-m3u")]
-        check("M3U import posts the file content", bool(import_calls) and "#EXTM3U" in import_calls[-1].get("content", ""),
-              f"{len(import_calls)} POST")
+        check(
+            "M3U import posts the file content",
+            bool(import_calls) and "#EXTM3U" in import_calls[-1].get("content", ""),
+            f"{len(import_calls)} POST",
+        )
 
         # A download is handled by the browser, not by page.route — read the anchor
         # from the mutation record, which still references the (already removed) node.
@@ -733,8 +826,7 @@ def main() -> int:
         page.click("[data-testid=em-pl-export]")
         page.wait_for_timeout(300)
         href = page.evaluate("window.__exportHref || ''")
-        check("ZIP export builds the tokenised playlist URL",
-              "playlist_id=" in href and "token=" in href, href[:140])
+        check("ZIP export builds the tokenised playlist URL", "playlist_id=" in href and "token=" in href, href[:140])
 
         # ── Queue: move, remove, clear ───────────────────────────────────────
         page.evaluate("document.querySelector('.em-playcircle').click()")
@@ -752,14 +844,20 @@ def main() -> int:
         swapped = page.evaluate(
             "Array.from(document.querySelectorAll('.em-queuepanel .em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
         )
-        check("moving a queue row swaps it with the one above", swapped == list(reversed(first_titles)),
-              f"{first_titles} -> {swapped}")
+        check(
+            "moving a queue row swaps it with the one above",
+            swapped == list(reversed(first_titles)),
+            f"{first_titles} -> {swapped}",
+        )
 
         page.evaluate("document.querySelectorAll('[data-testid=em-queue-remove]')[0].click()")
         page.wait_for_timeout(150)
         after_remove = page.evaluate("__qs('.em-queuepanel .em-row')")
-        check("removing a queue row drops exactly one row", after_remove == queue_rows - 1,
-              f"{queue_rows} -> {after_remove}")
+        check(
+            "removing a queue row drops exactly one row",
+            after_remove == queue_rows - 1,
+            f"{queue_rows} -> {after_remove}",
+        )
 
         page.click("[data-testid=em-queue-clear]")
         page.wait_for_timeout(150)
@@ -792,27 +890,27 @@ def main() -> int:
         page.evaluate("__click('.em-card')")
         page.wait_for_selector(".em-row", timeout=5000)
         page.wait_for_timeout(150)
-        page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # episode 1 plays
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")  # episode 1 plays
         page.wait_for_timeout(150)
         page.evaluate("document.querySelector('.em-mini').click()")
         page.wait_for_selector("[data-testid=em-fp-rate]", timeout=5000)
         # The chip cycles through RATES from wherever the global rate is; walk to 1,5×.
         for _ in range(4):
             current = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
-            if current.replace('.', ',') == "1,5×":
+            if current.replace(".", ",") == "1,5×":
                 break
             page.click("[data-testid=em-fp-rate]")
             page.wait_for_timeout(80)
         per_podcast = page.evaluate("localStorage.getItem('ethos.music.podcastRate') || ''")
-        check("a podcast remembers its own speed", '"pod1":1.5' in per_podcast.replace(' ', ''), per_podcast)
+        check("a podcast remembers its own speed", '"pod1":1.5' in per_podcast.replace(" ", ""), per_podcast)
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
-        page.evaluate("document.querySelectorAll('.em-row')[1].click()")   # episode 2, same podcast
+        page.evaluate("document.querySelectorAll('.em-row')[1].click()")  # episode 2, same podcast
         page.wait_for_timeout(150)
         page.evaluate("document.querySelector('.em-mini').click()")
         page.wait_for_selector("[data-testid=em-fp-rate]", timeout=5000)
         chip = page.evaluate("document.querySelector('[data-testid=em-fp-rate]').textContent")
-        check("the next episode of that podcast keeps the speed", chip.replace('.', ',') == "1,5×", chip)
+        check("the next episode of that podcast keeps the speed", chip.replace(".", ",") == "1,5×", chip)
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
 
@@ -855,8 +953,11 @@ def main() -> int:
         page.wait_for_selector("[data-testid=em-stat-liked]", timeout=5000)
         liked_stat = page.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
         playlists_stat = page.evaluate("document.querySelector('[data-testid=em-stat-playlists]').textContent")
-        check("home shows the library numbers", "2000" in liked_stat and "8" in playlists_stat,
-              f"{liked_stat} | {playlists_stat}")
+        check(
+            "home shows the library numbers",
+            "2000" in liked_stat and "8" in playlists_stat,
+            f"{liked_stat} | {playlists_stat}",
+        )
 
         # ── Search: same query does not refetch ──────────────────────────────
         page.evaluate("__click('[data-testid=em-nav-1]')")
@@ -875,8 +976,11 @@ def main() -> int:
         })()""")
         page.wait_for_timeout(700)
         second = CALLS.count("/api/music/search")
-        check("re-submitting the same search does not refetch", first == 1 and second == 1,
-              f"{first} then {second} requests")
+        check(
+            "re-submitting the same search does not refetch",
+            first == 1 and second == 1,
+            f"{first} then {second} requests",
+        )
         check("no chapter/history noise from the layout checks", True)
 
         # ── Destructive actions ask first (and cancel really cancels) ─────────
@@ -891,8 +995,11 @@ def main() -> int:
         calls = page.evaluate("window.__modal.calls")
         deleted = [c for c in CALLS if c.startswith("/api/music/playlists/")]
         check("deleting a playlist asks for confirmation", bool(calls), str(calls)[:120])
-        check("cancelling the confirmation deletes nothing",
-              not deleted and page.evaluate("__qs('[data-testid=em-pl-up]')") > 0, f"{deleted}")
+        check(
+            "cancelling the confirmation deletes nothing",
+            not deleted and page.evaluate("__qs('[data-testid=em-pl-up]')") > 0,
+            f"{deleted}",
+        )
 
         page.evaluate("window.__modal.mode = 'confirm'")
         CALLS.clear()
@@ -905,7 +1012,7 @@ def main() -> int:
         page.evaluate("window.__modal.mode = 'confirm'")
         page.evaluate("__click('[data-testid=em-nav-4]')")
         page.wait_for_timeout(150)
-        page.evaluate("__click('.em-card')")   # liked collection
+        page.evaluate("__click('.em-card')")  # liked collection
         page.wait_for_selector(".em-row", timeout=5000)
         page.evaluate("document.querySelector('.em-row').click()")
         page.wait_for_timeout(150)
@@ -945,9 +1052,11 @@ def main() -> int:
 
         page.wait_for_timeout(1200)
         states = page.evaluate("window.__posStates.slice(-1)[0] || null")
-        check("the media session gets a numeric position state",
-              bool(states) and isinstance(states.get("duration"), (int, float)) and states["duration"] > 0,
-              str(states))
+        check(
+            "the media session gets a numeric position state",
+            bool(states) and isinstance(states.get("duration"), (int, float)) and states["duration"] > 0,
+            str(states),
+        )
 
         # ── Resume positions and the finished badge ───────────────────────
         page.evaluate("__click('[data-testid=em-nav-2]')")
@@ -965,7 +1074,7 @@ def main() -> int:
             range.dispatchEvent(new Event('change', { bubbles: true }));
         })()""")
         page.wait_for_timeout(200)
-        page.click("[data-testid=em-fp-play]")   # pause -> persists the position
+        page.click("[data-testid=em-fp-play]")  # pause -> persists the position
         page.wait_for_timeout(300)
         stored = page.evaluate("localStorage.getItem('ethos.music.positions') || '{}'")
         has_entry = "ep1" in stored
@@ -973,9 +1082,9 @@ def main() -> int:
 
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
-        page.evaluate("document.querySelectorAll('.em-row')[1].click()")   # switch to episode 2
+        page.evaluate("document.querySelectorAll('.em-row')[1].click()")  # switch to episode 2
         page.wait_for_timeout(250)
-        page.evaluate("document.querySelectorAll('.em-row')[0].click()")   # back to episode 1
+        page.evaluate("document.querySelectorAll('.em-row')[0].click()")  # back to episode 1
         page.wait_for_timeout(400)
         resumed = page.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
         check("replaying the episode announces the resume point", "Resuming" in resumed, resumed[-120:])
@@ -1016,8 +1125,11 @@ def main() -> int:
             "Array.from(document.querySelectorAll('[data-testid=em-nas-library] .em-row .em-row-title')).slice(0, 2).map(n => n.textContent)"
         )
         sort_mode = page.evaluate("localStorage.getItem('ethos.music.nasSort')")
-        check("sorting the NAS list by title reorders it and persists",
-              sort_mode == "title" and titles == ["Z dysku 0", "Z dysku 1"], f"{sort_mode} {titles}")
+        check(
+            "sorting the NAS list by title reorders it and persists",
+            sort_mode == "title" and titles == ["Z dysku 0", "Z dysku 1"],
+            f"{sort_mode} {titles}",
+        )
 
         page.click("[data-testid=em-nas-sort-artist]")
         page.wait_for_timeout(300)
@@ -1025,8 +1137,10 @@ def main() -> int:
         check("artist mode groups the NAS list", artists == 5, f"{artists} artist headers")
         page.evaluate("document.querySelector('[data-testid=em-nas-play-artist]').click()")
         page.wait_for_timeout(200)
-        check("playing one artist from the NAS header starts playback",
-              page.evaluate("document.querySelector('.em-mini').style.display") == "flex")
+        check(
+            "playing one artist from the NAS header starts playback",
+            page.evaluate("document.querySelector('.em-mini').style.display") == "flex",
+        )
 
         # ── Global shortcuts ─────────────────────────────────────────────────
         page.evaluate("__click('[data-testid=em-nav-0]')")
@@ -1035,29 +1149,36 @@ def main() -> int:
         page.wait_for_timeout(200)
         focused = page.evaluate("document.activeElement && document.activeElement.getAttribute('data-testid')")
         check("'/' jumps to search and focuses the field", focused == "em-search", str(focused))
-        page.evaluate("document.activeElement.blur()")   # shortcuts ignore typing
+        page.evaluate("document.activeElement.blur()")  # shortcuts ignore typing
         page.keyboard.press("?")
         page.wait_for_selector("[data-testid=em-shortcuts]", timeout=5000)
         keys = page.evaluate("document.querySelector('[data-testid=em-shortcuts]').textContent")
-        check("'?' lists the shortcuts",
-              "Escape" in keys and "Space" in keys and "/" in keys, keys[:80])
+        check("'?' lists the shortcuts", "Escape" in keys and "Space" in keys and "/" in keys, keys[:80])
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
 
         # ── Cache-first boot (stale-while-revalidate) ────────────────────────
         # A small cached library (the mocked 6 000-track one exceeds the cache cap,
         # which is the intended behaviour for huge libraries).
-        cached_payload = json.dumps({
-            "v": 1, "at": int(time.time() * 1000),
-            "state": {"liked": [{"id": "c1", "title": "Z kopii"}, {"id": "c2", "title": "Z kopii 2"}],
-                      "playlists": [], "history": [],
-                      "podcasts": {"subscribed": [], "episodes": {}}},
-        })
+        cached_payload = json.dumps(
+            {
+                "v": 1,
+                "at": int(time.time() * 1000),
+                "state": {
+                    "liked": [{"id": "c1", "title": "Z kopii"}, {"id": "c2", "title": "Z kopii 2"}],
+                    "playlists": [],
+                    "history": [],
+                    "podcasts": {"subscribed": [], "episodes": {}},
+                },
+            }
+        )
         MODE["state_delay"] = 0.8
         MODE["state_title_suffix"] = ""
         boot3 = context.new_page()
         boot3.on("pageerror", lambda e: errors.append(str(e)))
-        boot3.add_init_script(f"try {{ localStorage.setItem('ethos.music.stateCache', {json.dumps(cached_payload)}); }} catch (e) {{}}")
+        boot3.add_init_script(
+            f"try {{ localStorage.setItem('ethos.music.stateCache', {json.dumps(cached_payload)}); }} catch (e) {{}}"
+        )
         build_router(boot3)
         t0 = time.monotonic()
         boot3.goto(base)
@@ -1065,12 +1186,10 @@ def main() -> int:
         cached_ms = (time.monotonic() - t0) * 1000
         cached_count = boot3.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
         print(f"  [INFO] cached boot painted after {cached_ms:.0f} ms with an 800 ms /state delay")
-        check("the cached library paints before /state answers", cached_count.startswith("2"),
-              f"tile {cached_count!r}")
+        check("the cached library paints before /state answers", cached_count.startswith("2"), f"tile {cached_count!r}")
         boot3.wait_for_timeout(1400)
         after_count = boot3.evaluate("document.querySelector('[data-testid=em-stat-liked]').textContent")
-        check("the network answer replaces the cached copy", after_count.startswith("2000"),
-              f"tile {after_count!r}")
+        check("the network answer replaces the cached copy", after_count.startswith("2000"), f"tile {after_count!r}")
         MODE["state_delay"] = 0.0
         boot3.close()
 
@@ -1097,9 +1216,11 @@ def main() -> int:
         boot5.evaluate(JS_HELPERS)
         boot5.wait_for_timeout(700)
         toast_text = boot5.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
-        check("a failed refresh keeps the cached copy and says so",
-              "last library copy" in toast_text and boot5.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
-              toast_text[:120])
+        check(
+            "a failed refresh keeps the cached copy and says so",
+            "last library copy" in toast_text and boot5.evaluate("__qs('[data-testid=em-load-failed]')") == 0,
+            toast_text[:120],
+        )
         MODE["state_fail"] = False
         boot5.close()
 
@@ -1123,7 +1244,7 @@ def main() -> int:
             r.value = '999';                                  // 59,9 s z 60 s
             r.dispatchEvent(new Event('change', { bubbles: true }));
         })()""")
-        fin.wait_for_timeout(2500)                            # let it end
+        fin.wait_for_timeout(2500)  # let it end
         finished_keys = fin.evaluate("localStorage.getItem('ethos.music.finished') || '{}'")
         check("a track played to the end is remembered as finished", "ep1" in finished_keys, finished_keys[:120])
         fin.keyboard.press("Escape")
@@ -1182,8 +1303,11 @@ def main() -> int:
         w2.keyboard.press("l")
         w2.wait_for_timeout(500)
         like_posts = [c for c in CALLS if c == "/api/music/liked"]
-        check("only the newest window reacts to the like shortcut", len(like_posts) == 1,
-              f"{len(like_posts)} POST /liked (before aria-pressed={before})")
+        check(
+            "only the newest window reacts to the like shortcut",
+            len(like_posts) == 1,
+            f"{len(like_posts)} POST /liked (before aria-pressed={before})",
+        )
         w1.close()
         w2.close()
 
@@ -1202,8 +1326,7 @@ def main() -> int:
         resumed.evaluate(JS_HELPERS)
         resumed.wait_for_selector("[data-testid=em-resume-shelf]", timeout=5000)
         card_text = resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').textContent")
-        check("home lists the half-listened episode", "Odcinek 1" in card_text and "left" in card_text,
-              card_text[:80])
+        check("home lists the half-listened episode", "Odcinek 1" in card_text and "left" in card_text, card_text[:80])
 
         resumed.evaluate("document.querySelector('[data-testid=em-resume-card]').click()")
         resumed.wait_for_timeout(400)
@@ -1245,8 +1368,11 @@ def main() -> int:
         resumed.click("[data-testid=em-ep-filter-unplayed]")
         resumed.wait_for_timeout(250)
         unplayed_rows = resumed.evaluate("__qs('.em-row')")
-        check("the played filter hides unplayed episodes and vice versa",
-              played_rows == 0 and unplayed_rows == 2, f"played={played_rows} unplayed={unplayed_rows}")
+        check(
+            "the played filter hides unplayed episodes and vice versa",
+            played_rows == 0 and unplayed_rows == 2,
+            f"played={played_rows} unplayed={unplayed_rows}",
+        )
         resumed.click("[data-testid=em-ep-filter-all]")
         resumed.wait_for_timeout(200)
         resumed.evaluate("__click('[data-testid=em-nav-0]')")
@@ -1280,8 +1406,11 @@ def main() -> int:
             const fp = document.querySelector('.em-full');
             return { role: fp.getAttribute('role'), modal: fp.getAttribute('aria-modal'), label: fp.getAttribute('aria-label') };
         })()""")
-        check("the player is announced as a dialog",
-              dialog == {"role": "dialog", "modal": "true", "label": "Player"}, str(dialog))
+        check(
+            "the player is announced as a dialog",
+            dialog == {"role": "dialog", "modal": "true", "label": "Player"},
+            str(dialog),
+        )
         focused = a11y.evaluate("document.activeElement?.getAttribute('data-testid')")
         check("opening the player moves focus inside it", focused == "em-fp-collapse", str(focused))
         live = a11y.evaluate("document.querySelector('[data-testid=em-live]')?.textContent || ''")
@@ -1294,8 +1423,11 @@ def main() -> int:
         a11y.wait_for_timeout(150)
         panel_gone = a11y.evaluate("__qs('.em-queuepanel')") == 0
         player_open = a11y.evaluate("__qs('.em-full')") == 1
-        check("Escape closes the queue panel first", panel_role == "dialog" and panel_gone and player_open,
-              f"role={panel_role} panelGone={panel_gone} playerOpen={player_open}")
+        check(
+            "Escape closes the queue panel first",
+            panel_role == "dialog" and panel_gone and player_open,
+            f"role={panel_role} panelGone={panel_gone} playerOpen={player_open}",
+        )
         a11y.keyboard.press("Escape")
         a11y.wait_for_timeout(150)
         check("Escape then closes the player", a11y.evaluate("__qs('.em-full')") == 0)
@@ -1317,7 +1449,7 @@ def main() -> int:
         a11y.evaluate("__click('[data-testid=em-nav-4]')")
         a11y.wait_for_selector("[data-testid=em-nas-refresh]", timeout=5000)
         MODE["library_fail_once"] = True
-        a11y.click("[data-testid=em-nas-refresh]")     # forces a refetch, which fails once
+        a11y.click("[data-testid=em-nas-refresh]")  # forces a refetch, which fails once
         a11y.wait_for_timeout(500)
         retry_btn = a11y.evaluate("__qs('[data-testid=em-nas-retry]')")
         check("a failed NAS listing offers a retry", retry_btn == 1, f"{retry_btn} buttons")
@@ -1339,7 +1471,7 @@ def main() -> int:
         swipe.evaluate(JS_HELPERS)
         swipe.evaluate("__click('[data-testid=em-nav-4]')")
         swipe.wait_for_timeout(200)
-        swipe.evaluate("__click('.em-card')")          # liked collection
+        swipe.evaluate("__click('.em-card')")  # liked collection
         swipe.wait_for_selector("[data-swipe=liked] .em-row", timeout=5000)
         swipe.wait_for_timeout(200)
 
@@ -1376,8 +1508,11 @@ def main() -> int:
         drag("[data-swipe=liked] .em-row", -90)
         offset = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)")
         strip_actions = swipe.evaluate("__qs('[data-swipe=liked] [data-testid=em-swipe-action]')")
-        check("a left swipe reveals the action strip", offset <= -56 and strip_actions >= 2,
-              f"x={offset}, {strip_actions} actions")
+        check(
+            "a left swipe reveals the action strip",
+            offset <= -56 and strip_actions >= 2,
+            f"x={offset}, {strip_actions} actions",
+        )
 
         swipe.evaluate("""(() => {
             const stats = Array.from(document.querySelectorAll('[data-swipe=liked] [data-testid=em-swipe-action]'));
@@ -1387,8 +1522,11 @@ def main() -> int:
         swipe.wait_for_timeout(300)
         toasts = swipe.evaluate("window.__toasts.map(t => t[0]).join(' | ')")
         closed = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)") == 0
-        check("a swipe action runs and closes the strip", "Added to queue" in toasts and closed,
-              f"{toasts[-40:]} closed={closed}")
+        check(
+            "a swipe action runs and closes the strip",
+            "Added to queue" in toasts and closed,
+            f"{toasts[-40:]} closed={closed}",
+        )
 
         drag("[data-swipe=liked] .em-row", 0, 120, steps=6)
         vertical = swipe.evaluate("Number(document.querySelector('[data-swipe=liked]').dataset.x || 0)")
@@ -1425,8 +1563,7 @@ def main() -> int:
         swipe.mouse.move(mini["x"] + mini["width"] / 2, mini["y"] - 70, steps=6)
         swipe.mouse.up()
         swipe.wait_for_timeout(300)
-        check("swiping up on the mini bar opens the player",
-              swipe.evaluate("__qs('.em-full')") == 1)
+        check("swiping up on the mini bar opens the player", swipe.evaluate("__qs('.em-full')") == 1)
 
         full = row_box(".em-full")
         swipe.mouse.move(full["x"] + full["width"] / 2, full["y"] + 60)
@@ -1468,15 +1605,16 @@ def main() -> int:
         handle = box_of(drag_page.locator("[data-reorder-list] [data-drag-handle]").first)
         drag_page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
         drag_page.mouse.down()
-        drag_page.mouse.move(handle["x"] + handle["width"] / 2,
-                             second["y"] + second["height"] * 0.9, steps=10)
+        drag_page.mouse.move(handle["x"] + handle["width"] / 2, second["y"] + second["height"] * 0.9, steps=10)
         drag_page.mouse.up()
         drag_page.wait_for_timeout(900)
         order_calls = [b for path, b in BODIES if path.endswith("/order")]
         keys = order_calls[-1].get("keys", []) if order_calls else []
-        check("dragging a playlist row persists the new order",
-              bool(order_calls) and keys[:2] == ["p01|Utwór numer 1", "p00|Utwór numer 0"],
-              f"{len(order_calls)} PATCH, first keys {keys[:2]}")
+        check(
+            "dragging a playlist row persists the new order",
+            bool(order_calls) and keys[:2] == ["p01|Utwór numer 1", "p00|Utwór numer 0"],
+            f"{len(order_calls)} PATCH, first keys {keys[:2]}",
+        )
 
         drag_page.evaluate("""(() => {
             const row = document.querySelector('[data-reorder-list] [data-reorder-item] .em-row');
@@ -1489,8 +1627,11 @@ def main() -> int:
         drag_page.wait_for_timeout(900)
         alt_calls = [b for path, b in BODIES if path.endswith("/order")]
         alt_keys = alt_calls[-1].get("keys", []) if alt_calls else []
-        check("Alt+ArrowDown moves the focused row", bool(alt_calls) and alt_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
-              f"{len(alt_calls)} PATCH, {alt_keys[:2]}")
+        check(
+            "Alt+ArrowDown moves the focused row",
+            bool(alt_calls) and alt_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
+            f"{len(alt_calls)} PATCH, {alt_keys[:2]}",
+        )
 
         # Drop marker + auto-scroll + undo.
         drag_page.wait_for_timeout(200)
@@ -1503,10 +1644,13 @@ def main() -> int:
         marker = drag_page.evaluate("__qs('[data-testid=em-drop-line]')")
         check("a drag shows where the row will land", marker == 1, f"{marker} markers")
         scroll_before = drag_page.evaluate("document.querySelector('.em-content').scrollTop")
-        drag_page.wait_for_timeout(600)     # hold near the bottom edge
+        drag_page.wait_for_timeout(600)  # hold near the bottom edge
         scroll_after = drag_page.evaluate("document.querySelector('.em-content').scrollTop")
-        check("dragging to the edge auto-scrolls the list", scroll_after > scroll_before,
-              f"{scroll_before} -> {scroll_after}")
+        check(
+            "dragging to the edge auto-scrolls the list",
+            scroll_after > scroll_before,
+            f"{scroll_before} -> {scroll_after}",
+        )
         drag_page.mouse.up()
         drag_page.wait_for_timeout(900)
         marker_after = drag_page.evaluate("__qs('[data-testid=em-drop-line]')")
@@ -1520,13 +1664,15 @@ def main() -> int:
             drag_page.wait_for_timeout(500)
             undo_calls = [b for path, b in BODIES if path.endswith("/order")]
             undo_keys = undo_calls[-1].get("keys", []) if undo_calls else []
-            check("the undo restores the previous order",
-                  bool(undo_calls) and undo_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
-                  f"{len(undo_calls)} PATCH, {undo_keys[:2]}")
+            check(
+                "the undo restores the previous order",
+                bool(undo_calls) and undo_keys[:2] == ["p00|Utwór numer 0", "p01|Utwór numer 1"],
+                f"{len(undo_calls)} PATCH, {undo_keys[:2]}",
+            )
         else:
             check("the undo restores the previous order", False, "no undo chip")
 
-        drag_page.evaluate("__click('.em-playcircle')")   # queue the playlist
+        drag_page.evaluate("__click('.em-playcircle')")  # queue the playlist
         drag_page.wait_for_timeout(250)
         drag_page.evaluate("document.querySelector('.em-mini').click()")
         drag_page.wait_for_selector("[data-testid=em-fp-queue]", timeout=5000)
@@ -1540,16 +1686,17 @@ def main() -> int:
         q_second = box_of(drag_page.locator(".em-queuepanel [data-reorder-item]").nth(1))
         drag_page.mouse.move(q_handle["x"] + q_handle["width"] / 2, q_handle["y"] + q_handle["height"] / 2)
         drag_page.mouse.down()
-        drag_page.mouse.move(q_handle["x"] + q_handle["width"] / 2,
-                             q_second["y"] + q_second["height"] * 0.9, steps=10)
+        drag_page.mouse.move(q_handle["x"] + q_handle["width"] / 2, q_second["y"] + q_second["height"] * 0.9, steps=10)
         drag_page.mouse.up()
         drag_page.wait_for_timeout(350)
         titles_after = drag_page.evaluate(
             "Array.from(document.querySelectorAll('.em-queuepanel .em-row-title')).slice(0, 3).map(n => n.textContent)"
         )
-        check("dragging a queue row reorders it",
-              titles_after[:2] == [titles_before[1], titles_before[0]],
-              f"{titles_before} -> {titles_after}")
+        check(
+            "dragging a queue row reorders it",
+            titles_after[:2] == [titles_before[1], titles_before[0]],
+            f"{titles_before} -> {titles_after}",
+        )
         drag_page.keyboard.press("Escape")
         drag_page.wait_for_timeout(150)
         drag_page.close()
@@ -1573,10 +1720,15 @@ def main() -> int:
         CALLS.clear()
         fav.evaluate("document.querySelectorAll('[data-testid=em-row-heart]')[0].click()")
         fav.wait_for_timeout(400)
-        heart_state = fav.evaluate("document.querySelectorAll('[data-testid=em-row-heart]')[0].getAttribute('aria-pressed')")
+        heart_state = fav.evaluate(
+            "document.querySelectorAll('[data-testid=em-row-heart]')[0].getAttribute('aria-pressed')"
+        )
         likes = [c for c in CALLS if c == "/api/music/liked"]
-        check("the row heart likes the track", heart_state == "true" and len(likes) == 1,
-              f"aria-pressed={heart_state}, {len(likes)} /liked")
+        check(
+            "the row heart likes the track",
+            heart_state == "true" and len(likes) == 1,
+            f"aria-pressed={heart_state}, {len(likes)} /liked",
+        )
 
         fav.click("[data-testid=em-filter-liked]")
         fav.wait_for_timeout(300)
@@ -1600,8 +1752,11 @@ def main() -> int:
         )
         liked_mode = fav.evaluate("localStorage.getItem('ethos.music.likedSort')")
         ordered = first_titles == sorted(first_titles, key=str.casefold)
-        check("sorting the liked collection by title works and persists",
-              liked_mode == "title" and ordered, f"{liked_mode} {first_titles}")
+        check(
+            "sorting the liked collection by title works and persists",
+            liked_mode == "title" and ordered,
+            f"{liked_mode} {first_titles}",
+        )
 
         # Playlist grid sorting.
         fav.evaluate("__click('[data-testid=em-nav-4]')")
@@ -1612,8 +1767,11 @@ def main() -> int:
         cards = fav.evaluate(
             "Array.from(document.querySelectorAll('[data-playlist-id] .em-card-label')).map(n => n.textContent)"
         )
-        check("the playlist grid sorts and remembers the mode", playlist_mode == "newest" and len(cards) >= 8,
-              f"{playlist_mode}, {len(cards)} cards")
+        check(
+            "the playlist grid sorts and remembers the mode",
+            playlist_mode == "newest" and len(cards) >= 8,
+            f"{playlist_mode}, {len(cards)} cards",
+        )
         fav.close()
 
         # ── Swipe the content to change tabs ─────────────────────────────────
@@ -1651,18 +1809,23 @@ def main() -> int:
         tswipe_point(px, py, -120)
         after_tab = active_tab()
         heading = tabs.evaluate("document.querySelector('.em-h1')?.textContent || ''")
-        check("swiping the content switches to the next tab", after_tab == before_tab + 1,
-              f"{before_tab} -> {after_tab}, heading {heading[:24]!r}")
+        check(
+            "swiping the content switches to the next tab",
+            after_tab == before_tab + 1,
+            f"{before_tab} -> {after_tab}, heading {heading[:24]!r}",
+        )
 
         px, py = content_padding_point()
         tswipe_point(px, py, 120)
-        check("swiping back returns to the previous tab", active_tab() == before_tab,
-              f"tab {active_tab()}")
+        check("swiping back returns to the previous tab", active_tab() == before_tab, f"tab {active_tab()}")
 
         shelf = tbox("[data-testid=em-resume-shelf]")
         tswipe_point(shelf["x"] + shelf["width"] / 2, shelf["y"] + shelf["height"] / 2, -120)
-        check("a swipe inside the shelf scrolls it instead of switching tabs",
-              active_tab() == before_tab, f"tab {active_tab()}")
+        check(
+            "a swipe inside the shelf scrolls it instead of switching tabs",
+            active_tab() == before_tab,
+            f"tab {active_tab()}",
+        )
 
         # ── Player artwork and mini bar skip tracks ──────────────────────────
         # A resume card queues a single episode; use a real list so "next" moves.
@@ -1682,8 +1845,11 @@ def main() -> int:
         tabs.mouse.up()
         tabs.wait_for_timeout(350)
         second_title = tabs.evaluate("document.querySelector('.em-track-title')?.textContent")
-        check("swiping the artwork skips to the next track",
-              second_title and second_title != first_title, f"{first_title} -> {second_title}")
+        check(
+            "swiping the artwork skips to the next track",
+            second_title and second_title != first_title,
+            f"{first_title} -> {second_title}",
+        )
         tabs.keyboard.press("Escape")
         tabs.wait_for_timeout(150)
 
@@ -1694,8 +1860,7 @@ def main() -> int:
         tabs.mouse.up()
         tabs.wait_for_timeout(300)
         mini_title = tabs.evaluate("document.querySelector('.em-mini-title')?.textContent")
-        check("swiping the mini bar skips too", mini_title != second_title,
-              f"{second_title} -> {mini_title}")
+        check("swiping the mini bar skips too", mini_title != second_title, f"{second_title} -> {mini_title}")
         tabs.close()
 
         # ── A card swipes like a row ─────────────────────────────────────────
@@ -1719,12 +1884,13 @@ def main() -> int:
         cards.mouse.move(cx - 90, cy, steps=8)
         cards.mouse.up()
         cards.wait_for_timeout(300)
-        card_offset = cards.evaluate(
-            "Number(document.querySelector('[data-swipe=card-playlist]').dataset.x || 0)"
-        )
+        card_offset = cards.evaluate("Number(document.querySelector('[data-swipe=card-playlist]').dataset.x || 0)")
         card_actions = cards.evaluate("__qs('[data-swipe=card-playlist] [data-testid=em-swipe-action]')")
-        check("a playlist card swipes open with its actions",
-              card_offset <= -56 and card_actions >= 2, f"x={card_offset}, {card_actions} actions")
+        check(
+            "a playlist card swipes open with its actions",
+            card_offset <= -56 and card_actions >= 2,
+            f"x={card_offset}, {card_actions} actions",
+        )
         cards.close()
 
         # ── Likes stay in sync across views ──────────────────────────────────
@@ -1749,8 +1915,7 @@ def main() -> int:
             "document.querySelectorAll('[data-testid=em-card-heart]')[0].getAttribute('aria-pressed')"
         )
         check("a card heart toggles the like", pressed == "true", f"aria-pressed={pressed}")
-        check("the home Liked tracks tile follows a like", tile_after != tile_before,
-              f"{tile_before} -> {tile_after}")
+        check("the home Liked tracks tile follows a like", tile_after != tile_before, f"{tile_before} -> {tile_after}")
 
         # Liking from the mini bar must repaint a row heart of the same track.
         likes_page.evaluate("__click('[data-testid=em-nav-4]')")
@@ -1772,13 +1937,18 @@ def main() -> int:
                 .find(h => h.getAttribute('data-like-key') === key);
             return heart ? heart.getAttribute('aria-pressed') : 'missing';
         })()""")
-        check("a like from the mini bar repaints the matching row heart",
-              row_pressed in ("true", "false"), f"aria-pressed={row_pressed}")
+        check(
+            "a like from the mini bar repaints the matching row heart",
+            row_pressed in ("true", "false"),
+            f"aria-pressed={row_pressed}",
+        )
 
         # NAS liked-only chip.
         likes_page.evaluate("__click('[data-testid=em-nav-4]')")
         likes_page.wait_for_selector("[data-testid=em-nas-liked]", timeout=5000)
-        likes_page.evaluate("document.querySelectorAll('[data-testid=em-nas-library] [data-testid=em-row-heart]')[0].click()")
+        likes_page.evaluate(
+            "document.querySelectorAll('[data-testid=em-nas-library] [data-testid=em-row-heart]')[0].click()"
+        )
         likes_page.wait_for_timeout(400)
         likes_page.click("[data-testid=em-nas-liked]")
         likes_page.wait_for_timeout(400)
