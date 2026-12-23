@@ -15,11 +15,13 @@ from ui_wait import wait_for_js
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT.parent / "ethos-packages" / "ethos-shares"
 DATA = Path(tempfile.mkdtemp(prefix="ethos-shares-package-ui-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "shares-package-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "shares-package-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 results = []
@@ -58,34 +60,56 @@ def main() -> int:
     installed = DATA / "packages" / "apps" / "ethos-shares"
     (installed / "frontend").mkdir(parents=True)
     (installed / "frontend" / "app-shell.js").write_text(
-        (PACKAGE / "frontend" / "app-shell.js").read_text(encoding="utf-8"), encoding="utf-8")
+        (PACKAGE / "frontend" / "app-shell.js").read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (installed / "icon.svg").write_text((PACKAGE / "icon.svg").read_text(encoding="utf-8"), encoding="utf-8")
-    packages_store.add_package({
-        "id": "ethos-shares", "name": "Samba Shares", "version": "1.3.0",
-        "icon": "📁", "description": "Samba shares UI test", "trust": "pinned",
-        "ui": {"mode": "native", "entry": "frontend/app-shell.js"},
-        "files": [
-            {"path": "frontend/app-shell.js", "url": "local", "sha256": "0" * 64, "mode": 420},
-            {"path": "icon.svg", "url": "local", "sha256": "0" * 64, "mode": 420},
-        ],
-    })
+    packages_store.add_package(
+        {
+            "id": "ethos-shares",
+            "name": "Samba Shares",
+            "version": "1.3.0",
+            "icon": "📁",
+            "description": "Samba shares UI test",
+            "trust": "pinned",
+            "ui": {"mode": "native", "entry": "frontend/app-shell.js"},
+            "files": [
+                {"path": "frontend/app-shell.js", "url": "local", "sha256": "0" * 64, "mode": 420},
+                {"path": "icon.svg", "url": "local", "sha256": "0" * 64, "mode": 420},
+            ],
+        }
+    )
 
     shares = []
     accounts = {
-        "users": [{"username": "alice", "samba_enabled": True},
-                  {"username": "bob", "samba_enabled": False}],
+        "users": [{"username": "alice", "samba_enabled": True}, {"username": "bob", "samba_enabled": False}],
         "groups": [{"name": "storage"}],
     }
     calls = {"add": [], "update": [], "password": [], "delete_account": [], "delete_share": []}
-    originals = {name: getattr(shares_router, name) for name in (
-        "get_shares", "get_status", "get_samba_accounts", "add_share", "update_share",
-        "delete_share", "set_samba_password", "delete_samba_account",
-    )}
+    originals = {
+        name: getattr(shares_router, name)
+        for name in (
+            "get_shares",
+            "get_status",
+            "get_samba_accounts",
+            "add_share",
+            "update_share",
+            "delete_share",
+            "set_samba_password",
+            "delete_samba_account",
+        )
+    }
 
     def fake_add_share(**kwargs):
         calls["add"].append(kwargs)
-        shares.append({**kwargs, "read_only": kwargs["read_only"], "browsable": kwargs["browsable"],
-                       "guest_ok": kwargs["guest_ok"], "writable": not kwargs["read_only"]})
+        shares.append(
+            {
+                **kwargs,
+                "read_only": kwargs["read_only"],
+                "browsable": kwargs["browsable"],
+                "guest_ok": kwargs["guest_ok"],
+                "writable": not kwargs["read_only"],
+            }
+        )
         return {"name": kwargs["name"], "status": "added"}
 
     def fake_update_share(name, **kwargs):
@@ -116,8 +140,12 @@ def main() -> int:
 
     shares_router.get_shares = lambda: list(shares)
     shares_router.get_status = lambda: {
-        "service": "smbd", "active": True, "enabled": True, "samba_installed": True,
-        "missing_tools": [], "install_hint": "",
+        "service": "smbd",
+        "active": True,
+        "enabled": True,
+        "samba_installed": True,
+        "missing_tools": [],
+        "install_hint": "",
     }
     shares_router.get_samba_accounts = lambda: accounts
     shares_router.add_share = fake_add_share
@@ -130,9 +158,17 @@ def main() -> int:
     # mock the router-level service functions the same way as Samba above.
     nfs_exports = []
     nfs_calls = {"add": [], "update": [], "delete": []}
-    nfs_originals = {name: getattr(nfs_router, name) for name in (
-        "get_exports", "get_status", "add_export", "update_export", "delete_export", "install_server",
-    )}
+    nfs_originals = {
+        name: getattr(nfs_router, name)
+        for name in (
+            "get_exports",
+            "get_status",
+            "add_export",
+            "update_export",
+            "delete_export",
+            "install_server",
+        )
+    }
 
     def fake_nfs_add(path, clients, enabled=True):
         nfs_calls["add"].append((path, list(clients), enabled))
@@ -157,8 +193,12 @@ def main() -> int:
 
     nfs_router.get_exports = lambda: list(nfs_exports)
     nfs_router.get_status = lambda: {
-        "nfs_installed": True, "kernel_ready": True, "missing_tools": [], "install_hint": "",
-        "active": True, "config_path": "/etc/exports",
+        "nfs_installed": True,
+        "kernel_ready": True,
+        "missing_tools": [],
+        "install_hint": "",
+        "active": True,
+        "config_path": "/etc/exports",
     }
     nfs_router.add_export = fake_nfs_add
     nfs_router.update_export = fake_nfs_update
@@ -195,7 +235,10 @@ def main() -> int:
             page.evaluate("window.openApp('pkg-ethos-shares')")
             page.wait_for_selector(".sh-root", timeout=15000)
             check("native package shell renders", page.locator(".sh-root").count() == 1)
-            check("shared shell rail is 218px", page.locator(".sh-side").evaluate("el => getComputedStyle(el).width") == "218px")
+            check(
+                "shared shell rail is 218px",
+                page.locator(".sh-side").evaluate("el => getComputedStyle(el).width") == "218px",
+            )
             check("all three views are present", page.locator(".sh-nav-item").count() == 3)
 
             page.click('[data-testid="shares-add"]')
@@ -208,16 +251,21 @@ def main() -> int:
             page.locator('[data-testid="shares-form-write-users"]').select_option("@storage")
             page.click('[data-testid="shares-form-submit"]')
             page.wait_for_selector('[data-testid="shares-row-Media"]', timeout=10000)
-            check("share create sends masks and structured ACLs",
-                  calls["add"] and calls["add"][0]["create_mask"] == "0640"
-                  and calls["add"][0]["directory_mask"] == "0750"
-                  and calls["add"][0]["read_users"] == ["alice"]
-                  and calls["add"][0]["write_users"] == ["@storage"])
+            check(
+                "share create sends masks and structured ACLs",
+                calls["add"]
+                and calls["add"][0]["create_mask"] == "0640"
+                and calls["add"][0]["directory_mask"] == "0750"
+                and calls["add"][0]["read_users"] == ["alice"]
+                and calls["add"][0]["write_users"] == ["@storage"],
+            )
 
             page.click('[data-testid="shares-edit-Media"]')
             page.fill('[data-testid="shares-form-comment"]', "Updated comment")
             page.click('[data-testid="shares-form-submit"]')
-            wait_for_js(page, "document.querySelector('[data-testid=shares-row-Media]')?.innerText.includes('Updated comment')")
+            wait_for_js(
+                page, "document.querySelector('[data-testid=shares-row-Media]')?.innerText.includes('Updated comment')"
+            )
             check("share update keeps ACL fields wired", calls["update"] and calls["update"][0][0] == "Media")
             page.click('[data-testid="shares-edit-Media"]')
             page.check('[data-testid="shares-form-readonly"]')
@@ -239,7 +287,7 @@ def main() -> int:
             page.click('.sh-nav-item[data-view="accounts"]')
             page.wait_for_selector('[data-testid="samba-user-bob"]', timeout=10000)
             page.click('[data-testid="samba-password-bob"]')
-            page.fill('#sh-new-password', "a-long-test-password")
+            page.fill("#sh-new-password", "a-long-test-password")
             page.click('[data-testid="modal-form-ok"]')
             wait_for_js(page, "document.querySelector('[data-testid=samba-user-bob]')?.innerText.includes('Enabled')")
             check("existing Linux user can be enabled for SMB", calls["password"] == [("bob", "a-long-test-password")])
@@ -261,8 +309,10 @@ def main() -> int:
             page.fill('[data-testid="nfs-form-clients"]', "192.168.1.0/24(ro,sync), 10.0.0.5")
             page.click('[data-testid="modal-form-ok"]')
             page.wait_for_selector('[data-testid="nfs-row-nfs1"]', timeout=10000)
-            check("NFS export create sends path and split clients",
-                  nfs_calls["add"] == [("/mnt/nfs-test", ["192.168.1.0/24(ro,sync)", "10.0.0.5"], True)])
+            check(
+                "NFS export create sends path and split clients",
+                nfs_calls["add"] == [("/mnt/nfs-test", ["192.168.1.0/24(ro,sync)", "10.0.0.5"], True)],
+            )
 
             page.click('[data-testid="nfs-toggle-nfs1"]')
             wait_for_js(page, "document.querySelector('[data-testid=nfs-toggle-nfs1]')?.innerText === 'Enable'")
@@ -271,9 +321,14 @@ def main() -> int:
             page.click('[data-testid="nfs-edit-nfs1"]')
             page.fill('[data-testid="nfs-form-clients"]', "10.0.0.5")
             page.click('[data-testid="modal-form-ok"]')
-            wait_for_js(page, "(() => { const row = document.querySelector('[data-testid=nfs-row-nfs1]'); return row && row.innerText.includes('10.0.0.5') && !row.innerText.includes('192.168'); })()")
-            check("NFS edit updates the client list",
-                  nfs_calls["update"][-1][0] == "nfs1" and nfs_calls["update"][-1][1] == ["10.0.0.5"])
+            wait_for_js(
+                page,
+                "(() => { const row = document.querySelector('[data-testid=nfs-row-nfs1]'); return row && row.innerText.includes('10.0.0.5') && !row.innerText.includes('192.168'); })()",
+            )
+            check(
+                "NFS edit updates the client list",
+                nfs_calls["update"][-1][0] == "nfs1" and nfs_calls["update"][-1][1] == ["10.0.0.5"],
+            )
 
             page.click('[data-testid="nfs-delete-nfs1"]')
             page.wait_for_selector('[data-testid="unified-confirm-dialog"]', timeout=5000)
@@ -283,10 +338,10 @@ def main() -> int:
             check("NFS deletion uses the confirmation modal", nfs_calls["delete"] == ["nfs1"])
 
             page.evaluate("document.documentElement.classList.add('dark')")
-            dark_bg = page.locator('.sh-root').evaluate("el => getComputedStyle(el).getPropertyValue('--sh-bg').trim()")
+            dark_bg = page.locator(".sh-root").evaluate("el => getComputedStyle(el).getPropertyValue('--sh-bg').trim()")
             check("dark palette applies", dark_bg == "#08111d", dark_bg)
             page.set_viewport_size({"width": 680, "height": 900})
-            direction = page.locator('.sh-root').evaluate("el => getComputedStyle(el).flexDirection")
+            direction = page.locator(".sh-root").evaluate("el => getComputedStyle(el).flexDirection")
             check("narrow layout stacks the rail", direction == "column", direction)
             check("native UI has no page errors", not errors, "; ".join(errors[:3]))
             check("native package uses no iframe", page.locator("iframe").count() == 0)
