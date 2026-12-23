@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.0] - 2026-12-23
+### Added
+
+- NFS exports: the Storage app gains an NFS tab (admin) to add, enable/disable and delete EthOS-managed NFS exports — paths and client specs are validated before `/etc/exports` is written, foreign entries in the file are preserved, and a failed `exportfs` reload rolls the change back (#355).
+
 ## [2.57.76] - 2026-12-23
 ### Fixed
 

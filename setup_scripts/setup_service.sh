@@ -258,6 +258,7 @@ fi
 TEE_BIN="$(command -v tee || true)"
 SYSTEMCTL_BIN="$(command -v systemctl || true)"
 UFW_BIN="$(command -v ufw || true)"
+EXPORTFS_BIN="$(command -v exportfs || true)"
 JOURNALCTL_BIN="$(command -v journalctl || true)"
 CAT_BIN="$(command -v cat || true)"
 
@@ -319,6 +320,13 @@ RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} check")
 RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} apply")
 if [ -n "${UFW_BIN}" ]; then
     RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${UFW_BIN}")
+fi
+# NFS — /etc/exports writes + exportfs reload (see services/nfs_service.py).
+# Only added when the NFS server tooling exists on this host; exportfs takes
+# no EthOS-controlled arguments beyond the fixed -r flag.
+if [ -n "${EXPORTFS_BIN}" ]; then
+    RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${TEE_BIN} /etc/exports")
+    RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${EXPORTFS_BIN} -r")
 fi
 if [ -n "${JOURNALCTL_BIN}" ]; then
     RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${JOURNALCTL_BIN}")

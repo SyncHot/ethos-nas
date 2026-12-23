@@ -45,6 +45,7 @@ from backend.services.backup_scheduler import (
     stop_backup_scheduler,
 )
 from backend.routers.shares import router as shares_router
+from backend.routers.nfs import router as nfs_router
 from backend.routers.packages import router as packages_router
 from backend.routers.gallery import router as gallery_router
 from backend.routers.moments import router as moments_router
@@ -751,6 +752,9 @@ app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
 app.include_router(backup_router, prefix="/api/backup", tags=["Backup"])
+# NFS must be registered before the Samba shares router: /api/shares/{name}
+# would otherwise capture /api/shares/nfs* paths.
+app.include_router(nfs_router, prefix="/api/shares/nfs", tags=["NFS Shares"])
 app.include_router(shares_router, prefix="/api/shares", tags=["Shares"])
 app.include_router(packages_router, prefix="/api/packages", tags=["Packages"])
 app.include_router(gallery_router, prefix="/api/gallery", tags=["Gallery"])
