@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T22:21:14+00:00",
+  "generated_at": "2026-12-23T22:35:17+00:00",
   "latest": {
-    "version": "2.58.26",
-    "git_sha": "3d94723",
-    "git_sha_full": "3d94723c86647406f0897b717e3b7898609b28c2",
-    "build": 1154,
-    "released_at": "2026-12-23T22:21:14+00:00",
-    "notes": "Music: nieudane odtwarzanie loguje błąd w Log Viewer (browser:music) z kontekstem utworu i źródła",
-    "artifact": "dist/v2.58.26.tar.gz",
-    "sha256": "6caf90c2cdf3ef49573ee7c10560a91f4b1310d81a2031a82081e56cead61587",
-    "artifact_size": 10438058
+    "version": "2.58.27",
+    "git_sha": "d8571f7",
+    "git_sha_full": "d8571f7df4e98a5a55b51af04253b0330234eec2",
+    "build": 1159,
+    "released_at": "2026-12-23T22:35:17+00:00",
+    "notes": "Storage: NFS exports UI removed from core — manage NFS exclusively in the ethos-shares package",
+    "artifact": "dist/v2.58.27.tar.gz",
+    "sha256": "53b1f8cff2957e4b267d8e88eab4051c97f53f7be249d843cd3c811abdfeb9f3",
+    "artifact_size": 10437036
   },
   "releases": [
+    {
+      "version": "2.58.27",
+      "git_sha": "d8571f7",
+      "git_sha_full": "d8571f7df4e98a5a55b51af04253b0330234eec2",
+      "build": 1159,
+      "released_at": "2026-12-23T22:35:17+00:00",
+      "notes": "Storage: NFS exports UI removed from core — manage NFS exclusively in the ethos-shares package",
+      "artifact": "dist/v2.58.27.tar.gz",
+      "sha256": "53b1f8cff2957e4b267d8e88eab4051c97f53f7be249d843cd3c811abdfeb9f3",
+      "artifact_size": 10437036
+    },
     {
       "version": "2.58.26",
       "git_sha": "3d94723",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.3.tar.gz",
       "sha256": "2650072c5938576f98bdbc2fa7e7f2489c83658a960a62575f1b3e69a5463efe",
       "artifact_size": 10385486
-    },
-    {
-      "version": "2.58.2",
-      "git_sha": "528517e",
-      "git_sha_full": "528517e9ee7ab62093ecdb1bf4be8381e6945291",
-      "build": 1085,
-      "released_at": "2026-12-23T03:55:35+00:00",
-      "notes": "NFS: the NFS Exports card can install nfs-kernel-server through the privileged helper",
-      "artifact": "dist/v2.58.2.tar.gz",
-      "sha256": "db1c1a73dfd0d26e015214d4c816027c97e0971dbf01d4f7ec62897ee4bf948e",
-      "artifact_size": 10383543
     }
   ]
 }
