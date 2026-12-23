@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.8] - 2026-12-23
+### Fixed
+
+- Packages: starting an install/update/uninstall while another operation is already running for the same package (or under hard memory pressure) now answers a clean 409/503 with a readable message instead of a 500 with a server traceback (#365).
+
 ## [2.58.7] - 2026-12-23
 ### Fixed
 
