@@ -50,6 +50,7 @@ def main() -> int:
 
     from backend.routers.auth import _create_token
     from backend.routers import shares as shares_router
+    from backend.routers import nfs as nfs_router
     from backend.services import packages_store
     from backend.main import app
     import uvicorn
@@ -125,6 +126,45 @@ def main() -> int:
     shares_router.set_samba_password = fake_set_password
     shares_router.delete_samba_account = fake_delete_account
 
+    # NFS exports (#146): the package view talks to /api/shares/nfs* only —
+    # mock the router-level service functions the same way as Samba above.
+    nfs_exports = []
+    nfs_calls = {"add": [], "update": [], "delete": []}
+    nfs_originals = {name: getattr(nfs_router, name) for name in (
+        "get_exports", "get_status", "add_export", "update_export", "delete_export", "install_server",
+    )}
+
+    def fake_nfs_add(path, clients, enabled=True):
+        nfs_calls["add"].append((path, list(clients), enabled))
+        export = {"id": f"nfs{len(nfs_exports) + 1}", "path": path, "clients": list(clients), "enabled": enabled}
+        nfs_exports.append(export)
+        return {"id": export["id"], "status": "added"}
+
+    def fake_nfs_update(export_id, clients=None, enabled=None):
+        nfs_calls["update"].append((export_id, clients, enabled))
+        for export in nfs_exports:
+            if export["id"] == export_id:
+                if clients is not None:
+                    export["clients"] = list(clients)
+                if enabled is not None:
+                    export["enabled"] = enabled
+        return {"id": export_id, "status": "updated"}
+
+    def fake_nfs_delete(export_id):
+        nfs_calls["delete"].append(export_id)
+        nfs_exports[:] = [export for export in nfs_exports if export["id"] != export_id]
+        return {"id": export_id, "status": "deleted"}
+
+    nfs_router.get_exports = lambda: list(nfs_exports)
+    nfs_router.get_status = lambda: {
+        "nfs_installed": True, "kernel_ready": True, "missing_tools": [], "install_hint": "",
+        "active": True, "config_path": "/etc/exports",
+    }
+    nfs_router.add_export = fake_nfs_add
+    nfs_router.update_export = fake_nfs_update
+    nfs_router.delete_export = fake_nfs_delete
+    nfs_router.install_server = lambda: {"ok": True, "already_installed": True, "status": {}}
+
     port = free_port()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -156,7 +196,7 @@ def main() -> int:
             page.wait_for_selector(".sh-root", timeout=15000)
             check("native package shell renders", page.locator(".sh-root").count() == 1)
             check("shared shell rail is 218px", page.locator(".sh-side").evaluate("el => getComputedStyle(el).width") == "218px")
-            check("both views are present", page.locator(".sh-nav-item").count() == 2)
+            check("all three views are present", page.locator(".sh-nav-item").count() == 3)
 
             page.click('[data-testid="shares-add"]')
             page.fill('[data-testid="shares-form-name"]', "Media")
@@ -211,6 +251,37 @@ def main() -> int:
             wait_for_js(page, "!document.querySelector('[data-testid=samba-remove-alice]')")
             check("removing SMB credentials leaves the Linux account listed", calls["delete_account"] == ["alice"])
 
+            # NFS exports view (#146): list, add/edit/delete, toggle via /api/shares/nfs*.
+            page.click('.sh-nav-item[data-view="nfs"]')
+            page.wait_for_selector('[data-testid="nfs-empty"]', timeout=10000)
+            check("NFS view renders the empty state", page.locator('[data-testid="nfs-empty"]').count() == 1)
+
+            page.click('[data-testid="nfs-add"]')
+            page.fill('[data-testid="nfs-form-path"]', "/mnt/nfs-test")
+            page.fill('[data-testid="nfs-form-clients"]', "192.168.1.0/24(ro,sync), 10.0.0.5")
+            page.click('[data-testid="modal-form-ok"]')
+            page.wait_for_selector('[data-testid="nfs-row-nfs1"]', timeout=10000)
+            check("NFS export create sends path and split clients",
+                  nfs_calls["add"] == [("/mnt/nfs-test", ["192.168.1.0/24(ro,sync)", "10.0.0.5"], True)])
+
+            page.click('[data-testid="nfs-toggle-nfs1"]')
+            wait_for_js(page, "document.querySelector('[data-testid=nfs-toggle-nfs1]')?.innerText === 'Enable'")
+            check("NFS toggle disables the export", nfs_calls["update"][-1] == ("nfs1", None, False))
+
+            page.click('[data-testid="nfs-edit-nfs1"]')
+            page.fill('[data-testid="nfs-form-clients"]', "10.0.0.5")
+            page.click('[data-testid="modal-form-ok"]')
+            wait_for_js(page, "(() => { const row = document.querySelector('[data-testid=nfs-row-nfs1]'); return row && row.innerText.includes('10.0.0.5') && !row.innerText.includes('192.168'); })()")
+            check("NFS edit updates the client list",
+                  nfs_calls["update"][-1][0] == "nfs1" and nfs_calls["update"][-1][1] == ["10.0.0.5"])
+
+            page.click('[data-testid="nfs-delete-nfs1"]')
+            page.wait_for_selector('[data-testid="unified-confirm-dialog"]', timeout=5000)
+            check("NFS deletion waits for explicit confirmation", nfs_calls["delete"] == [])
+            page.click('[data-testid="unified-confirm-ok"]')
+            page.wait_for_selector('[data-testid="nfs-empty"]', timeout=10000)
+            check("NFS deletion uses the confirmation modal", nfs_calls["delete"] == ["nfs1"])
+
             page.evaluate("document.documentElement.classList.add('dark')")
             dark_bg = page.locator('.sh-root').evaluate("el => getComputedStyle(el).getPropertyValue('--sh-bg').trim()")
             check("dark palette applies", dark_bg == "#08111d", dark_bg)
@@ -225,6 +296,8 @@ def main() -> int:
         thread.join(timeout=10)
         for name, function in originals.items():
             setattr(shares_router, name, function)
+        for name, function in nfs_originals.items():
+            setattr(nfs_router, name, function)
         shutil.rmtree(DATA, ignore_errors=True)
 
     failed = [name for name, ok, _ in results if not ok]
