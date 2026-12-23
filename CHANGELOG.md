@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.4] - 2026-12-23
+### Fixed
+
+- Package Center: compose packages that publish a port through a variable (`"${MAIL_WEBMAIL_PORT:-8096}:80"`, mail-server webmail) are now checked by the install-time port preflight instead of dying inside `docker compose up` with a raw bind error (#361). `start`/`restart` also preflight the published ports before starting and remove partial containers when `up` fails, so a retry after freeing the port passes.
+
 ## [2.58.3] - 2026-12-23
 ### Fixed
 
