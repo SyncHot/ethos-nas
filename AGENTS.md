@@ -130,11 +130,16 @@ same-origin proxy `/api/music/episode-audio?url=…&token=…` (SSRF-guarded, Ra
 **YouTube extraction / yt-dlp.** Search, stream resolution and downloads are delegated to the
 packages `ethos-music-engine` (port 8096) and `ethos-download-engine` (port 8103); yt-dlp lives only
 in their private venvs (never `requirements.txt`). When a searched track fails with
-`Sign in to confirm you're not a bot` / `music stream resolve failed`, the pinned yt-dlp is stale:
-bump it in **both** engines in `ethos-packages` (shared pin + wheel URL/sha256, guard
-`ethos-packages/tests/test_ytdlp_version_sync.py`; runbook `ethos-packages/AGENTS.md` → “yt-dlp pin”),
-publish releases, then the operator updates both in Package Center. There is no Settings toggle or
-auto-updater; `GET 127.0.0.1:8096/health` reports the live engine version.
+`Sign in to confirm you're not a bot` / `music stream resolve failed`, the engine either has a stale
+yt-dlp **or lacks the EJS solver**: with yt-dlp 2026.12+ the bot-check persists even on the latest
+extractor unless `yt-dlp-ejs` is shipped as a pinned wheel, a JS runtime is available (Node at
+`/usr/local/bin/node` → `js_runtimes`), and the `web_music` → `web_embedded` player clients are tried
+first (the default `tv_samsung`/`visionos` clients answer `LOGIN_REQUIRED`). Update both yt-dlp and
+`yt-dlp-ejs` in **both** engines in `ethos-packages` (shared pin + wheel URL/sha256, guard
+`ethos-packages/tests/test_ytdlp_version_sync.py` and `ethos-*-engine/tests/test_youtube_ejs.py`;
+runbook `ethos-packages/AGENTS.md` → “yt-dlp pin”), publish releases, then the operator updates both
+in Package Center. There is no Settings toggle or auto-updater; `GET 127.0.0.1:8096/health` reports
+the live engine version.
 
 **Updates.** Core releases ship a **signed** `releases/index.json` + `.sig`, produced only by
 `scripts/ethos-release publish` (offline Ed25519 key at `~/.ethos-pack/ethos-packages/repo.key`, public

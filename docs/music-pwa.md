@@ -400,25 +400,38 @@ phases collected so far with `–` for the missing ones.
 Objaw: kliknięcie wyniku w `/music` nic nie odtwarza, a w logu core (`/api/logs`,
 `journalctl -u ethos-nas`) powtarza się `music stream resolve failed …` /
 `ERROR: [youtube] <ID>: Sign in to confirm you're not a bot.` Przyczyna: przestarzały **yt-dlp**
-przypięty w prywatnym venv pakietu `ethos-music-engine`. Core nie ma własnego yt-dlp ani
-auto-updatera (`requirements.txt` go nie zawiera, Settings nie ma przycisku aktualizacji).
+albo **brak solvera EJS** w prywatnym venv pakietu `ethos-music-engine`. Od yt-dlp 2026.12+ sam
+najnowszy yt-dlp nie wystarcza: silnik musi mieć wheel `yt-dlp-ejs`, dostępny Node
+(`/usr/local/bin/node`) i klienty `web_music` → `web_embedded` (domyślne `tv_samsung`/`visionos`
+zwracają `LOGIN_REQUIRED`). Core nie ma własnego yt-dlp ani auto-updatera (`requirements.txt` go nie
+zawiera, Settings nie ma przycisku aktualizacji).
 
 Diagnostyka:
 
 ```bash
 curl -s http://127.0.0.1:8096/health      # wersja / yt_dlp zgłoszona przez silnik
 journalctl -u ethos-nas --since '1 hour ago' | grep -E 'music stream resolve failed|Sign in to confirm'
-grep -n 'yt-dlp==' ~/apps/compose/ethos-packages/ethos-music-engine/manifest.json \
-                    ~/apps/compose/ethos-packages/ethos-download-engine/manifest.json
+grep -nE 'yt-dlp(-ejs)?==' ~/apps/compose/ethos-packages/ethos-music-engine/manifest.json \
+                           ~/apps/compose/ethos-packages/ethos-download-engine/manifest.json
+# „yt-dlp aktualny, a bot-check nadal” → sprawdź runtime/EJS (verbose silnika):
+sudo -n /var/lib/ethos-nas/data/packages/apps/ethos-music-engine/venv/bin/yt-dlp -v \
+  --skip-download 'https://www.youtube.com/watch?v=<ID>' 2>&1 | \
+  grep -E 'JS runtimes|JS Challenge|challenge solver|player API|LOGIN_REQUIRED'
+command -v node   # musi być /usr/local/bin/node (js_runtimes)
 ```
 
-Naprawa (obie silniki aktualizujemy razem — muszą mieć **ten sam** pin yt-dlp i hash wheelhouse):
+Naprawa (obie silniki aktualizujemy razem — muszą mieć **ten sam** pin yt-dlp, yt-dlp-ejs i hash
+wheelhouse):
 
-1. Sprawdź najnowszy wheel `yt_dlp-<ver>-py3-none-any.whl` na PyPI (URL + sha256) i przetestuj go w
-   tymczasowym venv na wcześniej failującym video ID (np. przez `POST /resolve` silnika).
+1. Sprawdź najnowszy wheel `yt_dlp-<ver>-py3-none-any.whl` i `yt_dlp_ejs-<ver>-py3-none-any.whl` na
+   PyPI (URL + sha256) i przetestuj je w tymczasowym venv z Node (`--js-runtimes node`) oraz
+   klientem `web_music` na wcześniej failującym video ID (np. przez `POST /resolve` silnika).
 2. W `ethos-packages`: bump `version` + `changelog` w `ethos-music-engine` i `ethos-download-engine`,
-   podmień `python.requirements` (`yt-dlp==<ver>`) oraz wpis w `python.wheels[]` (URL, filename,
-   sha256, `arch: "any"`); szczegółowa procedura: `ethos-packages/AGENTS.md` → „yt-dlp pin”.
+   podmień `python.requirements` (`yt-dlp==<ver>`, `yt-dlp-ejs==<ver>`) oraz wpisy w
+   `python.wheels[]` (URL, filename, sha256, `arch: "any"`); upewnij się, że silniki przekazują
+   `js_runtimes` (Node) i `player_client` z `web_music`/`web_embedded`; szczegółowa procedura:
+   `ethos-packages/AGENTS.md` → „yt-dlp pin”; guardy: `ethos-packages/tests/test_ytdlp_version_sync.py`
+   i `ethos-*-engine/tests/test_youtube_ejs.py`.
 3. `ethos-pack build`, `readme`, `lint`, `sign`, `verify`; testy repo (w tym
    `tests/test_ytdlp_version_sync.py`) i silników; commit + push na oba remoty.
 4. Operator klika **Package Center → Update** (Music Engine i Download Engine). Agent nie instaluje
