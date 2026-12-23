@@ -24,37 +24,48 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 
 
-def snap(level: str = "ok", available: float = 60.0, psi_some: float = 0.0,
-         psi_full: float = 0.0) -> dict:
-    return {"level": level, "available_pct": available, "available_bytes": int(available * 1e8),
-            "total_bytes": 10 ** 10, "used_pct": round(100 - available, 1), "swap_pct": 10.0,
-            "psi_some": psi_some, "psi_full": psi_full, "at": 1.0}
+def snap(level: str = "ok", available: float = 60.0, psi_some: float = 0.0, psi_full: float = 0.0) -> dict:
+    return {
+        "level": level,
+        "available_pct": available,
+        "available_bytes": int(available * 1e8),
+        "total_bytes": 10**10,
+        "used_pct": round(100 - available, 1),
+        "swap_pct": 10.0,
+        "psi_some": psi_some,
+        "psi_full": psi_full,
+        "at": 1.0,
+    }
 
 
 def test_classify() -> None:
-    check("classify: plenty of memory is ok",
-          pressure_guard.classify(60.0, 0.0, 0.0) == pressure_guard.LEVEL_OK)
-    check("classify: low available is soft",
-          pressure_guard.classify(5.0, 0.0, 0.0) == pressure_guard.LEVEL_SOFT)
-    check("classify: critically low available is hard",
-          pressure_guard.classify(2.0, 0.0, 0.0) == pressure_guard.LEVEL_HARD)
-    check("classify: PSI some above the soft threshold is soft",
-          pressure_guard.classify(60.0, 40.0, 0.0) == pressure_guard.LEVEL_SOFT)
-    check("classify: PSI full above the hard threshold is hard",
-          pressure_guard.classify(60.0, 0.0, 15.0) == pressure_guard.LEVEL_HARD)
+    check("classify: plenty of memory is ok", pressure_guard.classify(60.0, 0.0, 0.0) == pressure_guard.LEVEL_OK)
+    check("classify: low available is soft", pressure_guard.classify(5.0, 0.0, 0.0) == pressure_guard.LEVEL_SOFT)
+    check(
+        "classify: critically low available is hard",
+        pressure_guard.classify(2.0, 0.0, 0.0) == pressure_guard.LEVEL_HARD,
+    )
+    check(
+        "classify: PSI some above the soft threshold is soft",
+        pressure_guard.classify(60.0, 40.0, 0.0) == pressure_guard.LEVEL_SOFT,
+    )
+    check(
+        "classify: PSI full above the hard threshold is hard",
+        pressure_guard.classify(60.0, 0.0, 15.0) == pressure_guard.LEVEL_HARD,
+    )
 
 
 def test_read_psi() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         psi = Path(tmp) / "memory"
-        psi.write_text("some avg10=12.50 avg60=3.00 avg300=1.00 total=1\n"
-                       "full avg10=7.25 avg60=0.50 avg300=0.10 total=1\n",
-                       encoding="utf-8")
+        psi.write_text(
+            "some avg10=12.50 avg60=3.00 avg300=1.00 total=1\nfull avg10=7.25 avg60=0.50 avg300=0.10 total=1\n",
+            encoding="utf-8",
+        )
         some, full = pressure_guard.read_psi(str(psi))
         check("read_psi parses some/full", (some, full) == (12.5, 7.25), f"{some}/{full}")
         missing = Path(tmp) / "nope"
-        check("read_psi degrades when PSI is absent",
-              pressure_guard.read_psi(str(missing)) == (0.0, 0.0))
+        check("read_psi degrades when PSI is absent", pressure_guard.read_psi(str(missing)) == (0.0, 0.0))
 
 
 async def test_transitions() -> None:
@@ -73,8 +84,7 @@ async def test_transitions() -> None:
         pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
         pressure_guard.refresh(force=True)
         check("hard level blocks heavy work", not pressure_guard.heavy_work_allowed())
-        check("hard level emits one warning",
-              events == [("warning", "Low memory — heavy tasks paused")], str(events))
+        check("hard level emits one warning", events == [("warning", "Low memory — heavy tasks paused")], str(events))
 
         pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
         pressure_guard.refresh(force=True)
@@ -82,8 +92,7 @@ async def test_transitions() -> None:
 
         pressure_guard._collect = lambda: snap("ok", 40.0)
         pressure_guard.refresh(force=True)
-        check("recovery emits an info event",
-              events[-1] == ("info", "Memory pressure cleared"), str(events))
+        check("recovery emits an info event", events[-1] == ("info", "Memory pressure cleared"), str(events))
 
         pressure_guard._collect = lambda: snap("soft", 6.0, 30.0)
         pressure_guard.refresh(force=True)
@@ -140,28 +149,27 @@ def test_hard_log_throttle() -> None:
         recorder = _LogRecorder()
         events: list[tuple[str, str]] = []
         pressure_guard.logger = recorder
-        pressure_guard.emit_event = (
-            lambda kind, title, message, **kw: events.append((kind, title)))
+        pressure_guard.emit_event = lambda kind, title, message, **kw: events.append((kind, title))
         pressure_guard.reset()
 
         # First HARD entry always logs.
         pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
         pressure_guard.refresh(force=True)
-        check("first hard entry logs one warning", len(recorder.warnings) == 1,
-              str(recorder.warnings))
+        check("first hard entry logs one warning", len(recorder.warnings) == 1, str(recorder.warnings))
 
         # Flapping inside the throttle window must not log again…
         pressure_guard._collect = lambda: snap("ok", 40.0)
         pressure_guard.refresh(force=True)
         pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
         pressure_guard.refresh(force=True)
-        check("flapping hard within the window does not re-log",
-              len(recorder.warnings) == 1, str(recorder.warnings))
+        check("flapping hard within the window does not re-log", len(recorder.warnings) == 1, str(recorder.warnings))
 
         # …but notifications keep firing on every transition (dedupe unchanged).
-        check("notifications still fire per hard transition",
-              events.count(("warning", "Low memory — heavy tasks paused")) == 2,
-              str(events))
+        check(
+            "notifications still fire per hard transition",
+            events.count(("warning", "Low memory — heavy tasks paused")) == 2,
+            str(events),
+        )
 
         # After the window elapsed, a new hard entry logs again.
         pressure_guard._last_hard_log -= pressure_guard._HARD_LOG_MIN_INTERVAL_SECONDS + 1
@@ -169,8 +177,7 @@ def test_hard_log_throttle() -> None:
         pressure_guard.refresh(force=True)
         pressure_guard._collect = lambda: snap("hard", 3.0, 30.0, 20.0)
         pressure_guard.refresh(force=True)
-        check("hard entry after the window logs again", len(recorder.warnings) == 2,
-              str(recorder.warnings))
+        check("hard entry after the window logs again", len(recorder.warnings) == 2, str(recorder.warnings))
     finally:
         pressure_guard._collect = original_collect
         pressure_guard.emit_event = original_emit

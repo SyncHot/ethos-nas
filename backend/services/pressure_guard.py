@@ -48,9 +48,17 @@ _HARD_LOG_MIN_INTERVAL_SECONDS = 900.0  # 15 min
 
 _lock = threading.Lock()
 _last_hard_log: float = 0.0  # time.time() of the last HARD warning log (throttle)
-_snapshot: dict = {"level": LEVEL_OK, "available_pct": 100.0, "available_bytes": 0,
-                   "total_bytes": 0, "used_pct": 0.0, "swap_pct": 0.0,
-                   "psi_some": 0.0, "psi_full": 0.0, "at": 0.0}
+_snapshot: dict = {
+    "level": LEVEL_OK,
+    "available_pct": 100.0,
+    "available_bytes": 0,
+    "total_bytes": 0,
+    "used_pct": 0.0,
+    "swap_pct": 0.0,
+    "psi_some": 0.0,
+    "psi_full": 0.0,
+    "at": 0.0,
+}
 # Created eagerly (and set): a lazy Event would start life *set* even when the
 # first sample is already HARD, so wait_until_ok() would return immediately.
 _ok_event: asyncio.Event = asyncio.Event()
@@ -60,6 +68,7 @@ _task: Optional[asyncio.Task] = None
 
 
 # ── Signals ─────────────────────────────────────────────────────────────────
+
 
 def read_psi(path: Optional[str] = None) -> tuple[float, float]:
     """``(some avg10, full avg10)`` from the PSI file; ``(0, 0)`` if absent."""
@@ -90,11 +99,9 @@ def read_psi(path: Optional[str] = None) -> tuple[float, float]:
 
 def classify(available_pct: float, psi_some: float, psi_full: float) -> str:
     """Pure rule used by the sampler and by tests."""
-    if (available_pct <= settings.PRESSURE_HARD_AVAILABLE_PCT
-            or psi_full >= settings.PRESSURE_HARD_PSI_FULL):
+    if available_pct <= settings.PRESSURE_HARD_AVAILABLE_PCT or psi_full >= settings.PRESSURE_HARD_PSI_FULL:
         return LEVEL_HARD
-    if (available_pct <= settings.PRESSURE_SOFT_AVAILABLE_PCT
-            or psi_some >= settings.PRESSURE_SOFT_PSI_SOME):
+    if available_pct <= settings.PRESSURE_SOFT_AVAILABLE_PCT or psi_some >= settings.PRESSURE_SOFT_PSI_SOME:
         return LEVEL_SOFT
     return LEVEL_OK
 
@@ -120,6 +127,7 @@ def _collect() -> dict:
 
 # ── State transitions ───────────────────────────────────────────────────────
 
+
 def top_consumers(limit: int = 3) -> list[dict]:
     """Biggest RSS processes — included in alerts so the operator knows whom."""
     rows: list[dict] = []
@@ -130,10 +138,9 @@ def top_consumers(limit: int = 3) -> list[dict]:
         except (psutil.NoSuchProcess, psutil.AccessDenied, TypeError, IndexError):
             continue
         if rss > 0:
-            rows.append({"pid": info.get("pid"), "name": info.get("name") or "?",
-                         "rss": rss})
+            rows.append({"pid": info.get("pid"), "name": info.get("name") or "?", "rss": rss})
     rows.sort(key=lambda r: r["rss"], reverse=True)
-    return rows[:max(1, int(limit))]
+    return rows[: max(1, int(limit))]
 
 
 def _notify_transition(previous: str, current: str, snap: dict) -> None:
@@ -141,29 +148,31 @@ def _notify_transition(previous: str, current: str, snap: dict) -> None:
     if current == previous:
         return
     if current == LEVEL_HARD:
-        top = ", ".join(f"{c['name']} {c['rss'] // (1024 * 1024)} MB"
-                        for c in top_consumers(3))
-        message = (f"Available memory is down to {snap['available_pct']:g}% "
-                   f"(swap {snap['swap_pct']:g}%, PSI full {snap['psi_full']:g}). "
-                   "Renders, thumbnails, package installs and downloads are paused "
-                   "until it recovers.")
+        top = ", ".join(f"{c['name']} {c['rss'] // (1024 * 1024)} MB" for c in top_consumers(3))
+        message = (
+            f"Available memory is down to {snap['available_pct']:g}% "
+            f"(swap {snap['swap_pct']:g}%, PSI full {snap['psi_full']:g}). "
+            "Renders, thumbnails, package installs and downloads are paused "
+            "until it recovers."
+        )
         if top:
             message += f" Biggest processes: {top}."
         now = time.time()
         if now - _last_hard_log >= _HARD_LOG_MIN_INTERVAL_SECONDS:
             _last_hard_log = now
             logger.warning("Memory pressure HARD — heavy work paused: %s", message)
-        emit_event("warning", "Low memory — heavy tasks paused", message,
-                   source="system", dedupe_key="memory-pressure")
+        emit_event("warning", "Low memory — heavy tasks paused", message, source="system", dedupe_key="memory-pressure")
     elif previous == LEVEL_HARD:
-        message = (f"Available memory recovered to {snap['available_pct']:g}% — "
-                   "heavy tasks resume.")
+        message = f"Available memory recovered to {snap['available_pct']:g}% — heavy tasks resume."
         logger.info("Memory pressure cleared: %s", message)
-        emit_event("info", "Memory pressure cleared", message,
-                   source="system", dedupe_key="memory-pressure")
+        emit_event("info", "Memory pressure cleared", message, source="system", dedupe_key="memory-pressure")
     elif current == LEVEL_SOFT:
-        logger.info("Memory pressure soft: available %.1f%%, PSI some %.1f, swap %.1f%%",
-                    snap["available_pct"], snap["psi_some"], snap["swap_pct"])
+        logger.info(
+            "Memory pressure soft: available %.1f%%, PSI some %.1f, swap %.1f%%",
+            snap["available_pct"],
+            snap["psi_some"],
+            snap["swap_pct"],
+        )
 
 
 def _signal(ok: bool) -> None:
@@ -187,8 +196,7 @@ def refresh(*, force: bool = False) -> dict:
     global _snapshot
     now = time.time()
     with _lock:
-        if (not force and _snapshot["at"]
-                and now - _snapshot["at"] < _MIN_REFRESH_SECONDS):
+        if not force and _snapshot["at"] and now - _snapshot["at"] < _MIN_REFRESH_SECONDS:
             return dict(_snapshot)
         try:
             snap = _collect()
@@ -204,6 +212,7 @@ def refresh(*, force: bool = False) -> dict:
 
 
 # ── Public API ──────────────────────────────────────────────────────────────
+
 
 def heavy_work_allowed() -> bool:
     """False while the box is under hard memory pressure."""
@@ -248,6 +257,7 @@ def _event() -> asyncio.Event:
 
 # ── Lifespan loop ───────────────────────────────────────────────────────────
 
+
 async def _loop_body() -> None:
     while True:
         try:
@@ -284,7 +294,15 @@ def reset() -> None:
     global _snapshot, _last_hard_log
     _last_hard_log = 0.0
     with _lock:
-        _snapshot = {"level": LEVEL_OK, "available_pct": 100.0, "available_bytes": 0,
-                     "total_bytes": 0, "used_pct": 0.0, "swap_pct": 0.0,
-                     "psi_some": 0.0, "psi_full": 0.0, "at": 0.0}
+        _snapshot = {
+            "level": LEVEL_OK,
+            "available_pct": 100.0,
+            "available_bytes": 0,
+            "total_bytes": 0,
+            "used_pct": 0.0,
+            "swap_pct": 0.0,
+            "psi_some": 0.0,
+            "psi_full": 0.0,
+            "at": 0.0,
+        }
     _ok_event.set()
