@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.24] - 2026-12-23
+### Fixed
+
+- Logi pakietów: rutynowe logi dostępowe (HTTP 2xx/3xx, healthchecki) z usług `runtime: venv` nie są już zapisywane jako `warning` — klasyfikacja po statusie/treści linii (5xx/ERROR/Traceback → error, 4xx/WARNING → warning, reszta → info), dzięki czemu filtr „warning" w Log Viewer znów pokazuje prawdziwe problemy (#391).
+
 ## [2.58.23] - 2026-12-23
 ### Fixed
 
