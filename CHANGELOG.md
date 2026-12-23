@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.17] - 2026-12-23
+### Fixed
+
+- Music PWA: utwory z YouTube znów się odtwarzają — `/api/music/stream` wybiera bezpośredni strumień `protocol=https` (progresywny mp4 format 18) zamiast playlisty HLS `m3u8_native`, której `<audio>` nie odtworzy; HLS jest odrzucany czytelnym błędem zamiast cichego 206 z playlistą (#388).
+
 ## [2.58.16] - 2026-12-23
 ### Fixed
 

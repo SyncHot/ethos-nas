@@ -32,7 +32,15 @@ ENGINE_MISSING = 'Music Engine is not installed — install the "Music Engine" p
 
 # Resolved stream URLs expire on YouTube's side; keep them short-lived.
 STREAM_CACHE_TTL_SEC = 30 * 60
-STREAM_FORMAT = "bestaudio[ext=m4a]/bestaudio/best"
+# Prefer direct HTTP(S) media only: YouTube's web_music/web_embedded clients now
+# return HLS manifests (m3u8_native) for the best video format, and a browser
+# <audio> element cannot play a playlist relayed as audio/mp4 (#388). Selecting
+# protocol=https (with http as legacy fallback) picks the progressive format 18
+# (direct videoplayback) that all browsers can stream with Range requests.
+STREAM_FORMAT = (
+    "bestaudio[ext=m4a][protocol=https]/bestaudio[protocol=https]/"
+    "best[protocol=https]/bestaudio[ext=m4a][protocol=http]/best[protocol=http]"
+)
 stream_cache: Dict[str, Tuple[str, str, float]] = {}  # video_id -> (url, content_type, expires_at)
 STREAM_CACHE_MAX = 256  # resolved stream URLs kept at most
 
@@ -119,6 +127,14 @@ def resolve(video_id: str, fmt: Optional[str] = None) -> dict:
     }
 
 
+def _is_hls_stream(url: str, ext: str = "") -> bool:
+    """True when a resolved URL is an HLS playlist rather than direct media."""
+    low = str(url or "").lower()
+    if str(ext or "").lower() in ("m3u8", "m3u"):
+        return True
+    return "/hls_playlist/" in low or ".m3u8" in low
+
+
 def resolve_stream(video_id: str) -> Tuple[str, str]:
     """Cached stream URL + content type for the proxy endpoint."""
     now = time.time()
@@ -130,6 +146,11 @@ def resolve_stream(video_id: str) -> Tuple[str, str]:
     url = info["url"]
     if not url:
         raise HTTPException(status_code=502, detail="YouTube nie zwróciła strumienia dla tego utworu")
+    if _is_hls_stream(url, info.get("ext") or ""):
+        # Never cache or relay an HLS playlist as audio/mp4: <audio> just stops
+        # silently. The engine's direct-format selector should prevent this.
+        logger.warning("music: engine returned HLS playlist for %r — refusing to cache", video_id)
+        raise HTTPException(status_code=502, detail="Silnik zwrócił playlistę HLS zamiast bezpośredniego strumienia")
 
     ctype = f"audio/{'mp4' if info['ext'] in ('m4a', 'aac', 'mp4') else 'webm'}"
     stream_cache[video_id] = (url, ctype, now + STREAM_CACHE_TTL_SEC)
