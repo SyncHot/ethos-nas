@@ -59,7 +59,9 @@ def _token(role: str, username: str) -> str:
     return f"{header}.{payload}.{sig}"
 
 
-def _call(base: str, method: str, path: str, token: str | None = None, body=None):
+def _call(base: str, method: str, path: str, token: str | None = None,
+          body=None) -> tuple[int, dict]:
+    """Call the API; always returns ``(status, payload-dict)`` ({} when empty)."""
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(base + path, data=data, method=method)
     if token:
@@ -69,15 +71,15 @@ def _call(base: str, method: str, path: str, token: str | None = None, body=None
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             raw = response.read()
-            return response.status, (json.loads(raw) if raw else None)
+            return response.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as exc:
         raw = exc.read()
         try:
-            return exc.code, json.loads(raw) if raw else None
+            return exc.code, json.loads(raw) if raw else {}
         except ValueError:
-            return exc.code, None
+            return exc.code, {}
     except OSError:
-        return 0, None
+        return 0, {}
 
 
 def _wait_ready(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> bool:
@@ -100,7 +102,7 @@ def main() -> int:
     (tmp / "packages").mkdir()
     (tmp / "packages" / "installed.json").write_text(json.dumps({
         "version": 1,
-        "items": [{"id": "demo-pkg", "version": "1.0.0"}],
+        "items": [{"id": "demo-pkg", "version": "1.0.0", "name": "Demo Package"}],
     }), encoding="utf-8")
     (tmp / "app_events.jsonl").write_text(json.dumps({
         "ts": 1763000000.0, "level": "error", "source": "ethos-nas.routers.files",
@@ -164,6 +166,22 @@ def main() -> int:
         row = ((data or {}).get("entries") or [{}])[0]
         check("installed package → pkg:<id>", row.get("app") == "pkg:demo-pkg", str(row))
         check("package source defaults to pkg-ui", row.get("source") == "pkg-ui", str(row))
+
+        print("\n[apps] manifest names (issue #390)")
+        status, data = _call(base, "GET", "/api/logs/apps", admin)
+        app_list = {item.get("app"): item for item in (data or {}).get("apps") or []}
+        check("/apps answers for admin", status == 200 and isinstance(data.get("apps"), list), str(status))
+        demo = app_list.get("pkg:demo-pkg") or {}
+        check("pkg:<id> carries the manifest name",
+              demo.get("name") == "Demo Package", str(demo))
+        browser_app = app_list.get("browser") or {}
+        core_app = app_list.get("core") or {}
+        check("browser/core keep raw labels (no name)",
+              not browser_app.get("name") and not core_app.get("name"),
+              f"{browser_app} {core_app}")
+        check("unknown pkg ids stay without a name (frontend falls back to id)",
+              all(not item.get("name") for key, item in app_list.items()
+                  if key.startswith("pkg:") and key != "pkg:demo-pkg"), str(app_list))
 
         status, _ = _call(base, "POST", "/api/logs/ingest", user, {
             "level": "error", "message": "spoof", "package_id": "not-installed",

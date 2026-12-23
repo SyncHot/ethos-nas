@@ -246,14 +246,25 @@ async function _loadTree(state) {
         { app: 'core', label: 'EthOS core' },
         ...state.apps
             .filter((item) => item.app.startsWith('pkg:'))
-            .map((item) => ({ app: item.app, label: item.app.slice(4), count: item.count })),
+            .map((item) => {
+                const id = item.app.slice(4);
+                // Manifest name when known (issue #390); raw id as fallback for
+                // historical/uninstalled packages. The id stays in the tooltip.
+                return {
+                    app: item.app,
+                    label: item.name || id,
+                    title: item.name && item.name !== id ? `${item.name} (${id})` : '',
+                    count: item.count,
+                };
+            }),
     ];
 
     const section = (title, html) => `<h4>${escapeHtml(title)}</h4>${html}`;
     const appHtml = appButtons.map((item) => {
         const count = item.count ?? state.apps.find((entry) => entry.app === (item.app || 'core'))?.count;
         const badge = count ? `<span class="logs-badge">${count}</span>` : '';
-        return `<button class="logs-src-btn" data-action="select" data-kind="app" data-app="${escapeAttr(item.app)}"><span class="logs-src-label">${escapeHtml(item.label)}</span>${badge}</button>`;
+        const tip = item.title ? ` title="${escapeAttr(item.title)}"` : '';
+        return `<button class="logs-src-btn" data-action="select" data-kind="app" data-app="${escapeAttr(item.app)}"${tip}><span class="logs-src-label">${escapeHtml(item.label)}</span>${badge}</button>`;
     }).join('');
 
     const fileHtml = (files.files || []).map((file) =>

@@ -283,9 +283,26 @@ async def list_events(
 
 @router.get("/apps", dependencies=_ADMIN)
 async def list_apps() -> dict:
-    """Per-app summary for the viewer's source tree."""
+    """Per-app summary for the viewer's source tree.
+
+    ``pkg:<id>`` entries are enriched with the installed package's manifest
+    ``name`` (issue #390) so the Log Viewer can show a readable label instead
+    of the raw package id. Unknown/historical ids simply stay without ``name``
+    and the frontend falls back to the id.
+    """
     service = log_service.get_service()
-    return {"apps": service.apps()}
+    apps = service.apps()
+    names = {
+        str(pkg.get("id") or ""): str(pkg.get("name") or "")
+        for pkg in packages_store.load_installed()
+    }
+    for item in apps:
+        app = str(item.get("app") or "")
+        if app.startswith("pkg:"):
+            name = names.get(app[len("pkg:"):], "")
+            if name and name != app[len("pkg:"):]:
+                item["name"] = name
+    return {"apps": apps}
 
 
 @router.get("/stats", dependencies=_ADMIN)

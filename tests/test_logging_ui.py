@@ -112,6 +112,11 @@ def main() -> int:
         # The shell sets the rail testid at runtime; the rest are in the markup.
         present = f'data-testid="{anchor}"' in logs_app or f"setAttribute('data-testid', '{anchor}')" in logs_app
         check(f"viewer exposes data-testid={anchor}", present)
+    # Issue #390 — package log sources show the manifest name, never the raw id alone.
+    check(
+        "package log sources are labeled with the manifest name (id fallback)",
+        "item.name || id" in logs_app,
+    )
 
     # ── 4. Browser reporter funnels through the logger ─────────────────────
     check("error reporter imports the shared logger", "from './logger.js'" in reporter)

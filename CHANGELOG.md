@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.25] - 2026-12-23
+### Fixed
+
+- Log Viewer: źródła pakietowe w drzewie logów pokazują czytelne nazwy z manifestów (np. „EthOS VM Manager") zamiast surowych identyfikatorów (`vmm`, `domains`); id pakietu zostaje w podpowiedzi, a historyczne/niezainstalowane pakiety mają fallback do id (#390).
+
 ## [2.58.24] - 2026-12-23
 ### Fixed
 
