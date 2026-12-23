@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T18:22:31+00:00",
+  "generated_at": "2026-12-23T20:37:29+00:00",
   "latest": {
-    "version": "2.58.17",
-    "git_sha": "299942a",
-    "git_sha_full": "299942a6a423b3a78731347a63b355d749e2de45",
-    "build": 1129,
-    "released_at": "2026-12-23T18:22:31+00:00",
-    "notes": "Music PWA: direct https stream instead of HLS (#388)",
-    "artifact": "dist/v2.58.17.tar.gz",
-    "sha256": "a05e3425e3b8df26b7c815d04aab02ddb83c5a08e81d58b7e39041d569727d64",
-    "artifact_size": 10422129
+    "version": "2.58.18",
+    "git_sha": "b3fafe5",
+    "git_sha_full": "b3fafe5735f194604db9fb72717009f8f7c6ce7f",
+    "build": 1133,
+    "released_at": "2026-12-23T20:37:29+00:00",
+    "notes": "",
+    "artifact": "dist/v2.58.18.tar.gz",
+    "sha256": "40fba15299038c4d5ff930c5ab8662bbe5363fcd34c8c0d1b05be026a5cc8e07",
+    "artifact_size": 10423938
   },
   "releases": [
+    {
+      "version": "2.58.18",
+      "git_sha": "b3fafe5",
+      "git_sha_full": "b3fafe5735f194604db9fb72717009f8f7c6ce7f",
+      "build": 1133,
+      "released_at": "2026-12-23T20:37:29+00:00",
+      "notes": "",
+      "artifact": "dist/v2.58.18.tar.gz",
+      "sha256": "40fba15299038c4d5ff930c5ab8662bbe5363fcd34c8c0d1b05be026a5cc8e07",
+      "artifact_size": 10423938
+    },
     {
       "version": "2.58.17",
       "git_sha": "299942a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.57.71.tar.gz",
       "sha256": "6ce2f8eb6e3d4b155a69856d90477ccb114ce42aea8c62d82c0734e19c2c23f7",
       "artifact_size": 113678382
-    },
-    {
-      "version": "2.57.70",
-      "git_sha": "2f8950e",
-      "git_sha_full": "2f8950ec05bc607ebb0c81c2968f7ed808d8c2b7",
-      "build": 1039,
-      "released_at": "2026-12-21T19:45:27+00:00",
-      "notes": "Area: Package Center — /music PWA discovery card on the Phone apps shelf",
-      "artifact": "dist/v2.57.70.tar.gz",
-      "sha256": "28c21ea1a5c346186dcfa4434afbab22c0fea56f504269eb7d3a6da37c109382",
-      "artifact_size": 103317631
     }
   ]
 }
