@@ -292,15 +292,12 @@ async def list_apps() -> dict:
     """
     service = log_service.get_service()
     apps = service.apps()
-    names = {
-        str(pkg.get("id") or ""): str(pkg.get("name") or "")
-        for pkg in packages_store.load_installed()
-    }
+    names = {str(pkg.get("id") or ""): str(pkg.get("name") or "") for pkg in packages_store.load_installed()}
     for item in apps:
         app = str(item.get("app") or "")
         if app.startswith("pkg:"):
-            name = names.get(app[len("pkg:"):], "")
-            if name and name != app[len("pkg:"):]:
+            name = names.get(app[len("pkg:") :], "")
+            if name and name != app[len("pkg:") :]:
                 item["name"] = name
     return {"apps": apps}
 
