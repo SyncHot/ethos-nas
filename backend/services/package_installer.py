@@ -10,9 +10,11 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Optional
 
@@ -161,7 +163,30 @@ def _preflight_ports(manifest: dict, pkg_id: str) -> None:
     logger.debug("Package %s: ports %s are free", pkg_id, ports)
 
 
-def _published_ports(compose: dict) -> list[int]:
+_COMPOSE_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-([^}]*))?\}")
+
+
+def _resolve_compose_vars(text: str, env: Mapping[str, str]) -> str:
+    """Interpolate ``${VAR}`` / ``${VAR:-default}`` the way compose does (#361).
+
+    `docker compose` resolves these from the environment before binding a
+    published port (mail-server ships ``"${MAIL_WEBMAIL_PORT:-8096}:80"``), so
+    the preflight has to see the same numbers. A variable that is neither set
+    nor defaulted stays unresolved — the caller skips the entry instead of
+    guessing, exactly like a malformed spec.
+    """
+
+    def _sub(match: "re.Match[str]") -> str:
+        value = env.get(match.group(1))
+        if value:
+            return str(value)
+        default = match.group(2)
+        return default if default else match.group(0)
+
+    return _COMPOSE_VAR_RE.sub(_sub, text)
+
+
+def _published_ports(compose: dict, env: Optional[Mapping[str, str]] = None) -> list[int]:
     """Every host port a compose document publishes, in file order (#348).
 
     Covers the short syntax (``"8096:80"``, ``"127.0.0.1:8096:80"``, ranges
@@ -169,17 +194,22 @@ def _published_ports(compose: dict) -> list[int]:
     (``{published: "8096", target: 80}``). Entries without a host side (a bare
     container port publishes on a random host port) are skipped. Ranges wider
     than 1024 ports are ignored — no real package publishes that many.
+
+    Variable-based host ports (``"${VAR:-8096}:80"``) are interpolated against
+    `env` — the same environment `docker compose` sees; without `env` the
+    process environment is used. An unresolvable variable skips the entry (#361).
     """
     ports: list[int] = []
+    active_env: Mapping[str, str] = os.environ if env is None else env
 
     def _add(port: int) -> None:
         if 0 < port < 65536 and port not in ports:
             ports.append(port)
 
     def _add_host_side(host: str) -> None:
-        host = host.strip()
-        if not host:
-            return
+        host = _resolve_compose_vars(host.strip(), active_env)
+        if not host or "${" in host:
+            return  # empty, or a variable with no value and no default
         if "-" in host:
             lo, _, hi = host.partition("-")
             try:
@@ -202,6 +232,9 @@ def _published_ports(compose: dict) -> list[int]:
             if not isinstance(spec, str):
                 continue
             body = spec.split("/", 1)[0]  # drop the /udp, /tcp protocol suffix
+            # Interpolate before splitting on ":" — `${VAR:-8096}` contains a colon
+            # that would otherwise cut the variable in half (#361).
+            body = _resolve_compose_vars(body, active_env)
             parts = body.split(":")
             if len(parts) < 2:
                 continue  # container port only — random host port
@@ -365,7 +398,39 @@ def _check_compose_resource_caps(
         )
 
 
-async def _cleanup_failed_containers(pkg_id: str, compose_path: Path, job_id: str) -> None:
+def _preflight_start_ports(pkg_id: str, path: Path) -> None:
+    """Fail `start`/`restart` before `up -d` when a published host port is taken (#361).
+
+    A port can be occupied after the install (another compose project, a dev
+    server, a hand-added container); without this check `docker compose up`
+    dies with a raw bind error and leaves partial containers that block the
+    retry. Ports remapped in the record are skipped — the generated override
+    publishes the remapped port instead of the compose file's.
+    """
+    try:
+        compose = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        logger.warning("Package %s: start port preflight skipped (%s)", pkg_id, exc)
+        return  # `up` reports a malformed compose file with the real error
+    record = packages_store.get_package(pkg_id)
+    remapped = set(_recorded_mapping(record))
+    for port in _published_ports(compose, env=_compose_env(pkg_id)):
+        if port in remapped:
+            continue  # the override publishes a different host port for it
+        if package_ports.port_free(port):
+            continue
+        owner = package_ports.port_owner(port)
+        where = f" by {owner}" if owner else ""
+        logger.warning("Package %s: start blocked, published port %d is busy%s", pkg_id, port, where)
+        raise PackageError(
+            f"Port {port} is already used{where}. {(record or {}).get('name') or pkg_id} "
+            f"publishes it in docker-compose.yml — free the port or stop that container first.",
+            409,
+        )
+    logger.debug("Package %s: all published compose ports are free for start", pkg_id)
+
+
+async def _cleanup_failed_containers(pkg_id: str, compose_path: Path, job_id: Optional[str] = None) -> None:
     """Best-effort `docker compose down` after a failed install (#348).
 
     A failed `pull`/`up -d` can leave containers from the attempt running (a
@@ -1173,7 +1238,18 @@ async def compose_action(pkg_id: str, action: str) -> dict:
         if gpu_state and (gpu_changed or record.get("gpu") != gpu_state):
             packages_store.replace_package({**record, "gpu": gpu_state})
     args = {"start": ("up", "-d"), "stop": ("down",), "restart": ("up", "-d", "--force-recreate")}[action]
-    await _compose(pkg_id, path, *args)
+    if action in {"start", "restart"}:
+        # A port taken after the install would otherwise die inside `up -d`
+        # with a raw bind error and partial containers (#361).
+        _preflight_start_ports(pkg_id, path)
+    try:
+        await _compose(pkg_id, path, *args)
+    except PackageError:
+        if action in {"start", "restart"}:
+            # Same cleanup as the install path: remove whatever the failed
+            # `up -d` started so a retry after freeing the port passes (#361).
+            await _cleanup_failed_containers(pkg_id, path, None)
+        raise
     status = await _status(pkg_id)
     emit_event("info", f"Package {action}", f"{pkg_id}: {status}", source="packages")
     return {"ok": True, "package": pkg_id, "action": action, "status": status}

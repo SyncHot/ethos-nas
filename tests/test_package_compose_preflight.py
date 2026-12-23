@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose port preflight + failed-install container cleanup (#348).
+"""Compose port preflight + failed-install container cleanup (#348, #361).
 
 Also covers the host resource-cap preflight (#353): a compose service pinning
 `cpus`/`mem_limit` above host capacity must fail with an actionable error before
@@ -15,6 +15,11 @@ The installer now fetches the compose file before download/deploy and checks
 every published port (`_preflight_compose_ports`), and removes the containers
 a failed attempt created (`docker compose down --remove-orphans`, volumes kept)
 so a retry after freeing the port is idempotent.
+
+#361 adds two more regressions: variable-based published ports
+(``"${MAIL_WEBMAIL_PORT:-8096}:80"``) must resolve for the install preflight,
+and `start`/`restart` must preflight the published ports before `up -d` and
+clean up partial containers when `up` fails anyway.
 
 In-process: the compose runner, the repository fetch and the stager are stubbed,
 so this test asserts ordering (preflight before staging), the 409 message, the
@@ -71,6 +76,22 @@ def _compose_yml(host_port: int) -> str:
     )
 
 
+def _compose_yml_var(host_port: int) -> str:
+    """Compose whose only colliding port is variable-based (#361)."""
+    return (
+        "services:\n"
+        "  app:\n"
+        "    image: example.test/preflight-demo:1.0.0\n"
+        "    ports:\n"
+        f'      - "${{DEMO_WEBMAIL_PORT:-{host_port}}}:90"\n'
+        '      - "127.0.0.1:9100:91"\n'
+    )
+
+
+# Swappable compose text for the stubs (None → the plain _compose_yml above).
+_compose_text: dict = {"fn": None}
+
+
 results = []
 
 
@@ -88,9 +109,14 @@ async def _fetch_stub(_entry):
     return _manifest()
 
 
+def _current_compose_text() -> str:
+    fn = _compose_text["fn"] or _compose_yml
+    return fn(_busy_port_holder["port"])
+
+
 def _bytes_stub(url, max_bytes, **_kwargs):
     assert url == COMPOSE_URL, url
-    return _compose_yml(_busy_port_holder["port"]).encode("utf-8")
+    return _current_compose_text().encode("utf-8")
 
 
 async def _compose_spy(pkg_id, path, *args, timeout=package_installer.COMPOSE_TIMEOUT):
@@ -107,7 +133,7 @@ def _stage_stub():
         staging = packages_store.STAGING_DIR / f"{PKG}-{stage_calls['n']}"
         shutil.rmtree(staging, ignore_errors=True)
         staging.mkdir(parents=True, exist_ok=True)
-        (staging / "docker-compose.yml").write_text(_compose_yml(_busy_port_holder["port"]), encoding="utf-8")
+        (staging / "docker-compose.yml").write_text(_current_compose_text(), encoding="utf-8")
         (staging / "ethos-package.json").write_text("{}", encoding="utf-8")
         return dict(manifest or _manifest()), staging
 
@@ -153,6 +179,33 @@ def main() -> int:
         ports == [25, 465, 8090, 8091, 8092, 8096, 9099],
         str(ports),
     )
+
+    # --- 0a. variable-based host ports resolve like compose interpolation (#361)
+    var_ports = package_installer._published_ports(
+        {
+            "services": {
+                "mail": {
+                    "ports": [
+                        "${DEMO_WEBMAIL_PORT:-8096}:80",  # ${VAR:-default}
+                        "${DEMO_SMTP_PORT-2525}:25",  # ${VAR-default}
+                        "${DEMO_UNSET_VAR}:81",  # unresolvable — skipped
+                        "${DEMO_WEBMAIL_PORT:-8096}/udp",  # protocol suffix + variable
+                    ]
+                },
+                "web": {"ports": [{"published": "${DEMO_API_PORT:-9292}", "target": 90}]},
+            }
+        }
+    )
+    check(
+        "variable port specs resolve to their defaults",
+        var_ports == [8096, 2525, 9292],
+        str(var_ports),
+    )
+    overridden = package_installer._published_ports(
+        {"services": {"mail": {"ports": ["${DEMO_WEBMAIL_PORT:-8096}:80"]}}},
+        env={"DEMO_WEBMAIL_PORT": "9191"},
+    )
+    check("env override wins over the default", overridden == [9191], str(overridden))
 
     # --- 0b. resource caps above host capacity fail before deploy (#353) -------
     over_cap = "services:\n  plex:\n    image: example.test/plex:1.0.5\n    cpus: 3.0\n    mem_limit: 6g\n"
@@ -271,6 +324,86 @@ def main() -> int:
         )
         check("record removed after failed up", packages_store.get_package(PKG) is None)
         check("target dir removed after failed up", not packages_store.package_dir(PKG).exists())
+
+        # --- 4b. a variable-based collision fails the install preflight (#361) --
+        _compose_text["fn"] = _compose_yml_var
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("0.0.0.0", 0))
+                busy = sock.getsockname()[1]
+                _busy_port_holder["port"] = busy
+
+                _reset()
+                calls.clear()
+                stage_calls["n"] = 0
+                job = _new_job()
+                try:
+                    asyncio.run(package_installer.install(dict(ENTRY), job["id"]))
+                    check("variable-port collision raises", False, "install completed despite a busy port")
+                except PackageError as exc:
+                    check(
+                        "variable-port collision raises",
+                        exc.status == 409 and str(busy) in exc.detail and "already used" in exc.detail,
+                        f"{exc.status} {exc.detail}",
+                    )
+                check("nothing was staged for the variable-port collision", stage_calls["n"] == 0, str(stage_calls))
+        finally:
+            _compose_text["fn"] = None
+
+        # --- 4c. start/restart preflights ports and cleans up after a failed up (#361)
+        _reset()
+        calls.clear()
+        up_failures = 0  # section 4 left every `up` failing
+        job = _new_job()
+        asyncio.run(package_installer.install(dict(ENTRY), job["id"]))
+        check("fixture installed for the start-path tests", packages_store.get_package(PKG) is not None)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", 0))
+            busy = sock.getsockname()[1]
+            (packages_store.package_dir(PKG) / "docker-compose.yml").write_text(
+                _compose_yml(busy), encoding="utf-8"
+            )  # the published port is now taken
+            calls.clear()
+            try:
+                asyncio.run(package_installer.compose_action(PKG, "start"))
+                check("busy port blocks start", False, "start completed despite a busy published port")
+            except PackageError as exc:
+                check(
+                    "busy port blocks start",
+                    exc.status == 409 and str(busy) in exc.detail and "already used" in exc.detail,
+                    f"{exc.status} {exc.detail}",
+                )
+            check("no up ran while the port was busy", not any(c[0] == "up" for c in calls), str(calls))
+
+        _orig_status = package_installer._status
+
+        async def _status_stub(_pkg_id, _record=None):
+            return "running"
+
+        package_installer._status = _status_stub  # no real docker probe in tests
+        try:
+            calls.clear()
+            asyncio.run(package_installer.compose_action(PKG, "restart"))
+            check("restart succeeds after freeing the port", [c[0] for c in calls] == ["up"], str(calls))
+        finally:
+            package_installer._status = _orig_status
+
+        up_failures = 99  # every `up` fails — the start path must clean up too
+        calls.clear()
+        try:
+            asyncio.run(package_installer.compose_action(PKG, "start"))
+            check("failed up on start raises", False, "start completed despite failing up")
+        except PackageError:
+            check("failed up on start raises", True)
+        check(
+            "failed start removes the partial containers",
+            ("down", "--remove-orphans") in calls
+            and calls.index(("down", "--remove-orphans")) > calls.index(("up", "-d")),
+            str(calls),
+        )
+        up_failures = 0
 
         # --- 5. a fetch failure stays best-effort (staging shows the real error) --
         _reset()
