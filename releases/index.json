@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T22:34:15+00:00",
+  "generated_at": "2026-12-24T22:49:34+00:00",
   "latest": {
-    "version": "2.58.43",
-    "git_sha": "c6f25cc",
-    "git_sha_full": "c6f25cc2ad35c97a3122ac633e8236661045c989",
-    "build": 1205,
-    "released_at": "2026-12-24T22:34:15+00:00",
-    "notes": "Security: Secure SignIn — persistent brute-force guard with IP allowlist, escalating temporary blocks and audit trail (Settings → Sign-in)",
-    "artifact": "dist/v2.58.43.tar.gz",
-    "sha256": "4a9d8c85092cce6d659ed56425724a44a2351fd273f5b1ca096352a62c4517bb",
-    "artifact_size": 10467060
+    "version": "2.58.44",
+    "git_sha": "81dce7c",
+    "git_sha_full": "81dce7c09139a74d3c66025e3262688c0a81cb8f",
+    "build": 1208,
+    "released_at": "2026-12-24T22:49:34+00:00",
+    "notes": "Files: Version history for any file — restore a Backup Manager snapshot version next to the current file",
+    "artifact": "dist/v2.58.44.tar.gz",
+    "sha256": "1b14f5bac29f303aa0e2db3f88dcb21143cf8dd447f544c8e4f07e9d96175946",
+    "artifact_size": 10473584
   },
   "releases": [
+    {
+      "version": "2.58.44",
+      "git_sha": "81dce7c",
+      "git_sha_full": "81dce7c09139a74d3c66025e3262688c0a81cb8f",
+      "build": 1208,
+      "released_at": "2026-12-24T22:49:34+00:00",
+      "notes": "Files: Version history for any file — restore a Backup Manager snapshot version next to the current file",
+      "artifact": "dist/v2.58.44.tar.gz",
+      "sha256": "1b14f5bac29f303aa0e2db3f88dcb21143cf8dd447f544c8e4f07e9d96175946",
+      "artifact_size": 10473584
+    },
     {
       "version": "2.58.43",
       "git_sha": "c6f25cc",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.20.tar.gz",
       "sha256": "cdd229fe5acff9536374f9706f1cafde44d1aaba41f2bdbce55bff67e6005986",
       "artifact_size": 10427332
-    },
-    {
-      "version": "2.58.19",
-      "git_sha": "c2e972c",
-      "git_sha_full": "c2e972c080c980ebe61463c62903dfc385f998b1",
-      "build": 1136,
-      "released_at": "2026-12-23T20:49:21+00:00",
-      "notes": "Backup: untagged image no longer crashes the whole backup run",
-      "artifact": "dist/v2.58.19.tar.gz",
-      "sha256": "9be505e064aa4f8815108edbc8f1b689a9a50e38fa25998915eff3bb98210de9",
-      "artifact_size": 10425687
     }
   ]
 }
