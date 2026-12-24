@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T23:27:58+00:00",
+  "generated_at": "2026-12-24T23:35:36+00:00",
   "latest": {
-    "version": "2.58.47",
-    "git_sha": "b607018",
-    "git_sha_full": "b607018368b4f4fa777ed864564a2545499af48b",
-    "build": 1216,
-    "released_at": "2026-12-24T23:27:58+00:00",
-    "notes": "Updates: dependency installs now use the pinned requirements.lock so server updates are reproducible; CI guards lock↔requirements.txt drift (#457)",
-    "artifact": "dist/v2.58.47.tar.gz",
-    "sha256": "3a38a5a5767ae1f5f78abf93502c8680c6f8de3adde18dcb905ce4791d05cef3",
-    "artifact_size": 10486773
+    "version": "2.58.48",
+    "git_sha": "d147da5",
+    "git_sha_full": "d147da5b807be1a76733179e10b70f1c00ecd2cc",
+    "build": 1220,
+    "released_at": "2026-12-24T23:35:36+00:00",
+    "notes": "Packages: runtime:venv services are liveness-probed every minute — a wedged service raises one alert and is restarted automatically (#456)",
+    "artifact": "dist/v2.58.48.tar.gz",
+    "sha256": "e552f3f8cf94425cbf322f3ffda83b29496452fc166f7260d72071161d0d100d",
+    "artifact_size": 10491291
   },
   "releases": [
+    {
+      "version": "2.58.48",
+      "git_sha": "d147da5",
+      "git_sha_full": "d147da5b807be1a76733179e10b70f1c00ecd2cc",
+      "build": 1220,
+      "released_at": "2026-12-24T23:35:36+00:00",
+      "notes": "Packages: runtime:venv services are liveness-probed every minute — a wedged service raises one alert and is restarted automatically (#456)",
+      "artifact": "dist/v2.58.48.tar.gz",
+      "sha256": "e552f3f8cf94425cbf322f3ffda83b29496452fc166f7260d72071161d0d100d",
+      "artifact_size": 10491291
+    },
     {
       "version": "2.58.47",
       "git_sha": "b607018",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.24.tar.gz",
       "sha256": "378fc3f9ba1b05c5702994283231eb2ef88d4aaf88833a6b4efed131216ffb80",
       "artifact_size": 10436245
-    },
-    {
-      "version": "2.58.23",
-      "git_sha": "06e39e4",
-      "git_sha_full": "06e39e46bd780a7bdae4e82f46082a5996dde023",
-      "build": 1145,
-      "released_at": "2026-12-23T21:58:52+00:00",
-      "notes": "Firewall: reguły UFW dla podsieci Docker (źródło+port) mają poprawną składnię — reconcile dodaje reguły bez błędu 'Wrong number of arguments'",
-      "artifact": "dist/v2.58.23.tar.gz",
-      "sha256": "0da170e3dd9f2a82864cdcfe50cae8f9ff8cf9a989d947f7cb2f934d9cd05727",
-      "artifact_size": 10434031
     }
   ]
 }
