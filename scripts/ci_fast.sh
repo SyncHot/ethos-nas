@@ -34,6 +34,7 @@ for t in tests/test_stores.py \
     tests/test_log_service.py \
     tests/test_update_service.py \
     tests/test_update_helper.py \
+    tests/test_requirements_lock.py \
     tests/test_logs_api.py \
     tests/test_logs_ws.py \
     tests/test_stats_ws.py \

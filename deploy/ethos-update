@@ -14,7 +14,8 @@
 # Flow (git-checkout installs):
 #   fetch signed index -> verify Ed25519 signature (openssl) -> take the signed
 #   commit -> git fetch -> git reset --hard <sha> (as the repo owner) ->
-#   pip install -r requirements.txt -> systemctl restart -> poll :9000 for 90 s.
+#   pip install -r requirements.lock (fallback: requirements.txt) ->
+#   systemctl restart -> poll :9000 for 90 s.
 #   Any failure (or an unhealthy service) restores the previous commit and
 #   dependencies and restarts again.
 #
@@ -201,6 +202,17 @@ wipe_code_tree() {  # wipe_code_tree <dir> — remove everything except KEEP_NAM
     shopt -u nullglob
 }
 
+# Dependencies install from the pinned lock (#457) so updates are reproducible
+# across servers; checkouts that predate the lock fall back to requirements.txt.
+deps_file() {
+    if [ -f "${INSTALL_DIR}/requirements.lock" ]; then
+        printf '%s\n' "${INSTALL_DIR}/requirements.lock"
+    else
+        log "warning: requirements.lock missing — falling back to requirements.txt"
+        printf '%s\n' "${INSTALL_DIR}/requirements.txt"
+    fi
+}
+
 rollback() {  # rollback <reason>
     local reason="$1"
     log "rolling back: ${reason}"
@@ -214,7 +226,7 @@ rollback() {  # rollback <reason>
         runuser -u "${REPO_OWNER}" -- git -C "${INSTALL_DIR}" reset --hard "${FROM_SHA}" >/dev/null
     fi
     runuser -u "${REPO_OWNER}" -- "${INSTALL_DIR}/.venv/bin/pip" install \
-        --disable-pip-version-check -q -r "${INSTALL_DIR}/requirements.txt" || true
+        --disable-pip-version-check -q -r "$(deps_file)" || true
     # Restore the privileged configuration of the *previous* release before it
     # restarts: the failed update may already have installed new helpers,
     # sudoers rules or a unit file.
@@ -409,7 +421,7 @@ fi
 
 step "deps" "pip install"
 runuser -u "${REPO_OWNER}" -- "${INSTALL_DIR}/.venv/bin/pip" install \
-    --disable-pip-version-check -q -r "${INSTALL_DIR}/requirements.txt" \
+    --disable-pip-version-check -q -r "$(deps_file)" \
     || rollback "dependency install failed"
 
 # Apply the privileged configuration from the signed checkout (helpers, the

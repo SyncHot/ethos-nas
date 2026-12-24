@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.47] - 2026-12-25
+### Changed
+
+- Updates: dependency installs (`ethos-update`, first-install script) now use the pinned `requirements.lock` instead of ranged `requirements.txt`, so server updates resolve to identical package versions; a CI guard fails when the lock drifts from `requirements.txt`, and the ops runbook documents lock regeneration plus the `.venv` rollback caveat (#457).
+
 ## [2.58.46] - 2026-12-25
 ### Added
 

@@ -191,7 +191,15 @@ fi
 echo "→ installing Python packages"
 runuser -u "${SUDO_USER}" -- "${PYTHON_BIN}" -m venv "${INSTALL_DIR}/.venv"
 runuser -u "${SUDO_USER}" -- "${INSTALL_DIR}/.venv/bin/python" -m pip install --upgrade pip
-runuser -u "${SUDO_USER}" -- "${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/requirements.txt"
+# Prefer the pinned lock for reproducible installs (#457); fall back to the
+# ranged requirements.txt on checkouts that predate the lock.
+if [ -f "${INSTALL_DIR}/requirements.lock" ]; then
+    REQ_FILE="${INSTALL_DIR}/requirements.lock"
+else
+    echo "  warning: requirements.lock missing — installing from requirements.txt"
+    REQ_FILE="${INSTALL_DIR}/requirements.txt"
+fi
+runuser -u "${SUDO_USER}" -- "${INSTALL_DIR}/.venv/bin/pip" install -r "${REQ_FILE}"
 
 echo "→ creating a private JWT secret for the system service"
 JWT_SECRET="$(openssl rand -hex 32)"

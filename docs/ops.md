@@ -77,8 +77,9 @@ Station will then return 403 for it).
 
 **From the UI (recommended):** Settings → Updates → *Check for updates* → *Update now*. The backend takes
 a data snapshot, then the root helper `ethos-update` verifies the signed release index, moves the
-checkout to the signed commit, reinstalls dependencies, restarts the service and probes `:9000` for
-90 s. A failure restores the previous commit automatically. Spec: [`updates.md`](updates.md).
+checkout to the signed commit, reinstalls dependencies from the pinned `requirements.lock`, restarts
+the service and probes `:9000` for 90 s. A failure restores the previous commit automatically.
+Spec: [`updates.md`](updates.md).
 
 **Ubuntu packages (apt):** Settings → System → *Check for updates* → *Install updates* installs the
 pending package upgrades inside the current Ubuntu release through the root helper
@@ -91,10 +92,14 @@ separate button — nothing restarts on its own. Spec: [`os-updates.md`](os-upda
 cd /opt/ethos-nas
 sudo tar czf /mnt/backups/ethos-data-$(date +%F).tgz backend/data   # see §5
 git pull
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.lock
 sudo systemctl restart ethos-nas
 journalctl -u ethos-nas -n 50 --no-pager
 ```
+
+Dependencies install from the pinned `requirements.lock` (reproducible across servers, #457). When a
+release changes `requirements.txt`, regenerate the lock — recipe in the file header; the drift guard
+is `tests/test_requirements_lock.py` (runs in CI via `scripts/ci_fast.sh`).
 
 The server migrates stores on first start (user store → `<DATA_DIR>/users.json`, `"version"` stamps).
 Migration lines are logged at INFO.
@@ -115,9 +120,16 @@ tab was open during the deploy). Backend changes always need a restart.
 cd /opt/ethos-nas
 git log --oneline -10            # pick the last known-good commit
 git checkout <sha>
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.lock   # the restored tree's own lock
 sudo systemctl restart ethos-nas
 ```
+
+**Caveat — rollback does not restore `.venv`.** `ethos-update`'s automatic rollback restores the code
+tree but not the virtualenv (`.venv` is excluded from the pre-update backup, `TAR_EXCLUDES`). The
+helper reinstalls dependencies from the restored tree's `requirements.lock`, but packages a failed
+update added on top stay installed. Emergency procedure: after any rollback run
+`.venv/bin/pip install -r requirements.txt` from the restored tree — the ranges resolve to versions
+compatible with the older code; if in doubt, recreate the venv (`python3 -m venv .venv`).
 
 If a store was migrated forward, the downgrade guard refuses to use it and logs
 `has version N but this build understands M` — restore the data snapshot from §5 instead of guessing.
