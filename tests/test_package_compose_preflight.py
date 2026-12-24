@@ -26,6 +26,11 @@ the update before the download/deploy (naming the port owner), a failed
 `up` removes the attempt's containers before the backup is restored, and a
 rollback whose service never comes up no longer claims a plain restore.
 
+#414: a package's own running containers publish its fixed ports (mail-server's
+25/465/587/993). Update/restart preflights now ignore ports owned by a container
+in the same compose project (`com.docker.compose.project == pkg_id`), while a
+foreign container still blocks with 409.
+
 In-process: the compose runner, the repository fetch and the stager are stubbed,
 so this test asserts ordering (preflight before staging), the 409 message, the
 cleanup call and the rollback — without network, Docker or a server.
@@ -47,7 +52,7 @@ os.environ.setdefault("ETHOS_DATA_DIR", str(TMP / "data"))
 os.environ.setdefault("ETHOS_JWT_SECRET", "compose-preflight-secret")
 sys.path.insert(0, str(ROOT))
 
-from backend.services import package_installer, package_jobs, package_repo, packages_store  # noqa: E402
+from backend.services import package_installer, package_jobs, package_ports, package_repo, packages_store  # noqa: E402
 from backend.services.package_schema import PackageError  # noqa: E402
 
 PKG = "preflight-demo"
@@ -508,6 +513,66 @@ def main() -> int:
                 exc.detail,
             )
         up_failures = 0
+
+        # --- 6d. own containers do not block update/restart (#414) -------------
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", 0))
+            busy = sock.getsockname()[1]
+            _busy_port_holder["port"] = busy
+            _orig_port_owner = package_ports.port_owner
+            _orig_port_project = package_ports.port_owner_project
+            package_ports.port_owner = lambda _port: "ethos-mail"
+            package_ports.port_owner_project = lambda _port, _name="": PKG
+            try:
+                try:
+                    asyncio.run(package_installer._preflight_compose_ports(_manifest(), PKG))
+                    check("install still rejects a port held by an own-project leftover", False)
+                except PackageError as exc:
+                    check(
+                        "install still rejects a port held by an own-project leftover",
+                        exc.status == 409 and "ethos-mail" in exc.detail,
+                        f"{exc.status} {exc.detail}",
+                    )
+                calls.clear()
+                stage_calls["n"] = 0
+                job = _new_job()
+                asyncio.run(package_installer.update(PKG, job["id"]))
+                check(
+                    "update proceeds when its own container holds a published port",
+                    any(c[0] == "up" for c in calls) and stage_calls["n"] == 1,
+                    str(calls),
+                )
+                compose_path = packages_store.package_dir(PKG) / "docker-compose.yml"
+                compose_path.write_text(_compose_yml(busy), encoding="utf-8")
+                try:
+                    package_installer._preflight_start_ports(PKG, compose_path)
+                    check("start/restart preflight allows the package's own container", True)
+                except PackageError as exc:
+                    check("start/restart preflight allows the package's own container", False, str(exc))
+                package_ports.port_owner_project = lambda _port, _name="": "some-other-project"
+                try:
+                    asyncio.run(package_installer._preflight_compose_ports(_manifest(), PKG, allow_own=True))
+                    check("update still rejects a foreign container on the port", False)
+                except PackageError as exc:
+                    check(
+                        "update still rejects a foreign container on the port",
+                        exc.status == 409 and "ethos-mail" in exc.detail,
+                        f"{exc.status} {exc.detail}",
+                    )
+                try:
+                    package_installer._preflight_start_ports(PKG, compose_path)
+                    check("restart still rejects a foreign container on the port", False)
+                except PackageError as exc:
+                    check(
+                        "restart still rejects a foreign container on the port",
+                        exc.status == 409 and "ethos-mail" in exc.detail,
+                        f"{exc.status} {exc.detail}",
+                    )
+            finally:
+                package_ports.port_owner = _orig_port_owner
+                package_ports.port_owner_project = _orig_port_project
+                _busy_port_holder["port"] = 0
     finally:
         package_installer._stage_package = _orig_stage
         package_installer._compose = _orig_compose

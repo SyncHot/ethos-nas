@@ -21,6 +21,7 @@ The container keeps listening on its own port; only the published one changes.
 from __future__ import annotations
 
 import errno
+import json
 import logging
 import socket
 import subprocess
@@ -113,6 +114,39 @@ def port_owner(port: int) -> str:
             if published.rsplit(":", 1)[-1] == str(port):
                 return name.strip()
     return ""
+
+
+def port_owner_project(port: int, name: str = "") -> str:
+    """Compose project label of the container publishing `port`.
+
+    EthOS runs every package compose project with ``-p <pkg_id>``, so a
+    container labelled with the package's own id is a container that an
+    update/restart is about to recreate. The installer may ignore such a port
+    during its preflight instead of treating the package as blocked by itself.
+    Empty string means unknown, not a container, or no compose label.
+    """
+    owner = name or port_owner(port)
+    if not owner:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["docker", "inspect", "--format", "{{json .Config.Labels}}", owner],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        logger.debug("docker inspect probe failed for the port project lookup", exc_info=True)
+        return ""
+    if proc.returncode != 0:
+        return ""
+    try:
+        labels = json.loads((proc.stdout or "").strip() or "{}")
+    except ValueError:
+        return ""
+    if not isinstance(labels, dict):
+        return ""
+    return str(labels.get("com.docker.compose.project") or "")
 
 
 def reserved_ports(pkg_id: str) -> set[int]:

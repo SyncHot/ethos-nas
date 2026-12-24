@@ -242,7 +242,12 @@ def _published_ports(compose: dict, env: Optional[Mapping[str, str]] = None) -> 
     return ports
 
 
-async def _preflight_compose_ports(manifest: dict, pkg_id: str, extra_skip: Optional[set[int]] = None) -> None:
+async def _preflight_compose_ports(
+    manifest: dict,
+    pkg_id: str,
+    extra_skip: Optional[set[int]] = None,
+    allow_own: bool = False,
+) -> None:
     """Fail a compose install/update before download/deploy when a published port is taken (#348, #363).
 
     `_preflight_ports` only knows the manifest's ui/healthcheck ports, and a
@@ -254,7 +259,11 @@ async def _preflight_compose_ports(manifest: dict, pkg_id: str, extra_skip: Opti
 
     `extra_skip` carries ports the existing record already remaps (update:
     the generated override publishes the remapped port, not the compose one),
-    so a stable remap never blocks an update (#363).
+    so a stable remap never blocks an update (#363). `allow_own` (update only)
+    ignores ports held by containers of this package's own compose project:
+    update stops those containers right before `up -d`, so a package like
+    mail-server (whose fixed published ports 25/465/587/993 stay bound while
+    the old version runs) must not be blocked by itself (#414).
     """
     compose = manifest.get("compose")
     url = compose.get("url") if isinstance(compose, dict) else ""
@@ -284,6 +293,9 @@ async def _preflight_compose_ports(manifest: dict, pkg_id: str, extra_skip: Opti
         if package_ports.port_free(port):
             continue
         owner = package_ports.port_owner(port)
+        if allow_own and owner and package_ports.port_owner_project(port, owner) == pkg_id:
+            logger.debug("Package %s: port %d is held by its own container %s; update recreates it", pkg_id, port, owner)
+            continue
         where = f" by {owner}" if owner else ""
         logger.warning("Package %s: compose publishes busy port %d%s", pkg_id, port, where)
         raise PackageError(
@@ -410,7 +422,9 @@ def _preflight_start_ports(pkg_id: str, path: Path) -> None:
     server, a hand-added container); without this check `docker compose up`
     dies with a raw bind error and leaves partial containers that block the
     retry. Ports remapped in the record are skipped — the generated override
-    publishes the remapped port instead of the compose file's.
+    publishes the remapped port instead of the compose file's. Ports held by
+    the package's own running containers are skipped too (#414): `restart`
+    force-recreates those containers, so they must not block themselves.
     """
     try:
         compose = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -425,6 +439,9 @@ def _preflight_start_ports(pkg_id: str, path: Path) -> None:
         if package_ports.port_free(port):
             continue
         owner = package_ports.port_owner(port)
+        if owner and package_ports.port_owner_project(port, owner) == pkg_id:
+            logger.debug("Package %s: port %d is held by its own container %s; start/restart replaces it", pkg_id, port, owner)
+            continue
         where = f" by {owner}" if owner else ""
         logger.warning("Package %s: start blocked, published port %d is busy%s", pkg_id, port, where)
         raise PackageError(
@@ -1614,7 +1631,12 @@ async def update(pkg_id: str, job_id: str) -> None:
         # a collision would otherwise die at `up` with a raw docker bind error
         # after the directory was already swapped (#363). Ports the existing
         # override remaps are skipped: the override publishes the remapped one.
-        await _preflight_compose_ports(manifest, pkg_id, extra_skip=set(_recorded_mapping(old)))
+        await _preflight_compose_ports(
+            manifest,
+            pkg_id,
+            extra_skip=set(_recorded_mapping(old)),
+            allow_own=compose_file(pkg_id) is not None,
+        )
     package_jobs.set_step(job_id, "requires")
     await _ensure_requires(manifest, job_id)
     manifest, staging = await _stage_package(entry, job_id, manifest)
