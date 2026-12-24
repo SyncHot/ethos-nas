@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T16:03:54+00:00",
+  "generated_at": "2026-12-24T16:16:33+00:00",
   "latest": {
-    "version": "2.58.38",
-    "git_sha": "80f9588",
-    "git_sha_full": "80f9588193a7a6340f5cf049f0a8ba4d3ee0d05f",
-    "build": 1190,
-    "released_at": "2026-12-24T16:03:54+00:00",
-    "notes": "Confirm: podwójny klik OK nie odpala async onConfirm ponownie, błędy trafiają do logów",
-    "artifact": "dist/v2.58.38.tar.gz",
-    "sha256": "f862467cf07ad49ed29896ea8c7ad085e81dc9a9fb0ffd08b1b0c66c42d3a274",
-    "artifact_size": 10450262
+    "version": "2.58.39",
+    "git_sha": "c39f02d",
+    "git_sha_full": "c39f02d291cca5746a917761e267202a9eebc9f6",
+    "build": 1193,
+    "released_at": "2026-12-24T16:16:33+00:00",
+    "notes": "Storage/health: trwalsze zapisy stanów (konta, udostępnianie, monitor zdrowia, USB) przez wspólny zlockowany json_store — bez utraty danych przy crashu i równoległych zapisach",
+    "artifact": "dist/v2.58.39.tar.gz",
+    "sha256": "f66fd897fbc3621708da882f42fc13f62e0884680bd79faa980649d13e81f20a",
+    "artifact_size": 10449973
   },
   "releases": [
+    {
+      "version": "2.58.39",
+      "git_sha": "c39f02d",
+      "git_sha_full": "c39f02d291cca5746a917761e267202a9eebc9f6",
+      "build": 1193,
+      "released_at": "2026-12-24T16:16:33+00:00",
+      "notes": "Storage/health: trwalsze zapisy stanów (konta, udostępnianie, monitor zdrowia, USB) przez wspólny zlockowany json_store — bez utraty danych przy crashu i równoległych zapisach",
+      "artifact": "dist/v2.58.39.tar.gz",
+      "sha256": "f66fd897fbc3621708da882f42fc13f62e0884680bd79faa980649d13e81f20a",
+      "artifact_size": 10449973
+    },
     {
       "version": "2.58.38",
       "git_sha": "80f9588",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.15.tar.gz",
       "sha256": "6936a136077deda06688858ca7a11a82d9f618431c18695ef6f8dee0ab3e9662",
       "artifact_size": 10416079
-    },
-    {
-      "version": "2.58.14",
-      "git_sha": "34a998f",
-      "git_sha_full": "34a998fdf6524b70963c887dedcfd663d89f9304",
-      "build": 1119,
-      "released_at": "2026-12-23T13:51:29+00:00",
-      "notes": "NFS: the Install NFS server button works on hosts updated through the normal update path, and install failures now report the real cause (#377)",
-      "artifact": "dist/v2.58.14.tar.gz",
-      "sha256": "5395d24d058109ddafb72b2ed5d063c172b35c6bef03a543571a2febc44bd670",
-      "artifact_size": 10413289
     }
   ]
 }
