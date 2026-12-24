@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T23:16:47+00:00",
+  "generated_at": "2026-12-24T23:27:58+00:00",
   "latest": {
-    "version": "2.58.46",
-    "git_sha": "ca69fa1",
-    "git_sha_full": "ca69fa1d9deef0a81a6ee139a6a737c592ca66ee",
-    "build": 1213,
-    "released_at": "2026-12-24T23:16:47+00:00",
-    "notes": "Storage: USB tab explains missing XFS/Btrfs tooling (install xfsprogs/btrfs-progs) instead of hiding those filesystems",
-    "artifact": "dist/v2.58.46.tar.gz",
-    "sha256": "e4894dd1da4e62e6a415b9a1b43609110e25a7cb2a61d99b0083472f17fdd3f5",
-    "artifact_size": 10484537
+    "version": "2.58.47",
+    "git_sha": "b607018",
+    "git_sha_full": "b607018368b4f4fa777ed864564a2545499af48b",
+    "build": 1216,
+    "released_at": "2026-12-24T23:27:58+00:00",
+    "notes": "Updates: dependency installs now use the pinned requirements.lock so server updates are reproducible; CI guards lock↔requirements.txt drift (#457)",
+    "artifact": "dist/v2.58.47.tar.gz",
+    "sha256": "3a38a5a5767ae1f5f78abf93502c8680c6f8de3adde18dcb905ce4791d05cef3",
+    "artifact_size": 10486773
   },
   "releases": [
+    {
+      "version": "2.58.47",
+      "git_sha": "b607018",
+      "git_sha_full": "b607018368b4f4fa777ed864564a2545499af48b",
+      "build": 1216,
+      "released_at": "2026-12-24T23:27:58+00:00",
+      "notes": "Updates: dependency installs now use the pinned requirements.lock so server updates are reproducible; CI guards lock↔requirements.txt drift (#457)",
+      "artifact": "dist/v2.58.47.tar.gz",
+      "sha256": "3a38a5a5767ae1f5f78abf93502c8680c6f8de3adde18dcb905ce4791d05cef3",
+      "artifact_size": 10486773
+    },
     {
       "version": "2.58.46",
       "git_sha": "ca69fa1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.23.tar.gz",
       "sha256": "0da170e3dd9f2a82864cdcfe50cae8f9ff8cf9a989d947f7cb2f934d9cd05727",
       "artifact_size": 10434031
-    },
-    {
-      "version": "2.58.22",
-      "git_sha": "b1fbdfc",
-      "git_sha_full": "b1fbdfc8a593493f51fff4ccd1bdde300dcccf40",
-      "build": 1143,
-      "released_at": "2026-12-23T21:53:07+00:00",
-      "notes": "Settings: missing APK no longer spams warnings — logged once per app, neutral 'Not deployed' row",
-      "artifact": "dist/v2.58.22.tar.gz",
-      "sha256": "f3818c2481a00300cdbf11700dde133c5d5d14af9e7e8943076efdb353019e7b",
-      "artifact_size": 10433459
     }
   ]
 }
