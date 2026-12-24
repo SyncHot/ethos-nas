@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T15:16:11+00:00",
+  "generated_at": "2026-12-24T15:37:36+00:00",
   "latest": {
-    "version": "2.58.34",
-    "git_sha": "1533c14",
-    "git_sha_full": "1533c14a33d9f69be9134db0869fa8a5daac70f5",
-    "build": 1179,
-    "released_at": "2026-12-24T15:16:11+00:00",
-    "notes": "Files/App Drawer: błędy operacji plikowych i ikon pakietów trafiają do zunifikowanego Log Viewer (#397)",
-    "artifact": "dist/v2.58.34.tar.gz",
-    "sha256": "f06e4e39542800ef3056494d529591551eecf496ccfbe163af6b60636ba2c4f0",
-    "artifact_size": 10445634
+    "version": "2.58.35",
+    "git_sha": "5c8b8e6",
+    "git_sha_full": "5c8b8e661c5751e791fa70a040ef17e3cd08eacc",
+    "build": 1181,
+    "released_at": "2026-12-24T15:37:36+00:00",
+    "notes": "Transcode: bounded _jobs registry with eviction of finished entries (#421)",
+    "artifact": "dist/v2.58.35.tar.gz",
+    "sha256": "8bd3720b1c1643713013bdda6aa3380d3c07b7d0b2fe954f97f288c9751a2cb5",
+    "artifact_size": 10446823
   },
   "releases": [
+    {
+      "version": "2.58.35",
+      "git_sha": "5c8b8e6",
+      "git_sha_full": "5c8b8e661c5751e791fa70a040ef17e3cd08eacc",
+      "build": 1181,
+      "released_at": "2026-12-24T15:37:36+00:00",
+      "notes": "Transcode: bounded _jobs registry with eviction of finished entries (#421)",
+      "artifact": "dist/v2.58.35.tar.gz",
+      "sha256": "8bd3720b1c1643713013bdda6aa3380d3c07b7d0b2fe954f97f288c9751a2cb5",
+      "artifact_size": 10446823
+    },
     {
       "version": "2.58.34",
       "git_sha": "1533c14",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.11.tar.gz",
       "sha256": "c0b3d68dfd111161cd9cf6ac8d67e731b22720fcbe50b54f16f02ce1df2242b9",
       "artifact_size": 10405924
-    },
-    {
-      "version": "2.58.10",
-      "git_sha": "f00d4ca",
-      "git_sha_full": "f00d4ca40227b9cb52cd25dc0c6b6f948f79acf8",
-      "build": 1109,
-      "released_at": "2026-12-23T12:23:02+00:00",
-      "notes": "Packages: a venv package whose declared service port is taken now installs/updates/starts on a free port nearby (sticky, recorded as port_remap) instead of failing",
-      "artifact": "dist/v2.58.10.tar.gz",
-      "sha256": "7e08b526175e3324148f488b0c79a284a0144d6e9de48bf179f9b2d2b4969f51",
-      "artifact_size": 10404890
     }
   ]
 }
