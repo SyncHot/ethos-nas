@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T14:52:33+00:00",
+  "generated_at": "2026-12-24T15:04:23+00:00",
   "latest": {
-    "version": "2.58.31",
-    "git_sha": "43712bc",
-    "git_sha_full": "43712bc227da946cbbcb15edec9c5d082a1e8153",
-    "build": 1170,
-    "released_at": "2026-12-24T14:52:33+00:00",
-    "notes": "Security: Pillow and cryptography dependency pins raised — 45 known vulnerabilities with available fixes are now closed (pillow processes untrusted user uploads)",
-    "artifact": "dist/v2.58.31.tar.gz",
-    "sha256": "d793488c89a2609ec2529d345b896ff7760981cd00bdf030e9ae1a2fbf0dbd2c",
-    "artifact_size": 10442424
+    "version": "2.58.32",
+    "git_sha": "1198dd3",
+    "git_sha_full": "1198dd3c5a9655dbe3753d48fd86c32e1aaffdae",
+    "build": 1172,
+    "released_at": "2026-12-24T15:04:23+00:00",
+    "notes": "Logs: powtarzalny błąd po restarcie pokazuje jeden wpis z poprawnym count zamiast zduplikowanych wierszy",
+    "artifact": "dist/v2.58.32.tar.gz",
+    "sha256": "7e8368316edb45fcd7a0eb449db23998005285a5656a5d719192c89ea10e12c4",
+    "artifact_size": 10443108
   },
   "releases": [
+    {
+      "version": "2.58.32",
+      "git_sha": "1198dd3",
+      "git_sha_full": "1198dd3c5a9655dbe3753d48fd86c32e1aaffdae",
+      "build": 1172,
+      "released_at": "2026-12-24T15:04:23+00:00",
+      "notes": "Logs: powtarzalny błąd po restarcie pokazuje jeden wpis z poprawnym count zamiast zduplikowanych wierszy",
+      "artifact": "dist/v2.58.32.tar.gz",
+      "sha256": "7e8368316edb45fcd7a0eb449db23998005285a5656a5d719192c89ea10e12c4",
+      "artifact_size": 10443108
+    },
     {
       "version": "2.58.31",
       "git_sha": "43712bc",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.8.tar.gz",
       "sha256": "da2c42cb6b430ac0f82d9b3dffb8d6a9740e31a861b3000ab23ee744d762514f",
       "artifact_size": 10397747
-    },
-    {
-      "version": "2.58.7",
-      "git_sha": "c4a6772",
-      "git_sha_full": "c4a67722dd19d8e3def21a1b35cd069daeaca784",
-      "build": 1100,
-      "released_at": "2026-12-23T09:23:19+00:00",
-      "notes": "App updates: unreadable APK update manifest returns 503 with an actionable log instead of a misleading 500 Corrupt",
-      "artifact": "dist/v2.58.7.tar.gz",
-      "sha256": "c97f007b1f7cb202bd515cc9ffcade7bb8d67d66321b9ca1f35eaa02569dc800",
-      "artifact_size": 10396352
     }
   ]
 }
