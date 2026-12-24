@@ -28,6 +28,7 @@ for t in tests/test_stores.py \
     tests/test_disk_clean.py \
     tests/test_trash_service.py \
     tests/test_trash_multiuser_api.py \
+    tests/test_file_versions.py \
     tests/test_logging_convention.py \
     tests/test_logging_ui.py \
     tests/test_log_service.py \

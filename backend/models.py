@@ -53,6 +53,15 @@ class TrashRestoreRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class FileVersionRestoreRequest(BaseModel):
+    """Body for POST /api/files/versions/restore."""
+
+    path: str
+    schedule_id: str
+    generation: str
+    model_config = {"extra": "forbid"}
+
+
 class FavoriteRequest(BaseModel):
     """Body for PUT /api/files/favorites."""
 
@@ -66,7 +75,7 @@ class FileCopyMoveRequest(BaseModel):
     """Body for POST /api/files/copy and POST /api/files/move."""
 
     sources: list[str]  # absolute source paths to copy or move
-    dest_dir: str       # destination directory path
+    dest_dir: str  # destination directory path
 
     model_config = {"extra": "forbid"}
 
@@ -82,9 +91,9 @@ class FileDeleteRequest(BaseModel):
 class ChunkedInitRequest(BaseModel):
     """Body for POST /api/files/chunked/init."""
 
-    file_id: str | None = None       # auto-generated if omitted
-    filename: str                     # name of the uploaded file
-    dest_dir: str | None = None      # defaults to /tmp on server
+    file_id: str | None = None  # auto-generated if omitted
+    filename: str  # name of the uploaded file
+    dest_dir: str | None = None  # defaults to /tmp on server
 
     model_config = {"extra": "forbid"}
 

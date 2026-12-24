@@ -8,6 +8,7 @@ import { escapeHtml } from '../../core/utils.js';
 import { setContext } from '../../core/app-links.js';
 import { openShareDialog } from '../../core/share-dialog.js';
 import { fmOpenTrash, fmEmptyTrash } from './trash.js';
+import { fmShowFileVersions } from './versions.js';
 import {
     _getActiveFmRoot, _getFmStateForRoot, svgIcon,
     _fmClipboard, _fmClipboardEmpty, _fmCloseSortMenu, _fmItemElFromEvent,
@@ -203,6 +204,8 @@ export function fmShowItemContextMenu(e, path, name, isDir) {
         sep();
         const _token = localStorage.getItem('token') || '';
         items.push({ testid: 'fm-ctx-download', label: 'Download', icon: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/>', action: () => _downloadFile(path, _token) });
+        // #452 — DSM-style "previous versions": generations stored by Backup Manager.
+        items.push({ testid: 'fm-ctx-versions', label: 'Version history…', icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', action: () => { _closeContextMenu(); fmShowFileVersions(path, name); } });
     }
 
     sep();
