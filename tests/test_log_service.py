@@ -40,13 +40,13 @@ def main() -> int:
     service.record("error", "pkg-ui", "scan crashed", "traceback", app="pkg:antivirus")
     items = service.get(10)
     check("newest first", items[0]["message"] == "scan crashed", str(items[0])[:120])
-    check("app is stored verbatim",
-          {item["app"] for item in items} == {"core", "browser", "pkg:antivirus"})
+    check("app is stored verbatim", {item["app"] for item in items} == {"core", "browser", "pkg:antivirus"})
     check("envelope keys", {"id", "ts", "level", "app", "source", "message", "detail", "count"} <= set(items[0]))
-    check("level filter is hierarchical",
-          all(item["level"] in ("warning", "error") for item in service.get(10, level="warning")))
-    check("app filter matches package prefix",
-          len(service.get(10, app="pkg")) == 1)
+    check(
+        "level filter is hierarchical",
+        all(item["level"] in ("warning", "error") for item in service.get(10, level="warning")),
+    )
+    check("app filter matches package prefix", len(service.get(10, app="pkg")) == 1)
 
     print("\n[ring + persistence]")
     for index in range(150):
@@ -64,9 +64,11 @@ def main() -> int:
     rotated = sorted(path.name for path in store_dir.glob("events.*.jsonl"))
     check("rotated generations exist", bool(rotated), str(rotated))
     check("generation count respects ETHOS_LOG_FILES", len(rotated) <= 3, str(rotated))
-    check("active file stays under the cap",
-          (store_dir / "events.jsonl").stat().st_size <= 4096,
-          str((store_dir / "events.jsonl").stat().st_size))
+    check(
+        "active file stays under the cap",
+        (store_dir / "events.jsonl").stat().st_size <= 4096,
+        str((store_dir / "events.jsonl").stat().st_size),
+    )
 
     print("\n[dedupe]")
     before = service.stats()["ring"]
@@ -76,8 +78,11 @@ def main() -> int:
     deduped = [item for item in after if item["message"] == "same failure"]
     check("identical events collapse to one row", len(deduped) == 1, str(deduped))
     check("the row carries a repeat count", deduped[0]["count"] == 2, str(deduped[0]))
-    check("the duplicate did not add a ring row", service.stats()["ring"] == before,
-          f"{before} -> {service.stats()['ring']}")
+    check(
+        "the duplicate did not add a ring row",
+        service.stats()["ring"] == before,
+        f"{before} -> {service.stats()['ring']}",
+    )
 
     print("\n[dedupe persistence across restart]")
     dedupe_dir = Path(tempfile.mkdtemp(prefix="ethos-log-dedupe-")) / "logs"
@@ -89,10 +94,8 @@ def main() -> int:
     # The repeated message is persisted as snapshot rows (count 1, then a
     # refresh at every 10th duplicate); the reload must collapse them into a
     # single entry carrying the newest persisted count.
-    check("restart keeps one row per repeated message", len(rows) == 1,
-          str([item["count"] for item in rows]))
-    check("the reloaded row carries the summed count", bool(rows) and rows[0]["count"] == 20,
-          str(rows[:1]))
+    check("restart keeps one row per repeated message", len(rows) == 1, str([item["count"] for item in rows]))
+    check("the reloaded row carries the summed count", bool(rows) and rows[0]["count"] == 20, str(rows[:1]))
 
     print("\n[redaction]")
     service.record(
@@ -111,17 +114,26 @@ def main() -> int:
     print("\n[legacy import]")
     legacy_tmp = Path(tempfile.mkdtemp(prefix="ethos-log-legacy-"))
     legacy_file = legacy_tmp / "app_events.jsonl"
-    legacy_file.write_text(json.dumps({
-        "ts": 1763000000.0, "level": "error", "source": "ethos-nas.routers.files",
-        "message": "legacy row", "detail": "old",
-    }) + "\n", encoding="utf-8")
+    legacy_file.write_text(
+        json.dumps(
+            {
+                "ts": 1763000000.0,
+                "level": "error",
+                "source": "ethos-nas.routers.files",
+                "message": "legacy row",
+                "detail": "old",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     imported = LogService(legacy_tmp / "logs", ring_size=100, max_bytes=4096, file_count=3)
     imported.import_legacy(legacy_file)
-    check("legacy rows are imported",
-          any(item["message"] == "legacy row" for item in imported.get(10)))
-    check("legacy file is archived, not deleted",
-          (legacy_tmp / "logs" / "legacy-app-events.jsonl").exists()
-          and not legacy_file.exists())
+    check("legacy rows are imported", any(item["message"] == "legacy row" for item in imported.get(10)))
+    check(
+        "legacy file is archived, not deleted",
+        (legacy_tmp / "logs" / "legacy-app-events.jsonl").exists() and not legacy_file.exists(),
+    )
 
     print("\n[clear]")
     cleared = service.clear()

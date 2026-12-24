@@ -205,8 +205,7 @@ class LogService:
         if search:
             q = search.lower()
             items = [
-                e for e in items
-                if q in (e["message"] + " " + e["detail"] + " " + e["source"] + " " + e["app"]).lower()
+                e for e in items if q in (e["message"] + " " + e["detail"] + " " + e["source"] + " " + e["app"]).lower()
             ]
         limit = max(1, min(int(limit), self._ring_size))
         return [dict(e) for e in reversed(items[-limit:])]
@@ -218,8 +217,7 @@ class LogService:
             for entry in self._entries:
                 item = summary.setdefault(
                     entry["app"],
-                    {"app": entry["app"], "count": 0, "last_ts": entry["ts"],
-                     "errors": 0, "warnings": 0},
+                    {"app": entry["app"], "count": 0, "last_ts": entry["ts"], "errors": 0, "warnings": 0},
                 )
                 item["count"] += 1
                 item["last_ts"] = max(item["last_ts"], entry["ts"])
@@ -284,7 +282,7 @@ class LogService:
             return 0
         imported = 0
         try:
-            lines = legacy.read_text(encoding="utf-8", errors="replace").splitlines()[-self._ring_size:]
+            lines = legacy.read_text(encoding="utf-8", errors="replace").splitlines()[-self._ring_size :]
             for line in lines:
                 try:
                     item = json.loads(line)
@@ -324,10 +322,13 @@ class LogService:
         if self._active is None or entry["level"] not in PERSIST_LEVELS:
             return
         try:
-            line = json.dumps(
-                {key: entry[key] for key in ("ts", "level", "app", "source", "message", "detail", "count")},
-                ensure_ascii=False,
-            ) + "\n"
+            line = (
+                json.dumps(
+                    {key: entry[key] for key in ("ts", "level", "app", "source", "message", "detail", "count")},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
             size = len(line.encode("utf-8"))
             if self._bytes + size > self._max_bytes:
                 self._rotate_locked()
@@ -371,7 +372,7 @@ class LogService:
             except Exception:
                 logger.debug("log store: cannot read %s", path, exc_info=True)
         merged: dict[tuple[str, str, str, str], dict] = {}
-        for line in lines[-self._ring_size:]:
+        for line in lines[-self._ring_size :]:
             try:
                 item = json.loads(line)
             except Exception:
