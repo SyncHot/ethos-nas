@@ -3,6 +3,7 @@
 // Replaces inline window.confirm() calls throughout the codebase over time.
 
 import { escapeHtml } from './utils.js';
+import { logError } from './logger.js';
 
 let _confirmStack = [];  // stack of pending confirm dialogs for nested usage
 let _activeDialog = null;
@@ -68,8 +69,23 @@ export function showConfirm(opts) {
     };
     
     const okBtn = dialog.querySelector('.unified-confirm-ok');
+    const cancelBtnEl = dialog.querySelector('.unified-confirm-cancel');
+    // Re-entry guard (same pattern as modal.js showFormModal): while an async
+    // onConfirm is pending the buttons are disabled, so a double-click cannot
+    // run the callback twice. Errors are logged instead of swallowed silently.
+    let busy = false;
     okBtn.onclick = async () => {
-        try { await opts.onConfirm(); } catch(e) {}
+        if (busy) return;
+        busy = true;
+        okBtn.disabled = true;
+        if (cancelBtnEl) cancelBtnEl.disabled = true;
+        try {
+            await opts.onConfirm?.();
+        } catch (err) {
+            logError('unified-confirm: onConfirm failed', err?.message || String(err));
+        } finally {
+            busy = false;
+        }
         close();
     };
 
