@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.45] - 2026-12-25
+### Added
+
+- Storage: new “Shares” tab — every shared folder under /mnt and /media with used space, quota limit and usage %, and an admin dialog to set or clear the limit; uploads, copies and moves that would exceed a share limit are refused with a clear message (#451).
+
 ## [2.58.44] - 2026-12-24
 ### Added
 
