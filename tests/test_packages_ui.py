@@ -545,6 +545,58 @@ def main() -> int:
                 timeout=20000,
             )
             check("package row removed after uninstall", True)
+
+            # #407 — the Updates tab offers Uninstall next to Update, and it
+            # removes the package end to end (same confirm + job refresh).
+            # Reinstall through the API: the card install path is already
+            # covered by the first install above; here we only need an
+            # installed package with a pending update to exercise the tab.
+            reinstall_req = urllib.request.Request(
+                base + "/api/packages/install",
+                data=json.dumps({"package_id": "demo-pkg"}).encode(),
+                method="POST",
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(reinstall_req, timeout=15):
+                pass
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                list_req = urllib.request.Request(base + "/api/packages", headers={"Authorization": "Bearer " + token})
+                with urllib.request.urlopen(list_req, timeout=5) as resp:
+                    installed_ids = [p.get("id") for p in json.load(resp).get("packages", [])]
+                if "demo-pkg" in installed_ids:
+                    break
+                time.sleep(0.5)
+            check("reinstall via API settled before the Updates-tab check", "demo-pkg" in installed_ids)
+            bump_repo("1.2.0")
+            page.locator('[data-testid="pkg-refresh-btn"]').click()
+            page.locator('[data-testid="pkg-tab-updates"]').click()
+            page.locator('[data-testid="pkg-update-demo-pkg"]').wait_for(timeout=20000)
+            updates_uninstall = page.locator('[data-testid="pkg-card-uninstall-demo-pkg"]')
+            check(
+                "Updates tab shows Uninstall next to Update (#407)",
+                updates_uninstall.count() == 1 and updates_uninstall.is_visible(),
+            )
+            updates_uninstall.click()
+            page.locator('[data-testid="modal-form-ok"]').click()
+            wait_for_js(
+                page,
+                "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Uninstalling')",
+                timeout=10000,
+            )
+            check("uninstall from the Updates tab starts a job (#407)", True)
+            wait_for_js(
+                page,
+                "document.querySelector('[data-testid=\"pkg-job-percent\"]')?.textContent === '100%'",
+                timeout=20000,
+            )
+            wait_for_js(
+                page,
+                "document.body.innerText.includes('Everything is up to date')",
+                timeout=20000,
+            )
+            check("updates list refreshes empty after uninstall (#407)", True)
+
             check("no page errors", not errors, "; ".join(errors[:2]))
             browser.close()
     finally:

@@ -577,25 +577,40 @@ function _renderCatalog(content) {
     });
 }
 
-function _card(pkg) {
-    const installed = !!pkg.installed;
-    const busy = _jobBusy(pkg.id);
-    const disabled = _disabledAttr(pkg.id);
-    const uninstall = _pkg.isAdmin
-        ? `<button class="ui-btn small danger" data-uninstall="${escapeAttr(pkg.id)}" data-testid="pkg-card-uninstall-${escapeAttr(pkg.id)}"${disabled}>Uninstall</button>`
-        : '';
-    let action;
-    if (busy) {
-        action = `<div class="ui-row">${_busyLabel(pkg.id)}${uninstall}</div>`;
-    } else if (installed) {
-        action = pkg.update_available && _pkg.isAdmin
-            ? `<button class="ui-btn small primary" data-update="${escapeAttr(pkg.id)}" data-testid="pkg-update-${escapeAttr(pkg.id)}"${disabled}>Update → v${escapeHtml(pkg.version)}</button>`
-            : `<div class="ui-row"><span class="ui-tag is-ok">Installed v${escapeHtml(pkg.installed_version || '')}</span>${uninstall}</div>`;
-    } else {
-        action = _pkg.isAdmin
-            ? `<button class="ui-btn small primary" data-install="${escapeAttr(pkg.id)}" data-testid="pkg-install-${escapeAttr(pkg.id)}"${disabled}>Install</button>`
-            : '<span class="ui-tag">Admin required</span>';
+// One source for a package's install/update/uninstall actions (#407): the
+// Available cards, the Updates rows and the Installed table all build their
+// action set here, so no tab can drift into offering Update without Uninstall.
+function _uninstallBtn(pkg, prefix = 'pkg-card') {
+    if (!_pkg.isAdmin) return '';
+    return `<button class="ui-btn small danger" data-uninstall="${escapeAttr(pkg.id)}" data-testid="${prefix}-uninstall-${escapeAttr(pkg.id)}"${_disabledAttr(pkg.id)}>Uninstall</button>`;
+}
+
+function _updateBtn(pkg, { label = null, available = pkg.update_available } = {}) {
+    if (!_pkg.isAdmin || !available) return '';
+    const text = label ?? `Update → v${escapeHtml(pkg.version)}`;
+    return `<button class="ui-btn small primary" data-update="${escapeAttr(pkg.id)}" data-testid="pkg-update-${escapeAttr(pkg.id)}"${_disabledAttr(pkg.id)}>${text}</button>`;
+}
+
+/** Action set for one package: busy label, Install / Update (+ Uninstall on
+ *  the Updates tab) / Installed tag. `withUninstall` keeps Uninstall next to
+ *  Update for rows that are not full cards (issue 407). */
+function _pkgActions(pkg, { withUninstall = false } = {}) {
+    if (_jobBusy(pkg.id)) {
+        return `<div class="ui-row">${_busyLabel(pkg.id)}${_uninstallBtn(pkg)}</div>`;
     }
+    if (pkg.installed) {
+        const update = _updateBtn(pkg);
+        if (update) {
+            return withUninstall ? `<div class="ui-row">${update}${_uninstallBtn(pkg)}</div>` : update;
+        }
+        return `<div class="ui-row"><span class="ui-tag is-ok">Installed v${escapeHtml(pkg.installed_version || '')}</span>${_uninstallBtn(pkg)}</div>`;
+    }
+    if (!_pkg.isAdmin) return '<span class="ui-tag">Admin required</span>';
+    return `<button class="ui-btn small primary" data-install="${escapeAttr(pkg.id)}" data-testid="pkg-install-${escapeAttr(pkg.id)}"${_disabledAttr(pkg.id)}>Install</button>`;
+}
+
+function _card(pkg) {
+    const action = _pkgActions(pkg);
     const caps = _capabilityBadges(pkg);
     const meta = `${pkg.source_name || pkg.source || ''}${pkg.author ? ` · ${pkg.author}` : ''}`;
     return `
@@ -684,10 +699,11 @@ function _renderUpdates(content) {
                     <h2>${escapeHtml(pkg.name)}</h2>
                     <p class="ui-muted">${escapeHtml(pkg.installed_version || '')} → ${escapeHtml(pkg.version)} · ${escapeHtml(pkg.source_name || '')}</p>
                 </div>
-                ${_pkg.isAdmin ? `<button class="ui-btn small primary" data-update="${escapeAttr(pkg.id)}" data-testid="pkg-update-${escapeAttr(pkg.id)}"${_disabledAttr(pkg.id)}>Update</button>` : ''}
+                ${_pkgActions(pkg, { withUninstall: true })}
             </div>`).join('')}
     </div>`;
     content.querySelectorAll('[data-update]').forEach((btn) => btn.addEventListener('click', () => _update(btn.dataset.update)));
+    content.querySelectorAll('[data-uninstall]').forEach((btn) => btn.addEventListener('click', () => _uninstall(btn.dataset.uninstall)));
 }
 
 function _renderInstalled(content) {
@@ -916,11 +932,11 @@ function _installedRow(pkg) {
         <button class="ui-btn small" data-action="start" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-start"${disabled} title="Start ${escapeAttr(pkg.name)}" aria-label="Start ${escapeAttr(pkg.name)}">${uiIcon('play', 11)}</button>
         <button class="ui-btn small" data-action="restart" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-restart"${disabled} title="Restart ${escapeAttr(pkg.name)}" aria-label="Restart ${escapeAttr(pkg.name)}">${uiIcon('refresh', 11)}</button>
         <button class="ui-btn small" data-action="stop" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-stop"${disabled} title="Stop ${escapeAttr(pkg.name)}" aria-label="Stop ${escapeAttr(pkg.name)}">${uiIcon('stop', 11)}</button>` : '';
-    const actions = _pkg.isAdmin ? `
-        ${serviceButtons}
-        <button class="ui-btn small danger" data-uninstall="${escapeAttr(pkg.id)}" data-testid="pkg-uninstall-${escapeAttr(pkg.id)}"${disabled}>Uninstall</button>` : '';
-    const update = _pkg.isAdmin && _pkg.updates.some((u) => u.id === pkg.id)
-        ? `<button class="ui-btn small primary" data-update="${escapeAttr(pkg.id)}" data-testid="pkg-update-${escapeAttr(pkg.id)}"${disabled}>${uiIcon('arrowUp', 11)} Update</button>` : '';
+    const actions = _pkg.isAdmin ? `${serviceButtons}${_uninstallBtn(pkg, 'pkg')}` : '';
+    const update = _updateBtn(pkg, {
+        label: `${uiIcon('arrowUp', 11)} Update`,
+        available: _pkg.updates.some((u) => u.id === pkg.id),
+    });
     const openUi = pkg.ui && (pkg.ui.mode === 'native' ? pkg.ui.entry : pkg.ui.port)
         ? `<button class="ui-btn small" data-open-ui="${escapeAttr(pkg.id)}">Open UI</button>` : '';
     const openLogsBtn = _pkg.isAdmin
