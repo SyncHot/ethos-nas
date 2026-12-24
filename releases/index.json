@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T22:24:20+00:00",
+  "generated_at": "2026-12-24T22:34:15+00:00",
   "latest": {
-    "version": "2.58.42",
-    "git_sha": "db7c78a",
-    "git_sha_full": "db7c78a6db617e8e6df73e84424d80fe425d4ad3",
-    "build": 1202,
-    "released_at": "2026-12-24T22:24:20+00:00",
-    "notes": "Tasks: Settings → Tasks pokazuje wszystkie zadania cykliczne (backupy + cron) z next_run, ostatnim wynikiem i przełącznikiem włącz/wyłącz",
-    "artifact": "dist/v2.58.42.tar.gz",
-    "sha256": "65dd90acec51eba2cc3e966482dcd63ebe740cc6b61074605942171c3f252485",
-    "artifact_size": 10459554
+    "version": "2.58.43",
+    "git_sha": "c6f25cc",
+    "git_sha_full": "c6f25cc2ad35c97a3122ac633e8236661045c989",
+    "build": 1205,
+    "released_at": "2026-12-24T22:34:15+00:00",
+    "notes": "Security: Secure SignIn — persistent brute-force guard with IP allowlist, escalating temporary blocks and audit trail (Settings → Sign-in)",
+    "artifact": "dist/v2.58.43.tar.gz",
+    "sha256": "4a9d8c85092cce6d659ed56425724a44a2351fd273f5b1ca096352a62c4517bb",
+    "artifact_size": 10467060
   },
   "releases": [
+    {
+      "version": "2.58.43",
+      "git_sha": "c6f25cc",
+      "git_sha_full": "c6f25cc2ad35c97a3122ac633e8236661045c989",
+      "build": 1205,
+      "released_at": "2026-12-24T22:34:15+00:00",
+      "notes": "Security: Secure SignIn — persistent brute-force guard with IP allowlist, escalating temporary blocks and audit trail (Settings → Sign-in)",
+      "artifact": "dist/v2.58.43.tar.gz",
+      "sha256": "4a9d8c85092cce6d659ed56425724a44a2351fd273f5b1ca096352a62c4517bb",
+      "artifact_size": 10467060
+    },
     {
       "version": "2.58.42",
       "git_sha": "db7c78a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.19.tar.gz",
       "sha256": "9be505e064aa4f8815108edbc8f1b689a9a50e38fa25998915eff3bb98210de9",
       "artifact_size": 10425687
-    },
-    {
-      "version": "2.58.18",
-      "git_sha": "b3fafe5",
-      "git_sha_full": "b3fafe5735f194604db9fb72717009f8f7c6ce7f",
-      "build": 1133,
-      "released_at": "2026-12-23T20:37:29+00:00",
-      "notes": "",
-      "artifact": "dist/v2.58.18.tar.gz",
-      "sha256": "40fba15299038c4d5ff930c5ab8662bbe5363fcd34c8c0d1b05be026a5cc8e07",
-      "artifact_size": 10423938
     }
   ]
 }
