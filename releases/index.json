@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T16:23:47+00:00",
+  "generated_at": "2026-12-24T18:31:31+00:00",
   "latest": {
-    "version": "2.58.40",
-    "git_sha": "f2d1bfb",
-    "git_sha_full": "f2d1bfba79296baf930068ea4b2cbc24e4c9e148",
-    "build": 1196,
-    "released_at": "2026-12-24T16:23:47+00:00",
-    "notes": "Share links: wygaszone linki są automatycznie usuwane ze store — panel Udostępnij link pozostaje czysty",
-    "artifact": "dist/v2.58.40.tar.gz",
-    "sha256": "03479451f43d6831657f535ee051878c4f40b3db8f842f3b121f7e0db31fdd41",
-    "artifact_size": 10451646
+    "version": "2.58.41",
+    "git_sha": "b7df41a",
+    "git_sha_full": "b7df41a06bb61e392dc4973d480bdb03d519af50",
+    "build": 1200,
+    "released_at": "2026-12-24T18:31:31+00:00",
+    "notes": "Pakiety: preflight portów rozpoznaje zakresy z docker ps (m.in. VMM 18190-18194), a update/install odświeża podpisany indeks po zmianie manifestu — koniec z fałszywym błędem checksum (#428, #429)",
+    "artifact": "dist/v2.58.41.tar.gz",
+    "sha256": "3aa0f091e41fb56b0d048bad77347095939453105f43529e9c11350df09ceb87",
+    "artifact_size": 10454076
   },
   "releases": [
+    {
+      "version": "2.58.41",
+      "git_sha": "b7df41a",
+      "git_sha_full": "b7df41a06bb61e392dc4973d480bdb03d519af50",
+      "build": 1200,
+      "released_at": "2026-12-24T18:31:31+00:00",
+      "notes": "Pakiety: preflight portów rozpoznaje zakresy z docker ps (m.in. VMM 18190-18194), a update/install odświeża podpisany indeks po zmianie manifestu — koniec z fałszywym błędem checksum (#428, #429)",
+      "artifact": "dist/v2.58.41.tar.gz",
+      "sha256": "3aa0f091e41fb56b0d048bad77347095939453105f43529e9c11350df09ceb87",
+      "artifact_size": 10454076
+    },
     {
       "version": "2.58.40",
       "git_sha": "f2d1bfb",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.17.tar.gz",
       "sha256": "a05e3425e3b8df26b7c815d04aab02ddb83c5a08e81d58b7e39041d569727d64",
       "artifact_size": 10422129
-    },
-    {
-      "version": "2.58.16",
-      "git_sha": "9476ca5",
-      "git_sha_full": "9476ca516ed3554134a35ffa0ac90d3947e8965c",
-      "build": 1125,
-      "released_at": "2026-12-23T17:05:47+00:00",
-      "notes": "Music PWA: non-downloaded podcast episodes play through the NAS audio proxy (#384)",
-      "artifact": "dist/v2.58.16.tar.gz",
-      "sha256": "bf51f34872751e19a04f843c73768328d6a793bd946e75eb7c1c9ac7df1333c7",
-      "artifact_size": 10417068
     }
   ]
 }
