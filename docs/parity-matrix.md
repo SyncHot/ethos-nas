@@ -103,6 +103,8 @@ here as an exact backtick path. **CI fails on drift in either direction.**
 - `/api/gallery/geo` — GET
 - `/api/gallery/items` — GET
 - `/api/gallery/meta` — GET
+- `/api/gallery/ml/scan` — POST
+- `/api/gallery/ml/status` — GET
 - `/api/gallery/months` — GET
 - `/api/gallery/mounts` — GET
 - `/api/gallery/private` — POST
@@ -118,6 +120,10 @@ here as an exact backtick path. **CI fails on drift in either direction.**
 - `/api/gallery/sharpness-scan` — POST
 - `/api/gallery/tags` — GET
 - `/api/gallery/trash` — POST
+
+Parity decision: the whole `/api/gallery` domain is Photos-app (web) only —
+the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
+(#405) and every other gallery endpoint follow the same rule.
 
 ### /api/moments
 
