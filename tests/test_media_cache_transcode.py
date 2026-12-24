@@ -53,10 +53,8 @@ def _age(path: Path, seconds: float) -> None:
 
 def main() -> int:
     media_cache.set_cache_root(_TMP)
-    check("cache root relocated", media_cache.THUMB_DIR == _TMP / "thumbnails",
-          str(media_cache.THUMB_DIR))
-    check("transcode root relocated", media_cache.TRANSCODE_DIR == _TMP / "transcodes",
-          str(media_cache.TRANSCODE_DIR))
+    check("cache root relocated", media_cache.THUMB_DIR == _TMP / "thumbnails", str(media_cache.THUMB_DIR))
+    check("transcode root relocated", media_cache.TRANSCODE_DIR == _TMP / "transcodes", str(media_cache.TRANSCODE_DIR))
     media_cache.ensure_thumb_dir()
 
     src = _TMP / "clip.mp4"
@@ -105,21 +103,17 @@ def main() -> int:
     # 5. Transcode cache paths + status reporting (no ffmpeg).
     out = transcode.output_file(str(src), 720)
     check("transcode path keeps the stem", out.name.endswith("_clip.mp4"), out.name)
-    check("transcode path varies by height",
-          transcode.output_file(str(src), 480) != out)
+    check("transcode path varies by height", transcode.output_file(str(src), 480) != out)
     check("no output means not fresh", not transcode.output_is_fresh(str(src), 720))
-    check("idle when nothing is running",
-          transcode.status_payload(str(src), 720)["status"] == "idle")
+    check("idle when nothing is running", transcode.status_payload(str(src), 720)["status"] == "idle")
 
     media_cache.TRANSCODE_DIR.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"\x00" * 64)
     media_cache.write_thumb_meta(out, str(src))
-    check("finished output reported done",
-          transcode.status_payload(str(src), 720)["status"] == "done")
+    check("finished output reported done", transcode.status_payload(str(src), 720)["status"] == "done")
     check("finished output is fresh", transcode.output_is_fresh(str(src), 720))
 
-    check("start() on a fresh output is a no-op",
-          asyncio.run(transcode.start(str(src), 720))["status"] == "done")
+    check("start() on a fresh output is a no-op", asyncio.run(transcode.start(str(src), 720))["status"] == "done")
 
     # 6. A new source starts exactly one job that the worker completes.
     fresh = _TMP / "other.mp4"
@@ -139,6 +133,7 @@ def main() -> int:
     real_worker = transcode._transcode_worker
     transcode._transcode_worker = fake_worker
     try:
+
         async def run_job():
             first = await transcode.start(str(fresh), 720)
             second = await transcode.start(str(fresh), 720)
@@ -150,12 +145,10 @@ def main() -> int:
 
         first, second = asyncio.run(run_job())
         check("start() reports running", first["status"] == "running", str(first))
-        check("duplicate start() does not re-queue", second["status"] in ("running", "queued"),
-              str(second))
+        check("duplicate start() does not re-queue", second["status"] in ("running", "queued"), str(second))
         check("worker ran exactly once", len(calls) == 1, str(calls))
         check("job finished and is cached", transcode.output_is_fresh(str(fresh), 720))
-        check("no job reported after completion",
-              transcode.active(str(fresh)) is None)
+        check("no job reported after completion", transcode.active(str(fresh)) is None)
     finally:
         transcode._transcode_worker = real_worker
 
@@ -166,11 +159,15 @@ def main() -> int:
         now = time.monotonic()
         for i in range(transcode._MAX_FINISHED_JOBS + 40):
             transcode._jobs[f"/done/{i}.mp4"] = {
-                "status": "done", "progress": 100.0, "finished_at": now + i,
+                "status": "done",
+                "progress": 100.0,
+                "finished_at": now + i,
             }
         for i in range(5):
             transcode._jobs[f"/err/{i}.mp4"] = {
-                "status": "error", "progress": 42.0, "error": "boom",
+                "status": "error",
+                "progress": 42.0,
+                "error": "boom",
                 "finished_at": now + 1000 + i,
             }
         transcode._jobs["/running.mp4"] = {"status": "running", "progress": 7.0}
@@ -179,22 +176,24 @@ def main() -> int:
         transcode._evict_finished_jobs()
 
         cap = transcode._MAX_FINISHED_JOBS
-        check("eviction caps finished entries",
-              sum(1 for j in transcode._jobs.values()
-                  if j["status"] in ("done", "error")) <= cap,
-              str(len(transcode._jobs)))
-        check("eviction keeps running/queued jobs",
-              "/running.mp4" in transcode._jobs and "/queued.mp4" in transcode._jobs)
+        check(
+            "eviction caps finished entries",
+            sum(1 for j in transcode._jobs.values() if j["status"] in ("done", "error")) <= cap,
+            str(len(transcode._jobs)),
+        )
+        check(
+            "eviction keeps running/queued jobs", "/running.mp4" in transcode._jobs and "/queued.mp4" in transcode._jobs
+        )
         # 109 finished entries seeded, cap keeps the newest 64: the 45 oldest
         # /done/* go first; all /err/* (newer) survive.
-        check("eviction keeps the newest finished entries",
-              "/done/45.mp4" in transcode._jobs
-              and "/done/44.mp4" not in transcode._jobs
-              and all(f"/err/{i}.mp4" in transcode._jobs for i in range(5)))
-        check("evicted path reports idle", transcode.status_payload(
-            "/done/0.mp4", 720)["status"] == "idle")
-        check("running job still reported active",
-              transcode.active("/running.mp4") == "running")
+        check(
+            "eviction keeps the newest finished entries",
+            "/done/45.mp4" in transcode._jobs
+            and "/done/44.mp4" not in transcode._jobs
+            and all(f"/err/{i}.mp4" in transcode._jobs for i in range(5)),
+        )
+        check("evicted path reports idle", transcode.status_payload("/done/0.mp4", 720)["status"] == "idle")
+        check("running job still reported active", transcode.active("/running.mp4") == "running")
 
         # A newly requested path after eviction starts and completes normally.
         post = _TMP / "post-eviction.mp4"
@@ -211,6 +210,7 @@ def main() -> int:
 
         transcode._transcode_worker = fake_worker2
         try:
+
             async def run_post_job():
                 first = await transcode.start(str(post), 720)
                 for _ in range(200):
@@ -220,10 +220,8 @@ def main() -> int:
                 return first
 
             started = asyncio.run(run_post_job())
-            check("start() after eviction reports running",
-                  started["status"] == "running", str(started))
-            check("job completes and caches after eviction",
-                  transcode.output_is_fresh(str(post), 720))
+            check("start() after eviction reports running", started["status"] == "running", str(started))
+            check("job completes and caches after eviction", transcode.output_is_fresh(str(post), 720))
         finally:
             transcode._transcode_worker = real_worker
     finally:

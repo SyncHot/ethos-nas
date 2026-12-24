@@ -32,7 +32,7 @@ _write_thumb_meta = media_cache.write_thumb_meta
 _probe_duration = media_cache.probe_duration
 
 _SEM = asyncio.Semaphore(1)  # one transcode at a time on this CPU
-_jobs: dict[str, dict] = {}   # abs_path → {status, progress, error}
+_jobs: dict[str, dict] = {}  # abs_path → {status, progress, error}
 
 # Bound _jobs growth: keep at most this many finished (done/error) entries,
 # newest first by finish time. Running/queued jobs are never evicted.
@@ -47,13 +47,13 @@ def _evict_finished_jobs() -> None:
     entries still terminal are removed — a path re-requested (and restarted)
     while this runs keeps its fresh entry.
     """
-    finished = [(key, job.get("finished_at", 0.0))
-                for key, job in _jobs.items()
-                if job.get("status") in ("done", "error")]
+    finished = [
+        (key, job.get("finished_at", 0.0)) for key, job in _jobs.items() if job.get("status") in ("done", "error")
+    ]
     if len(finished) <= _MAX_FINISHED_JOBS:
         return
     finished.sort(key=lambda item: item[1])
-    for key, _ts in finished[:len(finished) - _MAX_FINISHED_JOBS]:
+    for key, _ts in finished[: len(finished) - _MAX_FINISHED_JOBS]:
         job = _jobs.get(key)
         if job is not None and job.get("status") in ("done", "error"):
             _jobs.pop(key, None)
@@ -70,18 +70,28 @@ def _transcoded_file(abs_path: str, height: int = 720) -> Path:
 
 def _transcode_is_fresh(out_file: Path, abs_path: str) -> bool:
     """True if the transcoded file matches the current source (mtime+size)."""
-    return out_file.exists() and out_file.stat().st_size > 0 \
-        and _cache_is_fresh(out_file, abs_path)
+    return out_file.exists() and out_file.stat().st_size > 0 and _cache_is_fresh(out_file, abs_path)
 
 
 def _probe_codec(abs_path: str) -> str | None:
     """Return the first video codec name, or None."""
     try:
         probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=codec_name",
-             "-of", "default=noprint_wrappers=1:nokey=1", abs_path],
-            capture_output=True, text=True, timeout=8,
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                abs_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
         )
         line = (probe.stdout or "").strip().splitlines()
         return line[0].strip() if line else None
@@ -93,10 +103,21 @@ def _probe_video_size(abs_path: str) -> tuple[int, int]:
     """Return (width, height) of the first video stream; (0, 0) on failure."""
     with contextlib.suppress(Exception):
         probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=width,height",
-             "-of", "default=noprint_wrappers=1:nokey=1", abs_path],
-            capture_output=True, text=True, timeout=8,
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                abs_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
         )
         for line in (probe.stdout or "").strip().splitlines():
             if "," in line:
@@ -131,22 +152,49 @@ def _transcode_worker(abs_path: str, height: int):
             vf = f"scale={tw}:{th}"
 
     cmd = [
-        "nice", "-n", "19",
-        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info",
-        "-i", abs_path,
-        "-map", "0:v:0", "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "23", "-maxrate", "8M", "-bufsize", "16M",
+        "nice",
+        "-n",
+        "19",
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-i",
+        abs_path,
+        "-map",
+        "0:v:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-maxrate",
+        "8M",
+        "-bufsize",
+        "16M",
     ]
     if vf:
         cmd += ["-vf", vf]
     cmd += [
-        "-map", "0:a?", "-c:a", "aac", "-b:a", "192k",
-        "-movflags", "+faststart",
-        "-y", str(tmp_file),
+        "-map",
+        "0:a?",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        "-y",
+        str(tmp_file),
     ]
     try:
         proc = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
         )
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -179,6 +227,7 @@ def _transcode_worker(abs_path: str, height: int):
 
 
 # ── Service API (used by routers/files.py) ──────────────────────────────────
+
 
 def output_file(abs_path: str, height: int = 720) -> Path:
     """Cache path of the transcode for ``abs_path`` at ``height``."""
@@ -230,8 +279,7 @@ async def start(abs_path: str, height: int = 720) -> dict:
     running = active(abs_path)
     if running is not None:
         job = _jobs[abs_path]
-        return {"status": running, "progress": job.get("progress", 0.0),
-                "path": abs_path}
+        return {"status": running, "progress": job.get("progress", 0.0), "path": abs_path}
 
     # (Re)start the worker; the semaphore serialises actual ffmpeg runs, so a
     # second file's job waits as "queued" until the first finishes.
