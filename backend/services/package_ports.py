@@ -93,6 +93,27 @@ def port_free(port: int) -> bool:
     return True
 
 
+def _docker_ps_port_matches(chunk: str, port: int) -> bool:
+    """Whether a `docker ps` port mapping chunk publishes host `port`.
+
+    Docker prints exact ports (`0.0.0.0:8095->8095/tcp`) but also ranges
+    (`0.0.0.0:18190-18194->18190-18194/tcp`, e.g. VMM) and IPv6 bindings
+    (`[::]:18190-18194->...`). Compare only the host-side spec.
+    """
+    host = (chunk.split("->", 1)[0] or "").strip()
+    if not host:
+        return False
+    host = host.split("/", 1)[0]
+    spec = host.rsplit(":", 1)[-1]
+    start, sep, end = spec.partition("-")
+    try:
+        low = int(start)
+        high = int(end) if sep else low
+    except ValueError:
+        return False
+    return low <= port <= high
+
+
 def port_owner(port: int) -> str:
     """Container publishing `port`, for a readable conflict message."""
     try:
@@ -110,8 +131,7 @@ def port_owner(port: int) -> str:
     for line in (proc.stdout or "").splitlines():
         name, _, ports = line.partition("\t")
         for chunk in ports.split(","):
-            published = chunk.strip().split("->")[0]
-            if published.rsplit(":", 1)[-1] == str(port):
+            if _docker_ps_port_matches(chunk, port):
                 return name.strip()
     return ""
 
