@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.34] - 2026-12-24
+### Fixed
+
+- Logi: błędy operacji plikowych (Nowy folder/plik, Kosz, trwałe usuwanie) i odświeżania ikon pakietów w App Drawer trafiają teraz do zunifikowanego Log Viewer (`browser:files` / `browser:app-drawer`) z kontekstem operacji, zamiast kończyć się tylko toastem; guard test wykrywa przyszłe apki z `catch` bez loggera (#397).
+
 ## [2.58.33] - 2026-12-24
 ### Changed
 
