@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T15:37:36+00:00",
+  "generated_at": "2026-12-24T15:43:39+00:00",
   "latest": {
-    "version": "2.58.35",
-    "git_sha": "5c8b8e6",
-    "git_sha_full": "5c8b8e661c5751e791fa70a040ef17e3cd08eacc",
-    "build": 1181,
-    "released_at": "2026-12-24T15:37:36+00:00",
-    "notes": "Transcode: bounded _jobs registry with eviction of finished entries (#421)",
-    "artifact": "dist/v2.58.35.tar.gz",
-    "sha256": "8bd3720b1c1643713013bdda6aa3380d3c07b7d0b2fe954f97f288c9751a2cb5",
-    "artifact_size": 10446823
+    "version": "2.58.36",
+    "git_sha": "1e2cb7e",
+    "git_sha_full": "1e2cb7ee639a9ec8f2446e7189eb6f018a070e99",
+    "build": 1184,
+    "released_at": "2026-12-24T15:43:39+00:00",
+    "notes": "Debrid: mutujące POST-y nie są ponawiane przy błędach sieci — brak duplikatów torrentów na koncie providera",
+    "artifact": "dist/v2.58.36.tar.gz",
+    "sha256": "109537744216daa9d3b72fc30f6b94de92e302f3958c60e0671b6083e96293b9",
+    "artifact_size": 10448925
   },
   "releases": [
+    {
+      "version": "2.58.36",
+      "git_sha": "1e2cb7e",
+      "git_sha_full": "1e2cb7ee639a9ec8f2446e7189eb6f018a070e99",
+      "build": 1184,
+      "released_at": "2026-12-24T15:43:39+00:00",
+      "notes": "Debrid: mutujące POST-y nie są ponawiane przy błędach sieci — brak duplikatów torrentów na koncie providera",
+      "artifact": "dist/v2.58.36.tar.gz",
+      "sha256": "109537744216daa9d3b72fc30f6b94de92e302f3958c60e0671b6083e96293b9",
+      "artifact_size": 10448925
+    },
     {
       "version": "2.58.35",
       "git_sha": "5c8b8e6",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.12.tar.gz",
       "sha256": "298cd0e350f4a57cddd9c38f5010f6c6dc8e4ab5cf34a87db3dbd81553147305",
       "artifact_size": 10407987
-    },
-    {
-      "version": "2.58.11",
-      "git_sha": "157034e",
-      "git_sha_full": "157034efb6cb223e85e5dbcb2ee127edbe0bbed4",
-      "build": 1111,
-      "released_at": "2026-12-23T13:04:17+00:00",
-      "notes": "Music: the engine-not-installed message on the download path is now a single English sentence with the install instruction (#379)",
-      "artifact": "dist/v2.58.11.tar.gz",
-      "sha256": "c0b3d68dfd111161cd9cf6ac8d67e731b22720fcbe50b54f16f02ce1df2242b9",
-      "artifact_size": 10405924
     }
   ]
 }
