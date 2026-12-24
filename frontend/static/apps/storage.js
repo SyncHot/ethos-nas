@@ -21,6 +21,8 @@ const SECTIONS = [
 let shell = null;
 let navToken = 0;
 let _usbFilesystems = []; // [{name, value}] — filesystems this host can create
+// [{value, tool, apt}] — mkfs tools absent on this host; surfaced as a hint (#402)
+let _usbMissingFilesystems = [];
 
 export async function renderStoragePage(body) {
     shell?.destroy();
@@ -195,6 +197,7 @@ async function loadUsbTab(isCurrent) {
         if (!isCurrent()) return;
         const devices = data.usb_devices || [];
         _usbFilesystems = data.supported_filesystems || [];
+        _usbMissingFilesystems = data.missing_filesystems || [];
         // Every USB mutation is admin-gated on the backend (require_admin) —
         // non-admins get read-only metadata, so the action buttons stay hidden
         // instead of ending in a 403 toast (#271).
@@ -250,6 +253,16 @@ async function loadUsbTab(isCurrent) {
             </section>`;
         }).join('');
 
+        // Admins only: explain why XFS/Btrfs (or any fs) is missing from the
+        // format/partition pickers instead of hiding it silently (#402).
+        const missingHint = canManage && _usbMissingFilesystems.length
+            ? `<p class="ui-callout" data-testid="storage-usb-missing-fs-hint">${uiIcon('alert', 13)} `
+                + `${_usbMissingFilesystems.map((fs) => escapeHtml(fs.value.toUpperCase())).join(' / ')} unavailable — `
+                + `install <code class="ui-code">${escapeHtml(_usbMissingFilesystems.map((fs) => fs.apt).join(' '))}</code> `
+                + `to enable formatting (${escapeHtml(_usbMissingFilesystems.map((fs) => fs.tool).join(', '))} not found on this host).`
+            + '</p>'
+            : '';
+
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
@@ -261,6 +274,7 @@ async function loadUsbTab(isCurrent) {
                     <button class="ui-btn small" data-refresh-usb data-testid="storage-refresh-usb">${uiIcon('refresh', 12)} Refresh</button>
                 </div>
             </div>
+            ${missingHint}
             ${devices.length
                 ? `<div class="ui-grid">${cards}</div>`
                 : emptyState({ icon: 'usb', title: 'No USB storage connected', hint: 'Plug a drive in and refresh this view.' })}`;
@@ -511,6 +525,20 @@ function fsSelectHtml(name, current) {
         + '</select>';
 }
 
+// Filesystems whose mkfs tool is missing on this host — shown as disabled
+// options with the apt package hint so the picker never silently hides them (#402).
+function fsSelectWithMissingHtml(name, current) {
+    const missing = _usbMissingFilesystems;
+    if (!missing.length) return fsSelectHtml(name, current);
+    const options = [..._usbFilesystems];
+    for (const fs of missing) {
+        options.push({ name: `${fs.value.toUpperCase()} (unavailable — install ${fs.apt})`, value: fs.value, disabled: true });
+    }
+    return `<select class="ethos-modal-input" name="${name}" aria-label="${name}" style="margin-top:4px;">`
+        + options.map((fs) => `<option value="${escapeAttr(fs.value)}"${fs.disabled ? ' disabled' : ''}${fs.value === current && !fs.disabled ? ' selected' : ''}>${escapeHtml(fs.name)}</option>`).join('')
+        + '</select>';
+}
+
 function labelInputHtml(name) {
     return `<input class="ethos-modal-input" name="${name}" maxlength="16" placeholder="Volume label (optional)" style="margin-top:4px;">`;
 }
@@ -562,7 +590,7 @@ async function openFormatDialog(device, devName, currentFstype = '') {
         bodyHtml: `
             <p style="${FIELD_DANGER}">${uiIcon('alert', 14)} All data on ${escapeHtml(device)} will be permanently erased.</p>
             <div style="${FIELD_LABEL}">Filesystem</div>
-            ${fsSelectHtml('fstype', currentFstype)}
+            ${fsSelectWithMissingHtml('fstype', currentFstype)}
             <div style="margin-top:12px;${FIELD_LABEL}">Label</div>
             ${labelInputHtml('label')}
             <p style="${FIELD_NOTE}">If the volume is mounted it will be unmounted, reformatted and remounted automatically.</p>`,
@@ -602,7 +630,7 @@ async function openPartitionDialog(diskDevice, diskName) {
             <div style="${FIELD_LABEL}">Size (GB) — leave empty to use all remaining free space</div>
             <input class="ethos-modal-input" name="size_gb" type="number" min="1" step="0.5" placeholder="all remaining free space" style="margin-top:4px;">
             <div style="margin-top:12px;${FIELD_LABEL}">Filesystem</div>
-            ${fsSelectHtml('fstype', 'ext4')}
+            ${fsSelectWithMissingHtml('fstype', 'ext4')}
             <div style="margin-top:12px;${FIELD_LABEL}">Label</div>
             ${labelInputHtml('label')}`,
     });

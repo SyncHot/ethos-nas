@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.46] - 2026-12-25
+### Added
+
+- Storage: the USB tab now explains missing filesystem tooling instead of hiding it — when `mkfs.xfs`/`btrfs` are absent (e.g. a host updated without `xfsprogs`/`btrfs-progs`), admins see an “XFS / BTRFS unavailable — install …” hint and the Format/Partition dialogs list those filesystems as disabled options with the package name; `GET /api/storage/usb` gained an additive `missing_filesystems` field (#402).
+
 ## [2.58.45] - 2026-12-25
 ### Added
 

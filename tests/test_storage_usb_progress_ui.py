@@ -74,6 +74,12 @@ FAKE_USB = {
         {"name": "ext4", "value": "ext4"},
         {"name": "vfat", "value": "vfat"},
     ],
+    # Simulates a host updated without xfsprogs/btrfs-progs (#402): the UI
+    # must explain the gap instead of hiding those filesystems silently.
+    "missing_filesystems": [
+        {"value": "xfs", "tool": "mkfs.xfs", "apt": "xfsprogs"},
+        {"value": "btrfs", "tool": "btrfs", "apt": "btrfs-progs"},
+    ],
 }
 
 
@@ -193,6 +199,36 @@ def main() -> int:
             check("USB action testid usb-format-sdz1 renders", False, str(exc)[:160])
             browser.close()
             return _report(failures)
+
+        # --- #402: missing mkfs tools are explained, not silently hidden ------
+        try:
+            page.wait_for_selector('[data-testid="storage-usb-missing-fs-hint"]', timeout=8000)
+            hint_text = page.inner_text('[data-testid="storage-usb-missing-fs-hint"]')
+            check(
+                "missing-filesystem hint renders for admin",
+                "xfsprogs" in hint_text and "btrfs-progs" in hint_text,
+                hint_text[:160],
+            )
+        except Exception as exc:  # noqa: BLE001
+            check("missing-filesystem hint renders for admin", False, str(exc)[:160])
+
+        # The format picker lists the unavailable filesystems as disabled options.
+        page.click('[data-testid="usb-format-sdz1"]')
+        page.wait_for_selector('[data-testid="modal-form-ok"]', timeout=8000)
+        try:
+            disabled = page.eval_on_selector_all(
+                'select[name="fstype"] option[disabled]',
+                "(opts) => opts.map((o) => o.value)",
+            )
+            check(
+                "format dialog disables unavailable filesystems",
+                set(disabled) >= {"xfs", "btrfs"},
+                str(disabled),
+            )
+        except Exception as exc:  # noqa: BLE001
+            check("format dialog disables unavailable filesystems", False, str(exc)[:160])
+        page.click('[data-testid="modal-form-cancel"]')
+        page.wait_for_selector('[data-testid="modal-form-ok"]', state="detached", timeout=8000)
 
         # --- running state: task row exists while the POST is in flight --------
         page.click('[data-testid="usb-format-sdz1"]')

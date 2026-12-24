@@ -155,6 +155,53 @@ def test_boundary() -> int:
     return failures
 
 
+def test_missing_filesystems() -> int:
+    """E. GET /usb reports missing mkfs tools additively (#402).
+
+    `missing_filesystems` is a list of {value, tool, apt}; `supported_filesystems`
+    keeps its existing shape (list of {name, value, max_label}) for old clients.
+    """
+    print("\n[E — missing-filesystems hint payload (#402)]")
+    failures = 0
+    r = client.get("/api/storage/usb", headers=hdrs("storage-guest"))
+    body = r.json() if r.status_code == 200 else {}
+    if not check("GET /usb → 200", r.status_code == 200, f"HTTP {r.status_code}"):
+        return failures + 1
+
+    supported = body.get("supported_filesystems")
+    supported_ok = (
+        isinstance(supported, list)
+        and all(isinstance(item, dict) and {"name", "value", "max_label"} <= set(item) for item in supported)
+    )
+    if not check(
+        "supported_filesystems keeps its shape (list of name/value/max_label)",
+        supported_ok,
+        str(supported)[:160],
+    ):
+        failures += 1
+
+    missing = body.get("missing_filesystems")
+    if not check(
+        "missing_filesystems present as a list",
+        isinstance(missing, list),
+        str(missing)[:160],
+    ):
+        return failures + 1
+    assert isinstance(missing, list)  # narrow for the type checker
+
+    shape_ok = all(isinstance(item, dict) and {"value", "tool", "apt"} <= set(item) for item in missing)
+    if not check("every missing entry has value/tool/apt", shape_ok, str(missing)[:160]):
+        failures += 1
+
+    # Consistency: a filesystem listed as missing must NOT be in supported.
+    if isinstance(supported, list):
+        supported_values = {item.get("value") for item in supported if isinstance(item, dict)}
+        overlap = supported_values & {item.get("value") for item in missing if isinstance(item, dict)}
+        if not check("missing and supported never overlap", not overlap, str(overlap)):
+            failures += 1
+    return failures
+
+
 def main() -> int:
     failures = 0
     try:
@@ -162,6 +209,7 @@ def main() -> int:
         failures += test_admin_gate()
         failures += test_admin_passes()
         failures += test_boundary()
+        failures += test_missing_filesystems()
     finally:
         shutil.rmtree(DATA, ignore_errors=True)
     print(f"\n{'PASS' if failures == 0 else 'FAIL'} — {failures} failure(s)")

@@ -64,6 +64,39 @@ Flow: validate USB device → require non-empty label (`_sanitize_label`) → if
 unmount (fstab untouched) → run the tool → remount at the **same** path. Missing tools
 raise a clear error (e.g. `xfs_admin is not installed on this host …`).
 
+## Missing mkfs tools — preflight hint (#402)
+
+`setup_scripts/install.sh` declares `xfsprogs` and `btrfs-progs` in its baseline,
+but hosts updated without re-running install.sh never received them: on such a host
+`mkfs.xfs` / `xfs_admin` / `btrfs` are absent while NTFS/exFAT tooling is present.
+`supported_filesystems()` used to hide those filesystems silently and relabel only
+failed at operation time with a raw tool error.
+
+Now the gap is surfaced instead of hidden:
+
+- `GET /api/storage/usb` returns an **additive** `missing_filesystems` field —
+  `[{value, tool, apt}]` (e.g. `[{"value": "xfs", "tool": "mkfs.xfs", "apt": "xfsprogs"}]`).
+  `supported_filesystems` keeps its exact shape for existing clients.
+- The Storage UI (USB tab, **admin only**) renders a hint
+  `data-testid="storage-usb-missing-fs-hint"` — “XFS / BTRFS unavailable — install
+  `xfsprogs btrfs-progs` …” — and the Format/Partition dialogs list the unavailable
+  filesystems as **disabled** options with the package name, so operations stay
+  blocked while the reason is visible.
+- Source of truth: `usb_partition_service.MISSING_FS_PACKAGES` +
+  `missing_filesystems()` (checks `shutil.which` per mkfs tool at request time).
+
+### Runbook — install the missing tools
+
+```bash
+sudo apt-get update
+sudo apt-get install -y xfsprogs btrfs-progs   # provides mkfs.xfs/xfs_admin and btrfs
+```
+
+No EthOS restart is needed — availability is probed per request. After installing,
+refresh the USB tab; the hint disappears and the filesystems become selectable.
+Do **not** add these to `SYSTEM_REQUIREMENTS` or auto-install from `ethos-update`
+(explicitly out of scope for #402 — possible follow-up).
+
 ## Status
 
 - [x] `relabel_usb()` in partition service + per-fs label tools
@@ -78,6 +111,8 @@ raise a clear error (e.g. `xfs_admin is not installed on this host …`).
   "Not mounted (was /mnt/X)"
 - [x] Tests: relabel ext4/vfat/exfat (mounted + unmounted), stability section [9]
 - [ ] Manual verification on a real USB drive (relabel + mount/unmount cycles)
+- [x] `missing_filesystems` in `GET /api/storage/usb` + admin hint in Storage UI (#402)
+- [x] Format/Partition dialogs disable unavailable filesystems with package hint (#402)
 
 ## Verification log
 

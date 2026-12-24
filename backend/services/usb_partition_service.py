@@ -129,6 +129,34 @@ FILESYSTEMS: dict[str, dict] = {
 
 _LABEL_RE = re.compile(r"^[A-Za-z0-9._-]*$")
 
+# Filesystems we know how to create but whose mkfs tool may be missing on an
+# updated host (install.sh baseline declares them, but hosts updated without a
+# fresh install never got them). Value = apt package that provides the tool.
+MISSING_FS_PACKAGES: dict[str, str] = {
+    "xfs": "xfsprogs",
+    "btrfs": "btrfs-progs",
+}
+
+
+def missing_filesystems() -> list[dict]:
+    """Filesystems whose mkfs tool is absent, with the apt package to install.
+
+    Complements :func:`supported_filesystems` — the UI shows a hint instead of
+    silently hiding these options (#402). Shape: ``{value, tool, apt}``.
+    """
+    out = []
+    for name, pkg in MISSING_FS_PACKAGES.items():
+        spec = FILESYSTEMS.get(name)
+        if spec is None:
+            continue
+        if shutil.which(spec["tool"]) is None:
+            out.append({
+                "value": name,
+                "tool": spec["tool"],
+                "apt": pkg,
+            })
+    return out
+
 
 def supported_filesystems() -> list[dict]:
     """Filesystems this host can actually create (mkfs tool present)."""

@@ -46,6 +46,24 @@ def main():
         print("SKIP: this test must run as root (losetup/parted/mkfs). Use: sudo .venv/bin/python tests/test_usb_partition.py")
         sys.exit(77)
 
+    # [0] missing_filesystems() consistency (#402): entries carry value/tool/apt
+    # and never overlap with supported_filesystems (a fs is either creatable or
+    # reported as missing — never both).
+    print("[0] missing_filesystems() shape (#402)")
+    supported_values = {item["value"] for item in up.supported_filesystems()}
+    missing = up.missing_filesystems()
+    check("missing_filesystems returns a list", isinstance(missing, list))
+    check(
+        "every missing entry has value/tool/apt",
+        all({"value", "tool", "apt"} <= set(item) for item in missing),
+        str(missing),
+    )
+    check(
+        "missing never overlaps supported",
+        not (supported_values & {item["value"] for item in missing}),
+        str(supported_values),
+    )
+
     tmp = tempfile.mkdtemp(prefix="ethos-usb-test-")
     img = os.path.join(tmp, "disk.img")
     fstab_path = os.path.join(tmp, "fstab")

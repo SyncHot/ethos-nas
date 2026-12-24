@@ -192,10 +192,19 @@ async def get_usb_devices() -> dict:
     try:
         devices = await asyncio.to_thread(_usb_devices)
         filesystems = await asyncio.to_thread(usb_partition_service.supported_filesystems)
+        missing = await asyncio.to_thread(usb_partition_service.missing_filesystems)
     except Exception as exc:  # noqa: BLE001 — surface a clean error to the UI
         logger.warning("USB device listing failed: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
-    return {"usb_devices": devices, "total": len(devices), "supported_filesystems": filesystems}
+    return {
+        "usb_devices": devices,
+        "total": len(devices),
+        "supported_filesystems": filesystems,
+        # Filesystems whose mkfs tool is absent on this host, with the apt
+        # package to install. Additive — `supported_filesystems` shape is
+        # unchanged for existing clients (#402).
+        "missing_filesystems": missing,
+    }
 
 
 class UsbMountRequest(BaseModel):

@@ -103,6 +103,15 @@ def main() -> int:
         return 1
     admin_token = body["token"]
 
+    # Does this host actually miss any mkfs tool? (#402) The hint is admin-only;
+    # when nothing is missing the negative check below is trivially satisfied.
+    status, usb_body = _api("GET", "/api/storage/usb", token=admin_token)
+    missing_fs = usb_body.get("missing_filesystems") if isinstance(usb_body, dict) else None
+    if not isinstance(missing_fs, list):
+        print(f"  [FAIL] GET /api/storage/usb missing missing_filesystems ({status})")
+        return 1
+    print(f"  host missing filesystems: {[m.get('value') for m in missing_fs]}")
+
     # --- temporary non-admin user -------------------------------------------------
     uname = "stna" + str(int(time.time()))[-7:]
     upass = "Stna" + secrets.token_hex(6) + "!a"  # strong, policy-safe
@@ -146,6 +155,15 @@ def main() -> int:
                 page.wait_for_timeout(1200)
                 action_buttons = page.locator('[data-class^="usb-"]').count()
                 check("USB tab shows no admin action buttons", action_buttons == 0, f"found {action_buttons}")
+
+                # #402: the missing-filesystem hint is admin-only — a non-admin
+                # must never see it (it reveals host package gaps).
+                hint_count = page.locator('[data-testid="storage-usb-missing-fs-hint"]').count()
+                check(
+                    "non-admin does not see the missing-filesystem hint",
+                    hint_count == 0,
+                    f"found {hint_count}",
+                )
 
                 # Snapshots tab: friendly message instead of a raw 403 card (#271)
                 page.click('[data-testid="storage-tab-snapshots"]')
