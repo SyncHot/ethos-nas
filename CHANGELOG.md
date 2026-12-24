@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.38] - 2026-12-24
+### Fixed
+
+- Unified Confirm: podwójne kliknięcie OK nie uruchamia ponownie asynchronicznego `onConfirm` (przyciski zablokowane na czas wykonania), a błąd callbacku trafia do logów zamiast znikać w ciszy (#422).
+
 ## [2.58.37] - 2026-12-24
 ### Fixed
 
