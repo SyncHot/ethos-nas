@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.41] - 2026-12-24
+### Fixed
+
+- Pakiety: restart/aktualizacja pakietu nie jest już blokowana przez własny kontener publikujący zakres portów (np. EthOS VM Manager `18190-18194`) — preflight rozpoznaje zakresy z `docker ps`, a obce kontenery nadal blokują (#428).
+- Pakiety: aktualizacja i instalacja pobierają świeży podpisany indeks zamiast kończyć się błędem „Manifest checksum does not match the signed index” po zmianie manifestu na `main` przez stary cache; przy niezgodności następuje jedno odświeżenie i ponowna weryfikacja, a zły manifest nadal jest odrzucany (#429).
+
 ## [2.58.40] - 2026-12-24
 ### Fixed
 
