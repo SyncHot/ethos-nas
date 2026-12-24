@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.40] - 2026-12-24
+### Fixed
+
+- Linki współdzielone: wygaszone linki są automatycznie usuwane ze store przy odczycie listy — panel „Udostępnij link" nie już się zapełnia martwymi wierszami, a plik stanu nie rośnie w nieskończoność (#424).
+
 ## [2.58.39] - 2026-12-24
 ### Fixed
 

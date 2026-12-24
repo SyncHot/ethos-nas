@@ -292,8 +292,33 @@ def create_album_link(
     return dict(link)
 
 
+def purge_expired() -> int:
+    """Remove expired links (past `expires_at`) from the store; returns count removed.
+
+    Only `expired` links go — `limit_reached` links stay visible so owners can
+    revoke or inspect them (#424). Called on every management read (`list_links`)
+    so the store never grows without bound; deliberately NOT called from
+    `_load()`/`get_by_token`, because a public request to an expired token must
+    keep answering 410 (status semantics are unchanged by this sweep).
+    """
+    with _LOCK:
+        store = _load()
+        kept = [l for l in store["links"] if link_status(l) != "expired"]
+        removed = len(store["links"]) - len(kept)
+        if removed:
+            store["links"] = kept
+            _save(store)
+            logger.info("Purged %d expired share link(s) from the store", removed)
+        return removed
+
+
 def list_links() -> list[dict]:
-    """All links, newest first, each with a derived `status` field."""
+    """All links, newest first, each with a derived `status` field.
+
+    Expired links are purged from the store first (#424), so the management
+    panel never shows or accumulates dead rows.
+    """
+    purge_expired()
     store = _load()
     links = sorted(store["links"], key=lambda l: l.get("created_at", ""), reverse=True)
     return [with_status(l) for l in links]
