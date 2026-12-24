@@ -119,10 +119,7 @@ def main() -> int:
         for f in failures:
             print(f"  - {f}")
         return 1
-    print(
-        f"requirements.lock OK — {len(reqs)} direct requirements pinned, "
-        f"{len(lock)} packages total"
-    )
+    print(f"requirements.lock OK — {len(reqs)} direct requirements pinned, {len(lock)} packages total")
     return 0
 
 

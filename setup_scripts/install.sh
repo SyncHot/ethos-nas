@@ -21,24 +21,26 @@ USAGE
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --install-dir)
-            [ "$#" -ge 2 ] || { echo "ERROR: --install-dir needs a path" >&2; exit 2; }
-            INSTALL_DIR="$2"
-            shift 2
-            ;;
-        --from-checkout)
-            FROM_CHECKOUT=1
-            shift
-            ;;
-        -h|--help)
-            usage
-            exit 0
-            ;;
-        *)
-            echo "ERROR: unknown argument: $1" >&2
-            usage >&2
-            exit 2
-            ;;
+    --install-dir)
+        [ "$#" -ge 2 ] || {
+            echo "ERROR: --install-dir needs a path" >&2; exit 2
+        }
+        INSTALL_DIR="$2"
+        shift 2
+        ;;
+    --from-checkout)
+        FROM_CHECKOUT=1
+        shift
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        echo "ERROR: unknown argument: $1" >&2
+        usage >&2
+        exit 2
+        ;;
     esac
 done
 
@@ -65,16 +67,16 @@ if [ "${ID:-}" != ubuntu ]; then
     exit 1
 fi
 case "$(uname -m)" in
-    aarch64|x86_64) ;;
-    *)
-        echo "ERROR: unsupported architecture: $(uname -m); use a 64-bit ARM or x86_64 system." >&2
-        exit 1
-        ;;
+aarch64 | x86_64) ;;
+*)
+    echo "ERROR: unsupported architecture: $(uname -m); use a 64-bit ARM or x86_64 system." >&2
+    exit 1
+    ;;
 esac
 
 if [ "${FROM_CHECKOUT}" = "1" ]; then
-    if [ ! -d "${INSTALL_DIR}/.git" ] || [ ! -f "${INSTALL_DIR}/requirements.txt" ] \
-            || [ ! -f "${INSTALL_DIR}/setup_scripts/setup_service.sh" ]; then
+    if [ ! -d "${INSTALL_DIR}/.git" ] || [ ! -f "${INSTALL_DIR}/requirements.txt" ] ||
+        [ ! -f "${INSTALL_DIR}/setup_scripts/setup_service.sh" ]; then
         echo "ERROR: --from-checkout requires a cloned EthOS NAS repository at ${INSTALL_DIR}." >&2
         exit 1
     fi
@@ -103,8 +105,8 @@ fi
 # Image builds run in a chroot that shares the *host's* network namespace, so a
 # NAS already listening on :9000 (or the build host itself) makes this a false
 # positive. ethos-os-release sets ETHOS_SKIP_PORT_CHECK=1 for its build chroot.
-if [ "${ETHOS_SKIP_PORT_CHECK:-}" != "1" ] \
-        && command -v fuser >/dev/null 2>&1 && fuser 9000/tcp >/dev/null 2>&1; then
+if [ "${ETHOS_SKIP_PORT_CHECK:-}" != "1" ] &&
+    command -v fuser >/dev/null 2>&1 && fuser 9000/tcp >/dev/null 2>&1; then
     echo "ERROR: port 9000 is already in use; stop or reconfigure that service, then retry." >&2
     exit 1
 fi
@@ -125,8 +127,10 @@ printf 'Install EthOS NAS under %s for user %s? This installs OS packages and co
     "${INSTALL_DIR}" "${SUDO_USER}" >/dev/tty
 IFS= read -r answer </dev/tty
 case "${answer}" in
-    y|Y|yes|YES) ;;
-    *) echo "Installation cancelled."; exit 1 ;;
+y | Y | yes | YES) ;;
+*)
+    echo "Installation cancelled."; exit 1
+    ;;
 esac
 
 echo "→ installing Ubuntu dependencies"
