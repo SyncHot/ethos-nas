@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from backend.config import settings
-from backend.services import child_limits, log_service, package_ports, packages_store, shutdown_state
+from backend.services import child_limits, json_store, log_service, package_ports, packages_store, shutdown_state
 from backend.services.package_schema import PackageError
 from backend.services.notifications_service import emit_event
 
@@ -39,6 +39,9 @@ STOP_TIMEOUT = 8  # SIGTERM grace before SIGKILL
 HEALTH_TIMEOUT = 45  # cold start on a Raspberry Pi is slow
 RESTART_LIMIT = 3
 RESTART_WINDOW = 600  # seconds; the counter resets after this
+LIVENESS_INTERVAL_SECONDS = 60  # probe cadence for running venv services (#456)
+LIVENESS_FAIL_LIMIT = 3  # consecutive probe failures before event + restart
+LIVENESS_RESTART_COOLDOWN = 120  # min seconds between two liveness restarts
 LOG_MAX = 2000
 
 # uvicorn/werkzeug-style access log line: `127.0.0.1 "GET /health HTTP/1.1" 200 -`
@@ -559,6 +562,187 @@ async def _supervise(pkg_id: str) -> None:
                 dedupe_key=f"pkg-crash:{pkg_id}",
             )
             return
+
+
+# ── Liveness probe for running services (#456) ──────────────────────────────
+#
+# `_supervise` only reacts to a process *exit*; a venv service that is alive but
+# wedged (health port not answering — e.g. a deadlocked extractor) keeps the UI
+# dead until somebody restarts it by hand. This loop reuses `_probe` on every
+# running handle; after LIVENESS_FAIL_LIMIT consecutive failures it publishes one
+# Notification Center event (the `dedupe_key` collapses repeats) and restarts the
+# service, bounded and rate-limited like `_supervise`. Per-package failure and
+# restart state lives in a versioned json_store, so a core restart neither
+# re-alerts nor restart-storms a condition already seen.
+
+
+def _liveness_migrate(old_version: int, new_version: int, data):
+    # v1 is the first schema; normalize anything unreadable to an empty state.
+    return data if isinstance(data, dict) else {}
+
+
+_LIVENESS_STORE = json_store.get(
+    settings.DATA_DIR / "packages" / "venv-liveness.json",
+    dict,
+    version=1,
+    migrate=_liveness_migrate,
+)
+
+
+def _load_liveness() -> dict:
+    try:
+        data = _LIVENESS_STORE.load()
+    except Exception:
+        logger.error("Cannot read the venv liveness store", exc_info=True)
+        return {}
+    services = data.get("services") if isinstance(data, dict) else None
+    return services if isinstance(services, dict) else {}
+
+
+def _save_liveness(services: dict) -> None:
+    # Bounded like the compose health state: a NAS runs a handful of packages.
+    items = list(services.items())[:200]
+
+    def _apply(data) -> None:
+        if not isinstance(data, dict):
+            raise TypeError("venv liveness store must be a JSON object")
+        data["services"] = dict(items)
+
+    try:
+        _LIVENESS_STORE.update(_apply)
+    except Exception:
+        logger.error("Cannot save the venv liveness store", exc_info=True)
+
+
+async def check_liveness_once() -> dict:
+    """Probe every running venv service; act on a persistently dead port.
+
+    Returns the liveness state after this round (tests and diagnostics read it).
+    """
+    if shutdown_state.is_set():
+        return _load_liveness()
+    state = _load_liveness()
+    changed = False
+    for pkg_id, handle in list(_HANDLES.items()):
+        if handle.stopping or handle.process.returncode is not None:
+            continue
+        record = packages_store.get_package(pkg_id)
+        if not record:
+            continue
+        name = str(record.get("name") or pkg_id)
+        health = record.get("healthcheck") or {}
+        path = str(health.get("path") or "/")
+        try:
+            ok = await asyncio.to_thread(_probe, handle.port, path)
+        except Exception:
+            logger.error("Liveness probe errored for %s", pkg_id, exc_info=True)
+            ok = False
+        entry = dict(state.get(pkg_id) or {})
+        if ok:
+            if entry.get("failures"):
+                entry["failures"] = 0
+                changed = True
+                logger.info("%s: liveness probe recovered", pkg_id)
+            state[pkg_id] = entry
+            continue
+        changed = True
+        entry["failures"] = int(entry.get("failures") or 0) + 1
+        state[pkg_id] = entry
+        if entry["failures"] < LIVENESS_FAIL_LIMIT:
+            continue
+        # Threshold reached: one deduped event, then a bounded restart.
+        now = time.time()
+        window_start = float(entry.get("window_start") or 0)
+        if now - window_start > RESTART_WINDOW:
+            restarts, window_start = 1, now
+        else:
+            restarts = int(entry.get("restarts") or 0) + 1
+        entry["restarts"] = restarts
+        entry["window_start"] = window_start
+        entry["failures"] = 0
+        message = f"Health probe failed {LIVENESS_FAIL_LIMIT} times in a row on 127.0.0.1:{handle.port}{path}"
+        logger.error("%s: %s", pkg_id, message)
+        log_service.record("error", "package-runtime", message, app=f"pkg:{pkg_id}")
+        emit_event(
+            "error",
+            f"Package {name} is unresponsive",
+            message,
+            source="packages",
+            dedupe_key=f"pkg-unhealthy:{pkg_id}",
+            action={"label": "Open Packages", "appId": "packages"},
+        )
+        if restarts > RESTART_LIMIT:
+            logger.error(
+                "%s: giving up after %d liveness restarts in %ss",
+                pkg_id,
+                RESTART_LIMIT,
+                RESTART_WINDOW,
+            )
+            continue
+        if now - float(entry.get("last_restart") or 0) < LIVENESS_RESTART_COOLDOWN:
+            logger.info("%s: liveness restart skipped (cooldown)", pkg_id)
+            continue
+        entry["last_restart"] = now
+        try:
+            await restart(pkg_id)
+            logger.warning("%s: restarted after %d failed liveness probes", pkg_id, LIVENESS_FAIL_LIMIT)
+        except PackageError as exc:
+            logger.error("Liveness restart failed for %s: %s", pkg_id, exc.detail)
+            emit_event(
+                "error",
+                f"Package {name} is unresponsive",
+                exc.detail,
+                source="packages",
+                dedupe_key=f"pkg-unhealthy:{pkg_id}",
+            )
+    # Only running services matter; forget the rest so the file stays small.
+    state = {pkg_id: entry for pkg_id, entry in state.items() if pkg_id in _HANDLES}
+    if changed:
+        _save_liveness(state)
+    return state
+
+
+_liveness_task: Optional[asyncio.Task] = None
+_liveness_stop: Optional[asyncio.Event] = None
+
+
+async def _liveness_loop(stop: asyncio.Event) -> None:
+    logger.info("Package venv liveness monitor started (every %ss)", LIVENESS_INTERVAL_SECONDS)
+    while not stop.is_set():
+        # Sleep first: a short-lived dev/test instance must not probe anything.
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=LIVENESS_INTERVAL_SECONDS)
+            break
+        except asyncio.TimeoutError:
+            pass  # the timeout is the scheduled wake-up, not a failure
+        try:
+            await check_liveness_once()
+        except Exception:
+            logger.error("Package venv liveness iteration failed", exc_info=True)
+    logger.info("Package venv liveness monitor stopped")
+
+
+def start_liveness_monitor() -> None:
+    global _liveness_task, _liveness_stop
+    if _liveness_task is not None and not _liveness_task.done():
+        return
+    from backend.services.task_registry import spawn
+
+    _liveness_stop = asyncio.Event()
+    _liveness_task = spawn(_liveness_loop(_liveness_stop), name="package-venv-liveness")
+
+
+async def stop_liveness_monitor() -> None:
+    global _liveness_task, _liveness_stop
+    if _liveness_stop is not None:
+        _liveness_stop.set()
+    if _liveness_task is not None and not _liveness_task.done():
+        try:
+            await asyncio.wait_for(_liveness_task, timeout=5)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            logger.debug("Package venv liveness monitor did not stop in time", exc_info=True)
+    _liveness_task = None
+    _liveness_stop = None
 
 
 def _service_command(record: dict, python_bin: Path, entry_path: Path) -> list[str]:

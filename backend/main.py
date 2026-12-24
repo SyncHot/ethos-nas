@@ -345,6 +345,16 @@ async def lifespan(app: FastAPI):
 
     _start_package_health()
 
+    # Probe running `runtime: venv` services too (#456): a wedged process whose
+    # health port stopped answering gets one deduped event and a bounded restart
+    # instead of a dead UI until somebody notices.
+    from backend.services.package_runtime import (
+        start_liveness_monitor as _start_package_liveness,
+        stop_liveness_monitor as _stop_package_liveness,
+    )
+
+    _start_package_liveness()
+
     # Memory-pressure guard (services/pressure_guard.py): turns "the box is
     # nearly out of memory" into a pause of heavy work before systemd-oomd or
     # the kernel picks a victim.
@@ -408,6 +418,7 @@ async def lifespan(app: FastAPI):
     await stop_os_image_checker()
     await _stop_package_updates()
     await _stop_package_health()
+    await _stop_package_liveness()
     from backend.services.camera_service import stop_all_recordings
     from backend.services.task_registry import shutdown as shutdown_tasks
 
