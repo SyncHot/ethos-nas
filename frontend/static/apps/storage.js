@@ -12,6 +12,7 @@ import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
     { id: 'partitions', label: 'Partitions', title: 'Mounted Partitions', subtitle: 'Mounted filesystems and their usage.', testId: 'storage-tab-partitions' },
+    { id: 'shares', label: 'Shares', title: 'Shared Folders', subtitle: 'Per-folder usage and quota limits (admin).', testId: 'storage-tab-shares' },
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
     { id: 'snapshots', label: 'Snapshots', title: 'Snapshots (btrfs/zfs)', subtitle: 'Browse, restore and roll back filesystem snapshots.', testId: 'storage-tab-snapshots' },
     { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
@@ -303,6 +304,7 @@ function _wireUsbActions(content) {
 const LOADERS = {
     disks: loadDisksTab,
     partitions: loadPartitionsTab,
+    shares: loadSharesTab,
     usb: loadUsbTab,
     snapshots: loadSnapshotsTab,
     users: loadUsersTab,
@@ -379,6 +381,122 @@ async function loadUsersTab(isCurrent) {
         wireStateActions(content, { retry: () => _runSection('users') });
         shell.setStatus('Could not read user usage', 'error');
         logError('Storage: user usage unavailable', detail);
+    }
+}
+
+// ── Shared-folder quotas (#451) ─────────────────────────────────────────────
+
+async function openShareQuotaDialog(share) {
+    const currentGib = share.limit_bytes > 0 ? String(Math.round((share.limit_bytes / 1024 ** 3) * 100) / 100) : '';
+    const values = await showFormModal({
+        title: `Quota — ${share.name}`,
+        confirmLabel: 'Save',
+        bodyHtml: `
+            <div style="${FIELD_LABEL}">Limit (GiB) — 0 or empty means unlimited</div>
+            <input class="ethos-modal-input" name="limit_gib" type="number" min="0" step="any" value="${escapeAttr(currentGib)}" placeholder="Unlimited" style="margin-top:4px;">
+            <p style="${FIELD_NOTE}">Uploads, copies and moves into ${escapeHtml(share.path)} are refused with a clear message once the folder reaches this limit. Existing data is never deleted.</p>`,
+    });
+    if (!values) return;
+    const raw = String(values.limit_gib ?? '').trim();
+    let gib = 0;
+    if (raw) {
+        gib = Number(raw);
+        if (!Number.isFinite(gib) || gib < 0) {
+            notify({ kind: 'error', message: 'Limit must be a number of GiB ≥ 0 (0 = unlimited)' });
+            return;
+        }
+    }
+    const limitBytes = Math.round(gib * 1024 ** 3);
+    try {
+        await apiRequest('/api/storage/shares/quota', { method: 'PUT', body: { key: share.key, limit_bytes: limitBytes } });
+        notify({
+            kind: 'success',
+            message: limitBytes ? `Quota for ${share.name} set to ${formatBytes(limitBytes)}` : `Quota for ${share.name} cleared`,
+        });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        logError('Storage: share quota update failed', String(msg));
+        return;
+    }
+    _runSection('shares');
+}
+
+async function loadSharesTab(isCurrent) {
+    const content = shell.view;
+    // The shares surface is admin-only (require_admin) — show the friendly
+    // message instead of firing a request that ends in a raw 403 (#271 pattern).
+    if (!isAdmin()) {
+        content.innerHTML = errorState({ detail: 'Admin access required — shared folder quotas are managed by admins only.' });
+        shell.setStatus('');
+        return;
+    }
+    content.innerHTML = skeletonRows(4);
+    shell.setStatus('Loading shared folders…');
+
+    try {
+        const data = await apiRequest('/api/storage/shares');
+        if (!isCurrent()) return;
+        const shares = data.shares || [];
+
+        const rows = shares.map((share) => {
+            const used = Number(share.used_bytes) || 0;
+            const limit = Number(share.limit_bytes) || 0;
+            const percent = limit > 0 ? Math.max(0, Math.min(100, Math.round((used / limit) * 100))) : 0;
+            const tone = _quotaTone(percent);
+            const limitCell = limit > 0
+                ? `<td class="num">${escapeHtml(formatBytes(limit))}</td>
+                   <td class="num">
+                       <div class="ui-row">
+                           <div class="ui-bar" title="${escapeAttr(share.key)} quota usage">
+                               <div class="ui-bar-fill ${tone}" data-width="${percent}"></div>
+                           </div>
+                           <span class="ui-tag is-${tone}">${percent}%</span>
+                       </div>
+                   </td>`
+                : `<td class="num"><span class="ui-muted">unlimited</span></td><td class="num"><span class="ui-muted">—</span></td>`;
+            return `<tr data-testid="storage-shares-row-${escapeAttr(share.key)}">
+                <td>${uiIcon('folder', 13)} ${escapeHtml(share.name)}</td>
+                <td><span class="ui-tag is-info">${escapeHtml(share.path)}</span></td>
+                <td class="num">${escapeHtml(formatBytes(used))}</td>
+                ${limitCell}
+                <td class="num"><button class="ui-btn small" data-share-quota="${escapeAttr(share.key)}" data-testid="storage-share-edit-${escapeAttr(share.key)}">Edit limit</button></td>
+            </tr>`;
+        }).join('');
+
+        content.innerHTML = `
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('folder', 13)} Shared Folders</h2>
+                    <p class="ui-muted">Top-level folders under /mnt and /media. Limits are enforced on upload, copy and move.</p>
+                </div>
+                <div class="ui-row">
+                    <span class="ui-tag">${shares.length} folder${shares.length === 1 ? '' : 's'}</span>
+                    <button class="ui-btn small" data-refresh-shares data-testid="storage-refresh-shares">${uiIcon('refresh', 12)} Refresh</button>
+                </div>
+            </div>
+            ${shares.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
+                    <thead><tr><th>Share</th><th>Path</th><th class="num">Used</th><th class="num">Limit</th><th class="num">Use%</th><th class="num"></th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table></div></div>`
+                : emptyState({ icon: 'folder', title: 'No shared folders', hint: 'Mount a volume or create a folder under /mnt or /media.' })}`;
+
+        content.querySelectorAll('[data-share-quota]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const share = shares.find((item) => item.key === btn.getAttribute('data-share-quota'));
+                if (share) openShareQuotaDialog(share);
+            });
+        });
+        content.querySelector('[data-refresh-shares]')?.addEventListener('click', () => _runSection('shares'));
+        applyBarWidths(content);
+        shell.setStatus(`${shares.length} shared folder(s)`, 'ok');
+    } catch (err) {
+        if (!isCurrent()) return;
+        const detail = err?.detail || err?.message || 'Unknown error';
+        content.innerHTML = errorState({ detail: err?.status === 403 ? 'Admin access required — shared folder quotas are visible to admins only.' : detail });
+        wireStateActions(content, { retry: () => _runSection('shares') });
+        shell.setStatus('Could not read shared folders', 'error');
+        logError('Storage: shared folders unavailable', detail);
     }
 }
 

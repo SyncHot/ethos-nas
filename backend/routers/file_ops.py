@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from backend.services import file_undo, path_scope, quota_service, trash_service
+from backend.services import file_undo, path_scope, quota_service, storage_quota, trash_service
 from backend.services.files_service import (
     InsufficientSpaceError,
     broadcast_mutation,
@@ -112,6 +112,8 @@ async def api_copy(body: CopyMoveRequest):
         op_id = await start_copy_operation(sources, dest_dir)
     except quota_service.QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=exc.detail) from None
+    except storage_quota.ShareQuotaExceededError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"op_id": op_id}
@@ -149,6 +151,8 @@ async def api_move(body: CopyMoveRequest, request: Request):
         op_id = await start_move_operation(sources, dest_dir, username=username)
     except quota_service.QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=exc.detail) from None
+    except storage_quota.ShareQuotaExceededError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"op_id": op_id}
@@ -366,6 +370,9 @@ async def api_chunk_init(body: dict):
         return await asyncio.to_thread(create_chunked_upload, file_id, dest_dir, filename, total_size)
     except quota_service.QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=exc.detail) from None
+    except storage_quota.ShareQuotaExceededError as exc:
+        # Share quota (#451): the destination shared folder is at its limit.
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except InsufficientSpaceError as exc:
         # Audit S7: the target (or the chunk-staging) filesystem is full.
         raise HTTPException(status_code=507, detail=str(exc)) from None
@@ -400,6 +407,9 @@ async def api_chunk_complete(upload_id: str = Form(...)):
         return await asyncio.to_thread(complete_chunked_upload, upload_id)
     except quota_service.QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=exc.detail) from None
+    except storage_quota.ShareQuotaExceededError as exc:
+        # Share quota (#451): the staged bytes would overflow the share limit.
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except InsufficientSpaceError as exc:
         raise HTTPException(status_code=507, detail=str(exc)) from None
     except ValueError as exc:

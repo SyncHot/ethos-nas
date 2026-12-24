@@ -19,7 +19,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 
 from backend.routers.files import _permission_denied, _sanitize
-from backend.services import media_cache, path_scope, quota_service
+from backend.services import media_cache, path_scope, quota_service, storage_quota
 from backend.services.files_service import (
     InsufficientSpaceError,
     broadcast_mutation,
@@ -110,6 +110,24 @@ async def upload_file(
             detail=quota_service.exceeded_message(quota_owner, quota_used),
         )
 
+    # Share quota (#451): a target inside a shared folder with an explicit
+    # limit is refused up front when the share is already at its limit. The
+    # chunked upload path (the main UI engine) enforces the exact size at
+    # init/complete; this simple endpoint mirrors the per-user snapshot check.
+    share_key = storage_quota.share_of_path(dest)
+    if share_key:
+        share_limit = storage_quota.get_quota(share_key)
+        if share_limit:
+            share_used = await asyncio.to_thread(storage_quota.usage, share_key)
+            if share_used >= share_limit:
+                logger.warning(
+                    "Upload refused (share quota) %s → %s: %d/%d bytes used", filename, dest, share_used, share_limit
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=storage_quota.exceeded_message(share_key, share_used),
+                )
+
     # Stream in 1 MiB chunks — reading the whole upload into memory (await file.read())
     # risks OOM on large NAS files.
     # Audit S7: refuse before writing when the target filesystem is (or would
@@ -149,6 +167,22 @@ async def upload_file(
                 raise HTTPException(
                     status_code=413,
                     detail=quota_service.exceeded_message(quota_owner, quota_used, size),
+                )
+            if share_key and share_limit and share_used + size > share_limit:
+                # Share quota (#451): same mid-stream guard for shared folders.
+                with contextlib.suppress(OSError):
+                    os.remove(tmp_dest)
+                logger.warning(
+                    "Upload aborted (share quota) %s → %s at %d bytes: limit %d, used %d",
+                    filename,
+                    dest,
+                    size,
+                    share_limit,
+                    share_used,
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=storage_quota.exceeded_message(share_key, share_used, size),
                 )
         await asyncio.to_thread(os.replace, tmp_dest, dest)
     except InsufficientSpaceError as exc:

@@ -12,6 +12,8 @@ REST:
 - POST /api/storage/usb/partition        — add a partition in free space
 - POST /api/storage/usb/delete-partition — delete a partition
 - POST /api/storage/usb/init             — wipe disk + single full volume
+- GET  /api/storage/shares               — shared folders with usage + quota (admin)
+- PUT  /api/storage/shares/quota         — set/clear a shared folder quota (admin)
 """
 
 import asyncio
@@ -23,13 +25,20 @@ from typing import Optional
 
 import psutil
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, snapshot_service
+from backend.services import path_scope, snapshot_service, storage_quota
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
+
+
+class ShareQuotaRequest(BaseModel):
+    """Body of PUT /shares/quota — ``limit_bytes`` 0 clears the limit."""
+
+    key: str = Field(min_length=1, max_length=512)
+    limit_bytes: int = Field(ge=0)
 
 
 def _fmt_bytes(b: int) -> str:
@@ -512,3 +521,33 @@ async def rollback_to_snapshot(req: SnapshotRollbackRequest, request: Request) -
     except snapshot_service.SnapshotError as exc:
         raise _snapshot_http_error(exc) from None
     return result
+
+
+# ── Shared-folder quotas (#451) ─────────────────────────────────────────────
+# A shared folder is a top-level directory under /mnt or /media. Both routes
+# are admin-only: the usage figure is a directory walk whose cost grows with
+# the share size, and only admins manage limits (same posture as the Users
+# quota surface). Enforcement lives in services/storage_quota.py and fires on
+# upload/copy/move — these endpoints only read and set the policy.
+
+
+@router.get("/shares", dependencies=[Depends(require_admin)])
+async def list_shared_folders() -> dict:
+    """Every shared folder with used bytes, quota limit and percent (#451)."""
+    try:
+        shares = await asyncio.to_thread(storage_quota.list_shares)
+        return {"shares": shares}
+    except Exception:  # noqa: BLE001 — never leak walk internals to the client
+        logger.error("Failed to list shared folders", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to list shared folders") from None
+
+
+@router.put("/shares/quota", dependencies=[Depends(require_admin)])
+async def set_shared_folder_quota(req: ShareQuotaRequest, request: Request) -> dict:
+    """Set (or clear with 0) the quota of one shared folder. Returns stored bytes."""
+    actor = getattr(request.state, "current_user", {}) or {}
+    try:
+        stored = storage_quota.set_quota(req.key, req.limit_bytes, actor=actor.get("username", ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"key": req.key, "limit_bytes": stored}

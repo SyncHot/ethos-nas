@@ -19,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from backend.config import settings
-from backend.services import audit_service, path_scope, quota_service
+from backend.services import audit_service, path_scope, quota_service, storage_quota
 
 try:
     import grp
@@ -488,6 +488,22 @@ def _enforce_transfer_quota(action: str, abs_sources: list[str], dest_dir: str, 
     Raises :class:`quota_service.QuotaExceededError` — routers map it to 413.
     Paths outside any user home have no quota owner and pass through.
     """
+    # Share quota (#451): a transfer into a shared folder consumes that
+    # folder's limit. A move whose sources already live inside the same share
+    # is net-zero and passes (same reasoning as the home logic below).
+    share_key = storage_quota.share_of_path(dest_dir)
+    if share_key and storage_quota.get_quota(share_key):
+        if action == "move":
+            share_dir = storage_quota.share_dir(share_key) or ""
+            share_real = os.path.realpath(share_dir)
+            inside = all(
+                os.path.realpath(s) == share_real or os.path.realpath(s).startswith(share_real + os.sep)
+                for s in abs_sources
+            )
+            if not inside:
+                storage_quota.check_share(share_key, bytes_total)
+        else:
+            storage_quota.check_share(share_key, bytes_total)
     owner = quota_service.owner_of_path(dest_dir)
     if not owner or not quota_service.get_quota(owner):
         return
@@ -1628,6 +1644,9 @@ class _ChunkStore:
         # reject. Undeclared transfers are enforced at complete().
         if total_size:
             quota_service.enforce_path(abs_dest, int(total_size))
+            # Share quota (#451): refuse the session up front when the declared
+            # size would push the destination shared folder over its limit.
+            storage_quota.enforce_path(abs_dest, int(total_size))
 
         # uuid4 instead of "<file_id>_<epoch-seconds>": two uploads of the same
         # file in the same second collided, and the second create() truncated the
@@ -1747,7 +1766,10 @@ class _ChunkStore:
         # retry after the limit is raised starts from a clean session.
         try:
             quota_service.enforce_path(os.path.dirname(dest_path), actual)
-        except quota_service.QuotaExceededError:
+            # Share quota (#451): the authoritative check for undeclared
+            # transfers — the staged bytes are about to land in a shared folder.
+            storage_quota.enforce_path(os.path.dirname(dest_path), actual)
+        except (quota_service.QuotaExceededError, storage_quota.ShareQuotaExceededError):
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
             raise
