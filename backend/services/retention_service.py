@@ -10,6 +10,10 @@ Everything EthOS writes under `settings.DATA_DIR` that can grow without bound:
   *.part orphans — cancelled uploads / killed copies leave ``<dst>.part`` next
                   to the destination; regular files older than
                   PART_FILE_MAX_AGE_HOURS under PART_SWEEP_ROOTS are reaped (#17)
+  json_store backups — a damaged store is quarantined to
+                  ``<name>.corrupt-<ts>.json`` and every schema migration copies
+                  the old payload to ``<name>.v<N>-<ts>.json``; the newest
+                  QUARANTINE_KEEP of each kind per store survive (#418)
 
 The same loop keeps the state archives fresh: once a day it asks
 `services/config_archive` for a snapshot of every JSON store + the gallery index
@@ -24,6 +28,7 @@ a single INFO line per run plus WARNINGs per failure.
 import asyncio
 import logging
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -197,6 +202,71 @@ def _sweep_part_files(now: float | None = None) -> int:
     return removed
 
 
+# ── json_store quarantine / migration backups (#418) ────────────────────────
+# `json_store` renames a damaged file to `<name>.corrupt-<ts>.json` and copies
+# the old payload to `<name>.v<N>-<ts>.json` before every schema migration.
+# Nothing else ever removes them, so repeated corruption or upgrades slowly
+# leak DATA_DIR. Keep the newest QUARANTINE_KEEP of each kind per store.
+QUARANTINE_KEEP = 3
+_CORRUPT_BACKUP_RE = re.compile(r"^(?P<stem>.+)\.corrupt-\d+\.json$")
+_MIGRATION_BACKUP_RE = re.compile(r"^(?P<stem>.+)\.v\d+-\d+\.json$")
+
+
+def _backup_scan_dirs() -> list[Path]:
+    """Directories that may hold quarantine/migration backups: DATA_DIR itself
+    plus every directory a registered store lives in (stores also exist in
+    per-user / per-feature subdirectories)."""
+    dirs = {settings.DATA_DIR}
+    try:
+        for path in json_store.registered_paths():
+            dirs.add(path.parent)
+    except Exception:  # noqa: BLE001 — a registry hiccup must not break the sweep
+        logger.warning("Retention: store registry lookup failed", exc_info=True)
+    return sorted(dirs)
+
+
+def _sweep_store_backups() -> int:
+    """Prune old ``*.corrupt-*.json`` / ``*.v<N>-*.json`` files (#418).
+
+    Groups the backups by store name and kind, keeps the newest
+    :data:`QUARANTINE_KEEP` of each group (mtime, name as tie-break) and
+    removes the rest with an INFO log. Only regular, non-symlink files inside
+    DATA_DIR / registered-store directories are considered; never raises.
+    """
+    groups: dict[tuple[str, str, str], list[Path]] = {}
+    for directory in _backup_scan_dirs():
+        try:
+            if not directory.is_dir():
+                continue
+            entries = [e for e in directory.iterdir() if not e.is_symlink()]
+        except OSError:
+            logger.warning("Retention: scanning %s failed", directory, exc_info=True)
+            continue
+        for entry in entries:
+            match = _CORRUPT_BACKUP_RE.match(entry.name)
+            kind = "corrupt"
+            if match is None:
+                match = _MIGRATION_BACKUP_RE.match(entry.name)
+                kind = "migration"
+            if match is None:
+                continue
+            groups.setdefault((str(directory), match.group("stem"), kind), []).append(entry)
+
+    removed = 0
+    for entries in sorted(groups.values()):
+        if len(entries) <= QUARANTINE_KEEP:
+            continue
+        entries.sort(key=lambda p: (_entry_mtime(p), p.name), reverse=True)
+        for entry in entries[QUARANTINE_KEEP:]:
+            ok, _size = _remove(entry)
+            if ok:
+                removed += 1
+                logger.info("Retention: removed old store backup %s (kept newest %d)", entry.name, QUARANTINE_KEEP)
+    if removed:
+        logger.info("Retention: pruned %d old quarantine/migration backup file(s)", removed)
+    return removed
+
+
 def sweep(only: list[str] | None = None) -> dict:
     """Apply the retention policy once. Returns a summary (never raises).
 
@@ -268,6 +338,13 @@ def sweep(only: list[str] | None = None) -> dict:
         _sweep_part_files(now)
     except Exception:  # noqa: BLE001 — the sweep must never raise
         logger.warning("Retention: .part sweep failed", exc_info=True)
+
+    # Old json_store quarantine / migration backups (#418). DATA_DIR housekeeping
+    # like the .part sweep: runs regardless of `only`, logged on its own line.
+    try:
+        _sweep_store_backups()
+    except Exception:  # noqa: BLE001 — the sweep must never raise
+        logger.warning("Retention: store-backup sweep failed", exc_info=True)
 
     if summary["removed_files"]:
         logger.info(

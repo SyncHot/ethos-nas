@@ -92,6 +92,23 @@ def main() -> int:
         # video_exports: owned by RenderManager, retention only measures it
         _touch(tmp / "video_exports" / "files" / "old.mp4", age_seconds=40 * 86400)
 
+        # json_store quarantine / migration backups (#418): two stores over the
+        # cap, one under it, a registered store in a subdirectory, plus files
+        # that must never match the backup patterns.
+        for i in range(5):
+            _touch(tmp / f"sessions.corrupt-{1000 + i}.json", age_seconds=i * 60)
+        for i in range(5):
+            _touch(tmp / f"cron_jobs.v1-{2000 + i}.json", age_seconds=i * 60)
+        for i in range(2):
+            _touch(tmp / f"gallery.corrupt-{5000 + i}.json", age_seconds=i * 60)
+        _touch(tmp / "gallery.v3-6000.json")
+        _touch(tmp / "plain_store.json")  # a live store file: never touched
+        _touch(tmp / "weird.v2.json")  # no timestamp suffix: not a backup
+        state_dir = tmp / "state"
+        json_store.get(state_dir / "os_image.json", dict, version=1)  # registered store
+        for i in range(5):
+            _touch(state_dir / f"os_image.corrupt-{7000 + i}.json", age_seconds=i * 60)
+
         summary = rs.sweep()
 
         check("old chunk upload removed", not (tmp / "temp_chunks" / "old.part").exists())
@@ -108,6 +125,33 @@ def main() -> int:
         vthumbs = sorted(p.name for p in (tmp / "video_thumbs").glob("*.webp"))
         check("video thumb cache capped at 3", len(vthumbs) == 3, str(vthumbs))
         check("video exports are left to RenderManager", (tmp / "video_exports" / "files" / "old.mp4").exists())
+
+        # #418: quarantine / migration backups capped at QUARANTINE_KEEP per store
+        corrupt = sorted(p.name for p in tmp.glob("sessions.corrupt-*.json"))
+        check(
+            "corrupt backups capped at 3 (newest kept)",
+            corrupt == ["sessions.corrupt-1000.json", "sessions.corrupt-1001.json", "sessions.corrupt-1002.json"],
+            str(corrupt),
+        )
+        migration = sorted(p.name for p in tmp.glob("cron_jobs.v1-*.json"))
+        check(
+            "migration backups capped at 3 (newest kept)",
+            migration == ["cron_jobs.v1-2000.json", "cron_jobs.v1-2001.json", "cron_jobs.v1-2002.json"],
+            str(migration),
+        )
+        check(
+            "store under the cap keeps everything",
+            len(list(tmp.glob("gallery.corrupt-*.json"))) == 2 and (tmp / "gallery.v3-6000.json").exists(),
+        )
+        check("live store file untouched", (tmp / "plain_store.json").exists())
+        check("non-backup json untouched", (tmp / "weird.v2.json").exists())
+        state_survivors = sorted(p.name for p in (tmp / "state").glob("os_image.corrupt-*.json"))
+        check(
+            "registered store in a subdirectory swept too",
+            state_survivors
+            == ["os_image.corrupt-7000.json", "os_image.corrupt-7001.json", "os_image.corrupt-7002.json"],
+            str(state_survivors),
+        )
         check("summary counts removals", summary["removed_files"] >= 5, str(summary))
         check("summary reports freed bytes", summary["freed_bytes"] > 0, str(summary))
 

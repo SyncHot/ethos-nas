@@ -227,6 +227,17 @@ def get(path: Path, default_factory: Callable[[], Any] = dict,
         return store
 
 
+def registered_paths() -> list[Path]:
+    """Every store path registered in this process.
+
+    Retention sweeps anchor their scan on these: quarantine (`*.corrupt-*`)
+    and migration-backup (`*.vN-*`) files always live next to their store, and
+    stores also exist in per-user / per-feature subdirectories of DATA_DIR.
+    """
+    with _REGISTRY_LOCK:
+        return [store.path() for store in _REGISTRY.values()]
+
+
 def verify_versions() -> dict:
     """Startup sweep: load every versioned store so migrations run and logs are complete.
 

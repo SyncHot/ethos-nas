@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.33] - 2026-12-24
+### Changed
+
+- Storage: sweeper retencji przycina stare pliki kwarantanny (`*.corrupt-*.json`) i backupy migracji schematów (`*.vN-*.json`) store'ów JSON — na store zostają 3 najnowsze sztuki każdego rodzaju, reszta jest usuwana z logiem INFO; DATA_DIR nie płuduje już przy powtarzalnych uszkodzeniach i upgrade'ach (#418).
+
 ## [2.58.32] - 2026-12-24
 ### Fixed
 
