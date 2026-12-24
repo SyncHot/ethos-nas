@@ -84,8 +84,7 @@ def _sqlite_copy(src_path: Path, dest_path: Path) -> bool:
     return True
 
 
-def _sqlite_restore(payload: bytes, backup_path: Path | None = None,
-                    target: Path | None = None) -> None:
+def _sqlite_restore(payload: bytes, backup_path: Path | None = None, target: Path | None = None) -> None:
     """Overwrite a live index through SQLite's backup API (keeps WAL mode)."""
     live = Path(target) if target is not None else settings.DATA_DIR / DB_NAME
     live.parent.mkdir(parents=True, exist_ok=True)
@@ -196,15 +195,16 @@ def import_bytes(raw: bytes) -> dict:
         # Per-user stores: users/<safe-name>/<file>.json or …/gallery_index.db
         if name.startswith("users/"):
             parts = name.split("/")
-            if (len(parts) != 3
-                    or not all(p and p not in (".", "..") and "\\" not in p for p in parts)
-                    or not (parts[2] == DB_NAME or parts[2].endswith(".json"))):
+            if (
+                len(parts) != 3
+                or not all(p and p not in (".", "..") and "\\" not in p for p in parts)
+                or not (parts[2] == DB_NAME or parts[2].endswith(".json"))
+            ):
                 raise ArchiveError(f"Refusing unsafe entry: {name}")
             continue
         # Flat names plus the package state stores — never arbitrary paths.
         if name.startswith("packages/"):
-            if name not in ("packages/installed.json", "packages/sources.json",
-                            "packages/system_deps.json"):
+            if name not in ("packages/installed.json", "packages/sources.json", "packages/system_deps.json"):
                 raise ArchiveError(f"Refusing unsafe entry: {name}")
             continue
         if not name.endswith(".json") or "/" in name or "\\" in name or name.startswith("."):
@@ -243,10 +243,10 @@ def import_bytes(raw: bytes) -> dict:
         _sqlite_restore(payload, backup_dir / name, target=target)
         imported.append(name)
 
-    logger.warning("Config import: restored %d item(s) into %s (snapshot: %s)",
-                   len(imported), settings.DATA_DIR, backup_dir.name)
-    return {"ok": True, "imported": imported, "count": len(imported),
-            "backup_dir": str(backup_dir)}
+    logger.warning(
+        "Config import: restored %d item(s) into %s (snapshot: %s)", len(imported), settings.DATA_DIR, backup_dir.name
+    )
+    return {"ok": True, "imported": imported, "count": len(imported), "backup_dir": str(backup_dir)}
 
 
 # ---------------------------------------------------------------------- snapshots
@@ -278,8 +278,13 @@ def take_snapshot(reason: str = "manual") -> Path | None:
         os.chmod(tmp, 0o600)
         os.replace(tmp, target)
         removed = prune()
-        logger.info("Config snapshot written (%s): %s (%.1f KB), pruned %d old",
-                    reason, target.name, len(payload) / 1024, removed)
+        logger.info(
+            "Config snapshot written (%s): %s (%.1f KB), pruned %d old",
+            reason,
+            target.name,
+            len(payload) / 1024,
+            removed,
+        )
         return target
     except Exception:
         logger.error("Config snapshot (%s) failed", reason, exc_info=True)
