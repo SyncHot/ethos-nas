@@ -39,17 +39,36 @@ from backend.services.notifications_service import emit_event
 
 logger = logging.getLogger("ethos-nas.services.health_monitor_service")
 
+
 def _state_file() -> Path:
     """Resolved per call so ETHOS_DATA_DIR is honoured (and testable)."""
     return Path(settings.DATA_DIR) / "health_state.json"
+
 
 # Filesystems that are kernel-internal or read-only images — never user data,
 # never meaningfully fillable. tmpfs is deliberately NOT listed: /dev/shm and
 # /run are real failure modes on a Docker host.
 _PSEUDO_FSTYPES = {
-    "proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "pstore",
-    "securityfs", "debugfs", "tracefs", "configfs", "fusectl", "mqueue",
-    "hugetlbfs", "bpf", "autofs", "rpc_pipefs", "ramfs", "squashfs", "iso9660",
+    "proc",
+    "sysfs",
+    "devtmpfs",
+    "devpts",
+    "cgroup",
+    "cgroup2",
+    "pstore",
+    "securityfs",
+    "debugfs",
+    "tracefs",
+    "configfs",
+    "fusectl",
+    "mqueue",
+    "hugetlbfs",
+    "bpf",
+    "autofs",
+    "rpc_pipefs",
+    "ramfs",
+    "squashfs",
+    "iso9660",
 }
 
 _LOCK = threading.Lock()
@@ -62,6 +81,7 @@ def _now() -> datetime:
 
 
 # ── Collection (pure reads, no side effects) ─────────────────────────────────
+
 
 def _collect_disks() -> list[dict]:
     """Usage of every real mount.
@@ -89,15 +109,17 @@ def _collect_disks() -> list[dict]:
             usage = psutil.disk_usage(p.mountpoint)
         except (OSError, PermissionError):
             continue
-        disks.append({
-            "mount": p.mountpoint,
-            "device": p.device,
-            "fstype": p.fstype,
-            "total": usage.total,
-            "used": usage.used,
-            "free": usage.free,
-            "percent": round(usage.percent, 1),
-        })
+        disks.append(
+            {
+                "mount": p.mountpoint,
+                "device": p.device,
+                "fstype": p.fstype,
+                "total": usage.total,
+                "used": usage.used,
+                "free": usage.free,
+                "percent": round(usage.percent, 1),
+            }
+        )
     disks.sort(key=lambda d: (-d["percent"], d["mount"]))
     return disks
 
@@ -106,7 +128,10 @@ def _run_systemctl(args: list[str], timeout: int = 15) -> str | None:
     """Run systemctl with given args; stdout on success else None. Never raises."""
     try:
         result = subprocess.run(
-            ["systemctl"] + args, capture_output=True, text=True, timeout=timeout,
+            ["systemctl"] + args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         return result.stdout if result.returncode == 0 else None
     except FileNotFoundError:
@@ -180,28 +205,29 @@ def _probe_smart(dev: str) -> dict:
     timeout, bad JSON) yields ``{device, ok: False, error}``.
     """
     try:
-        proc = subprocess.run(["smartctl", "-j", dev],
-                              capture_output=True, text=True, timeout=SMART_TIMEOUT_S)
+        proc = subprocess.run(["smartctl", "-j", dev], capture_output=True, text=True, timeout=SMART_TIMEOUT_S)
         if proc.returncode != 0:
             # smartctl reports open/read failures on stderr (e.g. permission
             # denied) — must NOT be read as "device failing".
             lines = [l for l in (proc.stderr or "").strip().splitlines() if l.strip()]
-            return {"device": dev, "ok": False,
-                    "error": (lines[-1] if lines else f"exit code {proc.returncode}")[:120]}
+            return {"device": dev, "ok": False, "error": (lines[-1] if lines else f"exit code {proc.returncode}")[:120]}
         data = json.loads(proc.stdout or "{}")
         passed = bool((data.get("smart_status") or {}).get("passed"))
         table = (data.get("ata_smart_attributes") or {}).get("table", [])
-        attrs = {a["name"]: a.get("value") for a in table
-                 if isinstance(a, dict) and a.get("name") in _KEY_SMART_ATTRS}
+        attrs = {a["name"]: a.get("value") for a in table if isinstance(a, dict) and a.get("name") in _KEY_SMART_ATTRS}
         temp_info = data.get("temperature") or {}
-        return {"device": dev, "ok": True, "passed": passed,
-                "temperature": temp_info.get("current") if isinstance(temp_info, dict) else None,
-                "model": data.get("model_name", ""), "attributes": attrs}
+        return {
+            "device": dev,
+            "ok": True,
+            "passed": passed,
+            "temperature": temp_info.get("current") if isinstance(temp_info, dict) else None,
+            "model": data.get("model_name", ""),
+            "attributes": attrs,
+        }
     except FileNotFoundError:
         return {"device": dev, "ok": False, "error": "smartctl not installed"}
     except subprocess.TimeoutExpired:
-        return {"device": dev, "ok": False,
-                "error": f"timed out after {SMART_TIMEOUT_S}s"}
+        return {"device": dev, "ok": False, "error": f"timed out after {SMART_TIMEOUT_S}s"}
     except Exception as exc:  # noqa: BLE001 — health check must never crash the loop
         return {"device": dev, "ok": False, "error": str(exc)[:120]}
 
@@ -270,9 +296,10 @@ def _load_smart_history() -> dict:
         with open(_smart_history_file(), "r", encoding="utf-8") as f:
             data = json.load(f)
         devs = data.get("devices") if isinstance(data, dict) else None
-        return {"version": 2,
-                "devices": ({k: v for k, v in devs.items() if isinstance(v, dict)}
-                            if isinstance(devs, dict) else {})}
+        return {
+            "version": 2,
+            "devices": ({k: v for k, v in devs.items() if isinstance(v, dict)} if isinstance(devs, dict) else {}),
+        }
     except FileNotFoundError:
         return {"version": 2, "devices": {}}
     except Exception as exc:  # noqa: BLE001 — corrupt store must not break checks
@@ -313,14 +340,25 @@ def smart_trends() -> dict | None:
         rec = history["devices"][dev]
         attrs = rec.get("attrs") or {}
         prev_attrs = rec.get("prev_attrs")
-        changes = [a for a in _TREND_ALERT_ATTRS
-                   if isinstance(prev_attrs, dict) and a in prev_attrs and a in attrs
-                   and isinstance(prev_attrs[a], (int, float))
-                   and isinstance(attrs[a], (int, float))
-                   and attrs[a] > prev_attrs[a]]
-        devices.append({"device": dev, "last_seen": rec.get("last_seen"),
-                        "attrs": attrs, "prev_attrs": prev_attrs,
-                        "changes": changes})
+        changes = [
+            a
+            for a in _TREND_ALERT_ATTRS
+            if isinstance(prev_attrs, dict)
+            and a in prev_attrs
+            and a in attrs
+            and isinstance(prev_attrs[a], (int, float))
+            and isinstance(attrs[a], (int, float))
+            and attrs[a] > prev_attrs[a]
+        ]
+        devices.append(
+            {
+                "device": dev,
+                "last_seen": rec.get("last_seen"),
+                "attrs": attrs,
+                "prev_attrs": prev_attrs,
+                "changes": changes,
+            }
+        )
     return {"devices": devices}
 
 
@@ -329,11 +367,13 @@ def _next_samples(rec: dict, now: datetime, attrs: dict, temp) -> list[dict]:
     raw = rec.get("samples") if isinstance(rec, dict) else None
     samples = [sample for sample in raw if isinstance(sample, dict)] if isinstance(raw, list) else []
     samples = samples[-_SMART_SAMPLES_MAX:]
-    samples.append({
-        "ts": now.isoformat(timespec="seconds"),
-        "temp": temp if isinstance(temp, (int, float)) else None,
-        "attrs": {k: v for k, v in attrs.items() if isinstance(v, (int, float))},
-    })
+    samples.append(
+        {
+            "ts": now.isoformat(timespec="seconds"),
+            "temp": temp if isinstance(temp, (int, float)) else None,
+            "attrs": {k: v for k, v in attrs.items() if isinstance(v, (int, float))},
+        }
+    )
     return samples[-_SMART_SAMPLES_MAX:]
 
 
@@ -359,11 +399,13 @@ def smart_history(hours: int = 24, device: str | None = None) -> dict:
             ts = _parse_iso(sample.get("ts"))
             if ts is None or ts < cutoff:
                 continue
-            kept.append({
-                "ts": sample.get("ts"),
-                "temp": sample.get("temp"),
-                "attrs": sample.get("attrs") if isinstance(sample.get("attrs"), dict) else {},
-            })
+            kept.append(
+                {
+                    "ts": sample.get("ts"),
+                    "temp": sample.get("temp"),
+                    "attrs": sample.get("attrs") if isinstance(sample.get("attrs"), dict) else {},
+                }
+            )
         out.append({"device": dev, "samples": kept})
     return {"hours": hours, "devices": out}
 
@@ -393,10 +435,19 @@ def _collect_memory() -> dict:
         swap = psutil.swap_memory()
     except Exception as exc:  # noqa: BLE001 — health check must never crash the loop
         logger.debug("virtual_memory failed: %s", exc)
-        return {"percent": 0.0, "used": 0, "total": 0, "swap_percent": 0.0,
-                "swap_used": 0, "swap_total": 0, "psi_some": 0.0, "psi_full": 0.0}
+        return {
+            "percent": 0.0,
+            "used": 0,
+            "total": 0,
+            "swap_percent": 0.0,
+            "swap_used": 0,
+            "swap_total": 0,
+            "psi_some": 0.0,
+            "psi_full": 0.0,
+        }
     try:
         from backend.services.pressure_guard import read_psi
+
         psi_some, psi_full = read_psi()
     except Exception:  # noqa: BLE001 — PSI is optional (not every kernel/container)
         psi_some = psi_full = 0.0
@@ -423,6 +474,7 @@ def collect_snapshot() -> dict:
 
 
 # ── Alert state (persisted, survives restarts) ───────────────────────────────
+
 
 def _default_state() -> dict:
     return {"version": 1, "alerts": {}}
@@ -460,9 +512,9 @@ _CONFIG_SPEC: dict[str, tuple[float, float]] = {
     "swap_warn_percent": (1, 100),
     "swap_recover_percent": (0, 100),
     "psi_full_warn": (1, 100),
-    "temp_warn_celsius": (40, 125),           # below/above real silicon ranges
-    "alert_cooldown_seconds": (60, 604800),   # up to 7 days
-    "check_interval_seconds": (30, 86400),    # up to 24 h
+    "temp_warn_celsius": (40, 125),  # below/above real silicon ranges
+    "alert_cooldown_seconds": (60, 604800),  # up to 7 days
+    "check_interval_seconds": (30, 86400),  # up to 24 h
 }
 
 # Fixed recovery margin below the temperature warning threshold — prevents
@@ -577,8 +629,7 @@ def update_config(patch: dict) -> dict:
             raise ValueError(f"{warn_key}/{recover_key} must be numbers")
         if recover >= warn:
             if recover_key in patch:
-                raise ValueError(
-                    f"{recover_key} ({recover:g}) must be below {warn_key} ({warn:g})")
+                raise ValueError(f"{recover_key} ({recover:g}) must be below {warn_key} ({warn:g})")
             merged[recover_key] = max(0, warn - 1)
     _save_config(merged)
     return _effective_config()
@@ -606,6 +657,7 @@ def _cooldown_elapsed(entry: dict, now: datetime, cooldown_seconds: float) -> bo
 
 
 # ── The check itself ─────────────────────────────────────────────────────────
+
 
 def _fmt_bytes(b: int) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -642,24 +694,23 @@ def run_check() -> dict:
             if d["percent"] >= warn:
                 if entry is None or _cooldown_elapsed(entry, now, cooldown):
                     title = f"Disk {d['mount']} at {int(d['percent'])}%"
-                    msg = (f"{_fmt_bytes(d['free'])} free of {_fmt_bytes(d['total'])} "
-                           f"({d['fstype']}, {d['device']}) — threshold {warn:g}%.")
+                    msg = (
+                        f"{_fmt_bytes(d['free'])} free of {_fmt_bytes(d['total'])} "
+                        f"({d['fstype']}, {d['device']}) — threshold {warn:g}%."
+                    )
                     if emit_event("warning", title, msg, source="health"):
                         emitted.append(title)
-                    alerts[key] = {"state": "alerting",
-                                   "last_alert_at": now.isoformat(timespec="seconds")}
+                    alerts[key] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
             elif entry is not None and d["percent"] < recover:
                 title = f"Disk {d['mount']} back to normal"
-                msg = (f"Usage dropped to {int(d['percent'])}% "
-                       f"(was ≥{warn:g}%).")
+                msg = f"Usage dropped to {int(d['percent'])}% (was ≥{warn:g}%)."
                 if emit_event("info", title, msg, source="health"):
                     emitted.append(title)
                 del alerts[key]
             # recover ≤ percent < warn: hysteresis band — keep state, stay quiet.
 
         # Drop stale keys for mounts that no longer exist (unmounted/removed).
-        for key in [k for k in list(alerts)
-                    if k.startswith("disk:") and k not in current_disk_keys]:
+        for key in [k for k in list(alerts) if k.startswith("disk:") and k not in current_disk_keys]:
             del alerts[key]
 
         # ── Memory pressure ────────────────────────────────────────────────
@@ -669,16 +720,16 @@ def run_check() -> dict:
         if mem["percent"] >= cfg["memory_warn_percent"]:
             if entry is None or _cooldown_elapsed(entry, now, cooldown):
                 title = f"Memory at {int(mem['percent'])}%"
-                msg = (f"{_fmt_bytes(mem['used'])} used of {_fmt_bytes(mem['total'])} "
-                       f"— threshold {cfg['memory_warn_percent']:g}%.")
+                msg = (
+                    f"{_fmt_bytes(mem['used'])} used of {_fmt_bytes(mem['total'])} "
+                    f"— threshold {cfg['memory_warn_percent']:g}%."
+                )
                 if emit_event("warning", title, msg, source="health"):
                     emitted.append(title)
-                alerts[mkey] = {"state": "alerting",
-                                "last_alert_at": now.isoformat(timespec="seconds")}
+                alerts[mkey] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
         elif entry is not None and mem["percent"] < cfg["memory_recover_percent"]:
             title = "Memory back to normal"
-            msg = (f"Usage dropped to {int(mem['percent'])}% "
-                   f"(was ≥{cfg['memory_warn_percent']:g}%).")
+            msg = f"Usage dropped to {int(mem['percent'])}% (was ≥{cfg['memory_warn_percent']:g}%)."
             if emit_event("info", title, msg, source="health"):
                 emitted.append(title)
             del alerts[mkey]
@@ -692,17 +743,17 @@ def run_check() -> dict:
         if swap_pct >= cfg["swap_warn_percent"]:
             if entry is None or _cooldown_elapsed(entry, now, cooldown):
                 title = f"Swap at {int(swap_pct)}%"
-                msg = (f"{_fmt_bytes(mem.get('swap_used', 0))} of "
-                       f"{_fmt_bytes(mem.get('swap_total', 0))} swap in use — the box "
-                       "has no free RAM left to page out.")
+                msg = (
+                    f"{_fmt_bytes(mem.get('swap_used', 0))} of "
+                    f"{_fmt_bytes(mem.get('swap_total', 0))} swap in use — the box "
+                    "has no free RAM left to page out."
+                )
                 if emit_event("warning", title, msg, source="health"):
                     emitted.append(title)
-                alerts[skey] = {"state": "alerting",
-                                "last_alert_at": now.isoformat(timespec="seconds")}
+                alerts[skey] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
         elif entry is not None and swap_pct < cfg["swap_recover_percent"]:
             title = "Swap back to normal"
-            msg = (f"Swap usage dropped to {int(swap_pct)}% "
-                   f"(was ≥{cfg['swap_warn_percent']:g}%).")
+            msg = f"Swap usage dropped to {int(swap_pct)}% (was ≥{cfg['swap_warn_percent']:g}%)."
             if emit_event("info", title, msg, source="health"):
                 emitted.append(title)
             del alerts[skey]
@@ -715,12 +766,13 @@ def run_check() -> dict:
         if psi_full >= cfg["psi_full_warn"]:
             if entry is None or _cooldown_elapsed(entry, now, cooldown):
                 title = f"Memory stalls (PSI {psi_full:g}%)"
-                msg = ("Processes spend that share of their time waiting on memory "
-                       "reclaim — systemd-oomd starts killing services at this point.")
+                msg = (
+                    "Processes spend that share of their time waiting on memory "
+                    "reclaim — systemd-oomd starts killing services at this point."
+                )
                 if emit_event("error", title, msg, source="health"):
                     emitted.append(title)
-                alerts[pkey] = {"state": "alerting",
-                                "last_alert_at": now.isoformat(timespec="seconds")}
+                alerts[pkey] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
         elif entry is not None and psi_full < cfg["psi_full_warn"] / 2:
             title = "Memory stalls cleared"
             msg = f"PSI full dropped to {psi_full:g}%."
@@ -742,21 +794,17 @@ def run_check() -> dict:
                     msg = f"Reading crossed the {temp_warn:g}°C threshold."
                     if emit_event("warning", title, msg, source="health"):
                         emitted.append(title)
-                    alerts[key] = {"state": "alerting",
-                                   "last_alert_at": now.isoformat(timespec="seconds")}
+                    alerts[key] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
             elif entry is not None and t["current"] < temp_recover:
                 title = f"Sensor {t['label']} back to normal"
-                msg = (f"Reading dropped to {int(t['current'])}°C "
-                       f"(was ≥{temp_warn:g}°C).")
+                msg = f"Reading dropped to {int(t['current'])}°C (was ≥{temp_warn:g}°C)."
                 if emit_event("info", title, msg, source="health"):
                     emitted.append(title)
                 del alerts[key]
             # temp_recover ≤ current < temp_warn: hysteresis band — stay quiet.
 
-        for key in [k for k in list(alerts)
-                    if k.startswith("temp:") and k not in current_temp_keys]:
+        for key in [k for k in list(alerts) if k.startswith("temp:") and k not in current_temp_keys]:
             del alerts[key]
-
 
         # ── Failed units ─────────────────────────────────────────────────────
         failed_names = {u["name"] for u in failed_units}
@@ -765,19 +813,18 @@ def run_check() -> dict:
             entry = alerts.get(key)
             if entry is None or _cooldown_elapsed(entry, now, cooldown):
                 title = f"Service {u['name']} failed"
-                msg = (f"{u['description']} entered the failed state."
-                       if u["description"] else "Entered the failed state.")
+                msg = (
+                    f"{u['description']} entered the failed state." if u["description"] else "Entered the failed state."
+                )
                 if emit_event("error", title, msg, source="health"):
                     emitted.append(title)
                 # Only refresh the timestamp when we actually alert — otherwise
                 # a persisting failure would reset its own cooldown every check.
-                alerts[key] = {"state": "alerting",
-                               "last_alert_at": now.isoformat(timespec="seconds")}
+                alerts[key] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
 
         # Units that were alerting but are no longer failing → recovery.
-        for key in [k for k in list(alerts)
-                    if k.startswith("unit:") and k[len("unit:"):] not in failed_names]:
-            name = key[len("unit:"):]
+        for key in [k for k in list(alerts) if k.startswith("unit:") and k[len("unit:") :] not in failed_names]:
+            name = key[len("unit:") :]
             title = f"Service {name} recovered"
             if emit_event("info", title, "No longer in the failed state.", source="health"):
                 emitted.append(title)
@@ -796,23 +843,21 @@ def run_check() -> dict:
             if not s["passed"]:
                 if entry is None or _cooldown_elapsed(entry, now, cooldown):
                     attr_bits = ", ".join(f"{k}={v}" for k, v in s["attributes"].items())
-                    msg = (f"smartctl reports the device as failed/failing."
-                           + (f" Key attributes: {attr_bits}." if attr_bits else ""))
+                    msg = f"smartctl reports the device as failed/failing." + (
+                        f" Key attributes: {attr_bits}." if attr_bits else ""
+                    )
                     title = f"Disk {s['device']} failing (SMART)"
                     if emit_event("error", title, msg, source="health"):
                         emitted.append(title)
-                    alerts[key] = {"state": "alerting",
-                                   "last_alert_at": now.isoformat(timespec="seconds")}
+                    alerts[key] = {"state": "alerting", "last_alert_at": now.isoformat(timespec="seconds")}
             elif entry is not None:
                 # Rare: device recovered (transient read failure cleared).
                 title = f"Disk {s['device']} SMART back to normal"
-                if emit_event("info", title, "smartctl reports the device as passed.",
-                              source="health"):
+                if emit_event("info", title, "smartctl reports the device as passed.", source="health"):
                     emitted.append(title)
                 del alerts[key]
 
-        for key in [k for k in list(alerts)
-                    if k.startswith("smart:") and k not in current_smart_keys]:
+        for key in [k for k in list(alerts) if k.startswith("smart:") and k not in current_smart_keys]:
             del alerts[key]
 
         # ── SMART attribute trends (early degradation) ───────────────────────
@@ -826,26 +871,26 @@ def run_check() -> dict:
                 continue  # unreadable — keep the last known sample untouched
             dev = s["device"]
             seen_smart.add(dev)
-            attrs = {k: v for k, v in (s.get("attributes") or {}).items()
-                     if isinstance(v, (int, float))}
+            attrs = {k: v for k, v in (s.get("attributes") or {}).items() if isinstance(v, (int, float))}
             rec = hist_devs.get(dev)
             prev_attrs = rec.get("attrs") if isinstance(rec, dict) else None
             if isinstance(prev_attrs, dict):
                 for attr in _TREND_ALERT_ATTRS:
                     old_v, new_v = prev_attrs.get(attr), attrs.get(attr)
-                    if (isinstance(old_v, (int, float))
-                            and isinstance(new_v, (int, float))
-                            and new_v > old_v):
+                    if isinstance(old_v, (int, float)) and isinstance(new_v, (int, float)) and new_v > old_v:
                         title = f"Disk {dev} SMART degradation"
-                        msg = (f"{attr} increased {old_v:g} → {new_v:g} since the "
-                               f"last check ({rec.get('last_seen', 'unknown')}).")
+                        msg = (
+                            f"{attr} increased {old_v:g} → {new_v:g} since the "
+                            f"last check ({rec.get('last_seen', 'unknown')})."
+                        )
                         if emit_event("error", title, msg, source="health"):
                             emitted.append(title)
-            hist_devs[dev] = {"last_seen": now.isoformat(timespec="seconds"),
-                              "attrs": attrs,
-                              "prev_attrs": prev_attrs,
-                              "samples": _next_samples(rec, now, attrs,
-                                                       s.get("temperature"))}
+            hist_devs[dev] = {
+                "last_seen": now.isoformat(timespec="seconds"),
+                "attrs": attrs,
+                "prev_attrs": prev_attrs,
+                "samples": _next_samples(rec, now, attrs, s.get("temperature")),
+            }
         # Prune devices unseen for a long time (unplugged / replaced disk).
         cutoff = now - timedelta(days=_SMART_HISTORY_STALE_DAYS)
         for dev in list(hist_devs):
@@ -893,8 +938,11 @@ def start_health_monitor() -> None:
     global _task
     if _task is not None and not _task.done():
         return
-    logger.info("Health monitor starting (interval=%ss, disk warn=%.0f%%)",
-                settings.HEALTH_CHECK_INTERVAL, settings.DISK_WARN_PERCENT)
+    logger.info(
+        "Health monitor starting (interval=%ss, disk warn=%.0f%%)",
+        settings.HEALTH_CHECK_INTERVAL,
+        settings.DISK_WARN_PERCENT,
+    )
     _task = asyncio.create_task(_loop())
 
 

@@ -52,10 +52,14 @@ def _load_samples() -> list[dict]:
         if not isinstance(samples, list):
             return []
         # Defensive: keep only well-formed entries.
-        return [s for s in samples
-                if isinstance(s, dict) and isinstance(s.get("ts"), (int, float))
-                and isinstance(s.get("rx"), (int, float))
-                and isinstance(s.get("tx"), (int, float))]
+        return [
+            s
+            for s in samples
+            if isinstance(s, dict)
+            and isinstance(s.get("ts"), (int, float))
+            and isinstance(s.get("rx"), (int, float))
+            and isinstance(s.get("tx"), (int, float))
+        ]
     except FileNotFoundError:
         return []
     except Exception as exc:  # noqa: BLE001 — corrupt store must not crash callers
@@ -109,11 +113,13 @@ def get_history(minutes: int = 60) -> list[dict]:
             if dt > 0:
                 drx = max(0, int(s["rx"]) - int(prev["rx"]))
                 dtx = max(0, int(s["tx"]) - int(prev["tx"]))
-                points.append({
-                    "ts": s["ts"],
-                    "rx_bps": round(drx / dt, 1),
-                    "tx_bps": round(dtx / dt, 1),
-                })
+                points.append(
+                    {
+                        "ts": s["ts"],
+                        "rx_bps": round(drx / dt, 1),
+                        "tx_bps": round(dtx / dt, 1),
+                    }
+                )
         prev = s
     return points
 
@@ -140,8 +146,7 @@ def start_net_stats_sampler() -> None:
     global _task
     if _task is not None and not _task.done():
         return
-    logger.info("Net stats sampler starting (interval=%ss, cap=%d samples)",
-                settings.NET_STATS_INTERVAL, MAX_SAMPLES)
+    logger.info("Net stats sampler starting (interval=%ss, cap=%d samples)", settings.NET_STATS_INTERVAL, MAX_SAMPLES)
     _task = asyncio.create_task(_loop())
 
 

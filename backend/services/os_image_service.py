@@ -52,6 +52,7 @@ class OsImageError(RuntimeError):
 
 # ── State ───────────────────────────────────────────────────────────────────
 
+
 def _state_dir() -> Path:
     path = Path(settings.DATA_DIR) / "os-image"
     try:
@@ -108,11 +109,11 @@ def _int(value: Any, default: int = 0) -> int:
 
 # ── Host identity ───────────────────────────────────────────────────────────
 
+
 def os_identity() -> dict:
     info = _read_json(Path("/etc/ethos-os/build-info.json"))
     machine = platform.machine()
-    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(
-        machine, machine)
+    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine)
     layout = ""
     try:
         layout = Path("/etc/ethos-os/layout").read_text(encoding="utf-8").strip()
@@ -143,6 +144,7 @@ def helper_available() -> bool:
 
 # ── Index ───────────────────────────────────────────────────────────────────
 
+
 def _coerce_rootfs(raw: Any) -> dict:
     if not isinstance(raw, dict):
         return {}
@@ -155,8 +157,7 @@ def _coerce_rootfs(raw: Any) -> dict:
         size = 0
     if not SHA_RE.match(sha) or not url.startswith("https://") or not FILE_RE.match(image):
         return {}
-    return {"image": image, "url": url, "sha256": sha,
-            "size_bytes": max(0, min(size, settings.OS_IMAGE_MAX_BYTES))}
+    return {"image": image, "url": url, "sha256": sha, "size_bytes": max(0, min(size, settings.OS_IMAGE_MAX_BYTES))}
 
 
 def _coerce_release(raw: Any) -> dict:
@@ -201,8 +202,7 @@ def fetch_latest() -> dict | None:
     try:
         payload = package_repo.get_bytes(url, 256 * 1024)
         signature = package_repo.get_bytes(url + ".sig", 4096)
-        package_repo.verify_signature(
-            payload, signature.decode("ascii", "replace").strip(), settings.OS_IMAGE_PUBKEY)
+        package_repo.verify_signature(payload, signature.decode("ascii", "replace").strip(), settings.OS_IMAGE_PUBKEY)
     except package_repo.PackageError as exc:
         raise OsImageError(str(exc)) from None
     except UnicodeDecodeError:
@@ -261,24 +261,27 @@ async def check(force: bool = False) -> dict:
             latest = await asyncio.to_thread(fetch_latest)
         except OsImageError as exc:
             logger.warning("OS image check failed: %s", exc)
-            _save_state({**state, "checked_at": now, "checked_at_iso": _iso(now),
-                         "error": str(exc)})
+            _save_state({**state, "checked_at": now, "checked_at_iso": _iso(now), "error": str(exc)})
             return status()
         previous = (state.get("latest") or {}).get("rootfs", {}).get("sha256", "")
         available = update_available(latest, os_identity())
-        _save_state({**state, "checked_at": now, "checked_at_iso": _iso(now),
-                     "latest": latest, "error": ""})
+        _save_state({**state, "checked_at": now, "checked_at_iso": _iso(now), "latest": latest, "error": ""})
         logger.info("OS image check: %s available=%s", (latest or {}).get("version"), available)
         rootfs_sha = (latest or {}).get("rootfs", {}).get("sha256", "")
         if available and latest and rootfs_sha and rootfs_sha != previous:
-            emit_event("info", "EthOS OS update available",
-                       f"EthOS OS {latest['version']} is published. Open Settings → System.",
-                       source="os-image", dedupe_key=f"os-image:{rootfs_sha}",
-                       action={"label": "Open Settings", "appId": "settings"})
+            emit_event(
+                "info",
+                "EthOS OS update available",
+                f"EthOS OS {latest['version']} is published. Open Settings → System.",
+                source="os-image",
+                dedupe_key=f"os-image:{rootfs_sha}",
+                action={"label": "Open Settings", "appId": "settings"},
+            )
         return status()
 
 
 # ── Download ────────────────────────────────────────────────────────────────
+
 
 def _job_path() -> Path:
     return _state_dir() / "job.json"
@@ -317,8 +320,12 @@ def _downloaded_file(latest: dict | None) -> dict:
         size = path.stat().st_size
     except OSError:
         return {}
-    return {"file": name, "size_bytes": size, "sha256": rootfs.get("sha256", ""),
-            "ready": size == rootfs.get("size_bytes")}
+    return {
+        "file": name,
+        "size_bytes": size,
+        "sha256": rootfs.get("sha256", ""),
+        "ready": size == rootfs.get("size_bytes"),
+    }
 
 
 def _progress_writer(file_name: str):
@@ -330,11 +337,20 @@ def _progress_writer(file_name: str):
             return
         last["at"] = now
         percent = int(done * 100 / total) if total > 0 else 0
-        _write_json(_job_path(), {
-            "status": "downloading", "step": "download", "percent": max(0, min(99, percent)),
-            "bytes_done": done, "bytes_total": total, "file": file_name,
-            "pid": os.getpid(), "at": _iso(time.time()),
-        })
+        _write_json(
+            _job_path(),
+            {
+                "status": "downloading",
+                "step": "download",
+                "percent": max(0, min(99, percent)),
+                "bytes_done": done,
+                "bytes_total": total,
+                "file": file_name,
+                "pid": os.getpid(),
+                "at": _iso(time.time()),
+            },
+        )
+
     return _progress
 
 
@@ -342,29 +358,53 @@ def _download_worker(latest: dict) -> None:
     rootfs = latest.get("rootfs") or {}
     name = rootfs["image"]
     destination = _state_dir() / name
-    _write_json(_job_path(), {
-        "status": "downloading", "step": "download", "percent": 0,
-        "bytes_done": 0, "bytes_total": rootfs.get("size_bytes", 0),
-        "file": name, "pid": os.getpid(), "at": _iso(time.time()),
-    })
+    _write_json(
+        _job_path(),
+        {
+            "status": "downloading",
+            "step": "download",
+            "percent": 0,
+            "bytes_done": 0,
+            "bytes_total": rootfs.get("size_bytes", 0),
+            "file": name,
+            "pid": os.getpid(),
+            "at": _iso(time.time()),
+        },
+    )
     try:
         meta = package_repo.download_to_file(
-            rootfs["url"], destination,
+            rootfs["url"],
+            destination,
             max_bytes=settings.OS_IMAGE_MAX_BYTES,
             expected_sha256=rootfs["sha256"],
             progress=_progress_writer(name),
         )
     except package_repo.PackageError as exc:
         logger.warning("OS image download failed: %s", exc)
-        _write_json(_job_path(), {"status": "failed", "step": "download", "percent": 0,
-                                  "detail": str(exc)[:300], "at": _iso(time.time())})
+        _write_json(
+            _job_path(),
+            {"status": "failed", "step": "download", "percent": 0, "detail": str(exc)[:300], "at": _iso(time.time())},
+        )
         return
-    _write_json(_job_path(), {"status": "downloaded", "step": "download", "percent": 100,
-                              "file": name, "sha256": meta["sha256"],
-                              "size_bytes": meta["size_bytes"], "at": _iso(time.time())})
-    emit_event("success", "EthOS OS image downloaded",
-               f"{latest['version']} is ready to install into the standby slot.",
-               source="os-image", dedupe_key=f"os-image-download:{rootfs['sha256']}")
+    _write_json(
+        _job_path(),
+        {
+            "status": "downloaded",
+            "step": "download",
+            "percent": 100,
+            "file": name,
+            "sha256": meta["sha256"],
+            "size_bytes": meta["size_bytes"],
+            "at": _iso(time.time()),
+        },
+    )
+    emit_event(
+        "success",
+        "EthOS OS image downloaded",
+        f"{latest['version']} is ready to install into the standby slot.",
+        source="os-image",
+        dedupe_key=f"os-image-download:{rootfs['sha256']}",
+    )
 
 
 def download_status() -> dict:
@@ -421,6 +461,7 @@ async def delete_download() -> dict:
 
 # ── Install (root helper) ───────────────────────────────────────────────────
 
+
 def _helper_argv(action: str) -> list[str]:
     base = [settings.OS_IMAGE_HELPER, action]
     return ["sudo", "-n", *base] if settings.OS_IMAGE_VIA_SUDO else base
@@ -448,14 +489,22 @@ def _report_result(result: dict) -> None:
         return
     outcome = _bounded(result.get("status"), 32)
     if outcome == "ok":
-        emit_event("warning", "EthOS OS image staged",
-                   f"{result.get('detail') or 'Reboot to apply'}",
-                   source="os-image", dedupe_key=f"os-image-result:{stamp}",
-                   action={"label": "Open Settings", "appId": "settings"})
+        emit_event(
+            "warning",
+            "EthOS OS image staged",
+            f"{result.get('detail') or 'Reboot to apply'}",
+            source="os-image",
+            dedupe_key=f"os-image-result:{stamp}",
+            action={"label": "Open Settings", "appId": "settings"},
+        )
     elif outcome == "failed":
-        emit_event("error", "EthOS OS image install failed",
-                   _bounded(result.get("detail"), 300),
-                   source="os-image", dedupe_key=f"os-image-result:{stamp}")
+        emit_event(
+            "error",
+            "EthOS OS image install failed",
+            _bounded(result.get("detail"), 300),
+            source="os-image",
+            dedupe_key=f"os-image-result:{stamp}",
+        )
     _save_state({**state, "last_result_at": stamp, "last_result": outcome})
 
 
@@ -464,21 +513,33 @@ def install_status() -> dict:
     result = _read_json(_state_dir() / "result.json")
     stale = _helper_job_stale(job)
     if stale and not result:
-        result = {"status": "failed", "detail": "the image helper is no longer running",
-                  "at": _bounded(job.get("at"), 64) or "stale"}
+        result = {
+            "status": "failed",
+            "detail": "the image helper is no longer running",
+            "at": _bounded(job.get("at"), 64) or "stale",
+        }
     if result:
         try:
             _report_result(result)
         except Exception:
             logger.error("Could not report the OS image result", exc_info=True)
-    return {"running": job.get("status") == "running" and not stale,
-            "stale": stale, "job": job or None, "result": result or None}
+    return {
+        "running": job.get("status") == "running" and not stale,
+        "stale": stale,
+        "job": job or None,
+        "result": result or None,
+    }
 
 
 def _spawn_helper() -> None:
-    subprocess.Popen(_helper_argv("apply"), stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True, cwd="/")
+    subprocess.Popen(
+        _helper_argv("apply"),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        cwd="/",
+    )
 
 
 async def install() -> dict:
@@ -487,7 +548,9 @@ async def install() -> dict:
     if not helper_available():
         raise OsImageError(
             f"OS image helper not installed ({settings.OS_IMAGE_HELPER}). "
-            "Run: sudo bash setup_scripts/setup_service.sh", 409)
+            "Run: sudo bash setup_scripts/setup_service.sh",
+            409,
+        )
     identity = os_identity()
     if identity.get("layout") != "ab1":
         raise OsImageError("This system is not using the A/B layout — reflash first.", 409)
@@ -496,8 +559,7 @@ async def install() -> dict:
         raise OsImageError("Check for an OS image first.", 409)
     min_version = str(latest.get("min_ethos_version") or "")
     if min_version and version_gt(min_version, APP_VERSION):
-        raise OsImageError(
-            f"This image needs EthOS NAS {min_version} or newer (running {APP_VERSION}).", 409)
+        raise OsImageError(f"This image needs EthOS NAS {min_version} or newer (running {APP_VERSION}).", 409)
     active = slot_state().get("active") or ""
     if str((slot_state().get("slots") or {}).get(active, {}).get("status") or "") == "candidate":
         raise OsImageError("A candidate slot is already pending — reboot or roll back first.", 409)
@@ -525,6 +587,7 @@ def reconcile_result() -> None:
 
 
 # ── Background checker ──────────────────────────────────────────────────────
+
 
 async def _loop(stop: asyncio.Event) -> None:
     interval = max(1.0, float(settings.OS_IMAGE_CHECK_HOURS)) * 3600

@@ -64,8 +64,15 @@ MANAGED_END = "# <<< EthOS NAS USB mounts"
 # Filesystems the UI offers to mount. Everything else (LVM2_member, swap,
 # crypto_LUKS, ...) is shown but not actionable.
 MOUNTABLE_FSTYPES = {
-    "ext2", "ext3", "ext4", "xfs", "btrfs",
-    "vfat", "exfat", "ntfs", "ntfs3",
+    "ext2",
+    "ext3",
+    "ext4",
+    "xfs",
+    "btrfs",
+    "vfat",
+    "exfat",
+    "ntfs",
+    "ntfs3",
 }
 
 # fsck pass number in fstab (field 6)
@@ -83,8 +90,10 @@ class UsbMountError(Exception):
 
 # ── Privileged execution ────────────────────────────────────────────────────
 
-def _run_privileged(cmd: list[str], timeout: int = 30, input_text: Optional[str] = None,
-                    device: Optional[str] = None) -> subprocess.CompletedProcess:
+
+def _run_privileged(
+    cmd: list[str], timeout: int = 30, input_text: Optional[str] = None, device: Optional[str] = None
+) -> subprocess.CompletedProcess:
     """Run a command that needs root; as non-root go straight to `sudo -n`.
 
     A direct attempt is only made when already running as root — otherwise the
@@ -109,12 +118,15 @@ def _run_privileged(cmd: list[str], timeout: int = 30, input_text: Optional[str]
 
     try:
         result = subprocess.run(
-            full_cmd, capture_output=True, text=True, timeout=timeout, input=input_text,
+            full_cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            input=input_text,
         )
     except FileNotFoundError as exc:
         raise UsbMountError(
-            "Permission denied and `sudo` is not available. Run "
-            "setup_scripts/setup_service.sh as root."
+            "Permission denied and `sudo` is not available. Run setup_scripts/setup_service.sh as root."
         ) from exc
     if result.returncode != 0:
         err = (result.stderr or "").lower()
@@ -126,8 +138,9 @@ def _run_privileged(cmd: list[str], timeout: int = 30, input_text: Optional[str]
     return result
 
 
-def _run_checked(cmd: list[str], timeout: int = 30, input_text: Optional[str] = None,
-                 device: Optional[str] = None) -> subprocess.CompletedProcess:
+def _run_checked(
+    cmd: list[str], timeout: int = 30, input_text: Optional[str] = None, device: Optional[str] = None
+) -> subprocess.CompletedProcess:
     """Run a privileged command and raise UsbMountError on non-zero exit."""
     result = _run_privileged(cmd, timeout=timeout, input_text=input_text, device=device)
     if result.returncode != 0:
@@ -138,13 +151,15 @@ def _run_checked(cmd: list[str], timeout: int = 30, input_text: Optional[str] = 
 
 # ── Device discovery ────────────────────────────────────────────────────────
 
+
 def _lsblk_tree() -> list[dict]:
     """Full lsblk JSON tree (disks + partitions) with transport info."""
     try:
         result = subprocess.run(
-            ["lsblk", "-J", "-b", "-o",
-             "NAME,SIZE,TYPE,TRAN,MODEL,FSTYPE,PARTUUID,UUID,LABEL,MOUNTPOINT"],
-            capture_output=True, text=True, timeout=10,
+            ["lsblk", "-J", "-b", "-o", "NAME,SIZE,TYPE,TRAN,MODEL,FSTYPE,PARTUUID,UUID,LABEL,MOUNTPOINT"],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         if result.returncode != 0:
             raise UsbMountError(f"lsblk failed: {result.stderr.strip()}")
@@ -229,36 +244,40 @@ def list_usb_devices() -> list[dict]:
             partuuid = (unit.get("partuuid") or "").strip()
             uuid = (unit.get("uuid") or "").strip()
             mountpoint = (unit.get("mountpoint") or "").strip()
-            partitions.append({
-                "device": f"/dev/{name}",
-                "name": name,
-                "label": (unit.get("label") or "").strip(),
-                "size_bytes": int(unit.get("size", 0) or 0),
-                "fstype": fstype,
-                "mountable": fstype in MOUNTABLE_FSTYPES,
-                "partuuid": partuuid,
-                "uuid": uuid,
-                "mounted": bool(mountpoint),
-                "mountpoint": mountpoint,
-                "last_mountpoint": memory.get(_unit_key(unit), ""),
-                "managed": any(
-                    _line_matches_device(line, partuuid, uuid, f"/dev/{name}", mountpoint)
-                    for line in managed_lines
-                ),
-            })
+            partitions.append(
+                {
+                    "device": f"/dev/{name}",
+                    "name": name,
+                    "label": (unit.get("label") or "").strip(),
+                    "size_bytes": int(unit.get("size", 0) or 0),
+                    "fstype": fstype,
+                    "mountable": fstype in MOUNTABLE_FSTYPES,
+                    "partuuid": partuuid,
+                    "uuid": uuid,
+                    "mounted": bool(mountpoint),
+                    "mountpoint": mountpoint,
+                    "last_mountpoint": memory.get(_unit_key(unit), ""),
+                    "managed": any(
+                        _line_matches_device(line, partuuid, uuid, f"/dev/{name}", mountpoint) for line in managed_lines
+                    ),
+                }
+            )
 
-        devices.append({
-            "device": f"/dev/{disk.get('name', '')}",
-            "name": disk.get("name", ""),
-            "model": (disk.get("model") or "").strip(),
-            "label": (disk.get("label") or "").strip(),
-            "size_bytes": int(disk.get("size", 0) or 0),
-            "partitions": partitions,
-        })
+        devices.append(
+            {
+                "device": f"/dev/{disk.get('name', '')}",
+                "name": disk.get("name", ""),
+                "model": (disk.get("model") or "").strip(),
+                "label": (disk.get("label") or "").strip(),
+                "size_bytes": int(disk.get("size", 0) or 0),
+                "partitions": partitions,
+            }
+        )
     return devices
 
 
 # ── fstab management ────────────────────────────────────────────────────────
+
 
 def _read_fstab() -> list[str]:
     try:
@@ -266,7 +285,10 @@ def _read_fstab() -> list[str]:
             return f.read().splitlines()
     except PermissionError:
         result = subprocess.run(
-            ["cat", FSTAB_PATH], capture_output=True, text=True, timeout=5,
+            ["cat", FSTAB_PATH],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode != 0:
             raise UsbMountError(f"Cannot read {FSTAB_PATH}: {result.stderr.strip()}")
@@ -347,7 +369,11 @@ def _render_fstab(kept: list[str], entries: list[str]) -> list[str]:
 
 
 def _line_matches_device(
-    line: str, partuuid: str, uuid: str, devpath: str, mountpoint: str,
+    line: str,
+    partuuid: str,
+    uuid: str,
+    devpath: str,
+    mountpoint: str,
     unscoped_uuid: bool = False,
 ) -> bool:
     """True if an fstab line references this partition.
@@ -408,15 +434,19 @@ def _current_mount_points(include_dying: bool = True) -> set[str]:
         pass  # intentional: a failure here must not break the caller
     return out
 
+
 # ── Mount-point memory (stable paths across mount/unmount cycles) ───────────
 
 _MEMORY_LOCK = threading.Lock()
+
 
 def _state_file() -> str:
     if STATE_PATH:
         return STATE_PATH
     from backend.config import settings
+
     return os.path.join(str(settings.DATA_DIR), "usb_mounts.json")
+
 
 def _load_memory() -> dict[str, str]:
     """{PARTUUID=…|UUID=…: mountpoint} — missing/corrupt file → empty."""
@@ -431,6 +461,7 @@ def _load_memory() -> dict[str, str]:
         logger.warning("usb mount memory unreadable (%s) — starting fresh", exc)
     return {}
 
+
 def _save_memory(mem: dict[str, str]) -> None:
     try:
         # json_store (#425): mkstemp + fsync + os.replace under a per-path lock.
@@ -440,6 +471,7 @@ def _save_memory(mem: dict[str, str]) -> None:
     except Exception as exc:  # noqa: BLE001 — memory is best-effort
         logger.warning("could not persist usb mount memory: %s", exc)
 
+
 def _unit_key(unit: dict) -> str:
     """Stable identity for mount-point memory: PARTUUID, else fs UUID."""
     partuuid = (unit.get("partuuid") or "").strip()
@@ -447,6 +479,7 @@ def _unit_key(unit: dict) -> str:
         return f"PARTUUID={partuuid}"
     uuid_ = (unit.get("uuid") or "").strip()
     return f"UUID={uuid_}" if uuid_ else ""
+
 
 def _remember(key: str, mountpoint: str) -> None:
     if not key or not mountpoint:
@@ -457,6 +490,7 @@ def _remember(key: str, mountpoint: str) -> None:
             mem.clear()
         mem[key] = mountpoint
         _save_memory(mem)
+
 
 def forget_mountpoint(key: str) -> None:
     """Drop the remembered path for a partition (after format/delete/init)."""
@@ -477,8 +511,8 @@ def _sanitize_folder(folder: str) -> str:
         raise UsbMountError(f"Invalid mount folder name: {folder!r}")
     return name
 
-def _mount_point_for(info: dict, preferred: Optional[str] = None,
-                     folder: Optional[str] = None) -> str:
+
+def _mount_point_for(info: dict, preferred: Optional[str] = None, folder: Optional[str] = None) -> str:
     """Derive a stable, unique mount point under /mnt for this partition.
 
     Preference order: an explicit `preferred` full path (the remembered one),
@@ -502,8 +536,11 @@ def _mount_point_for(info: dict, preferred: Optional[str] = None,
     if preferred and usable(preferred):
         return preferred
 
-    base = _sanitize_folder(folder) if folder else \
-        re.sub(r"[^A-Za-z0-9._-]", "_", info["label"]).strip("._") or f"usb_{info['name']}"
+    base = (
+        _sanitize_folder(folder)
+        if folder
+        else re.sub(r"[^A-Za-z0-9._-]", "_", info["label"]).strip("._") or f"usb_{info['name']}"
+    )
 
     candidate = os.path.join(MOUNT_ROOT, base)
     if usable(candidate):
@@ -536,6 +573,7 @@ def _fstab_entry(info: dict, mountpoint: str) -> str:
 
 # ── Public operations ───────────────────────────────────────────────────────
 
+
 def mount_usb(device: str, folder: Optional[str] = None) -> dict:
     """Mount a USB partition persistently (fstab entry with nofail).
 
@@ -556,7 +594,9 @@ def mount_usb(device: str, folder: Optional[str] = None) -> dict:
     remembered = _load_memory().get(key, "") if key else ""
 
     mountpoint = info["mountpoint"] or _mount_point_for(
-        info, preferred=remembered or None, folder=folder,
+        info,
+        preferred=remembered or None,
+        folder=folder,
     )
 
     # Upsert the managed fstab entry (dedupe any line referencing this unit).
@@ -568,13 +608,22 @@ def mount_usb(device: str, folder: Optional[str] = None) -> dict:
     lines = _read_fstab()
     kept, entries = _split_managed(lines)
     entries = [
-        e for e in entries
-        if not _line_matches_device(e, info["partuuid"], info["uuid"], info["device"], mountpoint, unscoped_uuid=unscoped)
+        e
+        for e in entries
+        if not _line_matches_device(
+            e, info["partuuid"], info["uuid"], info["device"], mountpoint, unscoped_uuid=unscoped
+        )
     ]
     kept = [
-        l for l in kept
-        if not (l.strip() and not l.strip().startswith("#")
-                and _line_matches_device(l.strip(), info["partuuid"], info["uuid"], info["device"], mountpoint, unscoped_uuid=unscoped))
+        l
+        for l in kept
+        if not (
+            l.strip()
+            and not l.strip().startswith("#")
+            and _line_matches_device(
+                l.strip(), info["partuuid"], info["uuid"], info["device"], mountpoint, unscoped_uuid=unscoped
+            )
+        )
     ]
     entries.append(_fstab_entry(info, mountpoint))
     _write_fstab(_render_fstab(kept, entries))
@@ -631,13 +680,16 @@ def unmount_usb(device: str) -> dict:
     kept, entries = _split_managed(lines)
     before = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
     entries = [
-        e for e in entries
-        if not _line_matches_device(e, info["partuuid"], info["uuid"], info["device"], mountpoint)
+        e for e in entries if not _line_matches_device(e, info["partuuid"], info["uuid"], info["device"], mountpoint)
     ]
     kept = [
-        l for l in kept
-        if not (l.strip() and not l.strip().startswith("#")
-                and _line_matches_device(l.strip(), info["partuuid"], info["uuid"], info["device"], mountpoint))
+        l
+        for l in kept
+        if not (
+            l.strip()
+            and not l.strip().startswith("#")
+            and _line_matches_device(l.strip(), info["partuuid"], info["uuid"], info["device"], mountpoint)
+        )
     ]
     after = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
     removed = before - after
