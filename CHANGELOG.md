@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.35] - 2026-12-24
+### Fixed
+
+- Transcode: rejestr jobów `_jobs` ma teraz ewikcję — po zakończeniu (done/error) zachowanych jest najnowsze 64 wpisy, więc pamięć nie rośnie liniowo z liczbą transkodowanych plików w cyklu życia procesu; statusy running/queued i ponowne żądania po ewikcji działają jak dotąd (#421).
+
 ## [2.58.34] - 2026-12-24
 ### Fixed
 

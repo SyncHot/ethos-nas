@@ -13,6 +13,8 @@ ffmpeg:
   * transcode output paths encode source + height, and report
     done / running / queued / idle correctly
   * ``start()`` spawns exactly one job and finishes it
+  * finished job entries are evicted beyond the cap; running/queued survive
+    and status reporting stays correct after eviction
 
 Run:
     .venv/bin/python tests/test_media_cache_transcode.py
@@ -130,7 +132,9 @@ def main() -> int:
         media_cache.TRANSCODE_DIR.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"\x02" * 64)
         media_cache.write_thumb_meta(target, abs_path)
-        transcode.job_state(abs_path)["status"] = "done"
+        state = transcode.job_state(abs_path)
+        if state is not None:
+            state["status"] = "done"
 
     real_worker = transcode._transcode_worker
     transcode._transcode_worker = fake_worker
@@ -154,6 +158,77 @@ def main() -> int:
               transcode.active(str(fresh)) is None)
     finally:
         transcode._transcode_worker = real_worker
+
+    # 7. Finished-job eviction: _jobs must not grow without bound.
+    saved_jobs = dict(transcode._jobs)
+    transcode._jobs.clear()
+    try:
+        now = time.monotonic()
+        for i in range(transcode._MAX_FINISHED_JOBS + 40):
+            transcode._jobs[f"/done/{i}.mp4"] = {
+                "status": "done", "progress": 100.0, "finished_at": now + i,
+            }
+        for i in range(5):
+            transcode._jobs[f"/err/{i}.mp4"] = {
+                "status": "error", "progress": 42.0, "error": "boom",
+                "finished_at": now + 1000 + i,
+            }
+        transcode._jobs["/running.mp4"] = {"status": "running", "progress": 7.0}
+        transcode._jobs["/queued.mp4"] = {"status": "queued", "progress": 0.0}
+
+        transcode._evict_finished_jobs()
+
+        cap = transcode._MAX_FINISHED_JOBS
+        check("eviction caps finished entries",
+              sum(1 for j in transcode._jobs.values()
+                  if j["status"] in ("done", "error")) <= cap,
+              str(len(transcode._jobs)))
+        check("eviction keeps running/queued jobs",
+              "/running.mp4" in transcode._jobs and "/queued.mp4" in transcode._jobs)
+        # 109 finished entries seeded, cap keeps the newest 64: the 45 oldest
+        # /done/* go first; all /err/* (newer) survive.
+        check("eviction keeps the newest finished entries",
+              "/done/45.mp4" in transcode._jobs
+              and "/done/44.mp4" not in transcode._jobs
+              and all(f"/err/{i}.mp4" in transcode._jobs for i in range(5)))
+        check("evicted path reports idle", transcode.status_payload(
+            "/done/0.mp4", 720)["status"] == "idle")
+        check("running job still reported active",
+              transcode.active("/running.mp4") == "running")
+
+        # A newly requested path after eviction starts and completes normally.
+        post = _TMP / "post-eviction.mp4"
+        post.write_bytes(b"\x03" * 1024)
+
+        def fake_worker2(abs_path: str, height: int) -> None:
+            target = transcode.output_file(abs_path, height)
+            media_cache.TRANSCODE_DIR.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"\x04" * 64)
+            media_cache.write_thumb_meta(target, abs_path)
+            state = transcode.job_state(abs_path)
+            if state is not None:
+                state["status"] = "done"
+
+        transcode._transcode_worker = fake_worker2
+        try:
+            async def run_post_job():
+                first = await transcode.start(str(post), 720)
+                for _ in range(200):
+                    await asyncio.sleep(0.01)
+                    if transcode.output_is_fresh(str(post), 720):
+                        break
+                return first
+
+            started = asyncio.run(run_post_job())
+            check("start() after eviction reports running",
+                  started["status"] == "running", str(started))
+            check("job completes and caches after eviction",
+                  transcode.output_is_fresh(str(post), 720))
+        finally:
+            transcode._transcode_worker = real_worker
+    finally:
+        transcode._jobs.clear()
+        transcode._jobs.update(saved_jobs)
 
     failed = [name for name, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

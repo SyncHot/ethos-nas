@@ -18,6 +18,7 @@ import hashlib
 import logging
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from backend.config import settings
@@ -32,6 +33,30 @@ _probe_duration = media_cache.probe_duration
 
 _SEM = asyncio.Semaphore(1)  # one transcode at a time on this CPU
 _jobs: dict[str, dict] = {}   # abs_path → {status, progress, error}
+
+# Bound _jobs growth: keep at most this many finished (done/error) entries,
+# newest first by finish time. Running/queued jobs are never evicted.
+_MAX_FINISHED_JOBS = 64
+
+
+def _evict_finished_jobs() -> None:
+    """Drop the oldest finished job entries beyond ``_MAX_FINISHED_JOBS``.
+
+    Terminal (done/error) entries only carry progress metadata; clients poll
+    via ``status_payload`` which falls back to the on-disk cache or idle. Only
+    entries still terminal are removed — a path re-requested (and restarted)
+    while this runs keeps its fresh entry.
+    """
+    finished = [(key, job.get("finished_at", 0.0))
+                for key, job in _jobs.items()
+                if job.get("status") in ("done", "error")]
+    if len(finished) <= _MAX_FINISHED_JOBS:
+        return
+    finished.sort(key=lambda item: item[1])
+    for key, _ts in finished[:len(finished) - _MAX_FINISHED_JOBS]:
+        job = _jobs.get(key)
+        if job is not None and job.get("status") in ("done", "error"):
+            _jobs.pop(key, None)
 
 
 def _transcode_key(abs_path: str, height: int) -> str:
@@ -149,6 +174,8 @@ def _transcode_worker(abs_path: str, height: int):
         if tmp_file.exists():
             with contextlib.suppress(OSError):
                 tmp_file.unlink()
+        job["finished_at"] = time.monotonic()
+        _evict_finished_jobs()
 
 
 # ── Service API (used by routers/files.py) ──────────────────────────────────
@@ -208,6 +235,7 @@ async def start(abs_path: str, height: int = 720) -> dict:
 
     # (Re)start the worker; the semaphore serialises actual ffmpeg runs, so a
     # second file's job waits as "queued" until the first finishes.
+    _evict_finished_jobs()
     _jobs[abs_path] = {"status": "running", "progress": 0.0}
 
     async def _run():
@@ -220,6 +248,7 @@ async def start(abs_path: str, height: int = 720) -> dict:
             if j is not None and j.get("status") != "done":
                 j["status"] = "error"
                 j["error"] = str(exc)
+                j["finished_at"] = time.monotonic()
 
     task_registry.spawn(_run(), name="file-transcode")
     return {"status": "running", "progress": 0.0, "path": abs_path}
