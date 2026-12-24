@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T08:42:07+00:00",
+  "generated_at": "2026-12-24T14:52:33+00:00",
   "latest": {
-    "version": "2.58.30",
-    "git_sha": "e70f5dc",
-    "git_sha_full": "e70f5dcb6d96898f242b5cbcc473489545bf8941",
-    "build": 1167,
-    "released_at": "2026-12-24T08:42:07+00:00",
-    "notes": "Package Center: update cards show a short changelog note (collapsed) for the new version",
-    "artifact": "dist/v2.58.30.tar.gz",
-    "sha256": "fe5d33f565e82c0b98653a730ee77343fefdee6b1d496f18092e5ecddb54f5aa",
-    "artifact_size": 10441952
+    "version": "2.58.31",
+    "git_sha": "43712bc",
+    "git_sha_full": "43712bc227da946cbbcb15edec9c5d082a1e8153",
+    "build": 1170,
+    "released_at": "2026-12-24T14:52:33+00:00",
+    "notes": "Security: Pillow and cryptography dependency pins raised — 45 known vulnerabilities with available fixes are now closed (pillow processes untrusted user uploads)",
+    "artifact": "dist/v2.58.31.tar.gz",
+    "sha256": "d793488c89a2609ec2529d345b896ff7760981cd00bdf030e9ae1a2fbf0dbd2c",
+    "artifact_size": 10442424
   },
   "releases": [
+    {
+      "version": "2.58.31",
+      "git_sha": "43712bc",
+      "git_sha_full": "43712bc227da946cbbcb15edec9c5d082a1e8153",
+      "build": 1170,
+      "released_at": "2026-12-24T14:52:33+00:00",
+      "notes": "Security: Pillow and cryptography dependency pins raised — 45 known vulnerabilities with available fixes are now closed (pillow processes untrusted user uploads)",
+      "artifact": "dist/v2.58.31.tar.gz",
+      "sha256": "d793488c89a2609ec2529d345b896ff7760981cd00bdf030e9ae1a2fbf0dbd2c",
+      "artifact_size": 10442424
+    },
     {
       "version": "2.58.30",
       "git_sha": "e70f5dc",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.7.tar.gz",
       "sha256": "c97f007b1f7cb202bd515cc9ffcade7bb8d67d66321b9ca1f35eaa02569dc800",
       "artifact_size": 10396352
-    },
-    {
-      "version": "2.58.6",
-      "git_sha": "0870d2a",
-      "git_sha_full": "0870d2a224b9abce4f3a728fc1dda19e6d5f62c6",
-      "build": 1097,
-      "released_at": "2026-12-23T09:11:02+00:00",
-      "notes": "",
-      "artifact": "dist/v2.58.6.tar.gz",
-      "sha256": "ac0bac65ac7431c0a915021ced7724f620f09fdb9c1614dc6c63aabbabfe2cf3",
-      "artifact_size": 10390990
     }
   ]
 }
