@@ -327,15 +327,15 @@ async def browse(force: bool = False) -> dict:
     return {"sources": [s["url"] for s in sources], "packages": packages, "errors": errors}
 
 
-async def get_catalog_entry(package_id: str) -> dict:
-    catalog = await browse()
+async def get_catalog_entry(package_id: str, force: bool = False) -> dict:
+    catalog = await browse(force=force)
     for package in catalog["packages"]:
         if package["id"] == package_id:
             return package
     raise PackageError(f"Package {package_id!r} not found in any source", 404)
 
 
-async def fetch_manifest(package: dict) -> dict:
+async def fetch_manifest(package: dict, _allow_refresh: bool = True) -> dict:
     source = next((s for s in packages_store.load_sources() if s.get("url") == package.get("source")), None)
     if not source:
         raise PackageError("Package source is no longer configured", 409)
@@ -345,7 +345,27 @@ async def fetch_manifest(package: dict) -> dict:
     payload = await asyncio.to_thread(get_bytes, manifest_url, settings.PACKAGES_MAX_MANIFEST_BYTES)
     expected = package.get("manifest_sha256")
     if expected:
-        if sha256_bytes(payload) != require_sha256(expected, "manifest_sha256"):
+        expected = require_sha256(expected, "manifest_sha256")
+        if sha256_bytes(payload) != expected:
+            # The cache TTL can outlive a package publication: the manifest
+            # URL lives on `main`, so a fresh index fetch may already point to
+            # a newer bytes hash than the cached entry (#429). Refresh the
+            # signed index once and retry only if its entry actually changed;
+            # verification stays mandatory against the fresh signed index.
+            if _allow_refresh:
+                try:
+                    fresh = await get_catalog_entry(package["id"], force=True)
+                except PackageError:
+                    fresh = None
+                if fresh and (
+                    fresh.get("manifest_url") != manifest_url
+                    or str(fresh.get("manifest_sha256") or "") != str(expected)
+                ):
+                    logger.info(
+                        "Manifest for %s changed since the cached index; retrying with fresh index",
+                        package.get("id"),
+                    )
+                    return await fetch_manifest(fresh, _allow_refresh=False)
             raise PackageError("Manifest checksum does not match the signed index", 502)
     elif source.get("trust") == "pinned":
         raise PackageError("Pinned packages require manifest_sha256 in the index", 502)

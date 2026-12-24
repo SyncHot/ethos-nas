@@ -155,7 +155,7 @@ def _new_job():
     return package_jobs.create("install", PKG)
 
 
-async def _catalog_stub(_pkg_id):
+async def _catalog_stub(_pkg_id, force=False):
     # A newer version than the installed fixture (v1.0.0) so `update` proceeds.
     return {"id": PKG, "name": "Preflight Demo", "version": "2.0.0", "source": ENTRY["source"]}
 

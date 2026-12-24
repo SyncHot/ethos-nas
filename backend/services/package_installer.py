@@ -1618,7 +1618,7 @@ async def update(pkg_id: str, job_id: str) -> None:
     old = packages_store.get_package(pkg_id)
     if not old:
         raise PackageError(f"Package {pkg_id!r} not found", 404)
-    entry = await package_repo.get_catalog_entry(pkg_id)
+    entry = await package_repo.get_catalog_entry(pkg_id, force=True)
     if not version_gt(str(entry.get("version", "")), str(old.get("version", ""))):
         raise PackageError(f"Already up to date (v{old.get('version')})", 400)
     manifest = await package_repo.fetch_manifest(entry)

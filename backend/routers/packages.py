@@ -540,7 +540,7 @@ def _start_job(kind: str, pkg_id: str, work) -> dict:
 @router.post("/install", dependencies=[Depends(require_admin)])
 async def install_package(req: InstallRequest) -> dict:
     try:
-        entry = await package_repo.get_catalog_entry(req.package_id)
+        entry = await package_repo.get_catalog_entry(req.package_id, force=True)
         if req.source and entry.get("source") != req.source:
             raise PackageError("Package is not available from the selected source", 409)
         manifest = await package_repo.fetch_manifest(entry)

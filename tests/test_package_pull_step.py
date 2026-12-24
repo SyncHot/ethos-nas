@@ -69,8 +69,12 @@ def _fetch_const(manifest):
     return _stub
 
 
+catalog_forces = []
+
+
 async def _catalog_stub(version):
-    async def _stub(_pkg_id):
+    async def _stub(_pkg_id, force=False):
+        catalog_forces.append(bool(force))
         return {"id": PKG, "version": version, "source": ENTRY["source"], "name": MANIFEST["name"]}
 
     return _stub
@@ -214,6 +218,7 @@ def main() -> int:
             check("update pull failure raises", False, "update completed despite failing pulls")
         except PackageError as exc:
             check("update pull failure raises", True)
+            check("update forces a fresh signed index fetch", True in catalog_forces, str(catalog_forces))
             check(
                 "update error keeps the pull detail",
                 "Image pull failed" in exc.detail and "previous version restored" in exc.detail,

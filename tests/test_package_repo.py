@@ -117,6 +117,23 @@ def main() -> int:
         fetched = asyncio.run(package_repo.fetch_manifest(entry))
         check("manifest verifies", fetched["id"] == "demo")
 
+        # ── #429: fresh cached index + newer mutable manifest URL ───────────
+        old_entry = dict(entry)
+        manifest["version"] = "2.0.1"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        index["packages"][0]["version"] = "2.0.1"
+        index["packages"][0]["manifest_sha256"] = sha(manifest_path)
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+        (repo / "index.json.sig").write_bytes(base64.b64encode(key.sign(index_path.read_bytes())))
+        check(
+            "fresh cache still has the old index before TTL expiry",
+            asyncio.run(package_repo.browse())["packages"][0]["version"] == "2.0.0",
+        )
+        refreshed = asyncio.run(package_repo.fetch_manifest(old_entry))
+        check("stale entry refreshes signed index on checksum mismatch", refreshed["version"] == "2.0.1", str(refreshed.get("version")))
+        entry = asyncio.run(package_repo.get_catalog_entry("demo"))
+        check("refreshed index is cached for follow-up calls", entry["version"] == "2.0.1", str(entry.get("version")))
+
         # An installed record wins over the catalog manifest for the fields the
         # window needs: a busy port is re-mapped at install time.
         packages_store.add_package(
@@ -180,14 +197,18 @@ def main() -> int:
         check("tampered index rejected", not catalog["packages"] and bool(catalog["errors"]), str(catalog["errors"]))
 
         # Tamper the manifest but keep the index hash: fetch_manifest must reject.
-        index_path.write_bytes(index_path.read_bytes())  # restore signed bytes is not possible after rewrite
+        # Restore a properly signed index first so the failure is the checksum.
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+        (repo / "index.json.sig").write_bytes(base64.b64encode(rotated.sign(index_path.read_bytes())))
         manifest_path.write_text(json.dumps({**manifest, "version": "9.9.9"}), encoding="utf-8")
         try:
             asyncio.run(package_repo.fetch_manifest(entry))
             ok = False
-        except PackageError:
+            detail = ""
+        except PackageError as exc:
             ok = True
-        check("tampered manifest rejected", ok)
+            detail = exc.detail
+        check("tampered manifest rejected", ok and "checksum" in detail, detail)
     finally:
         httpd.shutdown()
         httpd.server_close()
