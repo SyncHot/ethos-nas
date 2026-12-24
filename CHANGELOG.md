@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.29] - 2026-12-24
+### Fixed
+
+- Package Center: aktualizacja i restart pakietu compose nie są już blokowane przez jego własne działające kontenery — preflight portów pomija porty należące do tego samego projektu compose (np. `mail-server` na porcie 25/465/587/993), nadal blokując porty zajęte przez obce kontenery (13e71c6, #414).
+
 ## [2.58.28] - 2026-12-24
 ### Fixed
 
