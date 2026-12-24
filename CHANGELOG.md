@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.32] - 2026-12-24
+### Fixed
+
+- Logs: powtarzający się błąd po restarcie serwera pokazuje teraz jeden wpis z poprawnym count zamiast wielu zduplikowanych wierszy z rozbitymi licznikami (merge snapshotów dedupe przy wczytaniu `events.jsonl`, #417).
+
 ## [2.58.31] - 2026-12-24
 ### Security
 

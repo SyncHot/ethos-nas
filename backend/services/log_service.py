@@ -370,6 +370,7 @@ class LogService:
                 lines.extend(path.read_text(encoding="utf-8", errors="replace").splitlines())
             except Exception:
                 logger.debug("log store: cannot read %s", path, exc_info=True)
+        merged: dict[tuple[str, str, str, str], dict] = {}
         for line in lines[-self._ring_size:]:
             try:
                 item = json.loads(line)
@@ -388,6 +389,20 @@ class LogService:
                 "detail": str(item.get("detail", ""))[:_MAX_DETAIL],
                 "count": int(item.get("count", 1) or 1),
             }
+            key = (entry["level"], entry["app"], entry["source"], entry["message"])
+            prev = merged.get(key)
+            if prev is not None:
+                # A repeated message is persisted as several snapshot rows
+                # (the initial append plus the periodic count refreshes in
+                # record()); collapse them into one entry so a restart shows
+                # a single row with the newest ts/count instead of duplicates.
+                if entry["ts"] >= prev["ts"]:
+                    prev["ts"] = entry["ts"]
+                    prev["detail"] = entry["detail"]
+                prev["count"] = max(prev["count"], entry["count"])
+            else:
+                merged[key] = entry
+        for entry in merged.values():
             self._append_locked(entry)
 
 

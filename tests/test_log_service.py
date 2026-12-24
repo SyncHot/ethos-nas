@@ -79,6 +79,21 @@ def main() -> int:
     check("the duplicate did not add a ring row", service.stats()["ring"] == before,
           f"{before} -> {service.stats()['ring']}")
 
+    print("\n[dedupe persistence across restart]")
+    dedupe_dir = Path(tempfile.mkdtemp(prefix="ethos-log-dedupe-")) / "logs"
+    svc = LogService(dedupe_dir, ring_size=100, max_bytes=4096, file_count=3, dedupe_window=60)
+    for _ in range(25):
+        svc.record("error", "restart-probe", "disk write failed")
+    reloaded_dedupe = LogService(dedupe_dir, ring_size=100, max_bytes=4096, file_count=3)
+    rows = [item for item in reloaded_dedupe.get(500) if item["message"] == "disk write failed"]
+    # The repeated message is persisted as snapshot rows (count 1, then a
+    # refresh at every 10th duplicate); the reload must collapse them into a
+    # single entry carrying the newest persisted count.
+    check("restart keeps one row per repeated message", len(rows) == 1,
+          str([item["count"] for item in rows]))
+    check("the reloaded row carries the summed count", bool(rows) and rows[0]["count"] == 20,
+          str(rows[:1]))
+
     print("\n[redaction]")
     service.record(
         "error",
