@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.28] - 2026-12-24
+### Fixed
+
+- Package Center: zakładka **Updates** pokazuje teraz przycisk **Odinstaluj** obok **Update** — pakiet z dostępną aktualizacją można usunąć bez przełączania do zakładki Installed; render akcji kart pochodzi z jednej funkcji (3fcb6b5, #407).
+
 ## [2.58.27] - 2026-12-23
 ### Changed
 
