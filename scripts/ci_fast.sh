@@ -87,6 +87,7 @@ for t in tests/test_stores.py \
     tests/test_video_thumb_pipeline.py \
     tests/test_video_player_teardown.py \
     tests/test_a11y.py \
+    tests/test_reboot_error_toast.py \
     tests/test_package_proxy_error.py \
     tests/test_package_core_state.py \
     tests/test_skills_index.py \

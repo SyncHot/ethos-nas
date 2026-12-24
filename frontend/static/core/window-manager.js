@@ -1,6 +1,6 @@
 // EthOS NAS — Window Manager (multi-window, drag-drop, snap, taskbar)
 import { escapeHtml, escapeAttr } from './utils.js';
-import { apiFetch, apiRequest, notifySessionEnd } from './api.js';  // auth-header injection (plain fetch → 401 on protected routes)
+import { apiFetch, apiRequest, notifySessionEnd, readErrorDetail } from './api.js';  // auth-header injection (plain fetch → 401 on protected routes)
 import { showUnifiedToast } from './notification-center.js';  // Unified toast replaces inline showToast()
 import { showFormModal } from './modal.js';
 import { appMiniTileHtml } from './app-icons.js';
@@ -831,8 +831,10 @@ export function initTopbarMenu() {
                     body: JSON.stringify({ action: 'reboot', confirm: true }),
                 });
                 if (res.ok) showUnifiedToast('Server is rebooting...', 'info');
-                else { const d = await res.json(); showUnifiedToast(d.detail || 'Reboot failed', 'error'); }
-            } catch (_) {}
+                else showUnifiedToast(await readErrorDetail(res, 'Reboot failed'), 'error');  // #423: never silent on failure
+            } catch {
+                showUnifiedToast('Could not reach the server', 'error');  // #423: match Restart App handler
+            }
         });
     }
 
