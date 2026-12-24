@@ -72,13 +72,9 @@ def _read_json(path: Path) -> dict:
 
 
 def _write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    # json_store (#425): per-path lock + atomic mkstemp/replace; also fixes the
+    # fixed `.tmp` name that could collide between concurrent job writers.
+    json_store.get(path, dict).save(payload)
 
 
 def _store() -> json_store.Store:

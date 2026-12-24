@@ -25,6 +25,7 @@ from pathlib import Path
 import psutil
 
 from backend.config import settings
+from backend.services import json_store
 
 logger = logging.getLogger("ethos-nas.services.net_stats_service")
 
@@ -63,20 +64,8 @@ def _load_samples() -> list[dict]:
 
 
 def _save_samples(samples: list[dict]) -> None:
-    """Atomic write: tmp file in same dir + os.replace."""
-    path = _store_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".netstats-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "samples": samples}, f)
-        os.replace(tmp, path)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass  # best-effort cleanup — nothing to report
-        raise
+    """Persist via json_store (#425): per-path lock + atomic mkstemp/replace."""
+    json_store.get(_store_file(), dict, version=1).save({"version": 1, "samples": samples})
 
 
 def record_sample() -> dict | None:

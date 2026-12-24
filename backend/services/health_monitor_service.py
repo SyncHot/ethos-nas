@@ -34,6 +34,7 @@ from typing import Any
 import psutil
 
 from backend.config import settings
+from backend.services import json_store
 from backend.services.notifications_service import emit_event
 
 logger = logging.getLogger("ethos-nas.services.health_monitor_service")
@@ -280,21 +281,8 @@ def _load_smart_history() -> dict:
 
 
 def _save_smart_history(history: dict) -> None:
-    """Atomic write (same pattern as the alert state)."""
-    hist_file = _smart_history_file()
-    hist_file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(hist_file.parent),
-                               prefix=".smart-hist-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({**history, "version": 2}, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, hist_file)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass  # best-effort cleanup — nothing to report
-        raise
+    """Persist via json_store (#425): per-path lock + atomic mkstemp/replace."""
+    json_store.get(_smart_history_file(), dict, version=2).save({**history, "version": 2})
 
 
 def _parse_iso(raw: str | None) -> datetime | None:
@@ -457,20 +445,8 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    """Atomic write: tmp file in same dir + os.replace."""
-    state_file = _state_file()
-    state_file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(state_file.parent), prefix=".health-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(state, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, state_file)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass  # best-effort cleanup — nothing to report
-        raise
+    """Persist via json_store (#425): per-path lock + atomic mkstemp/replace."""
+    json_store.get(_state_file(), dict, version=1).save(state)
 
 
 # ── Runtime-tunable configuration (overrides env defaults) ───────────────────
@@ -530,21 +506,8 @@ def _load_config() -> dict:
 
 
 def _save_config(overrides: dict) -> None:
-    """Atomic write of the overrides map."""
-    cfg_file = _config_file()
-    cfg_file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(cfg_file.parent), prefix=".health-cfg-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "overrides": overrides}, f,
-                      ensure_ascii=False, indent=2)
-        os.replace(tmp, cfg_file)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass  # best-effort cleanup — nothing to report
-        raise
+    """Persist the overrides map via json_store (#425)."""
+    json_store.get(_config_file(), dict, version=1).save({"version": 1, "overrides": overrides})
 
 
 def _defaults() -> dict:

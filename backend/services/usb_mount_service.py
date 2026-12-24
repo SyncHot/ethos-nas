@@ -44,7 +44,10 @@ import re
 import subprocess
 import threading
 import time
+from pathlib import Path
 from typing import Optional
+
+from backend.services import json_store
 
 logger = logging.getLogger("ethos-nas.services.usb_mount_service")
 
@@ -430,12 +433,10 @@ def _load_memory() -> dict[str, str]:
 
 def _save_memory(mem: dict[str, str]) -> None:
     try:
-        path = _state_file()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(mem, f, indent=2)
-        os.replace(tmp, path)
+        # json_store (#425): mkstemp + fsync + os.replace under a per-path lock.
+        # Replaces the old fixed `<path>.tmp` name, which let concurrent writers
+        # clobber each other's temp file. File stays a bare JSON map (no version).
+        json_store.get(Path(_state_file()), dict).save(mem)
     except Exception as exc:  # noqa: BLE001 — memory is best-effort
         logger.warning("could not persist usb mount memory: %s", exc)
 

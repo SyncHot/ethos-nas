@@ -15,7 +15,6 @@ import contextlib
 import json
 import logging
 import os
-import tempfile
 import threading
 import time
 import uuid
@@ -23,6 +22,7 @@ from pathlib import Path
 from typing import Callable, TypeVar
 
 from backend.config import settings
+from backend.services import json_store
 
 logger = logging.getLogger("ethos-nas.services.users_store")
 
@@ -70,19 +70,11 @@ def _normalise(data: object) -> list[dict]:
 
 
 def _write_unlocked(target: Path, users: list[dict]) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".users-", suffix=".tmp", dir=str(target.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(users, fh, indent=2)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, target)
-    except Exception:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
+    # Persist through json_store (#425): per-path lock registry, mkstemp +
+    # fsync + os.replace, mode 0600. The file stays a bare JSON list (no
+    # `version` key) so the on-disk format is unchanged. Cache invalidation
+    # stays here — the auth middleware serves users.json from a signature cache.
+    json_store.get(target, list).save(users)
     _invalidate_cache()
 
 

@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend.config import settings
+from backend.services import json_store
 
 logger = logging.getLogger("ethos-nas.services.share_links_service")
 
@@ -74,19 +75,8 @@ def _load() -> dict:
 
 
 def _save(store: dict) -> None:
-    """Atomic write: tmp file in same dir + os.replace."""
-    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(DATA_FILE.parent), prefix=".share_links-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(store, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, DATA_FILE)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass  # best-effort cleanup — nothing to report
-        raise
+    """Persist via json_store (#425): per-path lock + atomic mkstemp/replace."""
+    json_store.get(DATA_FILE, dict, version=1).save(store)
 
 
 def _resolve_path(path: str) -> str:
