@@ -69,6 +69,7 @@ from backend.routers.access_control import router as access_control_router
 from backend.routers.smart import router as smart_router
 from backend.routers.systemd import router as systemd_router
 from backend.routers.cron import router as cron_router
+from backend.routers.tasks import router as tasks_router
 from backend.routers.music import router as music_router
 from backend.routers.video_station import router as video_station_router
 from backend.routers.ethos_service import router as ethos_service_router
@@ -766,6 +767,7 @@ app.include_router(smart_router, prefix="/api/smart", tags=["SMART"])
 app.include_router(systemd_router, prefix="/api/systemd", tags=["Systemd"])
 app.include_router(ethos_service_router, prefix="/api/ethos-nas-service", tags=["EthOS Service"])
 app.include_router(cron_router, prefix="/api/cron", tags=["Cron"])
+app.include_router(tasks_router, prefix="/api/tasks", tags=["Tasks"])
 app.include_router(music_router, prefix="/api/music", tags=["Music"])
 app.include_router(video_station_router, prefix="/api/videos", tags=["Videos"])
 app.include_router(sync_router, prefix="/api/sync", tags=["Sync"])

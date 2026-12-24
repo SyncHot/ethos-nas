@@ -35,6 +35,8 @@ const SECTIONS = [
     { id: 'system', label: 'System', title: 'System', subtitle: 'Ubuntu release, package updates and reboot state.' },
     { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
     { id: 'maintenance', label: 'Maintenance', title: 'Maintenance', subtitle: 'Caches, health thresholds and the danger zone.' },
+    // Central task registry (issue 454): backups + cron jobs in one view.
+    { id: 'tasks', label: 'Tasks', title: 'Task Scheduler', subtitle: 'Scheduled backups and cron jobs — next run, last result and on/off.', adminOnly: true },
     { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
     // Admin-only (ticket 184): the rail never shows this section to other roles.
@@ -1340,6 +1342,82 @@ function _powerEntryRow(entry, isAdmin) {
         <td>${sent}${resultTag}</td>
         ${actions}
     </tr>`;
+}
+
+async function renderTasks(isCurrent) {
+    let data = null;
+    try {
+        data = await apiRequest('/api/tasks');
+    } catch (err) {
+        logError('Settings: task registry unavailable', err?.detail || err?.message);
+    }
+    if (!isCurrent()) return;
+
+    const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+    const bodyRows = !data
+        ? `<tr><td colspan="8">${emptyState({ title: 'Task registry unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`
+        : tasks.length
+            ? tasks.map((task) => _taskRow(task)).join('')
+            : `<tr><td colspan="8">${emptyState({ title: 'No scheduled tasks', hint: 'Add a backup schedule or a cron job to see it here.' })}</td></tr>`;
+
+    shell.view.innerHTML = `
+        <section class="ui-panel" data-testid="settings-tasks-card">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('activity', 13)} Task Scheduler</h2>
+                    <p class="ui-muted">Backup schedules and EthOS-managed cron jobs in one place. Toggles persist across restarts; the existing schedulers keep firing them.</p>
+                </div>
+            </div>
+            <div class="ui-panel-body ui-table-wrap">
+                <table class="ui-table">
+                    <thead><tr><th>Task</th><th>Source</th><th>Schedule</th><th>Next run</th><th>Last result</th><th>Duration</th><th>Last run</th><th>State</th></tr></thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>
+        </section>`;
+
+    shell.view.querySelectorAll('[data-action="task-toggle"]').forEach((btn) => {
+        btn.addEventListener('click', async () => { await _toggleTask(btn, isCurrent); });
+    });
+
+    if (!data) degradeSection('Task registry unavailable');
+}
+
+function _taskRow(task) {
+    // Fresh backup schedules carry last_status="never" until their first run.
+    const hasResult = task.last_result && task.last_result !== 'never';
+    const result = !hasResult
+        ? '<span class="ui-muted">never run</span>'
+        : task.last_result === 'success'
+            ? '<span class="ui-pill ok">success</span>'
+            : `<span class="ui-pill error" title="${escapeAttr(task.detail || '')}">${escapeHtml(String(task.last_result))}</span>`;
+    return `<tr data-testid="task-row-${escapeAttr(task.id)}">
+        <td>${escapeHtml(task.name || task.id)}</td>
+        <td><span class="ui-tag">${escapeHtml(task.source)}</span></td>
+        <td class="mono">${escapeHtml(task.schedule || '—')}</td>
+        <td>${task.next_run ? escapeHtml(_fmtDate(task.next_run)) : '<span class="ui-muted">—</span>'}</td>
+        <td>${result}</td>
+        <td>${_fmtDuration(task.duration_s)}</td>
+        <td>${escapeHtml(_relTime(task.last_run_at))}</td>
+        <td><button class="ui-btn small ${task.enabled ? '' : 'primary'}" data-action="task-toggle"
+            data-id="${escapeAttr(task.id)}" data-enabled="${task.enabled ? 'true' : 'false'}"
+            data-testid="task-toggle-${escapeAttr(task.id)}">${task.enabled ? 'Disable' : 'Enable'}</button></td>
+    </tr>`;
+}
+
+async function _toggleTask(btn, isCurrent) {
+    const id = btn.dataset.id;
+    const enabled = btn.dataset.enabled !== 'true';
+    btn.disabled = true;
+    try {
+        await apiRequest(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PUT', body: { enabled } });
+        logInfo(`Settings: task ${id} ${enabled ? 'enabled' : 'disabled'}`);
+        if (isCurrent()) await renderTasks(isCurrent);
+    } catch (err) {
+        btn.disabled = false;
+        logError('Settings: could not toggle the task', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Task toggle failed', message: err?.detail || err?.message || String(err) });
+    }
 }
 
 async function renderPower(isCurrent) {
@@ -3285,6 +3363,7 @@ const RENDERERS = {
     system: renderSystem,
     packages: renderPackagesConfig,
     maintenance: renderMaintenance,
+    tasks: renderTasks,
     power: renderPower,
     users: renderUsers,
     groups: renderGroups,
@@ -3315,6 +3394,14 @@ function _relTime(iso) {
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours} h ${minutes % 60} min ago`;
     return `${Math.floor(hours / 24)} d ago`;
+}
+
+/** Seconds → compact human duration; null/NaN → em dash. */
+function _fmtDuration(seconds) {
+    const value = Number(seconds);
+    if (seconds == null || Number.isNaN(value)) return '—';
+    if (value >= 60) return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`;
+    return `${value.toFixed(1)}s`;
 }
 
 function _clock() {

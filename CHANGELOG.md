@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.42] - 2026-12-24
+### Added
+
+- Task Scheduler: nowe miejsce `Settings → Tasks` ze wszystkimi zadaniami cyklicznymi (harmonogramy backupów + zadania cron) w jednym widoku — następne uruchomienie, ostatni wynik, czas trwania i przełącznik włącz/wyłącz zapamiętywany po restarcie (#454).
+
 ## [2.58.41] - 2026-12-24
 ### Fixed
 
