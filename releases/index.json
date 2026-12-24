@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-23T22:35:17+00:00",
+  "generated_at": "2026-12-24T07:43:47+00:00",
   "latest": {
-    "version": "2.58.27",
-    "git_sha": "d8571f7",
-    "git_sha_full": "d8571f7df4e98a5a55b51af04253b0330234eec2",
-    "build": 1159,
-    "released_at": "2026-12-23T22:35:17+00:00",
-    "notes": "Storage: NFS exports UI removed from core — manage NFS exclusively in the ethos-shares package",
-    "artifact": "dist/v2.58.27.tar.gz",
-    "sha256": "53b1f8cff2957e4b267d8e88eab4051c97f53f7be249d843cd3c811abdfeb9f3",
-    "artifact_size": 10437036
+    "version": "2.58.28",
+    "git_sha": "82b383f",
+    "git_sha_full": "82b383f750c8b0659096cc2e324db8c587f240b7",
+    "build": 1162,
+    "released_at": "2026-12-24T07:43:47+00:00",
+    "notes": "Package Center: the Updates tab now offers Uninstall next to Update",
+    "artifact": "dist/v2.58.28.tar.gz",
+    "sha256": "c6f7ab655170c208262dcb91c3435ea5dcff8d27372d476efa6d54e03bec14b7",
+    "artifact_size": 10438816
   },
   "releases": [
+    {
+      "version": "2.58.28",
+      "git_sha": "82b383f",
+      "git_sha_full": "82b383f750c8b0659096cc2e324db8c587f240b7",
+      "build": 1162,
+      "released_at": "2026-12-24T07:43:47+00:00",
+      "notes": "Package Center: the Updates tab now offers Uninstall next to Update",
+      "artifact": "dist/v2.58.28.tar.gz",
+      "sha256": "c6f7ab655170c208262dcb91c3435ea5dcff8d27372d476efa6d54e03bec14b7",
+      "artifact_size": 10438816
+    },
     {
       "version": "2.58.27",
       "git_sha": "d8571f7",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.4.tar.gz",
       "sha256": "36124eacda49397af1d004e3db4c36c38ce39cf13f5021ea9514d22ae0ed7703",
       "artifact_size": 10388093
-    },
-    {
-      "version": "2.58.3",
-      "git_sha": "70cbeaa",
-      "git_sha_full": "70cbeaa649e1e6e4cde2519917e6ee2c85bfb1ec",
-      "build": 1089,
-      "released_at": "2026-12-23T05:41:45+00:00",
-      "notes": "Packages: installing a package that exposes its panel on the LAN without a login now always asks for explicit port confirmation — from the card too, not just the detail dialog",
-      "artifact": "dist/v2.58.3.tar.gz",
-      "sha256": "2650072c5938576f98bdbc2fa7e7f2489c83658a960a62575f1b3e69a5463efe",
-      "artifact_size": 10385486
     }
   ]
 }
