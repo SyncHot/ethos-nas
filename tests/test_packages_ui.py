@@ -213,10 +213,14 @@ def bump_repo(version: str) -> None:
     manifest_path = repo / "demo-pkg" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["version"] = version
+    # Real repositories prepend a changelog note per release (#406) — mirror
+    # that so the Updates view has something to show.
+    manifest["changelog"] = f"{version}: smoother cards and a changelog on every update"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     index_path = repo / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8"))
     index["packages"][0]["version"] = version
+    index["packages"][0]["changelog"] = manifest["changelog"]
     index["packages"][0]["manifest_sha256"] = sha(manifest_path)
     index_path.write_text(json.dumps(index), encoding="utf-8")
 
@@ -572,6 +576,81 @@ def main() -> int:
             page.locator('[data-testid="pkg-refresh-btn"]').click()
             page.locator('[data-testid="pkg-tab-updates"]').click()
             page.locator('[data-testid="pkg-update-demo-pkg"]').wait_for(timeout=20000)
+
+            # #406 — the update card carries a collapsed "what's changing"
+            # note taken from the new version's changelog.
+            changelog_details = page.locator('[data-testid="pkg-update-changelog-demo-pkg"]')
+            check("update card has a changelog section (#406)", changelog_details.count() == 1)
+            if changelog_details.count() == 1:
+                state = changelog_details.evaluate(
+                    "(el) => ({ open: el.open, summary: el.querySelector('summary')?.textContent?.trim(),"
+                    " body: el.querySelector('p')?.textContent || '' })"
+                )
+                check(
+                    "changelog section is collapsed by default (#406)",
+                    state.get("open") is False and state.get("summary") == "What's changing?",
+                    str(state),
+                )
+                check(
+                    "changelog section shows the new version's note (#406)",
+                    "changelog on every update" in state.get("body", ""),
+                    str(state),
+                )
+
+            # #406 graceful degradation in the view: install a second package
+            # whose update carries no changelog field, then refresh.
+            consent_install = urllib.request.Request(
+                base + "/api/packages/install",
+                data=json.dumps({"package_id": "consent-pkg", "ack_open_port": True}).encode(),
+                method="POST",
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(consent_install, timeout=15):
+                pass
+            deadline = time.time() + 30
+            installed_ids: list[str] = []
+            while time.time() < deadline:
+                list_req = urllib.request.Request(base + "/api/packages", headers={"Authorization": "Bearer " + token})
+                with urllib.request.urlopen(list_req, timeout=5) as resp:
+                    installed_ids = [p.get("id") for p in json.load(resp).get("packages", [])]
+                if "consent-pkg" in installed_ids:
+                    break
+                time.sleep(0.5)
+            check("consent-pkg installed via API (#406)", "consent-pkg" in installed_ids)
+
+            consent_manifest_path = repo / "consent-pkg" / "manifest.json"
+            consent_manifest = json.loads(consent_manifest_path.read_text(encoding="utf-8"))
+            consent_manifest["version"] = "1.1.0"
+            consent_manifest.pop("changelog", None)
+            consent_manifest_path.write_text(json.dumps(consent_manifest), encoding="utf-8")
+            index_path = repo / "index.json"
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            entry = next(p for p in index["packages"] if p["id"] == "consent-pkg")
+            entry["version"] = "1.1.0"
+            entry.pop("changelog", None)
+            entry["manifest_sha256"] = sha(consent_manifest_path)
+            index_path.write_text(json.dumps(index), encoding="utf-8")
+
+            page.locator('[data-testid="pkg-refresh-btn"]').click()
+            page.locator('[data-testid="pkg-tab-updates"]').click()
+            page.locator('[data-testid="pkg-update-consent-pkg"]').wait_for(timeout=20000)
+            consent_row = page.locator('[data-testid="pkg-update-row-consent-pkg"]')
+            check(
+                "update without a changelog renders no section (#406)",
+                consent_row.count() == 1 and consent_row.locator("details").count() == 0,
+            )
+
+            # Remove it before the demo-pkg flow below so the list ends empty.
+            consent_row.locator('[data-testid="pkg-card-uninstall-consent-pkg"]').click()
+            page.locator('[data-testid="modal-form-ok"]').click()
+            wait_for_js(
+                page,
+                "document.querySelector('[data-testid=\"pkg-job-title\"]')?.textContent?.includes('Uninstalling')",
+                timeout=10000,
+            )
+            page.wait_for_selector('[data-testid="pkg-update-row-consent-pkg"]', state="detached", timeout=30000)
+            check("consent-pkg uninstalled from the Updates tab (#406)", True)
+
             updates_uninstall = page.locator('[data-testid="pkg-card-uninstall-demo-pkg"]')
             check(
                 "Updates tab shows Uninstall next to Update (#407)",

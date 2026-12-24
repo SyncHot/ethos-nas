@@ -685,6 +685,22 @@ function _pwaCard(app) {
         </article>`;
 }
 
+// A short, collapsed "what's changing" note for an update card (issue 406).
+// The catalog entry carries the new version's `changelog`; the card shows only
+// its first few lines (the detail dialog has the full text) behind a toggle.
+// An entry without a changelog renders no section at all — never "undefined".
+function _updateChangelog(pkg) {
+    const lines = String(pkg.changelog || '').split('\n').map((line) => line.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    let excerpt = lines.slice(0, 3).join(' ');
+    if (excerpt.length > 320) excerpt = `${excerpt.slice(0, 320).trimEnd()}…`;
+    return `
+        <details data-testid="pkg-update-changelog-${escapeAttr(pkg.id)}" style="margin-top:4px;">
+            <summary style="cursor:pointer;font-size:12px;color:var(--ui-accent);">What's changing?</summary>
+            <p class="ui-muted" style="font-size:12px;line-height:1.5;margin:4px 0 0;">${escapeHtml(excerpt)}</p>
+        </details>`;
+}
+
 function _renderUpdates(content) {
     const updates = _pkg.updates.filter(_matches);
     if (!updates.length) {
@@ -693,11 +709,12 @@ function _renderUpdates(content) {
     }
     content.innerHTML = `<div class="ui-list">
         ${updates.map((pkg) => `
-            <div class="ui-panel" style="display:flex;align-items:center;gap:12px;">
+            <div class="ui-panel" data-testid="pkg-update-row-${escapeAttr(pkg.id)}" style="display:flex;align-items:center;gap:12px;">
                 <div>${_icon(pkg, 26)}</div>
                 <div style="flex:1;min-width:0;">
                     <h2>${escapeHtml(pkg.name)}</h2>
                     <p class="ui-muted">${escapeHtml(pkg.installed_version || '')} → ${escapeHtml(pkg.version)} · ${escapeHtml(pkg.source_name || '')}</p>
+                    ${_updateChangelog(pkg)}
                 </div>
                 ${_pkgActions(pkg, { withUninstall: true })}
             </div>`).join('')}

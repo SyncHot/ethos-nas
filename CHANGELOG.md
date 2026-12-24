@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.30] - 2026-12-24
+### Added
+
+- Package Center: karta każdej aktualizacji w zakładce **Updates** pokazuje zwięzły opis zmian z `changelog` nowej wersji, zwinięty domyślnie pod „What's changing?"; pakiet bez pola `changelog` renderuje się bez tej sekcji (#406).
+
 ## [2.58.29] - 2026-12-24
 ### Fixed
 

@@ -259,6 +259,35 @@ def main() -> int:
         check("package recorded", "demo-pkg" in installed)
         check("declared file deployed", (TMP / "data/packages/apps/demo-pkg/hello.txt").is_file())
 
+        # #406: an available update must carry the new version's changelog so
+        # the Package Updates view can explain what changes. Republish demo-pkg
+        # as 2.0.0 with a changelog, then read /api/packages/updates.
+        demo_manifest_path = repo / "demo-pkg" / "manifest.json"
+        demo_manifest = json.loads(demo_manifest_path.read_text(encoding="utf-8"))
+        demo_manifest["version"] = "2.0.0"
+        demo_manifest["changelog"] = "2.0.0: fixed the hello file\nsecond line of the note"
+        demo_manifest_path.write_text(json.dumps(demo_manifest), encoding="utf-8")
+        index_path = repo / "index.json"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        entry = next(p for p in index["packages"] if p["id"] == "demo-pkg")
+        entry["version"] = "2.0.0"
+        entry["changelog"] = demo_manifest["changelog"]
+        entry["manifest_sha256"] = sha(demo_manifest_path)
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+        status, body = request("POST", "/api/packages/registry/refresh")
+        check("registry refresh after republish", status == 200, f"{status} {body}")
+        status, body = request("GET", "/api/packages/updates")
+        demo_update = next((p for p in body.get("updates", []) if p.get("id") == "demo-pkg"), None)
+        check(
+            "updates expose the new version's changelog (#406)",
+            status == 200
+            and bool(demo_update)
+            and demo_update.get("update_available") is True
+            and demo_update.get("installed_version") == "1.0.0"
+            and demo_update.get("changelog") == demo_manifest["changelog"],
+            f"{status} {body}",
+        )
+
         # Package state kept across a reinstall (what a service writes to
         # ETHOS_PACKAGE_DATA_DIR). The preview must report it, uninstall must only
         # delete it on request, and a leftover directory must be purgeable.
@@ -335,6 +364,33 @@ def main() -> int:
                 break
             time.sleep(0.25)
         check("ack'd lan install succeeds", job.get("status") == "success", str(job.get("error") or job))
+
+        # #406 graceful degradation: an update whose index entry has no
+        # changelog field must still answer — the view then simply shows no
+        # "what's changing" section for it.
+        lan_manifest_path = repo / "lan-pkg" / "manifest.json"
+        lan_manifest = json.loads(lan_manifest_path.read_text(encoding="utf-8"))
+        lan_manifest["version"] = "2.0.0"
+        lan_manifest_path.write_text(json.dumps(lan_manifest), encoding="utf-8")
+        index = json.loads((repo / "index.json").read_text(encoding="utf-8"))
+        entry = next(p for p in index["packages"] if p["id"] == "lan-pkg")
+        entry["version"] = "2.0.0"
+        entry.pop("changelog", None)
+        entry["manifest_sha256"] = sha(lan_manifest_path)
+        (repo / "index.json").write_text(json.dumps(index), encoding="utf-8")
+        status, body = request("POST", "/api/packages/registry/refresh")
+        check("registry refresh after lan republish", status == 200, f"{status} {body}")
+        status, body = request("GET", "/api/packages/updates")
+        lan_update = next((p for p in body.get("updates", []) if p.get("id") == "lan-pkg"), None)
+        check(
+            "update without a changelog field stays intact (#406)",
+            status == 200
+            and bool(lan_update)
+            and lan_update.get("update_available") is True
+            and "changelog" not in lan_update,
+            f"{status} {body}",
+        )
+
         status, body = request("DELETE", "/api/packages/lan-pkg?remove_data=1")
         lan_uninstall = body.get("job_id")
         for _ in range(80):
