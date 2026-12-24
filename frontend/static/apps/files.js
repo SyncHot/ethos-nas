@@ -4,6 +4,7 @@ import { openWindows } from '../core/window-manager.js';
 import { apiFetch, apiJsonFetch, readErrorDetail } from '../core/api.js';
 import { getUploadStatus, showUploadPanel } from '../core/upload-engine.js';
 import { addNotification, toggleNotificationDrawer } from '../core/notification-center.js';
+import { logError, logWarn } from '../core/logger.js';
 import { showAlert, showConfirm as showModalConfirm, showPrompt } from '../core/modal.js';
 import { openShareDialog } from '../core/share-dialog.js';
 import { consumeContext, setContext } from '../core/app-links.js';
@@ -234,7 +235,7 @@ export function _fmResolveHome() {
                     : null;
                 return first?.path || _fmJwtHome();
             })
-            .catch(() => _fmJwtHome());
+            .catch((e) => { logWarn('Files: search-roots unavailable — falling back to JWT home', e?.message || ''); return _fmJwtHome(); });
     }
     return _fmHomePromise.then((h) => { _fmHomeCache = h; return h; });
 }
@@ -706,8 +707,13 @@ export function fmOpenItem(name, isDir) {
     }
 }
 export function fmGoUp() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (state && state.path !== '/') { const parent = state.path.substring(0, state.path.lastIndexOf('/')) || '/'; fmNavigateTo(parent); } }
-// Surface the server's error detail (e.g. the permission explanation) instead of a bare HTTP status.
-async function _fmReportError(r) { addNotification(await readErrorDetail(r), 'error'); }
+// Surface the server's error detail (e.g. the permission explanation) instead of a bare HTTP status,
+// and mirror it into the unified log (#397) so file-operation failures are replayable from the Log Viewer.
+async function _fmReportError(r) {
+    const detail = await readErrorDetail(r);
+    logError(`Files: request failed (HTTP ${r.status})`, `${r.url || ''} — ${detail}`.trim());
+    addNotification(detail, 'error');
+}
 export async function fmNewFolder() { const root = _getActiveFmRoot(); if (!root) return; const name = await showPrompt('New Folder', 'Enter folder name:'); if (name) { apiFetch('/api/files/mkdir', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path: _fmJoin(_getFmStateForRoot(root).path, name) }) }).then(r => r.ok ? fmLoad() : _fmReportError(r)).catch(e => addNotification(e.message, 'error')); } }
 export async function fmNewFile() { const root = _getActiveFmRoot(); if (!root) return; const name = await showPrompt('New File', 'Enter file name:'); if (name) { apiFetch('/api/files/touch', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ path: _fmJoin(_getFmStateForRoot(root).path, name) }) }).then(r => r.ok ? fmLoad() : _fmReportError(r)).catch(e => addNotification(e.message, 'error')); } }
 
@@ -775,11 +781,13 @@ export async function fmTrashPaths(paths, root = null) {
             body: JSON.stringify({ paths: list }),
         });
         if (!resp.ok) {
-            addNotification(await readErrorDetail(resp, `HTTP ${resp.status}`), 'error');
+            const detail = await readErrorDetail(resp, `HTTP ${resp.status}`);
+            logError('Files: Trash batch rejected', `HTTP ${resp.status} — ${detail}`);
+            addNotification(detail, 'error');
             return null;
         }
         const { op_id: opId } = await resp.json();
-        if (!opId) { addNotification('Could not start the Trash operation', 'error'); return null; }
+        if (!opId) { logError('Files: Trash operation could not start', 'no op_id in response'); addNotification('Could not start the Trash operation', 'error'); return null; }
         const result = await _trackFileOp(opId, list.length, 'trash', { deferMs: 600 });
         if (!result) return null;
         _fmReportOpResult(result, 'Move to Trash', 'moved to Trash');
@@ -787,6 +795,7 @@ export async function fmTrashPaths(paths, root = null) {
         else document.dispatchEvent(new CustomEvent('ethos:trash-changed'));
         return result;
     } catch (e) {
+        logError('Files: Trash operation failed', e?.message || String(e));
         addNotification(e.message, 'error');
         return null;
     } finally {
@@ -828,7 +837,9 @@ export async function fmHardDeleteSelected(paths) {
             body: JSON.stringify({ paths: targets })
         });
         if (!resp.ok) {
-            addNotification(await readErrorDetail(resp, `HTTP ${resp.status}`), 'error');
+            const detail = await readErrorDetail(resp, `HTTP ${resp.status}`);
+            logError('Files: permanent delete rejected', `HTTP ${resp.status} — ${detail}`);
+            addNotification(detail, 'error');
             return;
         }
         const { op_id: opId } = await resp.json();
@@ -837,6 +848,7 @@ export async function fmHardDeleteSelected(paths) {
         _fmReportOpResult(result, 'Permanent delete', 'permanently deleted');
         _fmRefreshAfterDelete(root, state);
     } catch (e) {
+        logError('Files: permanent delete failed', e?.message || String(e));
         addNotification(e.message, 'error');
     } finally {
         state._deleteBusy = false;

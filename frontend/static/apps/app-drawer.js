@@ -9,6 +9,7 @@ import { getAppIcon } from '../core/app-icons.js';
 import { uiIcon } from '../core/icons.js';
 import { setPackageIdentity } from '../core/window-manager.js';
 import { refreshPackageRibbons } from '../core/package-ribbon.js';
+import { logWarn } from '../core/logger.js';
 
 let _drawerOpen = false;
 let _drawerEl = null;
@@ -43,7 +44,7 @@ export async function refreshDrawerPackages() {
             pkg: true,
         }));
         if (_drawerOpen) _renderContent();
-    } catch (_) {}
+    } catch (e) { logWarn('App Drawer: package icons unavailable', e?.message || ''); }
 }
 
 // #239 (moved out of app.js): refresh every package-driven surface after
@@ -59,7 +60,7 @@ export async function refreshPackageIcons() {
         setPackageIdentity(icons); // window headers/taskbar use the same name + icon
         refreshDrawerPackages(); // keep the App Drawer in sync with Packages
         refreshPackageRibbons().catch(() => {}); // install/update/uninstall may change the ribbon
-    } catch { /* best-effort: dynamic icons are optional */ }
+    } catch (e) { logWarn('App Drawer: package icon refresh failed', e?.message || ''); } // best-effort: dynamic icons are optional
 }
 
 function _matchesQuery(app, q) {

@@ -57,6 +57,32 @@ def test_logger_names_match_the_module_path():
     assert not mismatched, "; ".join(mismatched)
 
 
+# ── Frontend apps: catch without a logger (#397) ─────────────────────────────
+# Every core app under frontend/static/apps/*.js that catches errors must also
+# report them through core/logger.js, so failures are replayable from the Log
+# Viewer (browser:<app> source) instead of dying in a toast. Documented
+# exceptions: terminal.js only has defensive xterm/ws/fit cleanup catches and
+# is explicitly out of scope for #397; fm-controls.js catches are pure
+# localStorage preference persistence (no user-visible failure path).
+FRONTEND_APPS_DIR = ROOT / "frontend" / "static" / "apps"
+FRONTEND_LOGGER_ALLOWLIST = {"terminal.js", "fm-controls.js"}
+CATCH_RE = re.compile(r"\bcatch\b")
+
+
+def test_frontend_apps_with_catch_report_through_the_logger():
+    offenders = []
+    for path in sorted(FRONTEND_APPS_DIR.glob("*.js")):
+        if path.name in FRONTEND_LOGGER_ALLOWLIST:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if CATCH_RE.search(text) and "core/logger.js" not in text:
+            offenders.append(path.name)
+    assert not offenders, (
+        "apps with catch blocks must import core/logger.js (logError/logWarn) "
+        "or be added to FRONTEND_LOGGER_ALLOWLIST with a reason: " + ", ".join(offenders)
+    )
+
+
 def test_main_defines_the_root_logger():
     # The root logger must exist in main.py (the AppLogHandler attaches to it).
     main_src = (ROOT / "backend/main.py").read_text(encoding="utf-8")
