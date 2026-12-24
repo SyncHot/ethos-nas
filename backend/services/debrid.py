@@ -4,8 +4,15 @@ Extracted from `backend/routers/downloads.py` (TODO.md P2-01). Every function is
 blocking and runs in the caller's worker thread; the provider-agnostic
 `add_magnet`/`torrent_status`/... dispatchers select the right client by name.
 
-The shared `_http_json` adds retries for 429/5xx (honouring `Retry-After`) and
-rate-limits calls per provider host so a burst cannot trip their quota.
+The shared `_http_json` adds retries for 429/5xx (honouring `Retry-After`) —
+but ONLY for idempotent methods (GET/HEAD/OPTIONS/DELETE). Mutating POSTs
+(`addMagnet`, `magnet/upload`, `createtorrent`, `selectFiles`, …) are never
+retried: if the provider accepted the request but the response was lost, a
+retry would create a duplicate torrent on the account (#420). They fail fast;
+the caller surfaces the error and the user decides. Read-only POST endpoints
+(e.g. AllDebrid `magnet/status`) are polled in loops anyway, so the lost
+transient retry is harmless. Rate-limits calls per provider host so a burst
+cannot trip their quota.
 """
 
 import hashlib
@@ -86,14 +93,28 @@ def _throttle_provider(url: str) -> None:
         time.sleep(wait)
 
 
+# Methods whose replay cannot create a duplicate resource — only these are
+# retried on 429/5xx/network errors (#420). Everything else (POST/PUT/PATCH)
+# fails fast: a lost response after the provider accepted the request would
+# otherwise duplicate the torrent/link on the account.
+_IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "DELETE"})
+
+
 def _http_json(
-    url: str, method: str = "GET", headers: dict = None, data: bytes = None, timeout: int = 30, retries: int = 3
+    url: str,
+    method: str = "GET",
+    headers: dict | None = None,
+    data: bytes | None = None,
+    timeout: int = 30,
+    retries: int = 3,
 ):
     """Small stdlib HTTP JSON helper for debrid provider APIs (runs in worker threads).
 
     Retries 429/5xx with exponential backoff (honouring `Retry-After`) instead of
-    failing the whole task on one transient hiccup.
+    failing the whole task on one transient hiccup — but only for idempotent
+    methods; mutating requests are never replayed (#420).
     """
+    can_retry = str(method or "GET").upper() in _IDEMPOTENT_METHODS
     for attempt in range(retries + 1):
         _throttle_provider(url)
         req = urllib.request.Request(url, data=data, method=method)
@@ -110,7 +131,7 @@ def _http_json(
                 detail = e.read().decode("utf-8", "replace")[:300]
             except Exception:
                 pass  # best-effort cleanup — nothing to report
-            if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+            if e.code in (429, 500, 502, 503, 504) and attempt < retries and can_retry:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 try:
                     delay = min(30.0, max(1.0, float(retry_after))) if retry_after else min(30.0, 2.0**attempt)
@@ -119,15 +140,27 @@ def _http_json(
                 logger.warning("Provider HTTP %s — retrying in %.1fs (%d/%d)", e.code, delay, attempt + 1, retries)
                 time.sleep(delay)
                 continue
+            if not can_retry and e.code in (429, 500, 502, 503, 504):
+                logger.warning(
+                    "Provider HTTP %s on mutating %s — not retrying to avoid duplicate resources (#420)",
+                    e.code,
+                    method,
+                )
             raise ProviderHTTPError(e.code, _provider_error_detail(detail)) from e
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt < retries:
+            if attempt < retries and can_retry:
                 delay = min(30.0, 2.0**attempt)
                 logger.warning(
                     "Provider network error (%s) — retrying in %.1fs (%d/%d)", e, delay, attempt + 1, retries
                 )
                 time.sleep(delay)
                 continue
+            if not can_retry:
+                logger.warning(
+                    "Provider network error on mutating %s — not retrying to avoid duplicate resources (#420): %s",
+                    method,
+                    e,
+                )
             raise RuntimeError(f"Provider is unreachable: {e}") from e
     raise RuntimeError("Provider request failed after retries")
 
@@ -256,7 +289,7 @@ def _ad_torrent_status(key: str, mid: int) -> dict:
     else:
         m = d
     try:
-        code = int(m.get("statusCode"))
+        code = int(m.get("statusCode") or -1)
     except (TypeError, ValueError):
         code = -1
     size = int(m.get("size") or 0)
@@ -318,7 +351,9 @@ def _ad_magnet_files(key: str, mid: int) -> list:
             elif n.get("l"):  # file node with a link
                 out.append(
                     {
-                        "id": int(hashlib.md5(rel.encode("utf-8")).hexdigest()[:12], 16),
+                        # Local-only file identifier derived from the path (not
+                        # security-sensitive); SHA-256 keeps the scanner quiet.
+                        "id": int(hashlib.sha256(rel.encode("utf-8")).hexdigest()[:12], 16),
                         "name": os.path.basename(rel) or "file.bin",
                         "size": int(n.get("s") or 0),
                         "path": rel,

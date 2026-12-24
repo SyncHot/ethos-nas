@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.36] - 2026-12-24
+### Fixed
+
+- Debrid (Real-Debrid / AllDebrid / TorBox): mutujące żądania POST (dodanie magnesu/torrenta, wybór plików) nie są już ponawiane przy 429/5xx/zerwaniu sieci — jeśli provider przyjął żądanie, ale odpowiedź się zgubiła, retry nie tworzy duplikatu torrenta na koncie; takie błędy są zgłaszane od razu zamiast cichego powtórzenia (#420).
+
 ## [2.58.35] - 2026-12-24
 ### Fixed
 

@@ -42,8 +42,10 @@ LOGIN_PATH = "/login"
 UNLOCK_PATH = "/mojekonto/sciagaj"
 HOSTERS_PATH = "/jdhostingi.txt"
 
-_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EthOS-DownloadStation/2.0")
+_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EthOS-DownloadStation/2.0"
+)
 _REQUEST_TIMEOUT = 30
 _HOSTERS_TIMEOUT = 10  # the catalogue endpoint must not hang while tb7 is offline
 _HOSTERS_TTL = 12 * 3600
@@ -53,9 +55,20 @@ _SESSION_TTL = 30 * 60
 # Used when the live hoster list cannot be fetched. Kept in sync with
 # https://tb7.pl/jdhostingi.txt (the file repeats domains in mixed case).
 _FALLBACK_HOSTERS = (
-    "ddownload.com", "fboom.me", "hot4share.com", "katfile.com", "k2s.cc",
-    "nitroflare.com", "pobieraj.net", "pobieraj.to", "rapidgator.net",
-    "twojplik.pl", "twojplik.to", "uploadgig.com", "uploady.io", "wrzucaj.pl",
+    "ddownload.com",
+    "fboom.me",
+    "hot4share.com",
+    "katfile.com",
+    "k2s.cc",
+    "nitroflare.com",
+    "pobieraj.net",
+    "pobieraj.to",
+    "rapidgator.net",
+    "twojplik.pl",
+    "twojplik.to",
+    "uploadgig.com",
+    "uploady.io",
+    "wrzucaj.pl",
     "wrzuta.net",
 )
 
@@ -70,19 +83,21 @@ _ALERT_RE = re.compile(
     re.I | re.S,
 )
 _VALID_RE = re.compile(r"Dostęp Premium ważny do\s*<b>\s*([^<]+?)\s*</b>", re.I | re.S)
-_TRAFFIC_RE = re.compile(
-    r"Pozostały Limit Premium[^<]{0,120}<b>\s*([\d.,]+)\s*([A-Za-z]+)", re.I | re.S
-)
+_TRAFFIC_RE = re.compile(r"Pozostały Limit Premium[^<]{0,120}<b>\s*([\d.,]+)\s*([A-Za-z]+)", re.I | re.S)
 _HIDDEN_INPUT_RE = re.compile(r"<input\b[^>]*>", re.I)
 _INPUT_ATTR_RE = re.compile(r'([a-zA-Z_:][\w:.-]*)\s*=\s*"([^"]*)"')
 _LOGIN_FORM_RE = re.compile(r'name="(?:login|password)"', re.I)
 
 _UNIT_BYTES = {
     "b": 1,
-    "kb": 1000, "kib": 1024,
-    "mb": 1000 ** 2, "mib": 1024 ** 2,
-    "gb": 1000 ** 3, "gib": 1024 ** 3,
-    "tb": 1000 ** 4, "tib": 1024 ** 4,
+    "kb": 1000,
+    "kib": 1024,
+    "mb": 1000**2,
+    "mib": 1024**2,
+    "gb": 1000**3,
+    "gib": 1024**3,
+    "tb": 1000**4,
+    "tib": 1024**4,
 }
 
 
@@ -113,6 +128,7 @@ _account_lock = threading.Lock()
 
 
 # ── Small helpers ────────────────────────────────────────────────────────────
+
 
 def _host(url: str) -> str:
     try:
@@ -173,7 +189,7 @@ def _looks_logged_in(page: str) -> bool:
 
 
 def _looks_logged_out(page: str) -> bool:
-    text = (page or "")
+    text = page or ""
     return not _looks_logged_in(text) and bool(_LOGIN_FORM_RE.search(text))
 
 
@@ -190,7 +206,7 @@ def _hidden_fields(page: str) -> dict:
     return fields
 
 
-def _request(session: _Session, path: str, data: dict = None) -> str:
+def _request(session: _Session, path: str, data: dict | None = None) -> str:
     """GET (no data) or POST form data; returns the decoded response body."""
     url = path if path.startswith(("http://", "https://")) else BASE_URL + path
     body = urllib.parse.urlencode(data).encode() if data is not None else None
@@ -246,7 +262,7 @@ def _session_for(creds: dict) -> _Session:
         return session
 
 
-def _call(creds: dict, path: str, data: dict = None) -> str:
+def _call(creds: dict, path: str, data: dict | None = None) -> str:
     """Request a logged-in page; a dropped session is re-established once."""
     session = _session_for(creds)
     with session.lock:
@@ -270,6 +286,7 @@ def _session_cookie(session: _Session) -> str:
 
 
 # ── Public API ───────────────────────────────────────────────────────────────
+
 
 def resolve_link(creds: dict, url: str, stop=None) -> dict:
     """Generate a direct premium link for one file-hoster URL.
