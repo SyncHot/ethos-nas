@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T15:43:39+00:00",
+  "generated_at": "2026-12-24T15:58:51+00:00",
   "latest": {
-    "version": "2.58.36",
-    "git_sha": "1e2cb7e",
-    "git_sha_full": "1e2cb7ee639a9ec8f2446e7189eb6f018a070e99",
-    "build": 1184,
-    "released_at": "2026-12-24T15:43:39+00:00",
-    "notes": "Debrid: mutujące POST-y nie są ponawiane przy błędach sieci — brak duplikatów torrentów na koncie providera",
-    "artifact": "dist/v2.58.36.tar.gz",
-    "sha256": "109537744216daa9d3b72fc30f6b94de92e302f3958c60e0671b6083e96293b9",
-    "artifact_size": 10448925
+    "version": "2.58.37",
+    "git_sha": "d22c088",
+    "git_sha_full": "d22c088888ae7bd10f4acc8855af3e101c82df86",
+    "build": 1187,
+    "released_at": "2026-12-24T15:58:51+00:00",
+    "notes": "Reboot Server: failed reboot (network error, non-JSON response, HTTP error) now shows an error toast instead of silence (#423)",
+    "artifact": "dist/v2.58.37.tar.gz",
+    "sha256": "8852543b2e752a359042b6a9f9a6655c8756bb55d2040283dd5adf33fe91377d",
+    "artifact_size": 10450003
   },
   "releases": [
+    {
+      "version": "2.58.37",
+      "git_sha": "d22c088",
+      "git_sha_full": "d22c088888ae7bd10f4acc8855af3e101c82df86",
+      "build": 1187,
+      "released_at": "2026-12-24T15:58:51+00:00",
+      "notes": "Reboot Server: failed reboot (network error, non-JSON response, HTTP error) now shows an error toast instead of silence (#423)",
+      "artifact": "dist/v2.58.37.tar.gz",
+      "sha256": "8852543b2e752a359042b6a9f9a6655c8756bb55d2040283dd5adf33fe91377d",
+      "artifact_size": 10450003
+    },
     {
       "version": "2.58.36",
       "git_sha": "1e2cb7e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.13.tar.gz",
       "sha256": "6b9e5858072c86771725fb34e46f604a75a78d568481fa4fbd223fcbab2e53fa",
       "artifact_size": 10411232
-    },
-    {
-      "version": "2.58.12",
-      "git_sha": "905fd34",
-      "git_sha_full": "905fd34ef6f4c7f190ffafe60a539bf69eddeeb2",
-      "build": 1113,
-      "released_at": "2026-12-23T13:11:43+00:00",
-      "notes": "Music: playing a track without the Music Engine installed now shows an install-instruction toast and a visible Playback-failed player state instead of silence (#378)",
-      "artifact": "dist/v2.58.12.tar.gz",
-      "sha256": "298cd0e350f4a57cddd9c38f5010f6c6dc8e4ab5cf34a87db3dbd81553147305",
-      "artifact_size": 10407987
     }
   ]
 }
