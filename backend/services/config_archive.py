@@ -143,7 +143,10 @@ def export_bytes() -> bytes:
         packages_dir = settings.DATA_DIR / "packages"
         if packages_dir.is_dir():
             for path in sorted(packages_dir.glob("*.json")):
-                if path.name not in ("installed.json", "sources.json"):
+                # system_deps.json is the versioned ownership map of OS deps
+                # EthOS installed itself — without it a restore loses the
+                # orphan-protection data (see system_deps.OWNERS_STORE).
+                if path.name not in ("installed.json", "sources.json", "system_deps.json"):
                     continue
                 try:
                     payload = path.read_bytes()
@@ -198,9 +201,10 @@ def import_bytes(raw: bytes) -> dict:
                     or not (parts[2] == DB_NAME or parts[2].endswith(".json"))):
                 raise ArchiveError(f"Refusing unsafe entry: {name}")
             continue
-        # Flat names plus the two package state stores — never arbitrary paths.
+        # Flat names plus the package state stores — never arbitrary paths.
         if name.startswith("packages/"):
-            if name not in ("packages/installed.json", "packages/sources.json"):
+            if name not in ("packages/installed.json", "packages/sources.json",
+                            "packages/system_deps.json"):
                 raise ArchiveError(f"Refusing unsafe entry: {name}")
             continue
         if not name.endswith(".json") or "/" in name or "\\" in name or name.startswith("."):

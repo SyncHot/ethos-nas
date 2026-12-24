@@ -60,6 +60,44 @@ def main() -> int:
     skipped = {item.get("name") for item in manifest.get("skipped", [])}
     check("manifest records skipped file", "unreadable.json" in skipped, str(manifest.get("skipped")))
 
+    # -- system_deps.json ownership map must survive export -> import (#459).
+    # Without it a disaster restore loses which OS deps EthOS installed itself,
+    # so system_deps.release() can never clean them up again (orphans on host).
+    from backend.services import system_deps  # noqa: E402
+
+    pkgs = data / "packages"
+    pkgs.mkdir(parents=True, exist_ok=True)
+    owned_map = {"version": 1, "owned": {"archive-tools": {"by": "ethos-download-engine"}}}
+    (pkgs / "system_deps.json").write_text(json.dumps(owned_map), encoding="utf-8")
+    os.chmod(pkgs / "system_deps.json", 0o660)
+
+    payload2 = ca.export_bytes()
+    with zipfile.ZipFile(io.BytesIO(payload2)) as zf:
+        names2 = set(zf.namelist())
+        manifest2 = json.loads(zf.read(ca.MANIFEST_NAME))
+    check("system_deps.json exported", "packages/system_deps.json" in names2, str(sorted(names2)))
+    listed = {item["name"] for item in manifest2.get("files", [])}
+    check("system_deps.json in manifest", "packages/system_deps.json" in listed)
+
+    # Wipe the live store, then restore from the archive.
+    (pkgs / "system_deps.json").unlink()
+    result = ca.import_bytes(payload2)
+    check(
+        "import lists system_deps.json",
+        "packages/system_deps.json" in result.get("imported", []),
+        str(result.get("imported")),
+    )
+    restored_path = pkgs / "system_deps.json"
+    restored = json.loads(restored_path.read_text(encoding="utf-8")) if restored_path.exists() else {}
+    check("owned map restored", restored.get("owned") == owned_map["owned"], str(restored))
+    mode = oct(restored_path.stat().st_mode & 0o777) if restored_path.exists() else "?"
+    check("restored store mode 0660", mode == "0o660", mode)
+    check(
+        "owned_requirements sees restored map",
+        system_deps.owned_requirements() == owned_map["owned"],
+        str(system_deps.owned_requirements()),
+    )
+
     failed = [name for name, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     if failed:
