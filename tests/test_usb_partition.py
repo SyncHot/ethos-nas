@@ -8,6 +8,7 @@ to temp files so nothing on this machine is touched.
 Requires: root (losetup/parted/mkfs/mount), a kernel with loop support.
 Run:  sudo .venv/bin/python tests/test_usb_partition.py
 """
+
 import json
 import os
 import shutil
@@ -43,7 +44,9 @@ def main():
     if os.geteuid() != 0:
         # Exit 77 = SKIP (run_tests.py convention): losetup/parted/mkfs need
         # root, which an unprivileged suite run cannot provide (#107).
-        print("SKIP: this test must run as root (losetup/parted/mkfs). Use: sudo .venv/bin/python tests/test_usb_partition.py")
+        print(
+            "SKIP: this test must run as root (losetup/parted/mkfs). Use: sudo .venv/bin/python tests/test_usb_partition.py"
+        )
         sys.exit(77)
 
     # [0] missing_filesystems() consistency (#402): entries carry value/tool/apt
@@ -90,6 +93,7 @@ def main():
     # Allow /dev/loopN (and loopNpM) through the device-name regex — the lsblk
     # transport check above still runs, so nothing else gets loosened.
     import re as _re
+
     real_dev_re = um._DEV_RE
     um._DEV_RE = _re.compile(
         r"^/dev/(loop\d+(p\d+)?|sd[a-z]+\d*|vd[a-z]+\d*"
@@ -120,17 +124,27 @@ def main():
         mp1 = os.path.join(mnt_root, "TESTVOL")
         check("mounted at <root>/TESTVOL", _is_mounted(mp1), mp1)
         fstab_lines = [l for l in open(fstab_path).read().splitlines() if l.strip()]
-        check("fstab entry written (PARTUUID)", any("PARTUUID=" in l and "nofail" in l for l in fstab_lines), str(fstab_lines))
+        check(
+            "fstab entry written (PARTUUID)",
+            any("PARTUUID=" in l and "nofail" in l for l in fstab_lines),
+            str(fstab_lines),
+        )
 
         # ── 2. Relabel without reformatting (mounted, same path) ───────────
         print("\n[2] relabel_usb → ext4 'TESTV2' (mounted, same path)")
         res = up.relabel_usb(p1, "TESTV2")
-        check("relabel reports changed+remounted", res.get("changed") is True and res.get("remounted") is True, str(res))
+        check(
+            "relabel reports changed+remounted", res.get("changed") is True and res.get("remounted") is True, str(res)
+        )
         blkid_label = run(["blkid", "-o", "value", "-s", "LABEL", p1])
         check("ext4 label updated", blkid_label == "TESTV2", blkid_label)
         check("still mounted at same path <root>/TESTVOL", _is_mounted(mp1), mp1)
         fstab_lines = [l for l in open(fstab_path).read().splitlines() if l.strip()]
-        check("fstab entry untouched by relabel", any("/TESTVOL" in l and "PARTUUID=" in l for l in fstab_lines), str(fstab_lines))
+        check(
+            "fstab entry untouched by relabel",
+            any("/TESTVOL" in l and "PARTUUID=" in l for l in fstab_lines),
+            str(fstab_lines),
+        )
 
         # ── 3. Format the partition (vfat, new label) ─────────────────────
         print("\n[3] format_usb → vfat 'FATTEST'")
@@ -141,12 +155,18 @@ def main():
         mp2 = os.path.join(mnt_root, "FATTEST")
         check("remounted at <root>/FATTEST", _is_mounted(mp2), mp2)
         fstab_lines = [l for l in open(fstab_path).read().splitlines() if l.strip()]
-        check("fstab entry updated to new label/fstype", any("/FATTEST" in l and "vfat" in l for l in fstab_lines), str(fstab_lines))
+        check(
+            "fstab entry updated to new label/fstype",
+            any("/FATTEST" in l and "vfat" in l for l in fstab_lines),
+            str(fstab_lines),
+        )
 
         # ── 4. Relabel vfat (mounted, same path) ───────────────────────────
         print("\n[4] relabel_usb → vfat 'FATNEW' (mounted, same path)")
         res = up.relabel_usb(p1, "FATNEW")
-        check("relabel reports changed+remounted", res.get("changed") is True and res.get("remounted") is True, str(res))
+        check(
+            "relabel reports changed+remounted", res.get("changed") is True and res.get("remounted") is True, str(res)
+        )
         blkid_label = run(["blkid", "-o", "value", "-s", "LABEL", p1])
         check("vfat label updated (uppercased)", blkid_label == "FATNEW", blkid_label)
         check("still mounted at same path <root>/FATTEST", _is_mounted(mp2), mp2)
@@ -209,7 +229,11 @@ def main():
 
         um.unmount_usb(f"{loop_dev}p1")
         res = um.mount_usb(f"{loop_dev}p1")
-        check("folder choice remembered across cycles", res.get("mountpoint") == os.path.join(mnt_root, "MyBackup"), str(res))
+        check(
+            "folder choice remembered across cycles",
+            res.get("mountpoint") == os.path.join(mnt_root, "MyBackup"),
+            str(res),
+        )
 
         leftovers = [d for d in os.listdir(mnt_root) if d != "MyBackup"]
         check("no stale/numbered duplicate folders left behind", leftovers == [], str(leftovers))
@@ -250,6 +274,7 @@ def _is_mounted(path):
 class _Tee:
     def __init__(self, *streams):
         self.streams = streams
+
     def write(self, data):
         for s in self.streams:
             try:
@@ -257,6 +282,7 @@ class _Tee:
                 s.flush()
             except Exception:
                 pass
+
     def flush(self):
         for s in self.streams:
             try:

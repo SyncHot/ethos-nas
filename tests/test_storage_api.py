@@ -169,9 +169,8 @@ def test_missing_filesystems() -> int:
         return failures + 1
 
     supported = body.get("supported_filesystems")
-    supported_ok = (
-        isinstance(supported, list)
-        and all(isinstance(item, dict) and {"name", "value", "max_label"} <= set(item) for item in supported)
+    supported_ok = isinstance(supported, list) and all(
+        isinstance(item, dict) and {"name", "value", "max_label"} <= set(item) for item in supported
     )
     if not check(
         "supported_filesystems keeps its shape (list of name/value/max_label)",

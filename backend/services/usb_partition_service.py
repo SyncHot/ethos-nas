@@ -40,6 +40,7 @@ logger = logging.getLogger("ethos-nas.services.usb_partition_service")
 # Single source of truth lives in usb_mount_service (shared with its sudo path).
 WRAPPER = usb_mount_service.WRAPPER
 
+
 def _run_dev_cmd(device: str, cmd: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
     """Run a privileged command that operates on `device`.
 
@@ -58,17 +59,19 @@ def _run_dev_cmd(device: str, cmd: list[str], timeout: int = 120) -> subprocess.
         )
     return subprocess.run(
         ["sudo", "-n", WRAPPER, device, "--"] + cmd,
-        capture_output=True, text=True, timeout=timeout,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
     )
+
 
 def _run_dev_checked(device: str, cmd: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
     result = _run_dev_cmd(device, cmd, timeout=timeout)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
-        raise UsbMountError(
-            f"{' '.join(cmd)} failed: {detail}" if detail else f"{' '.join(cmd)} failed"
-        )
+        raise UsbMountError(f"{' '.join(cmd)} failed: {detail}" if detail else f"{' '.join(cmd)} failed")
     return result
+
 
 # fstype -> (mkfs argv builder, max label length)
 # Builders receive (device, label) and return the full command list.
@@ -79,6 +82,7 @@ def _mkfs_ext4(dev: str, label: str) -> list[str]:
     cmd.append(dev)
     return cmd
 
+
 def _mkfs_xfs(dev: str, label: str) -> list[str]:
     # xfsprogs ships the maker as mkfs.xfs (xfs_mkfs is not installed).
     cmd = ["mkfs.xfs", "-f"]
@@ -87,6 +91,7 @@ def _mkfs_xfs(dev: str, label: str) -> list[str]:
     cmd.append(dev)
     return cmd
 
+
 def _mkfs_btrfs(dev: str, label: str) -> list[str]:
     cmd = ["btrfs", "mkfs"]
     if label:
@@ -94,12 +99,15 @@ def _mkfs_btrfs(dev: str, label: str) -> list[str]:
     cmd.append(dev)
     return cmd
 
+
 def _mkfs_vfat(dev: str, label: str) -> list[str]:
     # FAT labels are 11 chars max and conventionally uppercase.
     return ["mkfs.vfat", "-n", (label or "USB").upper()[:11], dev]
 
+
 def _mkfs_exfat(dev: str, label: str) -> list[str]:
     return ["mkfs.exfat", "-n", (label or "USB")[:15], dev]
+
 
 def _mkfs_ntfs(dev: str, label: str) -> list[str]:
     cmd = ["mkntfs", "-f"]
@@ -107,6 +115,7 @@ def _mkfs_ntfs(dev: str, label: str) -> list[str]:
         cmd += ["-L", label]
     cmd.append(dev)
     return cmd
+
 
 # Filesystem hints parted accepts in `mkpart <name> <fstype>` — anything else
 # (exfat) is simply omitted from the command.
@@ -119,12 +128,12 @@ PARTED_FS_HINTS: dict[str, str] = {
 }
 
 FILESYSTEMS: dict[str, dict] = {
-    "ext4":  {"builder": _mkfs_ext4,  "max_label": 16, "tool": "mkfs.ext4"},
-    "xfs":   {"builder": _mkfs_xfs,   "max_label": 12, "tool": "mkfs.xfs"},
+    "ext4": {"builder": _mkfs_ext4, "max_label": 16, "tool": "mkfs.ext4"},
+    "xfs": {"builder": _mkfs_xfs, "max_label": 12, "tool": "mkfs.xfs"},
     "btrfs": {"builder": _mkfs_btrfs, "max_label": 12, "tool": "btrfs"},
-    "vfat":  {"builder": _mkfs_vfat,  "max_label": 11, "tool": "mkfs.vfat", "display": "FAT32"},
+    "vfat": {"builder": _mkfs_vfat, "max_label": 11, "tool": "mkfs.vfat", "display": "FAT32"},
     "exfat": {"builder": _mkfs_exfat, "max_label": 15, "tool": "mkfs.exfat"},
-    "ntfs":  {"builder": _mkfs_ntfs,  "max_label": 12, "tool": "mkntfs"},
+    "ntfs": {"builder": _mkfs_ntfs, "max_label": 12, "tool": "mkntfs"},
 }
 
 _LABEL_RE = re.compile(r"^[A-Za-z0-9._-]*$")
@@ -150,11 +159,13 @@ def missing_filesystems() -> list[dict]:
         if spec is None:
             continue
         if shutil.which(spec["tool"]) is None:
-            out.append({
-                "value": name,
-                "tool": spec["tool"],
-                "apt": pkg,
-            })
+            out.append(
+                {
+                    "value": name,
+                    "tool": spec["tool"],
+                    "apt": pkg,
+                }
+            )
     return out
 
 
@@ -164,20 +175,20 @@ def supported_filesystems() -> list[dict]:
     for name, spec in FILESYSTEMS.items():
         available = shutil.which(spec["tool"]) is not None
         if available:
-            out.append({
-                "name": spec.get("display", name),
-                "value": name,
-                "max_label": spec["max_label"],
-            })
+            out.append(
+                {
+                    "name": spec.get("display", name),
+                    "value": name,
+                    "max_label": spec["max_label"],
+                }
+            )
     return out
 
 
 def _sanitize_label(label: str, max_len: int) -> str:
     label = (label or "").strip()
     if not _LABEL_RE.match(label):
-        raise UsbMountError(
-            f"Invalid label {label!r}: use letters, digits, dot, dash only."
-        )
+        raise UsbMountError(f"Invalid label {label!r}: use letters, digits, dot, dash only.")
     return label[:max_len]
 
 
@@ -185,16 +196,10 @@ def _mkfs(device: str, fstype: str, label: str) -> None:
     """Create a filesystem on device (must be unmounted)."""
     spec = FILESYSTEMS.get(fstype)
     if spec is None:
-        raise UsbMountError(
-            f"Unsupported filesystem {fstype!r} "
-            f"(supported: {', '.join(FILESYSTEMS)})"
-        )
+        raise UsbMountError(f"Unsupported filesystem {fstype!r} (supported: {', '.join(FILESYSTEMS)})")
     tool = shutil.which(spec["tool"])
     if tool is None:
-        raise UsbMountError(
-            f"{spec['tool']} is not installed on this host — cannot create "
-            f"a {fstype} filesystem."
-        )
+        raise UsbMountError(f"{spec['tool']} is not installed on this host — cannot create a {fstype} filesystem.")
     label = _sanitize_label(label, spec["max_label"])
 
     # Clear stale signatures first (best effort).
@@ -228,9 +233,7 @@ def _wait_fstype_visible(device: str, expected: str, timeout: float = 15.0) -> N
         except Exception:  # noqa: BLE001 — transient lsblk failure, retry
             pass
         if time.time() >= deadline:
-            raise UsbMountError(
-                f"{device}: filesystem {expected} not visible to lsblk after mkfs"
-            )
+            raise UsbMountError(f"{device}: filesystem {expected} not visible to lsblk after mkfs")
         time.sleep(0.25)
 
 
@@ -281,14 +284,15 @@ def _remove_fstab_entries_for(node: dict, lines: list[str]) -> tuple[list[str], 
 
     kept, entries = usb_mount_service._split_managed(lines)
     before = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
-    entries = [
-        e for e in entries
-        if not usb_mount_service._line_matches_device(e, partuuid, uuid, devpath, mountpoint)
-    ]
+    entries = [e for e in entries if not usb_mount_service._line_matches_device(e, partuuid, uuid, devpath, mountpoint)]
     kept = [
-        l for l in kept
-        if not (l.strip() and not l.strip().startswith("#")
-                and usb_mount_service._line_matches_device(l.strip(), partuuid, uuid, devpath, mountpoint))
+        l
+        for l in kept
+        if not (
+            l.strip()
+            and not l.strip().startswith("#")
+            and usb_mount_service._line_matches_device(l.strip(), partuuid, uuid, devpath, mountpoint)
+        )
     ]
     after = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
     removed = before - after
@@ -321,8 +325,7 @@ def format_usb(device: str, fstype: str, label: str = "") -> dict:
     has_parts = any(c.get("type") == "part" for c in (node.get("children") or []))
     if node.get("type") == "disk" and has_parts:
         raise UsbMountError(
-            f"{device} contains partitions — format a partition individually, "
-            "or use Initialize to wipe the whole disk."
+            f"{device} contains partitions — format a partition individually, or use Initialize to wipe the whole disk."
         )
 
     was_mounted = bool(info["mountpoint"])
@@ -347,7 +350,10 @@ def format_usb(device: str, fstype: str, label: str = "") -> dict:
 
     logger.info(
         "Formatted %s as %s (label=%r)%s",
-        device, fstype, label[:16], f", remounted at {mountpoint}" if mountpoint else "",
+        device,
+        fstype,
+        label[:16],
+        f", remounted at {mountpoint}" if mountpoint else "",
     )
     return {
         "ok": True,
@@ -374,6 +380,7 @@ _LABEL_TOOLS: dict[str, tuple[str, int]] = {
     "ntfs3": ("ntfslabel", 12),
 }
 
+
 def _label_cmd(fstype: str, device: str, label: str) -> list[str]:
     """Build the argv for changing a volume label (no reformat)."""
     tool, _max = _LABEL_TOOLS[fstype]
@@ -383,6 +390,7 @@ def _label_cmd(fstype: str, device: str, label: str) -> list[str]:
         return [tool, "label", "set", device, label]
     lbl = label.upper() if fstype == "vfat" else label  # FAT labels are stored uppercase
     return [tool, device, lbl]
+
 
 def relabel_usb(device: str, label: str) -> dict:
     """Change the volume label of a USB partition without reformatting.
@@ -401,10 +409,7 @@ def relabel_usb(device: str, label: str) -> dict:
         )
     tool, max_len = spec
     if shutil.which(tool) is None:
-        raise UsbMountError(
-            f"{tool} is not installed on this host — cannot change the label "
-            f"of a {fstype} volume."
-        )
+        raise UsbMountError(f"{tool} is not installed on this host — cannot change the label of a {fstype} volume.")
 
     new_label = (label or "").strip()
     if not new_label:
@@ -413,9 +418,14 @@ def relabel_usb(device: str, label: str) -> dict:
     old_label = info["label"]
     if new_label == old_label:
         return {
-            "ok": True, "device": info["device"], "fstype": fstype,
-            "old_label": old_label, "new_label": new_label, "changed": False,
-            "mountpoint": info["mountpoint"], "remounted": False,
+            "ok": True,
+            "device": info["device"],
+            "fstype": fstype,
+            "old_label": old_label,
+            "new_label": new_label,
+            "changed": False,
+            "mountpoint": info["mountpoint"],
+            "remounted": False,
         }
 
     tree = usb_mount_service._lsblk_tree()
@@ -451,6 +461,7 @@ def relabel_usb(device: str, label: str) -> dict:
         "remounted": bool(was_mounted and mountpoint),
     }
 
+
 def create_partition(
     disk_device: str,
     size_gb: Optional[float] = None,
@@ -469,15 +480,22 @@ def create_partition(
     _disk_node, parts = _disk_children(tree, info["name"])  # validates it is a real USB disk
 
     return _create_partition_parted(
-        info["device"], int(info["size_bytes"] or 0), size_gb, fstype, label,
-        auto_mount, {p.get("name") for p in parts},
+        info["device"],
+        int(info["size_bytes"] or 0),
+        size_gb,
+        fstype,
+        label,
+        auto_mount,
+        {p.get("name") for p in parts},
     )
 
 
 def _parted_layout(dev: str) -> tuple[int, int, bool]:
     """Return (last_partition_end_bytes, disk_size_bytes, has_label) via parted."""
     out = _run_dev_checked(
-        dev, ["parted", "-s", dev, "unit", "B", "print"], timeout=30,
+        dev,
+        ["parted", "-s", dev, "unit", "B", "print"],
+        timeout=30,
     ).stdout
     size_m = re.search(r"Disk /dev/\S+:\s*(\d+)\s*B", out)
     if not size_m:
@@ -493,8 +511,13 @@ def _parted_layout(dev: str) -> tuple[int, int, bool]:
 
 
 def _create_partition_parted(
-    dev: str, disk_size: int, size_gb: Optional[float], fstype: str, label: str,
-    auto_mount: bool, existing_names: set[str],
+    dev: str,
+    disk_size: int,
+    size_gb: Optional[float],
+    fstype: str,
+    label: str,
+    auto_mount: bool,
+    existing_names: set[str],
 ) -> dict:
     last_end, parted_size, has_label = _parted_layout(dev)
 
@@ -517,13 +540,12 @@ def _create_partition_parted(
         end = total - ALIGN
         new_size = free
     else:
-        want = int(size_gb * 1024 ** 3)
+        want = int(size_gb * 1024**3)
         if want < ALIGN:
             raise UsbMountError("Partition must be at least ~1 MiB")
         if want > free:
             raise UsbMountError(
-                f"Not enough free space on {dev}: requested {size_gb:g} GB, "
-                f"available {free / 1024 ** 3:.1f} GB"
+                f"Not enough free space on {dev}: requested {size_gb:g} GB, available {free / 1024**3:.1f} GB"
             )
         end = start + want
         new_size = want
@@ -551,7 +573,7 @@ def _create_partition_parted(
     # previous run): the size lsblk reports must match what parted was asked
     # to create, otherwise we would format the wrong device.
     part_size = int(new_part.get("size", 0) or 0)
-    tolerance = max(8 * 1024 ** 2, new_size // 50)
+    tolerance = max(8 * 1024**2, new_size // 50)
     if part_size and abs(part_size - new_size) > tolerance:
         raise UsbMountError(
             f"New partition {new_dev} reports {part_size / 1024**3:.2f} GB but "
@@ -568,7 +590,10 @@ def _create_partition_parted(
 
     logger.info(
         "Created %s partition on %s (%.1f GB)%s",
-        fstype, dev, new_size / 1024 ** 3, f", mounted at {mountpoint}" if mountpoint else "",
+        fstype,
+        dev,
+        new_size / 1024**3,
+        f", mounted at {mountpoint}" if mountpoint else "",
     )
     return {
         "ok": True,
@@ -642,7 +667,9 @@ def initialize_disk(disk_device: str, fstype: str = "ext4", label: str = "", aut
 
     logger.info("Re-initializing GPT on %s", info["device"])
     _run_dev_checked(
-        info["device"], ["parted", "-s", info["device"], "mklabel", "gpt"], timeout=60,
+        info["device"],
+        ["parted", "-s", info["device"], "mklabel", "gpt"],
+        timeout=60,
     )
 
     # Wait for the kernel to drop the old partition nodes (usually instant).
@@ -654,8 +681,7 @@ def initialize_disk(disk_device: str, fstype: str = "ext4", label: str = "", aut
         time.sleep(0.3)
     else:
         raise UsbMountError(
-            f"Old partitions on {info['device']} are still visible after re-init; "
-            "aborted to avoid overlapping them."
+            f"Old partitions on {info['device']} are still visible after re-init; aborted to avoid overlapping them."
         )
 
     # Every old partition is gone — drop whatever fstab entries referenced it.
@@ -666,8 +692,13 @@ def initialize_disk(disk_device: str, fstype: str = "ext4", label: str = "", aut
         usb_mount_service.forget_mountpoint(usb_mount_service._unit_key(part))
 
     result = _create_partition_parted(
-        info["device"], int(info["size_bytes"] or 0), None, fstype, label,
-        auto_mount, set(),
+        info["device"],
+        int(info["size_bytes"] or 0),
+        None,
+        fstype,
+        label,
+        auto_mount,
+        set(),
     )
     result["fstab_entries_removed"] = cleaned
     return result
