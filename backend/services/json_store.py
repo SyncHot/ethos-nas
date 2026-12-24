@@ -96,7 +96,8 @@ class Store:
                 # alone and let the owning service read them.
                 logger.error(
                     "Store %s is not readable by this user — leaving it untouched",
-                    self._path, exc_info=True,
+                    self._path,
+                    exc_info=True,
                 )
                 return self._default_factory()
             except (OSError, json.JSONDecodeError, UnicodeDecodeError):
@@ -110,7 +111,9 @@ class Store:
                     logger.error(
                         "Store %s has version %s but this build understands %s — refusing to use it "
                         "(downgrade guard). Data left untouched.",
-                        self._path, stored, self._version,
+                        self._path,
+                        stored,
+                        self._version,
                     )
                     return self._default_factory()
                 if isinstance(stored, int) and stored < self._version:
@@ -146,7 +149,9 @@ class Store:
             logger.warning(
                 "Store %s is at version %s but this build writes %s and no migrator is registered — "
                 "using it as-is. Register `migrate=` before changing the shape.",
-                self._path, stored, self._version,
+                self._path,
+                stored,
+                self._version,
             )
             return data
         backup = self._path.with_name(f"{self._path.stem}.v{stored}-{int(time.time())}{self._path.suffix}")
@@ -158,28 +163,34 @@ class Store:
         try:
             upgraded = self._migrate(stored, self._version, data)
         except Exception:
-            logger.error("Migration of %s v%s→v%s failed — data left untouched",
-                         self._path, stored, self._version, exc_info=True)
+            logger.error(
+                "Migration of %s v%s→v%s failed — data left untouched", self._path, stored, self._version, exc_info=True
+            )
             return None
         if not isinstance(upgraded, dict):
-            logger.error("Migrator for %s returned %s, expected dict — data left untouched",
-                         self._path, type(upgraded).__name__)
+            logger.error(
+                "Migrator for %s returned %s, expected dict — data left untouched", self._path, type(upgraded).__name__
+            )
             return None
         upgraded["version"] = self._version
         try:
             self._write_unlocked(upgraded)
         except OSError:
             logger.error("Migrated %s in memory but could not persist it", self._path, exc_info=True)
-        logger.info("Store %s migrated v%s→v%s (backup: %s)",
-                    self._path.name, stored, self._version, backup.name if backup else "none")
+        logger.info(
+            "Store %s migrated v%s→v%s (backup: %s)",
+            self._path.name,
+            stored,
+            self._version,
+            backup.name if backup else "none",
+        )
         return upgraded
 
     def _write_unlocked(self, data: Any) -> None:
         if self._version is not None and isinstance(data, dict):
             data.setdefault("version", self._version)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=f".{self._path.stem}-", suffix=".tmp",
-                                   dir=str(self._path.parent))
+        fd, tmp = tempfile.mkstemp(prefix=f".{self._path.stem}-", suffix=".tmp", dir=str(self._path.parent))
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump(data, fh, ensure_ascii=False, indent=self._indent)
@@ -206,17 +217,26 @@ class Store:
         logger.error("Damaged store quarantined to %s%s", dest, f" ({reason})" if reason else "")
         try:
             from backend.services.notifications_service import emit_event
-            emit_event("error", "Damaged settings file",
-                       f"{self._path.name} was unreadable and has been reset (backup: {dest.name})",
-                       source="storage")
+
+            emit_event(
+                "error",
+                "Damaged settings file",
+                f"{self._path.name} was unreadable and has been reset (backup: {dest.name})",
+                source="storage",
+            )
         except Exception:
             logger.debug("Could not emit quarantine notification", exc_info=True)
         return dest
 
 
-def get(path: Path, default_factory: Callable[[], Any] = dict,
-        *, version: int | None = None, mode: int = 0o600,
-        migrate: Callable[[int, int, Any], Any] | None = None) -> Store:
+def get(
+    path: Path,
+    default_factory: Callable[[], Any] = dict,
+    *,
+    version: int | None = None,
+    mode: int = 0o600,
+    migrate: Callable[[int, int, Any], Any] | None = None,
+) -> Store:
     """Return the process-wide Store for `path` (created on first use)."""
     key = Path(path)
     with _REGISTRY_LOCK:
@@ -266,13 +286,15 @@ def verify_versions() -> dict:
             logger.error("Store %s failed its version check", store.path(), exc_info=True)
             continue
         if isinstance(before, int) and before > store._version:
-            downgrades.append({"store": store.path().name, "on_disk": before,
-                               "supported": store._version})
+            downgrades.append({"store": store.path().name, "on_disk": before, "supported": store._version})
         elif isinstance(before, int) and before < store._version:
             migrated += 1
     if downgrades:
-        logger.error("Schema downgrade detected for %d store(s): %s — data left untouched",
-                     len(downgrades), ", ".join(d["store"] for d in downgrades))
+        logger.error(
+            "Schema downgrade detected for %d store(s): %s — data left untouched",
+            len(downgrades),
+            ", ".join(d["store"] for d in downgrades),
+        )
     else:
         logger.info("Store schema check: %d versioned store(s) OK, %d migrated", checked, migrated)
     return {"checked": checked, "migrated": migrated, "downgrades": downgrades}
@@ -284,10 +306,12 @@ def store_registry_report() -> list[dict]:
         entries = list(_REGISTRY.values())
     out = []
     for store in entries:
-        out.append({
-            "path": str(store.path()),
-            "version": store._version,
-            "migrator": store._migrate is not None,
-            "exists": store.path().exists(),
-        })
+        out.append(
+            {
+                "path": str(store.path()),
+                "version": store._version,
+                "migrator": store._migrate is not None,
+                "exists": store.path().exists(),
+            }
+        )
     return sorted(out, key=lambda e: e["path"])
