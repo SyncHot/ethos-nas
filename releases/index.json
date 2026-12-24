@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T23:35:36+00:00",
+  "generated_at": "2026-12-24T23:51:26+00:00",
   "latest": {
-    "version": "2.58.48",
-    "git_sha": "d147da5",
-    "git_sha_full": "d147da5b807be1a76733179e10b70f1c00ecd2cc",
-    "build": 1220,
-    "released_at": "2026-12-24T23:35:36+00:00",
-    "notes": "Packages: runtime:venv services are liveness-probed every minute — a wedged service raises one alert and is restarted automatically (#456)",
-    "artifact": "dist/v2.58.48.tar.gz",
-    "sha256": "e552f3f8cf94425cbf322f3ffda83b29496452fc166f7260d72071161d0d100d",
-    "artifact_size": 10491291
+    "version": "2.58.49",
+    "git_sha": "d9dab73",
+    "git_sha_full": "d9dab73be16cf632f3d4896b032b72a755871bc5",
+    "build": 1224,
+    "released_at": "2026-12-24T23:51:26+00:00",
+    "notes": "Config archive: system dependency ownership map survives disaster restore (#459)",
+    "artifact": "dist/v2.58.49.tar.gz",
+    "sha256": "b4ad4fb31e19bcd48ce8d8e0b0808332e80cbbf09b7b0a2f0be2905d9be9c772",
+    "artifact_size": 10493984
   },
   "releases": [
+    {
+      "version": "2.58.49",
+      "git_sha": "d9dab73",
+      "git_sha_full": "d9dab73be16cf632f3d4896b032b72a755871bc5",
+      "build": 1224,
+      "released_at": "2026-12-24T23:51:26+00:00",
+      "notes": "Config archive: system dependency ownership map survives disaster restore (#459)",
+      "artifact": "dist/v2.58.49.tar.gz",
+      "sha256": "b4ad4fb31e19bcd48ce8d8e0b0808332e80cbbf09b7b0a2f0be2905d9be9c772",
+      "artifact_size": 10493984
+    },
     {
       "version": "2.58.48",
       "git_sha": "d147da5",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.25.tar.gz",
       "sha256": "9856acdddfe7b58930a180c7e4852d2ced4a998bc1292590f6c9ab609e415db9",
       "artifact_size": 10437150
-    },
-    {
-      "version": "2.58.24",
-      "git_sha": "80f429c",
-      "git_sha_full": "80f429cdaeb50fe95bbade968ad109b22a02dc1c",
-      "build": 1148,
-      "released_at": "2026-12-23T22:12:28+00:00",
-      "notes": "Packages: routine package access logs (2xx/3xx, healthchecks) no longer flood the Log Viewer as warnings — real errors keep error/warning levels",
-      "artifact": "dist/v2.58.24.tar.gz",
-      "sha256": "378fc3f9ba1b05c5702994283231eb2ef88d4aaf88833a6b4efed131216ffb80",
-      "artifact_size": 10436245
     }
   ]
 }
