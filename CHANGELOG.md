@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.31] - 2026-12-24
+### Security
+
+- Dependency security: piny `Pillow` i `cryptography` podniesione (`>=13,<14` / `>=50,<52`) — pip-audit zgłaszał 45 podatności z dostępnymi fixami (43 CVE Pillow m.in. GHSA-78g4-xqwv-q3g8, PYSEC-2026-3552 cryptography); pillow przetwarza niezaufane obrazy użytkowników, więc luki musiały być domknięte (#416).
+
 ## [2.58.30] - 2026-12-24
 ### Added
 
