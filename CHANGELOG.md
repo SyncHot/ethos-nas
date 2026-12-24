@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.48] - 2026-12-25
+### Added
+
+- Packages: `runtime: venv` package services are now liveness-probed every minute — a service whose health port stops answering (wedged process) raises one Notification Center alert and is restarted automatically, bounded and rate-limited like crash restarts (#456).
+
 ## [2.58.47] - 2026-12-25
 ### Changed
 
