@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.49] - 2026-12-25
+### Fixed
+
+- Config archive: disaster-restore backups now include `packages/system_deps.json`, so the map of OS dependencies EthOS installed itself survives an export→import and orphan cleanup keeps working after a restore (#459).
+
 ## [2.58.48] - 2026-12-25
 ### Added
 
