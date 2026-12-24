@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.44] - 2026-12-24
+### Added
+
+- Files: "Version history…" for any file — lists the versions stored by Backup Manager snapshots and restores a chosen one next to the current file without overwriting it (#452).
+
 ## [2.58.43] - 2026-12-24
 ### Added
 
