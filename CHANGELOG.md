@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.37] - 2026-12-24
+### Fixed
+
+- Reboot Server: nieudana próba restartu serwera (sieć nieosiągalna, nie-JSON odpowiedź, błąd HTTP) pokazuje toast z powodem zamiast milczeć — zachowanie zgodne z „Restart App" (#423).
+
 ## [2.58.36] - 2026-12-24
 ### Fixed
 
