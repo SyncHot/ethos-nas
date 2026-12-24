@@ -151,8 +151,11 @@ def main() -> int:
             check("task enabled by default", task.get("enabled") is True)
             check("next_run computed for a valid cron", bool(task.get("next_run")), str(task.get("next_run")))
             # A fresh schedule carries last_status="never" (backup router seeds it).
-            check("last_result unset before first run", task.get("last_result") in (None, "never"),
-                  str(task.get("last_result")))
+            check(
+                "last_result unset before first run",
+                task.get("last_result") in (None, "never"),
+                str(task.get("last_result")),
+            )
             check("duration None before first run", task.get("duration_s") is None)
 
         print("\n[4] toggle enable/disable")
