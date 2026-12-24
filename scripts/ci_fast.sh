@@ -40,6 +40,7 @@ for t in tests/test_stores.py \
     tests/test_stats_ws.py \
     tests/test_surveillance_ws.py \
     tests/test_security_invariants.py \
+    tests/test_sync_api.py \
     tests/test_router_smoke.py \
     tests/test_video_engine.py \
     tests/test_video_render.py \
