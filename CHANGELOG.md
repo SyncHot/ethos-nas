@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.39] - 2026-12-24
+### Fixed
+
+- Trwałość stanu: wszystkie legacy zapisy JSON (konta, linki współdzielone, statystyki sieci, monitor zdrowia, pamięć montowań USB, pliki zadań obrazu systemu) przechodzą przez wspólny, zlockowany i kwarantannowany `json_store`; naprawiona też runda na stałej nazwie pliku tymczasowego `.tmp` przy równoległych zapisach (#425).
+
 ## [2.58.38] - 2026-12-24
 ### Fixed
 
