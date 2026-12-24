@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.43] - 2026-12-24
+### Added
+
+- Secure SignIn: trwała ochrona logowania przed brute-force — licznik nieudanych haseł per IP z czasową blokadą o rosnącym oknie (15 min, ×2 za każde kolejne naruszenie, max 24 h), allowlist zaufanych IP/CIDR w `Settings → Sign-in`, lista zablokowanych adresów z odblokowaniem oraz wpisy audytowe przy każdej blokadzie i odblokowaniu (#453).
+
 ## [2.58.42] - 2026-12-24
 ### Added
 

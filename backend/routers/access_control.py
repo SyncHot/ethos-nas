@@ -20,12 +20,13 @@ REST:
 
 import asyncio
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import autoban_service
+from backend.services import autoban_service, login_guard
 from backend.services.access_control_service import (
     DEFAULT_DOCKER_PORTS,
     MAX_DOCKER_PORTS,
@@ -441,3 +442,54 @@ async def autoban_history(limit: int = Query(50, ge=1, le=200)) -> dict:
     except Exception as e:
         _raise_http(e)
     return {"history": (data.get("history") or [])[:limit]}
+
+
+# ── Secure SignIn guard (#453): persistent brute-force blocks + IP allowlist ──
+
+
+class LoginGuardConfigBody(BaseModel):
+    enabled: Optional[bool] = None
+    max_attempts: Optional[int] = None
+    window_seconds: Optional[int] = None
+    allowlist: Optional[list[str]] = None
+    model_config = {"extra": "forbid"}
+
+
+@router.get("/login-guard")
+async def get_login_guard() -> dict:
+    """Guard config and the list of currently blocked addresses."""
+    try:
+        return await asyncio.to_thread(login_guard.status)
+    except Exception as e:
+        _raise_http(e)
+
+
+@router.put("/login-guard")
+async def put_login_guard(body: LoginGuardConfigBody) -> dict:
+    try:
+        config = await asyncio.to_thread(
+            login_guard.update_config,
+            enabled=body.enabled,
+            max_attempts=body.max_attempts,
+            window_seconds=body.window_seconds,
+            allowlist=body.allowlist,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        _raise_http(e)
+    logger.info("login-guard: config updated (enabled=%s, max_attempts=%s)", config["enabled"], config["max_attempts"])
+    return {"status": "saved", "config": config}
+
+
+@router.delete("/login-guard/blocks/{ip}")
+async def delete_login_guard_block(ip: str) -> dict:
+    """Manually lift a temporary sign-in block (Settings → Secure SignIn)."""
+    try:
+        removed = await asyncio.to_thread(login_guard.unblock, ip)
+    except Exception as e:
+        _raise_http(e)
+    if not removed:
+        raise HTTPException(status_code=404, detail="No active block for this address")
+    logger.info("login-guard: manually unblocked %s", ip)
+    return {"status": "unblocked", "ip": ip}

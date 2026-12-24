@@ -32,7 +32,15 @@ from backend.routers.auth_pam import (
     find_user_by_api_key,
     regenerate_api_key,
 )
-from backend.services import api_keys_service, audit_service, session_service, totp_service, user_accounts, users_store
+from backend.services import (
+    api_keys_service,
+    audit_service,
+    login_guard,
+    session_service,
+    totp_service,
+    user_accounts,
+    users_store,
+)
 
 logger = logging.getLogger("ethos-nas.routers.auth")
 router = APIRouter()
@@ -314,12 +322,27 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
         raise HTTPException(status_code=400, detail="Username and password are required")
 
     client_ip = request.client.host if request.client else "unknown"
-    if _login_limited(client_ip, req.username):
-        logger.warning("Login throttled for %s from %s", req.username, client_ip)
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed attempts — wait a few minutes and try again",
-        )
+    # Secure SignIn (#453): allowlisted addresses are trusted (DSM-style) and
+    # skip both guard layers; every other address first passes the persistent
+    # login guard (escalating temporary blocks), then the in-memory throttle.
+    trusted = login_guard.is_allowlisted(client_ip)
+    if not trusted:
+        blocked = login_guard.check(client_ip)
+        if blocked is not None:
+            logger.warning("Login refused for %s from blocked IP %s", req.username, client_ip)
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    "Too many failed attempts — this address is temporarily blocked, "
+                    f"try again in {max(1, blocked['remaining_seconds'] // 60)} minutes"
+                ),
+            )
+        if _login_limited(client_ip, req.username):
+            logger.warning("Login throttled for %s from %s", req.username, client_ip)
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed attempts — wait a few minutes and try again",
+            )
 
     # Seed admin from system on first boot (users.json absent)
     seed_admin_from_system()
@@ -328,6 +351,8 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # a worker thread so a slow or flooded login cannot stall the event loop.
     if not await asyncio.to_thread(pam_authenticate, req.username, req.password):
         _login_record_failure(client_ip, req.username)
+        if not trusted:
+            login_guard.record_failure(client_ip, req.username)
         logger.warning("PAM authentication failed for user %s", req.username)
         # Audit trail (#147): never record the password itself.
         audit_service.record(
@@ -360,6 +385,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # Full login succeeded (password + second factor when enabled) — clear the
     # brute-force buckets for this identity (audit S1).
     _login_clear(client_ip, req.username)
+    login_guard.record_success(client_ip, req.username)
     audit_service.record("login", user=req.username, target="session", detail="password", ip=client_ip)
 
     update_last_login(req.username)

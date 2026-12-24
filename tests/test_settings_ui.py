@@ -76,6 +76,7 @@ SECTIONS = [
     ("groups", '[data-testid="settings-groups-panel"]'),
     ("sharing", '[data-testid="settings-sharing-card"]'),
     ("security", '[data-testid="api-key-card"]'),
+    ("secure-signin", '[data-testid="sg-config-panel"]'),
     ("notifications", '[data-testid="delivery-smtp-panel"]'),
     ("remote", '[data-testid="ddns-config-panel"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
