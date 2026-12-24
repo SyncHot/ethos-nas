@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T16:16:33+00:00",
+  "generated_at": "2026-12-24T16:23:47+00:00",
   "latest": {
-    "version": "2.58.39",
-    "git_sha": "c39f02d",
-    "git_sha_full": "c39f02d291cca5746a917761e267202a9eebc9f6",
-    "build": 1193,
-    "released_at": "2026-12-24T16:16:33+00:00",
-    "notes": "Storage/health: trwalsze zapisy stanów (konta, udostępnianie, monitor zdrowia, USB) przez wspólny zlockowany json_store — bez utraty danych przy crashu i równoległych zapisach",
-    "artifact": "dist/v2.58.39.tar.gz",
-    "sha256": "f66fd897fbc3621708da882f42fc13f62e0884680bd79faa980649d13e81f20a",
-    "artifact_size": 10449973
+    "version": "2.58.40",
+    "git_sha": "f2d1bfb",
+    "git_sha_full": "f2d1bfba79296baf930068ea4b2cbc24e4c9e148",
+    "build": 1196,
+    "released_at": "2026-12-24T16:23:47+00:00",
+    "notes": "Share links: wygaszone linki są automatycznie usuwane ze store — panel Udostępnij link pozostaje czysty",
+    "artifact": "dist/v2.58.40.tar.gz",
+    "sha256": "03479451f43d6831657f535ee051878c4f40b3db8f842f3b121f7e0db31fdd41",
+    "artifact_size": 10451646
   },
   "releases": [
+    {
+      "version": "2.58.40",
+      "git_sha": "f2d1bfb",
+      "git_sha_full": "f2d1bfba79296baf930068ea4b2cbc24e4c9e148",
+      "build": 1196,
+      "released_at": "2026-12-24T16:23:47+00:00",
+      "notes": "Share links: wygaszone linki są automatycznie usuwane ze store — panel Udostępnij link pozostaje czysty",
+      "artifact": "dist/v2.58.40.tar.gz",
+      "sha256": "03479451f43d6831657f535ee051878c4f40b3db8f842f3b121f7e0db31fdd41",
+      "artifact_size": 10451646
+    },
     {
       "version": "2.58.39",
       "git_sha": "c39f02d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.16.tar.gz",
       "sha256": "bf51f34872751e19a04f843c73768328d6a793bd946e75eb7c1c9ac7df1333c7",
       "artifact_size": 10417068
-    },
-    {
-      "version": "2.58.15",
-      "git_sha": "9f30d2a",
-      "git_sha_full": "9f30d2a1cf3f6ad9258fd461ba7a55a34a7d7a86",
-      "build": 1123,
-      "released_at": "2026-12-23T16:36:25+00:00",
-      "notes": "Code Editor: open diff now opens the Git Diff window on first use in a fresh session",
-      "artifact": "dist/v2.58.15.tar.gz",
-      "sha256": "6936a136077deda06688858ca7a11a82d9f618431c18695ef6f8dee0ab3e9662",
-      "artifact_size": 10416079
     }
   ]
 }
