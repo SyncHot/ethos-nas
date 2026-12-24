@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T22:49:34+00:00",
+  "generated_at": "2026-12-24T23:00:35+00:00",
   "latest": {
-    "version": "2.58.44",
-    "git_sha": "81dce7c",
-    "git_sha_full": "81dce7c09139a74d3c66025e3262688c0a81cb8f",
-    "build": 1208,
-    "released_at": "2026-12-24T22:49:34+00:00",
-    "notes": "Files: Version history for any file — restore a Backup Manager snapshot version next to the current file",
-    "artifact": "dist/v2.58.44.tar.gz",
-    "sha256": "1b14f5bac29f303aa0e2db3f88dcb21143cf8dd447f544c8e4f07e9d96175946",
-    "artifact_size": 10473584
+    "version": "2.58.45",
+    "git_sha": "e123eae",
+    "git_sha_full": "e123eae4de5b0982c2d01514c16c9257fc266a61",
+    "build": 1211,
+    "released_at": "2026-12-24T23:00:35+00:00",
+    "notes": "Storage: per-shared-folder quotas with usage view and enforcement",
+    "artifact": "dist/v2.58.45.tar.gz",
+    "sha256": "28a3e4df7a42b6b1aae1702b1b627b11e0cb624476eacc0c120a26e502299fc0",
+    "artifact_size": 10481116
   },
   "releases": [
+    {
+      "version": "2.58.45",
+      "git_sha": "e123eae",
+      "git_sha_full": "e123eae4de5b0982c2d01514c16c9257fc266a61",
+      "build": 1211,
+      "released_at": "2026-12-24T23:00:35+00:00",
+      "notes": "Storage: per-shared-folder quotas with usage view and enforcement",
+      "artifact": "dist/v2.58.45.tar.gz",
+      "sha256": "28a3e4df7a42b6b1aae1702b1b627b11e0cb624476eacc0c120a26e502299fc0",
+      "artifact_size": 10481116
+    },
     {
       "version": "2.58.44",
       "git_sha": "81dce7c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.21.tar.gz",
       "sha256": "7818d38f09c403e04023b207914374097134a5bbd602c7bb90bc822db93907b7",
       "artifact_size": 10431124
-    },
-    {
-      "version": "2.58.20",
-      "git_sha": "ca05619",
-      "git_sha_full": "ca05619df0c1c074a68737b0b5efc5a5f89cd015",
-      "build": 1138,
-      "released_at": "2026-12-23T20:54:52+00:00",
-      "notes": "Logs: restart/aktualizacja core nie zaśmieja już Log Viewera błędem ASGI przy zamykaniu strumieni logów",
-      "artifact": "dist/v2.58.20.tar.gz",
-      "sha256": "cdd229fe5acff9536374f9706f1cafde44d1aaba41f2bdbce55bff67e6005986",
-      "artifact_size": 10427332
     }
   ]
 }
