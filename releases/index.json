@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T15:58:51+00:00",
+  "generated_at": "2026-12-24T16:03:54+00:00",
   "latest": {
-    "version": "2.58.37",
-    "git_sha": "d22c088",
-    "git_sha_full": "d22c088888ae7bd10f4acc8855af3e101c82df86",
-    "build": 1187,
-    "released_at": "2026-12-24T15:58:51+00:00",
-    "notes": "Reboot Server: failed reboot (network error, non-JSON response, HTTP error) now shows an error toast instead of silence (#423)",
-    "artifact": "dist/v2.58.37.tar.gz",
-    "sha256": "8852543b2e752a359042b6a9f9a6655c8756bb55d2040283dd5adf33fe91377d",
-    "artifact_size": 10450003
+    "version": "2.58.38",
+    "git_sha": "80f9588",
+    "git_sha_full": "80f9588193a7a6340f5cf049f0a8ba4d3ee0d05f",
+    "build": 1190,
+    "released_at": "2026-12-24T16:03:54+00:00",
+    "notes": "Confirm: podwójny klik OK nie odpala async onConfirm ponownie, błędy trafiają do logów",
+    "artifact": "dist/v2.58.38.tar.gz",
+    "sha256": "f862467cf07ad49ed29896ea8c7ad085e81dc9a9fb0ffd08b1b0c66c42d3a274",
+    "artifact_size": 10450262
   },
   "releases": [
+    {
+      "version": "2.58.38",
+      "git_sha": "80f9588",
+      "git_sha_full": "80f9588193a7a6340f5cf049f0a8ba4d3ee0d05f",
+      "build": 1190,
+      "released_at": "2026-12-24T16:03:54+00:00",
+      "notes": "Confirm: podwójny klik OK nie odpala async onConfirm ponownie, błędy trafiają do logów",
+      "artifact": "dist/v2.58.38.tar.gz",
+      "sha256": "f862467cf07ad49ed29896ea8c7ad085e81dc9a9fb0ffd08b1b0c66c42d3a274",
+      "artifact_size": 10450262
+    },
     {
       "version": "2.58.37",
       "git_sha": "d22c088",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.14.tar.gz",
       "sha256": "5395d24d058109ddafb72b2ed5d063c172b35c6bef03a543571a2febc44bd670",
       "artifact_size": 10413289
-    },
-    {
-      "version": "2.58.13",
-      "git_sha": "77f8cce",
-      "git_sha_full": "77f8cceaedf1685be7e44d0003e320a28f061719",
-      "build": 1116,
-      "released_at": "2026-12-23T13:37:27+00:00",
-      "notes": "Photos: Faces and Blurred panels populate automatically — the core feeds the Photos ML engine after every rescan",
-      "artifact": "dist/v2.58.13.tar.gz",
-      "sha256": "6b9e5858072c86771725fb34e46f604a75a78d568481fa4fbd223fcbab2e53fa",
-      "artifact_size": 10411232
     }
   ]
 }
