@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-24T23:00:35+00:00",
+  "generated_at": "2026-12-24T23:16:47+00:00",
   "latest": {
-    "version": "2.58.45",
-    "git_sha": "e123eae",
-    "git_sha_full": "e123eae4de5b0982c2d01514c16c9257fc266a61",
-    "build": 1211,
-    "released_at": "2026-12-24T23:00:35+00:00",
-    "notes": "Storage: per-shared-folder quotas with usage view and enforcement",
-    "artifact": "dist/v2.58.45.tar.gz",
-    "sha256": "28a3e4df7a42b6b1aae1702b1b627b11e0cb624476eacc0c120a26e502299fc0",
-    "artifact_size": 10481116
+    "version": "2.58.46",
+    "git_sha": "ca69fa1",
+    "git_sha_full": "ca69fa1d9deef0a81a6ee139a6a737c592ca66ee",
+    "build": 1213,
+    "released_at": "2026-12-24T23:16:47+00:00",
+    "notes": "Storage: USB tab explains missing XFS/Btrfs tooling (install xfsprogs/btrfs-progs) instead of hiding those filesystems",
+    "artifact": "dist/v2.58.46.tar.gz",
+    "sha256": "e4894dd1da4e62e6a415b9a1b43609110e25a7cb2a61d99b0083472f17fdd3f5",
+    "artifact_size": 10484537
   },
   "releases": [
+    {
+      "version": "2.58.46",
+      "git_sha": "ca69fa1",
+      "git_sha_full": "ca69fa1d9deef0a81a6ee139a6a737c592ca66ee",
+      "build": 1213,
+      "released_at": "2026-12-24T23:16:47+00:00",
+      "notes": "Storage: USB tab explains missing XFS/Btrfs tooling (install xfsprogs/btrfs-progs) instead of hiding those filesystems",
+      "artifact": "dist/v2.58.46.tar.gz",
+      "sha256": "e4894dd1da4e62e6a415b9a1b43609110e25a7cb2a61d99b0083472f17fdd3f5",
+      "artifact_size": 10484537
+    },
     {
       "version": "2.58.45",
       "git_sha": "e123eae",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.22.tar.gz",
       "sha256": "f3818c2481a00300cdbf11700dde133c5d5d14af9e7e8943076efdb353019e7b",
       "artifact_size": 10433459
-    },
-    {
-      "version": "2.58.21",
-      "git_sha": "2fcb0a9",
-      "git_sha_full": "2fcb0a9a931cf8575eda213afd1338413746471b",
-      "build": 1140,
-      "released_at": "2026-12-23T21:02:33+00:00",
-      "notes": "Photos: jawny POST /api/gallery/ml/scan + GET /api/gallery/ml/status — Faces/Blurred da się zasilić po instalacji silnika; rescan nie analizuje automatycznie",
-      "artifact": "dist/v2.58.21.tar.gz",
-      "sha256": "7818d38f09c403e04023b207914374097134a5bbd602c7bb90bc822db93907b7",
-      "artifact_size": 10431124
     }
   ]
 }
