@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.70] - 2026-12-25
+### Changed
+
+- Icons: every desktop app (Settings, Files, Storage, Packages, Services and 19 more) now draws its chrome icons from the same documented size scale (`ICON_SIZES`) as the shell — a mechanical migration with no visual change, kept on the scale by an extended guard test (#488).
+
 ## [2.58.69] - 2026-12-25
 ### Changed
 
