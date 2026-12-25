@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.51] - 2026-12-25
+### Added
+
+- Files: long copy/move/trash/purge batches can be cancelled mid-run — a Cancel button on the task-center row stops the batch after the current item, reports how many items already finished, and never leaves half-copied state behind (#460).
+
 ## [2.58.50] - 2026-12-25
 ### Fixed
 - Files: two renames racing onto the same target name can no longer silently overwrite each other — the no-overwrite check is now atomic (`renameat2` RENAME_NOREPLACE, per-target lock fallback), so the loser gets 409 and no file is lost (#461).
