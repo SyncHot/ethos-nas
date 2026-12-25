@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.53] - 2026-12-25
+### Fixed
+- Desktop shell on phones: the meta viewport now uses `viewport-fit=cover` and the topbar reserves the notch inset, so nothing renders under the cutout; full-screen app windows and Books use `100dvh` (with a `100vh` fallback), keeping bottom inputs reachable under iOS Safari's interactive toolbar (#463).
+
 ## [2.58.52] - 2026-12-25
 ### Added
 - Files: a partially failed copy/move/paste now lists which files dropped out and why (first few, "+N more"), and the task row offers a Retry button that re-runs only the failed items (#462).
