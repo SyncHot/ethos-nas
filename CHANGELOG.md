@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.60] - 2026-12-25
+### Fixed
+
+- Accessibility: notification toast fills and the bell badge now meet WCAG AA contrast (≥4.5:1) with white text in both light and dark themes (#472).
+
 ## [2.58.59] - 2026-12-25
 ### Added
 

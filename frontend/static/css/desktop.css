@@ -88,7 +88,9 @@
         :root.light .taskbar { background: rgba(255,255,255,0.85); border-color: rgba(0,0,0,0.08); }
         :root.light .taskbar-item { color: #475569; }
         :root.light .taskbar-item:hover { background: rgba(0,0,0,0.06); color: #1e293b; }
-        :root.light .notif-count { background: #ef4444; color: white; }
+        /* Dead selector kept in sync with the live badge (--notif-badge-bg #dc2626,
+           4.83:1 AA) so a future .notif-count reuse cannot regress contrast (#472). */
+        :root.light .notif-count { background: #dc2626; color: white; }
         :root.light .topbar-dropdown { background: white; border-color: rgba(0,0,0,0.1); }
         :root.light .dd-item { color: #334155; }
         :root.light .dd-item:hover { background: rgba(37,99,235,0.08); color: #1e293b; }
@@ -681,9 +683,12 @@
         /* ── Toast Notifications ── */
         .toast-container { position: fixed; top: calc(var(--topbar-h) + var(--safe-top) + 12px); right: 16px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
         .toast { padding: 10px 16px; border-radius: 10px; font-size: 13px; color: white; pointer-events: auto; animation: toastIn 0.3s ease-out; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
-        .toast-success { background: rgba(34,197,94,0.9); border: 1px solid rgba(34,197,94,0.5); }
-        .toast-error { background: rgba(239,68,68,0.9); border: 1px solid rgba(239,68,68,0.5); }
-        .toast-info { background: rgba(59,130,246,0.9); border: 1px solid rgba(59,130,246,0.5); }
+        /* Solid AA fills so white 13 px text stays ≥4.5:1 on any backdrop in both
+           themes: #15803d 5.02:1, #b91c1c 6.47:1, #1d4ed8 6.70:1 (#472). The old
+           rgba(34,197,94/.9) etc. measured 2.15–4.47:1 (audit #437). */
+        .toast-success { background: #15803d; border: 1px solid #166534; }
+        .toast-error { background: #b91c1c; border: 1px solid #991b1b; }
+        .toast-info { background: #1d4ed8; border: 1px solid #1e40af; }
         @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 
         /* ── Modal Confirm ── */
