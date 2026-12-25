@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T10:00:33+00:00",
+  "generated_at": "2026-12-25T10:08:34+00:00",
   "latest": {
-    "version": "2.58.67",
-    "git_sha": "e45b58e",
-    "git_sha_full": "e45b58ea79f1014c6e8a0456c78acea7b3e56cee",
-    "build": 1273,
-    "released_at": "2026-12-25T10:00:33+00:00",
-    "notes": "UI: modal action buttons take theme-token colours (consistent in light/dark), disabled cursor unified to not-allowed, Terminal toolbar controls de-inlined",
-    "artifact": "dist/v2.58.67.tar.gz",
-    "sha256": "4d7fe2d16d640ba611a7a583a9f65761b29ca32d6749d77de39547706f8ca0a8",
-    "artifact_size": 10554732
+    "version": "2.58.68",
+    "git_sha": "8c74fa8",
+    "git_sha_full": "8c74fa8651b459fa0cf33b569c63ae01922dcde1",
+    "build": 1275,
+    "released_at": "2026-12-25T10:08:34+00:00",
+    "notes": "Disk Cleaner: suggestion-sweep budget now read via central settings (#483)",
+    "artifact": "dist/v2.58.68.tar.gz",
+    "sha256": "299ecb42f0eebb88c85b3e64d5a489b9fc41d0dec35ca36365fd2afe1772e9aa",
+    "artifact_size": 10554757
   },
   "releases": [
+    {
+      "version": "2.58.68",
+      "git_sha": "8c74fa8",
+      "git_sha_full": "8c74fa8651b459fa0cf33b569c63ae01922dcde1",
+      "build": 1275,
+      "released_at": "2026-12-25T10:08:34+00:00",
+      "notes": "Disk Cleaner: suggestion-sweep budget now read via central settings (#483)",
+      "artifact": "dist/v2.58.68.tar.gz",
+      "sha256": "299ecb42f0eebb88c85b3e64d5a489b9fc41d0dec35ca36365fd2afe1772e9aa",
+      "artifact_size": 10554757
+    },
     {
       "version": "2.58.67",
       "git_sha": "e45b58e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.44.tar.gz",
       "sha256": "1b14f5bac29f303aa0e2db3f88dcb21143cf8dd447f544c8e4f07e9d96175946",
       "artifact_size": 10473584
-    },
-    {
-      "version": "2.58.43",
-      "git_sha": "c6f25cc",
-      "git_sha_full": "c6f25cc2ad35c97a3122ac633e8236661045c989",
-      "build": 1205,
-      "released_at": "2026-12-24T22:34:15+00:00",
-      "notes": "Security: Secure SignIn — persistent brute-force guard with IP allowlist, escalating temporary blocks and audit trail (Settings → Sign-in)",
-      "artifact": "dist/v2.58.43.tar.gz",
-      "sha256": "4a9d8c85092cce6d659ed56425724a44a2351fd273f5b1ca096352a62c4517bb",
-      "artifact_size": 10467060
     }
   ]
 }
