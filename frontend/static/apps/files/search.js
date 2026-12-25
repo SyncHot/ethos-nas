@@ -7,7 +7,7 @@
 // files/trash.js and fm-controls.js).
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../../core/utils.js';
 import { apiJsonFetch } from '../../core/api.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import {
     _getActiveFmRoot, _getFmStateForRoot, fmLoad, fmNavigateTo,
     fmShowPreview, _fmIsTextFile, _IMAGE_EXTS, _AUDIO_EXTS,
@@ -50,7 +50,7 @@ export async function fmSearch() {
     state.selected.clear();
     state._anchorName = null;
     contentEl.classList.remove('fm-grid');
-    if (breadcrumbEl) breadcrumbEl.innerHTML = `<span class="fm-crumb current" style="color:var(--fm-accent);">${uiIcon('search', 13)} "${escapeHtml(searchTerm)}" in ${escapeHtml(state.path)}</span>`;
+    if (breadcrumbEl) breadcrumbEl.innerHTML = `<span class="fm-crumb current" style="color:var(--fm-accent);">${uiIcon('search', ICON_SIZES.md)} "${escapeHtml(searchTerm)}" in ${escapeHtml(state.path)}</span>`;
     contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="ui-spinner"></div></div>';
 
     try {

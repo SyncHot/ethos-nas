@@ -530,6 +530,24 @@ def main() -> int:
                 re.search(r"import \{[^}]*ICON_SIZES[^}]*\} from '\./icons\.js'", src) is not None,
             )
 
+    # ── 10c. Icon size scale in apps/ (#488) — chrome px on ICON_SIZES, feature tier literal ──
+    # The apps/ migration of #487: every uiIcon call-site under apps/ passes the
+    # chrome scale (ICON_SIZES.sm/md/lg/xl = 12/13/14/16) as a token, never an
+    # ad-hoc pixel literal. Numeric literals are only allowed for the documented
+    # feature tier (≥18 px: empty-state/hero glyphs like 22/32/40/44, app-tile
+    # fallbacks) — see FEATURE_ICON_SIZES in core/icons.js. Variable sizes (e.g.
+    # packages.js _icon tile fallback) are content exceptions and carry no literal.
+    for js in sorted(APPS.rglob("*.js")):
+        rel = str(js.relative_to(ROOT))
+        src = _read(rel)
+        bad = [int(m) for m in sized_call.findall(src) if int(m) < 18]
+        check(f"{rel} has no ad-hoc chrome icon px (#488)", not bad, str(bad[:5]))
+        if "ICON_SIZES." in src:
+            check(
+                f"{rel} imports the icon scale (#488)",
+                re.search(r"import \{[^}]*ICON_SIZES[^}]*\} from '(?:\.\./)+core/icons\.js'", src) is not None,
+            )
+
     # ── 11. Emoji-regression guard (#234) — apps + core chrome stay emoji-free ───
     # The long tail of the icon unification: every file under apps/ and core/
     # is scanned with the same decorative-emoji regex as section 10, so a new

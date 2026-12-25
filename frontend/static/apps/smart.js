@@ -8,7 +8,7 @@ import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 
@@ -34,7 +34,7 @@ export async function renderSmartPage(body) {
     shell.view.innerHTML = `
         <div class="ui-toolbar">
             <span class="ui-tag" id="smartCount">—</span>
-            <button class="ui-btn small" data-testid="smart-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
+            <button class="ui-btn small" data-testid="smart-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
         </div>
         <div id="smartRaid" data-testid="smart-raid">${skeletonRows(2)}</div>
         <div id="smartDisks">${skeletonRows(4)}</div>
@@ -188,7 +188,7 @@ function _diskCard(disk) {
             ${disk.note ? `<p class="ui-callout">${escapeHtml(disk.note)}</p>` : ''}
             <div class="ui-row">
                 <button class="ui-btn small" data-smart-detail="${safe}" data-testid="smart-detail-${safe}">
-                    ${uiIcon('chart', 12)} Details, trend &amp; tests
+                    ${uiIcon('chart', ICON_SIZES.sm)} Details, trend &amp; tests
                 </button>
             </div>
         </div>

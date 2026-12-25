@@ -6,7 +6,7 @@
 import { escapeAttr, escapeHtml } from '../core/utils.js';
 import { apiRequest } from '../core/api.js';
 import { emptyState, errorState, resultCount, skeletonRows } from '../core/states.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 
@@ -131,7 +131,7 @@ export async function renderAuditPage(body) {
                 <select id="auditAction" class="ui-select" data-testid="audit-action-select" aria-label="Filter by action" style="width:auto;">
                     ${ACTIONS.map((a) => `<option value="${escapeAttr(a.id)}"${state.action === a.id ? ' selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
                 </select>
-                <button id="auditRefresh" class="ui-btn primary" data-testid="audit-refresh-btn">${uiIcon('folder', 12)} Apply</button>
+                <button id="auditRefresh" class="ui-btn primary" data-testid="audit-refresh-btn">${uiIcon('folder', ICON_SIZES.sm)} Apply</button>
             </div>
         </div>
         <div class="ui-toolbar"><span id="auditCount" data-testid="audit-count"></span></div>

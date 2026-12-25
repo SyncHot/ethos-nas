@@ -3,7 +3,7 @@ import { escapeAttr, escapeHtml } from '../core/utils.js';
 import { apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError } from '../core/logger.js';
@@ -51,14 +51,14 @@ function _ufwDefaults(defaults = {}) {
 
 function _ufwDisabledCallout(text, { testId = '', icon = false } = {}) {
     const attr = testId ? ` data-testid="${testId}"` : '';
-    return `<div class="ui-callout"${attr}>${icon ? `${uiIcon('alert', 13)} ` : ''}${text}</div>`;
+    return `<div class="ui-callout"${attr}>${icon ? `${uiIcon('alert', ICON_SIZES.md)} ` : ''}${text}</div>`;
 }
 
 function _ufwLoggingOffCallout({ text, withButton = false }) {
     const button = withButton
         ? ' <div class="ui-row ui-panel-body"><button class="ui-btn small primary" data-action="logging-on">Enable logging</button></div>'
         : '';
-    return `<div class="ui-callout">${uiIcon('alert', 13)} ${text}${button}</div>`;
+    return `<div class="ui-callout">${uiIcon('alert', ICON_SIZES.md)} ${text}${button}</div>`;
 }
 
 function _ufwLoggingTag(known, enabled) {
@@ -70,9 +70,9 @@ function _ufwLoggingTag(known, enabled) {
 
 function _ufwActions(enabled, addRuleTestId, className = 'ui-row') {
     return `<div class="${className}">
-        <button class="ui-btn small" data-action="ufw-enable" data-testid="sec-ufw-enable" ${enabled ? 'disabled' : ''}>${uiIcon('lock', 12)} Enable</button>
-        <button class="ui-btn small" data-action="ufw-disable" data-testid="sec-ufw-disable" ${enabled ? '' : 'disabled'}>${uiIcon('unlock', 12)} Disable</button>
-        <button class="ui-btn small primary" data-action="add-rule" data-testid="${addRuleTestId}">${uiIcon('plus', 12)} Add rule</button>
+        <button class="ui-btn small" data-action="ufw-enable" data-testid="sec-ufw-enable" ${enabled ? 'disabled' : ''}>${uiIcon('lock', ICON_SIZES.sm)} Enable</button>
+        <button class="ui-btn small" data-action="ufw-disable" data-testid="sec-ufw-disable" ${enabled ? '' : 'disabled'}>${uiIcon('unlock', ICON_SIZES.sm)} Disable</button>
+        <button class="ui-btn small primary" data-action="add-rule" data-testid="${addRuleTestId}">${uiIcon('plus', ICON_SIZES.sm)} Add rule</button>
     </div>`;
 }
 
@@ -158,7 +158,7 @@ async function loadOverview(isCurrent) {
             <div class="ui-grid">
                 <section class="ui-panel" data-testid="sec-card-ufw">
                     <div class="ui-toolbar">
-                        <h2>${uiIcon('shield', 13)} UFW Firewall</h2>
+                        <h2>${uiIcon('shield', ICON_SIZES.md)} UFW Firewall</h2>
                         ${stateTag}
                     </div>
                     <div class="ui-panel-body">
@@ -260,7 +260,7 @@ async function loadUfw(isCurrent) {
                 <td>${escapeHtml(rule.comment || '—')}${baseline ? ' <span class="ui-tag is-warn" title="Baseline rule — removing it can cut off EthOS access">baseline</span>' : ''}</td>
                 <td class="actions"><button class="ui-btn small danger" data-action="delete-rule"
                         data-num="${num}" data-comment="${escapeAttr((rule.comment || '').trim())}"
-                        data-testid="sec-ufw-del-${num}">${uiIcon('trash', 12)} Delete</button></td>
+                        data-testid="sec-ufw-del-${num}">${uiIcon('trash', ICON_SIZES.sm)} Delete</button></td>
             </tr>`;
         }).join('');
 
@@ -319,7 +319,7 @@ function _dockerPortsPanel(dockerPorts) {
             <div class="ui-row">
                 <input id="docker-port-input" class="ui-input mono" type="number" min="1" max="65535"
                        placeholder="Port (e.g. 8090)" aria-label="Docker allow port" data-testid="sec-docker-port-input">
-                <button class="ui-btn small primary" data-action="docker-port-add" data-testid="sec-docker-port-add">${uiIcon('plus', 12)} Add port</button>
+                <button class="ui-btn small primary" data-action="docker-port-add" data-testid="sec-docker-port-add">${uiIcon('plus', ICON_SIZES.sm)} Add port</button>
             </div>
         </div>
     </section>`;
@@ -508,8 +508,8 @@ async function loadIntrusions(isCurrent) {
                 <td class="ui-muted">${_ts(row.first_ts)}</td>
                 <td class="ui-muted">${_ts(row.last_ts)}</td>
                 <td class="actions">${banned
-                    ? `<button class="ui-btn small" data-action="unban" data-ip="${ipAttr}" data-testid="sec-intr-banned-${ipAttr}">${uiIcon('check', 12)} Banned</button>`
-                    : `<button class="ui-btn small danger" data-action="ban" data-ip="${ipAttr}" data-testid="sec-intr-ban-${ipAttr}">${uiIcon('ban', 12)} Ban</button>`}</td>
+                    ? `<button class="ui-btn small" data-action="unban" data-ip="${ipAttr}" data-testid="sec-intr-banned-${ipAttr}">${uiIcon('check', ICON_SIZES.sm)} Banned</button>`
+                    : `<button class="ui-btn small danger" data-action="ban" data-ip="${ipAttr}" data-testid="sec-intr-ban-${ipAttr}">${uiIcon('ban', ICON_SIZES.sm)} Ban</button>`}</td>
             </tr>`;
         }).join('');
 
@@ -528,7 +528,7 @@ async function loadIntrusions(isCurrent) {
             <div class="ui-toolbar">
                 <div class="ui-row">
                     <button class="ui-btn small" data-action="live" data-testid="sec-intr-live">
-                        ${live ? uiIcon('pause', 12) + ' Pause' : uiIcon('play', 12) + ' Live (5s)'}
+                        ${live ? uiIcon('pause', ICON_SIZES.sm) + ' Pause' : uiIcon('play', ICON_SIZES.sm) + ' Live (5s)'}
                     </button>
                     <select class="ui-select" data-action="hours" data-testid="sec-intr-hours" aria-label="Intrusion time range">
                         ${_hourOptions(intrHours)}
@@ -549,7 +549,7 @@ async function loadIntrusions(isCurrent) {
                          ${selectedIps.size ? '' : 'hidden'}>
                         <span>${selectedIps.size} selected</span>
                         <div class="ui-row">
-                            <button class="ui-btn small danger" data-action="ban-selected" data-testid="sec-intr-ban-sel">${uiIcon('ban', 12)} Ban selected</button>
+                            <button class="ui-btn small danger" data-action="ban-selected" data-testid="sec-intr-ban-sel">${uiIcon('ban', ICON_SIZES.sm)} Ban selected</button>
                             <button class="ui-btn small" data-action="clear-selection" data-testid="sec-intr-clear-sel">Clear</button>
                         </div>
                     </div>
@@ -592,7 +592,7 @@ function _wireIntrusionActions(content, isCurrent) {
             } else {
                 _stopIntrLive();
                 const btn = content.querySelector('[data-action="live"]');
-                if (btn) btn.innerHTML = `${uiIcon('play', 12)} Live (5s)`;
+                if (btn) btn.innerHTML = `${uiIcon('play', ICON_SIZES.sm)} Live (5s)`;
             }
         } else if (action === 'logging-on') {
             _setLogging(true);
@@ -691,8 +691,8 @@ async function loadLogins(isCurrent) {
                 <td>${users || '—'}</td>
                 <td class="ui-muted">${_ts(row.last_ts)}</td>
                 <td class="actions">${banned
-                    ? `<button class="ui-btn small" data-action="unban" data-ip="${ipAttr}" data-testid="sec-logins-unban-${ipAttr}">${uiIcon('check', 12)} Unban</button>`
-                    : `<button class="ui-btn small danger" data-action="ban" data-ip="${ipAttr}" data-testid="sec-logins-ban-${ipAttr}">${uiIcon('ban', 12)} Ban</button>`}</td>
+                    ? `<button class="ui-btn small" data-action="unban" data-ip="${ipAttr}" data-testid="sec-logins-unban-${ipAttr}">${uiIcon('check', ICON_SIZES.sm)} Unban</button>`
+                    : `<button class="ui-btn small danger" data-action="ban" data-ip="${ipAttr}" data-testid="sec-logins-ban-${ipAttr}">${uiIcon('ban', ICON_SIZES.sm)} Ban</button>`}</td>
             </tr>`;
         }).join('');
 
@@ -774,14 +774,14 @@ async function loadBans(isCurrent) {
             <td class="ui-muted">${ban.expires_at ? _ts(ban.expires_at) : 'permanent'}</td>
             <td class="ui-muted">${escapeHtml(ban.reason || '—')}</td>
             <td class="actions"><button class="ui-btn small" data-action="unban" data-ip="${escapeAttr(ban.ip)}"
-                data-testid="sec-unban-${escapeAttr(ban.ip)}">${uiIcon('check', 12)} Unban</button></td>
+                data-testid="sec-unban-${escapeAttr(ban.ip)}">${uiIcon('check', ICON_SIZES.sm)} Unban</button></td>
         </tr>`).join('');
 
         shell.view.innerHTML = `
             <div class="ui-toolbar">
                 <div class="ui-row">
                     <input id="sec-ban-ip" class="ui-input mono" data-testid="sec-ban-input" placeholder="e.g. 203.0.113.42 or 203.0.113.0/24">
-                    <button class="ui-btn small danger" data-action="ban-input" data-testid="sec-ban-btn">${uiIcon('ban', 12)} Ban IP</button>
+                    <button class="ui-btn small danger" data-action="ban-input" data-testid="sec-ban-btn">${uiIcon('ban', ICON_SIZES.sm)} Ban IP</button>
                 </div>
                 <span class="ui-tag">${bans.length} ban(s)</span>
             </div>
@@ -941,7 +941,7 @@ function _renderAutoban(data) {
         <td class="ui-muted">${_ts(ban.expires_at)}</td>
         <td class="ui-muted">${_duration(ban.expires_in_seconds)}</td>
         <td class="actions"><button class="ui-btn small" data-action="ab-unban" data-ip="${escapeAttr(ban.ip)}"
-            data-testid="sec-ab-unban-${escapeAttr(ban.ip)}">${uiIcon('check', 12)} Unban</button></td>
+            data-testid="sec-ab-unban-${escapeAttr(ban.ip)}">${uiIcon('check', ICON_SIZES.sm)} Unban</button></td>
     </tr>`).join('');
 
     const historyRows = history.map((entry) => {
@@ -979,9 +979,9 @@ function _renderAutoban(data) {
                 <p class="ui-muted">Temporary UFW bans for repeat offenders. Loopback, private LAN, link-local, CGNAT and IPv6 ULA addresses are never blocked.</p>
             </div>
             <div class="ui-row">
-                <button class="ui-btn small" data-action="ab-refresh" data-testid="sec-ab-refresh">${uiIcon('refresh', 12)} Refresh</button>
-                <button class="ui-btn small" data-action="ab-preview" data-testid="sec-ab-preview">${uiIcon('activity', 12)} Preview now</button>
-                <button class="ui-btn small danger" data-action="ab-apply" data-testid="sec-ab-apply">${uiIcon('ban', 12)} Apply now</button>
+                <button class="ui-btn small" data-action="ab-refresh" data-testid="sec-ab-refresh">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
+                <button class="ui-btn small" data-action="ab-preview" data-testid="sec-ab-preview">${uiIcon('activity', ICON_SIZES.sm)} Preview now</button>
+                <button class="ui-btn small danger" data-action="ab-apply" data-testid="sec-ab-apply">${uiIcon('ban', ICON_SIZES.sm)} Apply now</button>
             </div>
         </div>
         ${data.ufw_enabled === false
@@ -1024,7 +1024,7 @@ function _renderAutoban(data) {
                             <input id="ab-max-day" class="ui-input" type="number" min="1" max="5000" value="${Number(cfg.max_bans_per_day) || 200}"></div>
                     </div>
                     <div class="ui-row ui-panel-body">
-                        <button class="ui-btn small primary" data-action="ab-save" data-testid="sec-ab-save">${uiIcon('check', 12)} Save settings</button>
+                        <button class="ui-btn small primary" data-action="ab-save" data-testid="sec-ab-save">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
                         <span class="ui-tag">${Number(stats.active_bans ?? active.length) || 0} active</span>
                         <span class="ui-tag">${Number(stats.banned_today) || 0} banned today</span>
                     </div>

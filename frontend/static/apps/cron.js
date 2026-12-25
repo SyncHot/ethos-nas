@@ -4,7 +4,7 @@ import { apiRequest } from '../core/api.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 
@@ -27,8 +27,8 @@ export async function renderCronPage(body) {
         <div class="ui-toolbar">
             <span class="ui-tag" id="cron-total-count" data-testid="cron-total">Loading…</span>
             <div class="ui-row">
-                <button class="ui-btn small" data-testid="cron-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
-                <button class="ui-btn small primary" data-testid="cron-add-btn">${uiIcon('plus', 12)} Add job</button>
+                <button class="ui-btn small" data-testid="cron-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
+                <button class="ui-btn small primary" data-testid="cron-add-btn">${uiIcon('plus', ICON_SIZES.sm)} Add job</button>
             </div>
         </div>
         <section class="ui-panel" style="min-height:180px;">
@@ -94,7 +94,7 @@ async function loadJobs() {
                 <td data-testid="cron-next-${safe}">${_nextRunLabel(job)}</td>
                 <td><span class="ui-tag ${enabled ? 'is-ok' : 'is-warn'}" data-testid="cron-status-${safe}">${enabled ? 'Active' : 'Disabled'}</span></td>
                 <td class="actions"><div class="ui-row" style="justify-content:flex-end;">
-                    <button class="ui-btn small" data-cron-action="toggle" data-cron-id="${safe}" data-testid="cron-action-${safe}-toggle">${enabled ? `${uiIcon('pause', 12)} Disable` : `${uiIcon('play', 12)} Enable`}</button>
+                    <button class="ui-btn small" data-cron-action="toggle" data-cron-id="${safe}" data-testid="cron-action-${safe}-toggle">${enabled ? `${uiIcon('pause', ICON_SIZES.sm)} Disable` : `${uiIcon('play', ICON_SIZES.sm)} Enable`}</button>
                     <button class="ui-btn small" data-cron-action="edit" data-cron-id="${safe}" data-testid="cron-action-${safe}-edit">Edit</button>
                     <button class="ui-btn small danger" data-cron-action="delete" data-cron-id="${safe}" data-testid="cron-action-${safe}-delete">Delete</button>
                 </div></td>

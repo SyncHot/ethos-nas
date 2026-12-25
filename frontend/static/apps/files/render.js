@@ -8,7 +8,7 @@
 // binding imported from files.js is only read inside function bodies, never at
 // module-evaluation time (same pattern as files/ops.js and files/dnd.js).
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../../core/utils.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import { apiFetch } from '../../core/api.js';
 import { _videoPlayer } from './video.js';
 import { _closeContextMenu } from './contextmenu.js';
@@ -66,12 +66,12 @@ export function fmRenderGridView(container, files, path, state) {
         // File Manager always uses the plain 320 px frame: no cinematic size,
         // no face-detection crop (face=0 uses its own cache slot server-side).
         const vidSize = 320;
-        const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', 13)}</span>` : '';
+        const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', ICON_SIZES.md)}</span>` : '';
         let iconHtml = '';
         if (isImg) {
             iconHtml = `<div class="fm-file-thumb-wrap"><img class="fm-grid-thumb" draggable="false" data-src="/api/files/thumbnail?path=${encodeURIComponent(f.path||'')}&size=${thumbSize}&token=${tk}" alt=""></div>`;
         } else if (isVid) {
-            iconHtml = `<div class="fm-file-thumb-wrap fm-video-thumb"><img class="fm-grid-thumb" draggable="false" data-vid-src="/api/files/video-thumbnail?path=${encodeURIComponent(f.path||'')}&size=${vidSize}&face=0&token=${tk}" alt=""><div class="fm-video-play-badge">${uiIcon('play', 16)}</div></div>`;
+            iconHtml = `<div class="fm-file-thumb-wrap fm-video-thumb"><img class="fm-grid-thumb" draggable="false" data-vid-src="/api/files/video-thumbnail?path=${encodeURIComponent(f.path||'')}&size=${vidSize}&face=0&token=${tk}" alt=""><div class="fm-video-play-badge">${uiIcon('play', ICON_SIZES.xl)}</div></div>`;
         } else {
             iconHtml = `<div class="fm-file-icon">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}</div>`;
         }
@@ -237,7 +237,7 @@ export function fmRenderListView(container, files, path, state) {
     </tr></thead><tbody>`;
     if (path !== '/' && path !== '') { const pp = path.substring(0, path.lastIndexOf('/')) || '/'; html += `<tr data-action="fm-navigate" data-path="${escapeAttr(pp)}"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon('..', 'dir')}</span><span style="color: var(--text-2);">..</span></span></td><td class="fm-col-size">—</td><td class="fm-col-kind" style="color: var(--text-3);">Parent folder</td><td class="fm-col-date" style="color: var(--text-3);">—</td><td class="fm-col-owner">—</td><td class="fm-col-perm">—</td></tr>`; }
     const sorted = _fmSortFiles(files, state);
-    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', 13)}</span>` : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
+    for (const f of sorted) { const sel = state.selected.has(f.name); const star = _fmIsFavorite(f.path) ? `<span class="fm-item-star" title="Favorite">${uiIcon('star', ICON_SIZES.md)}</span>` : ''; const tip = f.is_dir ? `${f.name} — Folder` : `${f.name} — ${formatBytes(f.size || 0)}${f.modified ? ' · ' + _fmFullDate(f.modified) : ''}`; html += `<tr class="fm-list-row ${sel ? 'selected' : ''}" draggable="true" title="${escapeAttr(tip)}" data-name="${escapeAttr(f.name)}" data-isdir="${f.is_dir}" data-path="${escapeAttr(f.path||'')}" data-action="fm-select" data-dblclick-action="fm-open" data-contextmenu-action="fm-item-context"><td class="fm-col-name"><span><span class="fm-list-ic">${getFileIcon(f.name, f.is_dir ? 'dir' : 'file')}${star}</span><span class="fm-file-name-inline" style="color:${sel ? 'var(--fm-accent)' : ''};">${escapeHtml(f.name)}</span></span></td><td class="fm-col-size" style="font-family:monospace;color: var(--text-2);">${f.is_dir ? '—' : formatBytes(f.size || 0)}</td><td class="fm-col-kind" style="color: var(--text-3);font-size:11px;">${_getFileKind(f)}</td><td class="fm-col-date" style="color: var(--text-2);">${f.modified ? _fmFullDate(f.modified) : '—'}</td><td class="fm-col-owner" title="${escapeAttr(f.owner ? (f.owner + (f.group ? ':' + f.group : '')) : '')}">${escapeHtml(f.owner || '—')}</td><td class="fm-col-perm">${escapeHtml(f.permissions || '—')}</td></tr>`; }
     html += '</tbody></table>'; container.innerHTML = html || _FM_EMPTY_STATE_HTML;
 }
 

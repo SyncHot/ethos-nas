@@ -6,7 +6,7 @@
 import { getVisibleApps, addToDesktop, removeFromDesktop, toggleDesktop } from '../core/desktop-layout.js';
 import { getRegistry, refreshDesktopIcons, setPkgIconData } from '../core/registry.js';
 import { getAppIcon } from '../core/app-icons.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { setPackageIdentity } from '../core/window-manager.js';
 import { refreshPackageRibbons } from '../core/package-ribbon.js';
 import { logWarn } from '../core/logger.js';
@@ -240,7 +240,7 @@ function _showItemCtx(x, y, app) {
         if (a.icon) {
             const ic = document.createElement('span');
             ic.style.display = 'inline-flex';
-            ic.innerHTML = uiIcon(a.icon, 14);
+            ic.innerHTML = uiIcon(a.icon, ICON_SIZES.lg);
             el.appendChild(ic);
         }
         el.appendChild(document.createTextNode(a.label));

@@ -8,7 +8,7 @@
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../../core/utils.js';
 import { apiFetch, readErrorDetail } from '../../core/api.js';
 import { addNotification } from '../../core/notification-center.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import { _closeContextMenu } from './contextmenu.js';
 import { _videoPlayer, fmOpenVideoPlayer, fmCloseVideoPlayer } from './video.js';
 import {
@@ -62,7 +62,7 @@ export async function _showProperties(path, isDir) {
     // On-demand folder size (#45): /api/files/stat only returns item_count for
     // directories — the recursive byte walk is capped server-side, so it runs
     // when the user asks for it instead of on every Properties open.
-    if (isDir && fileData) rowsHtml += `<span class="fm-props-label"></span><span class="fm-props-value"><button class="fm-act-btn" data-testid="fm-props-calc-size" style="font-size:11px;padding:3px 8px;">${uiIcon('ruler', 13)} Calculate folder size</button></span>`;
+    if (isDir && fileData) rowsHtml += `<span class="fm-props-label"></span><span class="fm-props-value"><button class="fm-act-btn" data-testid="fm-props-calc-size" style="font-size:11px;padding:3px 8px;">${uiIcon('ruler', ICON_SIZES.md)} Calculate folder size</button></span>`;
     if (modified !== '\u2014') rowsHtml += `<span class="fm-props-label">Modified</span><span class="fm-props-value">${escapeHtml(modified)}</span>`;
     if (owner) rowsHtml += `<span class="fm-props-label">Owner</span><span class="fm-props-value mono">${escapeHtml(owner)}</span>`;
     if (permissions) rowsHtml += `<span class="fm-props-label">Permissions</span><span class="fm-props-value mono">${escapeHtml(permissions)}</span>`;
@@ -101,7 +101,7 @@ export async function _showProperties(path, isDir) {
             } catch (e) {
                 addNotification(e.message, 'error');
                 calcBtn.disabled = false;
-                calcBtn.innerHTML = `${uiIcon('ruler', 13)} Calculate folder size`;
+                calcBtn.innerHTML = `${uiIcon('ruler', ICON_SIZES.md)} Calculate folder size`;
             }
         };
     }
@@ -149,8 +149,8 @@ export function fmShowPreview(path, isDir) {
             <div class="fm-preview-header">
                 <span class="fm-preview-title" data-testid="fm-preview-name">${isDir ? 'Folder' : escapeHtml(fileName)}</span>
                 <div class="fm-preview-actions">
-                    ${canEdit ? `<button class="fm-preview-action" data-testid="fm-preview-edit" title="Open in Code Editor">${uiIcon('edit', 14)}</button>` : ''}
-                    <button class="fm-preview-action" data-testid="fm-preview-download" title="Download">${uiIcon('download', 14)}</button>
+                    ${canEdit ? `<button class="fm-preview-action" data-testid="fm-preview-edit" title="Open in Code Editor">${uiIcon('edit', ICON_SIZES.lg)}</button>` : ''}
+                    <button class="fm-preview-action" data-testid="fm-preview-download" title="Download">${uiIcon('download', ICON_SIZES.lg)}</button>
                     <button class="fm-preview-close" data-testid="fm-preview-close" title="Close">&times;</button>
                 </div>
             </div>
@@ -280,7 +280,7 @@ export function fmShowShortcuts() {
     el.className = 'fm-shortcuts-overlay';
     el.setAttribute('data-testid', 'fm-shortcuts');
     el.innerHTML = `<div class="fm-shortcuts-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
-        <div class="fm-shortcuts-head"><span>${uiIcon('keyboard', 14)} Keyboard shortcuts</span><button class="fm-props-close" data-testid="fm-shortcuts-close" aria-label="Close">${uiIcon('close', 14)}</button></div>
+        <div class="fm-shortcuts-head"><span>${uiIcon('keyboard', ICON_SIZES.lg)} Keyboard shortcuts</span><button class="fm-props-close" data-testid="fm-shortcuts-close" aria-label="Close">${uiIcon('close', ICON_SIZES.lg)}</button></div>
         <div class="fm-shortcuts-body">${groups}</div>
     </div>`;
     document.body.appendChild(el);

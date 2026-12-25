@@ -4,7 +4,7 @@
 // Security · Appearance · About (docs/app-ui.md). Every section loads lazily into the
 // shared `core/ui-shell.js` view; no inline styles, no window globals, no raw fetch.
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { apiRequest, notifySessionEnd } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from '../core/modal.js';
@@ -179,10 +179,10 @@ async function renderHealth(isCurrent) {
         <section class="ui-panel" data-testid="settings-health-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('activity', 13)} Health monitor</h2>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Health monitor</h2>
                     <p class="ui-muted">${_healthSummary(health)}</p>
                 </div>
-                <button class="ui-btn small" data-action="health-run">${uiIcon('play', 12)} Run check now</button>
+                <button class="ui-btn small" data-action="health-run">${uiIcon('play', ICON_SIZES.sm)} Run check now</button>
             </div>
             <div class="ui-panel-body ui-list">${_healthRows(health)}</div>
         </section>`;
@@ -282,15 +282,15 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel" data-testid="core-update-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('download', 13)} EthOS NAS <span class="ui-tag" data-testid="core-version">…</span></h2>
+                    <h2>${uiIcon('download', ICON_SIZES.md)} EthOS NAS <span class="ui-tag" data-testid="core-version">…</span></h2>
                     <p class="ui-muted" data-testid="core-update-status">Loading update status…</p>
                 </div>
                 <div class="ui-row">
                     <a class="ui-btn small" data-testid="core-update-download"
                        target="_blank" rel="noopener" hidden></a>
                     ${isAdmin
-                        ? `<button class="ui-btn small" data-action="update-check" data-testid="core-update-check">${uiIcon('refresh', 12)} Check for updates</button>
-                           <button class="ui-btn small primary" data-action="update-apply" data-testid="core-update-apply" hidden>${uiIcon('download', 12)} Update now</button>`
+                        ? `<button class="ui-btn small" data-action="update-check" data-testid="core-update-check">${uiIcon('refresh', ICON_SIZES.sm)} Check for updates</button>
+                           <button class="ui-btn small primary" data-action="update-apply" data-testid="core-update-apply" hidden>${uiIcon('download', ICON_SIZES.sm)} Update now</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
             </div>
@@ -301,7 +301,7 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('phone', 13)} Android apps</h2>
+                    <h2>${uiIcon('phone', ICON_SIZES.md)} Android apps</h2>
                     <p class="ui-muted">APK versions come from the same endpoint the apps poll for self-updates.</p>
                 </div>
                 <span class="ui-tag is-info">APK</span>
@@ -317,7 +317,7 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('network', 13)} Browser extension</h2>
+                    <h2>${uiIcon('network', ICON_SIZES.md)} Browser extension</h2>
                     <p class="ui-muted">EthOS NAS Downloader for Chrome, Edge, Brave and Vivaldi —
                         right-click links and magnets into the Download Manager.</p>
                 </div>
@@ -325,7 +325,7 @@ async function renderUpdates(isCurrent) {
             </div>
             <div class="ui-panel-body ui-row">
                 <a class="ui-btn small primary" data-testid="extension-download"
-                   target="_blank" rel="noopener" hidden>${uiIcon('download', 12)} Download</a>
+                   target="_blank" rel="noopener" hidden>${uiIcon('download', ICON_SIZES.sm)} Download</a>
                 <span class="ui-muted" data-testid="extension-hint">Unpack the zip, open
                     <code>chrome://extensions</code>, enable Developer mode and choose
                     <em>Load unpacked</em>.</span>
@@ -335,7 +335,7 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('music', 13)} Music on your phone</h2>
+                    <h2>${uiIcon('music', ICON_SIZES.md)} Music on your phone</h2>
                     <p class="ui-muted">Music has no APK any more — the phone player is an installable web app
                         with the same account, playlists and offline downloads.</p>
                 </div>
@@ -343,7 +343,7 @@ async function renderUpdates(isCurrent) {
             </div>
             <div class="ui-panel-body ui-row">
                 <a class="ui-btn small primary" data-testid="music-pwa-link" href="/music"
-                   target="_blank" rel="noopener">${uiIcon('music', 12)} Open /music</a>
+                   target="_blank" rel="noopener">${uiIcon('music', ICON_SIZES.sm)} Open /music</a>
                 <span class="ui-muted">Install it from the browser menu (“Add to Home screen”).
                     Every track in a playlist downloads to the device (needs HTTPS).</span>
             </div>
@@ -352,7 +352,7 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('book', 13)} Books on your phone</h2>
+                    <h2>${uiIcon('book', ICON_SIZES.md)} Books on your phone</h2>
                     <p class="ui-muted">Audiobooks play with the screen off and downloaded EPUB/PDF titles open
                         without a network — same library, progress and reader settings as the desktop window.</p>
                 </div>
@@ -360,7 +360,7 @@ async function renderUpdates(isCurrent) {
             </div>
             <div class="ui-panel-body ui-row">
                 <a class="ui-btn small primary" data-testid="books-pwa-link" href="/books"
-                   target="_blank" rel="noopener">${uiIcon('book', 12)} Open /books</a>
+                   target="_blank" rel="noopener">${uiIcon('book', ICON_SIZES.sm)} Open /books</a>
                 <span class="ui-muted">Add books and folders in the Books window first; the phone app reads the
                     same per-account library. Downloads need HTTPS.</span>
             </div>
@@ -369,7 +369,7 @@ async function renderUpdates(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('terminal', 13)} Terminal on your phone</h2>
+                    <h2>${uiIcon('terminal', ICON_SIZES.md)} Terminal on your phone</h2>
                     <p class="ui-muted">An installable terminal — host, container and AI agent sessions with the
                         same tmux persistence as the desktop window, plus a notification when a long command or
                         the session finishes.</p>
@@ -378,7 +378,7 @@ async function renderUpdates(isCurrent) {
             </div>
             <div class="ui-panel-body ui-row">
                 <a class="ui-btn small primary" data-testid="terminal-pwa-link" href="/terminal"
-                   target="_blank" rel="noopener">${uiIcon('terminal', 12)} Open /terminal</a>
+                   target="_blank" rel="noopener">${uiIcon('terminal', ICON_SIZES.sm)} Open /terminal</a>
                 <span class="ui-muted">Admin accounts only — a shell bypasses file permissions. Install it from
                     the browser menu (“Add to Home screen”).</span>
             </div>
@@ -435,7 +435,7 @@ async function _fillCoreUpdate(isCurrent) {
         if (downloadUrl) {
             const targetVersion = downloadTarget.version || current.version || '';
             downloadEl.href = downloadUrl;
-            downloadEl.innerHTML = `${uiIcon('download', 12)} Download v${escapeHtml(targetVersion)}`;
+            downloadEl.innerHTML = `${uiIcon('download', ICON_SIZES.sm)} Download v${escapeHtml(targetVersion)}`;
             downloadEl.title = `Download the v${targetVersion} source archive from GitHub`;
             downloadEl.hidden = false;
         } else {
@@ -515,10 +515,10 @@ async function _fillApkRows(isCurrent) {
         }
         const link = data
             ? `<a class="ui-btn small" data-testid="${escapeAttr(app.linkTestId)}"
-                    href="${escapeAttr(_withToken(data.url || `/api/app/download?app=${app.id}`))}">${uiIcon('download', 11)} Download</a>`
-            : `<span class="ui-btn small" aria-disabled="true" data-testid="${escapeAttr(app.linkTestId)}"${missing ? ' title="No APK is deployed on this server"' : ''}>${uiIcon('download', 11)} Download</span>`;
+                    href="${escapeAttr(_withToken(data.url || `/api/app/download?app=${app.id}`))}">${uiIcon('download', ICON_SIZES.sm)} Download</a>`
+            : `<span class="ui-btn small" aria-disabled="true" data-testid="${escapeAttr(app.linkTestId)}"${missing ? ' title="No APK is deployed on this server"' : ''}>${uiIcon('download', ICON_SIZES.sm)} Download</span>`;
         return `<tr>
-            <td>${uiIcon(app.icon, 13)} ${escapeHtml(app.label)}</td>
+            <td>${uiIcon(app.icon, ICON_SIZES.md)} ${escapeHtml(app.label)}</td>
             <td>${version}</td>
             <td class="actions">${link}</td>
         </tr>`;
@@ -773,15 +773,15 @@ async function renderSystem(isCurrent) {
         <section class="ui-panel" data-testid="settings-os-image-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('disk', 13)} EthOS OS <span class="ui-tag" data-testid="settings-os-image-version">${escapeHtml(imageIdentity.version || 'unknown')}</span></h2>
+                    <h2>${uiIcon('disk', ICON_SIZES.md)} EthOS OS <span class="ui-tag" data-testid="settings-os-image-version">${escapeHtml(imageIdentity.version || 'unknown')}</span></h2>
                     <p class="ui-muted${imageTone ? ` ${imageTone}` : ''}" data-testid="settings-os-image-status">${escapeHtml(imageStatus)}</p>
                 </div>
                 <div class="ui-row">
                     ${isAdmin
-                        ? `<button class="ui-btn small" data-action="os-image-check" data-testid="settings-os-image-check">${uiIcon('refresh', 12)} Check</button>
-                           <button class="ui-btn small" data-action="os-image-download" data-testid="settings-os-image-download" ${imageAb && imageAvailable && !imageReady && !imageBusy ? '' : 'hidden'}>${uiIcon('download', 12)} Download</button>
-                           <button class="ui-btn small primary" data-action="os-image-install" data-testid="settings-os-image-install" ${imageAb && imageReady && !imageBusy && !imageStaged ? '' : 'hidden'}>${uiIcon('disk', 12)} Install to standby</button>
-                           <button class="ui-btn small danger" data-action="os-image-reboot" data-testid="settings-os-image-reboot" ${imageStaged ? '' : 'hidden'}>${uiIcon('refresh', 12)} Reboot to apply</button>`
+                        ? `<button class="ui-btn small" data-action="os-image-check" data-testid="settings-os-image-check">${uiIcon('refresh', ICON_SIZES.sm)} Check</button>
+                           <button class="ui-btn small" data-action="os-image-download" data-testid="settings-os-image-download" ${imageAb && imageAvailable && !imageReady && !imageBusy ? '' : 'hidden'}>${uiIcon('download', ICON_SIZES.sm)} Download</button>
+                           <button class="ui-btn small primary" data-action="os-image-install" data-testid="settings-os-image-install" ${imageAb && imageReady && !imageBusy && !imageStaged ? '' : 'hidden'}>${uiIcon('disk', ICON_SIZES.sm)} Install to standby</button>
+                           <button class="ui-btn small danger" data-action="os-image-reboot" data-testid="settings-os-image-reboot" ${imageStaged ? '' : 'hidden'}>${uiIcon('refresh', ICON_SIZES.sm)} Reboot to apply</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
             </div>
@@ -801,13 +801,13 @@ async function renderSystem(isCurrent) {
         <section class="ui-panel" data-testid="settings-system-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('download', 13)} Ubuntu <span class="ui-tag" data-testid="settings-os-version">${escapeHtml(os.pretty || 'Linux')}</span></h2>
+                    <h2>${uiIcon('download', ICON_SIZES.md)} Ubuntu <span class="ui-tag" data-testid="settings-os-version">${escapeHtml(os.pretty || 'Linux')}</span></h2>
                     <p class="ui-muted${tone ? ` ${tone}` : ''}" data-testid="settings-os-status">${escapeHtml(statusText)}</p>
                 </div>
                 <div class="ui-row">
                     ${isAdmin
-                        ? `<button class="ui-btn small" data-action="os-check" data-testid="settings-os-check">${uiIcon('refresh', 12)} Check for updates</button>
-                           <button class="ui-btn small primary" data-action="os-apply" data-testid="settings-os-apply" ${canApply ? '' : 'hidden'}>${uiIcon('download', 12)} Install updates</button>`
+                        ? `<button class="ui-btn small" data-action="os-check" data-testid="settings-os-check">${uiIcon('refresh', ICON_SIZES.sm)} Check for updates</button>
+                           <button class="ui-btn small primary" data-action="os-apply" data-testid="settings-os-apply" ${canApply ? '' : 'hidden'}>${uiIcon('download', ICON_SIZES.sm)} Install updates</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
             </div>
@@ -824,7 +824,7 @@ async function renderSystem(isCurrent) {
             ? `<section class="ui-panel">
                     <div class="ui-toolbar">
                         <div>
-                            <h2>${uiIcon('download', 13)} Available updates</h2>
+                            <h2>${uiIcon('download', ICON_SIZES.md)} Available updates</h2>
                             <p class="ui-muted">${count} package(s)${security ? ` · ${security} security` : ''} · apt installs them without removing anything</p>
                         </div>
                         <span class="ui-tag">apt</span>
@@ -843,11 +843,11 @@ async function renderSystem(isCurrent) {
             ? `<section class="ui-panel" data-testid="settings-os-reboot-card">
                     <div class="ui-toolbar">
                         <div>
-                            <h2>${uiIcon('alert', 13)} Reboot required</h2>
+                            <h2>${uiIcon('alert', ICON_SIZES.md)} Reboot required</h2>
                             <p class="ui-muted">Ubuntu installed updates that need a restart${rebootNames.length ? ` (${escapeHtml(rebootNames.join(', '))})` : ''}. Nothing restarts on its own.</p>
                         </div>
                         ${isAdmin
-                            ? `<button class="ui-btn danger" data-action="os-reboot" data-testid="settings-os-reboot">${uiIcon('refresh', 12)} Restart now</button>`
+                            ? `<button class="ui-btn danger" data-action="os-reboot" data-testid="settings-os-reboot">${uiIcon('refresh', ICON_SIZES.sm)} Restart now</button>`
                             : '<span class="ui-tag">Admin required</span>'}
                     </div>
                 </section>`
@@ -1139,7 +1139,7 @@ async function renderMaintenance(isCurrent) {
             </div>
             <p class="ui-muted">${escapeHtml(retentionHint)}</p>
             <div class="ui-form-actions">
-                <button class="ui-btn primary" data-testid="retention-save" data-action="retention-save">${uiIcon('check', 12)} Save</button>
+                <button class="ui-btn primary" data-testid="retention-save" data-action="retention-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
             </div>`
         : '<span class="ui-tag">Admin required</span>';
 
@@ -1155,14 +1155,14 @@ async function renderMaintenance(isCurrent) {
         <section class="ui-panel" data-testid="settings-caches-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('disk', 13)} Caches &amp; recycle bin</h2>
+                    <h2>${uiIcon('disk', ICON_SIZES.md)} Caches &amp; recycle bin</h2>
                     <p class="ui-muted">${usage
                         ? `${escapeHtml(formatBytes(usage.total_bytes || 0))} in ${Number(usage.total_files) || 0} file(s) — swept automatically`
                         : 'Cache usage is unavailable.'}</p>
                 </div>
                 <div class="ui-row">
                     ${isAdmin
-                        ? `<button class="ui-btn small" data-action="cache-sweep">${uiIcon('trash', 12)} Clean now</button>`
+                        ? `<button class="ui-btn small" data-action="cache-sweep">${uiIcon('trash', ICON_SIZES.sm)} Clean now</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
             </div>
@@ -1181,7 +1181,7 @@ async function renderMaintenance(isCurrent) {
         <section class="ui-panel" data-testid="health-config-row">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('activity', 13)} Health thresholds</h2>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Health thresholds</h2>
                     <p class="ui-muted">Warnings are raised and cleared at these values. Cooldown suppresses repeats.</p>
                 </div>
             </div>
@@ -1196,8 +1196,8 @@ async function renderMaintenance(isCurrent) {
                     ${_numberField('healthCfgInterval', 'Check interval (s)', monitor.interval_seconds, 30, 86400, 30)}
                 </div>
                 <div class="ui-form-actions">
-                    <button class="ui-btn" data-action="health-reset">${uiIcon('refresh', 12)} Reset to defaults</button>
-                    <button class="ui-btn primary" data-testid="health-cfg-save" data-action="health-save">${uiIcon('check', 12)} Save</button>
+                    <button class="ui-btn" data-action="health-reset">${uiIcon('refresh', ICON_SIZES.sm)} Reset to defaults</button>
+                    <button class="ui-btn primary" data-testid="health-cfg-save" data-action="health-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
                 </div>
             </div>
         </section>
@@ -1205,14 +1205,14 @@ async function renderMaintenance(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('alert', 13)} Danger zone</h2>
+                    <h2>${uiIcon('alert', ICON_SIZES.md)} Danger zone</h2>
                     <p class="ui-muted">These actions interrupt everyone using the NAS. Settings stay saved.</p>
                 </div>
                 ${isAdmin ? '' : '<span class="ui-tag">Admin required</span>'}
             </div>
             <div class="ui-panel-body ui-row">
-                <button class="ui-btn" data-action="restart" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', 12)} Restart application</button>
-                <button class="ui-btn danger" data-action="reboot" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', 12)} Reboot server</button>
+                <button class="ui-btn" data-action="restart" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Restart application</button>
+                <button class="ui-btn danger" data-action="reboot" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Reboot server</button>
             </div>
         </section>`;
 
@@ -1330,9 +1330,9 @@ function _powerEntryRow(entry, isAdmin) {
         : '';
     const actions = isAdmin
         ? `<td class="num">
-                <button class="ui-btn small" data-action="power-send" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-send">${uiIcon('play', 12)} Send now</button>
-                <button class="ui-btn small" data-action="power-edit" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-edit">${uiIcon('edit', 12)} Edit</button>
-                <button class="ui-btn small danger" data-action="power-delete" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-delete">${uiIcon('trash', 12)} Delete</button>
+                <button class="ui-btn small" data-action="power-send" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-send">${uiIcon('play', ICON_SIZES.sm)} Send now</button>
+                <button class="ui-btn small" data-action="power-edit" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-edit">${uiIcon('edit', ICON_SIZES.sm)} Edit</button>
+                <button class="ui-btn small danger" data-action="power-delete" data-id="${escapeAttr(entry.id)}" data-testid="settings-power-delete">${uiIcon('trash', ICON_SIZES.sm)} Delete</button>
            </td>`
         : '';
     return `<tr>
@@ -1366,7 +1366,7 @@ async function renderTasks(isCurrent) {
         <section class="ui-panel" data-testid="settings-tasks-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('activity', 13)} Task Scheduler</h2>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Task Scheduler</h2>
                     <p class="ui-muted">Backup schedules and EthOS-managed cron jobs in one place. Toggles persist across restarts; the existing schedulers keep firing them.</p>
                 </div>
             </div>
@@ -1452,12 +1452,12 @@ async function renderPower(isCurrent) {
         <section class="ui-panel" data-testid="settings-power-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('activity', 13)} Power &amp; Wake-on-LAN</h2>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Power &amp; Wake-on-LAN</h2>
                     <p class="ui-muted">Entries persist across restarts. "Send now" fires the magic packet immediately; a scheduled time is stored for a future trigger.</p>
                 </div>
                 <div class="ui-row">
                     ${isAdmin
-                        ? `<button class="ui-btn small primary" data-action="power-add" data-testid="settings-power-add">${uiIcon('plus', 12)} Add entry</button>`
+                        ? `<button class="ui-btn small primary" data-action="power-add" data-testid="settings-power-add">${uiIcon('plus', ICON_SIZES.sm)} Add entry</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
             </div>
@@ -1503,12 +1503,12 @@ function _shutdownPolicySection(policyView, isAdmin) {
         <section class="ui-panel" data-testid="settings-shutdown-policy-card">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('activity', 13)} Auto-shutdown policy</h2>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Auto-shutdown policy</h2>
                     <p class="ui-muted">While the UPS discharges past these thresholds for the delay period, EthOS gracefully shuts down. Dry-run evaluates and reports without powering off.</p>
                 </div>
                 <div class="ui-row">
                     ${isAdmin && policy
-                        ? `<button class="ui-btn small" data-action="shutdown-policy-test" data-testid="settings-shutdown-policy-test">${uiIcon('activity', 12)} Test run</button>
+                        ? `<button class="ui-btn small" data-action="shutdown-policy-test" data-testid="settings-shutdown-policy-test">${uiIcon('activity', ICON_SIZES.sm)} Test run</button>
                            <button class="ui-btn small primary" data-action="shutdown-policy-save" data-testid="settings-shutdown-policy-save">Save policy</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
@@ -1719,7 +1719,7 @@ async function renderUsers(isCurrent) {
         if (!isCurrent()) return;
         shell.view.innerHTML = `
             <section class="ui-panel">
-                <h2>${uiIcon('users', 13)} Accounts</h2>
+                <h2>${uiIcon('users', ICON_SIZES.md)} Accounts</h2>
                 <div class="ui-panel-body">
                     <p class="ui-muted">Could not load accounts — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>
                 </div>
@@ -1739,12 +1739,12 @@ async function renderUsers(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('users', 13)} Accounts</h2>
+                    <h2>${uiIcon('users', ICON_SIZES.md)} Accounts</h2>
                     <p class="ui-muted">${users.length} account${users.length === 1 ? '' : 's'} · Linux accounts authenticated through PAM</p>
                 </div>
                 <div class="ui-row">
-                    <button class="ui-btn small" data-action="users-refresh" data-testid="settings-users-refresh">${uiIcon('refresh', 12)} Refresh</button>
-                    <button class="ui-btn small primary" data-action="users-add" data-testid="settings-users-add">${uiIcon('plus', 12)} Add user</button>
+                    <button class="ui-btn small" data-action="users-refresh" data-testid="settings-users-refresh">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
+                    <button class="ui-btn small primary" data-action="users-add" data-testid="settings-users-add">${uiIcon('plus', ICON_SIZES.sm)} Add user</button>
                 </div>
             </div>
             <div class="ui-panel-body ui-table-wrap">
@@ -1756,7 +1756,7 @@ async function renderUsers(isCurrent) {
         </section>
 
         <section class="ui-panel">
-            <h2>${uiIcon('info', 13)} How accounts work</h2>
+            <h2>${uiIcon('info', ICON_SIZES.md)} How accounts work</h2>
             <div class="ui-panel-body ui-list">
                 <div class="ui-list-row"><span class="ui-tag is-info">linux</span><span class="ui-list-row-main">Every EthOS account is a Linux account. PAM authenticates it, its home directory is <code class="ui-code">/home/&lt;user&gt;</code>, and the same name is reused for Samba shares.</span></div>
                 <div class="ui-list-row"><span class="ui-tag is-warn">roles</span><span class="ui-list-row-main"><code class="ui-code">admin</code> has full system access. <code class="ui-code">user</code> is limited to its own home plus <code class="ui-code">/mnt</code> and <code class="ui-code">/media</code>.</span></div>
@@ -1796,7 +1796,7 @@ function _userRow(user, me) {
     const home = user.home ? escapeHtml(user.home) : '<span class="ui-muted">no Linux account</span>';
     const disabled = status !== 'active';
     return `<tr data-testid="settings-users-row-${escapeAttr(name)}">
-        <td>${uiIcon('users', 13)} ${escapeHtml(name)} ${isMe ? '<span class="ui-tag is-info">you</span>' : ''}</td>
+        <td>${uiIcon('users', ICON_SIZES.md)} ${escapeHtml(name)} ${isMe ? '<span class="ui-tag is-info">you</span>' : ''}</td>
         <td><span class="ui-tag ${roleTone}">${escapeHtml(user.role || 'user')}</span></td>
         <td><span class="ui-tag ${statusTone}">${escapeHtml(status)}</span></td>
         <td class="path">${home}</td>
@@ -2083,7 +2083,7 @@ async function renderSecurity(isCurrent) {
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel">
-                <h2>${uiIcon('lock', 13)} Session</h2>
+                <h2>${uiIcon('lock', ICON_SIZES.md)} Session</h2>
                 <div class="ui-panel-body">
                     ${_kv([
                         ['Authenticated', `<span class="ui-tag ${session.valid ? 'is-ok' : 'is-bad'}">${session.valid ? 'Yes' : 'No'}</span>`],
@@ -2095,21 +2095,21 @@ async function renderSecurity(isCurrent) {
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('phone', 13)} API keys</h2>
+                <h2>${uiIcon('phone', ICON_SIZES.md)} API keys</h2>
                 <div class="ui-panel-body" data-testid="api-key-card">
                     <p class="ui-muted">Loading…</p>
                 </div>
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('lock', 13)} Two-factor authentication</h2>
+                <h2>${uiIcon('lock', ICON_SIZES.md)} Two-factor authentication</h2>
                 <div class="ui-panel-body" data-testid="totp-card">
                     <p class="ui-muted">Loading…</p>
                 </div>
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('users', 13)} Active sessions</h2>
+                <h2>${uiIcon('users', ICON_SIZES.md)} Active sessions</h2>
                 <div class="ui-panel-body" data-testid="sessions-card">
                     <p class="ui-muted">Loading…</p>
                 </div>
@@ -2117,7 +2117,7 @@ async function renderSecurity(isCurrent) {
         </div>
 
         <section class="ui-panel">
-            <h2>${uiIcon('alert', 13)} Security notes</h2>
+            <h2>${uiIcon('alert', ICON_SIZES.md)} Security notes</h2>
             <div class="ui-panel-body ui-list">
                 <div class="ui-list-row"><span class="ui-tag is-warn">secret</span><span class="ui-list-row-main">Set <code class="ui-code">ETHOS_JWT_SECRET</code> to a strong random value in production.</span></div>
                 <div class="ui-list-row"><span class="ui-tag is-info">cors</span><span class="ui-list-row-main">Restrict origins with <code class="ui-code">ETHOS_CORS_ORIGINS</code>.</span></div>
@@ -2170,7 +2170,7 @@ function _formatSeen(iso) {
 function _sessionRow(s) {
     const label = _deviceLabel(s.device);
     const seen = _formatSeen(s.last_seen || s.created_at);
-    const action = `<button class="ui-btn small danger" data-action="session-revoke" data-session-id="${escapeAttr(s.id || '')}" data-current="${s.current ? '1' : ''}">${uiIcon('trash', 12)} Revoke</button>`;
+    const action = `<button class="ui-btn small danger" data-action="session-revoke" data-session-id="${escapeAttr(s.id || '')}" data-current="${s.current ? '1' : ''}">${uiIcon('trash', ICON_SIZES.sm)} Revoke</button>`;
     return `<div class="ui-list-row" data-testid="session-row">
         <span class="ui-tag ${s.current ? 'is-ok' : 'is-info'}">${s.current ? 'This device' : 'Session'}</span>
         <span class="ui-list-row-main">${escapeHtml(label)}${seen ? ` <span class="ui-muted">· last seen ${escapeHtml(seen)}</span>` : ''}${s.ip ? ` <span class="ui-muted mono">${escapeHtml(s.ip)}</span>` : ''}</span>
@@ -2259,8 +2259,8 @@ async function _fillTotp(isCurrent) {
             <span class="ui-tag ${enabled ? 'is-ok' : 'is-bad'}">${enabled ? 'Enabled' : 'Disabled'}</span>
             <span class="ui-list-row-main">${enabled ? `${Number(data.recovery_remaining) || 0} recovery code(s) left` : 'No second factor configured'}</span>
             ${enabled
-                ? `<button class="ui-btn small danger" data-action="totp-disable">${uiIcon('trash', 12)} Disable…</button>`
-                : `<button class="ui-btn small" data-action="totp-start">${uiIcon('plus', 12)} Enable…</button>`}
+                ? `<button class="ui-btn small danger" data-action="totp-disable">${uiIcon('trash', ICON_SIZES.sm)} Disable…</button>`
+                : `<button class="ui-btn small" data-action="totp-start">${uiIcon('plus', ICON_SIZES.sm)} Enable…</button>`}
         </div>
         <div data-testid="totp-enroll"></div>`;
 
@@ -2285,7 +2285,7 @@ async function _totpEnrollFlow(card) {
             <span class="ui-code mono" data-testid="totp-secret">${escapeHtml(material.secret || '')}</span></p>
         <div class="ui-row ui-panel-body">
             <input class="ui-input" data-testid="totp-code" inputmode="numeric" maxlength="6" placeholder="6-digit code from the app" aria-label="TOTP code">
-            <button class="ui-btn small" data-action="totp-confirm">${uiIcon('lock', 12)} Confirm &amp; enable</button>
+            <button class="ui-btn small" data-action="totp-confirm">${uiIcon('lock', ICON_SIZES.sm)} Confirm &amp; enable</button>
         </div>
         <p class="ui-muted" data-testid="totp-enroll-error"></p>`;
 
@@ -2317,7 +2317,7 @@ function _totpRecoveryPanel(box, result) {
             ${codes.map((c) => `<div class="ui-list-row"><span class="ui-list-row-main mono">${escapeHtml(c)}</span></div>`).join('')}
         </div>
         <div class="ui-row ui-panel-body">
-            <button class="ui-btn small" data-action="totp-copy-recovery">${uiIcon('edit', 12)} Copy all</button>
+            <button class="ui-btn small" data-action="totp-copy-recovery">${uiIcon('edit', ICON_SIZES.sm)} Copy all</button>
         </div>`;
     box.querySelector('[data-action="totp-copy-recovery"]')?.addEventListener('click', async () => {
         try {
@@ -2370,7 +2370,7 @@ function _apiKeyRow(key) {
     const created = key.created_at ? escapeHtml(String(key.created_at).slice(0, 10)) : '';
     const action = revoked
         ? `<span class="ui-muted">revoked</span>`
-        : `<button class="ui-btn small danger" data-action="api-revoke" data-key-id="${escapeAttr(key.id || '')}">${uiIcon('trash', 12)} Revoke</button>`;
+        : `<button class="ui-btn small danger" data-action="api-revoke" data-key-id="${escapeAttr(key.id || '')}">${uiIcon('trash', ICON_SIZES.sm)} Revoke</button>`;
     return `<div class="ui-list-row" data-testid="api-key-row">
         <span class="ui-tag ${revoked ? 'is-bad' : 'is-ok'}">${revoked ? 'Revoked' : 'Active'}</span>
         <span class="ui-list-row-main">${escapeHtml(key.name || 'API key')}${hint}${created ? ` <span class="ui-muted">· ${created}</span>` : ''}</span>
@@ -2403,7 +2403,7 @@ async function _fillApiKey(isCurrent) {
         </div>
         <div class="ui-row ui-panel-body">
             <input class="ui-input" data-testid="api-key-name" maxlength="64" placeholder="Key name (e.g. Phone)" aria-label="API key name">
-            <button class="ui-btn small" data-action="api-create">${uiIcon('plus', 12)} Create key</button>
+            <button class="ui-btn small" data-action="api-create">${uiIcon('plus', ICON_SIZES.sm)} Create key</button>
         </div>
         <div data-testid="api-key-new"></div>`;
 
@@ -2421,7 +2421,7 @@ async function _fillApiKey(isCurrent) {
                         <span class="ui-list-row-main mono" data-testid="api-key-once">${escapeHtml(created.api_key || '')}</span></div>
                     <p class="ui-muted">Copy it now — this value is not shown again.</p>
                     <div class="ui-row ui-panel-body">
-                        <button class="ui-btn small" data-action="api-copy-new">${uiIcon('edit', 12)} Copy</button>
+                        <button class="ui-btn small" data-action="api-copy-new">${uiIcon('edit', ICON_SIZES.sm)} Copy</button>
                     </div>`;
                 newBox.querySelector('[data-action="api-copy-new"]')?.addEventListener('click', async () => {
                     try {
@@ -2508,7 +2508,7 @@ async function renderPackagesConfig(isCurrent) {
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel">
-                <h2>${uiIcon('folder', 13)} Default data folder</h2>
+                <h2>${uiIcon('folder', ICON_SIZES.md)} Default data folder</h2>
                 <p class="ui-muted">Used for <strong>new</strong> installs of packages that keep data in Docker
                 (Grafana, databases, …). Installed packages keep the folder recorded at install — change it
                 per package in Package Center → Installed → Settings.</p>
@@ -2519,19 +2519,19 @@ async function renderPackagesConfig(isCurrent) {
                             <input class="ui-input ui-grow" id="pkg-data-root" type="text" data-testid="pkg-data-root"
                                    value="${escapeAttr(custom ? current : '')}" placeholder="${escapeAttr(fallback)}"
                                    spellcheck="false" autocomplete="off">
-                            <button type="button" class="ui-btn small" data-action="pkg-data-browse" data-testid="pkg-data-browse">${uiIcon('folder', 12)} Choose…</button>
+                            <button type="button" class="ui-btn small" data-action="pkg-data-browse" data-testid="pkg-data-browse">${uiIcon('folder', ICON_SIZES.sm)} Choose…</button>
                         </div>
                         <span class="ui-muted ui-hint">Pick any folder under /home, /mnt or /media, or type a path. Leave empty for the built-in location.</span>
                     </div>
                     <div class="ui-row">
-                        <button class="ui-btn small primary" data-action="pkg-data-save" data-testid="pkg-data-save"${admin ? '' : ' disabled'}>${uiIcon('check', 12)} Save</button>
+                        <button class="ui-btn small primary" data-action="pkg-data-save" data-testid="pkg-data-save"${admin ? '' : ' disabled'}>${uiIcon('check', ICON_SIZES.sm)} Save</button>
                         <button class="ui-btn small" data-action="pkg-data-reset" data-testid="pkg-data-reset"${admin && custom ? '' : ' disabled'}>Reset to default</button>
                     </div>
                     <p class="ui-muted ui-note">Current default: <span class="mono">${escapeHtml(current || '—')}</span>${custom ? '' : ' (built-in)'}${data?.default_data_root ? ` · built-in: <span class="mono">${escapeHtml(data.default_data_root)}</span>` : ''}</p>
                 </div>
             </section>
             <section class="ui-panel">
-                <h2>${uiIcon('info', 13)} How it works</h2>
+                <h2>${uiIcon('info', ICON_SIZES.md)} How it works</h2>
                 <p class="ui-muted">Every folder is a normal directory: it shows up in Files, can live on a data
                 disk and is included in backups you make of that location. Changing the default never moves data —
                 existing packages keep the folder they were installed with.</p>
@@ -2606,19 +2606,19 @@ async function renderAppearance(isCurrent) {
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel">
-                <h2>${uiIcon('phone', 13)} Small-screen shell</h2>
+                <h2>${uiIcon('phone', ICON_SIZES.md)} Small-screen shell</h2>
                 <p class="ui-muted">How apps open on this device. Auto uses the card grid below 768 px and classic windows above it.</p>
                 <div class="ui-panel-body ui-row" data-testid="shell-variant-row">${variantChips}</div>
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('palette', 13)} Built-in wallpapers</h2>
+                <h2>${uiIcon('palette', ICON_SIZES.md)} Built-in wallpapers</h2>
                 <p class="ui-muted">Saved per user — each account keeps its own background.</p>
                 <div class="ui-panel-body ui-wp-grid">${tiles}</div>
             </section>
 
             <section class="ui-panel">
-                <h2>${uiIcon('plus', 13)} Custom image</h2>
+                <h2>${uiIcon('plus', ICON_SIZES.md)} Custom image</h2>
                 <p class="ui-muted">JPEG, PNG or WebP · up to 8 MB.</p>
                 <div class="ui-panel-body ui-row">
                     <div class="ui-wp-preview${current === CUSTOM_ID ? ' is-active' : ''}" data-testid="wp-custom-preview" data-wp-preview>
@@ -2626,8 +2626,8 @@ async function renderAppearance(isCurrent) {
                     </div>
                     <div class="ui-list">
                         <input type="file" id="wpUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
-                        <button class="ui-btn small" data-action="wp-upload">${uiIcon('plus', 12)} Upload image…</button>
-                        ${hasCustom ? `<button class="ui-btn small danger" data-testid="wp-remove-custom" data-action="wp-remove">${uiIcon('trash', 12)} Remove custom image</button>` : ''}
+                        <button class="ui-btn small" data-action="wp-upload">${uiIcon('plus', ICON_SIZES.sm)} Upload image…</button>
+                        ${hasCustom ? `<button class="ui-btn small danger" data-testid="wp-remove-custom" data-action="wp-remove">${uiIcon('trash', ICON_SIZES.sm)} Remove custom image</button>` : ''}
                     </div>
                 </div>
             </section>
@@ -2727,12 +2727,12 @@ async function renderAbout(isCurrent) {
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('shield', 13)} Environment self-check</h2>
+                    <h2>${uiIcon('shield', ICON_SIZES.md)} Environment self-check</h2>
                     <p class="ui-muted">Read-only probes: data directory, secrets, tools and permissions.</p>
                 </div>
                 <div class="ui-row">
-                    <button class="ui-btn small" data-action="open-logs">${uiIcon('info', 12)} Open Logs</button>
-                    <button class="ui-btn small" data-action="goto-updates">${uiIcon('download', 12)} Updates</button>
+                    <button class="ui-btn small" data-action="open-logs">${uiIcon('info', ICON_SIZES.sm)} Open Logs</button>
+                    <button class="ui-btn small" data-action="goto-updates">${uiIcon('download', ICON_SIZES.sm)} Updates</button>
                 </div>
             </div>
             <div class="ui-panel-body ui-table-wrap">
@@ -2770,7 +2770,7 @@ async function renderGroups(isCurrent) {
             <section class="ui-panel" data-testid="settings-groups-panel">
                 <div class="ui-toolbar">
                     <div>
-                        <h2>${uiIcon('users', 13)} Groups</h2>
+                        <h2>${uiIcon('users', ICON_SIZES.md)} Groups</h2>
                     </div>
                 </div>
                 <div class="ui-panel-body">
@@ -2799,12 +2799,12 @@ async function renderGroups(isCurrent) {
         <section class="ui-panel" data-testid="settings-groups-panel">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('users', 13)} Groups</h2>
+                    <h2>${uiIcon('users', ICON_SIZES.md)} Groups</h2>
                     <p class="ui-muted">${groups.length} group${groups.length === 1 ? '' : 's'} · real Linux groups from /etc/group — membership changes apply immediately</p>
                 </div>
                 <div class="ui-row">
-                    <button class="ui-btn small" data-action="groups-refresh" data-testid="settings-groups-refresh">${uiIcon('refresh', 12)} Refresh</button>
-                    <button class="ui-btn small primary" data-action="groups-new" data-testid="settings-groups-new">${uiIcon('plus', 12)} New group</button>
+                    <button class="ui-btn small" data-action="groups-refresh" data-testid="settings-groups-refresh">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
+                    <button class="ui-btn small primary" data-action="groups-new" data-testid="settings-groups-new">${uiIcon('plus', ICON_SIZES.sm)} New group</button>
                 </div>
             </div>
             <div class="ui-panel-body ui-table-wrap">
@@ -2816,7 +2816,7 @@ async function renderGroups(isCurrent) {
         </section>
 
         <section class="ui-panel">
-            <h2>${uiIcon('info', 13)} How groups work</h2>
+            <h2>${uiIcon('info', ICON_SIZES.md)} How groups work</h2>
             <div class="ui-panel-body ui-list">
                 <div class="ui-list-row"><span class="ui-tag is-info">linux</span><span class="ui-list-row-main">Groups are real Linux groups. Adding or removing a member runs <code class="ui-code">usermod</code> / <code class="ui-code">gpasswd</code> through the root helper and lands in <code class="ui-code">/etc/group</code> immediately — no restart.</span></div>
                 <div class="ui-list-row"><span class="ui-tag is-warn">system</span><span class="ui-list-row-main">System and reserved groups (gid &lt; 1000) are read-only here; the helper refuses mutations for them.</span></div>
@@ -2854,7 +2854,7 @@ function _groupRow(group) {
            <button class="ui-btn small danger" data-group-action="delete-group" data-group="${escapeAttr(name)}" data-testid="settings-groups-delete-${escapeAttr(name)}">Delete</button>`
         : '<span class="ui-tag">system</span>';
     return `<tr data-testid="settings-groups-row-${escapeAttr(name)}">
-        <td>${uiIcon('users', 13)} ${escapeHtml(name)}</td>
+        <td>${uiIcon('users', ICON_SIZES.md)} ${escapeHtml(name)}</td>
         <td class="num">${Number(group.gid) || 0}</td>
         <td>${memberHtml}</td>
         <td class="ui-row">${actions}</td>
@@ -3092,7 +3092,7 @@ async function renderNotifications(isCurrent) {
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel" data-testid="delivery-smtp-panel">
-                <h2>${uiIcon('bell', 13)} Email (SMTP)</h2>
+                <h2>${uiIcon('bell', ICON_SIZES.md)} Email (SMTP)</h2>
                 <p class="ui-muted">Send alerts to a mailbox. The password is stored encrypted and never shown again.</p>
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="dlSmtpEnabled"${smtp.enabled ? ' checked' : ''}> Enable SMTP delivery</label>
@@ -3108,12 +3108,12 @@ async function renderNotifications(isCurrent) {
                     <div class="ui-field full"><span class="ui-label">Recipients (comma-separated)</span><input class="ui-input" id="dlSmtpTo" value="${escapeAttr((smtp.to_addrs || []).join(', '))}" placeholder="me@example.com"></div>
                 </div>
                 <div class="ui-panel-body ui-row">
-                    <button class="ui-btn small" data-testid="delivery-test-smtp" id="dlTestSmtp">${uiIcon('bell', 12)} Test email</button>
+                    <button class="ui-btn small" data-testid="delivery-test-smtp" id="dlTestSmtp">${uiIcon('bell', ICON_SIZES.sm)} Test email</button>
                 </div>
             </section>
 
             <section class="ui-panel" data-testid="delivery-webhook-panel">
-                <h2>${uiIcon('alert', 13)} Webhook (Telegram / Discord)</h2>
+                <h2>${uiIcon('alert', ICON_SIZES.md)} Webhook (Telegram / Discord)</h2>
                 <p class="ui-muted">Post alerts to a bot URL. Telegram needs the chat id; the URL may contain a bot token.</p>
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="dlHookEnabled"${hook.enabled ? ' checked' : ''}> Enable webhook delivery</label>
@@ -3125,24 +3125,24 @@ async function renderNotifications(isCurrent) {
                     <div class="ui-field full"><span class="ui-label">Webhook URL</span><input class="ui-input" id="dlHookUrl" value="${escapeAttr(hook.url || '')}" placeholder="https://api.telegram.org/bot…/sendMessage"></div>
                 </div>
                 <div class="ui-panel-body ui-row">
-                    <button class="ui-btn small" data-testid="delivery-test-webhook" id="dlTestHook">${uiIcon('bell', 12)} Test webhook</button>
+                    <button class="ui-btn small" data-testid="delivery-test-webhook" id="dlTestHook">${uiIcon('bell', ICON_SIZES.sm)} Test webhook</button>
                 </div>
             </section>
 
             <section class="ui-panel" data-testid="delivery-sources-panel">
-                <h2>${uiIcon('check', 13)} Routed events</h2>
+                <h2>${uiIcon('check', ICON_SIZES.md)} Routed events</h2>
                 <p class="ui-muted">Which event sources are forwarded to the enabled channels. Everything else stays in-app only.</p>
                 <div class="ui-panel-body ui-row">${sourceChecks}</div>
             </section>
 
             <section class="ui-panel" data-testid="delivery-history-panel">
-                <h2>${uiIcon('info', 13)} Recent deliveries</h2>
+                <h2>${uiIcon('info', ICON_SIZES.md)} Recent deliveries</h2>
                 <p class="ui-muted">The last ${deliveries.length ? deliveries.length : 0} attempts. Failures keep the error detail and also land in the Logs viewer.</p>
                 <div class="ui-panel-body ui-list" data-testid="delivery-history">${deliveryRows}</div>
             </section>
         </div>
         <div class="ui-row">
-            <button class="ui-btn" data-testid="delivery-save" id="dlSave">${uiIcon('check', 12)} Save settings</button>
+            <button class="ui-btn" data-testid="delivery-save" id="dlSave">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
         </div>`;
 
     const val = (id) => document.getElementById(id)?.value ?? '';
@@ -3259,7 +3259,7 @@ async function renderRemote(isCurrent) {
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel" data-testid="ddns-config-panel">
-                <h2>${uiIcon('network', 13)} DDNS updater</h2>
+                <h2>${uiIcon('network', ICON_SIZES.md)} DDNS updater</h2>
                 <p class="ui-muted">Updates a DNS record whenever the public IP changes. The token/password is stored encrypted and never shown again.</p>
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="ddnsEnabled"${cfg.enabled ? ' checked' : ''}> Enable DDNS updates</label>
@@ -3275,12 +3275,12 @@ async function renderRemote(isCurrent) {
                     <div class="ui-field"><span class="ui-label">Check interval (minutes)</span><input class="ui-input" id="ddnsInterval" type="number" min="1" max="1440" value="${Number(cfg.interval_minutes) || 5}"></div>
                 </div>
                 <div class="ui-panel-body ui-row">
-                    <button class="ui-btn small" data-testid="ddns-test" id="ddnsTest">${uiIcon('refresh', 12)} Check now</button>
+                    <button class="ui-btn small" data-testid="ddns-test" id="ddnsTest">${uiIcon('refresh', ICON_SIZES.sm)} Check now</button>
                 </div>
             </section>
 
             <section class="ui-panel" data-testid="ddns-status-panel">
-                <h2>${uiIcon('info', 13)} Status</h2>
+                <h2>${uiIcon('info', ICON_SIZES.md)} Status</h2>
                 <p class="ui-muted">Last result: ${resultPill}</p>
                 <div class="ui-panel-body ui-fields">
                     <div class="ui-field"><span class="ui-label">Current public IP</span><span class="mono">${escapeHtml(status.last_ip || 'unknown')}</span></div>
@@ -3288,12 +3288,12 @@ async function renderRemote(isCurrent) {
                     <div class="ui-field"><span class="ui-label">Last update</span><span class="ui-muted">${escapeHtml(status.last_update_at || 'never')}</span></div>
                     ${status.last_error ? `<div class="ui-field full"><span class="ui-label">Last error</span><span class="ui-muted">${escapeHtml(status.last_error)}</span></div>` : ''}
                 </div>
-                <h2>${uiIcon('activity', 13)} Recent attempts</h2>
+                <h2>${uiIcon('activity', ICON_SIZES.md)} Recent attempts</h2>
                 <div class="ui-panel-body ui-list" data-testid="ddns-history">${historyRows}</div>
             </section>
         </div>
         <div class="ui-row">
-            <button class="ui-btn" data-testid="ddns-save" id="ddnsSave">${uiIcon('check', 12)} Save settings</button>
+            <button class="ui-btn" data-testid="ddns-save" id="ddnsSave">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
         </div>`;
 
     const val = (id) => document.getElementById(id)?.value ?? '';
@@ -3383,14 +3383,14 @@ async function renderSecureSignIn(isCurrent) {
             <span class="mono">${escapeHtml(b.ip)}</span>
             <span class="ui-pill error" title="${escapeAttr(b.reason || '')}">${Number(b.strikes) || 1}× block</span>
             <span class="ui-muted">unlocks in ${_fmtDuration(b.remaining_seconds)} (${escapeHtml(_fmtDate(b.until))})</span>
-            <button class="ui-btn small" data-testid="sg-unblock" data-ip="${escapeAttr(b.ip)}">${uiIcon('check', 12)} Unblock</button>
+            <button class="ui-btn small" data-testid="sg-unblock" data-ip="${escapeAttr(b.ip)}">${uiIcon('check', ICON_SIZES.sm)} Unblock</button>
         </div>`).join('')
         : '<p class="ui-muted">No addresses are currently blocked.</p>';
 
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel" data-testid="sg-config-panel">
-                <h2>${uiIcon('shield', 13)} Sign-in guard</h2>
+                <h2>${uiIcon('shield', ICON_SIZES.md)} Sign-in guard</h2>
                 <p class="ui-muted">Counts failed passwords per IP and temporarily blocks the address with an escalating lockout (15 min, doubling per repeat offence, max 24 h). Every block and unlock lands in the audit log.</p>
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="sgEnabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
@@ -3400,7 +3400,7 @@ async function renderSecureSignIn(isCurrent) {
             </section>
 
             <section class="ui-panel" data-testid="sg-allowlist-panel">
-                <h2>${uiIcon('lock', 13)} Trusted IPs (allowlist)</h2>
+                <h2>${uiIcon('lock', ICON_SIZES.md)} Trusted IPs (allowlist)</h2>
                 <p class="ui-muted">Allowlisted addresses are never blocked and skip the sign-in throttle — one IP or CIDR per line.</p>
                 <div class="ui-panel-body">
                     <textarea class="ui-textarea mono" id="sgAllowlist" rows="6" data-testid="sg-allowlist" placeholder="e.g. 192.168.50.11&#10;10.0.0.0/24">${escapeHtml(allowlist.join('\n'))}</textarea>
@@ -3409,12 +3409,12 @@ async function renderSecureSignIn(isCurrent) {
         </div>
 
         <section class="ui-panel" data-testid="sg-blocks-panel">
-            <h2>${uiIcon('alert', 13)} Blocked addresses</h2>
+            <h2>${uiIcon('alert', ICON_SIZES.md)} Blocked addresses</h2>
             <div class="ui-panel-body ui-list" data-testid="sg-blocks">${blockRows}</div>
         </section>
 
         <div class="ui-row">
-            <button class="ui-btn" data-testid="sg-save" id="sgSave">${uiIcon('check', 12)} Save settings</button>
+            <button class="ui-btn" data-testid="sg-save" id="sgSave">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
         </div>`;
 
     document.getElementById('sgSave')?.addEventListener('click', async () => {

@@ -10,7 +10,7 @@ import { openShareDialog } from '../core/share-dialog.js';
 import { consumeContext, setContext } from '../core/app-links.js';
 import { isPackageInstalled } from '../core/registry.js';
 import { delegate } from '../core/delegate.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 // fm-controls.js owns the hidden-files / view-mode toggles; it imports
 // fmWindowStates from this module, so the cycle is safe (it only reads the
 // state inside function bodies, never at module-evaluation time).
@@ -343,8 +343,8 @@ export const _FM_EMPTY_STATE_HTML = '<div class="fm-empty-state">' +
     '<div class="fm-empty-title">This folder is empty</div>' +
     '<div class="fm-empty-sub">Drop files here to upload</div>' +
     '<div style="display:flex;gap:8px;margin-top:6px;">' +
-    `<button class="fm-act-btn fm-empty-create" data-action="fm-new-folder">${uiIcon('plus', 13)} New folder</button>` +
-    `<button class="fm-act-btn fm-empty-create" data-action="fm-upload-click">${uiIcon('arrowUp', 13)} Upload files</button>` +
+    `<button class="fm-act-btn fm-empty-create" data-action="fm-new-folder">${uiIcon('plus', ICON_SIZES.md)} New folder</button>` +
+    `<button class="fm-act-btn fm-empty-create" data-action="fm-upload-click">${uiIcon('arrowUp', ICON_SIZES.md)} Upload files</button>` +
     '</div></div>';
 
 // ── Delegated actions (#212) ─────────────────────────────────────────────────
@@ -433,7 +433,7 @@ export function initFileManager(body) {
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Shared with me</div><div class="fm-sidebar-shared" data-testid="fm-sidebar-shared"></div>
                     <div class="fm-section-divider"></div>
-                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" data-action="fm-trash-open" style="cursor:pointer;" title="Open Trash — drag files here to move them to Trash">${uiIcon('trash', 14)} Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
+                    <div class="fm-section-header fm-trash-drop" data-fm-trash="1" data-action="fm-trash-open" style="cursor:pointer;" title="Open Trash — drag files here to move them to Trash">${uiIcon('trash', ICON_SIZES.lg)} Trash</div><div class="fm-sidebar-trash" style="min-height:4px;"></div>
                     <div class="fm-section-divider"></div>
                     <div class="fm-section-header">Removable</div><div class="fm-sidebar-usb" style="min-height:8px;"></div>
                     <div class="fm-section-divider"></div>
@@ -515,7 +515,7 @@ export function initFileManager(body) {
                         <span class="fm-drop-hint">or use the Upload button above</span>
                     </div>
                 </div>
-                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:var(--ui-warn);">${uiIcon('lock', 12)} read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
+                <footer class="fm-statusbar" role="status" aria-live="polite"><span class="fm-status-left"><span data-testid="fm-statusbar-ro" style="display:none;color:var(--ui-warn);">${uiIcon('lock', ICON_SIZES.sm)} read-only · </span><span data-testid="fm-statusbar-upload" class="fm-status-upload" style="display:none;" title="Upload status — click to open the upload panel"></span><span data-testid="fm-statusbar-selected" style="display:none;"></span><span data-testid="fm-statusbar-items">—</span></span><span class="fm-status-right"><span data-testid="fm-statusbar-free"></span></span></footer>
             </main></div>`;
     const container = body.querySelector('.fm-container');
     if (container && fmWindowStates.has(winId)) Object.assign(fmWindowStates.get(winId), { _rootEl: container });

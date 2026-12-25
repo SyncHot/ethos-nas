@@ -6,7 +6,7 @@ import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 import { sortableTh, nextSort, sortItems } from '../core/table-sort.js';
@@ -120,16 +120,16 @@ function _rowHtml(item) {
     let actions;
 
     if (item.kind === 'docker') {
-        icon = uiIcon('container', 14);
+        icon = uiIcon('container', ICON_SIZES.lg);
         subLine = item.image || '';
         badge = _dockerBadge(item);
         detail = item.ports && item.ports !== '—' ? escapeHtml(item.ports) : '<span class="ui-muted">no published ports</span>';
         actions = running
-            ? `<button class="ui-btn small" data-service-action="stop" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', 12)} Stop</button>
-               <button class="ui-btn small" data-service-action="restart" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', 12)} Restart</button>`
-            : `<button class="ui-btn small" data-service-action="start" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', 12)} Start</button>`;
+            ? `<button class="ui-btn small" data-service-action="stop" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
+               <button class="ui-btn small" data-service-action="restart" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
+            : `<button class="ui-btn small" data-service-action="start" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
     } else {
-        icon = uiIcon('settings', 14);
+        icon = uiIcon('settings', ICON_SIZES.lg);
         subLine = item.description || '';
         badge = _unitBadge(item);
         const enabled = item.enabled_state || '';
@@ -139,9 +139,9 @@ function _rowHtml(item) {
         actions = item.protected
             ? '<span class="ui-tag is-info">Protected</span>'
             : running
-            ? `<button class="ui-btn small" data-service-action="stop" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', 12)} Stop</button>
-               <button class="ui-btn small" data-service-action="restart" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', 12)} Restart</button>`
-            : `<button class="ui-btn small" data-service-action="start" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', 12)} Start</button>`;
+            ? `<button class="ui-btn small" data-service-action="stop" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
+               <button class="ui-btn small" data-service-action="restart" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
+            : `<button class="ui-btn small" data-service-action="start" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
         if (!item.protected && (enabled === 'enabled' || enabled === 'disabled')) {
             actions += enabled === 'enabled'
                 ? `<button class="ui-btn small" data-service-action="disable" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-disable" title="Disable at boot">Disable</button>`
@@ -259,8 +259,8 @@ function _ethosPanel() {
                 <p class="ui-muted">State, port and boot behaviour. Stopping it ends this web UI.</p>
             </div>
             <div class="ui-row">
-                <button class="ui-btn small" data-ethos-action="open-logs" data-testid="ethos-action-logs">${uiIcon('book', 12)} Logs</button>
-                <button class="ui-btn small" data-ethos-refresh data-testid="ethos-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
+                <button class="ui-btn small" data-ethos-action="open-logs" data-testid="ethos-action-logs">${uiIcon('book', ICON_SIZES.sm)} Logs</button>
+                <button class="ui-btn small" data-ethos-refresh data-testid="ethos-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
             </div>
         </div>
         <div class="ui-panel-body" data-testid="ethos-status-content">
@@ -273,9 +273,9 @@ function _ethosPanel() {
             ${data.user_service_file_exists ? '<p class="ui-muted">Unit file: ~/.config/systemd/user/ethos-nas.service</p>' : ''}
             <div class="ui-row">
                 ${running
-                    ? `<button class="ui-btn small" data-ethos-action="restart" data-testid="ethos-action-restart">${uiIcon('refresh', 12)} Restart</button>
-                       <button class="ui-btn small danger" data-ethos-action="stop" data-testid="ethos-action-stop">${uiIcon('stop', 12)} Stop</button>`
-                    : `<button class="ui-btn small primary" data-ethos-action="start" data-testid="ethos-action-start">${uiIcon('play', 12)} Start</button>`}
+                    ? `<button class="ui-btn small" data-ethos-action="restart" data-testid="ethos-action-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>
+                       <button class="ui-btn small danger" data-ethos-action="stop" data-testid="ethos-action-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>`
+                    : `<button class="ui-btn small primary" data-ethos-action="start" data-testid="ethos-action-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`}
                 <button class="ui-btn small" data-ethos-action="toggle-enable" data-testid="ethos-action-toggle-enable">
                     ${data.enabled_state === 'enabled' ? 'Disable boot start' : 'Enable boot start'}
                 </button>
@@ -368,7 +368,7 @@ export async function renderServicesPage(body) {
         </div>
         <div class="ui-toolbar" id="servicesSearchRow">
             <input id="servicesSearch" class="ui-input" data-testid="services-search" type="search" placeholder="Search by name, image or description…" aria-label="Search services">
-            <button class="ui-btn small" data-testid="services-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
+            <button class="ui-btn small" data-testid="services-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
         </div>
         <div id="servicesBanners" data-testid="services-banners"></div>
         <div id="servicesBody" data-testid="services-body" style="min-height:180px;">${skeletonRows(8)}</div>

@@ -10,7 +10,7 @@ import { showConfirm as showModalConfirm } from '../../core/modal.js';
 import { addNotification } from '../../core/notification-center.js';
 import { onAppClose } from '../../core/window-manager.js';
 import { delegate } from '../../core/delegate.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import {
     _getActiveFmRoot, _getFmStateForRoot, _trackFileOp, fmLoad,
     _fmObserveThumbs, _fmPumpThumbs,
@@ -90,9 +90,9 @@ export function fmOpenVideoPlayer(path) {
                     <label data-testid="video-player-left-half" style="display:flex;align-items:center;gap:4px;font-size:12px;color: var(--text-2);cursor:pointer;padding:4px 6px;border-radius:6px;user-select:none;" title="For side-by-side (VR goggles) videos: use only the left half of the frame as the cover, so it doesn't look doubled">
                         <input type="checkbox" id="fm-video-left-half" checked style="accent-color: var(--accent);"> VR&nbsp;left
                     </label>
-                    <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">${uiIcon('camera', 14)} Set Cover</button>
-                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:var(--ui-bad);" title="Permanently delete file">${uiIcon('trash', 14)} Delete</button>
-                    <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">${uiIcon('close', 16)}</button>
+                    <button class="btn-ghost" data-testid="video-player-capture" data-action="fm-video-capture" style="font-size:12px;padding:4px 12px;" title="Set the current frame as this video's cover/thumbnail (T)">${uiIcon('camera', ICON_SIZES.lg)} Set Cover</button>
+                    <button class="btn-ghost" data-testid="video-player-delete" data-action="fm-video-delete" style="font-size:12px;padding:4px 12px;color:var(--ui-bad);" title="Permanently delete file">${uiIcon('trash', ICON_SIZES.lg)} Delete</button>
+                    <button class="btn-ghost" data-testid="video-player-close" data-action="fm-video-close" style="font-size:18px;padding:2px 10px;color: var(--text-2);">${uiIcon('close', ICON_SIZES.xl)}</button>
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:12px;width:100%;max-width:960px;">

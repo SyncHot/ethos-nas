@@ -9,7 +9,7 @@ import { showConfirm, showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { skeletonRows, errorState, wireStateActions } from '../core/states.js';
 import { mountShell } from '../core/ui-shell.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { pickFile, pickFolder } from '../core/file-picker.js';
 import { openShareDialog } from '../core/share-dialog.js';
@@ -106,8 +106,8 @@ async function renderOutgoing(isCurrent) {
     if (!isCurrent()) return;
     shell.view.innerHTML = `<section class="ui-panel" data-testid="sharing-outgoing-panel">
         ${_toolbar('Shared by me', outgoing.length, 'sharing-outgoing-refresh', `
-            <button class="ui-btn small primary" data-new-share="folder" data-testid="sharing-new-folder">${uiIcon('folder', 12)} Share folder…</button>
-            <button class="ui-btn small" data-new-share="file" data-testid="sharing-new-file">${uiIcon('plus', 12)} Share file…</button>`)}
+            <button class="ui-btn small primary" data-new-share="folder" data-testid="sharing-new-folder">${uiIcon('folder', ICON_SIZES.sm)} Share folder…</button>
+            <button class="ui-btn small" data-new-share="file" data-testid="sharing-new-file">${uiIcon('plus', ICON_SIZES.sm)} Share file…</button>`)}
         <div data-sharing-table>${outgoingTableHtml(outgoing)}</div>
     </section>`;
     shell.setStatus(outgoing.length ? `${outgoing.length} active share${outgoing.length === 1 ? '' : 's'}` : 'You have not shared anything');

@@ -10,7 +10,7 @@ import { escapeAttr, escapeHtml } from '../../core/utils.js';
 import { apiFetch, apiJsonFetch } from '../../core/api.js';
 import { fetchIncoming } from '../../core/sharing-ui.js';
 import { addNotification } from '../../core/notification-center.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import {
     svgIcon, _fmIsAdmin, _fmNonAdminStart, _getActiveFmRoot, _getFmStateForRoot,
     _fmIsNarrow, _fmTapOpens, FM_LONG_PRESS_MS,
@@ -103,7 +103,7 @@ function _refreshFmStarBadges(root) {
         if (fav && !star) {
             star = document.createElement('span');
             star.className = 'fm-item-star';
-            star.innerHTML = uiIcon('star', 13);
+            star.innerHTML = uiIcon('star', ICON_SIZES.md);
             (el.querySelector('.fm-list-ic') || el).appendChild(star);
         } else if (!fav && star) {
             star.remove();

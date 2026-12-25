@@ -8,7 +8,7 @@ import { showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 
 let shell = null;
 let _thruStop = null;
@@ -160,7 +160,7 @@ function _connectionCard(status) {
     return `<section class="ui-panel" data-testid="net-connection-card">
         <div class="ui-toolbar">
             <h2>Connection</h2>
-            ${isAdmin() ? `<button class="ui-btn small" data-open-firewall data-testid="net-firewall-btn">${uiIcon('shield', 13)} Firewall</button>` : ''}
+            ${isAdmin() ? `<button class="ui-btn small" data-open-firewall data-testid="net-firewall-btn">${uiIcon('shield', ICON_SIZES.md)} Firewall</button>` : ''}
         </div>
         <div class="ui-panel-body"><dl class="ui-kv">${rows.join('')}</dl></div>
     </section>`;

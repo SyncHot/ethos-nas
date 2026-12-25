@@ -7,7 +7,7 @@ import { escapeAttr, escapeHtml } from '../../core/utils.js';
 import { apiFetch, readErrorDetail } from '../../core/api.js';
 import { addNotification } from '../../core/notification-center.js';
 import { showConfirm as showModalConfirm } from '../../core/modal.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import {
     _fmIsAdmin, _getActiveFmRoot, _getFmStateForRoot, _fmSyncActionButtons,
     _trackFileOp, _fmReportOpResult, svgIcon,
@@ -37,8 +37,8 @@ export async function fmOpenTrash(scope) {
     _fmSyncActionButtons(root, state);
     const seq = (state._loadSeq = (state._loadSeq || 0) + 1);
     if (breadcrumbEl) breadcrumbEl.innerHTML = showAll
-        ? `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash — all users</span>`
-        : `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash</span>`;
+        ? `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', ICON_SIZES.md)} Trash — all users</span>`
+        : `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', ICON_SIZES.md)} Trash</span>`;
     contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="ui-spinner"></div></div>';
     try {
         const resp = await apiFetch(showAll ? '/api/files/trash?all=1' : '/api/files/trash');
@@ -49,7 +49,7 @@ export async function fmOpenTrash(scope) {
         const itemsEl = root.querySelector('[data-testid="fm-statusbar-items"]');
         if (itemsEl) itemsEl.textContent = `${items.length} item${items.length === 1 ? '' : 's'} in trash`;
         const scopeToggle = isAdmin
-            ? `<button class="fm-act-btn" data-action="fm-trash-scope" data-testid="fm-trash-scope-toggle">${showAll ? uiIcon('user', 13) + ' Show only mine' : uiIcon('users', 13) + ' Show all users'}</button>`
+            ? `<button class="fm-act-btn" data-action="fm-trash-scope" data-testid="fm-trash-scope-toggle">${showAll ? uiIcon('user', ICON_SIZES.md) + ' Show only mine' : uiIcon('users', ICON_SIZES.md) + ' Show all users'}</button>`
             : '';
         if (items.length === 0) {
             // Keep the admin scope toggle reachable even when this view is empty
@@ -58,8 +58,8 @@ export async function fmOpenTrash(scope) {
             return;
         }
         let html = `<div class="fm-trash-toolbar">
-            <button class="fm-act-btn fm-act-danger" data-action="fm-trash-empty" data-all="${showAll}" data-testid="fm-trash-empty">${uiIcon('trash', 13)} ${showAll ? 'Empty All Trash' : 'Empty Trash'}</button>
-            <button class="fm-act-btn" data-testid="fm-trash-delete-selected" disabled>${uiIcon('trash', 13)} Delete selected</button>
+            <button class="fm-act-btn fm-act-danger" data-action="fm-trash-empty" data-all="${showAll}" data-testid="fm-trash-empty">${uiIcon('trash', ICON_SIZES.md)} ${showAll ? 'Empty All Trash' : 'Empty Trash'}</button>
+            <button class="fm-act-btn" data-testid="fm-trash-delete-selected" disabled>${uiIcon('trash', ICON_SIZES.md)} Delete selected</button>
             ${scopeToggle}
             <span class="fm-trash-info">${items.length} item${items.length === 1 ? '' : 's'} ${showAll ? 'across all users' : 'in your trash'}</span>
         </div>
@@ -85,8 +85,8 @@ export async function fmOpenTrash(scope) {
                 ${ownerCell}
                 <td style="color:var(--fm-secondary);font-size:12px;">${escapeHtml(item.original_path || '—')}</td>
                 <td style="text-align:right;white-space:nowrap;">
-                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-ok);">${uiIcon('undo', 13)} Restore</button>
-                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-bad);">${uiIcon('trash', 13)} Delete</button>
+                    <button class="btn-ghost" data-testid="fm-trash-restore-${escapeAttr(item.name)}" data-action="fm-trash-restore" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-ok);">${uiIcon('undo', ICON_SIZES.md)} Restore</button>
+                    <button class="btn-ghost" data-testid="fm-trash-delete-${escapeAttr(item.name)}" data-action="fm-trash-delete" data-name="${safeName}" data-owner="${ownerAttr}" style="font-size:11px;padding:3px 8px;color:var(--ui-bad);">${uiIcon('trash', ICON_SIZES.md)} Delete</button>
                 </td>
             </tr>`;
         }
@@ -115,7 +115,7 @@ function _fmWireTrashSelection(contentEl) {
         const checked = boxes.filter(cb => cb.checked).length;
         if (button) {
             button.disabled = checked === 0;
-            button.innerHTML = `${uiIcon('trash', 13)} Delete selected${checked ? ` (${checked})` : ''}`;
+            button.innerHTML = `${uiIcon('trash', ICON_SIZES.md)} Delete selected${checked ? ` (${checked})` : ''}`;
         }
         if (all) {
             all.checked = checked > 0 && checked === boxes.length;

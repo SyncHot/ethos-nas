@@ -5,7 +5,7 @@ import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 import { sortableTh, nextSort } from '../core/table-sort.js';
@@ -62,7 +62,7 @@ export async function renderProcessesPage(body) {
         <div class="ui-toolbar">
             <div class="ui-row">
                 <input id="procSearch" class="ui-input" type="search" placeholder="Filter processes…" aria-label="Filter processes">
-                <button class="ui-btn small" id="procRefreshBtn" data-testid="proc-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
+                <button class="ui-btn small" id="procRefreshBtn" data-testid="proc-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 <label class="ui-check" title="Reload every 5 s"><input type="checkbox" id="procAuto" data-testid="proc-auto-refresh"> auto</label>
             </div>
             <span class="ui-tag" id="procCount">—</span>
@@ -187,7 +187,7 @@ async function _refreshProcList(body) {
                 <td class="path">${proc.pid}</td>
                 <td>
                     <div title="${escapeAttr(proc.cmdline || proc.name)}">${escapeHtml(label)}</div>
-                    ${proc.container ? `<span class="ui-tag is-info">${uiIcon('container', 12)} ${escapeHtml(proc.container)}</span>` : ''}
+                    ${proc.container ? `<span class="ui-tag is-info">${uiIcon('container', ICON_SIZES.sm)} ${escapeHtml(proc.container)}</span>` : ''}
                 </td>
                 <td>${escapeHtml(proc.username || '—')}</td>
                 <td><span class="ui-tag ${cpu > 50 ? 'is-bad' : cpu > 20 ? 'is-warn' : ''}">${cpu.toFixed(1)}%</span></td>
@@ -236,7 +236,7 @@ function _summaryHtml(system, groups) {
         const max = Math.max(...groups.map((item) => Number(item.memory_rss_mb) || 0), 1);
         const percent = Math.round(((Number(group.memory_rss_mb) || 0) / max) * 100);
         return `<div class="ui-list-row">
-            <span class="ui-list-row-main">${group.container ? uiIcon('container', 14) : uiIcon('settings', 14)} ${escapeHtml(group.name)}
+            <span class="ui-list-row-main">${group.container ? uiIcon('container', ICON_SIZES.lg) : uiIcon('settings', ICON_SIZES.lg)} ${escapeHtml(group.name)}
                 <span class="ui-muted">×${Number(group.process_count) || 0}</span></span>
             <span class="ui-bar" style="width:120px;"><span class="ui-bar-fill ${group.container ? 'ok' : 'warn'}" data-width="${percent}" style="display:block;"></span></span>
             <span class="ui-tag">${_mb(group.memory_rss_mb)}</span>
@@ -290,7 +290,7 @@ function _showDetail(pid) {
                 <p class="ui-muted">${escapeHtml(proc.username || '—')} · ${escapeHtml(proc.status || '?')}${proc.container ? ` · container ${escapeHtml(proc.container)}` : ''}</p>
             </div>
             <div class="ui-row">
-                ${proc.container ? `<button class="ui-btn small" data-proc-logs="${escapeAttr(proc.container)}" data-testid="proc-detail-logs">${uiIcon('book', 12)} Container logs</button>` : ''}
+                ${proc.container ? `<button class="ui-btn small" data-proc-logs="${escapeAttr(proc.container)}" data-testid="proc-detail-logs">${uiIcon('book', ICON_SIZES.sm)} Container logs</button>` : ''}
                 ${isAdmin() ? `<button class="ui-btn small" data-proc-force="${proc.pid}" data-testid="proc-detail-force">Force kill</button>` : ''}
                 <button class="ui-btn small" data-proc-close data-testid="proc-detail-close">Close</button>
             </div>

@@ -1,6 +1,6 @@
 // EthOS NAS — Storage (rail: Disks · Partitions · USB)
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { apiRequest, isAdmin } from '../core/api.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
@@ -95,12 +95,12 @@ async function loadDisksTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('disk', 13)} Physical Disks</h2>
+                    <h2>${uiIcon('disk', ICON_SIZES.md)} Physical Disks</h2>
                     <p class="ui-muted">Drives attached to this host.</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${disks.length} disk${disks.length === 1 ? '' : 's'}</span>
-                    <button class="ui-btn small" data-refresh-disks data-testid="storage-refresh-disks">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small" data-refresh-disks data-testid="storage-refresh-disks">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 </div>
             </div>
             ${disks.length
@@ -156,12 +156,12 @@ async function loadPartitionsTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('partition', 13)} Mounted Partitions</h2>
+                    <h2>${uiIcon('partition', ICON_SIZES.md)} Mounted Partitions</h2>
                     <p class="ui-muted">Mounted filesystems and their usage.</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${parts.length} partition${parts.length === 1 ? '' : 's'}</span>
-                    <button class="ui-btn small" data-refresh-partitions data-testid="storage-refresh-partitions">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small" data-refresh-partitions data-testid="storage-refresh-partitions">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 </div>
             </div>
             ${parts.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
@@ -245,8 +245,8 @@ async function loadUsbTab(isCurrent) {
                         </div>
                     </div>
                     ${canManage ? `<div class="ui-row">
-                        <button class="ui-btn small" data-class="usb-addpart" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-addpart-${escapeAttr(device.name)}">${uiIcon('plus', 12)} Partition</button>
-                        <button class="ui-btn small danger" data-class="usb-init" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-init-${escapeAttr(device.name)}">${uiIcon('refresh', 12)} Initialize</button>
+                        <button class="ui-btn small" data-class="usb-addpart" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-addpart-${escapeAttr(device.name)}">${uiIcon('plus', ICON_SIZES.sm)} Partition</button>
+                        <button class="ui-btn small danger" data-class="usb-init" data-device="${escapeAttr(device.device)}" data-name="${escapeAttr(device.name)}" data-testid="usb-init-${escapeAttr(device.name)}">${uiIcon('refresh', ICON_SIZES.sm)} Initialize</button>
                     </div>` : ''}
                 </div>
                 <div class="ui-panel-body ui-list">${partitionRows}</div>
@@ -256,7 +256,7 @@ async function loadUsbTab(isCurrent) {
         // Admins only: explain why XFS/Btrfs (or any fs) is missing from the
         // format/partition pickers instead of hiding it silently (#402).
         const missingHint = canManage && _usbMissingFilesystems.length
-            ? `<p class="ui-callout" data-testid="storage-usb-missing-fs-hint">${uiIcon('alert', 13)} `
+            ? `<p class="ui-callout" data-testid="storage-usb-missing-fs-hint">${uiIcon('alert', ICON_SIZES.md)} `
                 + `${_usbMissingFilesystems.map((fs) => escapeHtml(fs.value.toUpperCase())).join(' / ')} unavailable — `
                 + `install <code class="ui-code">${escapeHtml(_usbMissingFilesystems.map((fs) => fs.apt).join(' '))}</code> `
                 + `to enable formatting (${escapeHtml(_usbMissingFilesystems.map((fs) => fs.tool).join(', '))} not found on this host).`
@@ -266,12 +266,12 @@ async function loadUsbTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('usb', 13)} USB Storage Devices</h2>
+                    <h2>${uiIcon('usb', ICON_SIZES.md)} USB Storage Devices</h2>
                     <p class="ui-muted">Removable drives, partitions and mount state.</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${devices.length} device${devices.length === 1 ? '' : 's'}</span>
-                    <button class="ui-btn small" data-refresh-usb data-testid="storage-refresh-usb">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small" data-refresh-usb data-testid="storage-refresh-usb">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 </div>
             </div>
             ${missingHint}
@@ -361,7 +361,7 @@ async function loadUsersTab(isCurrent) {
                    </td>`
                 : `<td class="num"><span class="ui-muted">unlimited</span></td><td class="num"><span class="ui-muted">—</span></td>`;
             return `<tr data-testid="storage-users-row-${escapeAttr(user.username)}">
-                <td>${uiIcon('users', 13)} ${escapeHtml(user.username)}</td>
+                <td>${uiIcon('users', ICON_SIZES.md)} ${escapeHtml(user.username)}</td>
                 <td><span class="ui-tag ${user.role === 'admin' ? 'is-warn' : 'is-info'}">${escapeHtml(user.role || 'user')}</span></td>
                 <td class="num">${escapeHtml(formatBytes(used))}</td>
                 ${quotaCell}
@@ -371,12 +371,12 @@ async function loadUsersTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('users', 13)} User Quotas</h2>
+                    <h2>${uiIcon('users', ICON_SIZES.md)} User Quotas</h2>
                     <p class="ui-muted">Home directory + recycle bin usage per account. Limits are set in Settings → Users.</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${users.length} account${users.length === 1 ? '' : 's'}</span>
-                    <button class="ui-btn small" data-refresh-users data-testid="storage-refresh-users">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small" data-refresh-users data-testid="storage-refresh-users">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 </div>
             </div>
             ${users.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
@@ -470,7 +470,7 @@ async function loadSharesTab(isCurrent) {
                    </td>`
                 : `<td class="num"><span class="ui-muted">unlimited</span></td><td class="num"><span class="ui-muted">—</span></td>`;
             return `<tr data-testid="storage-shares-row-${escapeAttr(share.key)}">
-                <td>${uiIcon('folder', 13)} ${escapeHtml(share.name)}</td>
+                <td>${uiIcon('folder', ICON_SIZES.md)} ${escapeHtml(share.name)}</td>
                 <td><span class="ui-tag is-info">${escapeHtml(share.path)}</span></td>
                 <td class="num">${escapeHtml(formatBytes(used))}</td>
                 ${limitCell}
@@ -481,12 +481,12 @@ async function loadSharesTab(isCurrent) {
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('folder', 13)} Shared Folders</h2>
+                    <h2>${uiIcon('folder', ICON_SIZES.md)} Shared Folders</h2>
                     <p class="ui-muted">Top-level folders under /mnt and /media. Limits are enforced on upload, copy and move.</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${shares.length} folder${shares.length === 1 ? '' : 's'}</span>
-                    <button class="ui-btn small" data-refresh-shares data-testid="storage-refresh-shares">${uiIcon('refresh', 12)} Refresh</button>
+                    <button class="ui-btn small" data-refresh-shares data-testid="storage-refresh-shares">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
                 </div>
             </div>
             ${shares.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
@@ -588,7 +588,7 @@ async function openFormatDialog(device, devName, currentFstype = '') {
         danger: true,
         confirmLabel: 'Format',
         bodyHtml: `
-            <p style="${FIELD_DANGER}">${uiIcon('alert', 14)} All data on ${escapeHtml(device)} will be permanently erased.</p>
+            <p style="${FIELD_DANGER}">${uiIcon('alert', ICON_SIZES.lg)} All data on ${escapeHtml(device)} will be permanently erased.</p>
             <div style="${FIELD_LABEL}">Filesystem</div>
             ${fsSelectWithMissingHtml('fstype', currentFstype)}
             <div style="margin-top:12px;${FIELD_LABEL}">Label</div>
@@ -653,7 +653,7 @@ async function openInitDialog(diskDevice, diskName) {
         danger: true,
         confirmLabel: 'Wipe & Initialize',
         bodyHtml: `
-            <p style="${FIELD_DANGER}">${uiIcon('alert', 14)} All partitions and data on ${escapeHtml(diskDevice)} will be destroyed.</p>
+            <p style="${FIELD_DANGER}">${uiIcon('alert', ICON_SIZES.lg)} All partitions and data on ${escapeHtml(diskDevice)} will be destroyed.</p>
             <div style="${FIELD_LABEL}">Filesystem for the new volume</div>
             ${fsSelectHtml('fstype', 'ext4')}
             <div style="margin-top:12px;${FIELD_LABEL}">Label</div>
@@ -844,8 +844,8 @@ function _snapBrowseHtml(data, mountpoint, snapName, curPath) {
         const rel = curPath ? `${curPath}/${entry.name}` : entry.name;
         const check = `<input type="checkbox" name="sel" value="${escapeAttr(rel)}" data-testid="snap-sel-${escapeAttr(rel)}">`;
         const nameCell = entry.is_dir
-            ? `<a href="#" class="snap-dir-link" data-rel="${escapeAttr(rel)}" style="color:var(--text-1);font-weight:600;">${uiIcon('folder', 14)} ${escapeHtml(entry.name)}/</a>`
-            : `${uiIcon('fileText', 14)} ${escapeHtml(entry.name)}`;
+            ? `<a href="#" class="snap-dir-link" data-rel="${escapeAttr(rel)}" style="color:var(--text-1);font-weight:600;">${uiIcon('folder', ICON_SIZES.lg)} ${escapeHtml(entry.name)}/</a>`
+            : `${uiIcon('fileText', ICON_SIZES.lg)} ${escapeHtml(entry.name)}`;
         return `<tr>
             <td style="width:28px;">${check}</td>
             <td>${nameCell}</td>

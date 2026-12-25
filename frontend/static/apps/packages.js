@@ -10,7 +10,7 @@ import { emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { startTask } from '../core/progress.js';
 import { logError } from '../core/logger.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { mountShell } from '../core/ui-shell.js';
 import { pickFolder } from '../core/file-picker.js';
 import { openLogs } from './logs.js';
@@ -350,7 +350,7 @@ export async function renderPackagesPage(body) {
     toolbar.id = 'pkgToolbar';
     toolbar.innerHTML = `
         <div class="pkg-search" id="pkgSearchWrap">
-            ${uiIcon('search', 14)}
+            ${uiIcon('search', ICON_SIZES.lg)}
             <input id="pkgSearch" class="ui-input pkg-search-input" data-testid="pkg-search-input" type="search"
                    placeholder="Search packages…" aria-label="Search packages" value="${escapeAttr(_pkg.search)}">
         </div>
@@ -363,8 +363,8 @@ export async function renderPackagesPage(body) {
                 <option value="beta">Beta only</option>
             </select>
             <button class="ui-btn small primary" id="pkgUpdateAllBtn" data-testid="pkg-update-all"
-                    title="Update every package with a newer version" hidden>${uiIcon('arrowUp', 12)} Update all</button>
-            <button class="ui-btn small" id="pkgRefreshBtn" data-testid="pkg-refresh-btn">${uiIcon('refresh', 12)} Refresh</button>
+                    title="Update every package with a newer version" hidden>${uiIcon('arrowUp', ICON_SIZES.sm)} Update all</button>
+            <button class="ui-btn small" id="pkgRefreshBtn" data-testid="pkg-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
         </div>`;
 
     const filterBar = document.createElement('div');
@@ -508,10 +508,10 @@ function _syncUpdateAllButton() {
     btn.disabled = !!_pkg.job || !!queue;
     if (queue) {
         const index = Math.min(queue.done + 1, queue.total);
-        btn.innerHTML = `${uiIcon('refresh', 12)} Updating ${index}/${queue.total}…`;
+        btn.innerHTML = `${uiIcon('refresh', ICON_SIZES.sm)} Updating ${index}/${queue.total}…`;
         btn.title = queue.name ? `Updating ${queue.name}` : 'Updating packages';
     } else {
-        btn.innerHTML = `${uiIcon('arrowUp', 12)} Update all${total ? ` (${total})` : ''}`;
+        btn.innerHTML = `${uiIcon('arrowUp', ICON_SIZES.sm)} Update all${total ? ` (${total})` : ''}`;
         btn.title = 'Update every package with a newer version';
     }
 }
@@ -670,7 +670,7 @@ function _pwaCard(app) {
             </div>
             <p class="ui-muted pkg-card-desc">${escapeHtml(app.description)}</p>
             <div class="pkg-card-foot ui-row">
-                <a class="ui-btn small primary" href="${escapeAttr(app.path)}" target="_blank" rel="noopener" data-testid="pkg-pwa-open-${escapeAttr(app.id)}" title="Open ${escapeAttr(app.path)} in a new tab">${uiIcon('link', 12)} Open</a>
+                <a class="ui-btn small primary" href="${escapeAttr(app.path)}" target="_blank" rel="noopener" data-testid="pkg-pwa-open-${escapeAttr(app.id)}" title="Open ${escapeAttr(app.path)} in a new tab">${uiIcon('link', ICON_SIZES.sm)} Open</a>
                 <button class="ui-btn small" data-pwa-copy="${escapeAttr(url)}" data-testid="pkg-pwa-copy-${escapeAttr(app.id)}" title="Copy the install link">Copy link</button>
                 <button class="ui-btn small" data-pwa-pin="${escapeAttr(app.id)}" data-testid="pkg-pwa-pin-${escapeAttr(app.id)}">${pinned ? 'Unmark installed' : 'Mark as installed'}</button>
             </div>
@@ -804,7 +804,7 @@ function _dataDirField(pkg, current, defaultDir) {
                 <input class="ui-input" style="flex:1;min-width:0;" type="text" name="pkg_data_dir"
                        data-testid="pkg-data-folder" value="${escapeAttr(value)}"
                        placeholder="${escapeAttr(hint)}" spellcheck="false" autocomplete="off">
-                <button type="button" class="ui-btn small" data-testid="pkg-data-browse">${uiIcon('folder', 12)} Choose…</button>
+                <button type="button" class="ui-btn small" data-testid="pkg-data-browse">${uiIcon('folder', ICON_SIZES.sm)} Choose…</button>
             </div>
             <span class="ui-muted" style="font-size:11px;">Pick a folder under /home, /mnt or /media, or type a path. Leave empty for the default; changing it does not move existing files.</span>
         </div></div>`;
@@ -946,12 +946,12 @@ function _installedRow(pkg) {
     // Files-only packages (native UI, no service) have nothing to start or stop.
     const hasService = (pkg.runtime || 'compose') !== 'files';
     const serviceButtons = hasService ? `
-        <button class="ui-btn small" data-action="start" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-start"${disabled} title="Start ${escapeAttr(pkg.name)}" aria-label="Start ${escapeAttr(pkg.name)}">${uiIcon('play', 11)}</button>
-        <button class="ui-btn small" data-action="restart" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-restart"${disabled} title="Restart ${escapeAttr(pkg.name)}" aria-label="Restart ${escapeAttr(pkg.name)}">${uiIcon('refresh', 11)}</button>
-        <button class="ui-btn small" data-action="stop" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-stop"${disabled} title="Stop ${escapeAttr(pkg.name)}" aria-label="Stop ${escapeAttr(pkg.name)}">${uiIcon('stop', 11)}</button>` : '';
+        <button class="ui-btn small" data-action="start" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-start"${disabled} title="Start ${escapeAttr(pkg.name)}" aria-label="Start ${escapeAttr(pkg.name)}">${uiIcon('play', ICON_SIZES.sm)}</button>
+        <button class="ui-btn small" data-action="restart" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-restart"${disabled} title="Restart ${escapeAttr(pkg.name)}" aria-label="Restart ${escapeAttr(pkg.name)}">${uiIcon('refresh', ICON_SIZES.sm)}</button>
+        <button class="ui-btn small" data-action="stop" data-id="${escapeAttr(pkg.id)}" data-testid="pkg-action-${escapeAttr(pkg.id)}-stop"${disabled} title="Stop ${escapeAttr(pkg.name)}" aria-label="Stop ${escapeAttr(pkg.name)}">${uiIcon('stop', ICON_SIZES.sm)}</button>` : '';
     const actions = _pkg.isAdmin ? `${serviceButtons}${_uninstallBtn(pkg, 'pkg')}` : '';
     const update = _updateBtn(pkg, {
-        label: `${uiIcon('arrowUp', 11)} Update`,
+        label: `${uiIcon('arrowUp', ICON_SIZES.sm)} Update`,
         available: _pkg.updates.some((u) => u.id === pkg.id),
     });
     const openUi = pkg.ui && (pkg.ui.mode === 'native' ? pkg.ui.entry : pkg.ui.port)
@@ -1030,7 +1030,7 @@ async function _openDetail(pkgId, preset = null) {
         ${canInstall && _needsSetup(detail) ? '<p style="font-size:12px;color:var(--text-2);margin:6px 0 0;">Fill these in before installing — the package will not start without them.</p>' : ''}
         ${canInstall ? _dataDirField(detail, '', '') : ''}
         ${(detail.screenshots || []).length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;">${detail.screenshots.map((url) => `<a href="${escapeAttr(url)}" target="_blank" rel="noopener"><img src="${escapeAttr(_screenshotSrc(url))}" alt="" loading="lazy" style="height:90px;border-radius:8px;"></a>`).join('')}</div>` : ''}
-        ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('fileText', 13)} Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('plug', 13)} Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
+        ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('fileText', ICON_SIZES.md)} Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('plug', ICON_SIZES.md)} Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
     await showFormModal({
         title: detail.name,
         width: '620px',

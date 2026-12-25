@@ -10,7 +10,7 @@
 // inside function bodies, so the cycles are safe (see the note in apps/files.js).
 import { apiFetch, apiJsonFetch } from '../../core/api.js';
 import { escapeAttr, escapeHtml, formatBytes } from '../../core/utils.js';
-import { uiIcon } from '../../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../../core/icons.js';
 import { getUploadStatus } from '../../core/upload-engine.js';
 import { fmRenderGridView, fmRenderListView } from './render.js';
 import { _fmIsFavorite, fmRenderSidebar } from './sidebar.js';
@@ -124,7 +124,7 @@ export async function fmLoad(path, root) {
         const homeTarget = _fmIsAdmin() ? '/home' : _fmNonAdminStart();
         contentEl.innerHTML = `<div class="fm-empty-state" style="color:var(--ui-bad);"><div class="fm-empty-ic">${uiIcon('error', 44)}</div><p>${escapeHtml(e.message)}</p>`
             + '<div style="display:flex;gap:8px;margin-top:8px;">'
-            + `<button class="fm-act-btn" data-action="fm-refresh">${uiIcon('refresh', 13)} Retry</button>`
+            + `<button class="fm-act-btn" data-action="fm-refresh">${uiIcon('refresh', ICON_SIZES.md)} Retry</button>`
             + `<button class="fm-act-btn" data-action="fm-navigate" data-path="${escapeAttr(homeTarget)}">Go to Home</button>`
             + '</div></div>';
     }
@@ -222,19 +222,19 @@ export function _fmRenderUploadChip(root, detail) {
     let kind = '';
     if (d.active > 0) {
         const pct = Math.floor((d.percent || 0) / 5) * 5;
-        icon = uiIcon('arrowUp', 12);
+        icon = uiIcon('arrowUp', ICON_SIZES.sm);
         text = `Uploading ${d.active} · ${pct}%`;
         kind = 'is-active';
     } else if (d.queued > 0) {
-        icon = uiIcon('clock', 12);
+        icon = uiIcon('clock', ICON_SIZES.sm);
         text = `${d.queued} waiting`;
         kind = 'is-active';
     } else if (d.failed > 0) {
-        icon = uiIcon('alert', 12);
+        icon = uiIcon('alert', ICON_SIZES.sm);
         text = `${d.failed} upload${d.failed === 1 ? '' : 's'} failed`;
         kind = 'is-failed';
     } else if (d.completed > 0) {
-        icon = uiIcon('check', 12);
+        icon = uiIcon('check', ICON_SIZES.sm);
         text = `${d.completed} uploaded`;
         kind = 'is-done';
     }

@@ -4,7 +4,7 @@
 import { escapeAttr, escapeHtml, formatBytes, getFileIcon } from '../core/utils.js';
 import { apiRequest, getToken } from '../core/api.js';
 import { errorState, wireStateActions } from '../core/states.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 import { openPathInFiles } from '../core/app-links.js';
@@ -72,7 +72,7 @@ export async function renderSearchPage(body) {
             <div class="ui-row" style="flex:1;">
                 <input id="usQuery" class="ui-input" data-testid="us-query-input" type="search" autocomplete="off" spellcheck="false"
                        placeholder="Search files across all volumes…" aria-label="Search files" value="${escapeAttr(state.query)}">
-                <button id="usGoBtn" class="ui-btn primary" data-testid="us-search-btn">${uiIcon('folder', 12)} Search</button>
+                <button id="usGoBtn" class="ui-btn primary" data-testid="us-search-btn">${uiIcon('folder', ICON_SIZES.sm)} Search</button>
             </div>
         </div>
         <div class="ui-toolbar" id="usRecent" data-testid="us-recent"></div>
@@ -308,7 +308,7 @@ function renderRow(item) {
         <span class="ui-muted">${escapeHtml(shortDate(item.modified))}</span>
         <button class="ui-btn small" data-open-files="${escapeAttr(isDir ? item.path : parent)}"
                 data-testid="us-open-files" title="Open in Files">Open folder</button>
-        ${isDir ? '' : `<a href="${escapeAttr(downloadUrl)}" download data-download class="ui-btn small" title="Download">${uiIcon('download', 13)}</a>`}
+        ${isDir ? '' : `<a href="${escapeAttr(downloadUrl)}" download data-download class="ui-btn small" title="Download">${uiIcon('download', ICON_SIZES.md)}</a>`}
     </div>`;
 }
 

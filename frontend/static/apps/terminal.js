@@ -5,7 +5,7 @@ import { resolveDefaultTerminalTarget } from '../core/terminal-target.js';
 import { createOsc52Tap } from '../core/osc52-clipboard.js';
 import { attachImagePaste } from '../core/terminal-paste-image.js';
 import { showFormModal } from '../core/modal.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 
 const FONT_KEY = 'ethos-terminal-fontsize';
 const SID_KEY = 'ethos-terminal-sid';
@@ -124,14 +124,14 @@ export async function renderTerminalPage(body) {
                 style: 'display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--surface-1);border-bottom:1px solid var(--border);flex-shrink:0;gap:8px;',
             },
                 _el('div', { style: 'display:flex;align-items:center;gap:8px;min-width:0;' },
-                    _elHtml('span', { style: 'display:inline-flex;align-items:center;color:var(--text-2);' }, uiIcon('keyboard', 16)),
+                    _elHtml('span', { style: 'display:inline-flex;align-items:center;color:var(--text-2);' }, uiIcon('keyboard', ICON_SIZES.xl)),
                     _el('span', { style: 'font-weight:600;font-size:13px;color:var(--text-1);white-space:nowrap;' }, 'Terminal'),
                     badge,
                 ),
                 _el('div', { style: 'display:flex;align-items:center;gap:6px;flex-shrink:0;' },
                     _el('button', { class: 'btn-ghost ui-tool-btn', title: 'Decrease font size (all tabs)', onclick: () => _termFont(-1) }, 'A−'),
                     _el('button', { class: 'btn-ghost ui-tool-btn', title: 'Increase font size (all tabs)', onclick: () => _termFont(1) }, 'A+'),
-                    _elHtml('button', { class: 'btn-ghost ui-tool-btn', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', onclick: () => _termClear() }, `${uiIcon('trash', 13)} Clear`),
+                    _elHtml('button', { class: 'btn-ghost ui-tool-btn', 'data-testid': 'term-clear-btn', title: 'Clear screen (Ctrl+L)', onclick: () => _termClear() }, `${uiIcon('trash', ICON_SIZES.md)} Clear`),
                     statusDot,
                     statusLabel,
                 ),
@@ -369,7 +369,7 @@ function _renderTabs() {
             title: 'Close tab',
             style: 'background:none;border:none;color:var(--text-3);cursor:pointer;font-size:12px;line-height:1;padding:0 2px;display:inline-flex;align-items:center;',
             onclick: (e) => { e.stopPropagation(); _closeSession(s.id); },
-        }, uiIcon('close', 12));
+        }, uiIcon('close', ICON_SIZES.sm));
         const tab = _el('div', {
             title: `Terminal — ${s.target}`,
             style: `display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;font-family:monospace;background:${active ? 'var(--accent-glow)' : 'transparent'};color:${active ? 'var(--text-1)' : 'var(--text-3)'};border:1px solid ${active ? 'var(--border)' : 'transparent'};`,

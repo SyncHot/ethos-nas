@@ -5,7 +5,7 @@ import { apiRequest } from '../core/api.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
-import { uiIcon } from '../core/icons.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { consumeContext } from '../core/app-links.js';
 import { mountShell } from '../core/ui-shell.js';
@@ -88,7 +88,7 @@ export async function renderShareLinksPage(body) {
                 </div>
             </div>
             <div class="ui-form-actions">
-                <button id="slCreateBtn" class="ui-btn primary" data-testid="sl-create-btn">${uiIcon('plus', 12)} Create link</button>
+                <button id="slCreateBtn" class="ui-btn primary" data-testid="sl-create-btn">${uiIcon('plus', ICON_SIZES.sm)} Create link</button>
             </div>
         </section>
 
@@ -156,7 +156,7 @@ async function loadLinks() {
             const album = link.kind === 'album';
             const multi = !album && Array.isArray(link.files) && link.files.length > 0;
             const pathCell = album
-                ? `<span class="ui-tag is-info">${uiIcon('camera', 12)} Photos album · live</span>`
+                ? `<span class="ui-tag is-info">${uiIcon('camera', ICON_SIZES.sm)} Photos album · live</span>`
                 : multi
                     ? `<span title="${escapeAttr(link.files.join('\n'))}">${link.files.length} photos</span>`
                     : escapeHtml(link.path);
@@ -225,7 +225,7 @@ async function createLink() {
         busy = false;
         if (button.isConnected) {
             button.disabled = false;
-            button.innerHTML = `${uiIcon('plus', 12)} Create link`;
+            button.innerHTML = `${uiIcon('plus', ICON_SIZES.sm)} Create link`;
         }
     }
 }
