@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T07:26:54+00:00",
+  "generated_at": "2026-12-25T07:35:33+00:00",
   "latest": {
-    "version": "2.58.59",
-    "git_sha": "ab3af37",
-    "git_sha_full": "ab3af37638b170de1cbc0190e290b7da8edff618",
-    "build": 1251,
-    "released_at": "2026-12-25T07:26:54+00:00",
-    "notes": "Network: choose LAN or Wi-Fi as the preferred uplink, scan and connect to nearby Wi-Fi networks; wired LAN remains connected as fallback.",
-    "artifact": "dist/v2.58.59.tar.gz",
-    "sha256": "663bef934e7f557f54b312d023f4c30e8b8f68525dae41e26034b59e01cf2b52",
-    "artifact_size": 10547922
+    "version": "2.58.60",
+    "git_sha": "ddfd91b",
+    "git_sha_full": "ddfd91bf9eabd213339f28b1b27d46a712a3bd9e",
+    "build": 1253,
+    "released_at": "2026-12-25T07:35:33+00:00",
+    "notes": "Accessibility: toast fills and notification badge meet WCAG AA contrast in both themes",
+    "artifact": "dist/v2.58.60.tar.gz",
+    "sha256": "fb06516473053cbf1732c0672bfe0f45020db0ef34aa12f4bc80bbdbcc9f1688",
+    "artifact_size": 10548342
   },
   "releases": [
+    {
+      "version": "2.58.60",
+      "git_sha": "ddfd91b",
+      "git_sha_full": "ddfd91bf9eabd213339f28b1b27d46a712a3bd9e",
+      "build": 1253,
+      "released_at": "2026-12-25T07:35:33+00:00",
+      "notes": "Accessibility: toast fills and notification badge meet WCAG AA contrast in both themes",
+      "artifact": "dist/v2.58.60.tar.gz",
+      "sha256": "fb06516473053cbf1732c0672bfe0f45020db0ef34aa12f4bc80bbdbcc9f1688",
+      "artifact_size": 10548342
+    },
     {
       "version": "2.58.59",
       "git_sha": "ab3af37",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.36.tar.gz",
       "sha256": "109537744216daa9d3b72fc30f6b94de92e302f3958c60e0671b6083e96293b9",
       "artifact_size": 10448925
-    },
-    {
-      "version": "2.58.35",
-      "git_sha": "5c8b8e6",
-      "git_sha_full": "5c8b8e661c5751e791fa70a040ef17e3cd08eacc",
-      "build": 1181,
-      "released_at": "2026-12-24T15:37:36+00:00",
-      "notes": "Transcode: bounded _jobs registry with eviction of finished entries (#421)",
-      "artifact": "dist/v2.58.35.tar.gz",
-      "sha256": "8bd3720b1c1643713013bdda6aa3380d3c07b7d0b2fe954f97f288c9751a2cb5",
-      "artifact_size": 10446823
     }
   ]
 }
