@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.64.0] - 2026-12-25
+### Added
+
+- Download Manager: remote task adding — `POST /api/downloads/jobs` accepts one or many URLs (with optional category and destination) authenticated with your JWT or the account API key, so tasks can be queued from a phone or script without opening the EthOS window (QNAP myDownload / DSM parity). Duplicate URLs already in the active queue are reported instead of queued twice, and an invalid link fails only its own entry, never the whole batch (#505).
+
 ## [2.63.0] - 2026-12-25
 ### Added
 
