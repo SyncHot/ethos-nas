@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.61] - 2026-12-25
+### Changed
+
+- UI internals: border-radius values in the app shell stylesheet moved to a shared token scale (`--ui-radius-*`) — no visual change (#471).
+
 ## [2.58.60] - 2026-12-25
 ### Fixed
 
