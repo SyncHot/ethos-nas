@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T01:07:27+00:00",
+  "generated_at": "2026-12-25T01:29:28+00:00",
   "latest": {
-    "version": "2.58.53",
-    "git_sha": "391d3fe",
-    "git_sha_full": "391d3fe0702d83feb07da02e6fb71a5a36e713b8",
-    "build": 1236,
-    "released_at": "2026-12-25T01:07:27+00:00",
-    "notes": "Desktop shell on phones: viewport-fit=cover + notch-safe topbar, 100dvh full-screen windows and Books (iOS toolbar fix)",
-    "artifact": "dist/v2.58.53.tar.gz",
-    "sha256": "2265c17aeff915fb17c367e85af576a51ae8524b01208b4845f6656f3af2bb7d",
-    "artifact_size": 10510375
+    "version": "2.58.54",
+    "git_sha": "b391844",
+    "git_sha_full": "b3918444397890d3523e36894b679cf7ed84fa6c",
+    "build": 1238,
+    "released_at": "2026-12-25T01:29:28+00:00",
+    "notes": "Touch targets: topbar Show Applications, dialog close and Files properties close buttons get a ≥44 px hit area on phones (WCAG 2.5.5); desktop look unchanged (#465)",
+    "artifact": "dist/v2.58.54.tar.gz",
+    "sha256": "f8aceb22fad4c5f3167c4ab1d3f5bd646a573c97f800d97e3186736495452b9d",
+    "artifact_size": 10513286
   },
   "releases": [
+    {
+      "version": "2.58.54",
+      "git_sha": "b391844",
+      "git_sha_full": "b3918444397890d3523e36894b679cf7ed84fa6c",
+      "build": 1238,
+      "released_at": "2026-12-25T01:29:28+00:00",
+      "notes": "Touch targets: topbar Show Applications, dialog close and Files properties close buttons get a ≥44 px hit area on phones (WCAG 2.5.5); desktop look unchanged (#465)",
+      "artifact": "dist/v2.58.54.tar.gz",
+      "sha256": "f8aceb22fad4c5f3167c4ab1d3f5bd646a573c97f800d97e3186736495452b9d",
+      "artifact_size": 10513286
+    },
     {
       "version": "2.58.53",
       "git_sha": "391d3fe",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.30.tar.gz",
       "sha256": "fe5d33f565e82c0b98653a730ee77343fefdee6b1d496f18092e5ecddb54f5aa",
       "artifact_size": 10441952
-    },
-    {
-      "version": "2.58.29",
-      "git_sha": "199645a",
-      "git_sha_full": "199645a5d02281051c0662e4dea90349dabf1597",
-      "build": 1165,
-      "released_at": "2026-12-24T07:52:04+00:00",
-      "notes": "Package Center: update/restart nie blokuje się własnymi kontenerami — preflight portów pomija kontenery tego samego projektu compose (mail-server 25/465/587/993), obce porty nadal blokują (#414).",
-      "artifact": "dist/v2.58.29.tar.gz",
-      "sha256": "42351e41659748a5bbd475d1b0ab85599c0979dd8bb028d01f19c443355b286c",
-      "artifact_size": 10439938
     }
   ]
 }
