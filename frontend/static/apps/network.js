@@ -24,6 +24,7 @@ let _wifiScanToken = 0;
 let _uplinkError = '';
 let _mutationBusy = false;
 let _busySsid = '';
+let _peersData = null;
 
 function _alive() {
     return Boolean(shell && shell.root.isConnected);
@@ -47,6 +48,7 @@ export async function renderNetworkPage(body) {
     _uplinkError = '';
     _mutationBusy = false;
     _busySsid = '';
+    _peersData = null;
     shell?.destroy();
     shell = mountShell(body, {
         idPrefix: 'network',
@@ -103,6 +105,7 @@ async function loadInterfaces() {
             ${_connectionCard(netStatus)}
             ${_uplinkCard()}
             ${_wifiCard()}
+            ${_peersCard()}
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
@@ -119,6 +122,7 @@ async function loadInterfaces() {
         _wireThroughputWindow(content);
         _wireInterfaceActions(content);
         _wireConnectivityActions(content);
+        _wirePeersActions(content);
         applyBarWidths(content);
         _lastIfaces = { t: Date.now(), map: _ifaceCounters(interfaces) };
         _startIfaceRates();
@@ -128,6 +132,7 @@ async function loadInterfaces() {
             if (_wifiData) renderWifi();
             else loadWifiNetworks({ initial: true });
         }
+        loadPeers();
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
@@ -186,6 +191,77 @@ function _wifiCard() {
         <div class="ui-panel-body" id="netWifiBody">${admin ? skeletonRows(4)
             : '<p class="ui-muted" data-testid="net-wifi-readonly">Only administrators can scan or connect to Wi-Fi networks. Current connection details are shown above.</p>'}</div>
     </section>`;
+}
+
+// ── EthOS servers (mDNS peer discovery, #498) ───────────────────────────────
+
+function _peersCard() {
+    return `<section class="ui-panel" data-testid="net-peers-card">
+        <div class="ui-toolbar">
+            <h2>EthOS servers</h2>
+            <div class="ui-row">
+                <span id="netPeersMeta" class="ui-muted"></span>
+                <button class="ui-btn small" data-peers-refresh data-testid="net-peers-refresh">Refresh</button>
+            </div>
+        </div>
+        <div class="ui-panel-body" id="netPeersBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+
+function _wirePeersActions(content) {
+    content.querySelector('[data-peers-refresh]')?.addEventListener('click', () => {
+        loadPeers({ refresh: true });
+    });
+}
+
+async function loadPeers({ refresh = false } = {}) {
+    const host = document.getElementById('netPeersBody');
+    if (!host) return;
+    try {
+        const data = await apiRequest(`/api/network/peers${refresh ? '?refresh=1' : ''}`);
+        if (!_alive()) return;
+        _peersData = data;
+        _renderPeers();
+    } catch (err) {
+        if (!_alive()) return;
+        _setHtml(host, `<p class="ui-muted" data-testid="net-peers-error">Peer discovery failed: ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`);
+        logError('Network: peer discovery failed', err?.detail || err?.message);
+    }
+}
+
+function _renderPeers() {
+    const host = document.getElementById('netPeersBody');
+    if (!host) return;
+    const meta = document.getElementById('netPeersMeta');
+    const data = _peersData;
+    if (!data || data.available === false) {
+        if (meta) meta.textContent = '';
+        _setHtml(host, `<p class="ui-muted" data-testid="net-peers-unavailable">${escapeHtml(data?.reason || 'Peer discovery unavailable on this server.')} mDNS works link-local only — it does not cross VLANs or routers.</p>`);
+        return;
+    }
+    const peers = Array.isArray(data.peers) ? data.peers : [];
+    if (meta) {
+        const when = data.scanned_at ? new Date(data.scanned_at * 1000) : null;
+        meta.textContent = when && !Number.isNaN(when.getTime())
+            ? `Scanned ${when.toLocaleTimeString()}` : '';
+    }
+    if (!peers.length) {
+        _setHtml(host, `<p class="ui-muted" data-testid="net-peers-empty">No other EthOS servers found on the local network. mDNS discovery works link-local only — it does not cross VLANs or routers.</p>`);
+        return;
+    }
+    const rows = peers.map((peer) => {
+        const name = escapeHtml(peer.hostname || peer.address || 'unknown');
+        const selfTag = peer.self ? ' <span class="ui-tag is-ok" data-testid="net-peer-self">This server</span>' : '';
+        const version = peer.version ? ` <span class="ui-tag">v${escapeHtml(peer.version)}</span>` : '';
+        const link = peer.url
+            ? `<a class="mono" href="${escapeAttr(peer.url)}" target="_blank" rel="noopener" data-testid="net-peer-link">${escapeHtml(peer.url)}</a>`
+            : `<span class="mono ui-muted">${escapeHtml([peer.address, peer.port].filter(Boolean).join(':') || '—')}</span>`;
+        return `<div class="ui-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 0;" data-testid="net-peer-row">
+            <span>${name}${selfTag}${version}</span>
+            ${link}
+        </div>`;
+    }).join('');
+    _setHtml(host, rows);
 }
 
 function _wireConnectivityActions(content) {

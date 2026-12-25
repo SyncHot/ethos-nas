@@ -31,6 +31,18 @@ The Network app keeps the existing Throughput, Interfaces and Connection cards a
   - **Scan** refreshes immediately; failures show an inline error with **Retry**. Loading, empty and
     unavailable states are explicit.
 
+- **EthOS servers** — discovers other EthOS boxes on the LAN through mDNS (`_ethos._tcp`, browsed
+  with `avahi-browse --resolve --terminate`). Each peer shows its hostname, a clickable
+  `http://<host>:<port>` link, the advertised `version` TXT record and a **This server** badge on
+  the local box (matched by hostname/IP). **Refresh** re-browses immediately; results are cached
+  ~8 s server-side. Loading, empty and unavailable states are explicit — when `avahi-browse` or the
+  Avahi daemon is missing the card shows the reason instead of raw errors. Read-only for every
+  logged-in user.
+
+  **mDNS limitation:** multicast (5353/udp) is link-local — discovery never crosses VLANs or
+  routers, and publishing the `_ethos._tcp` service itself is an OS-image concern (tracked in
+  `ethos-os-release`). The UI states this in the empty/unavailable hints.
+
 Non-admin users see read-only state: no action buttons, no admin scan request. Polling refreshes the
 connectivity card every 10 s. The UI is English, matching the rest of the app.
 
@@ -49,11 +61,13 @@ message instead of fake controls. The existing read-only endpoints (`/api/networ
 | `deploy/provision.json` | registers the helper + narrow `NOPASSWD: /usr/local/bin/ethos-network` rule |
 | `setup_scripts/setup_service.sh` | installs/removes `/usr/local/bin/ethos-network` and builds `/etc/sudoers.d/ethos-nas` |
 | `backend/services/network_manager_service.py` | helper calls via `sudo -n` (or direct path in tests), validation, preferences, scan cache, notifications |
-| `backend/routers/network.py` | `GET /api/network/connectivity`, `GET /api/network/wifi/networks`, `POST /api/network/wifi/connect`, `POST /api/network/uplink` |
-| `frontend/static/apps/network.js` | Connection mode + Wi-Fi networks panels, password modal, read-only/unavailable states |
+| `backend/routers/network.py` | `GET /api/network/connectivity`, `GET /api/network/wifi/networks`, `POST /api/network/wifi/connect`, `POST /api/network/uplink`, `GET /api/network/peers` |
+| `backend/services/peer_discovery_service.py` | `avahi-browse _ethos._tcp` runner + parser, self-filtering, ~8 s cache, graceful `available:false` fallback |
+| `frontend/static/apps/network.js` | Connection mode + Wi-Fi networks panels, password modal, EthOS servers card, read-only/unavailable states |
 | `tests/test_network_helper.py` | offline helper tests (mocked `nmcli`, keyfile mode, rollback, validation, no secrets in argv/response) |
 | `tests/test_network_manager.py` | offline service/API tests (preferences, scan cache, role checks, error mapping, no password in logs) |
-| `tests/test_network_ui.py` | mocked-API Playwright tests (admin, non-admin, unavailable, mobile 390×844) |
+| `tests/test_network_ui.py` | mocked-API Playwright tests (admin, non-admin, unavailable, peers card states, mobile 390×844) |
+| `tests/test_peer_discovery.py` | offline parser/service/API tests for `_ethos._tcp` discovery (mocked `avahi-browse`, cache, fallbacks, auth) |
 
 ## API
 
@@ -64,6 +78,7 @@ require an **admin** (`403 {"detail": "Admin access required"}` for non-admin). 
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | `GET` | `/api/network/connectivity` | — | `{available, backend, reason, preferred, active_uplink, wired, wifi, last_ssid}` |
+| `GET` | `/api/network/peers?refresh=1` | — (read-only for any logged-in user) | `{available, reason, peers:[{hostname, address, port, url, version, self}], scanned_at, cached}` |
 | `GET` | `/api/network/wifi/networks?refresh=1` | admin | `{available, backend, reason, networks:[{ssid, signal, security, security_label, connected, saved}], scanned_at, cached}` |
 | `POST` | `/api/network/wifi/connect` | admin; `{ssid, password?, security}` (`security` ∈ `open`, `wpa-psk`, `sae`) | fresh connectivity payload; `400` validation/auth failure, `409` mutation in progress |
 | `POST` | `/api/network/uplink` | admin; `{mode: "lan"}` or `{mode:"wifi", ssid?}` | fresh connectivity payload; `409` when LAN is down or SSID is not saved |
@@ -76,6 +91,14 @@ Scan results are cached in-process for 10 s (`ETHOS_NETWORK_SCAN_CACHE_SECONDS`)
 networks, sorted connected-first then by signal. No BSSID or password fields are returned. Preferences
 are stored in `<DATA_DIR>/network_prefs.json` (JSON store v1: `{preferred: "lan"|"wifi", last_ssid}`).
 Mutations are serialised with a non-blocking lock (the second concurrent request gets `409`).
+
+Peer discovery (`/api/network/peers`) shells out to `avahi-browse --resolve --terminate
+_ethos._tcp` (6 s timeout, worker thread) and parses the resolved records: hostname (`.local`
+stripped), first IPv4 address, port and the `version` TXT record. The local server is flagged
+`self` by matching hostname/IP. Results are cached in-process for 8 s (`refresh=1` bypasses the
+cache). A missing `avahi-browse`, a dead Avahi daemon or a timeout never fails the request — the
+payload degrades to `{available: false, reason}` with an empty peer list. mDNS is link-local only:
+peers on other VLANs/subnets are invisible by design.
 
 ## Root helper contract
 

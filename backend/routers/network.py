@@ -5,6 +5,7 @@ REST:
 - GET  /api/network/status           — default gateway, DNS servers, default routes (read-only)
 - GET  /api/network/stats/history    — throughput history from the background sampler
 - GET  /api/network/connectivity     — LAN/Wi-Fi state + preferred uplink
+- GET  /api/network/peers            — other EthOS servers on the LAN via mDNS (_ethos._tcp)
 - GET  /api/network/wifi/networks    — nearby Wi-Fi networks (admin)
 - POST /api/network/wifi/connect     — connect/save a Wi-Fi network (admin)
 - POST /api/network/uplink           — choose LAN or saved Wi-Fi preference (admin)
@@ -232,6 +233,18 @@ async def get_connectivity() -> dict:
         _raise_network_error(exc)
     except Exception:  # noqa: BLE001 — map unexpected failures to a clear 502
         _raise_network_error(netmgr.NetworkBadGateway("Network status unavailable"))
+
+
+@router.get("/peers")
+async def get_peers(refresh: bool = Query(default=False)) -> dict:
+    """Discover other EthOS servers on the local network via `_ethos._tcp` mDNS.
+
+    Read-only for any authenticated user. avahi-browse is blocking, so it runs
+    in a worker thread; the service caches results briefly and degrades to
+    `{available: false, reason}` when avahi/D-Bus is missing.
+    """
+    from backend.services import peer_discovery_service
+    return await asyncio.to_thread(peer_discovery_service.discover_peers, force=refresh)
 
 
 @router.get("/wifi/networks", dependencies=[Depends(require_admin)])

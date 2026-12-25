@@ -72,7 +72,19 @@ def _initial_state():
             {"ssid": "OldWep", "signal": 30, "security": "unsupported", "security_label": "WEP", "connected": False, "saved": False},
         ],
     }
-    return {"conn": conn, "scan": scan, "fail_scan": False, "saved_fail_once": set()}
+    peers = {
+        "available": True,
+        "reason": None,
+        "scanned_at": 1798211144.0,
+        "cached": False,
+        "peers": [
+            {"hostname": "nas-box", "address": "192.168.1.50", "port": 9000,
+             "url": "http://192.168.1.50:9000", "version": "2.59.0", "self": True},
+            {"hostname": "qwen4", "address": "192.168.1.119", "port": 9000,
+             "url": "http://192.168.1.119:9000", "version": "2.58.0", "self": False},
+        ],
+    }
+    return {"conn": conn, "scan": scan, "peers": peers, "fail_scan": False, "saved_fail_once": set()}
 
 
 def _state_after_connect(state, ssid, security):
@@ -131,6 +143,8 @@ def _install_routes(page, state, role="admin", requests=None):
             return ok({"gateway": {"ip": "192.168.1.1", "interface": "enp3s0"}, "dns_servers": ["1.1.1.1"]})
         if path == "/api/network/stats/history":
             return ok({"samples": []})
+        if path == "/api/network/peers":
+            return ok(state["peers"])
         if path == "/api/network/wifi/networks":
             if state["fail_scan"]:
                 return ok({"detail": "Scan failed"}, status=503)
@@ -388,6 +402,54 @@ def main() -> int:
                       not any(r["path"] == "/api/network/wifi/networks" for r in user_requests))
                 check("no unexpected JS errors in non-admin flow", not user_errors, str(user_errors[:3]))
                 ctx_user.close()
+
+                # ── EthOS servers card (mDNS peer discovery, #498) ─────────
+                state_peers = _initial_state()
+                peers_requests = []
+                ctx_peers = browser.new_context(viewport={"width": 1440, "height": 1000})
+                page_peers = ctx_peers.new_page()
+                peers_errors = []
+                page_peers.on("pageerror", lambda error: peers_errors.append(str(error)))
+                _open_network(page_peers, base, state_peers, requests=peers_requests)
+                page_peers.wait_for_selector('[data-testid="net-peer-row"]', timeout=10000)
+                peers_text = page_peers.locator('[data-testid="net-peers-card"]').inner_text()
+                check("EthOS servers card lists peers and marks own server",
+                      "This server" in peers_text and "nas-box" in peers_text and "qwen4" in peers_text,
+                      peers_text[:200])
+                peer_link = page_peers.locator('[data-testid="net-peer-link"]').first.get_attribute("href")
+                check("peer URL is a clickable http link", peer_link == "http://192.168.1.50:9000", str(peer_link))
+                check("peer version tag is shown", "v2.58.0" in peers_text)
+                page_peers.click('[data-testid="net-peers-refresh"]')
+                wait_for_js(
+                    page_peers,
+                    "performance.getEntriesByType('resource').some((e) => e.name.includes('/api/network/peers?refresh=1'))",
+                    timeout=10000,
+                )
+                check("Refresh button re-queries peers with refresh=1",
+                      any(r["path"] == "/api/network/peers" and "refresh=1" in r["url"] for r in peers_requests),
+                      str([r["url"] for r in peers_requests if "peers" in r["path"]]))
+
+                # Empty state.
+                state_peers["peers"]["peers"] = []
+                _reload_network(page_peers)
+                page_peers.wait_for_selector('[data-testid="net-peers-empty"]', timeout=10000)
+                empty_text = page_peers.locator('[data-testid="net-peers-empty"]').inner_text()
+                check("empty state explains link-local mDNS limitation",
+                      "No other EthOS servers" in empty_text and "VLAN" in empty_text, empty_text[:200])
+
+                # Unavailable state (no avahi/D-Bus).
+                state_peers["peers"] = {
+                    "available": False,
+                    "reason": "avahi-browse is not installed on this server",
+                    "peers": [],
+                }
+                _reload_network(page_peers)
+                page_peers.wait_for_selector('[data-testid="net-peers-unavailable"]', timeout=10000)
+                unavailable_peers_text = page_peers.locator('[data-testid="net-peers-unavailable"]').inner_text()
+                check("unavailable state shows the reason, not raw avahi output",
+                      "avahi-browse is not installed" in unavailable_peers_text, unavailable_peers_text[:200])
+                check("no unexpected JS errors in peers flow", not peers_errors, str(peers_errors[:3]))
+                ctx_peers.close()
 
                 # ── Mobile layout ───────────────────────────────────────────
                 state_mobile = _initial_state()
