@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:02:05+00:00",
+  "generated_at": "2026-12-25T11:18:16+00:00",
   "latest": {
-    "version": "2.58.73",
-    "git_sha": "dd15270",
-    "git_sha_full": "dd15270f083592618c18987da44f0ceffe9b4fb1",
-    "build": 1292,
-    "released_at": "2026-12-25T11:02:05+00:00",
-    "notes": "Logs: credential-bearing URLs, Basic auth / X-API-Key headers, PEM private-key blocks and provider API-key shapes (sk-, ghp_, github_pat_) are now redacted before storage",
-    "artifact": "dist/v2.58.73.tar.gz",
-    "sha256": "f5a65d4d32c31333e0f6643a841b3ad263378aa61b4114e245c7268282c8ac73",
-    "artifact_size": 13790138
+    "version": "2.58.74",
+    "git_sha": "2c8b3e4",
+    "git_sha_full": "2c8b3e42f8ec4c37579a053339739394dd836ac9",
+    "build": 1295,
+    "released_at": "2026-12-25T11:18:16+00:00",
+    "notes": "UI: desktop shell rounded corners and typography/spacing tokens restored (tokens.css now loads before desktop.css/ethos-ui.css)",
+    "artifact": "dist/v2.58.74.tar.gz",
+    "sha256": "0c9e7cc59dc6415b6bd616ac45e1ab6d007062d88c2bb94151a68885c180cdab",
+    "artifact_size": 13791333
   },
   "releases": [
+    {
+      "version": "2.58.74",
+      "git_sha": "2c8b3e4",
+      "git_sha_full": "2c8b3e42f8ec4c37579a053339739394dd836ac9",
+      "build": 1295,
+      "released_at": "2026-12-25T11:18:16+00:00",
+      "notes": "UI: desktop shell rounded corners and typography/spacing tokens restored (tokens.css now loads before desktop.css/ethos-ui.css)",
+      "artifact": "dist/v2.58.74.tar.gz",
+      "sha256": "0c9e7cc59dc6415b6bd616ac45e1ab6d007062d88c2bb94151a68885c180cdab",
+      "artifact_size": 13791333
+    },
     {
       "version": "2.58.73",
       "git_sha": "dd15270",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.50.tar.gz",
       "sha256": "7edf39b40b8c88696977375ca114adccdd9ffc4ecebceae27d228b915063377c",
       "artifact_size": 10500086
-    },
-    {
-      "version": "2.58.49",
-      "git_sha": "d9dab73",
-      "git_sha_full": "d9dab73be16cf632f3d4896b032b72a755871bc5",
-      "build": 1224,
-      "released_at": "2026-12-24T23:51:26+00:00",
-      "notes": "Config archive: system dependency ownership map survives disaster restore (#459)",
-      "artifact": "dist/v2.58.49.tar.gz",
-      "sha256": "b4ad4fb31e19bcd48ce8d8e0b0808332e80cbbf09b7b0a2f0be2905d9be9c772",
-      "artifact_size": 10493984
     }
   ]
 }
