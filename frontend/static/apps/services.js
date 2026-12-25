@@ -9,6 +9,7 @@ import { notify } from '../core/notification-center.js';
 import { uiIcon } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
+import { sortableTh, nextSort, sortItems } from '../core/table-sort.js';
 import { consumeContext } from '../core/app-links.js';
 import { openLogs } from './logs.js';
 
@@ -30,6 +31,8 @@ const state = {
     systemdError: null,
     tab: 'all',
     query: '',
+    sortKey: null,
+    sortAsc: true,
     loading: false,
     lastUpdated: null,
 };
@@ -87,6 +90,12 @@ function _visibleItems() {
     if (query) {
         items = items.filter((item) => [item.name, item.image || '', item.description || '', item.ports || '', item.compose_project || '']
             .join(' ').toLowerCase().includes(query));
+    }
+    // #481: an explicit header click overrides the default running→failed→stopped order.
+    if (state.sortKey) {
+        return sortItems(items, state.sortKey, state.sortAsc, (item, key) => (key === 'status'
+            ? (item.kind === 'docker' ? _dockerBadge(item).label : _unitBadge(item).label)
+            : item.name));
     }
     return _sortItems(items);
 }
@@ -204,7 +213,7 @@ function _render() {
             const items = _visibleItems();
             body.innerHTML = `<section class="ui-panel"><div class="ui-table-wrap">
                 <table class="ui-table" data-testid="services-table">
-                    <thead><tr><th>Service</th><th>Status</th><th>Details</th><th class="actions">Actions</th></tr></thead>
+                    <thead><tr>${sortableTh('name', 'Service', state.sortKey, state.sortAsc)}${sortableTh('status', 'Status', state.sortKey, state.sortAsc)}<th>Details</th><th class="actions">Actions</th></tr></thead>
                     <tbody>${items.length
                         ? items.map(_rowHtml).join('')
                         : `<tr><td colspan="4">${emptyState({
@@ -387,6 +396,12 @@ export async function renderServicesPage(body) {
     // One delegated handler: the body is re-rendered on every tab switch, so
     // listeners bound to its children would be lost.
     shell.view.addEventListener('click', (event) => {
+        const header = event.target.closest('th[data-sort]');
+        if (header) {
+            ({ key: state.sortKey, asc: state.sortAsc } = nextSort(state.sortKey, state.sortAsc, header.dataset.sort));
+            _render();
+            return;
+        }
         if (event.target.closest('[data-ethos-refresh]')) { _loadEthos(); return; }
         const serviceBtn = event.target.closest('[data-service-action]');
         if (serviceBtn) {

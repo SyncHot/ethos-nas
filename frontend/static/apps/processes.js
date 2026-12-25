@@ -8,6 +8,7 @@ import { notify } from '../core/notification-center.js';
 import { uiIcon } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
+import { sortableTh, nextSort } from '../core/table-sort.js';
 import { openLogs } from './logs.js';
 
 let shell = null;
@@ -96,8 +97,7 @@ export async function renderProcessesPage(body) {
         if (header) {
             const key = header.dataset.sort;
             if (key === '_actions') return;
-            if (sortKey === key) sortAsc = !sortAsc;
-            else { sortKey = key; sortAsc = key === 'name' || key === 'user'; }
+            ({ key: sortKey, asc: sortAsc } = nextSort(sortKey, sortAsc, key, { name: true, user: true }));
             _refreshProcList(body);
             return;
         }
@@ -178,7 +178,6 @@ async function _refreshProcList(body) {
             ['mem_pct', '%MEM'], ['threads', 'Thr'], ['status', 'Status'],
         ];
         if (canAct) columns.push(['_actions', '']);
-        const arrow = (key) => (sortKey === key ? (sortAsc ? ' ↑' : ' ↓') : '');
         const rows = procs.map((proc) => {
             const cpu = Number(proc.cpu_percent) || 0;
             const memMb = Number(proc.memory_rss_mb) || 0;
@@ -204,7 +203,7 @@ async function _refreshProcList(body) {
         }).join('');
 
         wrap.innerHTML = `<div class="ui-table-wrap"><table class="ui-table" data-testid="processes-table">
-            <thead><tr>${columns.map(([key, label]) => `<th data-sort="${key}" style="cursor:pointer;">${escapeHtml(label)}${arrow(key)}</th>`).join('')}</tr></thead>
+            <thead><tr>${columns.map(([key, label]) => sortableTh(key, label, sortKey, sortAsc)).join('')}</tr></thead>
             <tbody>${rows}</tbody></table></div>`;
 
         // Keep an open detail panel in sync with the new snapshot.
