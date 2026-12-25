@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import secrets
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -236,12 +237,73 @@ def _norm_seeding(raw: dict) -> dict:
     return out
 
 
+# Post-download organization (#502): a category may carry an optional
+# ``name_pattern`` applied once when a task completes (DSM/QTS Download
+# Station-style post-download processing). The pattern is one file-name
+# segment — never a path — rendered with the documented placeholders.
+NAME_PATTERN_PLACEHOLDERS = ("{name}", "{ext}", "{category}", "{date}")
+
+
+def norm_name_pattern(raw) -> str:
+    """Validate a category ``name_pattern`` (#502). Returns "" when unset;
+    raises ValueError with a user-facing message on anything unsafe — the
+    pattern must stay a single file-name segment and may only use the
+    documented placeholders. The config endpoint turns this into a 400; the
+    tolerant normalizer (:func:`norm_categories`) drops invalid values.
+    """
+    pattern = str(raw or "").strip()[:256]
+    if not pattern:
+        return ""
+    if any(ord(c) < 32 for c in pattern):
+        raise ValueError("name_pattern must not contain control characters")
+    if "/" in pattern or "\\" in pattern:
+        raise ValueError("name_pattern must be a single file name — path separators are not allowed")
+    if ".." in pattern:
+        raise ValueError("name_pattern must not contain '..'")
+    for ph in set(re.findall(r"\{[^{}]*\}", pattern)):
+        if ph not in NAME_PATTERN_PLACEHOLDERS:
+            raise ValueError(f"unsupported placeholder {ph} — allowed: {', '.join(NAME_PATTERN_PLACEHOLDERS)}")
+    return pattern
+
+
+def _norm_name_pattern_tolerant(raw) -> str:
+    """Tolerant variant for stored/legacy data: invalid patterns drop to ""."""
+    try:
+        return norm_name_pattern(raw)
+    except ValueError:
+        return ""
+
+
+def render_name_pattern(pattern: str, *, name: str = "", ext: str = "", category: str = "", when=None) -> str:
+    """Render a validated ``name_pattern`` into one safe file-name segment (#502).
+    Returns "" when the result is empty/unsafe so the caller skips the rename.
+    Defensively re-sanitizes even though config-time validation already rejects
+    separators — a rendered name must never escape its destination directory.
+    """
+    if not pattern:
+        return ""
+    out = (
+        str(pattern)
+        .replace("{name}", str(name))
+        .replace("{ext}", str(ext).lstrip("."))
+        .replace("{category}", str(category))
+        .replace("{date}", (when or datetime.now()).strftime("%Y-%m-%d"))
+    )
+    out = os.path.basename(out.replace("\\", "/"))
+    out = re.sub(r"[\x00-\x1f]", "", out).strip()
+    if out in ("", ".", ".."):
+        return ""
+    return out[:255]
+
+
 def norm_categories(raw) -> list:
     """Normalize the category list: unique names, bounded length, string paths.
 
     Optional seeding-limit defaults (#500) ride along per category — see
-    ``_norm_seeding``; new tasks created in the category inherit them. A plain
-    ``{name, save_path}`` entry stays untouched when no limits are set.
+    ``_norm_seeding``; new tasks created in the category inherit them. An
+    optional ``name_pattern`` (#502) rides along too; invalid values are
+    dropped here (the config endpoint rejects them with a 400 up front). A
+    plain ``{name, save_path}`` entry stays untouched when no limits are set.
     """
     out: list[dict] = []
     seen: set = set()
@@ -256,6 +318,9 @@ def norm_categories(raw) -> list:
         seeding = _norm_seeding(item)
         if seeding:
             entry.update(seeding)
+        pattern = _norm_name_pattern_tolerant(item.get("name_pattern"))
+        if pattern:
+            entry["name_pattern"] = pattern
         out.append(entry)
         if len(out) >= 50:
             break
@@ -277,6 +342,22 @@ def category_seeding(cfg: dict, name: str) -> dict:
         if str(cat.get("name") or "").strip().lower() == name:
             return _norm_seeding(cat)
     return {}
+
+
+def category_name_pattern(cfg: dict, name: str) -> str:
+    """Post-download name pattern for a category (#502) — "" when unknown/unset.
+    Applied once when a task in the category completes; never re-applied to
+    tasks that already finished.
+    """
+    wanted = str(name or "").strip().lower()
+    if not wanted:
+        return ""
+    for cat in cfg.get("categories") or []:
+        if not isinstance(cat, dict):
+            continue
+        if str(cat.get("name") or "").strip().lower() == wanted:
+            return _norm_name_pattern_tolerant(cat.get("name_pattern"))
+    return ""
 
 
 def category_target(cfg: dict, name: str) -> str:
@@ -464,7 +545,10 @@ def load_config(view: "str | None" = None) -> dict:
     if not view or view == user_data.current_username():
         return _load_config()
     with path_scope.system_scope(view):
-        return _load_config()
+        # Explicit result variable: system_scope.__exit__ is typed `bool`, so
+        # pyright treats the with-block as possibly falling through.
+        scoped = _load_config()
+    return scoped
 
 
 def _load_config() -> dict:

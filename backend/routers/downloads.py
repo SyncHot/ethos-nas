@@ -80,17 +80,20 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 from backend.services import download_tasks
 from backend.services import json_store
 from backend.services.download_config import (
+    category_name_pattern as _category_name_pattern,
     category_seeding as _category_seeding,
     category_target as _category_target,
     default_debrid as _default_debrid,
     load_config as _load_config,
     norm_categories as _norm_categories,
     norm_custom_hosters as _norm_custom_hosters,
+    norm_name_pattern as _norm_name_pattern,
     norm_rss_feeds as _norm_rss_feeds,
     norm_watch_entry as _norm_watch_entry,
     parse_hhmm as _parse_hhmm,
     qb_get_api_key as _qb_get_api_key,
     remove_category as _remove_category,
+    render_name_pattern as _render_name_pattern,
     save_config as _save_config,
     upsert_category as _upsert_category,
 )
@@ -1748,6 +1751,50 @@ def _notify_status_change(task: dict, prev: str | None, status: str) -> None:
         emit_event("error", "Download failed", msg, source="downloads")
 
 
+def _apply_name_pattern(task: dict) -> None:
+    """Post-download organization (#502): rename a just-completed task's
+    file/folder inside its destination directory according to the category's
+    ``name_pattern``. Runs exactly once — at completion — so later pattern
+    changes never touch already-finished tasks. Never raises: a failed rename
+    must not break the download pipeline.
+    """
+    try:
+        category = str(task.get("category") or task.get("_qb_category") or "").strip()
+        if not category:
+            return
+        # The pump runs without a request identity; categories are per-user,
+        # so read the config as the task owner (same view mechanism the qB
+        # shim uses for NAS-wide API keys).
+        cfg = _load_config(view=str(task.get("owner") or "") or None)
+        pattern = _category_name_pattern(cfg, category)
+        if not pattern:
+            return
+        path = str(task.get("path") or "").strip()
+        if not path or not os.path.exists(path):
+            return
+        parent = os.path.dirname(os.path.abspath(path))
+        base = os.path.basename(path.rstrip("/"))
+        stem, ext = os.path.splitext(base)
+        rendered = _render_name_pattern(pattern, name=stem, ext=ext, category=category)
+        if not rendered:
+            logger.warning("Downloads: name_pattern %r rendered an empty name — rename skipped", pattern)
+            return
+        new_path = os.path.join(parent, rendered)
+        # Defense in depth: the rename may never leave the task's directory.
+        if os.path.dirname(os.path.abspath(new_path)) != parent:
+            logger.warning("Downloads: name_pattern %r would escape the destination — skipped", pattern)
+            return
+        if os.path.abspath(new_path) == os.path.abspath(path):
+            return
+        if os.path.exists(new_path):
+            new_path = _unique_dest(parent, rendered)
+        os.rename(path, new_path)
+        task["path"] = new_path
+        logger.info("Downloads: name_pattern applied — %s → %s", base, rendered)
+    except Exception:  # noqa: BLE001 — organization must never break a download
+        logger.error("Downloads: name_pattern rename failed", exc_info=True)
+
+
 def _set_status(task: dict, status: str) -> None:
     prev = task.get("status")
     task["status"] = status
@@ -1758,6 +1805,7 @@ def _set_status(task: dict, status: str) -> None:
         task["_resume_pos"] = 0
         task["_retry_count"] = 0
         task["_next_retry_at"] = 0
+        _apply_name_pattern(task)
     _save_tasks()
     _notify_status_change(task, prev, status)
     if status == "completed":
@@ -3542,6 +3590,15 @@ async def save_config(request: Request, req: SaveConfigRequest):
                 raise HTTPException(status_code=400, detail=f"{key} must be a non-negative number")
         cfg["speed_limit"] = limits
     if "categories" in payload:
+        # name_pattern (#502) is validated strictly up front so an unsafe or
+        # unknown-placeholder pattern fails the save with a clear 400 instead
+        # of being silently dropped by the tolerant normalizer.
+        for raw_cat in payload.get("categories") or []:
+            if isinstance(raw_cat, dict) and "name_pattern" in raw_cat:
+                try:
+                    _norm_name_pattern(raw_cat.get("name_pattern"))
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
         cats = _norm_categories(payload.get("categories"))
         for cat in cats:
             path = cat["save_path"]
