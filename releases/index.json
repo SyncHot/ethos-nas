@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T00:40:11+00:00",
+  "generated_at": "2026-12-25T00:51:39+00:00",
   "latest": {
-    "version": "2.58.51",
-    "git_sha": "6b0917d",
-    "git_sha_full": "6b0917d5612e5dfb34a3d22a29be607ec387e4c1",
-    "build": 1230,
-    "released_at": "2026-12-25T00:40:11+00:00",
-    "notes": "Files: copy/move/trash batches can be cancelled mid-run from the task center",
-    "artifact": "dist/v2.58.51.tar.gz",
-    "sha256": "cf13ecb906e0da86b9d59f0c3dd6bd757668d96c58c7671790778ed3d9703d23",
-    "artifact_size": 10503910
+    "version": "2.58.52",
+    "git_sha": "db4b661",
+    "git_sha_full": "db4b6610be3026e24085336640b2f92f14c9e725",
+    "build": 1233,
+    "released_at": "2026-12-25T00:51:39+00:00",
+    "notes": "Files: partial copy/move failures now list the affected files with reasons, and a Retry button re-runs only the failed items",
+    "artifact": "dist/v2.58.52.tar.gz",
+    "sha256": "a8926c4f4d7ebf155e637aebf8515078e01cc95f5e5404551d14ce0ec37ac2bc",
+    "artifact_size": 10507454
   },
   "releases": [
+    {
+      "version": "2.58.52",
+      "git_sha": "db4b661",
+      "git_sha_full": "db4b6610be3026e24085336640b2f92f14c9e725",
+      "build": 1233,
+      "released_at": "2026-12-25T00:51:39+00:00",
+      "notes": "Files: partial copy/move failures now list the affected files with reasons, and a Retry button re-runs only the failed items",
+      "artifact": "dist/v2.58.52.tar.gz",
+      "sha256": "a8926c4f4d7ebf155e637aebf8515078e01cc95f5e5404551d14ce0ec37ac2bc",
+      "artifact_size": 10507454
+    },
     {
       "version": "2.58.51",
       "git_sha": "6b0917d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.28.tar.gz",
       "sha256": "c6f7ab655170c208262dcb91c3435ea5dcff8d27372d476efa6d54e03bec14b7",
       "artifact_size": 10438816
-    },
-    {
-      "version": "2.58.27",
-      "git_sha": "d8571f7",
-      "git_sha_full": "d8571f7df4e98a5a55b51af04253b0330234eec2",
-      "build": 1159,
-      "released_at": "2026-12-23T22:35:17+00:00",
-      "notes": "Storage: NFS exports UI removed from core — manage NFS exclusively in the ethos-shares package",
-      "artifact": "dist/v2.58.27.tar.gz",
-      "sha256": "53b1f8cff2957e4b267d8e88eab4051c97f53f7be249d843cd3c811abdfeb9f3",
-      "artifact_size": 10437036
     }
   ]
 }
