@@ -197,7 +197,9 @@ def test_f4_photos_ml_cache():
         _slow_load(store)
         try:
             _run_threads(
-                lambda i: photos_ml_service.cache_tags("rmwuser", f"/conc{i}.jpg", [f"t{i}"], computed_at=base + 100 + i),
+                lambda i: photos_ml_service.cache_tags(
+                    "rmwuser", f"/conc{i}.jpg", [f"t{i}"], computed_at=base + 100 + i
+                ),
                 6,
             )
         finally:

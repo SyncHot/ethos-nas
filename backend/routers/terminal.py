@@ -336,8 +336,8 @@ def _build_cmd(target: str, username: str = "") -> list[str]:
             "while :; do "
             "printf 'login: '; "
             "IFS= read -r __u || exit 0; "
-            "[ -n \"$__u\" ] || continue; "
-            "if su - \"$__u\"; then exit 0; fi; "
+            '[ -n "$__u" ] || continue; '
+            'if su - "$__u"; then exit 0; fi; '
             "printf 'Login failed — try again.\\n'; "
             "done"
         )
@@ -694,11 +694,57 @@ _TERM_HISTORY_CAP = 500
 _TERM_HISTORY_MAX_CMD = 4096
 _TERM_COMPLETE_LIMIT = 40
 _SHELL_BUILTINS = (
-    "alias", "bg", "bind", "builtin", "cd", "clear", "command", "declare", "dirs", "disown",
-    "echo", "enable", "eval", "exec", "exit", "export", "false", "fc", "fg", "getopts", "hash",
-    "help", "history", "jobs", "kill", "let", "local", "logout", "popd", "printf", "pushd", "pwd",
-    "read", "readonly", "return", "set", "shift", "shopt", "source", "suspend", "test", "times",
-    "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait",
+    "alias",
+    "bg",
+    "bind",
+    "builtin",
+    "cd",
+    "clear",
+    "command",
+    "declare",
+    "dirs",
+    "disown",
+    "echo",
+    "enable",
+    "eval",
+    "exec",
+    "exit",
+    "export",
+    "false",
+    "fc",
+    "fg",
+    "getopts",
+    "hash",
+    "help",
+    "history",
+    "jobs",
+    "kill",
+    "let",
+    "local",
+    "logout",
+    "popd",
+    "printf",
+    "pushd",
+    "pwd",
+    "read",
+    "readonly",
+    "return",
+    "set",
+    "shift",
+    "shopt",
+    "source",
+    "suspend",
+    "test",
+    "times",
+    "trap",
+    "true",
+    "type",
+    "typeset",
+    "ulimit",
+    "umask",
+    "unalias",
+    "unset",
+    "wait",
 )
 
 
@@ -773,7 +819,7 @@ def _path_candidates(word: str, cwd: str, home: str, limit: int = _TERM_COMPLETE
             return []  # ~otheruser is not resolved server-side
     if "/" in word:
         slash = word.rfind("/")
-        typed_dir, prefix = word[: slash + 1], word[slash + 1:]
+        typed_dir, prefix = word[: slash + 1], word[slash + 1 :]
     else:
         typed_dir, prefix = "", word
     if typed_dir.startswith("~/"):
@@ -809,12 +855,14 @@ def _path_candidates(word: str, cwd: str, home: str, limit: int = _TERM_COMPLETE
     for name in dirs + files:
         is_dir = name in dirs
         suffix = "/" if is_dir else ""
-        out.append({
-            "value": f"{typed_dir}{name}{suffix}",
-            "label": f"{name}{suffix}",
-            "kind": "dir" if is_dir else "file",
-            "replace": "word",
-        })
+        out.append(
+            {
+                "value": f"{typed_dir}{name}{suffix}",
+                "label": f"{name}{suffix}",
+                "kind": "dir" if is_dir else "file",
+                "replace": "word",
+            }
+        )
         if len(out) >= limit:
             break
     return out
@@ -861,10 +909,7 @@ def _history_matches(entries: list[str], typed: str, limit: int = 8) -> list[dic
             picked.append(command)
             if len(picked) >= limit:
                 break
-    return [
-        {"value": command, "label": command, "kind": "history", "replace": "line"}
-        for command in picked
-    ]
+    return [{"value": command, "label": command, "kind": "history", "replace": "line"} for command in picked]
 
 
 def _complete_line(
@@ -936,9 +981,7 @@ async def terminal_complete(payload: TerminalCompleteRequest, current: dict = De
 
 
 @router.post("/api/terminal/history")
-async def terminal_history_record(
-    payload: TerminalHistoryRequest, current: dict = Depends(_admin_only)
-) -> dict:
+async def terminal_history_record(payload: TerminalHistoryRequest, current: dict = Depends(_admin_only)) -> dict:
     """Record one submitted command line in the caller's terminal history."""
     username = (current or {}).get("username") or "?"
     recorded = await asyncio.to_thread(_record_history, username, payload.command)
@@ -1101,7 +1144,9 @@ def _remove_paste_file(entry: dict) -> None:
         if container:
             subprocess.run(
                 ["docker", "exec", container, "/bin/sh", "-c", f"rm -f {shlex.quote(path)}"],
-                capture_output=True, timeout=15.0, check=False,
+                capture_output=True,
+                timeout=15.0,
+                check=False,
             )
         elif os.path.exists(path):
             os.unlink(path)
@@ -1160,7 +1205,8 @@ def sweep_pastes(now: float | None = None) -> int:
     if removed:
         logger.info(
             "Terminal paste cleanup: removed %d pasted-* file(s) older than %d h",
-            len(removed), _PASTE_TTL_S // 3600,
+            len(removed),
+            _PASTE_TTL_S // 3600,
         )
     return len(removed)
 
