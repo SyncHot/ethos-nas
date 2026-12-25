@@ -73,6 +73,14 @@ def main() -> int:
     )
     check("toasts are announced (aria-live)", 'aria-live="polite"' in html and 'role="status"' in html)
     check("keyboard focus is visible", ":focus-visible" in css_surface)
+    # #466: the light-theme focus ring on modal/primary/ghost/danger buttons must
+    # not fall back to #93c5fd (1.80:1 on white, WCAG 1.4.11 needs ≥3:1).
+    desktop_css = (STATIC / "css" / "desktop.css").read_text()
+    light_focus = re.search(
+        r":root\.light[^{]*\.btn-primary:focus-visible[^{]*\{[^}]*outline-color:\s*var\(--accent\)",
+        desktop_css,
+    )
+    check("light-theme button focus ring uses --accent", bool(light_focus))
     check("reduced motion is respected", "prefers-reduced-motion" in css_surface)
 
     # `--bg` was missing, so every app fell back to a hardcoded dark colour and
@@ -88,6 +96,9 @@ def main() -> int:
     tokens_css = (STATIC / "css" / "tokens.css").read_text()
     light_block = tokens_css.split(":root {", 1)[1].split("}", 1)[0]
     dark_block = tokens_css.split(":root.dark {", 1)[1].split("}", 1)[0]
+    # #466: the light focus ring colour must clear WCAG 1.4.11 (≥3:1) on white.
+    accent = theme_var(light_block, "--accent") or "#2563eb"
+    check("--accent focus ring ≥ 3:1 on white", contrast(accent, "#ffffff") >= 3, accent)
     for name, minimum in (("--text-2", 4.5), ("--text-3", 4.5)):
         light = theme_var(light_block, name)
         dark = theme_var(dark_block, name)
@@ -140,7 +151,7 @@ def main() -> int:
         m = re.search(r"LABEL_COLORS = \[([^\]]+)\]", kanban_src)
         colors = re.findall(r"#[0-9a-fA-F]{6}", m.group(1)) if m else []
         low = [c for c in colors if contrast("#ffffff", c) < 4.5]
-        check("kanban label chips pass AA with white text", colors and not low, ", ".join(low) or "no colours")
+        check("kanban label chips pass AA with white text", bool(colors) and not low, ", ".join(low) or "no colours")
     else:
         print("  [SKIP] kanban label chips (ethos-kanban package not checked out)")
 

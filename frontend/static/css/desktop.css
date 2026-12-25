@@ -661,6 +661,11 @@
         .btn-primary { background: var(--accent) !important; border-color: var(--accent) !important; }
         .ethos-modal-btn:focus-visible, .btn-ghost:focus-visible, .btn-primary:focus-visible,
         .btn-danger:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+        /* Light theme (#466): #93c5fd is only 1.80:1 on --surface-0 (WCAG 1.4.11
+           needs ≥3:1). --accent (#2563eb) gives 5.17:1 on white / 4.9:1 on
+           --surface-1. Dark theme keeps the lighter ring (no regression). */
+        :root.light .ethos-modal-btn:focus-visible, :root.light .btn-ghost:focus-visible,
+        :root.light .btn-primary:focus-visible, :root.light .btn-danger:focus-visible { outline-color: var(--accent); }
 
         /* ── Spinner ── */
         @keyframes spin { to { transform: rotate(360deg); } }
