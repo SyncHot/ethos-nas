@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T07:35:33+00:00",
+  "generated_at": "2026-12-25T07:47:18+00:00",
   "latest": {
-    "version": "2.58.60",
-    "git_sha": "ddfd91b",
-    "git_sha_full": "ddfd91bf9eabd213339f28b1b27d46a712a3bd9e",
-    "build": 1253,
-    "released_at": "2026-12-25T07:35:33+00:00",
-    "notes": "Accessibility: toast fills and notification badge meet WCAG AA contrast in both themes",
-    "artifact": "dist/v2.58.60.tar.gz",
-    "sha256": "fb06516473053cbf1732c0672bfe0f45020db0ef34aa12f4bc80bbdbcc9f1688",
-    "artifact_size": 10548342
+    "version": "2.58.61",
+    "git_sha": "8a2739e",
+    "git_sha_full": "8a2739e1097d6af077cfcd4bcec7f96ede2aaa87",
+    "build": 1256,
+    "released_at": "2026-12-25T07:47:18+00:00",
+    "notes": "UI internals: app shell border-radius values moved to a shared --ui-radius-* token scale (no visual change)",
+    "artifact": "dist/v2.58.61.tar.gz",
+    "sha256": "42228c4c2845ea49b9bceda4c3d3c32fa0094991e29abbfa19b1b56fa010944c",
+    "artifact_size": 10549079
   },
   "releases": [
+    {
+      "version": "2.58.61",
+      "git_sha": "8a2739e",
+      "git_sha_full": "8a2739e1097d6af077cfcd4bcec7f96ede2aaa87",
+      "build": 1256,
+      "released_at": "2026-12-25T07:47:18+00:00",
+      "notes": "UI internals: app shell border-radius values moved to a shared --ui-radius-* token scale (no visual change)",
+      "artifact": "dist/v2.58.61.tar.gz",
+      "sha256": "42228c4c2845ea49b9bceda4c3d3c32fa0094991e29abbfa19b1b56fa010944c",
+      "artifact_size": 10549079
+    },
     {
       "version": "2.58.60",
       "git_sha": "ddfd91b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.37.tar.gz",
       "sha256": "8852543b2e752a359042b6a9f9a6655c8756bb55d2040283dd5adf33fe91377d",
       "artifact_size": 10450003
-    },
-    {
-      "version": "2.58.36",
-      "git_sha": "1e2cb7e",
-      "git_sha_full": "1e2cb7ee639a9ec8f2446e7189eb6f018a070e99",
-      "build": 1184,
-      "released_at": "2026-12-24T15:43:39+00:00",
-      "notes": "Debrid: mutujące POST-y nie są ponawiane przy błędach sieci — brak duplikatów torrentów na koncie providera",
-      "artifact": "dist/v2.58.36.tar.gz",
-      "sha256": "109537744216daa9d3b72fc30f6b94de92e302f3958c60e0671b6083e96293b9",
-      "artifact_size": 10448925
     }
   ]
 }
