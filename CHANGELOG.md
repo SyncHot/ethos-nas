@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.63.0] - 2026-12-25
+### Added
+
+- Download Manager: categories can carry an optional `name_pattern` (placeholders `{name}`, `{ext}`, `{category}`, `{date}`) applied once when a download completes — the finished file/folder is renamed inside its destination directory, DSM Download Station style (#502). Unsafe patterns (path separators, `..`, unknown placeholders) are rejected by the config API with a clear message, and changing the pattern later never touches already-completed tasks.
+
 ## [2.62.0] - 2026-12-25
 ### Added
 
