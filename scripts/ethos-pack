@@ -278,7 +278,7 @@ def cmd_build(args) -> int:
             # Kept in the index so cards can badge it without fetching a manifest.
             "system_requires": list(normalized.get("system_requires") or []),
             "screenshots": normalized.get("screenshots") or [],
-            "changelog": normalized.get("changelog") or "",
+            "changelog": _changelog_text(normalized.get("changelog")),
             "manifest_url": f"{base_url}/{normalized['id']}/manifest.json",
             "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
             "size_bytes": size,
@@ -357,11 +357,37 @@ CATALOG_START = "<!-- catalog:start -->"
 CATALOG_END = "<!-- catalog:end -->"
 
 
+def _changelog_text(value) -> str:
+    """Normalize a manifest changelog (string or list of entries) to one string.
+
+    The index entry must stay a plain string for consumers (the NAS renders it
+    with String(...)); a list would otherwise leak its Python repr into the UI.
+    """
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        return "\n".join(str(item).strip() for item in value if str(item).strip())
+    return ""
+
+
 def _lint_manifest(pkg_dir: Path, manifest: dict) -> tuple[list[str], list[str]]:
     """Manifest/compose hygiene that the signature chain cannot express."""
     pkg_id = str(manifest.get("id") or pkg_dir.name)
     errors: list[str] = []
     warnings: list[str] = []
+    # Per-version changelog (docs/packages.md §changelog): the index consumer and
+    # the Package Center update card show what changed; an entry must exist for
+    # the version being published, keyed by its semver.
+    changelog = _changelog_text(manifest.get("changelog"))
+    version = str(manifest.get("version") or "").strip()
+    if not changelog:
+        errors.append(
+            f"{pkg_id}: changelog is required — add a 'changelog' entry for the current version "
+            "(docs/packages.md §changelog)")
+    elif version and not re.search(rf"(?<![\w.-]){re.escape(version)}\s*:", changelog):
+        errors.append(
+            f"{pkg_id}: changelog has no entry for the current version v{version} — "
+            f"prepend '{version}: …' (docs/packages.md §changelog)")
     if str(manifest.get("name") or "").strip() == pkg_id:
         errors.append(f"{pkg_id}: name must be the product name, not the package id")
     if not str(manifest.get("min_ethos_version") or "").strip():

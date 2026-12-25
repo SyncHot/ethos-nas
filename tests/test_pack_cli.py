@@ -41,6 +41,7 @@ def main() -> int:
                     "category": "tools",
                     "author": "Test",
                     "compose": "docker-compose.yml",
+                    "changelog": "1.0.0: initial release",
                 }
             ),
             encoding="utf-8",
@@ -54,6 +55,11 @@ def main() -> int:
         index = json.loads((repo / "index.json").read_text())
         entry = index["packages"][0]
         check("index has manifest hash", len(entry.get("manifest_sha256", "")) == 64)
+        check(
+            "index carries the manifest changelog",
+            "1.0.0:" in str(entry.get("changelog")),
+            repr(entry.get("changelog")),
+        )
         manifest = json.loads((repo / "demo-pkg/manifest.json").read_text())
         check("manifest has compose hash", len(manifest.get("compose", {}).get("sha256", "")) == 64)
 
@@ -115,6 +121,7 @@ def main() -> int:
                     "author": "Test",
                     "min_ethos_version": "2.0.0",
                     "compose": "docker-compose.yml",
+                    "changelog": "1.0.0: initial release",
                 }
             ),
             encoding="utf-8",
@@ -143,6 +150,58 @@ def main() -> int:
             bounded.returncode == 0 and "no memory limit" not in bounded.stdout,
             bounded.stdout,
         )
+
+        # ── changelog per version (ethos-packages#226) ─────────────────────
+        clean_manifest = {
+            "id": "demo-pkg",
+            "name": "Demo",
+            "version": "1.0.0",
+            "description": "Demo package",
+            "icon": "📦",
+            "category": "tools",
+            "author": "Test",
+            "min_ethos_version": "2.0.0",
+            "compose": "docker-compose.yml",
+            "changelog": "1.0.0: initial release",
+        }
+        (pkg / "manifest.json").write_text(json.dumps(clean_manifest), encoding="utf-8")
+        run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+
+        no_changelog = {k: v for k, v in clean_manifest.items() if k != "changelog"}
+        (pkg / "manifest.json").write_text(json.dumps(no_changelog), encoding="utf-8")
+        run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        missing_cl = run("lint", "--repo", str(repo))
+        check(
+            "lint rejects a package without a changelog",
+            missing_cl.returncode != 0 and "changelog is required" in missing_cl.stderr,
+            missing_cl.stderr,
+        )
+
+        stale_cl = dict(clean_manifest, changelog="0.9.0: previous release")
+        (pkg / "manifest.json").write_text(json.dumps(stale_cl), encoding="utf-8")
+        run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        stale = run("lint", "--repo", str(repo))
+        check(
+            "lint rejects a changelog without the current version",
+            stale.returncode != 0 and "no entry for the current version" in stale.stderr,
+            stale.stderr,
+        )
+
+        (pkg / "manifest.json").write_text(
+            json.dumps(dict(clean_manifest, changelog=["1.0.0: alpha", "1.0.0: beta"])),
+            encoding="utf-8",
+        )
+        run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        index = json.loads((repo / "index.json").read_text())
+        entry = index["packages"][0]
+        check(
+            "index normalizes a list changelog to a string",
+            isinstance(entry.get("changelog"), str) and "1.0.0: alpha" in entry["changelog"],
+            repr(entry.get("changelog")),
+        )
+
+        (pkg / "manifest.json").write_text(json.dumps(clean_manifest), encoding="utf-8")
+        run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
 
         (pkg / "docker-compose.yml").write_text(
             "services:\n  app:\n    image: nginx:latest\n    restart: unless-stopped\n", encoding="utf-8"

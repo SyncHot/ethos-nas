@@ -332,6 +332,28 @@ volumes:
   `user:`/`PUID` and no `data.uid` (`homeassistant`, `jellyfin`, `plex` today), and a package that
   cannot be read is now skipped instead of failing the whole packages run (`docs/backup.md`).
 
+## Changelog per version
+
+Every published version must say what changed — the Package Center update card and the index
+consumer render it (QTS-style release notes). Requirements:
+
+- `manifest.json` carries a **`changelog`** field: a non-empty string, or a list of strings that
+  `ethos-pack build` joins with newlines into one entry per version.
+- The changelog must contain an entry **keyed by the current semver** — the entry starts with
+  `<version>:` (for example `"1.4.0: atomic .cf writes (#219)"`). Older versions may follow in the
+  same string, newest first; one line per change is the house style.
+- `ethos-pack build` copies the changelog into the `index.json` entry as a plain string, so the
+  signed index always exposes it without fetching each manifest.
+- `ethos-pack lint` **fails** a package whose changelog is missing/empty or has no entry for the
+  version in the manifest — bumping `version` without a changelog entry does not pass the gate.
+
+```json
+{
+  "version": "1.4.0",
+  "changelog": "1.4.0: atomic .cf writes (#219)\n1.3.7: TLS wizard fixes"
+}
+```
+
 ## Runtimes: compose, venv and files
 
 A package declares one runtime; it is inferred when omitted (compose file → `compose`, otherwise
