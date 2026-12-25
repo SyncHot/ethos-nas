@@ -40,7 +40,8 @@ The quick installer is for Ubuntu Server 64-bit with Python 3.14 or newer. On
 releases that ship an older interpreter (Ubuntu 24.04 has 3.12) it enables the
 deadsnakes PPA and installs `python3.14`, `python3.14-dev` and `python3.14-venv`
 before creating the venv. It installs the OS dependencies the backend shells out
-to (archive tools, NTFS/XFS/Btrfs mkfs, nftables/ufw, cron), clones into
+to (archive tools, NTFS/XFS/Btrfs mkfs, nftables/ufw, cron — see §2.1 for the
+baseline vs package `system_requires` split), clones into
 `/opt/ethos-nas`, creates a private JWT secret, and installs the dedicated
 systemd service. It also installs **Docker
 Engine + Compose v2** from Docker's official apt repository (fingerprint-pinned
@@ -74,6 +75,39 @@ locations the service should access. Home ACLs are on by default; use
 Station will then return 403 for it).
 
 `setup_service.sh --uninstall` removes the unit, the sudoers file and the USB helper (keeps the user).
+
+### 2.1 Core baseline vs package `system_requires`
+
+Host software has two owners, and the boundary is enforced by
+`setup_scripts/install.sh` (baseline) plus `ethos-system-deps` (packages):
+
+**Core baseline — installed unconditionally by `install.sh`** (the OS packages
+the backend shells out to for Storage and Files, plus runtime tooling):
+
+- Storage / filesystems: `ntfs-3g`, `dosfstools`, `exfatprogs`, `xfsprogs`,
+  `btrfs-progs`, `parted`
+- Archives for Files: `libarchive-tools`, `7zip`
+- Runtime/build tooling: `acl`, `build-essential`, `ca-certificates`, `cron`,
+  `curl`, `ffmpeg`, `git`, `iptables`, `nftables`, `ufw`, `libffi-dev`,
+  `libpam0g-dev`, `libssl-dev`, `openssl`, `psmisc`, `python3-dev`,
+  `python3-venv`, `rclone`, `rsync`, `smartmontools`,
+  `software-properties-common`, `sudo`, `tmux`, `zip`
+
+**Package-owned — installed only via `ethos-system-deps` when a package that
+declares them is installed** (`system_requires` in the package manifest; the id
+registry lives in `backend/services/system_deps.py`, sudoers rules in
+`deploy/provision.json`):
+
+- `samba` → `ethos-shares` (SMB shares)
+- `nfs-kernel-server` → NFS-capable packages
+- `archive-tools` → packages needing the generic archive meta-package
+
+A fresh install therefore has **no Samba**: installing `ethos-shares` from the
+Package Center pulls it in through `ethos-system-deps install samba`, and
+uninstalling the package removes it again. Until then the core API reports the
+requirement as `missing` with the `sudo apt install samba` hint instead of
+failing silently. Do not add package-owned dependencies to the `install.sh`
+apt list — that would desync the baseline from the `system_requires` path.
 
 ---
 

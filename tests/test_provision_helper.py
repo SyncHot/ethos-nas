@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / "deploy" / "ethos-provision"
 MANIFEST = ROOT / "deploy" / "provision.json"
 INSTALLER = ROOT / "setup_scripts" / "setup_service.sh"
+QUICK_INSTALLER = ROOT / "setup_scripts" / "install.sh"
 UPDATER = ROOT / "deploy" / "ethos-update"
 
 _results: list[tuple[str, bool, str]] = []
@@ -258,6 +259,20 @@ def main() -> int:
     check("sets the mode", stat.S_IMODE(target.stat().st_mode) == 0o755)
 
     print("\n[installer + updater]")
+    # Baseline vs system_requires (#400): package-owned host deps must never
+    # enter the quick installer's apt list — they arrive via ethos-system-deps
+    # when the owning package is installed.
+    quick = QUICK_INSTALLER.read_text(encoding="utf-8")
+    apt_block = re.search(r"apt-get install -y \\\n(.*?)then", quick, re.DOTALL)
+    check("quick installer has an apt block", apt_block is not None)
+    if apt_block:
+        apt_tokens = set(apt_block.group(1).replace("\\", " ").split())
+        for owned in ("samba", "nfs-kernel-server", "archive-tools"):
+            check(f"quick installer does not install `{owned}` (package-owned)", owned not in apt_tokens)
+    check(
+        "quick installer keeps the Storage/Files baseline",
+        all(tok in quick for tok in ("ntfs-3g", "exfatprogs", "xfsprogs", "btrfs-progs", "libarchive-tools", "7zip")),
+    )
     check(
         "installer installs the provision helper",
         'install -m 0755 -o root -g root "${PROVISION_SRC}" "${PROVISION_HELPER_BIN}"' in installer,
