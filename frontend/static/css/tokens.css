@@ -55,6 +55,19 @@
     --status-warn: #b45309;
     --status-bad: #b91c1c;
     --on-accent: #ffffff;           /* text on an --accent fill */
+    /* Border-radius scale (#471) — tokenized 1:1 from the hard-coded values
+       that used to live in ethos-ui.css (zero visual change). Theme-invariant,
+       so no dark/light overrides. New components must pick a tier from this
+       scale instead of adding ad-hoc px radii. */
+    --ui-radius-xs: 4px;            /* icon thumbnails (shell-card-icon) */
+    --ui-radius-sm: 6px;            /* compact inline inputs / buttons */
+    --ui-radius-md: 8px;            /* result rows, close buttons */
+    --ui-radius-lg: 9px;            /* controls: nav items, buttons, inputs, callouts */
+    --ui-radius-xl: 10px;           /* tiles, previews, nested panels, QR box */
+    --ui-radius-2xl: 12px;          /* empty states */
+    --ui-radius-3xl: 14px;          /* command palette panel */
+    --ui-radius-4xl: 15px;          /* panels, shell cards (package metric) */
+    --ui-radius-pill: 999px;        /* pills, tags, chips, progress bars */
 }
 
 :root.dark {

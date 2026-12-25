@@ -147,8 +147,23 @@ def main() -> int:
         ".ui-empty",
     ):
         check(f"stylesheets define {selector}", selector in css)
-    for metric in ("width: 218px", "padding: 24px 28px 32px", "border-radius: 15px", "max-width: 780px"):
+    for metric in ("width: 218px", "padding: 24px 28px 32px", "max-width: 780px"):
         check(f"stylesheet keeps the package metric '{metric}'", metric in css)
+    # Radius metric moved to the token scale (#471): tokens.css defines it,
+    # ethos-ui.css consumes it via var().
+    tokens_css = _read("frontend/static/css/tokens.css")
+    check(
+        "package radius metric kept as --ui-radius-4xl: 15px",
+        "--ui-radius-4xl: 15px" in tokens_css and "var(--ui-radius-4xl)" in css,
+    )
+    # Regression guard (#471): ethos-ui.css must not grow ad-hoc border-radius
+    # values again — the only documented exception is the one-off cmdk-icon tile.
+    hardcoded_radii = re.findall(r"border-radius:\s*(\d+px)", css)
+    check(
+        "ethos-ui.css has no ad-hoc border-radius (token scale, #471)",
+        set(hardcoded_radii) <= {"7px"},
+        str(hardcoded_radii),
+    )
 
     check("ui-shell exports mountShell", re.search(r"export function mountShell\b", shell) is not None)
     check(
