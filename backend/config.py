@@ -422,8 +422,7 @@ class Settings:
 
     # ── Disk Cleaner (services/disk_clean_service.py) ────────────────────────
     # Wall-clock budget for one cleanup-suggestion sweep, in seconds (#483).
-    DISK_CLEAN_SUGGESTION_BUDGET_S: float = _env_float(
-        "ETHOS_DISK_CLEAN_SUGGESTION_BUDGET", 20.0, minimum=1)
+    DISK_CLEAN_SUGGESTION_BUDGET_S: float = _env_float("ETHOS_DISK_CLEAN_SUGGESTION_BUDGET", 20.0, minimum=1)
 
     # Upload guard (audit S7): refuse uploads that would drop the target
     # filesystem below this floor — a full disk corrupts json_store/SQLite
