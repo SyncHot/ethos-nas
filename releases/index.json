@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:25:56+00:00",
+  "generated_at": "2026-12-25T11:35:21+00:00",
   "latest": {
-    "version": "2.58.75",
-    "git_sha": "0a6a37a",
-    "git_sha_full": "0a6a37abf5ba476fd52cb41e6975079a5ad7f315",
-    "build": 1298,
-    "released_at": "2026-12-25T11:25:56+00:00",
-    "notes": "Offline media: players probing the end of a cached file (suffix Range bytes=-N) now get the correct last-N-bytes slice (#496)",
-    "artifact": "dist/v2.58.75.tar.gz",
-    "sha256": "247f58227765bb0d8e313d0d8ea35043330860f2ec852bd199a04e013f74d870",
-    "artifact_size": 13793201
+    "version": "2.58.76",
+    "git_sha": "2ff89f0",
+    "git_sha_full": "2ff89f040af776f2560554f98caf5f666a9d509f",
+    "build": 1300,
+    "released_at": "2026-12-25T11:35:21+00:00",
+    "notes": "Reliability: undo entries, qBittorrent API key, paste cleanup and ML tag cache writes are atomic — concurrent operations no longer drop entries or leak temp files (#497)",
+    "artifact": "dist/v2.58.76.tar.gz",
+    "sha256": "5881e258699d9b1addd1621bd7dbbb8330d405057311eb4161da8f179ce3adc0",
+    "artifact_size": 13796256
   },
   "releases": [
+    {
+      "version": "2.58.76",
+      "git_sha": "2ff89f0",
+      "git_sha_full": "2ff89f040af776f2560554f98caf5f666a9d509f",
+      "build": 1300,
+      "released_at": "2026-12-25T11:35:21+00:00",
+      "notes": "Reliability: undo entries, qBittorrent API key, paste cleanup and ML tag cache writes are atomic — concurrent operations no longer drop entries or leak temp files (#497)",
+      "artifact": "dist/v2.58.76.tar.gz",
+      "sha256": "5881e258699d9b1addd1621bd7dbbb8330d405057311eb4161da8f179ce3adc0",
+      "artifact_size": 13796256
+    },
     {
       "version": "2.58.75",
       "git_sha": "0a6a37a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.52.tar.gz",
       "sha256": "a8926c4f4d7ebf155e637aebf8515078e01cc95f5e5404551d14ce0ec37ac2bc",
       "artifact_size": 10507454
-    },
-    {
-      "version": "2.58.51",
-      "git_sha": "6b0917d",
-      "git_sha_full": "6b0917d5612e5dfb34a3d22a29be607ec387e4c1",
-      "build": 1230,
-      "released_at": "2026-12-25T00:40:11+00:00",
-      "notes": "Files: copy/move/trash batches can be cancelled mid-run from the task center",
-      "artifact": "dist/v2.58.51.tar.gz",
-      "sha256": "cf13ecb906e0da86b9d59f0c3dd6bd757668d96c58c7671790778ed3d9703d23",
-      "artifact_size": 10503910
     }
   ]
 }
