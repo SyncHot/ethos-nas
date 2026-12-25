@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T07:47:18+00:00",
+  "generated_at": "2026-12-25T07:55:59+00:00",
   "latest": {
-    "version": "2.58.61",
-    "git_sha": "8a2739e",
-    "git_sha_full": "8a2739e1097d6af077cfcd4bcec7f96ede2aaa87",
-    "build": 1256,
-    "released_at": "2026-12-25T07:47:18+00:00",
-    "notes": "UI internals: app shell border-radius values moved to a shared --ui-radius-* token scale (no visual change)",
-    "artifact": "dist/v2.58.61.tar.gz",
-    "sha256": "42228c4c2845ea49b9bceda4c3d3c32fa0094991e29abbfa19b1b56fa010944c",
-    "artifact_size": 10549079
+    "version": "2.58.62",
+    "git_sha": "d2d346b",
+    "git_sha_full": "d2d346b55997135b763af298088b077ef51cf971",
+    "build": 1259,
+    "released_at": "2026-12-25T07:55:59+00:00",
+    "notes": "UI internals: desktop shell border-radius fully tokenized (--ui-radius-*), no visual change",
+    "artifact": "dist/v2.58.62.tar.gz",
+    "sha256": "d18fb5d1a49836f6d0692d3d4f97e2a0f741f0958faa74387562286d4e63487f",
+    "artifact_size": 10549355
   },
   "releases": [
+    {
+      "version": "2.58.62",
+      "git_sha": "d2d346b",
+      "git_sha_full": "d2d346b55997135b763af298088b077ef51cf971",
+      "build": 1259,
+      "released_at": "2026-12-25T07:55:59+00:00",
+      "notes": "UI internals: desktop shell border-radius fully tokenized (--ui-radius-*), no visual change",
+      "artifact": "dist/v2.58.62.tar.gz",
+      "sha256": "d18fb5d1a49836f6d0692d3d4f97e2a0f741f0958faa74387562286d4e63487f",
+      "artifact_size": 10549355
+    },
     {
       "version": "2.58.61",
       "git_sha": "8a2739e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.38.tar.gz",
       "sha256": "f862467cf07ad49ed29896ea8c7ad085e81dc9a9fb0ffd08b1b0c66c42d3a274",
       "artifact_size": 10450262
-    },
-    {
-      "version": "2.58.37",
-      "git_sha": "d22c088",
-      "git_sha_full": "d22c088888ae7bd10f4acc8855af3e101c82df86",
-      "build": 1187,
-      "released_at": "2026-12-24T15:58:51+00:00",
-      "notes": "Reboot Server: failed reboot (network error, non-JSON response, HTTP error) now shows an error toast instead of silence (#423)",
-      "artifact": "dist/v2.58.37.tar.gz",
-      "sha256": "8852543b2e752a359042b6a9f9a6655c8756bb55d2040283dd5adf33fe91377d",
-      "artifact_size": 10450003
     }
   ]
 }
