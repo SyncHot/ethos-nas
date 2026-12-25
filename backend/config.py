@@ -8,7 +8,7 @@ from pathlib import Path
 # The value shipped in the repo. Hitting it in production means every token is
 # forgeable — main.py checks for it at startup and raises a notification event.
 DEFAULT_JWT_SECRET = "change-this-in-production"
-APP_VERSION = "2.58.67"
+APP_VERSION = "2.58.68"
 
 # Checkout root (…/ethos-nas). APK locations resolve from here instead of a
 # hardcoded home directory, so a clone works for any user.
@@ -419,6 +419,11 @@ class Settings:
     # than this from PART_SWEEP_ROOTS. An empty root list disables the reap.
     PART_FILE_MAX_AGE_HOURS: int = _env_int("ETHOS_PART_FILE_MAX_AGE_HOURS", 24, minimum=1)
     PART_SWEEP_ROOTS: str = os.getenv("ETHOS_PART_SWEEP_ROOTS", "/home,/mnt,/media")
+
+    # ── Disk Cleaner (services/disk_clean_service.py) ────────────────────────
+    # Wall-clock budget for one cleanup-suggestion sweep, in seconds (#483).
+    DISK_CLEAN_SUGGESTION_BUDGET_S: float = _env_float(
+        "ETHOS_DISK_CLEAN_SUGGESTION_BUDGET", 20.0, minimum=1)
 
     # Upload guard (audit S7): refuse uploads that would drop the target
     # filesystem below this floor — a full disk corrupts json_store/SQLite

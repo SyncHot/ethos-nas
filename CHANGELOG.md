@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.68] - 2026-12-25
+### Changed
+
+- Disk Cleaner: the suggestion-sweep time budget (`ETHOS_DISK_CLEAN_SUGGESTION_BUDGET`) is now read and validated through the central settings in `backend/config.py` instead of a direct env lookup in the service (#483).
+
 ## [2.58.67] - 2026-12-25
 ### Fixed
 

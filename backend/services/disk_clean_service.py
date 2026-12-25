@@ -47,8 +47,7 @@ MAX_WALK_ENTRIES = 400_000      # hard cap on directory entries per scan
 SCAN_TIMEOUT_S = 120            # backlog budget for a legacy synchronous scan
 SUGGESTION_TTL_S = 120          # reuse a suggestion sweep for two minutes
 SUGGESTION_WALK_BUDGET_S = 8.0  # per root within one suggestion sweep
-SUGGESTION_TOTAL_BUDGET_S = float(
-    os.getenv("ETHOS_DISK_CLEAN_SUGGESTION_BUDGET", "20"))
+SUGGESTION_TOTAL_BUDGET_S = settings.DISK_CLEAN_SUGGESTION_BUDGET_S
 MIN_SUGGESTION_BYTES = 1 * 1024 * 1024
 MAX_ITEMS_PER_CATEGORY = 50
 MAX_DELETE_PATHS = 100
