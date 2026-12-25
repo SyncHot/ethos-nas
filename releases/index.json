@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T16:19:16+00:00",
+  "generated_at": "2026-12-25T16:38:54+00:00",
   "latest": {
-    "version": "2.61.0",
-    "git_sha": "c031c95",
-    "git_sha_full": "c031c95ec2b30d48adc063b71193c3dd6f12cc13",
-    "build": 1327,
-    "released_at": "2026-12-25T16:19:16+00:00",
-    "notes": "Download Station: seeding ratio limits with auto-pause and per-category inheritance",
-    "artifact": "dist/v2.61.0.tar.gz",
-    "sha256": "4601e5292083502e2de337b21257de93b3ddef497256cd3637bcd5efdf79e5e3",
-    "artifact_size": 13837104
+    "version": "2.62.0",
+    "git_sha": "0249ee1",
+    "git_sha_full": "0249ee1b26216b8db1b731b53bcf3e29225c7f9b",
+    "build": 1332,
+    "released_at": "2026-12-25T16:38:54+00:00",
+    "notes": "Backup Manager: rclone is now a package system_requires dependency — installing/updating backup-manager provisions it automatically via ethos-system-deps (#501)",
+    "artifact": "dist/v2.62.0.tar.gz",
+    "sha256": "75b5890bf7e8b0ad664dacf9edf18059b050866cd83c050f9d87bff2d8795ef8",
+    "artifact_size": 13838277
   },
   "releases": [
+    {
+      "version": "2.62.0",
+      "git_sha": "0249ee1",
+      "git_sha_full": "0249ee1b26216b8db1b731b53bcf3e29225c7f9b",
+      "build": 1332,
+      "released_at": "2026-12-25T16:38:54+00:00",
+      "notes": "Backup Manager: rclone is now a package system_requires dependency — installing/updating backup-manager provisions it automatically via ethos-system-deps (#501)",
+      "artifact": "dist/v2.62.0.tar.gz",
+      "sha256": "75b5890bf7e8b0ad664dacf9edf18059b050866cd83c050f9d87bff2d8795ef8",
+      "artifact_size": 13838277
+    },
     {
       "version": "2.61.0",
       "git_sha": "c031c95",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.60.tar.gz",
       "sha256": "fb06516473053cbf1732c0672bfe0f45020db0ef34aa12f4bc80bbdbcc9f1688",
       "artifact_size": 10548342
-    },
-    {
-      "version": "2.58.59",
-      "git_sha": "ab3af37",
-      "git_sha_full": "ab3af37638b170de1cbc0190e290b7da8edff618",
-      "build": 1251,
-      "released_at": "2026-12-25T07:26:54+00:00",
-      "notes": "Network: choose LAN or Wi-Fi as the preferred uplink, scan and connect to nearby Wi-Fi networks; wired LAN remains connected as fallback.",
-      "artifact": "dist/v2.58.59.tar.gz",
-      "sha256": "663bef934e7f557f54b312d023f4c30e8b8f68525dae41e26034b59e01cf2b52",
-      "artifact_size": 10547922
     }
   ]
 }
