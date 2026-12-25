@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the QA VM on the latest signed core release (every 2 minutes)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Persistent=true
+Unit=ethos-qa-vm-release-sync.service
+
+[Install]
+WantedBy=timers.target

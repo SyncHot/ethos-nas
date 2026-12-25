@@ -58,6 +58,15 @@ batches to return to a clean VM.
 - **Health first:** `./scripts/qa-vm-ctl.sh status` and `health --wait 120`. `:18190` returning
   401/200 is up; an open `:18191` alone is not evidence. VMM `running` + no HTTP = wedged VM →
   `stop`/`start` or `restore` (see below). Record evidence in the ticket.
+- **Latest release baseline (issue #504):** after every core release the QA VM is kept on the
+  latest signed release from `origin/master:releases/index.json` (Ed25519-verified) by
+  `scripts/qa-vm-sync-release.sh`, run by the user timer `ethos-qa-vm-release-sync.timer`
+  (`OnUnitActiveSec=2min`, same `/tmp/ethos-qa-vm.lock` as the suite). The synced tree writes
+  `/opt/ethos-nas/.ethos-release` as `<version> <git_sha_full>`; a matching marker is a no-op, while
+  a `--wip` sync removes it and the next timer tick restores the released tree. Run
+  `./scripts/qa-vm-sync-release.sh` manually to sync immediately, or inspect
+  `systemctl --user status ethos-qa-vm-release-sync.timer` / `…service`. The timer lives on qwen4
+  `192.168.50.119` only and keeps `.venv`, updating its requirements stamp when needed.
 - **Filter-first, full suite per ticket:** derive targeted tests with `--changed --print-filters`,
   review the list, then `--filter`/`--wip --changed` while iterating. Before push/release, run the
   **full suite on the synced tree for every ticket** (per-ticket gate — do not batch tickets or
@@ -157,7 +166,10 @@ failure, passes on ≥4-core hosts).
 ## Syncing current code into the VM (manual fallback)
 
 `scripts/qa-vm-run.sh` performs this automatically; use these steps only when the script cannot run.
-The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM tests **current** code:
+The image bakes an older `ethos-nas`; after boot, sync the repo HEAD so the VM tests **current** code.
+To return to the latest published release instead of a candidate tree, use
+`./scripts/qa-vm-sync-release.sh` (the timer does this every 2 minutes; marker
+`/opt/ethos-nas/.ethos-release`).
 
 ```bash
 cd ~/apps/compose/ethos-nas

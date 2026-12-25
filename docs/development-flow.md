@@ -75,6 +75,7 @@ the above plus the `scripts/ci_fast.sh` test list and the targeted tests for the
 | **1. Local pre-check** | Host throwaway instance — `run_tests.py` spawns `uvicorn` on a free port with a temp `ETHOS_DATA_DIR`; `./start_server.sh` (:9001) / Playwright against that instance for UI iteration | Targeted `tests/test_*.py` by changed area | While iterating | No — never ticket evidence |
 | **2. QA VM gate (level 1)** | `ethos-qa` VM — `./scripts/qa-vm-run.sh [--wip] [--filter <area> \| --changed]` syncs the tree, restarts the unit, checks `APP_VERSION`, runs tests + host-side Playwright against `:18190`, triages the log | Per ticket: `--wip --changed` selection + guard/smoke tests + Playwright UI for the touched surface | Before push/release of **any runtime change** | Yes — one evidence record (command/log/triage) per ticket |
 | **3. Nightly full suite (level 2)** | Host systemd user timer (`~/.pi/agent/bin/qa-nightly`) runs the unfiltered 224-file QA VM suite; gated by the monitor toggle at `http://192.168.50.119:8090/` | Daily (~20 min); skipped when the toggle is off | Nightly — not per ticket | Log in `~/.local/state/ethos-qa/nightly-YYYY-MM-DD.log` |
+| **3b. Release baseline** | User timer `ethos-qa-vm-release-sync.timer` on qwen4 runs `scripts/qa-vm-sync-release.sh`: latest signed release (`origin/master:releases/index.json`) is synced to `/opt/ethos-nas` whenever `/opt/ethos-nas/.ethos-release` differs; `--wip` runs remove the marker and the next tick restores the release | Every 2 min; no-op when already on the latest release | No — operational baseline | Journal/`systemctl --user status ethos-qa-vm-release-sync.service` |
 
 **QA VM gate (runtime changes):** `docs/vm-testing.md`, skill `qa-vm`, ports 18190/18191.
 `run_tests.py` on a free port is a local pre-check, not the gate; `./start_server.sh` (:9001) is an
@@ -120,7 +121,9 @@ Practical caveat: host `/tmp` fixtures are invisible to the guest, so fixture-pa
    Never hand-edit the index, never commit the key.
 4. Commit the index separately, push it, then tag `vX.Y.Z` and push both remotes.
 5. `.forgejo/workflows/release.yml` runs on the tag: same gate as `ci`, verifies tag == `APP_VERSION`
-   == CHANGELOG section, then creates the GitHub release.
+   == CHANGELOG section, then creates the GitHub release. The QA VM on qwen4 follows the latest
+   signed release automatically via `ethos-qa-vm-release-sync.timer` / `scripts/qa-vm-sync-release.sh`
+   (within 2 minutes; `docs/vm-testing.md` § Operational rules).
 6. **The user applies the update to production** (Settings → Update, or the root helper
    `deploy/ethos-update` with its own signature check, health probe and rollback). The agent never
    restarts or installs on production.

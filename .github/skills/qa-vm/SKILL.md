@@ -13,6 +13,13 @@ tests and Playwright run there, never on the NAS `192.168.50.215` (its local `et
 QA VM). Both helpers fail fast on a host without the `.119` address when their targets are
 localhost/127.0.0.1 (issue #226).
 
+**Release baseline (issue #504):** the user timer `ethos-qa-vm-release-sync.timer` runs
+`scripts/qa-vm-sync-release.sh` every 2 minutes and keeps the VM on the latest signed release from
+`origin/master:releases/index.json`. A `--wip` sync removes `/opt/ethos-nas/.ethos-release`, so the
+next tick restores the released tree; run the script manually to sync immediately, or inspect
+`systemctl --user status ethos-qa-vm-release-sync.timer` on qwen4. The script shares
+`/tmp/ethos-qa-vm.lock` and skips a tick when a suite holds it.
+
 ## When to use
 
 - **Any runtime change that will ship to production** from `backend/**`, `frontend/**`, `deploy/`,
