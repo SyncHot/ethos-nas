@@ -56,10 +56,12 @@ function renderTable() {
         )
         .join('');
     return `<div class="ui-panel">
+        <div class="ui-table-wrap">
         <table class="ui-table" data-testid="audit-table">
             <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
             <tbody>${rows}</tbody>
         </table>
+        </div>
     </div>`;
 }
 

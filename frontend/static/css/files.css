@@ -712,7 +712,7 @@
             background: var(--surface-0);
             border: 1px solid var(--border);
             border-radius: 14px;
-            min-width: 420px;
+            min-width: min(420px, 90%);
             max-width: 90%;
             z-index: 9500;
             box-shadow: 0 16px 56px rgba(0,0,0,0.6);
