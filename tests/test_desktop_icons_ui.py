@@ -6,6 +6,7 @@ desktop-icon movement, and per-user layout persistence.
 
 Run: .venv/bin/python tests/test_desktop_icons_ui.py
 """
+
 import json
 import os
 import shutil
@@ -20,11 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-desktop-icons-ui-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "desktop-icons-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "desktop-icons-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -59,7 +62,8 @@ def wait_ready(base: str) -> bool:
 
 
 def drop_from_drawer(page, app_id: str, col: int, row: int) -> None:
-    page.evaluate("""({appId, col, row}) => {
+    page.evaluate(
+        """({appId, col, row}) => {
         const container = document.getElementById('desktopIcons');
         const rect = container.getBoundingClientRect();
         const barHeight = parseFloat(getComputedStyle(document.documentElement)
@@ -72,11 +76,14 @@ def drop_from_drawer(page, app_id: str, col: int, row: int) -> None:
             bubbles: true, cancelable: true, clientX: x, clientY: y,
             dataTransfer: transfer,
         }));
-    }""", {"appId": app_id, "col": col, "row": row})
+    }""",
+        {"appId": app_id, "col": col, "row": row},
+    )
 
 
 def drop_pinned_icon(page, app_id: str, col: int, row: int) -> None:
-    page.evaluate("""({appId, col, row}) => {
+    page.evaluate(
+        """({appId, col, row}) => {
         const container = document.getElementById('desktopIcons');
         const rect = container.getBoundingClientRect();
         const barHeight = parseFloat(getComputedStyle(document.documentElement)
@@ -89,7 +96,9 @@ def drop_pinned_icon(page, app_id: str, col: int, row: int) -> None:
             bubbles: true, cancelable: true, clientX: x, clientY: y,
             dataTransfer: transfer,
         }));
-    }""", {"appId": app_id, "col": col, "row": row})
+    }""",
+        {"appId": app_id, "col": col, "row": row},
+    )
 
 
 def cell_for(page, app_id: str) -> dict:
@@ -105,7 +114,8 @@ def cell_for(page, app_id: str) -> dict:
 
 def wait_for_remote_positions(page, token: str, app_ids: list[str]) -> None:
     expected = {app_id: cell_for(page, app_id) for app_id in app_ids}
-    page.wait_for_function("""async ({token, expected}) => {
+    page.wait_for_function(
+        """async ({token, expected}) => {
         const response = await fetch('/api/packages/desktop/layout', {
             headers: { Authorization: `Bearer ${token}` },
         });
@@ -113,7 +123,10 @@ def wait_for_remote_positions(page, token: str, app_ids: list[str]) -> None:
         const layout = await response.json();
         return Object.entries(expected).every(([id, cell]) =>
             layout.positions?.[id]?.c === cell.c && layout.positions?.[id]?.r === cell.r);
-    }""", arg={"token": token, "expected": expected}, timeout=15000)
+    }""",
+        arg={"token": token, "expected": expected},
+        timeout=15000,
+    )
 
 
 def main() -> int:
@@ -122,7 +135,11 @@ def main() -> int:
     token = _create_token("admin", "admin", "admin")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         if not wait_ready(base):
@@ -150,7 +167,9 @@ def main() -> int:
             page.goto(base)
             page.wait_for_selector("#desktopIcons", timeout=20000)
             page.wait_for_selector('[data-testid="desktop-icon-trash"]', timeout=20000)
-            page.wait_for_function("document.body._dropBound === true && document.getElementById('desktopIcons')._reorderAttached === true")
+            page.wait_for_function(
+                "document.body._dropBound === true && document.getElementById('desktopIcons')._reorderAttached === true"
+            )
 
             target = {"c": 3, "r": 2}
             drop_from_drawer(page, "overview", target["c"], target["r"])
@@ -226,8 +245,13 @@ def main() -> int:
             menu = page.locator('[data-testid="icon-ctx-trash"]')
             menu.wait_for(timeout=5000)
             box = menu.bounding_box()
-            inside = bool(box) and box["x"] >= 7.5 and box["y"] >= 7.5 \
-                and box["x"] + box["width"] <= 760.5 and box["y"] + box["height"] <= 600.5
+            inside = (
+                bool(box)
+                and box["x"] >= 7.5
+                and box["y"] >= 7.5
+                and box["x"] + box["width"] <= 760.5
+                and box["y"] + box["height"] <= 600.5
+            )
             check("desktop context menu stays inside the viewport", inside, str(box))
 
             check("no page errors", not errors, "; ".join(errors[:3]))
