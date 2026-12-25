@@ -538,8 +538,24 @@ REMOTE
     echo "== Log: $LOG"
     if [ "$packages_rc" -ne 0 ]; then
         echo "ethos-packages QA gate failed (rc=$packages_rc)." >&2
+        return "$packages_rc"
     fi
-    return "$packages_rc"
+
+    # Issue #216: host-side browser smoke for the highest-risk package frontend
+    # (ethos-photos). The VM guest has no Playwright/Chromium, so the smoke runs
+    # from the host against an isolated EthOS instance booted from this repo's
+    # ethos-nas checkout (temp data dir, seeded store — deterministic, no
+    # production state). It skips itself when Playwright or the checkout is
+    # missing; a real failure here fails the gate.
+    local smoke="$pkgs_root/tests/test_photos_browser_smoke.py"
+    if [ -f "$smoke" ]; then
+        echo "== Browser smoke (host): ethos-photos native UI ..."
+        if ! ETHOS_NAS_REPO="$ROOT" "$PY" "$smoke"; then
+            echo "ethos-photos browser smoke FAILED." >&2
+            return 1
+        fi
+    fi
+    return 0
 }
 
 if [ "$REPO_MODE" = "packages" ]; then

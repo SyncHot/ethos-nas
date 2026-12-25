@@ -198,6 +198,15 @@ def main() -> int:
             and "tests/test_compat.py" in run_source,
             "missing ethos-packages level-1 gate path",
         )
+        # Issue #216: the packages gate must also run the host-side browser
+        # smoke for the highest-risk package frontend — the VM guest has no
+        # Playwright/Chromium, so the smoke boots an isolated EthOS instance
+        # from the host checkout (ethos-packages tests/test_photos_browser_smoke.py).
+        check(
+            "qa-vm-run packages gate runs the host browser smoke (#216)",
+            "test_photos_browser_smoke.py" in run_source and "Browser smoke (host)" in run_source,
+            "missing host-side browser smoke step in run_packages_gate",
+        )
         ctl_source = QA_CTL.read_text(encoding="utf-8")
         check(
             "qa-vm-ctl serializes lifecycle actions and polls every 5s",
