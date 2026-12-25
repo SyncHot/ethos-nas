@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T01:50:21+00:00",
+  "generated_at": "2026-12-25T01:54:55+00:00",
   "latest": {
-    "version": "2.58.56",
-    "git_sha": "95e849f",
-    "git_sha_full": "95e849f2e2cee2f09b86c9446cc12bdcbd309594",
-    "build": 1244,
-    "released_at": "2026-12-25T01:50:21+00:00",
-    "notes": "Accessibility: keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11)",
-    "artifact": "dist/v2.58.56.tar.gz",
-    "sha256": "e21bf2a2cb9eb38861263758b72f54a35ad63fcbc34f2c9a0edd6c1595b83614",
-    "artifact_size": 10515012
+    "version": "2.58.57",
+    "git_sha": "beab91e",
+    "git_sha_full": "beab91e6be566c3dab87c816da6d7cf67b6c7858",
+    "build": 1247,
+    "released_at": "2026-12-25T01:54:55+00:00",
+    "notes": "",
+    "artifact": "dist/v2.58.57.tar.gz",
+    "sha256": "f29846d70c4c0f17bd2683f142cf33eb2f9a116bfc9ce3b40f3f1d5066c05e6c",
+    "artifact_size": 10515380
   },
   "releases": [
+    {
+      "version": "2.58.57",
+      "git_sha": "beab91e",
+      "git_sha_full": "beab91e6be566c3dab87c816da6d7cf67b6c7858",
+      "build": 1247,
+      "released_at": "2026-12-25T01:54:55+00:00",
+      "notes": "",
+      "artifact": "dist/v2.58.57.tar.gz",
+      "sha256": "f29846d70c4c0f17bd2683f142cf33eb2f9a116bfc9ce3b40f3f1d5066c05e6c",
+      "artifact_size": 10515380
+    },
     {
       "version": "2.58.56",
       "git_sha": "95e849f",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.33.tar.gz",
       "sha256": "aa0f0cb9b21c5297bbb47d8a7d24559bbe895662b26140c333269a8ce1e91737",
       "artifact_size": 10444797
-    },
-    {
-      "version": "2.58.32",
-      "git_sha": "1198dd3",
-      "git_sha_full": "1198dd3c5a9655dbe3753d48fd86c32e1aaffdae",
-      "build": 1172,
-      "released_at": "2026-12-24T15:04:23+00:00",
-      "notes": "Logs: powtarzalny błąd po restarcie pokazuje jeden wpis z poprawnym count zamiast zduplikowanych wierszy",
-      "artifact": "dist/v2.58.32.tar.gz",
-      "sha256": "7e8368316edb45fcd7a0eb449db23998005285a5656a5d719192c89ea10e12c4",
-      "artifact_size": 10443108
     }
   ]
 }
