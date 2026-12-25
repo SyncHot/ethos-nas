@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.80] - 2026-12-25
+### Changed
+
+- Installer: fresh installs no longer pull in Samba unconditionally — SMB shares arrive with the `ethos-shares` package through `ethos-system-deps`, and the core baseline (Storage/Files tools) is documented in `docs/ops.md` §2.1 (#400).
+
 ## [2.58.79] - 2026-12-25
 ### Fixed
 
