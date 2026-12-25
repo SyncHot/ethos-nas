@@ -222,6 +222,8 @@ export function promptText(title, placeholder = '') {
         input.className = 'mu-sheet-input';
         input.type = 'text';
         input.placeholder = placeholder;
+        // WCAG 3.3.2: the sheet title is the accessible name, not the placeholder.
+        if (title) input.setAttribute('aria-label', title);
         const ok = document.createElement('button');
         ok.type = 'button';
         ok.className = 'mu-btn primary';

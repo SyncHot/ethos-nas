@@ -514,7 +514,8 @@ function renderLibrary() {
         <span class="count" data-testid="books-count">${filtered.length}</span>
       </div>
       <input class="bk-input" id="bk-search" type="search" placeholder="Search title or author…"
-             value="${esc(state.query)}" data-testid="books-search" autocomplete="off">
+             aria-label="Search title or author" value="${esc(state.query)}"
+             data-testid="books-search" autocomplete="off">
       <div class="bk-row" style="margin:10px 0 12px;flex-wrap:wrap">
         ${[['all', 'All'], ['audiobooks', 'Audiobooks'], ['books', 'Books and PDF'],
             ['downloaded', 'On the phone'], ['finished', 'Finished']].map(([key, label]) => `

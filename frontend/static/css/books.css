@@ -903,3 +903,6 @@ button, input, select { font: inherit; color: inherit; }
     .bk-mini { max-width: 720px; margin: 0 auto; }
     .bk-player-inner { max-width: 480px; margin: 0 auto; width: 100%; }
 }
+
+/* WCAG 2.4.7 — visible focus consistent with notes.css (issue #469). */
+:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
