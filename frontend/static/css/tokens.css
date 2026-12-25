@@ -68,6 +68,15 @@
     --ui-radius-3xl: 14px;          /* command palette panel */
     --ui-radius-4xl: 15px;          /* panels, shell cards (package metric) */
     --ui-radius-pill: 999px;        /* pills, tags, chips, progress bars */
+    /* Gap-fill radius tiers (#477) — values that fall between or beyond the
+       ordinal tiers above, tokenized 1:1 from desktop.css (zero visual change).
+       The ordinal scheme has no slot for 3 px / 7 px, so these stay numeric;
+       new components should prefer the ordinal tiers. */
+    --ui-radius-2: 2px;             /* thin progress track / fill */
+    --ui-radius-3: 3px;             /* scrollbar thumbs */
+    --ui-radius-7: 7px;             /* topbar + notification controls (26 px) */
+    --ui-radius-16: 16px;           /* modals, snap preview, confirm box */
+    --ui-radius-20: 20px;           /* login box */
 }
 
 :root.dark {
