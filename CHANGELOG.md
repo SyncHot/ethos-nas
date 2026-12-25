@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.63] - 2026-12-25
+### Fixed
+
+- Files: the Properties dialog now fits narrow (360 px) screens instead of forcing a 420 px minimum that caused horizontal overflow (#464).
+- Audit Log: the events table is wrapped in a horizontal-scroll container, matching every other app on mobile (#464).
+
 ## [2.58.62] - 2026-12-25
 ### Changed
 
