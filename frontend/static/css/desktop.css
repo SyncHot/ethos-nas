@@ -32,6 +32,10 @@
             --topbar-bg: #ffffff;
             --topbar-h: 42px;
             --taskbar-h: 52px;
+            /* Notch / home-indicator insets — the shell meta viewport uses
+               viewport-fit=cover (#463), so fixed chrome must reserve them. */
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
             /* Bottom inset of the app workspace (= the taskbar). Floating
                overlays anchored to the workspace bottom read this; it is 0 on
                phones, where the taskbar is hidden and windows are full-screen. */
@@ -101,6 +105,7 @@
             color: var(--text-1);
             overflow: hidden;
             height: 100vh;
+            height: 100dvh; /* dvh with vh fallback — iOS Safari toolbar (#463) */
         }
 
         /* ── Wallpaper Background ─────────────────────────────────────────────
@@ -248,8 +253,11 @@
         /* ── Top Bar (macOS menu-bar style) ── */
         .topbar {
             position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-            height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between;
-            padding: 0 14px; background: var(--topbar-bg); backdrop-filter: blur(28px) saturate(1.6);
+            /* viewport-fit=cover (#463): grow by the notch inset so content
+               stays in a --topbar-h band below the cutout. */
+            height: calc(var(--topbar-h) + var(--safe-top)); box-sizing: border-box;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: var(--safe-top) 14px 0; background: var(--topbar-bg); backdrop-filter: blur(28px) saturate(1.6);
             border-bottom: 1px solid var(--border); font-size: 13px;
         }
         .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
@@ -464,8 +472,9 @@
         .app-window.maximized {
             position: fixed !important; inset: 0 auto auto 0 !important;
             width: 100vw !important; height: calc(100vh - var(--topbar-h) - var(--taskbar-h)) !important;
+            height: calc(100dvh - var(--topbar-h) - var(--taskbar-h)) !important; /* #463 */
             border-radius: 0 !important; transform: none !important;
-            box-shadow: 0 8px 40px rgba(0,0,0,0.5) !important; left: 0 !important; top: var(--topbar-h) !important;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.5) !important; left: 0 !important; top: calc(var(--topbar-h) + var(--safe-top)) !important;
         }
 
         /* ── Immersive maximize ───────────────────────────────────────────────
@@ -489,6 +498,7 @@
         :root.bars-autohide .app-window.maximized {
             top: 0 !important;
             height: 100vh !important;
+            height: 100dvh !important; /* #463 */
         }
 
         /* Thin hover strips that reveal the bars (inert outside immersive mode). */
@@ -649,7 +659,7 @@
         }
 
         /* ── Toast Notifications ── */
-        .toast-container { position: fixed; top: calc(var(--topbar-h) + 12px); right: 16px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+        .toast-container { position: fixed; top: calc(var(--topbar-h) + var(--safe-top) + 12px); right: 16px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
         .toast { padding: 10px 16px; border-radius: 10px; font-size: 13px; color: white; pointer-events: auto; animation: toastIn 0.3s ease-out; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
         .toast-success { background: rgba(34,197,94,0.9); border: 1px solid rgba(34,197,94,0.5); }
         .toast-error { background: rgba(239,68,68,0.9); border: 1px solid rgba(239,68,68,0.5); }
@@ -674,7 +684,7 @@
 
         /* ── Responsive ── */
         @media (max-width: 768px) {
-            .desktop-icons { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: calc(var(--topbar-h) + 12px) 20px calc(20px + min(var(--task-panel-h, 0px), 40vh)); overflow: visible; }
+            .desktop-icons { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: calc(var(--topbar-h) + var(--safe-top) + 12px) 20px calc(20px + min(var(--task-panel-h, 0px), 40vh)); overflow: visible; }
             /* Phones have no free placement — fall back to the auto grid. */
             .desktop-icon { position: static; width: auto; min-height: 0; }
             /* No taskbar on phones: the workspace reaches the viewport bottom, so
@@ -683,7 +693,7 @@
             .icon-img { width: 42px; height: 42px; font-size: 20px; border-radius: 12px; }
             .taskbar { display: none; }
             /* App windows go full-screen on mobile — drag/resize chrome is meaningless on touch */
-            .app-window { position: fixed !important; left: 0 !important; top: var(--topbar-h) !important; width: 100vw !important; height: calc(100vh - var(--topbar-h)) !important; border-radius: 0 !important; transform: none !important; }
+            .app-window { position: fixed !important; left: 0 !important; top: calc(var(--topbar-h) + var(--safe-top)) !important; width: 100vw !important; height: calc(100vh - var(--topbar-h) - var(--safe-top)) !important; height: calc(100dvh - var(--topbar-h) - var(--safe-top)) !important; /* dvh fallback pair (#463) */ border-radius: 0 !important; transform: none !important; }
             .resize-handle { display: none; }
             /* Windows are always full-screen here, so maximize is a no-op (#35). */
             .maximize-btn { display: none; }
@@ -790,7 +800,7 @@
 
         /* ── Notification Center sheet (right edge, above the taskbar) ── */
         .notification-drawer {
-            position: fixed; top: var(--topbar-h); right: 0; bottom: var(--taskbar-h);
+            position: fixed; top: calc(var(--topbar-h) + var(--safe-top)); right: 0; bottom: var(--taskbar-h);
             width: var(--notif-sheet-w); z-index: 9990;
             display: flex; flex-direction: column; overflow: hidden;
             background: var(--surface-0); border-left: 1px solid var(--border);
@@ -1017,7 +1027,7 @@
         .app-drawer-panel {
             /* Covers the screen except the topbar + dock — the "Show Applications"
                button stays clickable (GNOME dock behavior) to close the grid. */
-            position: fixed; top: var(--topbar-h); left: 0; right: 0; bottom: 52px; z-index: 960;
+            position: fixed; top: calc(var(--topbar-h) + var(--safe-top)); left: 0; right: 0; bottom: 52px; z-index: 960;
             background: linear-gradient(160deg, #101826 0%, #0b1220 60%, #0a101c 100%);
             display: none; flex-direction: column;
         }
@@ -1112,7 +1122,7 @@
 
         /* Drop hint — shown while dragging an app from the drawer over the desktop */
         #desktopDropHint {
-            position: fixed; left: 20px; top: calc(var(--topbar-h) + 12px); right: 0; bottom: 64px; z-index: 970;
+            position: fixed; left: 20px; top: calc(var(--topbar-h) + var(--safe-top) + 12px); right: 0; bottom: 64px; z-index: 970;
             border: 2px dashed rgba(91,154,255,.45); border-radius: 14px;
             background: rgba(53,132,228,.06); pointer-events: none;
             display: none; align-items: center; justify-content: center;

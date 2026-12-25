@@ -112,6 +112,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .bk-login {
     min-height: 100vh;
+    min-height: 100dvh; /* dvh with vh fallback (#463) */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -152,7 +153,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ── app shell ────────────────────────────────────────────────────────── */
 
-.bk-app { min-height: 100vh; }
+.bk-app { min-height: 100vh; min-height: 100dvh; } /* dvh fallback pair (#463) */
 
 .bk-top {
     position: fixed;
