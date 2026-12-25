@@ -207,7 +207,20 @@ def main() -> int:
             "test_photos_browser_smoke.py" in run_source and "Browser smoke (host)" in run_source,
             "missing host-side browser smoke step in run_packages_gate",
         )
+        # ethos-packages#214: node-dependent behavioral/XSS tests must not skip
+        # silently in the level-1 gate — provisioning installs node and the
+        # packages gate prints a NOTICE when it is missing at run time.
+        check(
+            "qa-vm-run packages gate notices missing node (#214)",
+            "NOTICE: node is missing on the QA VM" in run_source,
+            "missing node-missing NOTICE in run_packages_gate",
+        )
         ctl_source = QA_CTL.read_text(encoding="utf-8")
+        check(
+            "qa-vm-ctl setup installs node for the packages gate (#214)",
+            "apt-get install -y -qq nodejs" in ctl_source and "ensuring node is installed" in ctl_source,
+            "missing node install step in qa-vm-ctl.sh setup",
+        )
         check(
             "qa-vm-ctl serializes lifecycle actions and polls every 5s",
             all(

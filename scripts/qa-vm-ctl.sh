@@ -366,6 +366,24 @@ EOF
 
 cmd_setup() {
     cmd_install_key
+    # ethos-packages#214: node powers the behavioral/XSS tests in the
+    # ethos-packages suite (e.g. tests/test_video_metadata_escape.py) — without
+    # it they are silent skips in the level-1 gate. Install it here so a fresh
+    # VM/restore gets a gate that actually runs them. Best-effort: a failure
+    # warns but does not abort setup; the packages gate prints its own NOTICE
+    # when node is missing at run time.
+    echo "qa-vm-ctl: ensuring node is installed (ethos-packages behavioral tests) ..."
+    if ! run_root_script 'set -uo pipefail
+if command -v node >/dev/null 2>&1; then
+    exit 0
+fi
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
+command -v node >/dev/null 2>&1'; then
+        echo "qa-vm-ctl: WARNING: node install failed — ethos-packages node-dependent tests will skip" >&2
+    else
+        echo "qa-vm-ctl: node ready ($(ssh_qa_exec 'node --version' 2>/dev/null || echo unknown))"
+    fi
     echo "qa-vm-ctl: applying UMask=000 drop-in and restarting ethos-nas ..."
     if ! run_root_script 'set -euo pipefail
 mkdir -p /etc/systemd/system/ethos-nas.service.d
@@ -380,7 +398,7 @@ systemctl restart ethos-nas
         echo "qa-vm-ctl: VM API unhealthy after setup restart" >&2
         return 1
     fi
-    echo "qa-vm-ctl: setup complete (key + UMask=000)"
+    echo "qa-vm-ctl: setup complete (key + UMask=000 + node)"
 }
 
 cmd_restore() {

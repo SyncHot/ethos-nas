@@ -449,6 +449,16 @@ run_packages_gate() {
     fi
 
     echo "== Running ethos-packages tests on the VM (log: $LOG) ..."
+    # ethos-packages#214: node-dependent behavioral/XSS tests (e.g.
+    # tests/test_video_metadata_escape.py) silently skip when node is missing
+    # on the guest. Provisioning installs it (qa-vm-ctl.sh setup); if it is
+    # still absent here, say so loudly instead of letting security tests skip
+    # unnoticed in the level-1 gate.
+    if ! ssh_qa 'command -v node >/dev/null 2>&1'; then
+        echo "NOTICE: node is missing on the QA VM — node-dependent behavioral/XSS" >&2
+        echo "NOTICE: tests (e.g. test_video_metadata_escape.py) will SKIP in this run." >&2
+        echo "NOTICE: fix with: scripts/qa-vm-ctl.sh setup (installs nodejs)." >&2
+    fi
     set +e
     ssh_qa 'bash -s' <<'REMOTE' 2>&1 | tee "$LOG"
 set -u
