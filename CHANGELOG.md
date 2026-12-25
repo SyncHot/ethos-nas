@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.62] - 2026-12-25
+### Changed
+
+- UI internals: remaining hard-coded border-radius values in the desktop shell stylesheet migrated to the shared token scale (`--ui-radius-*`), with gap tokens for 2/3/7/16/20 px — no visual change (#477).
+
 ## [2.58.61] - 2026-12-25
 ### Changed
 
