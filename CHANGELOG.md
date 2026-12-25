@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.62.0] - 2026-12-25
+### Added
+
+- Backup Manager: rclone is now a package `system_requires` dependency — installing or updating the backup-manager package provisions rclone automatically through `ethos-system-deps`, and uninstalling it removes rclone when no other package needs it (#501). The missing-rclone message points at Package Center instead of re-running the installer; rclone left the core baseline in `setup_scripts/install.sh`.
+
 ## [2.61.0] - 2026-12-25
 ### Added
 
