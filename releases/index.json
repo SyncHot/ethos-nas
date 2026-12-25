@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:18:16+00:00",
+  "generated_at": "2026-12-25T11:25:56+00:00",
   "latest": {
-    "version": "2.58.74",
-    "git_sha": "2c8b3e4",
-    "git_sha_full": "2c8b3e42f8ec4c37579a053339739394dd836ac9",
-    "build": 1295,
-    "released_at": "2026-12-25T11:18:16+00:00",
-    "notes": "UI: desktop shell rounded corners and typography/spacing tokens restored (tokens.css now loads before desktop.css/ethos-ui.css)",
-    "artifact": "dist/v2.58.74.tar.gz",
-    "sha256": "0c9e7cc59dc6415b6bd616ac45e1ab6d007062d88c2bb94151a68885c180cdab",
-    "artifact_size": 13791333
+    "version": "2.58.75",
+    "git_sha": "0a6a37a",
+    "git_sha_full": "0a6a37abf5ba476fd52cb41e6975079a5ad7f315",
+    "build": 1298,
+    "released_at": "2026-12-25T11:25:56+00:00",
+    "notes": "Offline media: players probing the end of a cached file (suffix Range bytes=-N) now get the correct last-N-bytes slice (#496)",
+    "artifact": "dist/v2.58.75.tar.gz",
+    "sha256": "247f58227765bb0d8e313d0d8ea35043330860f2ec852bd199a04e013f74d870",
+    "artifact_size": 13793201
   },
   "releases": [
+    {
+      "version": "2.58.75",
+      "git_sha": "0a6a37a",
+      "git_sha_full": "0a6a37abf5ba476fd52cb41e6975079a5ad7f315",
+      "build": 1298,
+      "released_at": "2026-12-25T11:25:56+00:00",
+      "notes": "Offline media: players probing the end of a cached file (suffix Range bytes=-N) now get the correct last-N-bytes slice (#496)",
+      "artifact": "dist/v2.58.75.tar.gz",
+      "sha256": "247f58227765bb0d8e313d0d8ea35043330860f2ec852bd199a04e013f74d870",
+      "artifact_size": 13793201
+    },
     {
       "version": "2.58.74",
       "git_sha": "2c8b3e4",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.51.tar.gz",
       "sha256": "cf13ecb906e0da86b9d59f0c3dd6bd757668d96c58c7671790778ed3d9703d23",
       "artifact_size": 10503910
-    },
-    {
-      "version": "2.58.50",
-      "git_sha": "755b60f",
-      "git_sha_full": "755b60ff97377e5ec36aa308ac52fe3d8b03c110",
-      "build": 1227,
-      "released_at": "2026-12-25T00:07:39+00:00",
-      "notes": "Files: renames racing onto the same target name can no longer silently overwrite each other — the loser now gets 409 and no file is lost (#461)",
-      "artifact": "dist/v2.58.50.tar.gz",
-      "sha256": "7edf39b40b8c88696977375ca114adccdd9ffc4ecebceae27d228b915063377c",
-      "artifact_size": 10500086
     }
   ]
 }
