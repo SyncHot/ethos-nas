@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T16:38:54+00:00",
+  "generated_at": "2026-12-25T16:51:14+00:00",
   "latest": {
-    "version": "2.62.0",
-    "git_sha": "0249ee1",
-    "git_sha_full": "0249ee1b26216b8db1b731b53bcf3e29225c7f9b",
-    "build": 1332,
-    "released_at": "2026-12-25T16:38:54+00:00",
-    "notes": "Backup Manager: rclone is now a package system_requires dependency — installing/updating backup-manager provisions it automatically via ethos-system-deps (#501)",
-    "artifact": "dist/v2.62.0.tar.gz",
-    "sha256": "75b5890bf7e8b0ad664dacf9edf18059b050866cd83c050f9d87bff2d8795ef8",
-    "artifact_size": 13838277
+    "version": "2.63.0",
+    "git_sha": "8a8d211",
+    "git_sha_full": "8a8d21148558362f96e509f897d63773ab583116",
+    "build": 1336,
+    "released_at": "2026-12-25T16:51:14+00:00",
+    "notes": "",
+    "artifact": "dist/v2.63.0.tar.gz",
+    "sha256": "68639e5d05e4430e7f5832ec2ae6d843f384bb34cc5c8f12871247bfeae25062",
+    "artifact_size": 13844550
   },
   "releases": [
+    {
+      "version": "2.63.0",
+      "git_sha": "8a8d211",
+      "git_sha_full": "8a8d21148558362f96e509f897d63773ab583116",
+      "build": 1336,
+      "released_at": "2026-12-25T16:51:14+00:00",
+      "notes": "",
+      "artifact": "dist/v2.63.0.tar.gz",
+      "sha256": "68639e5d05e4430e7f5832ec2ae6d843f384bb34cc5c8f12871247bfeae25062",
+      "artifact_size": 13844550
+    },
     {
       "version": "2.62.0",
       "git_sha": "0249ee1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.61.tar.gz",
       "sha256": "42228c4c2845ea49b9bceda4c3d3c32fa0094991e29abbfa19b1b56fa010944c",
       "artifact_size": 10549079
-    },
-    {
-      "version": "2.58.60",
-      "git_sha": "ddfd91b",
-      "git_sha_full": "ddfd91bf9eabd213339f28b1b27d46a712a3bd9e",
-      "build": 1253,
-      "released_at": "2026-12-25T07:35:33+00:00",
-      "notes": "Accessibility: toast fills and notification badge meet WCAG AA contrast in both themes",
-      "artifact": "dist/v2.58.60.tar.gz",
-      "sha256": "fb06516473053cbf1732c0672bfe0f45020db0ef34aa12f4bc80bbdbcc9f1688",
-      "artifact_size": 10548342
     }
   ]
 }
