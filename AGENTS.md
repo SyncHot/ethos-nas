@@ -61,10 +61,15 @@ request bodies with credentials.
 **Stores.** Use `json_store.get(path, default, version=N, migrate=...)` and `.load()` / `.save()` /
 `.update()`. No `json.dump(` in routers, no plain `write_text` for state, no unbounded lists.
 
-**Core vs packages.** Heavy, feature-only dependencies never enter `requirements.txt` and are never
-imported by `backend/**` — a package owns them in its private venv and the core talks to it over
-loopback (`runtime: "venv"`, spec `docs/packages.md`, boundary `docs/app-store.md`). Shell out to
-packages, never `import` them. Guard: `scripts/check_core_deps.py`.
+**Core vs packages — thin core / self-contained packages.** Keep `ethos-nas` core as thin as
+possible; everything app-specific lives in `ethos-packages` — UI, backend/engine service, private
+venv/wheels, package-specific state/automation and host tools (`system_requires`). Do not grow
+core with a package-specific router, endpoint, state store, dependency or baseline apt tool for a
+single package; a core API addition must be security-owned or genuinely shared/generic. Heavy,
+feature-only dependencies never enter `requirements.txt` and are never imported by `backend/**` —
+a package owns them in its private venv and the core talks to it over loopback
+(`runtime: "venv"`, spec `docs/packages.md`, boundary `docs/app-store.md`). Shell out to packages,
+never `import` them. Guard: `scripts/check_core_deps.py`.
 
 **Host dependencies.** Only `system_requires` (registry `services/system_deps.py`) may install OS
 software, and only through the root-owned helpers (`ethos-docker-install`, `ethos-system-deps`) with

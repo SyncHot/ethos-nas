@@ -26,6 +26,14 @@ Verified against the code on 2026-11-22.
 
 ## Hard rules
 
+- **Self-contained package / thin core.** Everything app-specific belongs in the package: UI,
+  service/engine, private venv/wheels, package-specific state under `<DATA_DIR>/packages/data/<id>`,
+  schedules/automation, icons and scripts. EthOS core stays as thin as possible — only shared
+  platform/security invariants and generic APIs belong there; do not add a package-specific
+  router, endpoint, store, dependency or core-baseline apt tool for one package. Packages call
+  documented HTTP APIs with the caller's JWT, never import core Python or change the core venv;
+  host tools are declared in `system_requires`. Policy and boundary table: `docs/app-store.md` →
+  “Thin core / self-contained packages”.
 - **Compose-only for new packages.** Lifecycle scripts (`preinst`/`postinst`/`prerm`/`postrm`) are
   rejected for installs. Use compose plus declarative `files[]`.
 - **Three runtimes.** `runtime: "compose"` deploys a Docker Compose project;

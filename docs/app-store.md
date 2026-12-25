@@ -18,6 +18,19 @@ Two separate problems hide behind "slim it down":
 
 The fix for both is the same primitive: a package that carries its own Python environment.
 
+## Thin core / self-contained packages (policy)
+
+**Default: everything app-specific lives in `ethos-packages`; the `ethos-nas` core stays as thin as possible.**
+
+- A package is self-contained: its UI, backend/engine service, private venv/wheels (`runtime: "venv"` or compose images), package-specific state under `<DATA_DIR>/packages/data/<id>`, schedules/automation and its host tools (`system_requires`) ship in `ethos-packages`. Removing the package removes that weight and leaves core untouched.
+- Core owns only shared platform invariants and infrastructure: PAM/JWT auth and roles, `path_scope`, privileged root helpers + sudoers, signed package runtime/catalog, system update, shared Storage/Network/Files foundations, and generic APIs reusable by multiple packages/clients (including Android).
+- **Do not grow core for one package:** no package-specific router/endpoint, state store, dependency, cron/helper or baseline apt tool just to make a package simpler. Implement package behavior in that package's service/UI first.
+- A new core API is justified only when it is security-owned (must run with the service identity/root helper) or genuinely shared; keep it generic and minimal, and document it in `docs/packages.md`.
+- Packages never import core Python or mutate the core venv/data stores; they call documented HTTP APIs with the caller's JWT and declare host software in `system_requires`.
+- Host tools follow the package: only tools the core itself needs belong in `setup_scripts/install.sh`; package-only tools (rclone, samba, archive-tools, NFS…) go through `system_requires`. Moving a tool the other way needs a boundary decision in this document.
+
+The Boundary table below is the current application of this policy; when in doubt, prefer the thinner core and a self-contained package.
+
 ## Boundary
 
 | Plane | What lives there | Why |
