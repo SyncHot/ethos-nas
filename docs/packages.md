@@ -232,6 +232,25 @@ repo/
   Never hotlink external hosts — the URL must stay on the signed repository's raw path.
 - A non-null `scripts` object is rejected with “Lifecycle scripts are not supported for new installs”.
 
+### Package dependencies (`requires`)
+
+`requires` lists **package ids** that must be installed before this one (ethos-packages#225):
+
+```json
+{ "id": "ethos-music", "requires": ["ethos-music-engine"] }
+```
+
+- Entries are package ids from the same repository — never URLs, never host software
+  (that is `system_requires`). The installer resolves them recursively before deploying
+  (`package_installer._ensure_requires`, max chain depth 5); a cycle at install time is
+  refused with 409.
+- `ethos-pack lint` rejects a manifest whose `requires` names an **unknown package id**,
+  references the package itself, is not a list of strings, or closes a **cycle** — the cycle
+  error names the packages involved (`dependency cycle: a -> b -> a`).
+- `ethos-pack order --repo DIR` prints the whole catalog in **topological install order**
+  (deterministic Kahn sort: dependencies first, ties broken lexicographically) — the queue
+  operators and CI use to install or audit packages dependency-first.
+
 ### Install-time settings (`settings`)
 
 A compose package may declare values the user fills in when installing (an
