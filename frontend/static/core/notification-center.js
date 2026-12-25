@@ -17,7 +17,7 @@
 
 import { poll } from './poller.js';
 import { escapeAttr, escapeHtml } from './utils.js';
-import { uiIcon } from './icons.js';
+import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 import { apiFetch } from './api.js';
 import { connectWs } from './ws.js';
 
@@ -47,10 +47,10 @@ const state = {
 };
 
 const KIND_ICONS = {
-    success: () => uiIcon('check', 15),
-    error: () => uiIcon('close', 15),
-    warning: () => uiIcon('alert', 15),
-    info: () => uiIcon('info', 15),
+    success: () => uiIcon('check', ICON_SIZES.xl),
+    error: () => uiIcon('close', ICON_SIZES.xl),
+    warning: () => uiIcon('alert', ICON_SIZES.xl),
+    info: () => uiIcon('info', ICON_SIZES.xl),
 };
 
 const SOURCE_LABELS = {
@@ -608,7 +608,7 @@ function _renderList(skeleton = false) {
                 : state.search ? 'Nothing matches that search.' : 'No notifications yet.';
         list.innerHTML = `
             <div class="notification-drawer-empty">
-                ${uiIcon('bell', 30)}
+                ${uiIcon('bell', FEATURE_ICON_SIZES.tileLg)}
                 <span>${escapeHtml(message)}</span>
             </div>`;
         return;
@@ -655,7 +655,7 @@ function _rowHtml(event) {
             <div class="notif-row-actions">
                 ${action}
                 <button class="notif-row-btn danger" type="button" data-act="delete"
-                        title="Delete" aria-label="Delete notification">${uiIcon('trash', 14)}</button>
+                        title="Delete" aria-label="Delete notification">${uiIcon('trash', ICON_SIZES.lg)}</button>
             </div>
         </div>`;
 }

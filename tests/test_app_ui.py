@@ -496,6 +496,40 @@ def main() -> int:
     ):
         check(f"icons.js PATHS defines '{glyph}'", re.search(rf"^\s+{glyph}: '<", icons_js_src, re.M) is not None)
 
+    # ── 10b. Icon size scale (#487) — chrome icons use ICON_SIZES, not ad-hoc px ──
+    # core/icons.js exports the chrome scale (sm/md/lg/xl = 12/13/14/16) and
+    # the documented feature tier (≥18 px: state glyphs, app tiles, brand mark).
+    # Chrome call sites in core/ must reference ICON_SIZES.* / FEATURE_ICON_SIZES.*
+    # — numeric literals are only allowed for the feature tier. This is the
+    # guard the apps/ migration (#488) builds on.
+    icons_src = _read("frontend/static/core/icons.js")
+    check(
+        "icons.js exports the chrome icon scale (#487)",
+        re.search(
+            r"export const ICON_SIZES = Object\.freeze\(\{[^}]*sm: 12[^}]*md: 13[^}]*lg: 14[^}]*xl: 16",
+            icons_src,
+        )
+        is not None,
+    )
+    check(
+        "icons.js documents the feature tier + DEFAULT_SIZE (#487)",
+        "FEATURE_ICON_SIZES" in icons_src and "DEFAULT_SIZE" in icons_src,
+    )
+    sized_call = re.compile(r"(?:uiIcon|glyph)\(\s*[^,)]+,\s*(\d+)\s*\)")
+    feature_sizes = {18, 24, 26, 28, 30}  # DEFAULT_SIZE + FEATURE_ICON_SIZES values
+    for js in sorted((STATIC / "core").glob("*.js")):
+        rel = str(js.relative_to(ROOT))
+        if rel == "frontend/static/core/icons.js":
+            continue
+        src = _read(rel)
+        bad = [int(m) for m in sized_call.findall(src) if int(m) not in feature_sizes]
+        check(f"{rel} has no ad-hoc chrome icon px (#487)", not bad, str(bad[:5]))
+        if "ICON_SIZES." in src or "FEATURE_ICON_SIZES." in src:
+            check(
+                f"{rel} imports the icon scale (#487)",
+                re.search(r"import \{[^}]*ICON_SIZES[^}]*\} from '\./icons\.js'", src) is not None,
+            )
+
     # ── 11. Emoji-regression guard (#234) — apps + core chrome stay emoji-free ───
     # The long tail of the icon unification: every file under apps/ and core/
     # is scanned with the same decorative-emoji regex as section 10, so a new

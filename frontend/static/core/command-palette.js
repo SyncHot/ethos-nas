@@ -8,7 +8,7 @@
 
 import { getRegistry } from './registry.js';
 import { getAppIcon } from './app-icons.js';
-import { uiIcon } from './icons.js';
+import { ICON_SIZES, uiIcon } from './icons.js';
 import { escapeHtml } from './utils.js';
 import { openAppAt } from './app-links.js';
 
@@ -41,7 +41,7 @@ let _isOpen = false;
 // tile (#229: decorative emoji are gone from shell chrome).
 function _iconTile(appId, fallbackGlyph) {
     const icon = getAppIcon(appId, 16);
-    if (!icon) return `<span class="cmdk-icon cmdk-icon-emoji" aria-hidden="true">${uiIcon(fallbackGlyph || 'play', 15)}</span>`;
+    if (!icon) return `<span class="cmdk-icon cmdk-icon-emoji" aria-hidden="true">${uiIcon(fallbackGlyph || 'play', ICON_SIZES.xl)}</span>`;
     return `<span class="cmdk-icon" style="background:${icon.gradient}" aria-hidden="true">${icon.svg}</span>`;
 }
 

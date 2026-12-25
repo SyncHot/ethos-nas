@@ -3,7 +3,7 @@
 import { getVisibleApps, addToDesktop, removeFromDesktop, resetToDefault, getPositions, setPosition, clearPositions } from './desktop-layout.js';
 import { openWindows as _openWins, focusWindow as _focusWin, restoreWindowWin as _restoreWin, isMultiWindowApp } from './window-manager.js';
 import { getAppIcon, APP_ICON_GRADIENTS, FALLBACK_GRADIENT } from './app-icons.js';
-import { uiIcon } from './icons.js';
+import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 import { escapeAttr, escapeHtml } from './utils.js';
 import { delegate } from './delegate.js';
 import { isAdmin } from './api.js';
@@ -55,7 +55,7 @@ export function isAppVisible(appId) {
 function _buildIconHtml(app) {
     const ic = getAppIcon(app.id, 30);
     const bg = APP_ICON_GRADIENTS[app.id] || FALLBACK_GRADIENT;
-    const inner = ic ? ic.svg : uiIcon(app.icon, 30);
+    const inner = ic ? ic.svg : uiIcon(app.icon, FEATURE_ICON_SIZES.tileLg);
     // Trash shows a live item count; the badge is (re)filled after every render.
     const badge = app.id === 'trash'
         ? `<span class="desktop-trash-badge" id="desktopTrashBadge" data-testid="desktop-trash-badge" aria-label="Items in Trash" hidden></span>`
@@ -153,7 +153,7 @@ export function _showDesktopCtx(e, appId) {
         if (it.icon) {
             const ic = document.createElement('span');
             ic.style.display = 'inline-flex';
-            ic.innerHTML = uiIcon(it.icon, 14);
+            ic.innerHTML = uiIcon(it.icon, ICON_SIZES.lg);
             el.appendChild(ic);
         }
         el.appendChild(document.createTextNode(it.label));
@@ -246,7 +246,7 @@ function _showDesktopBackgroundCtx(e) {
         if (it.icon) {
             const ic = document.createElement('span');
             ic.style.display = 'inline-flex';
-            ic.innerHTML = uiIcon(it.icon, 14);
+            ic.innerHTML = uiIcon(it.icon, ICON_SIZES.lg);
             el.appendChild(ic);
         }
         el.appendChild(document.createTextNode(it.label));
@@ -286,7 +286,7 @@ function _buildPkgIconHtml(pkg) {
     const icon = typeof pkg.icon === 'string' && pkg.icon.length <= 2 ? pkg.icon : '';
     const inner = pkg.icon_url
         ? `<img src="${escapeAttr(pkg.icon_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`
-        : (icon ? escapeHtml(icon) : uiIcon('package', 28));
+        : (icon ? escapeHtml(icon) : uiIcon('package', FEATURE_ICON_SIZES.tile));
     const bg = pkg.icon_url ? 'background:#0ea5e9' : 'background:linear-gradient(135deg,#0ea5e9,#0284c7)';
     // #213: data-action + delegated listeners replace the inline string
     // handlers (see _buildIconHtml). #215: dragstart is delegated too.

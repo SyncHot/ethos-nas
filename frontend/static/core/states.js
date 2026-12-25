@@ -19,7 +19,7 @@
 //   wireStateActions(table, { create: () => openForm(), retry: () => load() });
 
 import { escapeAttr, escapeHtml } from './utils.js';
-import { uiIcon } from './icons.js';
+import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 
 /** Unknown glyph names render as an empty string — fall back so a state is never blank. */
 const glyph = (name, size) => uiIcon(name, size) || uiIcon('info', size);
@@ -57,10 +57,10 @@ export function skeletonRows(count = 5, { variant = 'rows', ariaLabel = 'Loading
 export function emptyState({ icon = 'folder', title = 'Nothing here yet', hint = '', action = null } = {}) {
     const button = action
         ? `<button class="btn-ghost btn-sm" data-state-action="${escapeAttr(action.id || 'action')}"
-                style="margin-top:6px;">${action.icon ? glyph(action.icon, 13) + ' ' : ''}${escapeHtml(action.label || 'Continue')}</button>`
+                style="margin-top:6px;">${action.icon ? glyph(action.icon, ICON_SIZES.md) + ' ' : ''}${escapeHtml(action.label || 'Continue')}</button>`
         : '';
     return `<div class="ethos-empty" role="status" style="${SURFACE}">
-        <div style="opacity:.6;">${glyph(icon, 26)}</div>
+        <div style="opacity:.6;">${glyph(icon, FEATURE_ICON_SIZES.stateLg)}</div>
         <div style="font-size:13px;font-weight:600;color:var(--text-1);">${escapeHtml(title)}</div>
         ${hint ? `<div style="font-size:12px;max-width:44ch;line-height:1.5;">${escapeHtml(hint)}</div>` : ''}
         ${button}</div>`;
@@ -72,10 +72,10 @@ export function emptyState({ icon = 'folder', title = 'Nothing here yet', hint =
  */
 export function errorState({ detail = 'Something went wrong', retry = true, retryLabel = 'Retry' } = {}) {
     return `<div class="ethos-error" role="alert" style="${SURFACE}">
-        <div style="color:#ef4444;">${glyph('alert', 24)}</div>
+        <div style="color:#ef4444;">${glyph('alert', FEATURE_ICON_SIZES.state)}</div>
         <div style="font-size:13px;font-weight:600;color:var(--text-1);">Could not load this view</div>
         <div style="font-size:12px;max-width:52ch;line-height:1.5;font-family:ui-monospace,monospace;">${escapeHtml(String(detail))}</div>
-        ${retry ? `<button class="btn-ghost btn-sm" data-state-action="retry" style="margin-top:6px;">${glyph('refresh', 13)} ${escapeHtml(retryLabel)}</button>` : ''}
+        ${retry ? `<button class="btn-ghost btn-sm" data-state-action="retry" style="margin-top:6px;">${glyph('refresh', ICON_SIZES.md)} ${escapeHtml(retryLabel)}</button>` : ''}
     </div>`;
 }
 

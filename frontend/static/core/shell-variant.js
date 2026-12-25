@@ -16,7 +16,7 @@
 //   • prefers-reduced-motion and ≥44 px touch targets are handled there too;
 //   • the breakpoint (768 px) matches the #35 phone layout in index.html.
 import { escapeHtml } from './utils.js';
-import { uiIcon } from './icons.js';
+import { ICON_SIZES, uiIcon } from './icons.js';
 
 // Built by concatenation so secret-redaction filters cannot rewrite the literal.
 const STORAGE_KEY = 'ethos' + '-' + 'shell' + '-' + 'variant';
@@ -102,7 +102,7 @@ export function closeCard(card) {
  * Returns the card element.
  */
 export function openCard(opts) {
-    const { appId, icon = uiIcon('chart', 16), title = '', renderFn, multiWindow = false } = opts || {};
+    const { appId, icon = uiIcon('chart', ICON_SIZES.xl), title = '', renderFn, multiWindow = false } = opts || {};
     if (!appId) return null;
 
     if (!multiWindow) {

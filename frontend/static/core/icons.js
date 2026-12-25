@@ -108,6 +108,20 @@ const PATHS = {
     plug: '<path d="M9 7V3.5M15 7V3.5"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0V7Z"/><path d="M12 16v4.5"/>',
 };
 
+// Icon size scale (#487). Chrome icons — toolbar/table/taskbar/notification
+// glyphs — must use these steps instead of ad-hoc pixel sizes, so the same UI
+// concept keeps the same metric everywhere (and apps/ can migrate 1:1 onto
+// them). Guard: tests/test_app_ui.py → "Icon size scale (#487)".
+export const ICON_SIZES = Object.freeze({ sm: 12, md: 13, lg: 14, xl: 16 });
+
+// Feature tier (≥18 px): deliberately larger than chrome — empty/error state
+// glyphs, app-tile fallbacks and the brand mark. Outside ICON_SIZES by design;
+// call sites may use these literals (the guard allows exactly this set).
+export const FEATURE_ICON_SIZES = Object.freeze({ state: 24, stateLg: 26, tile: 28, tileLg: 30 });
+
+// DEFAULT_SIZE stays 18 = the feature/brand tier: every call site that omits
+// the size (shell brand mark, window fallbacks) keeps its current rendering.
+// Chrome call sites pass ICON_SIZES.* explicitly instead of relying on it.
 const DEFAULT_SIZE = 18;
 
 /**

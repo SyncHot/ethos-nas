@@ -4,7 +4,7 @@ import { apiFetch, apiRequest, notifySessionEnd, readErrorDetail } from './api.j
 import { showUnifiedToast } from './notification-center.js';  // Unified toast replaces inline showToast()
 import { showFormModal } from './modal.js';
 import { appMiniTileHtml } from './app-icons.js';
-import { uiIcon } from './icons.js';
+import { ICON_SIZES, uiIcon } from './icons.js';
 import { setLogContext } from './logger.js';
 import { isCardShellActive, openCard } from './shell-variant.js';  // issue 152 card-grid shell variant
 
@@ -160,7 +160,7 @@ function _openAsCard(appId, renderFn) {
     const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : [uiIcon(info[0], 16), info[1]];
+        : [uiIcon(info[0], ICON_SIZES.xl), info[1]];
     openCard({
         appId,
         icon: appMiniTileHtml(appId) || icon,
@@ -239,7 +239,7 @@ export function openApp(appId, renderFn) {
     const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : [uiIcon(info[0], 16), info[1]];
+        : [uiIcon(info[0], ICON_SIZES.xl), info[1]];
     const tileHtml = appMiniTileHtml(appId); // gradient mini-tile for known apps, '' otherwise
 
     // T-MW: Count existing windows for this appId to determine instance number
@@ -719,7 +719,7 @@ export function renderTaskbar() {
         tb.appendChild(btn);
     }
     const sys = document.createElement('div'); sys.className = 'taskbar-item taskbar-system';
-    sys.innerHTML = `<span class="taskbar-item-icon">${uiIcon('monitor', 16)}</span><span>EthOS NAS</span>`; tb.appendChild(sys);
+    sys.innerHTML = `<span class="taskbar-item-icon">${uiIcon('monitor', ICON_SIZES.xl)}</span><span>EthOS NAS</span>`; tb.appendChild(sys);
     const rc = document.getElementById('docker-running');
     if (rc && rc.textContent !== '—') sys.querySelector('span:last-child').textContent += ` (${rc.textContent} running)`;
 }
@@ -741,7 +741,7 @@ export function showTaskbarContextMenu(x, y, winEl) {
         if (it.icon) {
             const ic = document.createElement('span');
             ic.style.display = 'inline-flex';
-            ic.innerHTML = uiIcon(it.icon, 14);
+            ic.innerHTML = uiIcon(it.icon, ICON_SIZES.lg);
             el.appendChild(ic);
         }
         el.appendChild(document.createTextNode(it.label)); el.onmouseenter = () => el.style.background = 'rgba(91,154,255,0.15)'; el.onmouseleave = () => el.style.background = 'transparent';
