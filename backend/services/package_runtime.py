@@ -296,6 +296,9 @@ async def _run(cmd: list[str], *, cwd: Path, env: dict, timeout: int, what: str)
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except (asyncio.TimeoutError, TimeoutError):
         proc.kill()
+        # Reap the child so a timed-out process does not linger as a zombie
+        # until GC (same pattern as video_engine._run).
+        await proc.wait()
         logger.error("%s timed out after %ss for %s", what, timeout, cwd)
         raise PackageError(f"{what} timed out after {timeout}s", 504) from None
     text = stdout.decode(errors="replace") if stdout else ""

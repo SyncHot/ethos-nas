@@ -309,6 +309,9 @@ def _write_tasks_file() -> None:
 
 
 def _save_tasks() -> None:
+    # Cap the in-memory history too — the file cap alone left _tasks growing
+    # until a manual clear (#495).
+    download_tasks.cap_history(_tasks)
     download_tasks.save(_tasks, _save_lock, _TASKS_STORE)
 
 

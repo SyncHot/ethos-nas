@@ -50,16 +50,19 @@ def main() -> int:
     check("history cap is 500", dt.MAX_TASK_HISTORY == 500)
 
     # ── load: validation, requeue, ordering ─────────────────────────────────
-    loaded = dt.load(FakeStore([
-        {"id": "b", "url": "u", "status": "downloading", "speed": 42, "created_at": 2},
-        {"id": "a", "url": "u", "status": "debrid_selecting", "created_at": 1},
-        {"id": "bad", "status": "waiting"},
-        "nope",
-        {"id": "c", "url": "u", "status": "completed", "speed": "7", "created_at": 3},
-    ]))
+    loaded = dt.load(
+        FakeStore(
+            [
+                {"id": "b", "url": "u", "status": "downloading", "speed": 42, "created_at": 2},
+                {"id": "a", "url": "u", "status": "debrid_selecting", "created_at": 1},
+                {"id": "bad", "status": "waiting"},
+                "nope",
+                {"id": "c", "url": "u", "status": "completed", "speed": "7", "created_at": 3},
+            ]
+        )
+    )
     check("invalid records are dropped", [t["id"] for t in loaded] == ["a", "b", "c"], str(loaded))
-    check("in-flight work is re-queued",
-          loaded[0]["status"] == "waiting" and loaded[1]["status"] == "waiting")
+    check("in-flight work is re-queued", loaded[0]["status"] == "waiting" and loaded[1]["status"] == "waiting")
     check("re-queued speed is reset", loaded[1]["speed"] == 0)
     check("speed is coerced to int", loaded[2]["speed"] == 7)
     check("tasks are ordered by created_at", loaded[0]["created_at"] < loaded[2]["created_at"])
@@ -82,17 +85,16 @@ def main() -> int:
     dt.write(tasks, store)
     saved = store.saved[-1]
     check("write persists the list", len(saved) == 2, str(saved))
-    check("provider keys are not persisted",
-          all("_debrid_key" not in t and "_events" not in t for t in saved))
+    check("provider keys are not persisted", all("_debrid_key" not in t and "_events" not in t for t in saved))
     check("statuses are preserved", [t["id"] for t in saved] == ["live", "done"])
 
-    many = ([{"id": f"l{i}", "status": "waiting"} for i in range(3)]
-            + [{"id": f"c{i}", "status": "error"} for i in range(600)])
+    many = [{"id": f"l{i}", "status": "waiting"} for i in range(3)] + [
+        {"id": f"c{i}", "status": "error"} for i in range(600)
+    ]
     store2 = FakeStore([])
     dt.write(many, store2)
     saved2 = store2.saved[-1]
-    check("write keeps all in-flight and 500 terminal",
-          len(saved2) == 503, str(len(saved2)))
+    check("write keeps all in-flight and 500 terminal", len(saved2) == 503, str(len(saved2)))
 
     # ── save: lock + store ──────────────────────────────────────────────────
     lock = FakeLock()
@@ -107,6 +109,23 @@ def main() -> int:
             raise ValueError("corrupt")
 
     check("unreadable store yields an empty list", dt.load(BoomStore()) == [])
+
+    # ── cap_history: in-memory trim mirrors the file cap (#495) ────────────
+    mem = [{"id": f"m{i}", "status": "waiting"} for i in range(3)] + [
+        {"id": f"t{i}", "status": "completed"} for i in range(600)
+    ]
+    dt.cap_history(mem)
+    check("cap_history keeps all in-flight", sum(1 for t in mem if t["status"] == "waiting") == 3)
+    check(
+        "cap_history trims terminal to MAX_TASK_HISTORY",
+        sum(1 for t in mem if t["status"] == "completed") == dt.MAX_TASK_HISTORY,
+        str(len(mem)),
+    )
+    check("cap_history keeps the newest terminal records", mem[-1]["id"] == "t599", mem[-1]["id"])
+
+    small = [{"id": "a", "status": "error"}]
+    dt.cap_history(small)
+    check("cap_history is a no-op under the cap", len(small) == 1)
 
     print(f"\n{'FAIL' if _failures else 'OK'} — {_failures} failure(s)")
     return 1 if _failures else 0

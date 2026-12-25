@@ -52,6 +52,22 @@ def write(tasks: list, store) -> None:
         logger.warning("Download tasks persist failed: %s", exc)
 
 
+def cap_history(tasks: list) -> list:
+    """Trim `tasks` in place: keep every in-flight task and the newest
+    MAX_TASK_HISTORY terminal records.
+
+    Mirrors the on-disk cap from `write()` so the in-memory `_tasks` list in
+    the router cannot grow without bound between manual clear operations
+    (#495). Returns the same list for convenience.
+    """
+    terminal_idx = [i for i, t in enumerate(tasks) if t.get("status") in TERMINAL_STATUSES]
+    if len(terminal_idx) <= MAX_TASK_HISTORY:
+        return tasks
+    drop = set(terminal_idx[:-MAX_TASK_HISTORY])
+    tasks[:] = [t for i, t in enumerate(tasks) if i not in drop]
+    return tasks
+
+
 def save(tasks: list, lock, store) -> None:
     with lock:
         write(tasks, store)

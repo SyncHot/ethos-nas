@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.77] - 2026-12-25
+### Fixed
+
+- Robustness: package installs no longer leave a zombie process behind after a timeout, file-event broadcasts fan out to all clients instead of blocking on one slow socket, and the Downloads task history is now capped in memory as well as on disk (#495).
+
 ## [2.58.76] - 2026-12-25
 ### Fixed
 

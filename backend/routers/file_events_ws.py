@@ -43,20 +43,27 @@ class _WsConnectionManager:
     async def broadcast(self, event: dict) -> None:
         """Send a mutation event to its owner's sockets (or all, when untagged).
 
-        Dead connections (failed sends) are removed automatically.
-        Uses create_task so the broadcast doesn't block if a send is slow.
+        Dead connections (failed sends) are removed automatically. Sends are
+        fanned out concurrently (asyncio.gather) so one slow client cannot
+        head-of-line-block the others.
         """
         actor = str(event.get("user") or "")
         msg = _json.dumps(event)
         dead: list[WebSocket] = []
 
-        for ws, owner in list(self._connections.items()):
-            if actor and owner != actor:
-                continue
+        targets = [(ws, owner) for ws, owner in list(self._connections.items()) if not actor or owner == actor]
+
+        async def _send(ws: WebSocket) -> Exception | None:
             try:
                 await ws.send_text(msg)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — dead client, cleaned up below
                 logger.debug("Failed to send to WS client: %s", exc)
+                return exc
+            return None
+
+        results = await asyncio.gather(*(_send(ws) for ws, _ in targets))
+        for (ws, _), exc in zip(targets, results):
+            if exc is not None:
                 dead.append(ws)
 
         # Clean up dead connections
