@@ -30,9 +30,13 @@ REST:
 
 import asyncio
 import contextlib
+import ctypes
+import errno
 import logging
 import os
+import platform
 import shutil
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -141,6 +145,111 @@ def _permission_denied(exc: Exception, path: str) -> HTTPException:
 
 # Video thumbnail engine (master frame, per-size slots, covers, face crop)
 # lives in services/thumbnails.py; transcodes moved to routers/files_transcode.py (#202).
+
+
+# ── Atomic no-replace rename (#461) ──────────────────────────────────────────
+# ``os.rename`` silently overwrites an existing target (POSIX), so a plain
+# lexists-check + os.rename is a TOCTOU race: two concurrent renames to the
+# same name can both pass the check and one file is lost (#461). The kernel
+# side fix is renameat2(2) with RENAME_NOREPLACE, which makes the no-overwrite
+# guarantee atomic. Filesystems/kernels without support fall back to a
+# per-target in-process lock + re-check; ethos-nas runs as a single systemd
+# service, so within this process the lock serialises every rename of the
+# same target (documented limitation: it does not cover multiple server
+# processes, which this deployment never has).
+
+_AT_FDCWD = -100
+_RENAME_NOREPLACE = 1  # <linux/fs.h>
+# Raw-syscall numbers for kernels/glibc without an exported renameat2 symbol.
+_RENAMEAT2_NR = {"x86_64": 316, "aarch64": 276}.get(platform.machine())
+
+
+def _load_renameat2():
+    """Return a renameat2(AT_FDCWD, src, AT_FDCWD, dst, flags) callable or None."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+    except OSError:  # pragma: no cover — non-Linux or crippled libc
+        return None
+    fn = getattr(libc, "renameat2", None)  # glibc >= 2.28
+    if fn is not None:
+        fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        fn.restype = ctypes.c_int
+        return fn
+    if _RENAMEAT2_NR is not None:
+        raw = libc.syscall
+        raw.argtypes = [ctypes.c_long, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        raw.restype = ctypes.c_long
+        nr = _RENAMEAT2_NR
+        return lambda *args: raw(nr, *args)
+    return None
+
+
+_RENAMEAT2 = _load_renameat2()
+
+# Per-target fallback locks (dst path → [lock, refcount]); entries are removed
+# once the last holder leaves so the map cannot grow without bound.
+_rename_locks_guard = threading.Lock()
+_rename_locks: dict[str, list] = {}
+
+
+def _target_lock(dst: str) -> threading.Lock:
+    key = os.path.abspath(dst)
+    with _rename_locks_guard:
+        entry = _rename_locks.get(key)
+        if entry is None:
+            entry = [threading.Lock(), 0]
+            _rename_locks[key] = entry
+        entry[1] += 1
+        return entry[0]
+
+
+def _release_target_lock(dst: str) -> None:
+    key = os.path.abspath(dst)
+    with _rename_locks_guard:
+        entry = _rename_locks.get(key)
+        if entry is None:
+            return
+        entry[1] -= 1
+        if entry[1] <= 0:
+            _rename_locks.pop(key, None)
+
+
+def _locked_rename(src: str, dst: str) -> None:
+    """Fallback rename for filesystems without renameat2(RENAME_NOREPLACE).
+
+    Serialises renames of the same target within this process (ethos-nas is a
+    single systemd service), re-checks the target under the lock and then
+    renames. Raises FileExistsError on collision, like the primary path.
+    """
+    lock = _target_lock(dst)
+    try:
+        with lock:
+            if os.path.lexists(dst):
+                raise FileExistsError(errno.EEXIST, "Target exists", dst)
+            os.rename(src, dst)
+    finally:
+        _release_target_lock(dst)
+
+
+def rename_no_replace(src: str, dst: str) -> None:
+    """Rename ``src`` to ``dst`` atomically, refusing to overwrite ``dst``.
+
+    Primary path: renameat2(2) with RENAME_NOREPLACE — the kernel guarantees
+    no-overwrite even under concurrent renames. Raises FileExistsError when
+    ``dst`` exists; other failures propagate as OSError.
+    """
+    if _RENAMEAT2 is not None:
+        rc = _RENAMEAT2(_AT_FDCWD, os.fsencode(src), _AT_FDCWD, os.fsencode(dst), _RENAME_NOREPLACE)
+        if rc == 0:
+            return
+        err = ctypes.get_errno()
+        if err == errno.EEXIST:
+            raise FileExistsError(err, os.strerror(err), dst)
+        if err not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+            raise OSError(err, os.strerror(err), src)
+        # Kernel knows the syscall but this filesystem lacks NOREPLACE support.
+        logger.debug("renameat2 NOREPLACE unsupported (%s); lock fallback for %s", os.strerror(err), dst)
+    _locked_rename(src, dst)
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -313,9 +422,11 @@ async def rename_item(body: FileRenameRequest, request: Request) -> dict:
 
     Refuses to overwrite an existing sibling: ``os.rename`` would silently
     replace the target file (data loss), so a collision is a 409 instead. The
-    new name must stay inside the parent directory — ``/`` and ``\\`` are
-    rejected, as are the names ``.`` and ``..`` (which would move the item out
-    of the directory the UI thinks it is renaming in).
+    check-then-rename is atomic via renameat2(RENAME_NOREPLACE) with a
+    per-target lock fallback (#461), so concurrent renames of the same target
+    cannot both succeed. The new name must stay inside the parent directory —
+    ``/`` and ``\\`` are rejected, as are the names ``.`` and ``..`` (which
+    would move the item out of the directory the UI thinks it is renaming in).
     """
     abs_path = _sanitize(body.path)
     if not os.path.exists(abs_path):
@@ -328,10 +439,16 @@ async def rename_item(body: FileRenameRequest, request: Request) -> dict:
     if os.path.abspath(new_path) == abs_path:
         return {"ok": True, "path": abs_path}  # unchanged — nothing to do
     if os.path.lexists(new_path):
+        # Fast path for the common collision; the atomic rename below is the
+        # actual guarantee against concurrent renames (#461 TOCTOU).
         logger.warning("Rename rejected: %s already exists (target of %s)", new_path, abs_path)
         raise HTTPException(status_code=409, detail=f"'{new_name}' already exists")
     try:
-        os.rename(abs_path, new_path)
+        rename_no_replace(abs_path, new_path)
+    except FileExistsError:
+        # Lost a race against a concurrent rename of the same target (#461).
+        logger.warning("Rename rejected: %s already exists (target of %s)", new_path, abs_path)
+        raise HTTPException(status_code=409, detail=f"'{new_name}' already exists") from None
     except PermissionError as exc:
         raise _permission_denied(exc, abs_path) from exc
     except OSError as exc:

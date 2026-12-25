@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.50] - 2026-12-25
+### Fixed
+- Files: two renames racing onto the same target name can no longer silently overwrite each other — the no-overwrite check is now atomic (`renameat2` RENAME_NOREPLACE, per-target lock fallback), so the loser gets 409 and no file is lost (#461).
+
 ## [2.58.49] - 2026-12-25
 ### Fixed
 
