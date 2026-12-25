@@ -255,6 +255,32 @@ self.addEventListener('fetch', (event) => {
 // and <audio> ask with `Range`, and a plain 200 makes some browsers refuse to
 // seek, so the worker synthesises 206 slices from the cached Blob. A missing
 // entry answers 404 (download again).
+
+// Pure RFC 7233 range parser for the offline media cache. Returns
+// `{start, end}` (inclusive, clamped to [0, size-1]) or `null` when the
+// header is malformed or the range is unsatisfiable (→ HTTP 416).
+// Suffix ranges (`bytes=-N`) mean the LAST N bytes, not the first (#496).
+function parseByteRange(rangeHeader, size) {
+    const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader || '');
+    if (!match || (!match[1] && !match[2])) return null;
+    let start, end;
+    if (match[1]) {
+        // bytes=N- or bytes=N-M
+        start = parseInt(match[1], 10);
+        end = match[2] ? parseInt(match[2], 10) : size - 1;
+    } else {
+        // bytes=-N → suffix range: last N bytes
+        const n = parseInt(match[2], 10);
+        start = Math.max(0, size - n);
+        end = size - 1;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    if (end >= size) end = size - 1;
+    if (start < 0) start = 0;
+    if (start > end || start >= size || size <= 0) return null;
+    return { start, end };
+}
+
 async function serveMedia(request, url, cacheName, fallbackType) {
     const cache = await caches.open(cacheName);
     const cached = await cache.match(url.pathname);
@@ -274,17 +300,14 @@ async function serveMedia(request, url, cacheName, fallbackType) {
     let blob;
     try { blob = await cached.blob(); } catch { return cached; }
     const size = blob.size;
-    const match = /bytes=(\d*)-(\d*)/.exec(range);
-    let start = match && match[1] ? parseInt(match[1], 10) : 0;
-    let end = match && match[2] ? parseInt(match[2], 10) : size - 1;
-    if (!Number.isFinite(start) || start < 0) start = 0;
-    if (!Number.isFinite(end) || end >= size) end = size - 1;
-    if (start > end || start >= size) {
+    const parsed = parseByteRange(range, size);
+    if (!parsed) {
         return new Response(null, {
             status: 416,
             headers: { 'Content-Range': `bytes */${size}` },
         });
     }
+    const { start, end } = parsed;
     const slice = blob.slice(start, end + 1);
     return new Response(slice, {
         status: 206,
