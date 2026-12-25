@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T01:44:12+00:00",
+  "generated_at": "2026-12-25T01:50:21+00:00",
   "latest": {
-    "version": "2.58.55",
-    "git_sha": "61a5a91",
-    "git_sha_full": "61a5a91dbb4339ec6e0122ec5ea810c9174c2c21",
-    "build": 1240,
-    "released_at": "2026-12-25T01:44:12+00:00",
-    "notes": "Desktop: app icons are keyboard-accessible (Enter/Space opens, focus ring) and a Skip-to-content link appears on Tab (#467)",
-    "artifact": "dist/v2.58.55.tar.gz",
-    "sha256": "f1deb18e37d1c71202a3a14ad1e60d66fddd781d35a329e95ab89959fbe29d74",
-    "artifact_size": 10514513
+    "version": "2.58.56",
+    "git_sha": "95e849f",
+    "git_sha_full": "95e849f2e2cee2f09b86c9446cc12bdcbd309594",
+    "build": 1244,
+    "released_at": "2026-12-25T01:50:21+00:00",
+    "notes": "Accessibility: keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11)",
+    "artifact": "dist/v2.58.56.tar.gz",
+    "sha256": "e21bf2a2cb9eb38861263758b72f54a35ad63fcbc34f2c9a0edd6c1595b83614",
+    "artifact_size": 10515012
   },
   "releases": [
+    {
+      "version": "2.58.56",
+      "git_sha": "95e849f",
+      "git_sha_full": "95e849f2e2cee2f09b86c9446cc12bdcbd309594",
+      "build": 1244,
+      "released_at": "2026-12-25T01:50:21+00:00",
+      "notes": "Accessibility: keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11)",
+      "artifact": "dist/v2.58.56.tar.gz",
+      "sha256": "e21bf2a2cb9eb38861263758b72f54a35ad63fcbc34f2c9a0edd6c1595b83614",
+      "artifact_size": 10515012
+    },
     {
       "version": "2.58.55",
       "git_sha": "61a5a91",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.32.tar.gz",
       "sha256": "7e8368316edb45fcd7a0eb449db23998005285a5656a5d719192c89ea10e12c4",
       "artifact_size": 10443108
-    },
-    {
-      "version": "2.58.31",
-      "git_sha": "43712bc",
-      "git_sha_full": "43712bc227da946cbbcb15edec9c5d082a1e8153",
-      "build": 1170,
-      "released_at": "2026-12-24T14:52:33+00:00",
-      "notes": "Security: Pillow and cryptography dependency pins raised — 45 known vulnerabilities with available fixes are now closed (pillow processes untrusted user uploads)",
-      "artifact": "dist/v2.58.31.tar.gz",
-      "sha256": "d793488c89a2609ec2529d345b896ff7760981cd00bdf030e9ae1a2fbf0dbd2c",
-      "artifact_size": 10442424
     }
   ]
 }
