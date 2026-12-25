@@ -21,7 +21,7 @@ WebSockets that cannot set headers). Never put a token in a URL that is logged w
 
 | Level | Rule |
 |---|---|
-| Public | exact paths only: `/api/auth/login`, `/api/app/version`, `/api/packages/desktop-icons`, `/docs`, `/openapi.json`, `/favicon.ico` |
+| Public | exact paths only (the `public_paths` set in `backend/main.py`): `/api/auth/login`, `/api/setup/status`, `/api/setup/claim`, `/api/app/version`, `/api/packages/desktop-icons`, `/docs`, `/docs/oauth2-redirect`, `/openapi.json`, `/favicon.ico`, `/manifest.webmanifest`, `/sw.js`, and each PWA page + manifest — `/notes`, `/videos`, `/music`, `/books`, `/terminal` (each also with a trailing slash) plus `/manifest-{notes,videos,music,books,terminal}.webmanifest`. Two deliberate public *prefixes* authenticate internally: `/api/share-links/public/<token>` and `/api/downloads/qb` |
 | User | valid JWT; file paths further limited to `/home`, `/mnt`, `/media` |
 | Admin | `require_admin` → 403 `{"detail": "Admin access required"}` |
 

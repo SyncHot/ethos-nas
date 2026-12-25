@@ -29,7 +29,7 @@ which only talks to `/api/docker/*`, is a normal package (`ethos-docker`).
 | `backend/services/package_installer.py` | resolves `system_requires` after staging, before deploy |
 | `backend/services/package_schema.py` | `system_requires` validation (`PACKAGE_SYSTEM_REQUIRES = {"docker"}`) |
 | `backend/routers/system.py` | `/api/system/doctor` reports engine, Compose plugin and group access |
-| `frontend/static/apps/docker.js` | engine panel: install → progress → restart, plus version subtitle |
+| ~~`frontend/static/apps/docker.js`~~ | *historical — removed from core; the engine panel (install → progress → restart, version subtitle) lives in the package `ethos-packages/ethos-docker/frontend/`* |
 | `frontend/static/apps/packages.js` | “Docker Engine” badge + system requirements line |
 | `setup_scripts/setup_service.sh` | installs `/usr/local/bin/ethos-docker-install` + one sudoers rule; `ETHOS_INSTALL_DOCKER=1` |
 | `setup_scripts/install.sh` | installs Docker on a fresh server (`ETHOS_SKIP_DOCKER=1` opts out) |

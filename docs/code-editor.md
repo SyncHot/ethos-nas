@@ -424,9 +424,11 @@ checkout of a remote-tracking ref (`origin/x`) creates/uses the local `x`.
 - Removed: `⌨ Terminal` file-toolbar button, `⌨` project-header button, `×` kill button
   (restart `⟳` covers it), `_termKillAndHide`, `_applyTermHeight`.
 
-## Current state (audit)
+## Current state (audit — HISTORICAL: describes the pre-split single-file `apps/editor.js`,
+removed from core when the frontend moved to the `ethos-editor` package; see "Frontend file
+layout" above for the current module map)
 
-`frontend/static/apps/editor.js` (~3400 lines): VS Code-style workbench (Phase 9) —
+`frontend/static/apps/editor.js` (~3400 lines, historical): VS Code-style workbench (Phase 9) —
 top menu bar (File/Edit/View/Terminal/Help, Phase 12), activity bar, drag-resizable
 sidebar (Explorer tree / Search / Source Control; grip on the right edge, Phase 12),
 tabbed CodeMirror editors with breadcrumbs + unsaved-changes close guard, bottom panel
@@ -472,7 +474,8 @@ the repo (realpath prefix check) and passed after `--`. Git failures return
 | `GET /git/log?repo=&limit=` | last N commits `{hash, author, date, subject}` (unit-separator formatted) |
 | `POST /git/pull` / `POST /git/push` `{repo}` | `{ok, detail}` — network/auth failures are data, not errors |
 
-### Frontend — `apps/editor.js` rework
+### Frontend — `apps/editor.js` rework (historical design; superseded by the `ethos-editor`
+package module split)
 
 - **Welcome screen** (app opened without context): *Open Folder…* (`pickFolder` →
   POST recents → project view) + *New Project…* dialog (project name, parent folder with

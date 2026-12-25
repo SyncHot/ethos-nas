@@ -22,7 +22,11 @@ whole codebase first**.
 Everything else below still describes the data model and the API contract, which the
 package implements unchanged under `/api/packages/ethos-kanban/proxy/api/kanban/...`.
 
-## Legacy overview
+## Legacy overview (historical — the core router/app was removed; kept for the data-model
+contract the package implements)
+
+| What | Where (legacy core, pre-package) |
+|---|---|
 | Frontend app (UI + drag & drop) | `frontend/static/apps/kanban.js` (~567 lines, ES module) |
 | App registration (renderer map) | `frontend/static/app.js` — `import { renderKanbanPage }` + `RENDERERS.kanban` |
 | Desktop icon / drawer entry | `frontend/static/core/registry.js` — `APP_REGISTRY.kanban` + gradient |
@@ -30,13 +34,14 @@ package implements unchanged under `/api/packages/ethos-kanban/proxy/api/kanban/
 | Persistence file (auto-created) | `backend/data/kanban_boards.json` |
 | Playwright test | `tests/test_kanban.py` |
 
-**There is no separate service layer for Kanban on purpose** — the router owns its own
-JSON store, mirroring how `cron.py` works. If you add real complexity (multi-user,
-WebSocket sync), move logic into `backend/services/kanban_service.py`.
+**There is no separate service layer for Kanban on purpose** — the (former) core router owned its own
+JSON store, mirroring how `cron.py` works. The package keeps the same single-store design; if you add
+real complexity (multi-user, WebSocket sync), move logic into the package's own service module.
 
-## Data model
+## Data model (historical path — the package stores boards at
+`<DATA_DIR>/packages/data/ethos-kanban/boards.json`; the schema below is unchanged)
 
-Single JSON file at `backend/data/kanban_boards.json`:
+Single JSON file (legacy core path: `backend/data/kanban_boards.json`):
 
 ```jsonc
 {
@@ -72,11 +77,12 @@ Single JSON file at `backend/data/kanban_boards.json`:
   unless you need concurrent editing.
 - A board created via the API is seeded with columns `["To Do", "In Progress", "Done"]`.
 - First run seeds a demo board **"Getting Started"** so the UI never starts empty.
-  (Delete `backend/data/kanban_boards.json` to reset.)
+  (Delete the package boards file to reset.)
 - Writes are atomic (`tempfile` + `os.replace`) under a module-level `threading.Lock`;
   reads re-load from disk every request, so external edits are picked up live.
 
-## API reference (all under `/api/kanban`, JWT required like every other endpoint)
+## API reference (historical core routes under `/api/kanban`; the package serves the same contract
+under `/api/packages/ethos-kanban/proxy/api/kanban/...`, JWT required like every other endpoint)
 
 | Method | Path | Body | Returns | Notes |
 |---|---|---|---|---|

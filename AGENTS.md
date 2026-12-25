@@ -28,7 +28,7 @@ serves the API (`/api/*`), WebSockets and the SPA.
 - Frontend: `index.html` (Tailwind CDN + CSS variables) · `static/app.js` (bootstrap/wiring) ·
   `static/apps/<app>.js` (app code) · `static/core/` (`window-manager`, `api`, `ws`, `registry`,
   `upload-engine`, `modal`, `notification-center`, `package-ribbon`, `utils`) ·
-  `static/{notes,videos,music}/` are the standalone PWA modules (`/notes`, `/videos`, `/music`) ·
+  `static/{notes,videos,music,books,terminal}/` are the standalone PWA modules (`/notes`, `/videos`, `/music`, `/books`, `/terminal`) ·
   `static/css/{tokens,ribbon-host}.css` hold shared tokens and the right-edge ribbon layer. New app
   code never goes in `app.js`.
 - Auth: PAM → JWT → `Authorization: Bearer` (also cookie, `?token=` for media and WebSockets).
@@ -111,13 +111,15 @@ build its own fixed right-edge host. `ctx.setDesktopGutter(44)` shifts the deskt
 (`--desktop-right-gutter`). Spec `docs/sticky-notes.md`, `docs/packages.md`; guard
 `tests/test_package_ribbon.py`.
 
-**PWA.** The desktop shell and the three standalone phone apps — `/notes`, `/videos`, `/music` —
-share `frontend/sw.js`. `/manifest*.webmanifest`, `/sw.js`, `/notes`, `/videos`, `/music` (each also
-with a trailing slash) are **exact** public paths; the worker is network-first, never caches `/api/*`,
-owns `push`/`notificationclick` for package reminders and precaches each standalone page's whole
-module graph (core modules included) so an installed app can open offline. API calls still require a
-JWT. Specs `docs/notes-pwa.md`, `docs/videos-pwa.md`, `docs/music-pwa.md`; guard
-`tests/test_pwa_assets.py`, `tests/test_notes_pwa.py`, `tests/test_music_pwa.py`.
+**PWA.** The desktop shell and the five standalone phone apps — `/notes`, `/videos`, `/music`,
+`/books`, `/terminal` — share `frontend/sw.js`. `/manifest*.webmanifest`, `/sw.js`, `/notes`,
+`/videos`, `/music`, `/books`, `/terminal` (each also with a trailing slash) are **exact** public
+paths; the worker is network-first, never caches `/api/*`, owns `push`/`notificationclick` for
+package reminders and precaches each standalone page's whole module graph (core modules included)
+so an installed app can open offline. API calls still require a JWT. Specs `docs/notes-pwa.md`,
+`docs/videos-pwa.md`, `docs/music-pwa.md`, `docs/books-pwa.md`, `docs/terminal-pwa.md`; guards
+`tests/test_pwa_assets.py`, `tests/test_notes_pwa.py`, `tests/test_music_pwa.py`,
+`tests/test_books_pwa.py`, `tests/test_terminal_pwa.py`.
 
 **PWA media CSP (hard rule).** PWA pages are served with a `Content-Security-Policy` whose
 `media-src` is `'self' blob: http://localhost:* http://127.0.0.1:*` (`backend/main.py`). Never return
