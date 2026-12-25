@@ -173,6 +173,29 @@ class AddTaskRequest(BaseModel):
     )
 
 
+class RemoteJobsRequest(BaseModel):
+    """Body of `POST /api/downloads/jobs` — remote batch add (ethos-packages#236).
+
+    Parity surface for QNAP myDownload / DSM "add from anywhere": one URL or a
+    list of them, plus an optional category and destination. Every URL runs
+    through the exact same `add_task` pipeline as the UI — validation, engine
+    routing, path scope and duplicate detection included — so remote adds can
+    never bypass a guard the UI enforces. `extra="forbid"` keeps typos loud.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    urls: list[str] | str = Field(description="One URL or a list of URLs (max 64 per request); each max 8192 chars")
+    category: str | None = Field(
+        default=None, max_length=64, description="Category name; its save_path becomes the destination"
+    )
+    dest: str | None = Field(
+        default=None,
+        max_length=4096,
+        description="Absolute path or a subpath of the download dir (same rules as folder)",
+    )
+
+
 class ProbeRequest(BaseModel):
     """Body of `POST /api/downloads/tasks/probe` (ethos-nas#176).
 
@@ -2679,6 +2702,44 @@ def _http_probe(url: str, admin: bool) -> tuple:
         request = urllib.request.Request(url, method="GET", headers=ranged)
         with opener.open(request, timeout=_PROBE_TIMEOUT_SECONDS) as response:
             return response.status, response.headers, response.geturl()
+
+
+@router.post("/jobs")
+async def add_jobs_remote(payload: RemoteJobsRequest):
+    """Remote batch add — token auth via the global middleware (ethos-packages#236).
+
+    Accepts `{urls, category?, dest?}` where `urls` is one URL or a list; every
+    entry runs through the same `add_task` pipeline as `POST /tasks`, so the
+    response carries per-URL results: `{url, id, duplicate}` on success or
+    `{url, error}` when that one URL was rejected — a bad link never fails the
+    whole batch. Duplicates of an active/waiting/paused task are reported with
+    `duplicate: true` and the existing task's id instead of queueing twice.
+    """
+    urls = payload.urls if isinstance(payload.urls, list) else [payload.urls]
+    urls = [str(u).strip() for u in urls if str(u or "").strip()]
+    if not urls:
+        raise HTTPException(status_code=400, detail="urls is required")
+    if len(urls) > 64:
+        raise HTTPException(status_code=400, detail="Too many urls — max 64 per request")
+
+    jobs: list[dict] = []
+    for url in urls:
+        if len(url) > 8192:
+            jobs.append({"url": url[:80], "error": "URL too long (max 8192 chars)"})
+            continue
+        try:
+            task = await add_task(AddTaskRequest(url=url, category=payload.category, folder=payload.dest))
+        except HTTPException as exc:
+            logger.warning("Remote job add rejected %s: %s", url[:160], exc.detail)
+            jobs.append({"url": url, "error": str(exc.detail)})
+            continue
+        jobs.append({"url": url, "id": task["id"], "duplicate": bool(task.get("duplicate"))})
+
+    added = sum(1 for j in jobs if j.get("id") and not j.get("duplicate"))
+    duplicates = sum(1 for j in jobs if j.get("duplicate"))
+    failed = sum(1 for j in jobs if j.get("error"))
+    logger.info("Remote job add: %d added, %d duplicate(s), %d failed", added, duplicates, failed)
+    return {"jobs": jobs, "added": added, "duplicates": duplicates, "failed": failed}
 
 
 @router.post("/tasks/probe")

@@ -104,6 +104,7 @@ legacy config is adopted by the admin once at startup.
 | GET | `/tasks` | user | `status`, `limit` (0..5000), `offset`; returns `{tasks,total,active,max_concurrent}` |
 | GET | `/tasks/{id}` | user | 404 unknown |
 | POST | `/tasks` | user | `{url, name?, folder?, category?, mirrors?, source?}`; `source=auto` (default), `direct` (force the built-in engine) or a configured provider id; `ftp://`/`ftps://` always run the built-in engine (anonymous only; other sources → 400); explicit folder > category save_path > download_dir |
+| POST | `/jobs` | user | remote batch add (parity myDownload / DSM — ethos-packages#236): `{urls, category?, dest?}` where `urls` is one URL or a list (max 64, each ≤8192 chars). Every entry runs through the same `add_task` pipeline; response `{jobs:[{url,id,duplicate}|{url,error}], added, duplicates, failed}` — a rejected URL never fails the batch. Auth is the global middleware token (JWT or the per-user `ethos_*` API key from Settings), so phones/scripts can add tasks without the UI |
 | POST | `/tasks/torrent` | user | multipart `.torrent` upload (bencode parsed locally); optional `?folder=&category=`, same folder > category > download_dir precedence |
 | POST | `/tasks/{id}/pause` | user | active → paused |
 | POST | `/tasks/{id}/resume` | user | paused/error → waiting |
