@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.56] - 2026-12-25
+### Fixed
+- Accessibility: the keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11, ≥3:1 contrast); the dark theme is unchanged (#466).
+
 ## [2.58.55] - 2026-12-25
 ### Fixed
 - Desktop accessibility: app icons are now keyboard-reachable (role=button, focus ring, Enter/Space opens them) and the shell has a "Skip to content" link that appears on first Tab (#467).
