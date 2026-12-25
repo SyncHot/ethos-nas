@@ -4,6 +4,7 @@ REST:
 - POST   /api/files/copy     — start a background copy (returns op_id)
 - POST   /api/files/move     — start a background move (returns op_id)
 - GET    /api/files/ops/{op_id} — progress snapshot of a file operation
+- POST   /api/files/ops/{op_id}/cancel — cooperative cancel of a running batch op (#460)
 - DELETE /api/files/delete    — start a background hard delete (returns op_id)
 - GET    /api/files/zip       — create and download zip archive of selected items
 - POST   /api/files/chunked/init        — initialize chunked upload session
@@ -40,6 +41,7 @@ from backend.services.files_service import (
     complete_chunked_upload,
     start_trash_operation,
     start_purge_operation,
+    cancel_file_op,
 )
 
 logger = logging.getLogger("ethos-nas.routers.file_ops")
@@ -130,6 +132,22 @@ async def api_get_op(op_id: str):
     if not op:
         raise HTTPException(status_code=404, detail="Unknown operation")
     return op
+
+
+@router.post("/ops/{op_id}/cancel")
+async def api_cancel_op(op_id: str):
+    """Cooperatively cancel a running copy/move/trash/delete/purge batch (#460).
+
+    The worker stops after the current item — completed items stay landed
+    (moves keep their undo entries, no half-copied files) and the op settles
+    as ``cancelled`` with the partial result. Returns the current snapshot
+    immediately; poll GET /api/files/ops/{op_id} for the final state. Cancelling
+    an already-finished op is a no-op that returns its snapshot; 404 = unknown.
+    """
+    snap = cancel_file_op(op_id)
+    if snap is None:
+        raise HTTPException(status_code=404, detail="Unknown operation")
+    return snap
 
 
 @router.post("/move")

@@ -383,8 +383,13 @@ def _op_percent(op: dict) -> float:
 
 
 def _finish_op(op: dict) -> None:
-    """Mark an op done, broadcast the mutation event, emit a notification."""
-    op["status"] = "done"
+    """Mark an op done (or cancelled), broadcast the mutation event, notify.
+
+    A cancelled batch (#460) keeps every item that already landed — the undo
+    record and the mutation broadcast cover exactly the completed items.
+    """
+    cancelled = bool(op.get("cancel_requested"))
+    op["status"] = "cancelled" if cancelled else "done"
     op["current"] = None
     ok_items = [d for d in op["details"] if d["status"] == "ok"]
     # Undo record for moves (#45): every item that actually landed gets an
@@ -406,7 +411,15 @@ def _finish_op(op: dict) -> None:
         from backend.services.notifications_service import emit_event
 
         verb = "Copied" if op["action"] == "copy" else "Moved"
-        if op["failed"]:
+        if cancelled:
+            noun = "Copy" if op["action"] == "copy" else "Move"
+            emit_event(
+                "info",
+                f"{noun} cancelled",
+                f"{op['succeeded']} item(s) processed before the cancel",
+                source="files",
+            )
+        elif op["failed"]:
             emit_event(
                 "warning",
                 f"{verb} with errors",
@@ -420,9 +433,15 @@ def _finish_op(op: dict) -> None:
 
 
 def _copy_worker(op: dict) -> None:
-    """Blocking copy loop — runs in a worker thread."""
+    """Blocking copy loop — runs in a worker thread.
+
+    Cooperative cancel (#460): the flag is checked between items, so the
+    current item always finishes whole (no half-copied file, no .part left).
+    """
     dest_dir = op["dest_dir"]
     for i, src in enumerate(op["sources"]):
+        if op.get("cancel_requested"):
+            break
         op["index"] = i
         name = os.path.basename(src.rstrip("/")) or src
         op["current"] = name
@@ -448,10 +467,13 @@ def _move_worker(op: dict) -> None:
     """Blocking move loop — runs in a worker thread.
 
     Same-filesystem moves use atomic os.rename; cross-device falls back to
-    chunked copy + delete (with progress).
+    chunked copy + delete (with progress). Cooperative cancel (#460) is
+    checked between items — a landed item keeps its undo entry.
     """
     dest_dir = op["dest_dir"]
     for i, src in enumerate(op["sources"]):
+        if op.get("cancel_requested"):
+            break
         op["index"] = i
         name = os.path.basename(src.rstrip("/")) or src
         op["current"] = name
@@ -581,6 +603,7 @@ async def _start_operation(action: str, sources: list[str], dest_dir: str, worke
         "details": [],
         "started": time.time(),
         "username": username,  # acting account — undo record for moves (#45)
+        "cancel_requested": False,  # cooperative cancel flag (#460)
     }
     _prune_ops()
     _ops[op_id] = op
@@ -596,6 +619,23 @@ def get_file_op(op_id: str) -> dict | None:
     snap = {k: v for k, v in op.items() if k != "_task"}
     snap["percent"] = _op_percent(op)
     return snap
+
+
+def cancel_file_op(op_id: str) -> dict | None:
+    """Request cooperative cancellation of a running file operation (#460).
+
+    Sets the flag the batch workers check between items — the current item
+    finishes first (a copy lands whole, a move keeps its undo entry), then the
+    op settles as ``cancelled`` with the partial result. Already-finished ops
+    are a no-op that still returns the snapshot; unknown ids return None.
+    """
+    op = _ops.get(op_id)
+    if not op:
+        return None
+    if op["status"] == "running" and not op.get("cancel_requested"):
+        op["cancel_requested"] = True
+        logger.info("File op %s (%s): cancel requested", op_id, op.get("action"))
+    return get_file_op(op_id)
 
 
 # ── Delete (Soft & Hard) ─────────────────────────────────────────────────────
@@ -693,6 +733,8 @@ def _trash_worker(op: dict) -> None:
 
     parents: dict[str, list[dict]] = {}
     for i, p in enumerate(op["paths"]):
+        if op.get("cancel_requested"):  # cooperative cancel (#460)
+            break
         op["index"] = i
         name = os.path.basename(p.rstrip("/")) or p
         op["current"] = name
@@ -715,14 +757,22 @@ def _trash_worker(op: dict) -> None:
             op["details"].append({"name": name, "status": f"error: {exc}", "path": p, "reason": str(exc)})
             op["failed"] += 1
 
-    op["status"] = "done"
+    cancelled = bool(op.get("cancel_requested"))
+    op["status"] = "cancelled" if cancelled else "done"
     op["current"] = None
     for parent in sorted(parents):
         broadcast_mutation("delete_soft", parent, parents[parent])
     try:
         from backend.services.notifications_service import emit_event
 
-        if op["failed"]:
+        if cancelled:
+            emit_event(
+                "info",
+                "Move to Trash cancelled",
+                f"{op['succeeded']} item(s) moved before the cancel",
+                source="files",
+            )
+        elif op["failed"]:
             emit_event(
                 "warning",
                 "Moved to Trash with errors",
@@ -808,6 +858,7 @@ async def start_trash_operation(paths: list[str], owner: str) -> str:
         "failed": 0,
         "details": [],
         "started": time.time(),
+        "cancel_requested": False,  # cooperative cancel flag (#460)
     }
     _prune_ops()
     _ops[op_id] = op
@@ -838,6 +889,7 @@ async def start_purge_operation(items: list[dict]) -> str:
         "failed": 0,
         "details": [],
         "started": time.time(),
+        "cancel_requested": False,  # cooperative cancel flag (#460)
     }
     _prune_ops()
     _ops[op_id] = op
@@ -872,6 +924,8 @@ def _delete_worker(op: dict) -> None:
     """
     audit = []
     for i, p in enumerate(op["paths"]):
+        if op.get("cancel_requested"):  # cooperative cancel (#460)
+            break
         op["index"] = i
         name = os.path.basename(p.rstrip("/")) or p
         op["current"] = name
@@ -930,8 +984,9 @@ def _delete_worker(op: dict) -> None:
 
 
 def _finish_delete_op(op: dict) -> None:
-    """Mark a delete op done, broadcast per-parent mutation events, notify."""
-    op["status"] = "done"
+    """Mark a delete op done (or cancelled), broadcast, notify (#460)."""
+    cancelled = bool(op.get("cancel_requested"))
+    op["status"] = "cancelled" if cancelled else "done"
     op["current"] = None
     by_parent: dict[str, list[dict]] = {}
     for d in op["details"]:
@@ -943,7 +998,14 @@ def _finish_delete_op(op: dict) -> None:
     try:
         from backend.services.notifications_service import emit_event
 
-        if op["failed"]:
+        if cancelled:
+            emit_event(
+                "info",
+                "Delete cancelled",
+                f"{op['succeeded']} item(s) processed before the cancel",
+                source="files",
+            )
+        elif op["failed"]:
             emit_event(
                 "warning",
                 f"Deleted {op['succeeded']} item(s) with errors",
@@ -982,6 +1044,7 @@ async def start_hard_delete_operation(paths: list[str]) -> str:
         "failed": 0,
         "details": [],
         "started": time.time(),
+        "cancel_requested": False,  # cooperative cancel flag (#460)
     }
     _prune_ops()
     _ops[op_id] = op

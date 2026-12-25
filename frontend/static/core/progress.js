@@ -57,13 +57,14 @@ let _resizeBound = false;
  * @param {Element} [opts.host]          inline host element (default: floating panel)
  * @param {string} [opts.testIdPrefix]   data-testid prefix (default 'task')
  * @param {Function} [opts.retry]        called when the user clicks Retry on a failure
+ * @param {Function} [opts.onCancel]     called when the user clicks Cancel on a running task (#460)
  * @param {Function} [opts.onDismiss]    called when the row is cleared/hidden
  * @returns {object} task handle: {id, update, finish, dismiss, snapshot}
  */
 export function startTask(opts = {}) {
     const {
         appId = 'system', title = 'Working…', total = 0, detail = '',
-        host = null, testIdPrefix = 'task', retry = null, onDismiss = null,
+        host = null, testIdPrefix = 'task', retry = null, onCancel = null, onDismiss = null,
     } = opts;
     _seq += 1;
     const task = {
@@ -72,7 +73,7 @@ export function startTask(opts = {}) {
         total: Math.max(0, Number(total) || 0), index: 0, percent: null,
         status: 'running', log: '', startedAt: Date.now(),
         bytesDone: 0, bytesTotal: 0,
-        host: host || null, testIdPrefix, retry, onDismiss,
+        host: host || null, testIdPrefix, retry, onCancel, onDismiss,
         el: null, dismissed: false,
     };
     _tasks.set(task.id, task);
@@ -255,13 +256,22 @@ function _buildRow(task) {
     error.className = 'task-progress-error';
     error.setAttribute('data-testid', `${p}-error`);
 
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'task-progress-cancel';
+    cancel.setAttribute('data-testid', `${p}-cancel`);
+    cancel.textContent = 'Cancel';
+
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'task-progress-retry';
     retry.setAttribute('data-testid', `${p}-retry`);
     retry.textContent = 'Retry';
 
-    row.append(head, track, label, log, error, retry);
+    row.append(head, track, label, log, error, cancel, retry);
+    cancel.addEventListener('click', () => {
+        if (typeof task.onCancel === 'function') task.onCancel();
+    });
     retry.addEventListener('click', () => {
         if (typeof task.retry === 'function') task.retry();
     });
@@ -315,6 +325,10 @@ function _applyRow(task) {
     errorEl.textContent = errorText;
     errorEl.style.display = errorText ? '' : 'none';
     if (errorText) labelEl.style.display = 'none';  // no duplicated message
+
+    const cancelEl = row.querySelector('.task-progress-cancel');
+    const canCancel = running && typeof task.onCancel === 'function';
+    cancelEl.style.display = canCancel ? '' : 'none';
 
     const retryEl = row.querySelector('.task-progress-retry');
     const canRetry = task.status === 'failed' && typeof task.retry === 'function';

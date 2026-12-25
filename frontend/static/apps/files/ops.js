@@ -63,9 +63,13 @@ export function fmPaste() { const root = _getActiveFmRoot(); if (!root) return; 
         const { op_id } = await resp.json();
         const result = await _trackFileOp(op_id, sources.length, op === 'cut' ? 'move' : 'copy');
         if (!result) return;  // tracking failed — clipboard kept for retry
-        addNotification(result.failed > 0
-            ? `${opLabel} finished with errors: ${result.succeeded} ok, ${result.failed} failed`
-            : `${result.succeeded} item(s) pasted`, result.failed > 0 ? 'error' : 'success');
+        if (result.status === 'cancelled') {
+            addNotification(`${opLabel} cancelled — ${result.succeeded} item(s) done`, 'info');
+        } else {
+            addNotification(result.failed > 0
+                ? `${opLabel} finished with errors: ${result.succeeded} ok, ${result.failed} failed`
+                : `${result.succeeded} item(s) pasted`, result.failed > 0 ? 'error' : 'success');
+        }
         fmLoad(destDir, root);  // Refresh to show new state
         _fmClearClipboard();    // Clear clipboard after successful paste
         _fmSyncActionButtons(root, state);
@@ -117,6 +121,9 @@ export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs =
                 title: `${verbs.running} ${itemCount} item${itemCount === 1 ? '' : 's'}…`,
                 total: itemCount,
                 testIdPrefix: 'fm-op',
+                // Cooperative cancel (#460): the backend stops after the current
+                // batch item; the poll below picks up the 'cancelled' snapshot.
+                onCancel: () => { apiFetch(`/api/files/ops/${opId}/cancel`, { method: 'POST' }).catch(() => {}); },
             });
         }
         return task;
@@ -134,12 +141,19 @@ export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs =
             if (snap.status !== 'running') {
                 if (timer) { clearTimeout(timer); timer = null; }
                 const firstFailed = (snap.details || []).find(d => d.status !== 'ok');
-                ensureTask().finish(snap.failed > 0 ? 'failed' : 'done', {
-                    percent: 100,
-                    detail: snap.failed > 0
-                        ? `${snap.failed} failed — ${_fmDeleteReason(firstFailed)}`
-                        : `${verbs.done} ${snap.succeeded} item${snap.succeeded === 1 ? '' : 's'}`,
-                });
+                if (snap.status === 'cancelled') {
+                    ensureTask().finish('cancelled', {
+                        percent: 100,
+                        detail: `Cancelled — ${snap.succeeded} done${snap.failed ? `, ${snap.failed} failed` : ''}`,
+                    });
+                } else {
+                    ensureTask().finish(snap.failed > 0 ? 'failed' : 'done', {
+                        percent: 100,
+                        detail: snap.failed > 0
+                            ? `${snap.failed} failed — ${_fmDeleteReason(firstFailed)}`
+                            : `${verbs.done} ${snap.succeeded} item${snap.succeeded === 1 ? '' : 's'}`,
+                    });
+                }
                 return snap;
             }
             if (task) {
@@ -175,6 +189,10 @@ function _fmDeleteReason(detail) {
 
 /** One summary toast for a finished delete/trash/purge op, with reasons. */
 export function _fmReportOpResult(result, title, doneVerb) {
+    if (result.status === 'cancelled') {
+        addNotification(`${title}: cancelled — ${result.succeeded} item${result.succeeded === 1 ? '' : 's'} done`, 'info');
+        return;
+    }
     const failed = (result.details || []).filter(d => d.status !== 'ok');
     if (!failed.length) {
         addNotification(`${result.succeeded} item${result.succeeded === 1 ? '' : 's'} ${doneVerb}`, 'success');
