@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:45:03+00:00",
+  "generated_at": "2026-12-25T11:50:38+00:00",
   "latest": {
-    "version": "2.58.78",
-    "git_sha": "1a69ee7",
-    "git_sha_full": "1a69ee7a5a37784086e5c9b75a95da529bed63e0",
-    "build": 1305,
-    "released_at": "2026-12-25T11:45:03+00:00",
-    "notes": "Cron: a hung crontab write is now killed after the 10 s timeout instead of leaking one process per timeout",
-    "artifact": "dist/v2.58.78.tar.gz",
-    "sha256": "3f3e0d4cf7d68a3cabbf70760085ad0e811a8d2a0c88273b4e9adbb2c7117d6a",
-    "artifact_size": 13798782
+    "version": "2.58.79",
+    "git_sha": "594fd1a",
+    "git_sha_full": "594fd1a94a6f0c3da51560630da4a1b5be862131",
+    "build": 1307,
+    "released_at": "2026-12-25T11:50:38+00:00",
+    "notes": "Services: podcast feed cache and package job history are now bounded — no unbounded in-memory growth (#493)",
+    "artifact": "dist/v2.58.79.tar.gz",
+    "sha256": "31f2bc34eeee3532c7c23468ba5a78442f63daaa3fec9cd009c1e21b20408658",
+    "artifact_size": 13800819
   },
   "releases": [
+    {
+      "version": "2.58.79",
+      "git_sha": "594fd1a",
+      "git_sha_full": "594fd1a94a6f0c3da51560630da4a1b5be862131",
+      "build": 1307,
+      "released_at": "2026-12-25T11:50:38+00:00",
+      "notes": "Services: podcast feed cache and package job history are now bounded — no unbounded in-memory growth (#493)",
+      "artifact": "dist/v2.58.79.tar.gz",
+      "sha256": "31f2bc34eeee3532c7c23468ba5a78442f63daaa3fec9cd009c1e21b20408658",
+      "artifact_size": 13800819
+    },
     {
       "version": "2.58.78",
       "git_sha": "1a69ee7",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.55.tar.gz",
       "sha256": "f1deb18e37d1c71202a3a14ad1e60d66fddd781d35a329e95ab89959fbe29d74",
       "artifact_size": 10514513
-    },
-    {
-      "version": "2.58.54",
-      "git_sha": "b391844",
-      "git_sha_full": "b3918444397890d3523e36894b679cf7ed84fa6c",
-      "build": 1238,
-      "released_at": "2026-12-25T01:29:28+00:00",
-      "notes": "Touch targets: topbar Show Applications, dialog close and Files properties close buttons get a ≥44 px hit area on phones (WCAG 2.5.5); desktop look unchanged (#465)",
-      "artifact": "dist/v2.58.54.tar.gz",
-      "sha256": "f8aceb22fad4c5f3167c4ab1d3f5bd646a573c97f800d97e3186736495452b9d",
-      "artifact_size": 10513286
     }
   ]
 }
