@@ -89,6 +89,7 @@
     <link rel="stylesheet" href="/static/css/login.css">
 </head>
 <body>
+    <!-- #467: skip link — first tab stop jumps past the icon grid. --><a class="skip-link" href="#desktopIcons">Skip to content</a>
     <!-- Wallpaper -->
     <div class="desktop-bg wallpaper-aurora" id="desktopBg"></div>
 
@@ -144,8 +145,8 @@
             </div>
         </div>
     </div>
-    <!-- Desktop Icons -->
-    <div class="desktop-icons" id="desktopIcons">
+    <!-- Desktop Icons (tabindex=-1: skip-link target, focusable programmatically) -->
+    <div class="desktop-icons" id="desktopIcons" tabindex="-1">
         <!-- Icons are pinned by the user via the App Drawer (Ubuntu style) — starts empty -->
     </div>
 

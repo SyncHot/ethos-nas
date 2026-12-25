@@ -355,6 +355,21 @@
         }
         .desktop-icon:hover { background: var(--surface-2); }
         .desktop-icon:active { transform: scale(0.96); }
+        /* #467: keyboard focus ring for desktop icons (role=button, tabindex=0). */
+        .desktop-icon:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; background: var(--surface-2); }
+        .desktop-icons:focus { outline: none; }
+
+        /* #467: skip link — hidden until focused, then a visible pill top-left. */
+        .skip-link {
+            position: fixed; top: 8px; left: 8px; z-index: 10000;
+            padding: 8px 14px; border-radius: 8px;
+            background: var(--surface-1); color: var(--text-1);
+            border: 1px solid var(--border);
+            font-size: 13px; font-weight: 600; text-decoration: none;
+            transform: translateY(-200%); opacity: 0; pointer-events: none;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .skip-link:focus-visible { transform: none; opacity: 1; pointer-events: auto; outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
         .desktop-icon.dragging { opacity: 0.4; }
         .desktop-icon.drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
 

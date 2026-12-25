@@ -122,6 +122,16 @@ def main():
         reg.count('data-action="desktop-icon"') >= 2,
         str(reg.count('data-action="desktop-icon"')),
     )
+    # #467: desktop icons are keyboard-reachable (role=button + tabindex) and
+    # the shell carries a skip link.
+    check(
+        'registry.js icons declare role="button" tabindex="0"',
+        reg.count('role="button" tabindex="0"') >= 2,
+        str(reg.count('role="button" tabindex="0"')),
+    )
+    check("registry.js has a delegated keydown for desktop-icon", "'keydown', '[data-action=\"desktop-icon\"]'" in reg)
+    idx_src = _read(INDEX_HTML)
+    check("index.html has a skip link", 'class="skip-link"' in idx_src and 'href="#desktopIcons"' in idx_src)
     check("registry.js has no inline oncontextmenu=", "oncontextmenu=" not in reg)
 
     print()

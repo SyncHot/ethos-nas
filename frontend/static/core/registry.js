@@ -63,7 +63,10 @@ function _buildIconHtml(app) {
     // #213: data-action + delegated listeners (initDesktopCtxMenu) replace the
     // inline onclick/oncontextmenu string handlers. #215: the inline ondragstart
     // is gone too — initDesktopReorder binds a delegated dragstart listener.
+    // #467: role=button + tabindex make the icon keyboard-reachable; the
+    // delegated keydown in initDesktopCtxMenu opens it on Enter/Space.
     return `<div class="desktop-icon" data-testid="desktop-icon-${app.id}" draggable="true"
+                    role="button" tabindex="0" aria-label="${escapeAttr(app.title)}"
                     data-action="desktop-icon" data-app-id="${escapeAttr(app.id)}">
         <div class="icon-img" style="background:${bg};color:#fff">${inner}${badge}</div>
         <span class="icon-label">${app.title}</span>
@@ -198,6 +201,16 @@ export function initDesktopCtxMenu() {
     delegate(container, 'click', '[data-action="desktop-icon"]', {
         'desktop-icon': (_e, el) => { openApp(el.dataset.appId); },
     });
+    // #467: keyboard access — Enter/Space opens the focused icon (role=button).
+    // preventDefault stops Space from scrolling the desktop canvas.
+    delegate(container, 'keydown', '[data-action="desktop-icon"]', {
+        'desktop-icon': (e, el) => {
+            if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                e.preventDefault();
+                openApp(el.dataset.appId);
+            }
+        },
+    });
     container.addEventListener('contextmenu', (e) => {
         const iconEl = e.target.closest('[data-action="desktop-icon"]');
         if (!iconEl) { _showDesktopBackgroundCtx(e); return; } // empty desktop
@@ -277,7 +290,9 @@ function _buildPkgIconHtml(pkg) {
     const bg = pkg.icon_url ? 'background:#0ea5e9' : 'background:linear-gradient(135deg,#0ea5e9,#0284c7)';
     // #213: data-action + delegated listeners replace the inline string
     // handlers (see _buildIconHtml). #215: dragstart is delegated too.
+    // #467: role=button + tabindex — keyboard-accessible like core icons.
     return `<div class="desktop-icon" data-testid="desktop-icon-${escapeAttr(pkg.id)}" draggable="true"
+                role="button" tabindex="0" aria-label="${escapeAttr(pkg.name || pkg.id)}"
                 data-action="desktop-icon" data-app-id="pkg-${escapeAttr(pkg.id)}">
         <div class="icon-img" style="${bg}">${inner}</div>
         <span class="icon-label">${escapeHtml(pkg.name || pkg.id)}</span></div>`;

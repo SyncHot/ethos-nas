@@ -183,6 +183,41 @@ def main() -> int:
             }
             check("positions persist after reload", after_reload == before_reload, str(after_reload))
 
+            # #467: keyboard access — icons are role=button/tabindex=0 and
+            # Enter/Space opens them; the skip link is a visible focus stop.
+            icon_attrs = overview.evaluate("el => [el.getAttribute('role'), el.getAttribute('tabindex')]")
+            check("desktop icon exposes role=button tabindex=0", icon_attrs == ["button", "0"], str(icon_attrs))
+            overview.focus()
+            page.keyboard.press("Enter")
+            try:
+                page.wait_for_selector('[data-testid="window-overview"]', timeout=5000)
+                check("Enter on a focused icon opens the app", True)
+            except Exception:
+                check("Enter on a focused icon opens the app", False, "window-overview never appeared")
+            page.evaluate("""() => {
+                const w = document.querySelector('[data-testid="window-overview"] .win-btn-close');
+                if (w) w.click();
+            }""")
+            page.wait_for_timeout(400)
+            storage.focus()
+            page.keyboard.press(" ")
+            try:
+                page.wait_for_selector('[data-testid="window-storage"]', timeout=5000)
+                check("Space on a focused icon opens the app", True)
+            except Exception:
+                check("Space on a focused icon opens the app", False, "window-storage never appeared")
+            skip = page.locator(".skip-link")
+            check("skip link present in index.html", skip.count() == 1, str(skip.count()))
+            skip.focus()
+            check("skip link visible on focus", skip.is_visible())
+
+            # Close the windows the keyboard test opened so the context-menu
+            # check below gets a clean desktop (no overlay intercepting clicks).
+            page.evaluate("""() => {
+                document.querySelectorAll('.app-window .win-btn-close').forEach(b => b.click());
+            }""")
+            page.wait_for_timeout(600)
+
             # The Trash shortcut sits in the bottom-right corner; its context
             # menu must flip/clamp instead of running off the viewport.
             page.set_viewport_size({"width": 760, "height": 600})
