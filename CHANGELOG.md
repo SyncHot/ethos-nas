@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.66] - 2026-12-25
+### Changed
+
+- Overview: the dashboard now shows shimmer loading skeletons (shared `core/states.js` language) in every card and summary tile until the first data paint, instead of bare dashes — no layout jump when live values arrive (#480).
+- UI: one shared `.ui-spinner` component on theme tokens with size modifiers replaces the duplicated `.spinner` rule and the inline 34 px override in the restart overlay; Files search/trash loading rings use it too (#480).
+
 ## [2.58.65] - 2026-12-25
 ### Added
 

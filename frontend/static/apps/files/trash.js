@@ -39,7 +39,7 @@ export async function fmOpenTrash(scope) {
     if (breadcrumbEl) breadcrumbEl.innerHTML = showAll
         ? `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash — all users</span>`
         : `<span class="fm-crumb" style="color:var(--accent);">${uiIcon('trash', 13)} Trash</span>`;
-    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="spinner"></div></div>';
+    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="ui-spinner"></div></div>';
     try {
         const resp = await apiFetch(showAll ? '/api/files/trash?all=1' : '/api/files/trash');
         if (!resp.ok) throw new Error(await readErrorDetail(resp, 'Could not load Trash'));

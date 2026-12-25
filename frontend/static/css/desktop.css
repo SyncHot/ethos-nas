@@ -670,8 +670,9 @@
         :root.light .btn-primary:focus-visible, :root.light .btn-danger:focus-visible { outline-color: var(--accent); }
 
         /* ── Spinner ── */
+        /* The shared component lives in ethos-ui.css as `.ui-spinner` (#480);
+           `spin` stays here for `.login-spinner` (documented layout exception). */
         @keyframes spin { to { transform: rotate(360deg); } }
-        .spinner { border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; width: 24px; height: 24px; animation: spin 0.8s linear infinite; }
 
         /* ── Shared skeletons (core/states.js, TODO.md P3-12) ── */
         @keyframes ethos-skel-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }

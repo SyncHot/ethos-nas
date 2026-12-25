@@ -51,7 +51,7 @@ export async function fmSearch() {
     state._anchorName = null;
     contentEl.classList.remove('fm-grid');
     if (breadcrumbEl) breadcrumbEl.innerHTML = `<span class="fm-crumb current" style="color:var(--fm-accent);">${uiIcon('search', 13)} "${escapeHtml(searchTerm)}" in ${escapeHtml(state.path)}</span>`;
-    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="spinner"></div></div>';
+    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"><div class="ui-spinner"></div></div>';
 
     try {
         const data = await apiJsonFetch(`/api/files/search?q=${encodeURIComponent(searchTerm)}&path=${encodeURIComponent(state.path)}`);

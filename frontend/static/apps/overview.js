@@ -11,6 +11,7 @@ import { connectWs } from '../core/ws.js';
 import { onAppClose } from '../core/window-manager.js';
 import { formatBytes, formatSpeed, formatUptime, escapeAttr, escapeHtml } from '../core/utils.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
+import { skeletonRows } from '../core/states.js';
 import { logError } from '../core/logger.js';
 
 const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
@@ -34,6 +35,14 @@ function _bar(pct) {
     </div>`;
 }
 
+// First-paint loading shimmer (#480): same visual language as the bars in
+// core/states.js — the `ethos-skel` class also inherits the reduced-motion
+// guard from desktop.css. Sized to the value it replaces so the layout does
+// not jump when real data lands; every paint helper overwrites these nodes.
+function _ovSkel(width = '70%', height = 13) {
+    return `<span class="ethos-skel" aria-hidden="true" style="display:inline-block;width:${width};height:${height}px;border-radius:6px;vertical-align:middle;background:linear-gradient(90deg,var(--surface-2) 25%,var(--surface-1) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:ethos-skel-shimmer 1.4s ease-in-out infinite;"></span>`;
+}
+
 export async function renderOverviewPage(body) {
     shell?.destroy();
     shell = mountShell(body, {
@@ -50,38 +59,38 @@ export async function renderOverviewPage(body) {
         <div id="ovAlerts" data-testid="overview-alerts" style="display:none;"></div>
         <div class="ui-summary">
             <div><span class="ui-summary-label">Hostname</span>
-                <span class="ui-summary-value small" data-testid="overview-hostname" id="ovHostname">—</span></div>
+                <span class="ui-summary-value small" data-testid="overview-hostname" id="ovHostname">${_ovSkel('62%')}</span></div>
             <div><span class="ui-summary-label">Uptime</span>
-                <span class="ui-summary-value small" data-testid="overview-uptime" id="ovUptime">—</span></div>
+                <span class="ui-summary-value small" data-testid="overview-uptime" id="ovUptime">${_ovSkel('48%')}</span></div>
             <div data-open-app="smart" role="button" tabindex="0" title="Open SMART Health" style="cursor:pointer;">
                 <span class="ui-summary-label">Temperature</span>
-                <span class="ui-summary-value" data-testid="overview-temp" id="ovTemp">—</span></div>
+                <span class="ui-summary-value" data-testid="overview-temp" id="ovTemp">${_ovSkel('40%', 15)}</span></div>
             <div data-open-app="services" role="button" tabindex="0" title="Open Service Manager" style="cursor:pointer;">
                 <span class="ui-summary-label">Containers</span>
-                <span class="ui-summary-value small" data-testid="overview-containers" id="ovContainers">—</span></div>
+                <span class="ui-summary-value small" data-testid="overview-containers" id="ovContainers">${_ovSkel('72%')}</span></div>
         </div>
 
         <div class="ui-grid ui-grid-2">
             <section class="ui-panel" id="ovCardCpu" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
                 <h2>CPU</h2>
                 <div class="ui-panel-body ui-row" style="align-items:center;">
-                    <span data-testid="overview-cpu" id="ovCpuPct" class="ui-summary-value">—</span>
+                    <span data-testid="overview-cpu" id="ovCpuPct" class="ui-summary-value">${_ovSkel('38%', 20)}</span>
                     <div id="ovCpuCores" class="ui-list" style="flex:1;min-width:0;"></div>
                 </div>
             </section>
             <section class="ui-panel" id="ovCardRam" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
                 <h2>Memory</h2>
                 <div class="ui-panel-body">
-                    <p data-testid="overview-ram" id="ovRamText" class="ui-muted">—</p>
+                    <p data-testid="overview-ram" id="ovRamText" class="ui-muted">${_ovSkel('64%')}</p>
                     ${_bar(0)}
-                    <p data-testid="overview-swap" id="ovSwapText" class="ui-muted" style="margin-top:10px;">—</p>
+                    <p data-testid="overview-swap" id="ovSwapText" class="ui-muted" style="margin-top:10px;">${_ovSkel('58%')}</p>
                     <div id="ovSwapBar">${_bar(0)}</div>
                 </div>
             </section>
             <section class="ui-panel" id="ovCardDisk" data-open-app="storage" role="button" tabindex="0" title="Open Storage" style="cursor:pointer;">
                 <h2>Disk /</h2>
                 <div class="ui-panel-body">
-                    <p data-testid="overview-disk" id="ovDiskText" class="ui-muted">—</p>
+                    <p data-testid="overview-disk" id="ovDiskText" class="ui-muted">${_ovSkel('64%')}</p>
                     ${_bar(0)}
                 </div>
             </section>
@@ -92,8 +101,8 @@ export async function renderOverviewPage(body) {
                 </div>
                 <div class="ui-panel-body">
                     <div class="ui-row">
-                        <span data-testid="overview-net-rx" id="ovNetRx" class="ui-tag is-info">↓ —</span>
-                        <span data-testid="overview-net-tx" id="ovNetTx" class="ui-tag is-warn">↑ —</span>
+                        <span data-testid="overview-net-rx" id="ovNetRx" class="ui-tag is-info">↓ ${_ovSkel('38%', 10)}</span>
+                        <span data-testid="overview-net-tx" id="ovNetTx" class="ui-tag is-warn">↑ ${_ovSkel('38%', 10)}</span>
                     </div>
                 </div>
             </section>
@@ -101,7 +110,7 @@ export async function renderOverviewPage(body) {
             <section class="ui-panel" id="ovCardUps" data-testid="overview-ups-card">
                 <h2>UPS <span class="ui-tag is-info" id="ovUpsStatus" data-testid="overview-ups-status" hidden>—</span></h2>
                 <div class="ui-panel-body" id="ovUpsBody" data-testid="overview-ups-body">
-                    <p class="ui-muted">Checking UPS…</p>
+                    ${skeletonRows(2, { ariaLabel: 'Loading UPS status' })}
                 </div>
             </section>` : ''}
         </div>`;

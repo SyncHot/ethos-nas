@@ -44,6 +44,37 @@ def static_checks() -> None:
             legacy.append(f"{path.name}: bare Loading block")
     check("no ad-hoc loading placeholders left", not legacy, "; ".join(legacy))
 
+    # One spinner component (#480): `.ui-spinner` in ethos-ui.css is the only
+    # shared loading ring — no app may use the removed `.spinner` class or
+    # inline-override its size.
+    ui_css = (ROOT / "frontend" / "static" / "css" / "ethos-ui.css").read_text()
+    check(
+        ".ui-spinner is defined on tokens with a size modifier",
+        ".ui-spinner {" in ui_css
+        and "var(--border)" in ui_css
+        and "var(--accent)" in ui_css
+        and ".ui-spinner--lg" in ui_css,
+    )
+    spinner_users = []
+    for path in sorted(STATIC.rglob("*.js")):
+        if "vendor" in path.parts:
+            continue
+        text = path.read_text()
+        if re.search(r'class="spinner"', text):
+            spinner_users.append(str(path.relative_to(STATIC)))
+        if re.search(r'<[^>]*class="ui-spinner[^"]*"[^>]*style=', text):
+            spinner_users.append(f"{path.relative_to(STATIC)}: inline size")
+    check("no app uses the removed .spinner or an inline size", not spinner_users, "; ".join(spinner_users))
+    wm = (STATIC / "core" / "window-manager.js").read_text()
+    check("restart overlay uses .ui-spinner--lg", 'class="ui-spinner ui-spinner--lg"' in wm)
+
+    # Overview (#480) must show a skeleton while the first fetch is in flight.
+    overview_src = (STATIC / "apps" / "overview.js").read_text()
+    check(
+        "Overview renders skeletons on first paint",
+        "skeletonRows" in overview_src and "_ovSkel(" in overview_src,
+    )
+
     check("error state escapes the server detail", "escapeHtml(String(detail))" in states)
     check("skeleton is announced to screen readers", 'role="status"' in states and "aria-busy" in states)
     check("empty/error states expose an action hook", "data-state-action" in states)
