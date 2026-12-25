@@ -23,6 +23,7 @@ Run:  .venv/bin/python tests/test_terminal_ws.py   (server must be up)
 """
 
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -111,7 +112,7 @@ _TINY_PNG = (
 )
 
 
-def _paste_image_checks(token: str, backend: FixtureBackend) -> int:
+def _paste_image_checks(token: str, backend: FixtureBackend) -> tuple[int, str]:
     """HTTP checks for POST /api/terminal/paste-image. Returns failure count."""
     import requests
 
@@ -155,20 +156,12 @@ def _paste_image_checks(token: str, backend: FixtureBackend) -> int:
     if not check(
         "paste-image saves a valid PNG (200 + path)", ok and path.endswith(".png"), f"got {r.status_code} {path}"
     ):
-        failures += 1
-    else:
-        # The returned path lives on the SERVER — read and remove it through
-        # the fixture backend so remote targets work over SSH (#103).
-        try:
-            same = backend.read_bytes(path) == _TINY_PNG
-            if not check("paste-image file content matches upload", same):
-                failures += 1
-        except (OSError, RuntimeError) as exc:
-            if not check("paste-image file readable on server", False, str(exc)):
-                failures += 1
-        finally:
-            backend.remove_file(path)
-    return failures
+        return failures, ""
+    # Read-back verification happens in run() through a terminal session:
+    # the hardened unit ships PrivateTmp=yes (deploy/ethos-nas.service, #37),
+    # so the saved /tmp file lives in the service's private namespace and SSH
+    # fixtures cannot see it (#479). The tmux shell can.
+    return failures, path
 
 
 def _server_pid() -> str | None:
@@ -310,8 +303,11 @@ async def run(token: str) -> int:
     # ── Orphan check: server must have no live shell children ───────────────
     # ── cwd param ─────────────────────────────────────────────────────────
     # A host /tmp path is invisible to a remote guest → close 4004; create
-    # the dir where the server runs instead (#103).
-    cwd_dir = backend.tmpdir(prefix="ethos-term-cwd-", writable=False)
+    # the dir where the server runs instead (#103). The hardened unit ships
+    # PrivateTmp=yes (deploy/ethos-nas.service, #37), so even a *guest* /tmp
+    # dir is invisible to the service process — scoped_tmpdir() puts it under
+    # the SSH user's home, which the ethos-nas ACL can traverse (#479).
+    cwd_dir = backend.scoped_tmpdir(prefix="ethos-term-cwd-", writable=False)
     try:
         async with connect(f"{WS_BASE}/ws/terminal/host?token={token}&cwd={urllib.parse.quote(cwd_dir)}") as ws:
             await wait_for(ws, "$")
@@ -339,7 +335,28 @@ async def run(token: str) -> int:
         backend.rmtree(cwd_dir)
 
     # ── Clipboard image paste endpoint (POST /api/terminal/paste-image) ────
-    failures += _paste_image_checks(token, backend)
+    paste_failures, paste_path = _paste_image_checks(token, backend)
+    failures += paste_failures
+    if paste_path:
+        # PrivateTmp hides the service's /tmp from SSH fixtures (#479) — read
+        # the saved file back through a terminal session (server namespace).
+        try:
+            async with connect(f"{WS_BASE}/ws/terminal/host?token={token}") as ws:
+                await wait_for(ws, "$")
+                expected = hashlib.sha256(_TINY_PNG).hexdigest()
+                await ws.send(f"sha256sum '{paste_path}'\r".encode())
+                out = await wait_for(ws, expected)
+                if not check("paste-image file content matches upload (md5)", expected in out, out[-200:]):
+                    failures += 1
+                await ws.send(f"rm -f '{paste_path}' && exit\r".encode())
+                try:
+                    while True:
+                        await asyncio.wait_for(ws.recv(), timeout=6.0)
+                except (ConnectionClosed, TimeoutError):
+                    pass
+        except (AssertionError, ConnectionClosed, OSError) as exc:
+            if not check("paste-image file readable on server", False, str(exc)[:200]):
+                failures += 1
 
     await asyncio.sleep(1.0)
     if backend.is_remote:
