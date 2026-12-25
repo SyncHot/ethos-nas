@@ -80,6 +80,7 @@ router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 from backend.services import download_tasks
 from backend.services import json_store
 from backend.services.download_config import (
+    category_seeding as _category_seeding,
     category_target as _category_target,
     default_debrid as _default_debrid,
     load_config as _load_config,
@@ -146,6 +147,26 @@ class AddTaskRequest(BaseModel):
             "'engine:<id>' (e.g. 'engine:ethos-download-engine') to route through the streaming "
             "engine package"
         ),
+    )
+    max_ratio: float | None = Field(
+        default=None,
+        ge=0,
+        le=1000,
+        description=(
+            "Seeding share-ratio limit for torrent tasks (#500): the task pauses (or is removed) "
+            "once uploaded/downloaded reaches it. 0/unset = unlimited; falls back to the category default"
+        ),
+    )
+    max_seed_minutes: int | None = Field(
+        default=None,
+        ge=0,
+        le=43200,
+        description="Seeding-time limit in minutes for torrent tasks (#500); 0/unset = unlimited",
+    )
+    seed_action: str | None = Field(
+        default=None,
+        max_length=16,
+        description="'pause' (default) or 'remove' when a seeding limit is exceeded (#500)",
     )
 
 
@@ -885,6 +906,7 @@ def _torrent_local_worker(task: dict, stop_event: threading.Event) -> None:
             if total > 0:
                 task["size"] = total
             task["speed"] = _snap_int(entry.get("download_speed"))
+            task["_uploaded"] = _snap_int(entry.get("upload_length"))
             try:
                 progress = int(float(entry.get("progress") or 0))
             except (TypeError, ValueError):
@@ -924,7 +946,13 @@ def _torrent_local_worker(task: dict, stop_event: threading.Event) -> None:
                         f["downloaded"] = True
                 task["speed"] = 0
                 task["_debrid_progress"] = 100
-                return  # caller finalizes: completed when files are done
+                limits = _seeding_limits(task)
+                if not limits:
+                    return  # caller finalizes: completed when files are done
+                # Seeding limits set (#500) — keep tracking the upload until a
+                # limit is exceeded, then pause/remove instead of finalizing.
+                _seed_phase(task, gid, stop_event, limits)
+                return
             if state == "error":
                 detail = str(entry.get("error_message") or "").strip()
                 raise RuntimeError("Torrent engine download failed" + (f" — {detail}" if detail else ""))
@@ -942,6 +970,128 @@ def _torrent_local_worker(task: dict, stop_event: threading.Event) -> None:
             _torrent_engine.pause(gid)
         except Exception as exc:  # noqa: BLE001 — caller owns the final status
             logger.warning("Torrent engine pause failed for task %s: %s", task["id"], exc)
+
+
+def _seeding_limits(task: dict) -> dict | None:
+    """Active seeding limits for a torrent task (#500), or None when unset.
+
+    ``{ratio, minutes, action}`` — ratio/minutes are the positive limits (0 =
+    that dimension is unlimited); action is "pause" or "remove". A task with no
+    positive limit finalizes as completed when its transfer finishes.
+    """
+    try:
+        ratio = float(task.get("max_ratio") or 0)
+    except (TypeError, ValueError):
+        ratio = 0.0
+    try:
+        minutes = int(task.get("max_seed_minutes") or 0)
+    except (TypeError, ValueError):
+        minutes = 0
+    if ratio <= 0 and minutes <= 0:
+        return None
+    action = str(task.get("seed_action") or "pause").strip().lower()
+    if action not in ("pause", "remove"):
+        action = "pause"
+    return {"ratio": max(0.0, ratio), "minutes": max(0, minutes), "action": action}
+
+
+def _apply_seeding_limits(task: dict, cfg: dict, category: str, explicit: dict | None = None) -> None:
+    """Attach seeding-limit fields to a torrent task (#500).
+
+    Explicit per-task values (``AddTaskRequest``) win; anything missing inherits
+    the category defaults from the download config. No positive limit at all →
+    no fields → the worker finalizes the task as completed when the transfer
+    finishes (no seeding phase).
+    """
+    explicit = explicit or {}
+    inherited = _category_seeding(cfg, category) if category else {}
+    ratio = explicit.get("max_ratio", inherited.get("max_ratio"))
+    minutes = explicit.get("max_seed_minutes", inherited.get("max_seed_minutes"))
+    action = str(explicit.get("seed_action") or "").strip().lower() or inherited.get("seed_action") or "pause"
+    if ratio is not None:
+        try:
+            ratio = float(ratio)
+        except (TypeError, ValueError):
+            ratio = 0.0
+    if minutes is not None:
+        try:
+            minutes = int(minutes)
+        except (TypeError, ValueError):
+            minutes = 0
+    if ratio and ratio > 0:
+        task["max_ratio"] = round(ratio, 4)
+    if minutes and minutes > 0:
+        task["max_seed_minutes"] = min(minutes, 30 * 24 * 60)
+    if (task.get("max_ratio") or task.get("max_seed_minutes")) and action in ("pause", "remove"):
+        task["seed_action"] = action
+
+
+def _apply_seed_action(task: dict, gid: str, limits: dict) -> None:
+    """Enforce an exceeded seeding limit (#500): pause or remove the task.
+
+    Runs in the worker thread. "pause" stops the engine download best-effort and
+    moves the task to ``paused`` (the user can resume it); "remove" cancels the
+    engine download and drops the task record — the files stay on disk.
+    """
+    if limits["action"] == "remove":
+        try:
+            _torrent_engine.cancel(gid)
+        except Exception as exc:  # noqa: BLE001 — best effort; the task goes anyway
+            logger.warning("Torrent engine cancel failed for task %s: %s", task.get("id"), exc)
+        if task in _tasks:
+            _tasks.remove(task)
+        _save_tasks()
+        logger.info("Downloads: task %s removed after seeding limit (%s)", task.get("id"), limits["action"])
+        return
+    try:
+        _torrent_engine.pause(gid)
+    except Exception as exc:  # noqa: BLE001 — best effort; the task pauses anyway
+        logger.warning("Torrent engine pause failed for task %s: %s", task.get("id"), exc)
+    _set_status(task, "paused")
+    logger.info("Downloads: task %s paused after seeding limit (%s)", task.get("id"), limits["action"])
+
+
+def _seed_phase(task: dict, gid: str, stop_event: threading.Event, limits: dict) -> None:
+    """Track the seeding phase after a torrent transfer completed (#500).
+
+    Polls the engine until the ratio (``upload_length``/``completed_length``)
+    or the seeded time exceeds a limit, then acts per ``seed_action``. A
+    ``stop_event`` (user pause/cancel) exits early — the caller owns the final
+    status. Runs in the worker thread like the rest of the local-torrent worker.
+    """
+    task.setdefault("_seed_started_at", _now())
+    while not stop_event.is_set():
+        try:
+            snap = _torrent_engine.status(gid)
+        except _torrent_engine.TorrentEngineError as exc:
+            logger.warning("Torrent engine /status failed during seeding of %s: %s", task.get("id"), exc)
+            return
+        downloads = [d for d in (snap.get("downloads") or []) if isinstance(d, dict)]
+        entry = next((d for d in downloads if str(d.get("gid")) == gid), None)
+        if entry is None:
+            logger.info("Torrent engine no longer tracks %s — seeding phase ends", task.get("id"))
+            return
+        uploaded = _snap_int(entry.get("upload_length"))
+        task["_uploaded"] = uploaded
+        downloaded = _snap_int(entry.get("completed_length")) or int(task.get("downloaded") or 0)
+        ratio = (uploaded / downloaded) if downloaded > 0 else 0.0
+        seeded_minutes = max(0.0, _now() - float(task.get("_seed_started_at") or _now())) / 60.0
+        exceeded = (limits["ratio"] > 0 and ratio >= limits["ratio"]) or (
+            limits["minutes"] > 0 and seeded_minutes >= limits["minutes"]
+        )
+        if exceeded:
+            logger.info(
+                "Downloads: task %s seeding limit reached (ratio %.2f, %.1f min seeded) — action %s",
+                task.get("id"),
+                ratio,
+                seeded_minutes,
+                limits["action"],
+            )
+            _apply_seed_action(task, gid, limits)
+            return
+        _save_tasks()
+        stop_event.wait(TORRENT_POLL_INTERVAL)
+    # stop_event set (user pause/cancel) — the caller owns the final status.
 
 
 async def _run_torrent_local(task: dict, stop_event: threading.Event) -> None:
@@ -1273,6 +1423,21 @@ def _public(task: dict) -> dict:
     if task.get("kind") in ("debrid", "debrid_link"):
         out["provider"] = task.get("provider", "")
         out["debrid_status"] = task.get("_debrid_status", "")
+        # Seeding stats (#500): uploaded bytes, current share ratio and the
+        # enforced limits (0 = unlimited / unset).
+        uploaded = int(task.get("_uploaded") or 0)
+        downloaded = int(task.get("downloaded") or 0)
+        out["uploaded"] = uploaded
+        out["ratio"] = round(uploaded / downloaded, 4) if downloaded > 0 else 0.0
+        try:
+            out["max_ratio"] = round(float(task.get("max_ratio") or 0), 4)
+        except (TypeError, ValueError):
+            out["max_ratio"] = 0.0
+        try:
+            out["max_seed_minutes"] = int(task.get("max_seed_minutes") or 0)
+        except (TypeError, ValueError):
+            out["max_seed_minutes"] = 0
+        out["seed_action"] = task.get("seed_action", "")
         out["files"] = [
             {
                 "id": f.get("id"),
@@ -2151,6 +2316,10 @@ async def add_task(payload: AddTaskRequest):
         source = _providers.parse_source(payload.source)
     except _providers.SourceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Seeding-limit action (#500) — validated once for every route the URL takes.
+    seed_action = (payload.seed_action or "").strip().lower()
+    if seed_action and seed_action not in ("pause", "remove"):
+        raise HTTPException(status_code=400, detail="seed_action must be 'pause' or 'remove'")
     folder = (payload.folder or "").strip()
     category = (payload.category or "").strip()[:64]
     category_dir = _category_target(cfg, category) if category else ""
@@ -2191,6 +2360,14 @@ async def add_task(payload: AddTaskRequest):
         # Content-Disposition filename (dead flag: nothing set `_name_fixed`).
         task["_name_fixed"] = bool((payload.name or "").strip())
         task["category"] = category
+        # Seeding limits (#500): explicit per-task values win, the rest is
+        # inherited from the category defaults in the download config.
+        _apply_seeding_limits(
+            task,
+            cfg,
+            category,
+            {"max_ratio": payload.max_ratio, "max_seed_minutes": payload.max_seed_minutes, "seed_action": seed_action},
+        )
         _tasks.append(task)
         _save_tasks()
         await _pump()
@@ -2587,6 +2764,9 @@ async def add_torrent(files: list[UploadFile] = File(...), folder: str = "", cat
         name = os.path.basename(info["name"].replace("\\", "/")).strip() or f"torrent-{info['hash'][:12]}"
         task = _make_debrid_task(target_dir, info["magnet"], name, size=info["size"])
         task["category"] = category
+        # Seeding limits (#500): .torrent uploads carry no per-task fields —
+        # inherit whatever the category defines.
+        _apply_seeding_limits(task, cfg, category)
         created.append(task)
 
     if not created:

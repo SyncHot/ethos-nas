@@ -204,8 +204,45 @@ def default_debrid() -> dict:
     return json.loads(json.dumps(DEFAULT_CONFIG["debrid"]))
 
 
+def _norm_seeding(raw: dict) -> dict:
+    """Normalized seeding-limit defaults from a raw category dict (#500).
+
+    Returns only the keys that carry a usable value — ``max_ratio`` (share
+    ratio > 0), ``max_seed_minutes`` (minutes > 0, capped at 30 days) and
+    ``seed_action`` ("pause" | "remove"). An empty dict means "no limits".
+    """
+    out: dict = {}
+    raw_ratio = raw.get("max_ratio")
+    ratio: float | None = None
+    if raw_ratio is not None:
+        try:
+            ratio = float(raw_ratio)
+        except (TypeError, ValueError):
+            ratio = None
+    if ratio is not None and ratio > 0:
+        out["max_ratio"] = round(ratio, 4)
+    raw_minutes = raw.get("max_seed_minutes")
+    minutes: int | None = None
+    if raw_minutes is not None:
+        try:
+            minutes = int(raw_minutes)
+        except (TypeError, ValueError):
+            minutes = None
+    if minutes is not None and minutes > 0:
+        out["max_seed_minutes"] = min(minutes, 30 * 24 * 60)
+    action = str(raw.get("seed_action") or "").strip().lower()
+    if action in ("pause", "remove"):
+        out["seed_action"] = action
+    return out
+
+
 def norm_categories(raw) -> list:
-    """Normalize the category list: unique names, bounded length, string paths."""
+    """Normalize the category list: unique names, bounded length, string paths.
+
+    Optional seeding-limit defaults (#500) ride along per category — see
+    ``_norm_seeding``; new tasks created in the category inherit them. A plain
+    ``{name, save_path}`` entry stays untouched when no limits are set.
+    """
     out: list[dict] = []
     seen: set = set()
     for item in raw if isinstance(raw, list) else []:
@@ -215,10 +252,31 @@ def norm_categories(raw) -> list:
         if not name or name.lower() in seen:
             continue
         seen.add(name.lower())
-        out.append({"name": name, "save_path": str(item.get("save_path") or "").strip()[:4096]})
+        entry = {"name": name, "save_path": str(item.get("save_path") or "").strip()[:4096]}
+        seeding = _norm_seeding(item)
+        if seeding:
+            entry.update(seeding)
+        out.append(entry)
         if len(out) >= 50:
             break
     return out
+
+
+def category_seeding(cfg: dict, name: str) -> dict:
+    """Seeding-limit defaults for a category (#500) — ``{}`` when unknown/unset.
+
+    New tasks created in ``name`` inherit these (explicit per-task values win);
+    the download worker enforces them once the transfer completes.
+    """
+    name = str(name or "").strip().lower()
+    if not name:
+        return {}
+    for cat in cfg.get("categories") or []:
+        if not isinstance(cat, dict):
+            continue
+        if str(cat.get("name") or "").strip().lower() == name:
+            return _norm_seeding(cat)
+    return {}
 
 
 def category_target(cfg: dict, name: str) -> str:
