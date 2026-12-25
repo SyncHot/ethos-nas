@@ -6,6 +6,7 @@ Uses an isolated ETHOS_DATA_DIR and a temp download folder.
 
 Run: .venv/bin/python tests/test_download_retry.py
 """
+
 import asyncio
 import os
 import shutil
@@ -71,16 +72,14 @@ def main() -> int:
     check("connection reset is retryable", retry_policy.is_retryable("Connection reset by peer"))
     check("HTTP 502 is retryable", retry_policy.is_retryable("HTTP 502: Bad Gateway"))
     check("429 is retryable", retry_policy.is_retryable("HTTP 429: Too Many Requests"))
-    check("HTTP 401 is permanent",
-          not retry_policy.is_retryable("HTTP Error 401: Unauthorized"))
-    check("dead hoster link is permanent",
-          not retry_policy.is_retryable(
-              "AllDebrid: This link is not available on the file hoster website"))
+    check("HTTP 401 is permanent", not retry_policy.is_retryable("HTTP Error 401: Unauthorized"))
+    check(
+        "dead hoster link is permanent",
+        not retry_policy.is_retryable("AllDebrid: This link is not available on the file hoster website"),
+    )
     check("bad debrid key is permanent", not retry_policy.is_retryable("Invalid API key (bad_token)"))
-    check("missing provider is permanent",
-          not retry_policy.is_retryable("Debrid provider is no longer configured"))
-    check("backoff doubles", [retry_policy.retry_delay({"retry_delay": 60}, n) for n in (1, 2, 3)]
-          == [60, 120, 240])
+    check("missing provider is permanent", not retry_policy.is_retryable("Debrid provider is no longer configured"))
+    check("backoff doubles", [retry_policy.retry_delay({"retry_delay": 60}, n) for n in (1, 2, 3)] == [60, 120, 240])
     check("backoff is capped", retry_policy.retry_delay({"retry_delay": 3600}, 10) <= 6 * 3600)
 
     print("[failure / backoff]")
@@ -90,21 +89,26 @@ def main() -> int:
     original_notify = downloads._notify_status_change
     original_save = downloads._save_tasks
     cfg = {
-        "auto_retry": True, "retry_max": 2, "retry_delay": 60,
-        "download_dir": WORK, "categories": [], "debrid": {},
+        "auto_retry": True,
+        "retry_max": 2,
+        "retry_delay": 60,
+        "download_dir": WORK,
+        "categories": [],
+        "debrid": {},
     }
     downloads._load_config = lambda: cfg
     downloads._schedule_retry_wakeup = lambda: wakes.append("wake")
     downloads._notify_status_change = lambda *a, **k: None
     downloads._save_tasks = lambda: None
     try:
-        dying = task("https://example.com/a.bin", "a.bin", os.path.join(WORK, "a.bin"),
-                     status="downloading")
+        dying = task("https://example.com/a.bin", "a.bin", os.path.join(WORK, "a.bin"), status="downloading")
         downloads._fail_task(dying, "Connection reset by peer")
-        check("transient failure is re-queued",
-              dying["status"] == "waiting" and dying["_retry_count"] == 1, str(dying))
-        check("retry time is in the future",
-              dying.get("_next_retry_at", 0) > time.time(), str(dying.get("_next_retry_at")))
+        check("transient failure is re-queued", dying["status"] == "waiting" and dying["_retry_count"] == 1, str(dying))
+        check(
+            "retry time is in the future",
+            dying.get("_next_retry_at", 0) > time.time(),
+            str(dying.get("_next_retry_at")),
+        )
         check("a wake-up was scheduled", wakes == ["wake"], str(wakes))
 
         dying["status"] = "downloading"
@@ -113,20 +117,22 @@ def main() -> int:
 
         dying["status"] = "downloading"
         downloads._fail_task(dying, "HTTP 503: Service Unavailable")
-        check("exhausted attempts end in error",
-              dying["status"] == "error" and dying["_next_retry_at"] == 0, str(dying))
+        check(
+            "exhausted attempts end in error", dying["status"] == "error" and dying["_next_retry_at"] == 0, str(dying)
+        )
 
-        permanent = task("https://example.com/dead.bin", "dead.bin",
-                         os.path.join(WORK, "dead.bin"), status="downloading")
-        downloads._fail_task(
-            permanent, "AllDebrid: This link is not available on the file hoster website")
-        check("permanent failure is not retried",
-              permanent["status"] == "error" and permanent.get("_retry_count", 0) == 0,
-              str(permanent))
+        permanent = task(
+            "https://example.com/dead.bin", "dead.bin", os.path.join(WORK, "dead.bin"), status="downloading"
+        )
+        downloads._fail_task(permanent, "AllDebrid: This link is not available on the file hoster website")
+        check(
+            "permanent failure is not retried",
+            permanent["status"] == "error" and permanent.get("_retry_count", 0) == 0,
+            str(permanent),
+        )
 
         cfg["auto_retry"] = False
-        disabled = task("https://example.com/b.bin", "b.bin",
-                        os.path.join(WORK, "b.bin"), status="downloading")
+        disabled = task("https://example.com/b.bin", "b.bin", os.path.join(WORK, "b.bin"), status="downloading")
         downloads._fail_task(disabled, "Connection reset")
         check("auto-retry can be switched off", disabled["status"] == "error")
     finally:
@@ -141,21 +147,29 @@ def main() -> int:
         task("https://example.com/f.bin", "f.bin", os.path.join(WORK, "other", "f.bin")),
         task("https://example.com/g.bin", "g.bin", os.path.join(WORK, "g.bin"), status="completed"),
     ]
-    check("same URL + folder is a duplicate",
-          (downloads._find_duplicate("https://example.com/f.bin", WORK) or {}).get("status")
-          == "waiting")
-    check("another folder is not a duplicate",
-          downloads._find_duplicate("https://example.com/f.bin", os.path.join(WORK, "nope")) is None)
-    check("finished tasks are not duplicates",
-          downloads._find_duplicate("https://example.com/g.bin", WORK) is None)
+    check(
+        "same URL + folder is a duplicate",
+        (downloads._find_duplicate("https://example.com/f.bin", WORK) or {}).get("status") == "waiting",
+    )
+    check(
+        "another folder is not a duplicate",
+        downloads._find_duplicate("https://example.com/f.bin", os.path.join(WORK, "nope")) is None,
+    )
+    check("finished tasks are not duplicates", downloads._find_duplicate("https://example.com/g.bin", WORK) is None)
 
     print("[add_task duplicate policy]")
     original_pump = downloads._pump
     original_private = downloads._reject_private_url
     cfg = {
-        "download_dir": WORK, "categories": [], "max_concurrent": 3,
-        "auto_download_debrid": True, "duplicate_policy": "rename", "debrid": {},
-        "auto_retry": True, "retry_max": 3, "retry_delay": 60,
+        "download_dir": WORK,
+        "categories": [],
+        "max_concurrent": 3,
+        "auto_download_debrid": True,
+        "duplicate_policy": "rename",
+        "debrid": {},
+        "auto_retry": True,
+        "retry_max": 3,
+        "retry_delay": 60,
     }
 
     async def _noop() -> None:
@@ -170,8 +184,11 @@ def main() -> int:
         payload = downloads.AddTaskRequest(url="https://example.com/same.bin")
         first = asyncio.run(downloads.add_task(payload))
         second = asyncio.run(downloads.add_task(payload))
-        check("re-adding the same URL returns the existing task",
-              second.get("duplicate") is True and second["id"] == first["id"], str(second))
+        check(
+            "re-adding the same URL returns the existing task",
+            second.get("duplicate") is True and second["id"] == first["id"],
+            str(second),
+        )
         check("no duplicate record was created", len(downloads._tasks) == 1)
 
         existing = Path(WORK) / "same.bin"
@@ -187,8 +204,7 @@ def main() -> int:
         cfg["duplicate_policy"] = "overwrite"
         downloads._tasks[:] = []
         overwritten = asyncio.run(downloads.add_task(payload))
-        check("overwrite keeps the existing name", overwritten["path"] == str(existing),
-              overwritten["path"])
+        check("overwrite keeps the existing name", overwritten["path"] == str(existing), overwritten["path"])
     finally:
         downloads._pump = original_pump
         downloads._reject_private_url = original_private
