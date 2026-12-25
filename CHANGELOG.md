@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.60.0] - 2026-12-25
+### Added
+
+- Network: new *EthOS servers* card — discovers other EthOS boxes on the LAN via mDNS (`_ethos._tcp`, browsed with `avahi-browse`), lists hostname, clickable URL, version and a *This server* badge; Refresh re-scans, results are cached ~8 s, and missing avahi/D-Bus degrades to a clear unavailable message instead of errors. New read-only endpoint `GET /api/network/peers` (#498).
+
 ## [2.59.0] - 2026-12-25
 ### Added
 
