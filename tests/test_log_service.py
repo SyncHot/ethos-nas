@@ -135,6 +135,39 @@ def main() -> int:
         (legacy_tmp / "logs" / "legacy-app-events.jsonl").exists() and not legacy_file.exists(),
     )
 
+    print("\n[rotation failure (#491)]")
+    fail_dir = Path(tempfile.mkdtemp(prefix="ethos-log-rotfail-")) / "logs"
+    svc = LogService(fail_dir, ring_size=100, max_bytes=4096, file_count=3, dedupe_window=60)
+    original_replace = Path.replace
+
+    def exploding_replace(self, target, *args, **kwargs):
+        raise OSError(30, "Read-only file system", str(self))
+
+    Path.replace = exploding_replace
+    try:
+        for index in range(200):
+            svc.record("info", "rotfail-probe", f"line {index} " + "x" * 200)
+    finally:
+        Path.replace = original_replace
+
+    active = fail_dir / "events.jsonl"
+    size = active.stat().st_size if active.exists() else -1
+    last_line = active.read_bytes().rsplit(b"\n", 2)[-2] if active.exists() else b""
+    check(
+        "failed rotation never lets the active file grow past cap + one line",
+        0 <= size <= 4096 + len(last_line),
+        f"size={size} last_line={len(last_line)}",
+    )
+    check("_bytes stays consistent with the real file size", svc._bytes == size, f"{svc._bytes} != {size}")
+    check("records still land in the ring during failed rotations", svc.stats()["ring"] == 100)
+    # Once rotation works again, the backlog must rotate normally.
+    svc.record("info", "rotfail-probe", "after recovery")
+    check(
+        "rotation recovers once failures stop",
+        (fail_dir / "events.1.jsonl").exists() and active.stat().st_size < 4096,
+        f"events.1={(fail_dir / 'events.1.jsonl').exists()} size={active.stat().st_size}",
+    )
+
     print("\n[clear]")
     cleared = service.clear()
     check("clear reports the removed count", cleared > 0, str(cleared))

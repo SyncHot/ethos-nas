@@ -352,8 +352,37 @@ class LogService:
                 self._active.replace(self._dir / "events.1.jsonl")
         except Exception:
             logger.debug("log store: rotation failed", exc_info=True)
-        finally:
+            # Rotation failed: the active file keeps all its content, so the
+            # byte counter must NOT reset to zero (#491). Re-sync it with the
+            # real size and front-trim past the cap, otherwise a persistent
+            # failure (permissions, read-only remount) lets events.jsonl grow
+            # unbounded across repeated failed rotations.
+            self._resync_after_failed_rotation_locked()
+        else:
             self._bytes = 0
+
+    def _resync_after_failed_rotation_locked(self) -> None:
+        """Keep `_bytes` consistent with the active file after a failed rotation."""
+        active = self._active
+        if active is None:
+            self._bytes = 0
+            return
+        try:
+            data = active.read_bytes() if active.exists() else b""
+            if len(data) > self._max_bytes:
+                trimmed = data[-self._max_bytes :]
+                boundary = trimmed.find(b"\n")
+                if boundary != -1:
+                    trimmed = trimmed[boundary + 1 :]
+                active.write_bytes(trimmed)
+                data = trimmed
+            self._bytes = len(data)
+        except Exception:
+            logger.debug("log store: cannot resync active log after failed rotation", exc_info=True)
+            try:
+                self._bytes = active.stat().st_size if active.exists() else 0
+            except OSError:
+                self._bytes = 0
 
     def _load_persisted(self) -> None:
         if self._dir is None:

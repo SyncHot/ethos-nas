@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.72] - 2026-12-25
+### Fixed
+
+- Logs: a failed rotation of `events.jsonl` no longer resets the size counter to zero — the active file is re-synced (and front-trimmed) after a failed rotation, so a persistent failure (permissions, read-only remount) can no longer let the log file grow past its cap (#491).
+
 ## [2.58.71] - 2026-12-25
 ### Changed
 
