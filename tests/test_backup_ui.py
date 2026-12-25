@@ -119,7 +119,7 @@ def main() -> int:
             check("package window renders", page.locator(".bm-root").count() == 1)
             check("overview is the default view", "Overview" in page.locator("#bm-title").inner_text(),
                   page.locator("#bm-title").inner_text())
-            check("rail has all sections", page.locator(".bm-nav-item").count() == 5)
+            check("rail has all sections", page.locator(".bm-nav-item").count() == 6)
 
             page.click('[data-action="new-schedule"]')
             page.wait_for_selector("#bm-name", timeout=5000)
