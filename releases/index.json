@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T09:48:04+00:00",
+  "generated_at": "2026-12-25T10:00:33+00:00",
   "latest": {
-    "version": "2.58.66",
-    "git_sha": "4153198",
-    "git_sha_full": "4153198264b70fb0b7bbebff0c2ced9abeb69dd7",
-    "build": 1270,
-    "released_at": "2026-12-25T09:48:04+00:00",
-    "notes": "Overview: loading skeletons on first paint; UI: one shared .ui-spinner component replaces duplicated spinners (#480)",
-    "artifact": "dist/v2.58.66.tar.gz",
-    "sha256": "76abe9708cfdd5870155d74964fc599d3b8cc8d0fa6962efd5425120fd333382",
-    "artifact_size": 10553324
+    "version": "2.58.67",
+    "git_sha": "e45b58e",
+    "git_sha_full": "e45b58ea79f1014c6e8a0456c78acea7b3e56cee",
+    "build": 1273,
+    "released_at": "2026-12-25T10:00:33+00:00",
+    "notes": "UI: modal action buttons take theme-token colours (consistent in light/dark), disabled cursor unified to not-allowed, Terminal toolbar controls de-inlined",
+    "artifact": "dist/v2.58.67.tar.gz",
+    "sha256": "4d7fe2d16d640ba611a7a583a9f65761b29ca32d6749d77de39547706f8ca0a8",
+    "artifact_size": 10554732
   },
   "releases": [
+    {
+      "version": "2.58.67",
+      "git_sha": "e45b58e",
+      "git_sha_full": "e45b58ea79f1014c6e8a0456c78acea7b3e56cee",
+      "build": 1273,
+      "released_at": "2026-12-25T10:00:33+00:00",
+      "notes": "UI: modal action buttons take theme-token colours (consistent in light/dark), disabled cursor unified to not-allowed, Terminal toolbar controls de-inlined",
+      "artifact": "dist/v2.58.67.tar.gz",
+      "sha256": "4d7fe2d16d640ba611a7a583a9f65761b29ca32d6749d77de39547706f8ca0a8",
+      "artifact_size": 10554732
+    },
     {
       "version": "2.58.66",
       "git_sha": "4153198",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.43.tar.gz",
       "sha256": "4a9d8c85092cce6d659ed56425724a44a2351fd273f5b1ca096352a62c4517bb",
       "artifact_size": 10467060
-    },
-    {
-      "version": "2.58.42",
-      "git_sha": "db7c78a",
-      "git_sha_full": "db7c78a6db617e8e6df73e84424d80fe425d4ad3",
-      "build": 1202,
-      "released_at": "2026-12-24T22:24:20+00:00",
-      "notes": "Tasks: Settings → Tasks pokazuje wszystkie zadania cykliczne (backupy + cron) z next_run, ostatnim wynikiem i przełącznikiem włącz/wyłącz",
-      "artifact": "dist/v2.58.42.tar.gz",
-      "sha256": "65dd90acec51eba2cc3e966482dcd63ebe740cc6b61074605942171c3f252485",
-      "artifact_size": 10459554
     }
   ]
 }
