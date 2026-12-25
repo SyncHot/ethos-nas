@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.74] - 2026-12-25
+### Fixed
+
+- UI: the desktop shell loads `tokens.css` before `desktop.css`/`ethos-ui.css`, restoring the rounded corners (panels, cards, icons) and the typography/spacing token scale that silently fell back to zero because the desktop page never linked the token sheet (#492).
+
 ## [2.58.73] - 2026-12-25
 ### Fixed
 
