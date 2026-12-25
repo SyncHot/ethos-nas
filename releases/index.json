@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T10:08:34+00:00",
+  "generated_at": "2026-12-25T10:29:41+00:00",
   "latest": {
-    "version": "2.58.68",
-    "git_sha": "8c74fa8",
-    "git_sha_full": "8c74fa8651b459fa0cf33b569c63ae01922dcde1",
-    "build": 1275,
-    "released_at": "2026-12-25T10:08:34+00:00",
-    "notes": "Disk Cleaner: suggestion-sweep budget now read via central settings (#483)",
-    "artifact": "dist/v2.58.68.tar.gz",
-    "sha256": "299ecb42f0eebb88c85b3e64d5a489b9fc41d0dec35ca36365fd2afe1772e9aa",
-    "artifact_size": 10554757
+    "version": "2.58.69",
+    "git_sha": "bbcf261",
+    "git_sha_full": "bbcf261d06db3856638b2b998ed53506d9770bf6",
+    "build": 1282,
+    "released_at": "2026-12-25T10:29:41+00:00",
+    "notes": "Icons: shell chrome icons now use one documented size scale (ICON_SIZES) — no visual change, guard test added",
+    "artifact": "dist/v2.58.69.tar.gz",
+    "sha256": "4866ccc102f086f5849c4f90a042d48012d49a03ada41f528e566aca0ce7bbe4",
+    "artifact_size": 13784358
   },
   "releases": [
+    {
+      "version": "2.58.69",
+      "git_sha": "bbcf261",
+      "git_sha_full": "bbcf261d06db3856638b2b998ed53506d9770bf6",
+      "build": 1282,
+      "released_at": "2026-12-25T10:29:41+00:00",
+      "notes": "Icons: shell chrome icons now use one documented size scale (ICON_SIZES) — no visual change, guard test added",
+      "artifact": "dist/v2.58.69.tar.gz",
+      "sha256": "4866ccc102f086f5849c4f90a042d48012d49a03ada41f528e566aca0ce7bbe4",
+      "artifact_size": 13784358
+    },
     {
       "version": "2.58.68",
       "git_sha": "8c74fa8",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.45.tar.gz",
       "sha256": "28a3e4df7a42b6b1aae1702b1b627b11e0cb624476eacc0c120a26e502299fc0",
       "artifact_size": 10481116
-    },
-    {
-      "version": "2.58.44",
-      "git_sha": "81dce7c",
-      "git_sha_full": "81dce7c09139a74d3c66025e3262688c0a81cb8f",
-      "build": 1208,
-      "released_at": "2026-12-24T22:49:34+00:00",
-      "notes": "Files: Version history for any file — restore a Backup Manager snapshot version next to the current file",
-      "artifact": "dist/v2.58.44.tar.gz",
-      "sha256": "1b14f5bac29f303aa0e2db3f88dcb21143cf8dd447f544c8e4f07e9d96175946",
-      "artifact_size": 10473584
     }
   ]
 }
