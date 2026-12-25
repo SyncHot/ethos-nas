@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.65] - 2026-12-25
+### Added
+
+- Services: the Service and Status table columns are now clickable sort headers with an arrow indicator and `aria-sort` state, sharing the new `core/table-sort.js` helper with the Processes app (#481).
+
 ## [2.58.64] - 2026-12-25
 ### Fixed
 
