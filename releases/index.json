@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T10:44:07+00:00",
+  "generated_at": "2026-12-25T10:58:42+00:00",
   "latest": {
-    "version": "2.58.71",
-    "git_sha": "da88773",
-    "git_sha_full": "da88773f21014a38c7a3501b223fefa3c2e6cef2",
-    "build": 1287,
-    "released_at": "2026-12-25T10:44:07+00:00",
-    "notes": "UI: typography and spacing now come from one documented token scale (--font-*/--space-*), migrated 1:1 with no visual change",
-    "artifact": "dist/v2.58.71.tar.gz",
-    "sha256": "c18f172fcbc1cd73fb202bb240939859b55e66a15501dc29dd0c0a37c68cf7bc",
-    "artifact_size": 13786314
+    "version": "2.58.72",
+    "git_sha": "2df5cd1",
+    "git_sha_full": "2df5cd1aa965774c57194fa0534bc77bae3eccd7",
+    "build": 1290,
+    "released_at": "2026-12-25T10:58:42+00:00",
+    "notes": "Logs: failed rotation no longer resets the size counter — events.jsonl stays capped even when rotation keeps failing (#491)",
+    "artifact": "dist/v2.58.72.tar.gz",
+    "sha256": "20d4f54431f2c377d6acdbe9835f487d93c66f44a72279fee09b37d44d4bf908",
+    "artifact_size": 13788951
   },
   "releases": [
+    {
+      "version": "2.58.72",
+      "git_sha": "2df5cd1",
+      "git_sha_full": "2df5cd1aa965774c57194fa0534bc77bae3eccd7",
+      "build": 1290,
+      "released_at": "2026-12-25T10:58:42+00:00",
+      "notes": "Logs: failed rotation no longer resets the size counter — events.jsonl stays capped even when rotation keeps failing (#491)",
+      "artifact": "dist/v2.58.72.tar.gz",
+      "sha256": "20d4f54431f2c377d6acdbe9835f487d93c66f44a72279fee09b37d44d4bf908",
+      "artifact_size": 13788951
+    },
     {
       "version": "2.58.71",
       "git_sha": "da88773",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.48.tar.gz",
       "sha256": "e552f3f8cf94425cbf322f3ffda83b29496452fc166f7260d72071161d0d100d",
       "artifact_size": 10491291
-    },
-    {
-      "version": "2.58.47",
-      "git_sha": "b607018",
-      "git_sha_full": "b607018368b4f4fa777ed864564a2545499af48b",
-      "build": 1216,
-      "released_at": "2026-12-24T23:27:58+00:00",
-      "notes": "Updates: dependency installs now use the pinned requirements.lock so server updates are reproducible; CI guards lock↔requirements.txt drift (#457)",
-      "artifact": "dist/v2.58.47.tar.gz",
-      "sha256": "3a38a5a5767ae1f5f78abf93502c8680c6f8de3adde18dcb905ce4791d05cef3",
-      "artifact_size": 10486773
     }
   ]
 }
