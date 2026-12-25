@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.78] - 2026-12-25
+### Fixed
+
+- Cron: a hung `crontab` write is now killed after the 10 s timeout instead of leaking one process per timeout (#494).
+
 ## [2.58.77] - 2026-12-25
 ### Fixed
 

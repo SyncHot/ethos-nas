@@ -35,6 +35,10 @@ router = APIRouter(dependencies=[Depends(require_admin)])
 # event loop (each can block for up to 10 s).
 _CRON_LOCK = asyncio.Lock()
 
+# Timeout for the `crontab -` write (#494). Module-level so the regression test
+# can shorten it; subprocess.run kills the child when it fires.
+_CRONTAB_TIMEOUT = 10
+
 # Shown when `crontab -` fails. The two realistic causes on an EthOS install are
 # a missing cron package or a service user without crontab group membership
 # (#88) — name both instead of a bare "Failed to write crontab".
@@ -123,22 +127,25 @@ def _read_crontab() -> str:
 def _write_crontab(content: str) -> bool:
     """Write content to the user crontab. Returns True on success."""
     try:
-        proc = subprocess.Popen(
+        # subprocess.run kills the child on timeout (#494). Popen.communicate
+        # (timeout=...) does NOT — it left `crontab -` alive holding its stdin
+        # pipe, leaking one process per timeout.
+        result = subprocess.run(
             ["crontab", "-"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            input=content,
+            capture_output=True,
             text=True,
+            timeout=_CRONTAB_TIMEOUT,
         )
-        stdout, stderr = proc.communicate(input=content, timeout=10)
-        if proc.returncode != 0:
-            logger.error("crontab write failed: %s", stderr)
+        if result.returncode != 0:
+            logger.error("crontab write failed: %s", result.stderr)
             return False
         return True
     except FileNotFoundError:
         logger.warning("crontab command not found")
         return False
     except Exception as exc:
+        # Includes subprocess.TimeoutExpired — run() already killed the child.
         logger.error("crontab write error: %s", exc)
         return False
 
