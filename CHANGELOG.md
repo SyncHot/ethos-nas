@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.76] - 2026-12-25
+### Fixed
+
+- Reliability: file-manager undo entries, the qBittorrent API key, terminal paste cleanup and photo ML tag suggestions are now written atomically — concurrent operations can no longer silently drop an undo entry, fight over the download API key or leak pasted temp files (#497).
+
+## [Unreleased]
+
 ## [2.58.75] - 2026-12-25
 ### Fixed
 

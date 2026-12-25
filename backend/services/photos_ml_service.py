@@ -238,17 +238,23 @@ def cache_tags(username: str, path: str, tags: list, computed_at: Optional[float
     with — a changed file invalidates the entry instead of serving stale tags.
     """
     store = _tag_store(username)
-    data = store.load()
-    entries = data.get("paths") if isinstance(data, dict) else None
-    if not isinstance(entries, dict):
-        entries = {}
     clean = [str(t).strip().lower() for t in (tags or []) if isinstance(t, str) and str(t).strip()][:TAG_MAX]
-    entries[str(path)] = {"tags": clean, "computed_at": computed_at or time.time(), "key": str(key or "")}
-    if len(entries) > TAG_CACHE_MAX:
-        # bounded store: drop the least recently computed entries first
-        ordered = sorted(entries.items(), key=lambda kv: _as_float(kv[1].get("computed_at")), reverse=True)
-        entries = dict(ordered[:TAG_CACHE_MAX])
-    store.save({"version": 1, "paths": entries})
+
+    def _put(data):
+        if not isinstance(data, dict):
+            return  # degenerate store — never write over it
+        entries = data.get("paths")
+        if not isinstance(entries, dict):
+            entries = {}
+        entries[str(path)] = {"tags": clean, "computed_at": computed_at or time.time(), "key": str(key or "")}
+        if len(entries) > TAG_CACHE_MAX:
+            # bounded store: drop the least recently computed entries first
+            ordered = sorted(entries.items(), key=lambda kv: _as_float(kv[1].get("computed_at")), reverse=True)
+            entries = dict(ordered[:TAG_CACHE_MAX])
+        data["paths"] = entries
+        data["version"] = 1
+
+    store.update(_put)
 
 
 def tagged_paths(username: str, tag: str) -> set:

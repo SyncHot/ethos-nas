@@ -520,15 +520,18 @@ def custom_hosters() -> list:
 
 def qb_get_api_key() -> str:
     """Return the global qBittorrent API key, generating one on first use."""
-    global_data = _CONFIG_STORE.load()
-    global_data = global_data if isinstance(global_data, dict) else {}
-    key = str(global_data.get("qb_api_key") or "").strip()
-    if not key:
-        key = "ethos_" + secrets.token_hex(24)
-        global_data["qb_api_key"] = key
-        _CONFIG_STORE.save(global_data)
-        logger.info("Generated new qBittorrent API key")
-    return key
+
+    def _ensure_key(data):
+        if not isinstance(data, dict):
+            return ""  # degenerate store — never write over it
+        key = str(data.get("qb_api_key") or "").strip()
+        if not key:
+            key = "ethos_" + secrets.token_hex(24)
+            data["qb_api_key"] = key
+            logger.info("Generated new qBittorrent API key")
+        return key
+
+    return _CONFIG_STORE.update(_ensure_key)
 
 
 def active_debrid(cfg: dict) -> tuple:

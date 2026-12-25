@@ -1112,18 +1112,21 @@ def _remove_paste_file(entry: dict) -> None:
 def record_paste(path: str, container: str | None = None) -> None:
     """Add a pasted file to the TTL registry and trim it to _PASTE_REGISTRY_KEEP."""
     store = _pastes_store()
-    entries = store.load()
-    if not isinstance(entries, list):
-        entries = []
-    entries.append({"path": path, "created": time.time(), "container": container})
-    if len(entries) > _PASTE_REGISTRY_KEEP:
-        overflow = entries[:-_PASTE_REGISTRY_KEEP]
-        entries = entries[-_PASTE_REGISTRY_KEEP:]
-        store.save(entries)
-        for entry in overflow:  # oldest first — they are the closest to TTL anyway
-            _remove_paste_file(entry)
-    else:
-        store.save(entries)
+
+    def _append(data):
+        if not isinstance(data, list):
+            data[:] = []  # degenerate store — restart the registry
+        data.append({"path": path, "created": time.time(), "container": container})
+        overflow = []
+        if len(data) > _PASTE_REGISTRY_KEEP:
+            overflow = data[:-_PASTE_REGISTRY_KEEP]
+            del data[:-_PASTE_REGISTRY_KEEP]
+        return overflow
+
+    # File removal happens *after* the store update — never hold the lock over
+    # docker/subprocess I/O. Oldest first: they are the closest to TTL anyway.
+    for entry in store.update(_append):
+        _remove_paste_file(entry)
 
 
 def sweep_pastes(now: float | None = None) -> int:
@@ -1132,28 +1135,34 @@ def sweep_pastes(now: float | None = None) -> int:
     now = now if now is not None else time.time()
     _last_paste_sweep = now
     store = _pastes_store()
-    entries = store.load()
-    if not isinstance(entries, list):
-        return 0
-    keep: list = []
-    removed = 0
-    for entry in entries:
-        try:
-            age = now - float(entry.get("created") or 0)
-        except (TypeError, ValueError):
-            age = _PASTE_TTL_S + 1  # corrupt row — drop it
-        if age <= _PASTE_TTL_S and isinstance(entry, dict):
-            keep.append(entry)
-            continue
+
+    def _sweep(data):
+        if not isinstance(data, list):
+            return []
+        keep: list = []
+        removed: list = []
+        for entry in data:
+            try:
+                age = now - float(entry.get("created") or 0)
+            except (TypeError, ValueError):
+                age = _PASTE_TTL_S + 1  # corrupt row — drop it
+            if age <= _PASTE_TTL_S and isinstance(entry, dict):
+                keep.append(entry)
+            else:
+                removed.append(entry)
+        data[:] = keep
+        return removed
+
+    # Delete files after the store update — never hold the lock over I/O.
+    removed = store.update(_sweep)
+    for entry in removed:
         _remove_paste_file(entry)
-        removed += 1
     if removed:
-        store.save(keep)
         logger.info(
             "Terminal paste cleanup: removed %d pasted-* file(s) older than %d h",
-            removed, _PASTE_TTL_S // 3600,
+            len(removed), _PASTE_TTL_S // 3600,
         )
-    return removed
+    return len(removed)
 
 
 def _maybe_sweep_pastes() -> None:

@@ -51,11 +51,13 @@ def record_undo(username: str, kind: str, items: list[dict]) -> None:
             "items": [{"src": str(i.get("src", "")), "dst": str(i.get("dst", ""))} for i in items],
             "created": time.time(),
         }
-        data = _store.load()
-        stack = list(data.get(username) or [])
-        stack.insert(0, entry)
-        data[username] = stack[:MAX_ENTRIES_PER_USER]
-        _store.save(data)
+
+        def _push(data):
+            stack = list(data.get(username) or [])
+            stack.insert(0, entry)
+            data[username] = stack[:MAX_ENTRIES_PER_USER]
+
+        _store.update(_push)
     except Exception:  # noqa: BLE001 — undo recording must not break the op
         logger.error("Could not record undo entry for %s", username, exc_info=True)
 
@@ -78,14 +80,16 @@ def pop_undo(username: str) -> dict | None:
     if not username:
         return None
     try:
-        data = _store.load()
-        stack = list(data.get(username) or [])
-        if not stack:
-            return None
-        entry = stack.pop(0)
-        data[username] = stack
-        _store.save(data)
-        return entry
+
+        def _pop(data):
+            stack = list(data.get(username) or [])
+            if not stack:
+                return None
+            entry = stack.pop(0)
+            data[username] = stack
+            return entry
+
+        return _store.update(_pop)
     except Exception:  # noqa: BLE001
         logger.error("Could not pop undo entry for %s", username, exc_info=True)
         return None
