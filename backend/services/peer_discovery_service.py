@@ -128,7 +128,9 @@ def discover_peers(force: bool = False) -> dict:
         try:
             proc = subprocess.run(
                 ["avahi-browse", "--resolve", "--terminate", SERVICE_TYPE],
-                capture_output=True, text=True, timeout=BROWSE_TIMEOUT_S,
+                capture_output=True,
+                text=True,
+                timeout=BROWSE_TIMEOUT_S,
             )
         except FileNotFoundError:
             result = _unavailable("avahi-browse is not installed on this server")
@@ -150,14 +152,16 @@ def discover_peers(force: bool = False) -> dict:
                 for rec in parse_avahi_browse(proc.stdout):
                     hostname = re.sub(r"\.local$", "", rec["hostname"] or rec["name"]).lower()
                     is_self = hostname in hostnames or rec["address"] in ips
-                    peers.append({
-                        "hostname": hostname,
-                        "address": rec["address"],
-                        "port": rec["port"],
-                        "url": f"http://{rec['address']}:{rec['port']}" if rec["address"] and rec["port"] else "",
-                        "version": rec["txt"].get("version", ""),
-                        "self": is_self,
-                    })
+                    peers.append(
+                        {
+                            "hostname": hostname,
+                            "address": rec["address"],
+                            "port": rec["port"],
+                            "url": f"http://{rec['address']}:{rec['port']}" if rec["address"] and rec["port"] else "",
+                            "version": rec["txt"].get("version", ""),
+                            "self": is_self,
+                        }
+                    )
                 peers.sort(key=lambda p: (not p["self"], p["hostname"]))
                 result = {"available": True, "reason": None, "peers": peers, "scanned_at": now}
 

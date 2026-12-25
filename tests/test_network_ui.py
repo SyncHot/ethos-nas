@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ui_wait import wait_for_js  # noqa: E402  (CSP-safe polling helper)
+
 RESULTS = []
 
 
@@ -28,6 +29,7 @@ def _token(role: str) -> str:
     def enc(obj):
         raw = json.dumps(obj).encode()
         return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
     return f"{enc({'alg': 'none', 'typ': 'JWT'})}.{enc({'role': role, 'username': role, 'exp': 4102444800})}.sig"
 
 
@@ -51,12 +53,20 @@ def _initial_state():
         "last_ssid": "Home WiFi",
         "active_uplink": "lan",
         "wired": {
-            "present": True, "connected": True, "interface": "enp3s0",
-            "ipv4": "192.168.1.50", "connection": "Wired connection 1",
+            "present": True,
+            "connected": True,
+            "interface": "enp3s0",
+            "ipv4": "192.168.1.50",
+            "connection": "Wired connection 1",
         },
         "wifi": {
-            "present": True, "connected": False, "interface": "wlp2s0",
-            "ssid": None, "signal": None, "ipv4": None, "connection": None,
+            "present": True,
+            "connected": False,
+            "interface": "wlp2s0",
+            "ssid": None,
+            "signal": None,
+            "ipv4": None,
+            "connection": None,
         },
     }
     scan = {
@@ -66,10 +76,38 @@ def _initial_state():
         "scanned_at": "2026-12-25T10:00:00Z",
         "cached": False,
         "networks": [
-            {"ssid": "OpenNet", "signal": 52, "security": "open", "security_label": "Open", "connected": False, "saved": False},
-            {"ssid": "Home WiFi", "signal": 71, "security": "wpa-psk", "security_label": "WPA2", "connected": False, "saved": True},
-            {"ssid": "SecureNet", "signal": 88, "security": "wpa-psk", "security_label": "WPA2", "connected": False, "saved": False},
-            {"ssid": "OldWep", "signal": 30, "security": "unsupported", "security_label": "WEP", "connected": False, "saved": False},
+            {
+                "ssid": "OpenNet",
+                "signal": 52,
+                "security": "open",
+                "security_label": "Open",
+                "connected": False,
+                "saved": False,
+            },
+            {
+                "ssid": "Home WiFi",
+                "signal": 71,
+                "security": "wpa-psk",
+                "security_label": "WPA2",
+                "connected": False,
+                "saved": True,
+            },
+            {
+                "ssid": "SecureNet",
+                "signal": 88,
+                "security": "wpa-psk",
+                "security_label": "WPA2",
+                "connected": False,
+                "saved": False,
+            },
+            {
+                "ssid": "OldWep",
+                "signal": 30,
+                "security": "unsupported",
+                "security_label": "WEP",
+                "connected": False,
+                "saved": False,
+            },
         ],
     }
     peers = {
@@ -78,10 +116,22 @@ def _initial_state():
         "scanned_at": 1798211144.0,
         "cached": False,
         "peers": [
-            {"hostname": "nas-box", "address": "192.168.1.50", "port": 9000,
-             "url": "http://192.168.1.50:9000", "version": "2.59.0", "self": True},
-            {"hostname": "qwen4", "address": "192.168.1.119", "port": 9000,
-             "url": "http://192.168.1.119:9000", "version": "2.58.0", "self": False},
+            {
+                "hostname": "nas-box",
+                "address": "192.168.1.50",
+                "port": 9000,
+                "url": "http://192.168.1.50:9000",
+                "version": "2.59.0",
+                "self": True,
+            },
+            {
+                "hostname": "qwen4",
+                "address": "192.168.1.119",
+                "port": 9000,
+                "url": "http://192.168.1.119:9000",
+                "version": "2.58.0",
+                "self": False,
+            },
         ],
     }
     return {"conn": conn, "scan": scan, "peers": peers, "fail_scan": False, "saved_fail_once": set()}
@@ -93,16 +143,26 @@ def _state_after_connect(state, ssid, security):
     conn["last_ssid"] = ssid
     conn["active_uplink"] = "wifi"
     conn["wifi"] = {
-        **conn["wifi"], "connected": True, "ssid": ssid, "signal": 80,
-        "ipv4": "192.168.1.70", "connection": "ethos-wifi",
+        **conn["wifi"],
+        "connected": True,
+        "ssid": ssid,
+        "signal": 80,
+        "ipv4": "192.168.1.70",
+        "connection": "ethos-wifi",
     }
     for network in state["scan"]["networks"]:
         network["connected"] = network["ssid"] == ssid
     if ssid == "SecureNet" and ssid not in [n["ssid"] for n in state["scan"]["networks"]]:
-        state["scan"]["networks"].append({
-            "ssid": ssid, "signal": 80, "security": security,
-            "security_label": "WPA2" if security == "wpa-psk" else "Open", "connected": True, "saved": True,
-        })
+        state["scan"]["networks"].append(
+            {
+                "ssid": ssid,
+                "signal": 80,
+                "security": security,
+                "security_label": "WPA2" if security == "wpa-psk" else "Open",
+                "connected": True,
+                "saved": True,
+            }
+        )
     else:
         for network in state["scan"]["networks"]:
             if network["ssid"] == ssid:
@@ -126,19 +186,36 @@ def _install_routes(page, state, role="admin", requests=None):
         requests.append({"method": method, "path": path, "url": url, "body": body})
 
         def ok(payload, status=200):
-            route.fulfill(status=status, content_type="application/json",
-                          headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(payload))
+            route.fulfill(
+                status=status,
+                content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
+                body=json.dumps(payload),
+            )
 
         if path == "/api/auth/me":
             return ok({"username": role, "role": role})
         if path == "/api/network/connectivity":
             return ok(state["conn"])
         if path == "/api/network/interfaces":
-            return ok({"interfaces": [{
-                "name": "enp3s0", "status": "up", "ipv4": "192.168.1.50", "mac": "aa:bb:cc:dd:ee:ff",
-                "speed_mbps": 1000, "bytes_recv": 1000, "bytes_sent": 500,
-                "bytes_recv_human": "1.0 KB", "bytes_sent_human": "500 B",
-            }], "total": 1})
+            return ok(
+                {
+                    "interfaces": [
+                        {
+                            "name": "enp3s0",
+                            "status": "up",
+                            "ipv4": "192.168.1.50",
+                            "mac": "aa:bb:cc:dd:ee:ff",
+                            "speed_mbps": 1000,
+                            "bytes_recv": 1000,
+                            "bytes_sent": 500,
+                            "bytes_recv_human": "1.0 KB",
+                            "bytes_sent_human": "500 B",
+                        }
+                    ],
+                    "total": 1,
+                }
+            )
         if path == "/api/network/status":
             return ok({"gateway": {"ip": "192.168.1.1", "interface": "enp3s0"}, "dns_servers": ["1.1.1.1"]})
         if path == "/api/network/stats/history":
@@ -244,23 +321,40 @@ def main() -> int:
 
                 active = page.locator('[data-testid="net-uplink-active"]').inner_text()
                 preferred = page.locator('[data-testid="net-uplink-preferred"]').inner_text()
-                check("admin sees Connection mode and current uplink", "LAN" in active and "LAN" in preferred, f"{active} / {preferred}")
-                check("LAN fallback note is visible",
-                      "LAN remains connected as fallback while Wi-Fi is preferred." in page.locator('[data-testid="net-uplink-fallback-note"]').inner_text())
-                check("Stay on LAN is disabled when already preferring active LAN",
-                      page.locator('[data-testid="net-uplink-lan"]').is_disabled())
-                check("Use Wi-Fi button names the last saved network",
-                      "Home WiFi" in page.locator('[data-testid="net-uplink-wifi"]').inner_text()
-                      and page.locator('[data-testid="net-uplink-wifi"]').is_enabled())
-                check("initial scan calls refresh=1",
-                      any(r["path"] == "/api/network/wifi/networks" and "refresh=1" in r["url"] for r in requests))
+                check(
+                    "admin sees Connection mode and current uplink",
+                    "LAN" in active and "LAN" in preferred,
+                    f"{active} / {preferred}",
+                )
+                check(
+                    "LAN fallback note is visible",
+                    "LAN remains connected as fallback while Wi-Fi is preferred."
+                    in page.locator('[data-testid="net-uplink-fallback-note"]').inner_text(),
+                )
+                check(
+                    "Stay on LAN is disabled when already preferring active LAN",
+                    page.locator('[data-testid="net-uplink-lan"]').is_disabled(),
+                )
+                check(
+                    "Use Wi-Fi button names the last saved network",
+                    "Home WiFi" in page.locator('[data-testid="net-uplink-wifi"]').inner_text()
+                    and page.locator('[data-testid="net-uplink-wifi"]').is_enabled(),
+                )
+                check(
+                    "initial scan calls refresh=1",
+                    any(r["path"] == "/api/network/wifi/networks" and "refresh=1" in r["url"] for r in requests),
+                )
                 rows = page.locator('[data-testid^="net-wifi-row-"]')
                 check("Wi-Fi list renders all scanned networks", rows.count() == 4, str(rows.count()))
                 body_text = page.locator('[data-testid="net-wifi-card"]').inner_text()
-                check("Wi-Fi table shows security and saved badge",
-                      "WPA2" in body_text and "Saved" in body_text and "Open" in body_text)
-                check("Unsupported network has disabled button",
-                      page.locator('[data-testid="net-wifi-unsupported-OldWep"]').is_disabled())
+                check(
+                    "Wi-Fi table shows security and saved badge",
+                    "WPA2" in body_text and "Saved" in body_text and "Open" in body_text,
+                )
+                check(
+                    "Unsupported network has disabled button",
+                    page.locator('[data-testid="net-wifi-unsupported-OldWep"]').is_disabled(),
+                )
 
                 # Switch preferred uplink to Wi-Fi (uses last_ssid).
                 page.click('[data-testid="net-uplink-wifi"]')
@@ -270,11 +364,16 @@ def main() -> int:
                     timeout=10000,
                 )
                 uplink_req = [r for r in requests if r["path"] == "/api/network/uplink"]
-                check("Use Wi-Fi posts mode=wifi with saved SSID",
-                      uplink_req and uplink_req[-1]["body"] == {"mode": "wifi", "ssid": "Home WiFi"}, str(uplink_req))
-                check("After switching, Stay on LAN is enabled and Wi-Fi button disabled",
-                      page.locator('[data-testid="net-uplink-lan"]').is_enabled()
-                      and page.locator('[data-testid="net-uplink-wifi"]').is_disabled())
+                check(
+                    "Use Wi-Fi posts mode=wifi with saved SSID",
+                    uplink_req and uplink_req[-1]["body"] == {"mode": "wifi", "ssid": "Home WiFi"},
+                    str(uplink_req),
+                )
+                check(
+                    "After switching, Stay on LAN is enabled and Wi-Fi button disabled",
+                    page.locator('[data-testid="net-uplink-lan"]').is_enabled()
+                    and page.locator('[data-testid="net-uplink-wifi"]').is_disabled(),
+                )
                 page.click('[data-testid="net-uplink-lan"]')
                 wait_for_js(
                     page,
@@ -287,13 +386,17 @@ def main() -> int:
                 # Password modal: validation, then success.
                 page.click('[data-testid="net-wifi-connect-SecureNet"]')
                 page.wait_for_selector('[data-testid="net-wifi-password-input"]', timeout=10000)
-                check("secured network opens a password modal",
-                      page.locator('[data-testid="net-wifi-password-input"]').get_attribute("type") == "password")
+                check(
+                    "secured network opens a password modal",
+                    page.locator('[data-testid="net-wifi-password-input"]').get_attribute("type") == "password",
+                )
                 page.fill('[data-testid="net-wifi-password-input"]', "short")
                 page.click('[data-testid="modal-form-ok"]')
-                page.wait_for_selector('[data-modal-error]', timeout=5000)
-                check("short password is rejected inline without calling API",
-                      not any(r["path"] == "/api/network/wifi/connect" for r in requests))
+                page.wait_for_selector("[data-modal-error]", timeout=5000)
+                check(
+                    "short password is rejected inline without calling API",
+                    not any(r["path"] == "/api/network/wifi/connect" for r in requests),
+                )
                 page.fill('[data-testid="net-wifi-password-input"]', "correct-horse-1")
                 page.click('[data-testid="modal-form-ok"]')
                 wait_for_js(
@@ -302,11 +405,21 @@ def main() -> int:
                     timeout=10000,
                 )
                 connect_req = [r for r in requests if r["path"] == "/api/network/wifi/connect"]
-                check("modal submit posts ssid/security/password once",
-                      connect_req and connect_req[-1]["body"] == {
-                          "ssid": "SecureNet", "password": "correct-horse-1", "security": "wpa-psk",
-                      }, str(connect_req))
-                check("password modal closes on success", page.locator('[data-testid="net-wifi-password-input"]').count() == 0)
+                check(
+                    "modal submit posts ssid/security/password once",
+                    connect_req
+                    and connect_req[-1]["body"]
+                    == {
+                        "ssid": "SecureNet",
+                        "password": "correct-horse-1",
+                        "security": "wpa-psk",
+                    },
+                    str(connect_req),
+                )
+                check(
+                    "password modal closes on success",
+                    page.locator('[data-testid="net-wifi-password-input"]').count() == 0,
+                )
 
                 # Open network: direct connect without a modal.
                 state["conn"]["preferred"] = "lan"
@@ -321,26 +434,39 @@ def main() -> int:
                     timeout=10000,
                 )
                 after = [r for r in requests if r["path"] == "/api/network/wifi/connect"]
-                check("open network connects directly with empty password and no modal",
-                      len(after) == before + 1 and after[-1]["body"] == {"ssid": "OpenNet", "password": "", "security": "open"},
-                      str(after[-1]))
-                check("open connect did not open password modal",
-                      page.locator('[data-testid="net-wifi-password-input"]').count() == 0)
+                check(
+                    "open network connects directly with empty password and no modal",
+                    len(after) == before + 1
+                    and after[-1]["body"] == {"ssid": "OpenNet", "password": "", "security": "open"},
+                    str(after[-1]),
+                )
+                check(
+                    "open connect did not open password modal",
+                    page.locator('[data-testid="net-wifi-password-input"]').count() == 0,
+                )
 
                 # Saved network auth failure → retry modal with note.
                 state["conn"]["preferred"] = "lan"
                 state["conn"]["active_uplink"] = "lan"
                 state["saved_fail_once"].add("RetryNet")
-                state["scan"]["networks"].append({
-                    "ssid": "RetryNet", "signal": 60, "security": "wpa-psk", "security_label": "WPA2",
-                    "connected": False, "saved": True,
-                })
+                state["scan"]["networks"].append(
+                    {
+                        "ssid": "RetryNet",
+                        "signal": 60,
+                        "security": "wpa-psk",
+                        "security_label": "WPA2",
+                        "connected": False,
+                        "saved": True,
+                    }
+                )
                 _reload_network(page)
                 page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
                 page.click('[data-testid="net-wifi-connect-RetryNet"]')
                 page.wait_for_selector('[data-testid="net-wifi-password-retry-note"]', timeout=10000)
-                check("failed saved-password connect opens retry modal",
-                      "rejected" in page.locator('[data-testid="net-wifi-password-retry-note"]').inner_text())
+                check(
+                    "failed saved-password connect opens retry modal",
+                    "rejected" in page.locator('[data-testid="net-wifi-password-retry-note"]').inner_text(),
+                )
                 page.fill('[data-testid="net-wifi-password-input"]', "new-password-9")
                 page.click('[data-testid="modal-form-ok"]')
                 wait_for_js(
@@ -348,37 +474,73 @@ def main() -> int:
                     "document.querySelector('[data-testid=\"net-uplink-active\"]')?.textContent?.includes('RetryNet')",
                     timeout=10000,
                 )
-                retry_reqs = [r for r in requests if r["path"] == "/api/network/wifi/connect" and r["body"].get("ssid") == "RetryNet"]
-                check("retry modal submits the new password", len(retry_reqs) == 2 and retry_reqs[-1]["body"]["password"] == "new-password-9")
+                retry_reqs = [
+                    r
+                    for r in requests
+                    if r["path"] == "/api/network/wifi/connect" and r["body"].get("ssid") == "RetryNet"
+                ]
+                check(
+                    "retry modal submits the new password",
+                    len(retry_reqs) == 2 and retry_reqs[-1]["body"]["password"] == "new-password-9",
+                )
 
                 # Scan failure and retry.
                 state["fail_scan"] = True
                 page.click('[data-testid="net-wifi-scan"]')
                 page.wait_for_selector('[data-testid="net-wifi-error"]', timeout=10000)
-                check("scan failure leaves visible error and retry", page.locator('[data-testid="net-wifi-retry"]').count() == 1)
+                check(
+                    "scan failure leaves visible error and retry",
+                    page.locator('[data-testid="net-wifi-retry"]').count() == 1,
+                )
                 state["fail_scan"] = False
                 page.click('[data-testid="net-wifi-retry"]')
                 page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
 
                 # Unavailable NetworkManager state.
                 state["conn"] = {
-                    "available": False, "backend": "unavailable",
+                    "available": False,
+                    "backend": "unavailable",
                     "reason": "NetworkManager is not available on this host",
-                    "preferred": "lan", "last_ssid": None, "active_uplink": "none",
-                    "wired": {"present": False, "connected": False, "interface": None, "ipv4": None, "connection": None},
-                    "wifi": {"present": False, "connected": False, "interface": None, "ssid": None, "signal": None, "ipv4": None, "connection": None},
+                    "preferred": "lan",
+                    "last_ssid": None,
+                    "active_uplink": "none",
+                    "wired": {
+                        "present": False,
+                        "connected": False,
+                        "interface": None,
+                        "ipv4": None,
+                        "connection": None,
+                    },
+                    "wifi": {
+                        "present": False,
+                        "connected": False,
+                        "interface": None,
+                        "ssid": None,
+                        "signal": None,
+                        "ipv4": None,
+                        "connection": None,
+                    },
                 }
-                state["scan"] = {"available": False, "backend": "unavailable",
-                                 "reason": "NetworkManager is not available on this host", "networks": []}
+                state["scan"] = {
+                    "available": False,
+                    "backend": "unavailable",
+                    "reason": "NetworkManager is not available on this host",
+                    "networks": [],
+                }
                 _reload_network(page)
                 page.wait_for_selector('[data-testid="net-wifi-unavailable"]', timeout=10000)
-                check("unavailable host shows message instead of fake controls",
-                      page.locator('[data-testid="net-uplink-unavailable"]').count() == 1
-                      and page.locator('[data-testid="net-wifi-scan"]').is_disabled()
-                      and page.locator('[data-testid="net-wifi-table"]').count() == 0)
+                check(
+                    "unavailable host shows message instead of fake controls",
+                    page.locator('[data-testid="net-uplink-unavailable"]').count() == 1
+                    and page.locator('[data-testid="net-wifi-scan"]').is_disabled()
+                    and page.locator('[data-testid="net-wifi-table"]').count() == 0,
+                )
                 unavailable_text = page.locator('[data-testid="net-uplink-unavailable"]').inner_text()
-                check("unavailable message mentions systemd-networkd/NetworkManager",
-                      "NetworkManager" in unavailable_text and "systemd-networkd" in unavailable_text, unavailable_text)
+                check(
+                    "unavailable message mentions systemd-networkd/NetworkManager",
+                    "NetworkManager" in unavailable_text and "systemd-networkd" in unavailable_text,
+                    unavailable_text,
+                )
                 check("no unexpected JS errors in admin flow", not errors, str(errors[:3]))
                 ctx.close()
 
@@ -391,15 +553,21 @@ def main() -> int:
                 page_user.on("pageerror", lambda error: user_errors.append(str(error)))
                 _open_network(page_user, base, state_user, role="user", requests=user_requests)
                 page_user.wait_for_selector('[data-testid="net-wifi-readonly"]', timeout=10000)
-                check("non-admin sees read-only uplink note and no action buttons",
-                      page_user.locator('[data-testid="net-uplink-readonly"]').count() == 1
-                      and page_user.locator('[data-testid="net-uplink-lan"]').count() == 0
-                      and page_user.locator('[data-testid="net-uplink-wifi"]').count() == 0)
-                check("non-admin sees read-only Wi-Fi note, no scan/connect buttons",
-                      page_user.locator('[data-testid="net-wifi-scan"]').count() == 0
-                      and page_user.locator('[data-testid^="net-wifi-connect-"]').count() == 0)
-                check("non-admin UI never requests the admin scan endpoint",
-                      not any(r["path"] == "/api/network/wifi/networks" for r in user_requests))
+                check(
+                    "non-admin sees read-only uplink note and no action buttons",
+                    page_user.locator('[data-testid="net-uplink-readonly"]').count() == 1
+                    and page_user.locator('[data-testid="net-uplink-lan"]').count() == 0
+                    and page_user.locator('[data-testid="net-uplink-wifi"]').count() == 0,
+                )
+                check(
+                    "non-admin sees read-only Wi-Fi note, no scan/connect buttons",
+                    page_user.locator('[data-testid="net-wifi-scan"]').count() == 0
+                    and page_user.locator('[data-testid^="net-wifi-connect-"]').count() == 0,
+                )
+                check(
+                    "non-admin UI never requests the admin scan endpoint",
+                    not any(r["path"] == "/api/network/wifi/networks" for r in user_requests),
+                )
                 check("no unexpected JS errors in non-admin flow", not user_errors, str(user_errors[:3]))
                 ctx_user.close()
 
@@ -413,9 +581,11 @@ def main() -> int:
                 _open_network(page_peers, base, state_peers, requests=peers_requests)
                 page_peers.wait_for_selector('[data-testid="net-peer-row"]', timeout=10000)
                 peers_text = page_peers.locator('[data-testid="net-peers-card"]').inner_text()
-                check("EthOS servers card lists peers and marks own server",
-                      "This server" in peers_text and "nas-box" in peers_text and "qwen4" in peers_text,
-                      peers_text[:200])
+                check(
+                    "EthOS servers card lists peers and marks own server",
+                    "This server" in peers_text and "nas-box" in peers_text and "qwen4" in peers_text,
+                    peers_text[:200],
+                )
                 peer_link = page_peers.locator('[data-testid="net-peer-link"]').first.get_attribute("href")
                 check("peer URL is a clickable http link", peer_link == "http://192.168.1.50:9000", str(peer_link))
                 check("peer version tag is shown", "v2.58.0" in peers_text)
@@ -425,17 +595,22 @@ def main() -> int:
                     "performance.getEntriesByType('resource').some((e) => e.name.includes('/api/network/peers?refresh=1'))",
                     timeout=10000,
                 )
-                check("Refresh button re-queries peers with refresh=1",
-                      any(r["path"] == "/api/network/peers" and "refresh=1" in r["url"] for r in peers_requests),
-                      str([r["url"] for r in peers_requests if "peers" in r["path"]]))
+                check(
+                    "Refresh button re-queries peers with refresh=1",
+                    any(r["path"] == "/api/network/peers" and "refresh=1" in r["url"] for r in peers_requests),
+                    str([r["url"] for r in peers_requests if "peers" in r["path"]]),
+                )
 
                 # Empty state.
                 state_peers["peers"]["peers"] = []
                 _reload_network(page_peers)
                 page_peers.wait_for_selector('[data-testid="net-peers-empty"]', timeout=10000)
                 empty_text = page_peers.locator('[data-testid="net-peers-empty"]').inner_text()
-                check("empty state explains link-local mDNS limitation",
-                      "No other EthOS servers" in empty_text and "VLAN" in empty_text, empty_text[:200])
+                check(
+                    "empty state explains link-local mDNS limitation",
+                    "No other EthOS servers" in empty_text and "VLAN" in empty_text,
+                    empty_text[:200],
+                )
 
                 # Unavailable state (no avahi/D-Bus).
                 state_peers["peers"] = {
@@ -446,8 +621,11 @@ def main() -> int:
                 _reload_network(page_peers)
                 page_peers.wait_for_selector('[data-testid="net-peers-unavailable"]', timeout=10000)
                 unavailable_peers_text = page_peers.locator('[data-testid="net-peers-unavailable"]').inner_text()
-                check("unavailable state shows the reason, not raw avahi output",
-                      "avahi-browse is not installed" in unavailable_peers_text, unavailable_peers_text[:200])
+                check(
+                    "unavailable state shows the reason, not raw avahi output",
+                    "avahi-browse is not installed" in unavailable_peers_text,
+                    unavailable_peers_text[:200],
+                )
                 check("no unexpected JS errors in peers flow", not peers_errors, str(peers_errors[:3]))
                 ctx_peers.close()
 
@@ -456,8 +634,12 @@ def main() -> int:
                 state_mobile["conn"]["preferred"] = "wifi"
                 state_mobile["conn"]["active_uplink"] = "wifi"
                 state_mobile["conn"]["wifi"] = {
-                    **state_mobile["conn"]["wifi"], "connected": True, "ssid": "Home WiFi", "signal": 71,
-                    "ipv4": "192.168.1.70", "connection": "ethos-wifi",
+                    **state_mobile["conn"]["wifi"],
+                    "connected": True,
+                    "ssid": "Home WiFi",
+                    "signal": 71,
+                    "ipv4": "192.168.1.70",
+                    "connection": "ethos-wifi",
                 }
                 for network in state_mobile["scan"]["networks"]:
                     network["connected"] = network["ssid"] == "Home WiFi"
@@ -467,12 +649,12 @@ def main() -> int:
                 page_mobile.on("pageerror", lambda error: mobile_errors.append(str(error)))
                 _open_network(page_mobile, base, state_mobile, requests=[])
                 page_mobile.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
-                overflow = page_mobile.evaluate(
-                    "() => document.documentElement.scrollWidth - window.innerWidth"
-                )
+                overflow = page_mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
                 check("mobile 390px layout has no horizontal overflow", overflow <= 1, f"overflow={overflow}")
-                check("mobile shows active Wi-Fi uplink",
-                      "Home WiFi" in page_mobile.locator('[data-testid="net-uplink-active"]').inner_text())
+                check(
+                    "mobile shows active Wi-Fi uplink",
+                    "Home WiFi" in page_mobile.locator('[data-testid="net-uplink-active"]').inner_text(),
+                )
                 check("no unexpected JS errors in mobile flow", not mobile_errors, str(mobile_errors[:3]))
                 ctx_mobile.close()
             finally:
