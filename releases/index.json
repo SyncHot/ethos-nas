@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:35:21+00:00",
+  "generated_at": "2026-12-25T11:39:58+00:00",
   "latest": {
-    "version": "2.58.76",
-    "git_sha": "2ff89f0",
-    "git_sha_full": "2ff89f040af776f2560554f98caf5f666a9d509f",
-    "build": 1300,
-    "released_at": "2026-12-25T11:35:21+00:00",
-    "notes": "Reliability: undo entries, qBittorrent API key, paste cleanup and ML tag cache writes are atomic — concurrent operations no longer drop entries or leak temp files (#497)",
-    "artifact": "dist/v2.58.76.tar.gz",
-    "sha256": "5881e258699d9b1addd1621bd7dbbb8330d405057311eb4161da8f179ce3adc0",
-    "artifact_size": 13796256
+    "version": "2.58.77",
+    "git_sha": "ffea1d5",
+    "git_sha_full": "ffea1d57eb0b26fa86b9c22add7bae4b08ca4e25",
+    "build": 1303,
+    "released_at": "2026-12-25T11:39:58+00:00",
+    "notes": "Robustness: package installs reap killed processes after timeouts, file-event broadcasts fan out to all clients, Downloads task history capped in memory",
+    "artifact": "dist/v2.58.77.tar.gz",
+    "sha256": "bbaf24c9f0de1b36f559518b0f57b8220e608debc2ad578ce810f1127728452e",
+    "artifact_size": 13797159
   },
   "releases": [
+    {
+      "version": "2.58.77",
+      "git_sha": "ffea1d5",
+      "git_sha_full": "ffea1d57eb0b26fa86b9c22add7bae4b08ca4e25",
+      "build": 1303,
+      "released_at": "2026-12-25T11:39:58+00:00",
+      "notes": "Robustness: package installs reap killed processes after timeouts, file-event broadcasts fan out to all clients, Downloads task history capped in memory",
+      "artifact": "dist/v2.58.77.tar.gz",
+      "sha256": "bbaf24c9f0de1b36f559518b0f57b8220e608debc2ad578ce810f1127728452e",
+      "artifact_size": 13797159
+    },
     {
       "version": "2.58.76",
       "git_sha": "2ff89f0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.53.tar.gz",
       "sha256": "2265c17aeff915fb17c367e85af576a51ae8524b01208b4845f6656f3af2bb7d",
       "artifact_size": 10510375
-    },
-    {
-      "version": "2.58.52",
-      "git_sha": "db4b661",
-      "git_sha_full": "db4b6610be3026e24085336640b2f92f14c9e725",
-      "build": 1233,
-      "released_at": "2026-12-25T00:51:39+00:00",
-      "notes": "Files: partial copy/move failures now list the affected files with reasons, and a Retry button re-runs only the failed items",
-      "artifact": "dist/v2.58.52.tar.gz",
-      "sha256": "a8926c4f4d7ebf155e637aebf8515078e01cc95f5e5404551d14ce0ec37ac2bc",
-      "artifact_size": 10507454
     }
   ]
 }
