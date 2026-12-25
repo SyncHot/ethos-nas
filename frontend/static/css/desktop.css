@@ -1164,3 +1164,12 @@
             text-shadow: 0 1px 8px rgba(0,0,0,.5);
         }
 
+
+        /* WCAG 2.3.3 — respect prefers-reduced-motion (#468): toasts (toastIn),
+           window open/close/minimize/restore animations and the spinners stop
+           moving but keep their end state. Duration is shortened instead of
+           `animation: none` so JS `animationend` listeners in window-manager.js
+           still fire (minimize relies on it). */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+        }

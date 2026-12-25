@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.58] - 2026-12-25
+### Fixed
+
+- Accessibility: `prefers-reduced-motion: reduce` is now respected on the task progress panel, login screen (spinner/error shake), Videos sheet, Books spinner and desktop toasts/window animations — motion-sensitive users no longer get entrance/spin/shake animations (WCAG 2.3.3) (#468).
+
 ## [2.58.57] - 2026-12-25
 ### Fixed
 - Accessibility: the quick-add input in Notes, the text prompt sheet in Music and the search field in Books now have an accessible name independent of their placeholder (WCAG 3.3.2); the Videos and Books PWAs get a styled `:focus-visible` ring consistent with Notes (#469).
