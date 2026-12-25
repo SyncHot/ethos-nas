@@ -38,8 +38,8 @@ def main() -> int:
     check("helper exists", HELPER.is_file())
     for fn in ("sortableTh", "nextSort", "sortItems"):
         check(f"helper exports {fn}", re.search(rf"export function {fn}\(", helper) is not None)
-    check("sortableTh emits aria-sort", 'aria-sort=' in helper and 'ascending' in helper and 'descending' in helper)
-    check("sortableTh emits data-sort", 'data-sort=' in helper)
+    check("sortableTh emits aria-sort", "aria-sort=" in helper and "ascending" in helper and "descending" in helper)
+    check("sortableTh emits data-sort", "data-sort=" in helper)
 
     for app, path in (("processes.js", PROCESSES), ("services.js", SERVICES)):
         src = path.read_text(encoding="utf-8")
@@ -49,8 +49,9 @@ def main() -> int:
         check(f"{app} has no inline data-sort <th>", 'style="cursor:pointer;">' not in src)
 
     services = SERVICES.read_text(encoding="utf-8")
-    check("services sorts by name + status headers",
-          "sortableTh('name'" in services and "sortableTh('status'" in services)
+    check(
+        "services sorts by name + status headers", "sortableTh('name'" in services and "sortableTh('status'" in services
+    )
     check("services keeps default order when no header clicked", "_sortItems(items)" in services)
 
     print()
