@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T14:22:32+00:00",
+  "generated_at": "2026-12-25T14:54:52+00:00",
   "latest": {
-    "version": "2.58.80",
-    "git_sha": "de8e16e",
-    "git_sha_full": "de8e16e3806ce980aa096b8e2233fb8b06e211b3",
-    "build": 1318,
-    "released_at": "2026-12-25T14:22:32+00:00",
-    "notes": "Installer: fresh installs no longer pull in Samba unconditionally — SMB shares arrive with the ethos-shares package via ethos-system-deps",
-    "artifact": "dist/v2.58.80.tar.gz",
-    "sha256": "758c97e41c18c4e7b70be713560200995f50e7a0d2f2ea8c645e3dc8c9accd18",
-    "artifact_size": 13817831
+    "version": "2.59.0",
+    "git_sha": "97e500b",
+    "git_sha_full": "97e500b91248357fca3601fb0916f32d1f2c8aed",
+    "build": 1320,
+    "released_at": "2026-12-25T14:54:52+00:00",
+    "notes": "Packages: pre-update restore points — every update snapshots the old config/compose (max 5 per package); Backup Manager can roll a package back to any point.",
+    "artifact": "dist/v2.59.0.tar.gz",
+    "sha256": "ddaf0aa2a0a01fa8e1d2bb2a7eca968b84da2b11ca744c803e2c76efe2624645",
+    "artifact_size": 13823086
   },
   "releases": [
+    {
+      "version": "2.59.0",
+      "git_sha": "97e500b",
+      "git_sha_full": "97e500b91248357fca3601fb0916f32d1f2c8aed",
+      "build": 1320,
+      "released_at": "2026-12-25T14:54:52+00:00",
+      "notes": "Packages: pre-update restore points — every update snapshots the old config/compose (max 5 per package); Backup Manager can roll a package back to any point.",
+      "artifact": "dist/v2.59.0.tar.gz",
+      "sha256": "ddaf0aa2a0a01fa8e1d2bb2a7eca968b84da2b11ca744c803e2c76efe2624645",
+      "artifact_size": 13823086
+    },
     {
       "version": "2.58.80",
       "git_sha": "de8e16e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.57.tar.gz",
       "sha256": "f29846d70c4c0f17bd2683f142cf33eb2f9a116bfc9ce3b40f3f1d5066c05e6c",
       "artifact_size": 10515380
-    },
-    {
-      "version": "2.58.56",
-      "git_sha": "95e849f",
-      "git_sha_full": "95e849f2e2cee2f09b86c9446cc12bdcbd309594",
-      "build": 1244,
-      "released_at": "2026-12-25T01:50:21+00:00",
-      "notes": "Accessibility: keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11)",
-      "artifact": "dist/v2.58.56.tar.gz",
-      "sha256": "e21bf2a2cb9eb38861263758b72f54a35ad63fcbc34f2c9a0edd6c1595b83614",
-      "artifact_size": 10515012
     }
   ]
 }
