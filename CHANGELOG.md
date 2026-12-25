@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.75] - 2026-12-25
+### Fixed
+
+- Offline media: service-worker range requests using the RFC 7233 suffix form (`bytes=-N`, used by players probing the end of a cached video/book/audio file) now serve the last N bytes instead of the first N (#496).
+
 ## [2.58.74] - 2026-12-25
 ### Fixed
 
