@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T10:29:41+00:00",
+  "generated_at": "2026-12-25T10:39:08+00:00",
   "latest": {
-    "version": "2.58.69",
-    "git_sha": "bbcf261",
-    "git_sha_full": "bbcf261d06db3856638b2b998ed53506d9770bf6",
-    "build": 1282,
-    "released_at": "2026-12-25T10:29:41+00:00",
-    "notes": "Icons: shell chrome icons now use one documented size scale (ICON_SIZES) — no visual change, guard test added",
-    "artifact": "dist/v2.58.69.tar.gz",
-    "sha256": "4866ccc102f086f5849c4f90a042d48012d49a03ada41f528e566aca0ce7bbe4",
-    "artifact_size": 13784358
+    "version": "2.58.70",
+    "git_sha": "2a01f15",
+    "git_sha_full": "2a01f155a7037aed1ac82c2d945512430fd2f934",
+    "build": 1285,
+    "released_at": "2026-12-25T10:39:08+00:00",
+    "notes": "Icons: all desktop apps now draw chrome icons from the shared ICON_SIZES scale — mechanical migration, no visual change (#488)",
+    "artifact": "dist/v2.58.70.tar.gz",
+    "sha256": "8f08e559f65e7ba352de3f3028f796eeee40b58f187f1f334b5cd225104ad644",
+    "artifact_size": 13784918
   },
   "releases": [
+    {
+      "version": "2.58.70",
+      "git_sha": "2a01f15",
+      "git_sha_full": "2a01f155a7037aed1ac82c2d945512430fd2f934",
+      "build": 1285,
+      "released_at": "2026-12-25T10:39:08+00:00",
+      "notes": "Icons: all desktop apps now draw chrome icons from the shared ICON_SIZES scale — mechanical migration, no visual change (#488)",
+      "artifact": "dist/v2.58.70.tar.gz",
+      "sha256": "8f08e559f65e7ba352de3f3028f796eeee40b58f187f1f334b5cd225104ad644",
+      "artifact_size": 13784918
+    },
     {
       "version": "2.58.69",
       "git_sha": "bbcf261",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.46.tar.gz",
       "sha256": "e4894dd1da4e62e6a415b9a1b43609110e25a7cb2a61d99b0083472f17fdd3f5",
       "artifact_size": 10484537
-    },
-    {
-      "version": "2.58.45",
-      "git_sha": "e123eae",
-      "git_sha_full": "e123eae4de5b0982c2d01514c16c9257fc266a61",
-      "build": 1211,
-      "released_at": "2026-12-24T23:00:35+00:00",
-      "notes": "Storage: per-shared-folder quotas with usage view and enforcement",
-      "artifact": "dist/v2.58.45.tar.gz",
-      "sha256": "28a3e4df7a42b6b1aae1702b1b627b11e0cb624476eacc0c120a26e502299fc0",
-      "artifact_size": 10481116
     }
   ]
 }
