@@ -803,6 +803,10 @@
 
         /* Responsive */
         @media (max-width: 768px) {
+            /* #465 — touch target ≥44 px for the properties-dialog close button
+               (WCAG 2.5.5); keeps the glyph visually identical, only grows the
+               hit area. Desktop visuals unchanged. */
+            .fm-props-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
             /* #35 — phone layout: the sidebar becomes an off-canvas drawer and
                the toolbar actions collapse to one horizontally scrollable row. */
             .fm-container { position: relative; }

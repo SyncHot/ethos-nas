@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.54] - 2026-12-25
+### Fixed
+- Touch targets: the topbar "Show Applications" button, dialog close buttons and the Files properties-dialog close button now have a ≥44 px hit area on phones/tablets (WCAG 2.5.5), without changing their look on desktop (#465).
+
 ## [2.58.53] - 2026-12-25
 ### Fixed
 - Desktop shell on phones: the meta viewport now uses `viewport-fit=cover` and the topbar reserves the notch inset, so nothing renders under the cutout; full-screen app windows and Books use `100dvh` (with a `100vh` fallback), keeping bottom inputs reachable under iOS Safari's interactive toolbar (#463).
