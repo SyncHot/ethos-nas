@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.69] - 2026-12-25
+### Changed
+
+- Icons: the shell chrome now draws every icon from one documented size scale (`ICON_SIZES` sm/md/lg/xl in `core/icons.js`) instead of ad-hoc pixel sizes — no visual change, and a guard test keeps new chrome icons on the scale (#487).
+
 ## [2.58.68] - 2026-12-25
 ### Changed
 
