@@ -90,7 +90,7 @@ the backend shells out to for Storage and Files, plus runtime tooling):
 - Runtime/build tooling: `acl`, `build-essential`, `ca-certificates`, `cron`,
   `curl`, `ffmpeg`, `git`, `iptables`, `nftables`, `ufw`, `libffi-dev`,
   `libpam0g-dev`, `libssl-dev`, `openssl`, `psmisc`, `python3-dev`,
-  `python3-venv`, `rclone`, `rsync`, `smartmontools`,
+  `python3-venv`, `rsync`, `smartmontools`,
   `software-properties-common`, `sudo`, `tmux`, `zip`
 
 **Package-owned — installed only via `ethos-system-deps` when a package that
@@ -101,6 +101,8 @@ registry lives in `backend/services/system_deps.py`, sudoers rules in
 - `samba` → `ethos-shares` (SMB shares)
 - `nfs-kernel-server` → NFS-capable packages
 - `archive-tools` → packages needing the generic archive meta-package
+- `rclone` → `backup-manager` (offsite replication; #501 moved it out of the
+  baseline so hosts updated via `ethos-update` get it with the package)
 
 A fresh install therefore has **no Samba**: installing `ethos-shares` from the
 Package Center pulls it in through `ethos-system-deps install samba`, and
