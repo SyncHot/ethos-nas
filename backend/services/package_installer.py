@@ -27,6 +27,7 @@ from backend.services import (
     package_gpu,
     package_jobs,
     package_ports,
+    package_preupdate,
     package_repo,
     package_runtime,
     package_state,
@@ -294,7 +295,9 @@ async def _preflight_compose_ports(
             continue
         owner = package_ports.port_owner(port)
         if allow_own and owner and package_ports.port_owner_project(port, owner) == pkg_id:
-            logger.debug("Package %s: port %d is held by its own container %s; update recreates it", pkg_id, port, owner)
+            logger.debug(
+                "Package %s: port %d is held by its own container %s; update recreates it", pkg_id, port, owner
+            )
             continue
         where = f" by {owner}" if owner else ""
         logger.warning("Package %s: compose publishes busy port %d%s", pkg_id, port, where)
@@ -440,7 +443,9 @@ def _preflight_start_ports(pkg_id: str, path: Path) -> None:
             continue
         owner = package_ports.port_owner(port)
         if owner and package_ports.port_owner_project(port, owner) == pkg_id:
-            logger.debug("Package %s: port %d is held by its own container %s; start/restart replaces it", pkg_id, port, owner)
+            logger.debug(
+                "Package %s: port %d is held by its own container %s; start/restart replaces it", pkg_id, port, owner
+            )
             continue
         where = f" by {owner}" if owner else ""
         logger.warning("Package %s: start blocked, published port %d is busy%s", pkg_id, port, where)
@@ -1655,6 +1660,11 @@ async def update(pkg_id: str, job_id: str) -> None:
     old_path = compose_file(pkg_id)
     if old_path:
         await _compose(pkg_id, old_path, "down")
+    # Pre-update restore point (ethos-packages#244): snapshot the old version's
+    # config/compose before the directory swap so the Backup Manager UI can roll
+    # back later. A failed snapshot aborts the update — never swap without one.
+    await asyncio.to_thread(package_preupdate.create_point, pkg_id, old, target)
+    package_jobs.log(job_id, f"pre-update point saved (v{old.get('version')})")
     if target.exists():
         shutil.move(str(target), str(backup))
     shutil.move(str(staging), str(target))
@@ -1759,6 +1769,87 @@ async def update(pkg_id: str, job_id: str) -> None:
         f"v{old.get('version')} → v{manifest['version']}",
         source="packages",
     )
+
+
+async def rollback_to_point(pkg_id: str, point_name: str, job_id: str) -> dict:
+    """Restore a package from a pre-update point (ethos-packages#244).
+
+    Stops the running version, puts the snapshotted app directory and record
+    back, then starts the restored version. A failed start restores the
+    previous version instead of leaving the package down — same semantics as
+    the automatic update rollback (#363).
+    """
+    check_pkg_id(pkg_id)
+    current = packages_store.get_package(pkg_id)
+    if not current:
+        raise PackageError(f"Package {pkg_id!r} not found", 404)
+    point = package_preupdate.load_point(pkg_id, point_name)
+    record = point["record"]
+    package_jobs.set_step(job_id, "stop")
+    if _runtime(current) == "venv":
+        await package_runtime.stop(pkg_id)
+    current_compose = compose_file(pkg_id)
+    if current_compose:
+        await _compose(pkg_id, current_compose, "down")
+    target = packages_store.package_dir(pkg_id)
+    tmp = packages_store.BACKUP_DIR / f"{pkg_id}-rollback-{int(time.time())}"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    package_jobs.set_step(job_id, "restore")
+    if target.exists():
+        try:
+            shutil.move(str(target), str(tmp))
+        except OSError as exc:
+            logger.error("Could not move the current %s directory aside for rollback: %s", pkg_id, exc, exc_info=True)
+            raise PackageError(f"Could not prepare the rollback for {pkg_id!r}: {exc}", 500) from exc
+    try:
+        # Plain copy (not hardlinks): the restored directory may later have its
+        # override file rewritten in place (_refresh_gpu_override).
+        await asyncio.to_thread(shutil.copytree, point["app_dir"], str(target))
+    except OSError as exc:
+        logger.error("Could not restore pre-update point files for %s: %s", pkg_id, exc, exc_info=True)
+        if tmp.exists():
+            shutil.move(str(tmp), str(target))
+        raise PackageError(f"Could not restore the pre-update point files for {pkg_id!r}", 500) from exc
+    packages_store.replace_package(record)
+    package_jobs.set_step(job_id, "start")
+    try:
+        restored_compose = compose_file(pkg_id)
+        if restored_compose:
+            await _compose(pkg_id, restored_compose, "up", "-d")
+        elif _runtime(record) == "venv":
+            await package_runtime.start(pkg_id, record, job_id)
+    except PackageError as exc:
+        logger.error("Rollback %s → %s failed to start: %s", pkg_id, point_name, exc.detail, exc_info=True)
+        _discard_dir(target, "failed-rollback")
+        if tmp.exists():
+            shutil.move(str(tmp), str(target))
+        packages_store.replace_package(current)
+        restart_error = ""
+        try:
+            back_compose = compose_file(pkg_id)
+            if back_compose:
+                await _compose(pkg_id, back_compose, "up", "-d")
+            elif _runtime(current) == "venv":
+                await package_runtime.start(pkg_id, current, job_id)
+        except PackageError as restart_exc:
+            logger.error("Rollback restart of the previous version failed: %s", restart_exc.detail, exc_info=True)
+            restart_error = f" Previous-version restart also failed: {restart_exc.detail}"
+        raise PackageError(
+            f"Rollback to {point_name} failed and the previous version is back in place.{restart_error}",
+            exc.status,
+        ) from exc
+    try:
+        shutil.rmtree(tmp, ignore_errors=True)
+    except OSError:
+        logger.warning("Could not remove the temporary rollback backup %s", tmp, exc_info=True)
+    package_jobs.set_step(job_id, "done", "done")
+    emit_event(
+        "success",
+        f"Package {record.get('name') or pkg_id} rolled back",
+        f"restored v{record.get('version')} from pre-update point {point_name}",
+        source="packages",
+    )
+    return {"pkg_id": pkg_id, "point": point_name, "version": record.get("version")}
 
 
 async def uninstall(

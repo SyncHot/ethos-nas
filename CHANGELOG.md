@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.59.0] - 2026-12-25
+### Added
+
+- Package Center / Backup Manager: pre-update restore points — every package update now snapshots the old version's config/compose before the directory swap (up to 5 points per package, oldest pruned). The Backup Manager window lists them under *Pre-update points* and rolls a package back to any point: the service is stopped, the snapshotted app directory and record restored, then started again; package data is never touched (ethos-packages#244).
+
 ## [2.58.80] - 2026-12-25
 ### Changed
 

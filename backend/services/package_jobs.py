@@ -49,6 +49,9 @@ STEP_PLANS: dict[str, tuple[str, ...]] = {
     ),
     "update": ("requires", "verify", "download", "policy", "wheels", "deps", "backup", "pull", "venv", "start", "done"),
     "uninstall": ("stop", "images", "sysdeps", "cleanup", "data", "done"),
+    # Rollback to a pre-update point (ethos-packages#244): stop the running
+    # version, restore the snapshotted app directory + record, start it again.
+    "rollback": ("stop", "restore", "start", "done"),
     # Host provisioning (Docker Engine). Not tied to a package id: the owner id
     # is `system:docker`, which cannot collide with a package id.
     "docker-install": ("check", "install", "verify", "done"),

@@ -26,6 +26,7 @@ from backend.services import (
     package_icons,
     package_installer,
     package_jobs,
+    package_preupdate,
     package_repo,
     package_state,
     packages_store,
@@ -420,6 +421,30 @@ def _data_inventory(pkg_id: str) -> dict:
         if not package_exists:
             inventory["path"] = core["path"]
     return inventory
+
+
+@router.get("/preupdate-points", dependencies=[Depends(require_admin)])
+async def list_preupdate_points() -> dict:
+    """Pre-update restore points (ethos-packages#244).
+
+    Config/compose snapshots taken before every package update, newest first,
+    capped at 5 per package. Rollback restores the point's app directory and
+    record via ``POST /{pkg_id}/preupdate-points/{point}/rollback``.
+    """
+    return {"points": package_preupdate.list_points()}
+
+
+@router.post("/{pkg_id}/preupdate-points/{point_name}/rollback", dependencies=[Depends(require_admin)])
+async def rollback_preupdate_point(pkg_id: str, point_name: str) -> dict:
+    try:
+        check_pkg_id(pkg_id)
+        if not packages_store.get_package(pkg_id):
+            raise PackageError(f"Package {pkg_id!r} not found", 404)
+    except PackageError as exc:
+        raise _http_error(exc) from None
+    return _start_job(
+        "rollback", pkg_id, lambda job_id: package_installer.rollback_to_point(pkg_id, point_name, job_id)
+    )
 
 
 @router.get("/orphans", dependencies=[Depends(require_admin)])
