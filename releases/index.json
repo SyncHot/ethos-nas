@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T18:20:29+00:00",
+  "generated_at": "2026-12-25T22:06:23+00:00",
   "latest": {
-    "version": "2.64.0",
-    "git_sha": "aa0d188",
-    "git_sha_full": "aa0d188caf485df87253d0a0429266a57a88d12f",
-    "build": 1340,
-    "released_at": "2026-12-25T18:20:29+00:00",
-    "notes": "Download Manager: remote task adding via POST /api/downloads/jobs (JWT or account API key) with duplicate detection and per-URL error isolation",
-    "artifact": "dist/v2.64.0.tar.gz",
-    "sha256": "4afb6b1eb58f7c1cbae437094ccd5dae61cd9394b34c88c490b649cdf14967ff",
-    "artifact_size": 13850651
+    "version": "2.64.1",
+    "git_sha": "48572ff",
+    "git_sha_full": "48572ffbe44d8a4e1c2b85aef2092339fbca44ea",
+    "build": 1342,
+    "released_at": "2026-12-25T22:06:23+00:00",
+    "notes": "Downloads: HTTP 401 responses are now permanent failures — expired/protected links fail immediately instead of retrying for ~7 minutes",
+    "artifact": "dist/v2.64.1.tar.gz",
+    "sha256": "4199490772c3ae124faabbeeaee83a7f59db99fa6edf33f9b58e7d77f767ac20",
+    "artifact_size": 13851040
   },
   "releases": [
+    {
+      "version": "2.64.1",
+      "git_sha": "48572ff",
+      "git_sha_full": "48572ffbe44d8a4e1c2b85aef2092339fbca44ea",
+      "build": 1342,
+      "released_at": "2026-12-25T22:06:23+00:00",
+      "notes": "Downloads: HTTP 401 responses are now permanent failures — expired/protected links fail immediately instead of retrying for ~7 minutes",
+      "artifact": "dist/v2.64.1.tar.gz",
+      "sha256": "4199490772c3ae124faabbeeaee83a7f59db99fa6edf33f9b58e7d77f767ac20",
+      "artifact_size": 13851040
+    },
     {
       "version": "2.64.0",
       "git_sha": "aa0d188",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.63.tar.gz",
       "sha256": "3518cc9c71bbab9cca27f7e143c1516371f4a9d432d57a734255414455eb6b69",
       "artifact_size": 10549415
-    },
-    {
-      "version": "2.58.62",
-      "git_sha": "d2d346b",
-      "git_sha_full": "d2d346b55997135b763af298088b077ef51cf971",
-      "build": 1259,
-      "released_at": "2026-12-25T07:55:59+00:00",
-      "notes": "UI internals: desktop shell border-radius fully tokenized (--ui-radius-*), no visual change",
-      "artifact": "dist/v2.58.62.tar.gz",
-      "sha256": "d18fb5d1a49836f6d0692d3d4f97e2a0f741f0958faa74387562286d4e63487f",
-      "artifact_size": 10549355
     }
   ]
 }
