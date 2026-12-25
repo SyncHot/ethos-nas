@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T00:51:39+00:00",
+  "generated_at": "2026-12-25T01:07:27+00:00",
   "latest": {
-    "version": "2.58.52",
-    "git_sha": "db4b661",
-    "git_sha_full": "db4b6610be3026e24085336640b2f92f14c9e725",
-    "build": 1233,
-    "released_at": "2026-12-25T00:51:39+00:00",
-    "notes": "Files: partial copy/move failures now list the affected files with reasons, and a Retry button re-runs only the failed items",
-    "artifact": "dist/v2.58.52.tar.gz",
-    "sha256": "a8926c4f4d7ebf155e637aebf8515078e01cc95f5e5404551d14ce0ec37ac2bc",
-    "artifact_size": 10507454
+    "version": "2.58.53",
+    "git_sha": "391d3fe",
+    "git_sha_full": "391d3fe0702d83feb07da02e6fb71a5a36e713b8",
+    "build": 1236,
+    "released_at": "2026-12-25T01:07:27+00:00",
+    "notes": "Desktop shell on phones: viewport-fit=cover + notch-safe topbar, 100dvh full-screen windows and Books (iOS toolbar fix)",
+    "artifact": "dist/v2.58.53.tar.gz",
+    "sha256": "2265c17aeff915fb17c367e85af576a51ae8524b01208b4845f6656f3af2bb7d",
+    "artifact_size": 10510375
   },
   "releases": [
+    {
+      "version": "2.58.53",
+      "git_sha": "391d3fe",
+      "git_sha_full": "391d3fe0702d83feb07da02e6fb71a5a36e713b8",
+      "build": 1236,
+      "released_at": "2026-12-25T01:07:27+00:00",
+      "notes": "Desktop shell on phones: viewport-fit=cover + notch-safe topbar, 100dvh full-screen windows and Books (iOS toolbar fix)",
+      "artifact": "dist/v2.58.53.tar.gz",
+      "sha256": "2265c17aeff915fb17c367e85af576a51ae8524b01208b4845f6656f3af2bb7d",
+      "artifact_size": 10510375
+    },
     {
       "version": "2.58.52",
       "git_sha": "db4b661",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.29.tar.gz",
       "sha256": "42351e41659748a5bbd475d1b0ab85599c0979dd8bb028d01f19c443355b286c",
       "artifact_size": 10439938
-    },
-    {
-      "version": "2.58.28",
-      "git_sha": "82b383f",
-      "git_sha_full": "82b383f750c8b0659096cc2e324db8c587f240b7",
-      "build": 1162,
-      "released_at": "2026-12-24T07:43:47+00:00",
-      "notes": "Package Center: the Updates tab now offers Uninstall next to Update",
-      "artifact": "dist/v2.58.28.tar.gz",
-      "sha256": "c6f7ab655170c208262dcb91c3435ea5dcff8d27372d476efa6d54e03bec14b7",
-      "artifact_size": 10438816
     }
   ]
 }
