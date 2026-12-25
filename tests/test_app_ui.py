@@ -132,6 +132,45 @@ def main() -> int:
     index_html = _read(INDEX_HTML)
 
     check("index.html links the app shell stylesheet", "/static/css/ethos-ui.css" in index_html)
+    # Regression guard (#492): every page that loads desktop.css or ethos-ui.css
+    # must also load tokens.css BEFORE them — those sheets consume
+    # var(--ui-radius-*), var(--font-*) and var(--space-*) which only tokens.css
+    # defines (desktop.css mirrors the colour tokens verbatim per #86, but not
+    # the radius/typography/spacing scales). An unresolved var() drops
+    # border-radius to 0 and font-size/padding to their initial values.
+    tokens_link = re.compile(r'<link[^>]+href="[^"]*tokens\.css"')
+    shell_links = re.compile(r'<link[^>]+href="[^"]*(desktop|ethos-ui)\.css"')
+    for html_rel in sorted(str(p.relative_to(ROOT)) for p in (ROOT / "frontend").glob("*.html")):
+        html = _read(html_rel)
+        shell_positions = [m.start() for m in shell_links.finditer(html)]
+        if not shell_positions:
+            continue
+        tokens_positions = [m.start() for m in tokens_link.finditer(html)]
+        check(
+            f"{html_rel} loads tokens.css before desktop.css/ethos-ui.css (#492)",
+            bool(tokens_positions) and max(tokens_positions) < min(shell_positions),
+            f"tokens@{tokens_positions} shell@{shell_positions}",
+        )
+    # Regression guard (#492, AC1): every var(--ui-radius-*), var(--font-*) and
+    # var(--space-*) consumed by frontend/static/css/*.css must have a
+    # definition in tokens.css — an undefined token silently resolves to the
+    # property's initial value (radius 0, default font-size, no padding).
+    tokens_css_all = _read("frontend/static/css/tokens.css")
+    defined_tokens = set(re.findall(r"(--[\w-]+)\s*:", tokens_css_all))
+    consumed: set[str] = set()
+    for css_file in sorted((STATIC / "css").glob("*.css")):
+        consumed |= set(
+            re.findall(
+                r"var\((--(?:ui-radius|font|space)-[\w-]+)\)",
+                css_file.read_text(encoding="utf-8"),
+            )
+        )
+    missing = sorted(consumed - defined_tokens)
+    check(
+        "all var(--ui-radius-*/--font-*/--space-*) have tokens.css definitions (#492)",
+        not missing,
+        str(missing),
+    )
     for selector in (
         ".ui-shell",
         ".ui-rail",

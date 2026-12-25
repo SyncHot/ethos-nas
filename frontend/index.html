@@ -77,8 +77,8 @@
     <!-- Markdown preview (Code Editor): marked renders, DOMPurify sanitizes. -->
     <script src="/static/vendor/marked.min.js"></script>
     <script src="/static/vendor/purify.min.js"></script>
-    <!-- Desktop shell & chrome styles — extracted from the inline block (#230). -->
-    <link rel="stylesheet" href="/static/css/desktop.css">
+    <!-- Desktop shell & chrome styles — extracted from the inline block (#230). tokens.css loads first (#492): both sheets consume var(--ui-radius-*/--font-*/--space-*) that only tokens.css defines. -->
+    <link rel="stylesheet" href="/static/css/tokens.css"><link rel="stylesheet" href="/static/css/desktop.css">
     <!-- Shared core app shell (docs/app-ui.md), after desktop.css so .ui-* sees the tokens. -->
     <link rel="stylesheet" href="/static/css/ethos-ui.css">
     <link rel="stylesheet" href="/static/css/progress.css">
