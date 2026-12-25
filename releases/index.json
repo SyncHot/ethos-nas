@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T14:54:52+00:00",
+  "generated_at": "2026-12-25T15:09:20+00:00",
   "latest": {
-    "version": "2.59.0",
-    "git_sha": "97e500b",
-    "git_sha_full": "97e500b91248357fca3601fb0916f32d1f2c8aed",
-    "build": 1320,
-    "released_at": "2026-12-25T14:54:52+00:00",
-    "notes": "Packages: pre-update restore points — every update snapshots the old config/compose (max 5 per package); Backup Manager can roll a package back to any point.",
-    "artifact": "dist/v2.59.0.tar.gz",
-    "sha256": "ddaf0aa2a0a01fa8e1d2bb2a7eca968b84da2b11ca744c803e2c76efe2624645",
-    "artifact_size": 13823086
+    "version": "2.60.0",
+    "git_sha": "59f00fe",
+    "git_sha_full": "59f00fe13c073c293eaf22717d8ba8d93cab31e5",
+    "build": 1323,
+    "released_at": "2026-12-25T15:09:20+00:00",
+    "notes": "Network: EthOS servers card — mDNS discovery of other EthOS boxes on the LAN (_ethos._tcp) with GET /api/network/peers (#498)",
+    "artifact": "dist/v2.60.0.tar.gz",
+    "sha256": "b9c30e85d6bb07a1bfab61b7bd044a049ba9a6353d72154de206c49ceb397a70",
+    "artifact_size": 13829943
   },
   "releases": [
+    {
+      "version": "2.60.0",
+      "git_sha": "59f00fe",
+      "git_sha_full": "59f00fe13c073c293eaf22717d8ba8d93cab31e5",
+      "build": 1323,
+      "released_at": "2026-12-25T15:09:20+00:00",
+      "notes": "Network: EthOS servers card — mDNS discovery of other EthOS boxes on the LAN (_ethos._tcp) with GET /api/network/peers (#498)",
+      "artifact": "dist/v2.60.0.tar.gz",
+      "sha256": "b9c30e85d6bb07a1bfab61b7bd044a049ba9a6353d72154de206c49ceb397a70",
+      "artifact_size": 13829943
+    },
     {
       "version": "2.59.0",
       "git_sha": "97e500b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.58.tar.gz",
       "sha256": "a86035824dab5e334eb33e13e4a64b429d86006ba4755ffb8b437e422aa92010",
       "artifact_size": 10515772
-    },
-    {
-      "version": "2.58.57",
-      "git_sha": "beab91e",
-      "git_sha_full": "beab91e6be566c3dab87c816da6d7cf67b6c7858",
-      "build": 1247,
-      "released_at": "2026-12-25T01:54:55+00:00",
-      "notes": "",
-      "artifact": "dist/v2.58.57.tar.gz",
-      "sha256": "f29846d70c4c0f17bd2683f142cf33eb2f9a116bfc9ce3b40f3f1d5066c05e6c",
-      "artifact_size": 10515380
     }
   ]
 }
