@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T09:25:02+00:00",
+  "generated_at": "2026-12-25T09:38:37+00:00",
   "latest": {
-    "version": "2.58.63",
-    "git_sha": "29b0b66",
-    "git_sha_full": "29b0b664e59d550733460c36212039d365496718",
-    "build": 1262,
-    "released_at": "2026-12-25T09:25:02+00:00",
-    "notes": "Files: Properties dialog fits 360px screens; Audit Log: table scrolls horizontally on mobile (#464)",
-    "artifact": "dist/v2.58.63.tar.gz",
-    "sha256": "3518cc9c71bbab9cca27f7e143c1516371f4a9d432d57a734255414455eb6b69",
-    "artifact_size": 10549415
+    "version": "2.58.64",
+    "git_sha": "838038f",
+    "git_sha_full": "838038f9c05b977a57144984c9b0b2a2b4b0e4f9",
+    "build": 1264,
+    "released_at": "2026-12-25T09:38:37+00:00",
+    "notes": "Settings: failed/error status pills now render in the danger colour instead of a neutral base pill",
+    "artifact": "dist/v2.58.64.tar.gz",
+    "sha256": "5bf06a559965a6917fcacd2340854e2b53f6faea608e0025b38d02864e6adf01",
+    "artifact_size": 10550056
   },
   "releases": [
+    {
+      "version": "2.58.64",
+      "git_sha": "838038f",
+      "git_sha_full": "838038f9c05b977a57144984c9b0b2a2b4b0e4f9",
+      "build": 1264,
+      "released_at": "2026-12-25T09:38:37+00:00",
+      "notes": "Settings: failed/error status pills now render in the danger colour instead of a neutral base pill",
+      "artifact": "dist/v2.58.64.tar.gz",
+      "sha256": "5bf06a559965a6917fcacd2340854e2b53f6faea608e0025b38d02864e6adf01",
+      "artifact_size": 10550056
+    },
     {
       "version": "2.58.63",
       "git_sha": "29b0b66",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.40.tar.gz",
       "sha256": "03479451f43d6831657f535ee051878c4f40b3db8f842f3b121f7e0db31fdd41",
       "artifact_size": 10451646
-    },
-    {
-      "version": "2.58.39",
-      "git_sha": "c39f02d",
-      "git_sha_full": "c39f02d291cca5746a917761e267202a9eebc9f6",
-      "build": 1193,
-      "released_at": "2026-12-24T16:16:33+00:00",
-      "notes": "Storage/health: trwalsze zapisy stanów (konta, udostępnianie, monitor zdrowia, USB) przez wspólny zlockowany json_store — bez utraty danych przy crashu i równoległych zapisach",
-      "artifact": "dist/v2.58.39.tar.gz",
-      "sha256": "f66fd897fbc3621708da882f42fc13f62e0884680bd79faa980649d13e81f20a",
-      "artifact_size": 10449973
     }
   ]
 }
