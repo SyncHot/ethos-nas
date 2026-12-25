@@ -33,6 +33,42 @@ jobs:
       - name: Ruff (undefined names / redefinitions)
         run: ruff check backend tests
 
+      - name: Pyright type check (informational)
+        # pyrightconfig.json existed but nothing ever ran pyright (#489).
+        # Baseline at adoption: 276 errors (34 in backend/scripts, the rest
+        # mostly tests) — a blocking gate would be permanently red, which this
+        # repo rejects (ruff.toml). The step prints the counts so the result is
+        # visible; burn the baseline down before making it blocking.
+        # pyrightconfig.json expects .venv — CI installs into the system
+        # python, so build that venv with the runtime deps + type stubs.
+        continue-on-error: true
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt \
+            types-docker "pyright>=1.1"
+          .venv/bin/pyright --outputjson > /tmp/pyright-report.json || true
+          python - <<'EOF'
+          import json
+          with open("/tmp/pyright-report.json") as fh:
+              d = json.load(fh)
+          s = d["summary"]
+          print(f"pyright: {s.get('errorCount', 0)} errors, "
+                f"{s.get('warningCount', 0)} warnings, "
+                f"{s.get('filesAnalyzed', 0)} files analyzed "
+                "(informational baseline, #489)")
+          EOF
+
+      - name: Dependency audit (informational)
+        # OSV scan of the pinned runtime lock (#489). Non-blocking: the known
+        # finding pillow CVE-2026-137940 has no upstream fix yet and ImageMath
+        # is unused in backend/scripts. Monitoring plan: when a fixed release
+        # ships, bump requirements.txt + regenerate requirements.lock (guard:
+        # tests/test_requirements_lock.py).
+        continue-on-error: true
+        run: |
+          pip install -q "pip-audit>=2.7"
+          pip-audit -r requirements.lock
+
       - name: Architecture boundaries
         run: python scripts/check_boundaries.py
 

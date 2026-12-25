@@ -18,6 +18,11 @@ ignore = []
 [lint.per-file-ignores]
 "tests/*" = []
 
+# ruff format is deliberately NOT enforced in CI (decision, #489): at adoption
+# 168/548 files would need reformatting — a mass reformat churns history without
+# catching defects, and a permanently red gate gets ignored. The settings below
+# serve editors and devs who opt into formatting locally; revisit only with a
+# dedicated one-shot formatting ticket.
 [format]
 quote-style = "double"
 indent-style = "space"

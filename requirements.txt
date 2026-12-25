@@ -16,6 +16,9 @@ PyYAML>=6.0,<7
 # Image thumbnail generation (WebP output). Pillow 13 fixes 43 CVEs
 # (GHSA-78g4-xqwv-q3g8 et al.) — pillow processes untrusted user uploads,
 # so security fixes must never be capped out (#416).
+# CVE-2026-137940 (ImageMath INT32_MIN/-1 SIGFPE): no fixed release yet;
+# ImageMath is unused in backend/scripts. Monitored by the informational
+# pip-audit CI step — when a fix ships, bump here + regenerate the lock (#489).
 Pillow>=13.0.0,<14
 
 # Face detection for video thumbnails used to live here (opencv-python-headless).
