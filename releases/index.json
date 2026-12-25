@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T07:55:59+00:00",
+  "generated_at": "2026-12-25T09:25:02+00:00",
   "latest": {
-    "version": "2.58.62",
-    "git_sha": "d2d346b",
-    "git_sha_full": "d2d346b55997135b763af298088b077ef51cf971",
-    "build": 1259,
-    "released_at": "2026-12-25T07:55:59+00:00",
-    "notes": "UI internals: desktop shell border-radius fully tokenized (--ui-radius-*), no visual change",
-    "artifact": "dist/v2.58.62.tar.gz",
-    "sha256": "d18fb5d1a49836f6d0692d3d4f97e2a0f741f0958faa74387562286d4e63487f",
-    "artifact_size": 10549355
+    "version": "2.58.63",
+    "git_sha": "29b0b66",
+    "git_sha_full": "29b0b664e59d550733460c36212039d365496718",
+    "build": 1262,
+    "released_at": "2026-12-25T09:25:02+00:00",
+    "notes": "Files: Properties dialog fits 360px screens; Audit Log: table scrolls horizontally on mobile (#464)",
+    "artifact": "dist/v2.58.63.tar.gz",
+    "sha256": "3518cc9c71bbab9cca27f7e143c1516371f4a9d432d57a734255414455eb6b69",
+    "artifact_size": 10549415
   },
   "releases": [
+    {
+      "version": "2.58.63",
+      "git_sha": "29b0b66",
+      "git_sha_full": "29b0b664e59d550733460c36212039d365496718",
+      "build": 1262,
+      "released_at": "2026-12-25T09:25:02+00:00",
+      "notes": "Files: Properties dialog fits 360px screens; Audit Log: table scrolls horizontally on mobile (#464)",
+      "artifact": "dist/v2.58.63.tar.gz",
+      "sha256": "3518cc9c71bbab9cca27f7e143c1516371f4a9d432d57a734255414455eb6b69",
+      "artifact_size": 10549415
+    },
     {
       "version": "2.58.62",
       "git_sha": "d2d346b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.39.tar.gz",
       "sha256": "f66fd897fbc3621708da882f42fc13f62e0884680bd79faa980649d13e81f20a",
       "artifact_size": 10449973
-    },
-    {
-      "version": "2.58.38",
-      "git_sha": "80f9588",
-      "git_sha_full": "80f9588193a7a6340f5cf049f0a8ba4d3ee0d05f",
-      "build": 1190,
-      "released_at": "2026-12-24T16:03:54+00:00",
-      "notes": "Confirm: podwójny klik OK nie odpala async onConfirm ponownie, błędy trafiają do logów",
-      "artifact": "dist/v2.58.38.tar.gz",
-      "sha256": "f862467cf07ad49ed29896ea8c7ad085e81dc9a9fb0ffd08b1b0c66c42d3a274",
-      "artifact_size": 10450262
     }
   ]
 }
