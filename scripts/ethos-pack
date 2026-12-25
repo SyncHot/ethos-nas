@@ -8,6 +8,7 @@ Commands:
   rotate  --repo DIR [--key-dir DIR]    new key + re-sign index + refresh repo.pub (rotation)
   verify  --repo DIR [--pub repo.pub]   verify signature + manifest/file hashes
   lint    --repo DIR                    catalog hygiene: pins, restart policies, README drift
+  rollback --repo DIR PKG --to SHA      restore PKG from a known-good commit as a rollback-release
   order   --repo DIR                    print packages in topological install order (requires[])
   readme  --repo DIR                    regenerate the README catalog table from index.json
 
@@ -22,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +37,7 @@ RESERVED = {"packages", "trash", "snapshots", "thumbnails", "temp_chunks", "wall
             "git", "models", "temp", "users", "desktop_layouts", "app_events",
             "agent-cache", "backup", "shares", "share_links"}
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 WHEEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.whl$")
 # Tags that move under the signed compose file: a rebuild would not be a rebuild.
 FLOATING_TAGS = {"latest", "stable", "edge", "main", "master", "nightly", "beta",
@@ -351,6 +354,134 @@ def cmd_rotate(args) -> int:
     print("next: commit index.json.sig + repo.pub, then distribute the public half —")
     print("  existing installs: Sources → Edit → paste the new key (the old key is revoked);")
     print("  fresh installs: update ETHOS_PACKAGES_DEFAULT_SOURCE_KEY.")
+    return 0
+
+
+def _bump_version(version: str, kind: str) -> str:
+    """X.Y.Z → next version for the given bump kind (rollback fix-forward)."""
+    match = SEMVER_RE.fullmatch(str(version).strip())
+    if not match:
+        raise ValueError(f"version {version!r} is not X.Y.Z semver")
+    major, minor, patch = (int(part) for part in match.groups())
+    if kind == "major":
+        return f"{major + 1}.0.0"
+    if kind == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if check and proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+    return proc
+
+
+def cmd_rollback(args) -> int:
+    """Rollback-release: restore a package's content from a known-good commit.
+
+    Fix-forward semantics (docs/rollback.md §Droga A): the good content returns
+    under a version strictly newer than the broken one, so Package Center offers
+    it to every installed client automatically (the core only ever proposes
+    strictly newer versions). The command restores <pkg>/ from <good-sha>, drops
+    files added after that commit, bumps the version, prepends a ROLLBACK
+    changelog entry, rebuilds index.json and optionally signs + verifies.
+    """
+    repo = Path(args.repo).resolve()
+    pkg_id = args.pkg
+    pkg_dir = repo / pkg_id
+    manifest_path = pkg_dir / "manifest.json"
+
+    probe = _git(repo, "rev-parse", "--is-inside-work-tree", check=False)
+    if probe.returncode != 0 or probe.stdout.strip() != "true":
+        print(f"error: {repo} is not a git repository — rollback restores content from git history", file=sys.stderr)
+        return 1
+    if not manifest_path.is_file():
+        print(f"error: package '{pkg_id}' not found in the working tree ({manifest_path})", file=sys.stderr)
+        return 1
+
+    dirty = _git(repo, "status", "--porcelain", "--", f"{pkg_id}/").stdout.strip()
+    if dirty:
+        print(f"error: '{pkg_id}/' has uncommitted changes — commit or clean them before rolling back:\n{dirty}",
+              file=sys.stderr)
+        return 1
+
+    good = _git(repo, "rev-parse", "--verify", f"{args.to}^{{commit}}", check=False)
+    if good.returncode != 0:
+        print(f"error: '{args.to}' is not a known commit in this repository", file=sys.stderr)
+        return 1
+    good_sha = good.stdout.strip()
+    if _git(repo, "cat-file", "-e", f"{good_sha}:{pkg_id}/manifest.json", check=False).returncode != 0:
+        print(f"error: '{good_sha}' has no {pkg_id}/manifest.json — not a valid rollback source", file=sys.stderr)
+        return 1
+
+    bad_manifest = _read_json(manifest_path)
+    bad_version = str(bad_manifest.get("version") or "").strip()
+    try:
+        new_version = _bump_version(bad_version, args.bump)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    good_manifest_raw = _git(repo, "show", f"{good_sha}:{pkg_id}/manifest.json").stdout
+    try:
+        good_version = str(json.loads(good_manifest_raw).get("version") or "").strip()
+    except json.JSONDecodeError:
+        good_version = "?"
+
+    # Restore the good content, then drop files that were added after it.
+    _git(repo, "checkout", good_sha, "--", f"{pkg_id}/")
+    good_files = set(_git(repo, "ls-tree", "-r", "--name-only", good_sha, "--", f"{pkg_id}/").stdout.splitlines())
+    current_files = set(_git(repo, "ls-files", "--", f"{pkg_id}/").stdout.splitlines())
+    removed = sorted(current_files - good_files)
+    for path in removed:
+        _git(repo, "rm", "-f", "-q", "--", path)
+
+    # Fix-forward version + ROLLBACK changelog entry (lint requires '<version>:' keyed entries).
+    manifest = _read_json(manifest_path)
+    reason = f" ({args.reason})" if args.reason else ""
+    entry = (f"{new_version}: ROLLBACK: przywrócono treść dobrego wydania "
+             f"{good_sha[:12]} (wersja {good_version}); {bad_version} było zepsute{reason}. ")
+    old_changelog = manifest.get("changelog")
+    if isinstance(old_changelog, list):
+        manifest["changelog"] = [entry.strip()] + [str(item) for item in old_changelog]
+    else:
+        manifest["changelog"] = entry + (str(old_changelog).strip() if old_changelog else "")
+    manifest["version"] = new_version
+    _write_json(manifest_path, manifest)
+
+    # Rebuild the signed catalog so index.json matches the rolled-back tree.
+    index_path = repo / "index.json"
+    if not index_path.is_file():
+        print("error: index.json is missing — run 'ethos-pack build' first", file=sys.stderr)
+        return 1
+    base_url = ""
+    for entry_item in _read_json(index_path).get("packages", []):
+        if entry_item.get("id") == pkg_id and entry_item.get("manifest_url"):
+            suffix = f"/{pkg_id}/manifest.json"
+            base_url = str(entry_item["manifest_url"])[: -len(suffix)] if str(entry_item["manifest_url"]).endswith(suffix) else ""
+            break
+    if not base_url:
+        print(f"error: index.json has no manifest_url for '{pkg_id}' — cannot derive --base-url; run build first",
+              file=sys.stderr)
+        return 1
+    if cmd_build(argparse.Namespace(repo=str(repo), base_url=base_url)) != 0:
+        return 1
+    if args.key and cmd_sign(argparse.Namespace(repo=repo, key=args.key)) != 0:
+        return 1
+    if args.pub and cmd_verify(argparse.Namespace(repo=repo, pub=args.pub)) != 0:
+        return 1
+
+    print(f"rollback-release ready: {pkg_id} {bad_version} → {new_version} "
+          f"(content of {good_sha[:12]}, version {good_version})")
+    if removed:
+        print(f"removed {len(removed)} file(s) added after the good commit")
+    if args.key:
+        print("index.json re-signed")
+    if args.pub:
+        print("verify: OK")
+    print("next: commit " + f"{pkg_id}/manifest.json, index.json" + (", index.json.sig" if args.key else "")
+          + " and push to BOTH remotes (forgejo + github) — see docs/rollback.md")
     return 0
 
 
@@ -754,6 +885,21 @@ def main() -> int:
     lint = sub.add_parser("lint")
     lint.add_argument("--repo", required=True)
     lint.set_defaults(func=cmd_lint)
+
+    rollback = sub.add_parser(
+        "rollback",
+        help="restore a package from a known-good commit as a rollback-release (fix-forward)")
+    rollback.add_argument("--repo", required=True)
+    rollback.add_argument("pkg", help="package id to roll back")
+    rollback.add_argument("--to", required=True, dest="to",
+                          help="known-good commit sha whose content should be restored")
+    rollback.add_argument("--bump", choices=["major", "minor", "patch"], default="patch",
+                          help="version bump relative to the broken version (default: patch)")
+    rollback.add_argument("--reason", default="",
+                          help="why the broken release was bad (recorded in the changelog entry)")
+    rollback.add_argument("--key", default="", help="sign index.json after the rebuild")
+    rollback.add_argument("--pub", default="", help="verify the signed index after the rebuild")
+    rollback.set_defaults(func=cmd_rollback)
 
     order = sub.add_parser("order",
                            help="print packages in topological install order (requires[] graph)")
