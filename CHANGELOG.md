@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.61.0] - 2026-12-25
+### Added
+
+- Download Station: seeding ratio limits with auto-pause — torrent tasks (and whole categories) can carry `max_ratio` / `max_seed_minutes` / `seed_action` (`pause` or `remove`); once a finished download exceeds its limit the engine stops seeding and the task moves to *paused* (or is removed), category defaults inherit onto new tasks, and `/api/downloads/tasks` now reports uploaded bytes and the current share ratio (#500).
+
 ## [2.60.0] - 2026-12-25
 ### Added
 
