@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T00:07:39+00:00",
+  "generated_at": "2026-12-25T00:40:11+00:00",
   "latest": {
-    "version": "2.58.50",
-    "git_sha": "755b60f",
-    "git_sha_full": "755b60ff97377e5ec36aa308ac52fe3d8b03c110",
-    "build": 1227,
-    "released_at": "2026-12-25T00:07:39+00:00",
-    "notes": "Files: renames racing onto the same target name can no longer silently overwrite each other — the loser now gets 409 and no file is lost (#461)",
-    "artifact": "dist/v2.58.50.tar.gz",
-    "sha256": "7edf39b40b8c88696977375ca114adccdd9ffc4ecebceae27d228b915063377c",
-    "artifact_size": 10500086
+    "version": "2.58.51",
+    "git_sha": "6b0917d",
+    "git_sha_full": "6b0917d5612e5dfb34a3d22a29be607ec387e4c1",
+    "build": 1230,
+    "released_at": "2026-12-25T00:40:11+00:00",
+    "notes": "Files: copy/move/trash batches can be cancelled mid-run from the task center",
+    "artifact": "dist/v2.58.51.tar.gz",
+    "sha256": "cf13ecb906e0da86b9d59f0c3dd6bd757668d96c58c7671790778ed3d9703d23",
+    "artifact_size": 10503910
   },
   "releases": [
+    {
+      "version": "2.58.51",
+      "git_sha": "6b0917d",
+      "git_sha_full": "6b0917d5612e5dfb34a3d22a29be607ec387e4c1",
+      "build": 1230,
+      "released_at": "2026-12-25T00:40:11+00:00",
+      "notes": "Files: copy/move/trash batches can be cancelled mid-run from the task center",
+      "artifact": "dist/v2.58.51.tar.gz",
+      "sha256": "cf13ecb906e0da86b9d59f0c3dd6bd757668d96c58c7671790778ed3d9703d23",
+      "artifact_size": 10503910
+    },
     {
       "version": "2.58.50",
       "git_sha": "755b60f",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.27.tar.gz",
       "sha256": "53b1f8cff2957e4b267d8e88eab4051c97f53f7be249d843cd3c811abdfeb9f3",
       "artifact_size": 10437036
-    },
-    {
-      "version": "2.58.26",
-      "git_sha": "3d94723",
-      "git_sha_full": "3d94723c86647406f0897b717e3b7898609b28c2",
-      "build": 1154,
-      "released_at": "2026-12-23T22:21:14+00:00",
-      "notes": "Music: nieudane odtwarzanie loguje błąd w Log Viewer (browser:music) z kontekstem utworu i źródła",
-      "artifact": "dist/v2.58.26.tar.gz",
-      "sha256": "6caf90c2cdf3ef49573ee7c10560a91f4b1310d81a2031a82081e56cead61587",
-      "artifact_size": 10438058
     }
   ]
 }
