@@ -71,6 +71,8 @@ def main() -> int:
     check("connection reset is retryable", retry_policy.is_retryable("Connection reset by peer"))
     check("HTTP 502 is retryable", retry_policy.is_retryable("HTTP 502: Bad Gateway"))
     check("429 is retryable", retry_policy.is_retryable("HTTP 429: Too Many Requests"))
+    check("HTTP 401 is permanent",
+          not retry_policy.is_retryable("HTTP Error 401: Unauthorized"))
     check("dead hoster link is permanent",
           not retry_policy.is_retryable(
               "AllDebrid: This link is not available on the file hoster website"))

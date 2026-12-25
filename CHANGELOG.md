@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.64.1] - 2026-12-25
+### Fixed
+
+- Download Manager: HTTP 401 ("Unauthorized") responses from a file hoster are now treated as permanent failures and are no longer retried with the 60/120/240 s backoff — an expired or protected link fails immediately instead of hammering the provider for ~7 minutes (#511).
+
 ## [2.64.0] - 2026-12-25
 ### Added
 

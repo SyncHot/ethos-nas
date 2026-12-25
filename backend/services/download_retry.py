@@ -15,7 +15,8 @@ logger = logging.getLogger("ethos-nas.services.download_retry")
 #: Failure messages another identical attempt cannot fix.
 PERMANENT_ERROR_RE = re.compile(
     r"(?i)(not available|not found|404|410|invalid|expired|bad[_ ]?token|"
-    r"no debrid provider|no longer configured|not configured|unsupported|forbidden|403|quota|"
+    r"no debrid provider|no longer configured|not configured|unsupported|forbidden|403|401|"
+    r"unauthorized|quota|"
     r"permission|no space|disk is full|already exists)"
 )
 
