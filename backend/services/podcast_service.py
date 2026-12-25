@@ -287,6 +287,22 @@ def parse_feed(xml_text: str, max_episodes: int = MAX_EPISODES) -> dict:
 
 _feed_cache: dict[str, tuple[float, dict]] = {}
 FEED_CACHE_TTL = 600  # s
+FEED_CACHE_MAX = 128  # hard entry cap — keys are arbitrary user-supplied URLs (#493)
+
+
+def _cache_put(url: str, now: float, result: dict) -> None:
+    """Store a parsed feed while keeping ``_feed_cache`` bounded (#493).
+
+    Expired entries are dropped opportunistically; if the cap is still
+    exceeded afterwards the oldest entry (by timestamp) goes first. Without
+    this, probing many distinct feed URLs grows the dict until restart.
+    """
+    for stale in [u for u, (ts, _) in _feed_cache.items() if now - ts >= FEED_CACHE_TTL]:
+        del _feed_cache[stale]
+    while len(_feed_cache) >= FEED_CACHE_MAX:
+        oldest = min(_feed_cache, key=lambda u: _feed_cache[u][0])
+        del _feed_cache[oldest]
+    _feed_cache[url] = (now, result)
 
 
 def _parse_feed(xml: str, max_episodes: int) -> dict:
@@ -342,5 +358,5 @@ async def feed_response(url: str, limit: int, fetch_fn) -> dict:
         for episode in result.get("episodes") or []:
             if isinstance(episode, dict) and episode.get("thumb"):
                 episode["thumb"] = proxy_artwork(episode["thumb"])
-    _feed_cache[url] = (now, result)
+    _cache_put(url, now, result)
     return {**result, "cached": False}

@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.79] - 2026-12-25
+### Fixed
+
+- Podcasts: the feed cache is now bounded — probing many distinct feed URLs can no longer grow server memory without limit (#493).
+- Package Center: finished job history is capped at the last 50 operations, so the jobs list no longer grows for the lifetime of the process (#493).
+
 ## [2.58.78] - 2026-12-25
 ### Fixed
 

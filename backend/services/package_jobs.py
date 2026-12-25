@@ -19,6 +19,8 @@ from backend.services.task_registry import spawn
 logger = logging.getLogger("ethos-nas.services.package_jobs")
 
 _MAX_LOG = 300
+_MAX_FINISHED_JOBS = 50  # finished-job history cap; queued/running jobs are never pruned (#493)
+_FINISHED_STATUSES = frozenset({"success", "failed", "cancelled"})
 _JOBS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 _ACTIVE_PACKAGES: set[str] = set()
@@ -57,6 +59,18 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def _prune_finished_locked() -> None:
+    """Cap the finished-job history in ``_JOBS`` (#493). Caller must hold ``_LOCK``.
+
+    ``GET /api/packages/jobs`` returns every entry, so without this the list
+    grows for the whole process lifetime. Queued/running jobs are never
+    dropped; finished ones are evicted oldest-first (insertion order).
+    """
+    finished = [jid for jid, job in _JOBS.items() if job.get("status") in _FINISHED_STATUSES]
+    for jid in finished[: max(0, len(finished) - _MAX_FINISHED_JOBS)]:
+        del _JOBS[jid]
+
+
 def create(kind: str, package_id: str) -> dict:
     with _LOCK:
         if package_id in _ACTIVE_PACKAGES:
@@ -85,6 +99,7 @@ def create(kind: str, package_id: str) -> dict:
         }
         _JOBS[job_id] = job
         _ACTIVE_PACKAGES.add(package_id)
+        _prune_finished_locked()
         return dict(job)
 
 
