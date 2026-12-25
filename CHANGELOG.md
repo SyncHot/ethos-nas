@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.64] - 2026-12-25
+### Fixed
+
+- Settings: "failed"/error status pills (tasks, backups, block-list) now render in the danger colour instead of a neutral base pill; the shared shell stylesheet defines the missing `.ui-pill.error`, `.ui-pill.ok` and `.ui-pill.warn` tones on the theme tokens (#478).
+
 ## [2.58.63] - 2026-12-25
 ### Fixed
 

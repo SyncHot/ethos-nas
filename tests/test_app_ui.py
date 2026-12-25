@@ -165,6 +165,22 @@ def main() -> int:
         str(hardcoded_radii),
     )
 
+    # Regression guard (#478): every pill tone an app uses must be defined in
+    # the shared stylesheet — `.ui-pill.error` once shipped undefined and
+    # rendered "failed" states as neutral base pills.
+    defined_pills = set(re.findall(r"\.ui-pill\.([a-z][a-z-]*)\s*\{", css))
+    used_pills: set[str] = set()
+    for js in sorted(APPS.glob("*.js")) + sorted((STATIC / "core").glob("*.js")):
+        text = js.read_text(encoding="utf-8")
+        used_pills.update(re.findall(r"ui-pill ([a-z][a-z-]*)", text))
+        used_pills.update(re.findall(r"setPill\('([a-z][a-z-]*)'", text))
+    undefined_pills = sorted(used_pills - defined_pills)
+    check(
+        "every pill tone used by apps is defined (#478)",
+        not undefined_pills,
+        ", ".join(undefined_pills),
+    )
+
     check("ui-shell exports mountShell", re.search(r"export function mountShell\b", shell) is not None)
     check(
         "shell exposes section/status/pill handles",

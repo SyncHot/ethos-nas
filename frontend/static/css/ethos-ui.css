@@ -215,6 +215,11 @@
 .ui-pill.ready { color: var(--ui-ok); border-color: var(--ui-ok-border); background: var(--ui-ok-soft); }
 .ui-pill.starting { color: var(--ui-warn); border-color: var(--ui-warn-border); background: var(--ui-warn-soft); }
 .ui-pill.offline { color: var(--ui-bad); border-color: var(--ui-bad-border); background: var(--ui-bad-soft); }
+/* Status tones used by apps (#478): error/failed = danger, ok/success = ok,
+   warn = caution. All on the shared token scale so both themes stay readable. */
+.ui-pill.error { color: var(--ui-bad); border-color: var(--ui-bad-border); background: var(--ui-bad-soft); }
+.ui-pill.ok { color: var(--ui-ok); border-color: var(--ui-ok-border); background: var(--ui-ok-soft); }
+.ui-pill.warn { color: var(--ui-warn); border-color: var(--ui-warn-border); background: var(--ui-warn-soft); }
 
 .ui-tag {
     display: inline-flex;
