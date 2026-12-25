@@ -401,7 +401,8 @@
 }
 
 .ui-btn:hover:not(:disabled) { border-color: var(--ui-accent); }
-.ui-btn:disabled { opacity: 0.5; cursor: wait; }
+/* #479: disabled cursor unified with .ethos-modal-btn:disabled (desktop.css) — not-allowed. */
+.ui-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .ui-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .ui-btn.primary { border-color: var(--ui-accent-border); background: var(--ui-accent-soft); }
 .ui-btn.danger { border-color: var(--ui-bad-border); background: var(--ui-bad-soft); color: var(--ui-bad); }
@@ -415,6 +416,11 @@
     padding: 0;
     justify-content: center;
 }
+
+/* Compact toolbar buttons for desktop apps (#479) — Terminal's A−/A+/Clear
+   trio; replaces inline font-size/padding so views stay style-free. Pairs
+   with .btn-ghost (desktop.css); this sheet loads after it, so these win. */
+.ui-tool-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 4px 8px; }
 
 /* ── Forms ──────────────────────────────────────────────────────────────── */
 

@@ -51,6 +51,13 @@
             --ui-task-idle: #94a3b8;
             --ui-task-idle-soft: rgba(148, 163, 184, 0.7);
             --ui-task-error-text: #fca5a5; /* dark surfaces; light overrides below (#83) */
+            /* Filled-button colours (#479) — mirror tokens.css so the desktop
+               shell resolves them without loading that stylesheet (#86). Values
+               identical to the pre-#479 hardcoded colours: zero visual change. */
+            --on-accent: #ffffff;
+            --danger-fill: #dc2626;
+            --danger-fill-hover: #b91c1c;
+            --on-danger: #ffffff;
         }
         :root.dark {
             --bg-primary: #0a0f1e;
@@ -1044,20 +1051,20 @@
         }
         .ethos-modal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         .ethos-modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .ethos-modal-btn-primary { background: var(--accent); color: #ffffff; }
+        .ethos-modal-btn-primary { background: var(--accent); color: var(--on-accent); }
         .ethos-modal-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
         .ethos-modal-btn-ghost {
             background: var(--surface-0); color: var(--text-2); border-color: var(--border);
         }
         .ethos-modal-btn-ghost:hover:not(:disabled) { color: var(--text-1); border-color: var(--text-3); }
-        .ethos-modal-btn-danger { background: #dc2626; color: #ffffff; }
-        .ethos-modal-btn-danger:hover:not(:disabled) { background: #b91c1c; }
+        .ethos-modal-btn-danger { background: var(--danger-fill); color: var(--on-danger); }
+        .ethos-modal-btn-danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
         :root.light .ethos-modal-box { background: white; border-color: rgba(0,0,0,0.1); }
         :root.light .ethos-modal-header { color: #1e293b; }
         :root.light .ethos-modal-body { color: #334155; }
         :root.light .ethos-modal-input { background: #f8fafc; border-color: rgba(0,0,0,0.12); color: #1e293b; }
         :root.light .ethos-modal-footer { background: #f8fafc; border-color: rgba(0,0,0,0.08); }
-        :root.light .ethos-modal-btn-ghost { background: #ffffff; color: #475569; border-color: rgba(0,0,0,0.12); }
+        :root.light .ethos-modal-btn-ghost { background: var(--surface-0); color: var(--text-2); border-color: rgba(0,0,0,0.12); }
 
         /* ── App Drawer (Ubuntu "Show Applications" — fullscreen grid) ── */
         .app-drawer-panel {

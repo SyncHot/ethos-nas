@@ -511,6 +511,51 @@ def main() -> int:
         found = decorative.findall(_read(rel))
         check(f"{rel} carries no decorative emoji (#234)", not found, "".join(found[:5]))
 
+    # ── 12. Modal-button tokens + disabled cursor (#479) ───────────────────
+    # The desktop modal's .ethos-modal-btn-* system and the app-shell .ui-btn
+    # system must stay on theme tokens: no hardcoded #dc2626/#ffffff in the
+    # modal-button rules (danger fill lives in --danger-fill/--on-danger, see
+    # tokens.css), and both systems agree on the disabled cursor.
+    desktop_css = _read("frontend/static/css/desktop.css")
+    modal_btn_rules = [
+        line for line in desktop_css.splitlines() if ".ethos-modal-btn" in line and ("{" in line or "}" not in line)
+    ]
+    modal_hex = HEX_COLOUR.findall("\n".join(modal_btn_rules))
+    check(
+        "desktop.css .ethos-modal-btn-* rules carry no hardcoded hex (#479)",
+        not modal_hex,
+        ", ".join(modal_hex[:3]),
+    )
+
+    def _disabled_cursor(css_text: str, selector: str) -> str:
+        m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css_text)
+        if not m:
+            return ""
+        c = re.search(r"cursor:\s*([\w-]+)", m.group(1))
+        return c.group(1) if c else ""
+
+    ui_cursor = _disabled_cursor(_read(CSS), ".ui-btn:disabled")
+    modal_cursor = _disabled_cursor(desktop_css, ".ethos-modal-btn:disabled")
+    check(
+        "disabled cursor is consistent across both button systems (#479)",
+        ui_cursor == modal_cursor and ui_cursor == "not-allowed",
+        f".ui-btn={ui_cursor!r} .ethos-modal-btn={modal_cursor!r}",
+    )
+
+    # The Terminal toolbar buttons (A−/A+/Clear) use .ui-tool-btn instead of
+    # inline font-size/padding styles.
+    term_src = _read("frontend/static/apps/terminal.js")
+    tool_btn_lines = [
+        line
+        for line in term_src.splitlines()
+        if ("_termFont(-1)" in line or "_termFont(1)" in line or "term-clear-btn" in line)
+    ]
+    check(
+        "terminal.js toolbar buttons carry no inline style (#479)",
+        len(tool_btn_lines) == 3 and all("style:" not in line and "ui-tool-btn" in line for line in tool_btn_lines),
+        f"{len(tool_btn_lines)} button line(s)",
+    )
+
     print()
     if failures:
         print(f"{len(failures)} app-UI check(s) failed")

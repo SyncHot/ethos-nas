@@ -55,6 +55,13 @@
     --status-warn: #b45309;
     --status-bad: #b91c1c;
     --on-accent: #ffffff;           /* text on an --accent fill */
+    /* Filled danger buttons (#479) — the desktop modal's destructive action.
+       Theme-invariant like --on-accent: #dc2626 with white text is 4.83:1 (AA)
+       in both themes; hover darkens to #b91c1c. Mirrored in desktop.css :root
+       (#86 pattern); zero visual change from the pre-#479 hardcoded values. */
+    --danger-fill: #dc2626;
+    --danger-fill-hover: #b91c1c;
+    --on-danger: #ffffff;
     /* Border-radius scale (#471) — tokenized 1:1 from the hard-coded values
        that used to live in ethos-ui.css (zero visual change). Theme-invariant,
        so no dark/light overrides. New components must pick a tier from this

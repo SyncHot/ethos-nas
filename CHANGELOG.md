@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.67] - 2026-12-25
+### Fixed
+
+- Dialogs: the danger (delete) and primary action buttons now take their colours from the theme tokens instead of hardcoded hex, so both light and dark themes stay consistent and accessible (#479).
+- Buttons: disabled buttons now show the same not-allowed cursor everywhere — the app shell no longer shows a wait cursor on disabled controls (#479).
+- Terminal: the A−/A+/Clear toolbar buttons drop their inline styles for the shared compact `.ui-tool-btn` class (#479).
+
 ## [2.58.66] - 2026-12-25
 ### Changed
 
