@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T11:39:58+00:00",
+  "generated_at": "2026-12-25T11:45:03+00:00",
   "latest": {
-    "version": "2.58.77",
-    "git_sha": "ffea1d5",
-    "git_sha_full": "ffea1d57eb0b26fa86b9c22add7bae4b08ca4e25",
-    "build": 1303,
-    "released_at": "2026-12-25T11:39:58+00:00",
-    "notes": "Robustness: package installs reap killed processes after timeouts, file-event broadcasts fan out to all clients, Downloads task history capped in memory",
-    "artifact": "dist/v2.58.77.tar.gz",
-    "sha256": "bbaf24c9f0de1b36f559518b0f57b8220e608debc2ad578ce810f1127728452e",
-    "artifact_size": 13797159
+    "version": "2.58.78",
+    "git_sha": "1a69ee7",
+    "git_sha_full": "1a69ee7a5a37784086e5c9b75a95da529bed63e0",
+    "build": 1305,
+    "released_at": "2026-12-25T11:45:03+00:00",
+    "notes": "Cron: a hung crontab write is now killed after the 10 s timeout instead of leaking one process per timeout",
+    "artifact": "dist/v2.58.78.tar.gz",
+    "sha256": "3f3e0d4cf7d68a3cabbf70760085ad0e811a8d2a0c88273b4e9adbb2c7117d6a",
+    "artifact_size": 13798782
   },
   "releases": [
+    {
+      "version": "2.58.78",
+      "git_sha": "1a69ee7",
+      "git_sha_full": "1a69ee7a5a37784086e5c9b75a95da529bed63e0",
+      "build": 1305,
+      "released_at": "2026-12-25T11:45:03+00:00",
+      "notes": "Cron: a hung crontab write is now killed after the 10 s timeout instead of leaking one process per timeout",
+      "artifact": "dist/v2.58.78.tar.gz",
+      "sha256": "3f3e0d4cf7d68a3cabbf70760085ad0e811a8d2a0c88273b4e9adbb2c7117d6a",
+      "artifact_size": 13798782
+    },
     {
       "version": "2.58.77",
       "git_sha": "ffea1d5",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.54.tar.gz",
       "sha256": "f8aceb22fad4c5f3167c4ab1d3f5bd646a573c97f800d97e3186736495452b9d",
       "artifact_size": 10513286
-    },
-    {
-      "version": "2.58.53",
-      "git_sha": "391d3fe",
-      "git_sha_full": "391d3fe0702d83feb07da02e6fb71a5a36e713b8",
-      "build": 1236,
-      "released_at": "2026-12-25T01:07:27+00:00",
-      "notes": "Desktop shell on phones: viewport-fit=cover + notch-safe topbar, 100dvh full-screen windows and Books (iOS toolbar fix)",
-      "artifact": "dist/v2.58.53.tar.gz",
-      "sha256": "2265c17aeff915fb17c367e85af576a51ae8524b01208b4845f6656f3af2bb7d",
-      "artifact_size": 10510375
     }
   ]
 }
