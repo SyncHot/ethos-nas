@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T16:51:14+00:00",
+  "generated_at": "2026-12-25T18:20:29+00:00",
   "latest": {
-    "version": "2.63.0",
-    "git_sha": "8a8d211",
-    "git_sha_full": "8a8d21148558362f96e509f897d63773ab583116",
-    "build": 1336,
-    "released_at": "2026-12-25T16:51:14+00:00",
-    "notes": "",
-    "artifact": "dist/v2.63.0.tar.gz",
-    "sha256": "68639e5d05e4430e7f5832ec2ae6d843f384bb34cc5c8f12871247bfeae25062",
-    "artifact_size": 13844550
+    "version": "2.64.0",
+    "git_sha": "aa0d188",
+    "git_sha_full": "aa0d188caf485df87253d0a0429266a57a88d12f",
+    "build": 1340,
+    "released_at": "2026-12-25T18:20:29+00:00",
+    "notes": "Download Manager: remote task adding via POST /api/downloads/jobs (JWT or account API key) with duplicate detection and per-URL error isolation",
+    "artifact": "dist/v2.64.0.tar.gz",
+    "sha256": "4afb6b1eb58f7c1cbae437094ccd5dae61cd9394b34c88c490b649cdf14967ff",
+    "artifact_size": 13850651
   },
   "releases": [
+    {
+      "version": "2.64.0",
+      "git_sha": "aa0d188",
+      "git_sha_full": "aa0d188caf485df87253d0a0429266a57a88d12f",
+      "build": 1340,
+      "released_at": "2026-12-25T18:20:29+00:00",
+      "notes": "Download Manager: remote task adding via POST /api/downloads/jobs (JWT or account API key) with duplicate detection and per-URL error isolation",
+      "artifact": "dist/v2.64.0.tar.gz",
+      "sha256": "4afb6b1eb58f7c1cbae437094ccd5dae61cd9394b34c88c490b649cdf14967ff",
+      "artifact_size": 13850651
+    },
     {
       "version": "2.63.0",
       "git_sha": "8a8d211",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.62.tar.gz",
       "sha256": "d18fb5d1a49836f6d0692d3d4f97e2a0f741f0958faa74387562286d4e63487f",
       "artifact_size": 10549355
-    },
-    {
-      "version": "2.58.61",
-      "git_sha": "8a2739e",
-      "git_sha_full": "8a2739e1097d6af077cfcd4bcec7f96ede2aaa87",
-      "build": 1256,
-      "released_at": "2026-12-25T07:47:18+00:00",
-      "notes": "UI internals: app shell border-radius values moved to a shared --ui-radius-* token scale (no visual change)",
-      "artifact": "dist/v2.58.61.tar.gz",
-      "sha256": "42228c4c2845ea49b9bceda4c3d3c32fa0094991e29abbfa19b1b56fa010944c",
-      "artifact_size": 10549079
     }
   ]
 }
