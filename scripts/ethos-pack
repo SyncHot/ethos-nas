@@ -10,6 +10,8 @@ Commands:
   lint    --repo DIR                    catalog hygiene: pins, restart policies, README drift
   rollback --repo DIR PKG --to SHA      restore PKG from a known-good commit as a rollback-release
   order   --repo DIR                    print packages in topological install order (requires[])
+  updates --repo DIR [--installed F] [--pub K] [--strict]
+                                        list installed packages with a newer release in index.json
   readme  --repo DIR                    regenerate the README catalog table from index.json
 
 The signed payload is the raw bytes of index.json. Hashes cover every manifest,
@@ -801,6 +803,142 @@ def cmd_readme(args) -> int:
     return 0
 
 
+def _version_key(version) -> tuple | None:
+    """X.Y.Z → int tuple for numeric-aware comparison; None when unparseable."""
+    match = SEMVER_RE.fullmatch(str(version or "").strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
+def _newer_release(latest, current) -> bool:
+    """True when ``latest`` is a strictly newer release than ``current``.
+
+    Mirrors backend/services/package_schema.version_gt: numeric-aware tuple
+    comparison padded to equal length (so 1.10.0 > 1.9.0). A missing or
+    unparseable installed version counts as an update — the install cannot
+    prove it is current.
+    """
+    latest_key = _version_key(latest)
+    if latest_key is None:
+        return False
+    current_key = _version_key(current)
+    if current_key is None:
+        return True
+    size = max(len(latest_key), len(current_key))
+    latest_key += (0,) * (size - len(latest_key))
+    current_key += (0,) * (size - len(current_key))
+    return latest_key > current_key
+
+
+def _default_installed_path(repo: Path) -> Path | None:
+    """Locate the core's installed-state file when --installed is omitted."""
+    candidates = []
+    env_dir = os.getenv("ETHOS_DATA_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir) / "packages" / "installed.json")
+    candidates.append(repo.parent / "backend" / "data" / "packages" / "installed.json")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _load_installed(path: Path) -> list[dict]:
+    """Read installed.json — json_store {version, items} shape or a bare list."""
+    data = json.loads(path.read_bytes())
+    items = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: expected a list of installed package records")
+    return [item for item in items if isinstance(item, dict) and item.get("id")]
+
+
+def cmd_updates(args) -> int:
+    """List installed packages whose index.json release is newer (semver-aware).
+
+    ethos-packages#223 — Package Center parity: QTS signals 'update available'.
+    Compares the installed state against the catalog index and prints one JSON
+    object per package: {id, current, latest, signed}. The index signature is
+    checked before updates are reported (--pub): an invalid signature or a
+    missing .sig refuses to report (exit 2); without --pub rows carry
+    signed=false (offline/dev mode — listing installs nothing). --strict exits
+    1 when at least one update is available, for CI and scripts.
+    """
+    repo = Path(args.repo)
+    index_path = repo / "index.json"
+    if not index_path.is_file():
+        print(f"FAIL: {index_path} not found", file=sys.stderr)
+        return 1
+    payload = index_path.read_bytes()
+    try:
+        index = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        print(f"FAIL: index.json is not valid JSON: {exc}", file=sys.stderr)
+        return 1
+
+    signed = False
+    if args.pub:
+        pub_path = Path(args.pub)
+        sig_path = repo / "index.json.sig"
+        if not pub_path.is_file():
+            print(f"FAIL: public key {pub_path} not found", file=sys.stderr)
+            return 2
+        if not sig_path.is_file():
+            print("FAIL: index.json.sig missing — cannot verify the catalog", file=sys.stderr)
+            return 2
+        try:
+            pub = base64.b64decode(pub_path.read_bytes().strip(), validate=True)
+            sig = base64.b64decode(sig_path.read_bytes().strip(), validate=True)
+            Ed25519PublicKey.from_public_bytes(pub).verify(sig, payload)
+        except (InvalidSignature, ValueError) as exc:
+            print(f"FAIL: index signature is invalid ({exc}) — refusing to report updates",
+                  file=sys.stderr)
+            return 2
+        signed = True
+    else:
+        print("WARNING: --pub not given; index signature NOT verified (signed=false)",
+              file=sys.stderr)
+
+    installed_path = Path(args.installed) if args.installed else _default_installed_path(repo)
+    if installed_path is None or not installed_path.is_file():
+        print("FAIL: no installed state found — pass --installed <path to installed.json>",
+              file=sys.stderr)
+        return 1
+    try:
+        installed = _load_installed(installed_path)
+    except (json.JSONDecodeError, ValueError, OSError) as exc:
+        print(f"FAIL: cannot read installed state: {exc}", file=sys.stderr)
+        return 1
+
+    by_id = {}
+    for entry in index.get("packages") or []:
+        if isinstance(entry, dict) and entry.get("id"):
+            by_id[str(entry["id"])] = entry
+
+    rows = []
+    updates = 0
+    off_catalog = 0
+    for record in installed:
+        pkg_id = str(record["id"])
+        entry = by_id.get(pkg_id)
+        if entry is None:
+            off_catalog += 1
+            continue
+        current = str(record.get("version") or "")
+        latest = str(entry.get("version") or "")
+        rows.append({"id": pkg_id, "current": current, "latest": latest, "signed": signed})
+        if _newer_release(latest, current):
+            updates += 1
+
+    print(json.dumps(rows, indent=2))
+    if off_catalog:
+        print(f"NOTE: {off_catalog} installed package(s) are not in this catalog", file=sys.stderr)
+    print(f"{len(rows)} package(s) in catalog · {updates} update(s) available", file=sys.stderr)
+    if args.strict and updates:
+        return 1
+    return 0
+
+
 def cmd_verify(args) -> int:
     repo = Path(args.repo)
     payload = (repo / "index.json").read_bytes()
@@ -905,6 +1043,17 @@ def main() -> int:
                            help="print packages in topological install order (requires[] graph)")
     order.add_argument("--repo", required=True)
     order.set_defaults(func=cmd_order)
+
+    updates = sub.add_parser(
+        "updates",
+        help="list installed packages with a newer release in index.json (semver-aware)")
+    updates.add_argument("--repo", required=True)
+    updates.add_argument("--installed", default="",
+                         help="installed.json path (default: $ETHOS_DATA_DIR/packages or backend/data)")
+    updates.add_argument("--pub", default="", help="public key to verify the index.json signature")
+    updates.add_argument("--strict", action="store_true",
+                         help="exit 1 when at least one update is available")
+    updates.set_defaults(func=cmd_updates)
 
     readme = sub.add_parser("readme")
     readme.add_argument("--repo", required=True)
