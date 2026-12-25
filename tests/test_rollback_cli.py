@@ -59,19 +59,25 @@ class RollbackCliTest(unittest.TestCase):
         cls.source_repo = cls.tmp / "repo-src"
         cls.pkg = cls.source_repo / "demo-pkg"
         cls.pkg.mkdir(parents=True)
-        cls.env = {**os.environ,
-                   "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "t@example.test",
-                   "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "t@example.test"}
+        cls.env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "t@example.test",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "t@example.test",
+        }
 
         def git(*args):
-            return subprocess.run(["git", "-C", str(cls.source_repo), *args],
-                                  capture_output=True, text=True, env=cls.env)
+            return subprocess.run(
+                ["git", "-C", str(cls.source_repo), *args], capture_output=True, text=True, env=cls.env
+            )
 
         cls.git = git
         git("init", "-q", "-b", "main")
         (cls.pkg / "docker-compose.yml").write_text(GOOD_COMPOSE, encoding="utf-8")
         (cls.pkg / "manifest.json").write_text(
-            json.dumps(_manifest("1.0.0", "1.0.0: initial release")), encoding="utf-8")
+            json.dumps(_manifest("1.0.0", "1.0.0: initial release")), encoding="utf-8"
+        )
         git("add", "-A")
         git("commit", "-q", "-m", "good 1.0.0")
         cls.good_sha = git("rev-parse", "HEAD").stdout.strip()
@@ -80,7 +86,8 @@ class RollbackCliTest(unittest.TestCase):
         (cls.pkg / "docker-compose.yml").write_text(BAD_COMPOSE, encoding="utf-8")
         (cls.pkg / "broken-extra.txt").write_text("added by the broken release\n", encoding="utf-8")
         (cls.pkg / "manifest.json").write_text(
-            json.dumps(_manifest("1.1.0", "1.1.0: broke the container")), encoding="utf-8")
+            json.dumps(_manifest("1.1.0", "1.1.0: broke the container")), encoding="utf-8"
+        )
         git("add", "-A")
         git("commit", "-q", "-m", "broken 1.1.0")
 
@@ -109,23 +116,33 @@ class RollbackCliTest(unittest.TestCase):
             module._bump_version("not-a-version", "patch")
 
     def test_rollback_restores_content_bumps_and_prepends_changelog(self):
-        build = self.run_pack("build", "--repo", str(self.repo),
-                              "--base-url", "https://example.test/repo")
+        build = self.run_pack("build", "--repo", str(self.repo), "--base-url", "https://example.test/repo")
         self.assertEqual(build.returncode, 0, build.stderr)
         # build normalizes manifests — commit them like the real workflow does
         # (docs/rollback.md: commit the manifest the build wrote).
-        commit = subprocess.run(["git", "-C", str(self.repo), "add", "-A"],
-                                capture_output=True, text=True, env=self.env)
+        commit = subprocess.run(
+            ["git", "-C", str(self.repo), "add", "-A"], capture_output=True, text=True, env=self.env
+        )
         self.assertEqual(commit.returncode, 0, commit.stderr)
-        commit = subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "build"],
-                                capture_output=True, text=True, env=self.env)
+        commit = subprocess.run(
+            ["git", "-C", str(self.repo), "commit", "-q", "-m", "build"], capture_output=True, text=True, env=self.env
+        )
         self.assertEqual(commit.returncode, 0, commit.stderr)
 
         result = self.run_pack(
-            "rollback", "--repo", str(self.repo), "demo-pkg",
-            "--to", self.good_sha, "--reason", "container fails to start",
-            "--key", str(self.repo.parent / "keys/repo.key"),
-            "--pub", str(self.repo.parent / "keys/repo.pub"))
+            "rollback",
+            "--repo",
+            str(self.repo),
+            "demo-pkg",
+            "--to",
+            self.good_sha,
+            "--reason",
+            "container fails to start",
+            "--key",
+            str(self.repo.parent / "keys/repo.key"),
+            "--pub",
+            str(self.repo.parent / "keys/repo.pub"),
+        )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
         manifest = json.loads((self.pkg / "manifest.json").read_text(encoding="utf-8"))
@@ -148,8 +165,7 @@ class RollbackCliTest(unittest.TestCase):
         index = json.loads((self.repo / "index.json").read_text(encoding="utf-8"))
         entry = next(p for p in index["packages"] if p["id"] == "demo-pkg")
         self.assertEqual(entry["version"], "1.1.1")
-        verify = self.run_pack("verify", "--repo", str(self.repo),
-                               "--pub", str(self.repo.parent / "keys/repo.pub"))
+        verify = self.run_pack("verify", "--repo", str(self.repo), "--pub", str(self.repo.parent / "keys/repo.pub"))
         self.assertEqual(verify.returncode, 0, verify.stderr)
 
     def test_rollback_rejects_dirty_package_dir(self):
@@ -159,8 +175,7 @@ class RollbackCliTest(unittest.TestCase):
         self.assertIn("uncommitted changes", result.stderr)
 
     def test_rollback_rejects_unknown_sha(self):
-        result = self.run_pack("rollback", "--repo", str(self.repo), "demo-pkg",
-                               "--to", "deadbeefdeadbeef")
+        result = self.run_pack("rollback", "--repo", str(self.repo), "demo-pkg", "--to", "deadbeefdeadbeef")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not a known commit", result.stderr)
 
