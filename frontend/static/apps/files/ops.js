@@ -47,33 +47,63 @@ export function fmCutSelected() { const root = _getActiveFmRoot(); if (!root) re
 export function fmPaste() { const root = _getActiveFmRoot(); if (!root) return; const state = _getFmStateForRoot(root); if (!state || _fmClipboardEmpty()) return addNotification('Clipboard is empty', 'info');
     if (state._pasteBusy) return addNotification('A copy/move operation is already in progress', 'warning');
     const op = _fmClipboard.op;
-    const opLabel = op === 'cut' ? 'Move' : 'Copy';
     const sources = [..._fmClipboard.paths];
     const destDir = state.path;
-    (async () => { try {
+    (async () => { if (await _fmPasteTransfer(op, sources, destDir, root, state)) _fmClearClipboard(); })();
+}
+
+// Basename of a source path — mirrors the backend's `os.path.basename(src.rstrip('/'))`
+// so failed op details (which carry names, not paths) map back to source paths.
+function _fmBaseName(src) { const s = String(src).replace(/\/+$/, ''); return s.split('/').pop() || src; }
+
+/**
+ * Run one copy/move batch and report the outcome (#462).
+ *
+ * Partial success is no longer a bare count: the toast lists the first failed
+ * items with their server reason (reuse `_fmDeleteReason`, "+N more" pattern —
+ * same shape as `_fmReportOpResult`), and the task row gets a Retry button
+ * (`startTask` retry callback, same wiring pattern as the #460 cancel) that
+ * re-runs the transfer with ONLY the failed sources. Returns true when the op
+ * settled (clipboard may be cleared), false on HTTP/tracking failure.
+ */
+async function _fmPasteTransfer(op, sources, destDir, root, state) {
+    const opLabel = op === 'cut' ? 'Move' : 'Copy';
+    const endpoint = op === 'cut' ? '/api/files/move' : '/api/files/copy';
+    let failedSources = [];  // filled once the op settles; read by the retry click
+    state._pasteBusy = true;
+    try {
         // Start the background op, then track it via /api/files/ops/{op_id}
-        state._pasteBusy = true;
-        const endpoint = op === 'cut' ? '/api/files/move' : '/api/files/copy';
         const resp = await apiFetch(endpoint, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({sources, dest_dir: destDir})
         });
-        if (!resp.ok) { addNotification(await readErrorDetail(resp), 'error'); return; }
+        if (!resp.ok) { addNotification(await readErrorDetail(resp), 'error'); return false; }
         const { op_id } = await resp.json();
-        const result = await _trackFileOp(op_id, sources.length, op === 'cut' ? 'move' : 'copy');
-        if (!result) return;  // tracking failed — clipboard kept for retry
+        const result = await _trackFileOp(op_id, sources.length, op === 'cut' ? 'move' : 'copy', {
+            retry: () => {
+                // Retry failed (#462): re-run only the items that did not land.
+                if (!failedSources.length || state._pasteBusy) return;
+                _fmPasteTransfer(op, failedSources, destDir, root, state);
+            },
+        });
+        if (!result) return false;  // tracking failed — clipboard kept for retry
+        const failed = (result.details || []).filter(d => d.status !== 'ok');
         if (result.status === 'cancelled') {
             addNotification(`${opLabel} cancelled — ${result.succeeded} item(s) done`, 'info');
+        } else if (failed.length) {
+            const byName = new Map(sources.map(s => [_fmBaseName(s), s]));
+            failedSources = failed.map(d => byName.get(d.name)).filter(Boolean);
+            const reasons = failed.slice(0, 3).map(d => `${d.name}: ${_fmDeleteReason(d)}`).join('; ');
+            const more = failed.length > 3 ? ` (+${failed.length - 3} more)` : '';
+            addNotification(`${opLabel} finished with errors: ${result.succeeded} ok, ${failed.length} failed — ${reasons}${more}. Use Retry on the task to retry the failed items.`, 'error');
         } else {
-            addNotification(result.failed > 0
-                ? `${opLabel} finished with errors: ${result.succeeded} ok, ${result.failed} failed`
-                : `${result.succeeded} item(s) pasted`, result.failed > 0 ? 'error' : 'success');
+            addNotification(`${result.succeeded} item(s) pasted`, 'success');
         }
         fmLoad(destDir, root);  // Refresh to show new state
-        _fmClearClipboard();    // Clear clipboard after successful paste
         _fmSyncActionButtons(root, state);
-    } catch(e) { addNotification(e.message, 'error'); } finally { state._pasteBusy = false; } })();
+        return true;
+    } catch(e) { addNotification(e.message, 'error'); return false; } finally { state._pasteBusy = false; }
 }
 
 // Undo the newest move/rename (#45). The backend keeps a small per-user stack
@@ -111,7 +141,7 @@ const FM_OP_VERBS = {
     purge: { running: 'Deleting from Trash', done: 'Deleted from Trash' },
 };
 
-export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs = 0 } = {}) {
+export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs = 0, retry = null } = {}) {
     const verbs = FM_OP_VERBS[action] || { running: 'Working', done: 'Done' };
     let task = null;
     const ensureTask = () => {
@@ -124,6 +154,9 @@ export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs =
                 // Cooperative cancel (#460): the backend stops after the current
                 // batch item; the poll below picks up the 'cancelled' snapshot.
                 onCancel: () => { apiFetch(`/api/files/ops/${opId}/cancel`, { method: 'POST' }).catch(() => {}); },
+                // Retry failed items (#462): core/progress.js renders the Retry
+                // button only while the row status is 'failed'.
+                retry,
             });
         }
         return task;
@@ -181,7 +214,7 @@ export async function _trackFileOp(opId, itemCount, action = 'copy', { deferMs =
 function _fmDeleteReason(detail) {
     if (detail && detail.reason) return detail.reason;
     const status = String((detail && detail.status) || '');
-    if (status === 'permission_denied') return 'permission denied (the ethos-nas service user cannot remove it)';
+    if (status === 'permission_denied') return 'permission denied (the ethos-nas service user cannot access it)';
     if (status === 'not_found') return 'no longer exists';
     if (status.startsWith('error: ')) return status.slice(7);
     return status || 'failed';
