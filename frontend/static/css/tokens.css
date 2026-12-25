@@ -84,6 +84,50 @@
     --ui-radius-7: 7px;             /* topbar + notification controls (26 px) */
     --ui-radius-16: 16px;           /* modals, snap preview, confirm box */
     --ui-radius-20: 20px;           /* login box */
+    /* Typography scale (#486) — tokenized 1:1 from the ad-hoc font-size
+       values that used to live in ethos-ui.css (zero visual change).
+       Theme-invariant, so no dark/light overrides. New components must pick
+       a tier from this scale instead of adding ad-hoc px sizes. */
+    --font-2xs: 9px;                /* table column headers, level badges */
+    --font-xs: 10px;                /* secondary labels, small buttons, captions */
+    --font-sm: 11px;                /* tables, hints, log rows (dominant) */
+    --font-base: 12px;              /* body text, controls (dominant) */
+    --font-md: 13px;                /* panel/section headings */
+    --font-lg: 14px;                /* brand name, modal titles */
+    --font-xl: 15px;                /* command palette input */
+    --font-2xl: 16px;               /* shell card titles */
+    --font-3xl: 20px;               /* summary values */
+    --font-4xl: 26px;               /* brand icon glyph */
+    /* Spacing scale (#486) — ordinal tiers tokenized 1:1 from the dominant
+       even padding/gap/margin values in ethos-ui.css (zero visual change).
+       Theme-invariant, so no dark/light overrides. New components must pick
+       a tier from this scale instead of adding ad-hoc px spacing. */
+    --space-xs: 2px;                /* hairline gaps (nav stack) */
+    --space-sm: 4px;                /* tight inline gaps, chip padding-y */
+    --space-md: 6px;                /* list gaps, small margins */
+    --space-lg: 8px;                /* row gaps, compact paddings */
+    --space-xl: 10px;               /* brand/toolbar gaps, standard padding */
+    --space-2xl: 12px;              /* grid gaps, section margins */
+    --space-3xl: 14px;              /* kv rows, brand padding-x */
+    --space-4xl: 16px;              /* shell gap, panel paddings */
+    /* Gap-fill spacing tiers (#486) — odd/large values used in ethos-ui.css
+       that fall between or beyond the ordinal tiers, tokenized 1:1 (same
+       pattern as the #477 radius gap tiers). New components should prefer
+       the ordinal tiers. */
+    --space-1: 1px;                 /* code chip padding-y */
+    --space-3: 3px;                 /* heading margin, tiny chip padding-y */
+    --space-5: 5px;                 /* tool-btn gap, chip padding-x */
+    --space-7: 7px;                 /* nav-item padding-y (mobile) */
+    --space-9: 9px;                 /* kv gaps, input padding-y */
+    --space-11: 11px;               /* summary tile padding */
+    --space-13: 13px;               /* table cell padding-x, source padding */
+    --space-15: 15px;               /* source info padding-x */
+    --space-17: 17px;               /* panel/card padding */
+    --space-18: 18px;               /* panel padding-x */
+    --space-20: 20px;               /* main padding-y, empty state, login error */
+    --space-24: 24px;               /* main padding (package metric) */
+    --space-28: 28px;               /* main padding-x (package metric) */
+    --space-32: 32px;               /* main padding-bottom (package metric) */
 }
 
 :root.dark {

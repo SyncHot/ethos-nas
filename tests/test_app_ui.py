@@ -147,7 +147,7 @@ def main() -> int:
         ".ui-empty",
     ):
         check(f"stylesheets define {selector}", selector in css)
-    for metric in ("width: 218px", "padding: 24px 28px 32px", "max-width: 780px"):
+    for metric in ("width: 218px", "max-width: 780px"):
         check(f"stylesheet keeps the package metric '{metric}'", metric in css)
     # Radius metric moved to the token scale (#471): tokens.css defines it,
     # ethos-ui.css consumes it via var().
@@ -163,6 +163,38 @@ def main() -> int:
         "ethos-ui.css has no ad-hoc border-radius (token scale, #471)",
         set(hardcoded_radii) <= {"7px"},
         str(hardcoded_radii),
+    )
+    # Main padding metric moved to the spacing token scale (#486): tokens.css
+    # defines the tiers, ethos-ui.css consumes them via var().
+    check(
+        "package main padding kept as --space-24/28/32 token scale",
+        "--space-24: 24px" in tokens_css
+        and "--space-28: 28px" in tokens_css
+        and "--space-32: 32px" in tokens_css
+        and "padding: var(--space-24) var(--space-28) var(--space-32)" in css,
+    )
+    # Regression guard (#486): ethos-ui.css must not grow ad-hoc font-size px
+    # values again — the only documented exception is the one-off 12.5px
+    # pkg-source-info strong (between the --font-sm and --font-base tiers).
+    ad_hoc_font_sizes = re.findall(r"font-size:\s*([\d.]+px)", css)
+    check(
+        "ethos-ui.css has no ad-hoc font-size (token scale, #486)",
+        set(ad_hoc_font_sizes) <= {"12.5px"},
+        str(sorted(set(ad_hoc_font_sizes))),
+    )
+    # Regression guard (#486): padding/margin/gap in ethos-ui.css may only use
+    # --space-* tokens (or non-px units like vh/0/auto) — no ad-hoc px values.
+    ad_hoc_spacing = [
+        match.group(0).strip()
+        for match in re.finditer(
+            r"(?<![\w-])(?:padding|margin|gap)(?:-top|-right|-bottom|-left)?\s*:\s*[^;}]*\d+(?:\.\d+)?px[^;}]*",
+            css,
+        )
+    ]
+    check(
+        "ethos-ui.css has no ad-hoc spacing px (token scale, #486)",
+        not ad_hoc_spacing,
+        str(ad_hoc_spacing),
     )
 
     # Regression guard (#478): every pill tone an app uses must be defined in

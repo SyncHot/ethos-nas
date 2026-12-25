@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.71] - 2026-12-25
+### Changed
+
+- UI: typography and spacing now come from one documented token scale (`--font-*` / `--space-*` in `tokens.css`) — a mechanical 1:1 migration of the shared shell stylesheet with no visual change, kept on the scale by an extended guard test (#486).
+
 ## [2.58.70] - 2026-12-25
 ### Changed
 
