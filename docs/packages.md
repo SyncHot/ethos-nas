@@ -574,6 +574,7 @@ Which host tools belong to the core baseline (`setup_scripts/install.sh`) versus
 | `samba` | `smbd`, `testparm`, `smbpasswd` | `samba` | Installed with the package through `ethos-system-deps`; removed again when the last package that needs it goes away |
 | `archive-tools` | `bsdtar`, `7z` | `libarchive-tools 7zip` | **Optional**: installs `bsdtar` (`.7z`, `.rar`, `.zst`, `.lz4`) and 7-Zip (split volumes, encrypted archives) for File Manager and Download Manager extraction; a missing tool never fails an install/update, and the ownership is released like Samba's |
 | `nfs-kernel-server` | `exportfs`, `rpc.nfsd` | `nfs-kernel-server` | Offered by the NFS Exports card in the `ethos-shares` package (Package Center → Shares → NFS) when the server tooling is missing; installed through `ethos-system-deps` on admin confirmation, then `exportfs -r` re-applies `/etc/exports`. **Never** auto-removed (shared infrastructure, like Docker) |
+| `rclone` | `rclone` | `rclone` | **Optional** offsite replication for `backup-manager`: installed automatically with/updated alongside the package through `ethos-system-deps` when the helper is available; a missing binary never blocks local backups, and the ownership is released when no installed package needs it |
 
 ```json
 { "system_requires": ["samba"] }

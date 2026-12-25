@@ -137,16 +137,17 @@ echo "→ installing Ubuntu dependencies"
 # Core baseline only: the OS packages the backend shells out to for Storage
 # (ntfs-3g, dosfstools, exfatprogs, xfsprogs, btrfs-progs, parted) and Files
 # (libarchive-tools, 7zip), plus runtime/build tooling. Package-owned host
-# dependencies are NOT installed here — `samba`, `nfs-kernel-server` and
-# `archive-tools` belong to their packages (ethos-shares et al.) and arrive via
-# `ethos-system-deps` when the package is installed (system_requires, see
+# dependencies are NOT installed here — `samba`, `nfs-kernel-server`,
+# `archive-tools` and `rclone` belong to their packages (ethos-shares,
+# backup-manager et al.) and arrive via `ethos-system-deps` when the package is
+# installed (system_requires, see
 # backend/services/system_deps.py and docs/ops.md §2).
 apt-get update
 if ! DEBIAN_FRONTEND=noninteractive apt-get install -y \
     7zip acl btrfs-progs build-essential ca-certificates cron curl dosfstools \
     exfatprogs ffmpeg git iptables libarchive-tools libffi-dev libpam0g-dev \
     libssl-dev nftables ntfs-3g openssl parted psmisc python3-dev python3-venv \
-    rclone rsync smartmontools software-properties-common sudo tmux ufw xfsprogs zip; then
+    rsync smartmontools software-properties-common sudo tmux ufw xfsprogs zip; then
     echo "ERROR: could not install the required Ubuntu packages." >&2
     echo "       If apt reports unmet dependencies (for example acl/libacl1), the" >&2
     echo "       '<codename>-updates' suite is missing from" >&2

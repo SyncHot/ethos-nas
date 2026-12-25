@@ -173,8 +173,12 @@ Single script, requires root (`sudo bash setup_scripts/setup_service.sh`), idemp
 
 ## rclone (offsite backups)
 
-`setup_scripts/install.sh` installs `rclone`. Credentials live in rclone's own config and never pass
-through the EthOS API or its JSON stores. Configure remotes as the service account:
+`rclone` is a package-owned host requirement: `backup-manager` declares
+`system_requires: ["rclone"]`, so installing or updating the package provisions it through the
+narrow `/usr/local/bin/ethos-system-deps install rclone` helper (the installer no longer ships it as
+core baseline; it is optional so a missing tool never blocks local backups). Credentials live in
+rclone's own config and never pass through the EthOS API or its JSON stores. Configure remotes as
+the service account:
 
 ```bash
 sudo -u ethos-nas rclone config

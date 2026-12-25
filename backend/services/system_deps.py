@@ -93,6 +93,19 @@ SYSTEM_REQUIREMENTS: dict[str, dict] = {
         "autoremove": False,
         "provisionable": False,
     },
+    "rclone": {
+        # Offsite backup replication (backup-manager package). Optional: local
+        # snapshots work without it, so a failed install never blocks the
+        # package; when the helper is available installing/updating the package
+        # provisions it automatically.
+        "label": "rclone (offsite backups)",
+        "bins": ("rclone",),
+        "apt": "rclone",
+        "serviceable": True,
+        "autoremove": True,
+        "provisionable": False,
+        "optional": True,
+    },
 }
 
 # Requirements EthOS installed itself. Only these may ever be removed again —

@@ -187,7 +187,8 @@ Advanced), Restore (generation list, in-place/other folder, merge/exact), Activi
       docker-compose run (success + `warnings` instead of one project aborting the run)
 - [ ] Live E2E against the real `Backup1`/`Backup2` schedules after the next production restart
 - [x] package UI, package published (1.0.0), built-in app removed + layout migration
-- [x] installer ships rclone; docs updated
+- [x] rclone moved from core baseline to `backup-manager`'s `system_requires` (auto-provisioned
+      through `ethos-system-deps` on package install/update); docs updated
 - [ ] Live E2E against the real `Backup1`/`Backup2` schedules after the next production restart
 
 ## Deferred

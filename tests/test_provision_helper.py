@@ -41,6 +41,8 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove archive-tools",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install nfs-kernel-server",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove nfs-kernel-server",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install rclone",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove rclone",
 ]
 
 EXPECTED_HELPERS = {

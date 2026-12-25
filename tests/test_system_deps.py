@@ -67,6 +67,17 @@ check(
     "nfs-kernel-server is never auto-removed (shared infrastructure)",
     system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"].get("autoremove") is False,
 )
+check("rclone is a known requirement", "rclone" in system_deps.SYSTEM_REQUIREMENTS)
+check(
+    "rclone install hint is the apt command",
+    system_deps.install_hint("rclone") == "sudo apt install rclone",
+)
+check(
+    "rclone probes rclone",
+    set(system_deps.SYSTEM_REQUIREMENTS["rclone"]["bins"]) == {"rclone"},
+)
+check("rclone is optional (offsite feature)", system_deps.SYSTEM_REQUIREMENTS["rclone"].get("optional") is True)
+check("rclone may be auto-removed with its last package", system_deps.SYSTEM_REQUIREMENTS["rclone"].get("autoremove") is True)
 check("required requirements stay mandatory", not system_deps.SYSTEM_REQUIREMENTS["samba"].get("optional"))
 check("probe marks optional ids", system_deps.probe_one("archive-tools")["optional"] is True)
 check("install hint is the apt command", system_deps.install_hint("samba") == "sudo apt install samba")

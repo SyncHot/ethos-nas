@@ -38,7 +38,10 @@ def rclone_path() -> Optional[str]:
 def list_remotes_sync() -> list[dict]:
     binary = rclone_path()
     if not binary:
-        raise RemoteUnavailable("rclone is not installed (run setup_scripts/install.sh)")
+        raise RemoteUnavailable(
+            "rclone is not installed — update the Backup Manager package in Package Center "
+            "to install dependencies, or install it manually with: sudo apt install rclone"
+        )
     import subprocess
 
     try:
@@ -81,7 +84,7 @@ async def test_remote(name: str) -> dict:
         return {"ok": False, "detail": f"Unknown rclone remote: {name}"}
     binary = rclone_path()
     if not binary:
-        return {"ok": False, "detail": "rclone is not installed on this NAS"}
+        return {"ok": False, "detail": "rclone is not installed on this NAS — update Backup Manager in Package Center"}
     rc, _out, err = await run([binary, "lsd", f"{name}:", "--max-depth", "1", *_config_args()])
     detail = err.decode(errors="replace").strip()[-300:]
     return {"ok": rc == 0, "detail": detail or ("Remote is reachable" if rc == 0 else "rclone failed")}
@@ -97,7 +100,7 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         return {"status": "failed", "detail": "Remote configuration is incomplete"}
     binary = rclone_path()
     if not binary:
-        return {"status": "failed", "detail": "rclone is not installed"}
+        return {"status": "failed", "detail": "rclone is not installed — update Backup Manager in Package Center"}
 
     try:
         remotes = await asyncio.to_thread(list_remotes_sync)
