@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.73] - 2026-12-25
+### Fixed
+
+- Logs: the redactor now also masks credential-bearing URLs (`scheme://user:pass@…`), `Authorization: Basic …` and `X-API-Key:` headers, PEM private-key blocks and provider API-key shapes (`sk-…`, `ghp_…`, `github_pat_…`) before anything is stored or pushed — tracebacks from camera/ffmpeg and HTTP clients can no longer leak embedded credentials into the log ring, `events.jsonl` or the WebSocket stream (#490).
+
 ## [2.58.72] - 2026-12-25
 ### Fixed
 

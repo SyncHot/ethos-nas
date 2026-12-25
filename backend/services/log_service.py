@@ -40,10 +40,29 @@ _MAX_DETAIL = 4000
 # token / password patterns are deliberately conservative: they only touch
 # `key=value` pairs and bearer headers, so normal prose is left alone.
 _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # Credential-bearing URLs — ffmpeg/httpx tracebacks routinely embed the
+    # full input URL. Mirrors camera_secrets.CRED_URL_RE (kept local so the
+    # log store stays independent of the camera domain).
+    (re.compile(r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^/\s:@]+):(?P<pw>[^/\s@]+)@"), r"\g<scheme>***:***@"),
     (re.compile(r"(?i)((?:access_)?token\s*=\s*)[^\s&\"']+"), r"\1[redacted]"),
     (re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{8,}"), r"\1[redacted]"),
+    # `Authorization: Basic <base64>` and `X-API-Key: …` headers.
+    (re.compile(r"(?i)(authorization\s*[\"']?\s*[:=]\s*basic\s+)[A-Za-z0-9+/=._\-]{8,}"), r"\1[redacted]"),
+    (re.compile(r"(?i)(x-api-key\s*[\"']?\s*[:=]\s*)[^\s,;\"'}]+"), r"\1[redacted]"),
     (re.compile(r"(?i)(password\s*[\"']?\s*[:=]\s*)[^\s,;\"'}]+"), r"\1[redacted]"),
     (re.compile(r"(?i)(api_key\s*[\"']?\s*[:=]\s*)[^\s,;\"'}]+"), r"\1[redacted]"),
+    # PEM private-key blocks (whole block, then a truncated lone opener).
+    (
+        re.compile(
+            r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----[\s\S]*?(?:-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----|$)"
+        ),
+        "[redacted-private-key]",
+    ),
+    (re.compile(r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----"), "[redacted-private-key]"),
+    # Provider API-key shapes (OpenAI-style `sk-…`, GitHub tokens).
+    (re.compile(r"\b(?:sk|rk)-(?:proj-)?[A-Za-z0-9_\-]{16,}\b"), "[redacted]"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), "[redacted]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "[redacted]"),
     (re.compile(r"ethos_[a-f0-9]{48}"), "[redacted]"),
 )
 

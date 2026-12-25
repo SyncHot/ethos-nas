@@ -111,6 +111,31 @@ def main() -> int:
     check("API keys are redacted", "ethos_0123456789" not in blob, blob[:160])
     check("bearer values are redacted", "eyJhbGciOiJIUzI1NiJ9" not in blob, blob[:160])
 
+    # Audit #434 F1 regressions: credential-bearing URLs, Basic auth, PEM
+    # blocks and provider key shapes must never reach the ring/file.
+    from backend.services.log_service import redact  # noqa: E402
+
+    url_case = redact("connect https://alice:***@192.168.1.5:8096/api failed")
+    check("URL userinfo is masked", "alice" not in url_case and "***:***@" in url_case, url_case)
+    basic_case = redact("Authorization: Basic YWxpY2U6c3VwZXJzZWNyZXQ=")
+    check("Basic auth values are redacted", "YWxpY2U6c3VwZXJzZWNyZXQ" not in basic_case, basic_case)
+    pem_case = redact("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\ndef\n-----END OPENSSH PRIVATE KEY-----")
+    check("PEM private-key blocks are redacted", "abc" not in pem_case, pem_case[:80])
+    open_pem = redact("truncated -----BEGIN RSA PRIVATE KEY----- MIIEvQ")
+    check("lone PEM opener is redacted", "MIIEvQ" not in open_pem, open_pem)
+    sk_case = redact("key sk-proj-abc123def456ghi789jkl012mno345 used")
+    check("sk- shaped keys are redacted", "sk-proj" not in sk_case, sk_case)
+    ghp_case = redact("token ghp_abc123XYZsecret9876543210secret leaked")
+    check("ghp_ shaped keys are redacted", "ghp_" not in ghp_case, ghp_case)
+    xkey_case = redact("X-API-Key: ***")
+    check("X-API-Key headers are redacted", "***" not in xkey_case, xkey_case)
+    prose = redact("copied 3 files to /mnt/data and restarted the service; task-12 finished ok")
+    check(
+        "no false positives on normal prose",
+        prose == "copied 3 files to /mnt/data and restarted the service; task-12 finished ok",
+        prose,
+    )
+
     print("\n[legacy import]")
     legacy_tmp = Path(tempfile.mkdtemp(prefix="ethos-log-legacy-"))
     legacy_file = legacy_tmp / "app_events.jsonl"
