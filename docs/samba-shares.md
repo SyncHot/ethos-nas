@@ -4,6 +4,16 @@ Admin-only desktop app for managing Samba shares, account credentials for existi
 per-share user/group access. Samba configuration and passdb remain host-owned; EthOS mediates the
 privileged operations through narrow helpers. Verified against the implementation on 2026-11-15.
 
+## Boundary — UI in `ethos-shares`, APIs and helpers in core
+
+The Samba **and** NFS user interfaces live in the native package `ethos-shares` (the NFS Exports tab
+migrated there in package 1.4.0, ethos-packages#146); the core keeps no shares UI. The core owns the
+APIs (`/api/shares`, `/api/shares/nfs*`), the smb.conf/passdb service, the root helper
+`deploy/ethos-samba-accounts` and its narrow sudoers rule — security decisions never move with a UI.
+The package declares `system_requires: ["samba", "nfs-kernel-server"]`, probed and installed through
+`ethos-system-deps`. Full decision matrix:
+[`docs/app-store.md` → Storage/USB and Shares: core vs package](app-store.md#storageusb-and-shares-core-vs-package).
+
 ## File map
 
 | What | Where |

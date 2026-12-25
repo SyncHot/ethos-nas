@@ -4,6 +4,18 @@ Two improvements to the Storage app's USB tab, both aimed at making
 repeated mount/unmount cycles painless so backup jobs can target a fixed `/mnt/...` path.
 Everything below was verified against the code on 2026-07-14.
 
+## Why core (boundary)
+
+Storage/USB is **core**, not a package: format/partition/mount/relabel are host-level operations run
+as the `ethos-nas` service user through the argument-free root helper `/usr/local/bin/ethos-usb-partition`
+(sudoers rule owned by EthOS, spec `docs/service-user.md`), and every app — backup jobs in particular
+— targets the same fixed `/mnt/...` mount points, so mount state is shared infrastructure.
+
+The filesystem tooling is part of the **core baseline** in `setup_scripts/install.sh`
+(`ntfs-3g`, `exfatprogs`, `xfsprogs`, `btrfs-progs`, `dosfstools`, `parted`), not a package's
+`system_requires` — packages never install or remove baseline tools. Full decision matrix:
+[`docs/app-store.md` → Storage/USB and Shares: core vs package](app-store.md#storageusb-and-shares-core-vs-package).
+
 ## Problem
 
 1. **Folder churn under /mnt** — every Mount/Unmount cycle could create a new numbered

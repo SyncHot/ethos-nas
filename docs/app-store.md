@@ -28,6 +28,36 @@ The fix for both is the same primitive: a package that carries its own Python en
 Every moved UI keeps a core router; that is deliberate, not a leftover. Moving a router would move
 its security decisions too, and the invariants above are what make the core trustworthy.
 
+## Storage/USB and Shares: core vs package
+
+Decision matrix for the two domains where the boundary gets questioned most (“why is NTFS in core,
+but Samba Shares a package?”). The rule behind every row: **security-critical host operations and
+their APIs stay in core** (service identity, narrow sudoers, `path_scope`); **presentation may move
+to a package** without moving any decision.
+
+| Concern | Layer | Where | Why |
+|---|---|---|---|
+| USB detect / partition / format / mount / relabel (ext2/3/4, xfs, btrfs, vfat, exFAT, NTFS) | **core** | `backend/services/usb_partition_service.py`, `usb_mount_service.py`, `backend/routers/storage.py` (`/api/storage/usb/*`), UI `frontend/static/apps/storage.js` | Host-level storage operations run as the `ethos-nas` service user through the argument-free root helper `/usr/local/bin/ethos-usb-partition` (sudoers rule owned by EthOS, spec `docs/service-user.md`). Backup jobs and every other app target the same fixed `/mnt/...` paths, so mount state is shared infrastructure — not a feature-only surface. |
+| Filesystem tooling for USB (ntfs-3g/mkntfs/ntfslabel, exfatprogs, xfsprogs/btrfs-progs, dosfstools, parted) | **core baseline** | `setup_scripts/install.sh` package list | These tools back the core Storage app itself, so they are baseline — installed once with EthOS, never a package's `system_requires`. A host updated without re-running install.sh may miss `mkfs.xfs`/`btrfs`; the gap is surfaced, not hidden (`missing_filesystems` in `GET /api/storage/usb`, runbook `docs/storage-usb.md`). |
+| Samba shares API + smb.conf/passdb operations | **core** | `backend/routers/shares.py`, `backend/services/shares_service.py`, root helper `deploy/ethos-samba-accounts`, sudoers via `setup_scripts/setup_service.sh` | Writing `/etc/samba/smb.conf` and the passdb is a privileged host operation; the narrow sudoers rule and the stdin-only helper are security invariants that must not move with a UI. |
+| NFS exports API | **core** | `backend/routers/nfs.py` (`/api/shares/nfs*`), `backend/services/nfs_service.py` | Same reason: `/etc/exports` + `exportfs` are host-level; the router is admin-only and mounted before the Samba shares router so `/nfs` paths are not captured by it. |
+| Samba Shares UI **and** NFS Exports UI | **package** `ethos-shares` | `../ethos-packages/ethos-shares/frontend/app-shell.js` | Pure presentation over the core APIs with the caller's own JWT. The NFS tab migrated here in package 1.4.0 (ethos-packages#146); the core keeps no NFS UI. The package declares `system_requires: ["samba", "nfs-kernel-server"]`, so Package Center probes and installs the host tools through `ethos-system-deps`. |
+
+### Host tools: core baseline vs `system_requires`
+
+Two mechanisms, deliberately not merged:
+
+- **Core baseline** (`setup_scripts/install.sh`) — tools the core itself needs (the USB filesystem
+tooling above, `samba`, `smartmontools`, …). Installed once with EthOS; packages never install or
+remove them.
+- **`system_requires`** (registry `backend/services/system_deps.py`; spec `docs/packages.md` →
+System requirements) — host software a *package* cannot ship itself. Probed before deploy, installed
+through the root-owned `ethos-system-deps` helper on admin confirmation, removed only when no
+installed package needs it and EthOS installed it (`docker` is the only provisionable id).
+
+Moving a tool between baseline and `system_requires` changes who owns its lifecycle — that is a
+boundary decision: file it as a ticket against this matrix before touching either list.
+
 ## Dependency triage
 
 | Dependency | Verdict | Reason |

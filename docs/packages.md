@@ -564,6 +564,9 @@ capability the install fails with “device /dev/kvm requires capabilities: ["kv
 
 `system_requires` declares **host software** a package cannot ship itself. Allowed values are the
 registry ids in `backend/services/system_deps.py`; anything else is rejected at manifest validation.
+Which host tools belong to the core baseline (`setup_scripts/install.sh`) versus a package's
+`system_requires` — and why (USB/NTFS vs Samba/NFS) — is decided in
+[`docs/app-store.md` → Storage/USB and Shares: core vs package](app-store.md#storageusb-and-shares-core-vs-package).
 
 | id | Binaries probed | apt package | Lifecycle |
 |---|---|---|---|
