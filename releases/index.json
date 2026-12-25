@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T09:42:24+00:00",
+  "generated_at": "2026-12-25T09:48:04+00:00",
   "latest": {
-    "version": "2.58.65",
-    "git_sha": "c34900a",
-    "git_sha_full": "c34900a858a3037fd54dd11e0f2a0c62d08a2d1e",
-    "build": 1267,
-    "released_at": "2026-12-25T09:42:24+00:00",
-    "notes": "Services: Service and Status columns are clickable sort headers with aria-sort, sharing core/table-sort.js with Processes",
-    "artifact": "dist/v2.58.65.tar.gz",
-    "sha256": "e313a6bea00150ec1e483c5525ba8fa8d25931dcd501012be4c0cf27235fed31",
-    "artifact_size": 10551970
+    "version": "2.58.66",
+    "git_sha": "4153198",
+    "git_sha_full": "4153198264b70fb0b7bbebff0c2ced9abeb69dd7",
+    "build": 1270,
+    "released_at": "2026-12-25T09:48:04+00:00",
+    "notes": "Overview: loading skeletons on first paint; UI: one shared .ui-spinner component replaces duplicated spinners (#480)",
+    "artifact": "dist/v2.58.66.tar.gz",
+    "sha256": "76abe9708cfdd5870155d74964fc599d3b8cc8d0fa6962efd5425120fd333382",
+    "artifact_size": 10553324
   },
   "releases": [
+    {
+      "version": "2.58.66",
+      "git_sha": "4153198",
+      "git_sha_full": "4153198264b70fb0b7bbebff0c2ced9abeb69dd7",
+      "build": 1270,
+      "released_at": "2026-12-25T09:48:04+00:00",
+      "notes": "Overview: loading skeletons on first paint; UI: one shared .ui-spinner component replaces duplicated spinners (#480)",
+      "artifact": "dist/v2.58.66.tar.gz",
+      "sha256": "76abe9708cfdd5870155d74964fc599d3b8cc8d0fa6962efd5425120fd333382",
+      "artifact_size": 10553324
+    },
     {
       "version": "2.58.65",
       "git_sha": "c34900a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.42.tar.gz",
       "sha256": "65dd90acec51eba2cc3e966482dcd63ebe740cc6b61074605942171c3f252485",
       "artifact_size": 10459554
-    },
-    {
-      "version": "2.58.41",
-      "git_sha": "b7df41a",
-      "git_sha_full": "b7df41a06bb61e392dc4973d480bdb03d519af50",
-      "build": 1200,
-      "released_at": "2026-12-24T18:31:31+00:00",
-      "notes": "Pakiety: preflight portów rozpoznaje zakresy z docker ps (m.in. VMM 18190-18194), a update/install odświeża podpisany indeks po zmianie manifestu — koniec z fałszywym błędem checksum (#428, #429)",
-      "artifact": "dist/v2.58.41.tar.gz",
-      "sha256": "3aa0f091e41fb56b0d048bad77347095939453105f43529e9c11350df09ceb87",
-      "artifact_size": 10454076
     }
   ]
 }
