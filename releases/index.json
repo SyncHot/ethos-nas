@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T02:01:04+00:00",
+  "generated_at": "2026-12-25T07:26:54+00:00",
   "latest": {
-    "version": "2.58.58",
-    "git_sha": "62bbe60",
-    "git_sha_full": "62bbe608cb5955700a11813d8ac8ec894b209436",
-    "build": 1249,
-    "released_at": "2026-12-25T02:01:04+00:00",
-    "notes": "Accessibility: reduced-motion respected on task panel, login, Videos sheet, Books spinner and desktop toasts/window animations",
-    "artifact": "dist/v2.58.58.tar.gz",
-    "sha256": "a86035824dab5e334eb33e13e4a64b429d86006ba4755ffb8b437e422aa92010",
-    "artifact_size": 10515772
+    "version": "2.58.59",
+    "git_sha": "ab3af37",
+    "git_sha_full": "ab3af37638b170de1cbc0190e290b7da8edff618",
+    "build": 1251,
+    "released_at": "2026-12-25T07:26:54+00:00",
+    "notes": "Network: choose LAN or Wi-Fi as the preferred uplink, scan and connect to nearby Wi-Fi networks; wired LAN remains connected as fallback.",
+    "artifact": "dist/v2.58.59.tar.gz",
+    "sha256": "663bef934e7f557f54b312d023f4c30e8b8f68525dae41e26034b59e01cf2b52",
+    "artifact_size": 10547922
   },
   "releases": [
+    {
+      "version": "2.58.59",
+      "git_sha": "ab3af37",
+      "git_sha_full": "ab3af37638b170de1cbc0190e290b7da8edff618",
+      "build": 1251,
+      "released_at": "2026-12-25T07:26:54+00:00",
+      "notes": "Network: choose LAN or Wi-Fi as the preferred uplink, scan and connect to nearby Wi-Fi networks; wired LAN remains connected as fallback.",
+      "artifact": "dist/v2.58.59.tar.gz",
+      "sha256": "663bef934e7f557f54b312d023f4c30e8b8f68525dae41e26034b59e01cf2b52",
+      "artifact_size": 10547922
+    },
     {
       "version": "2.58.58",
       "git_sha": "62bbe60",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.35.tar.gz",
       "sha256": "8bd3720b1c1643713013bdda6aa3380d3c07b7d0b2fe954f97f288c9751a2cb5",
       "artifact_size": 10446823
-    },
-    {
-      "version": "2.58.34",
-      "git_sha": "1533c14",
-      "git_sha_full": "1533c14a33d9f69be9134db0869fa8a5daac70f5",
-      "build": 1179,
-      "released_at": "2026-12-24T15:16:11+00:00",
-      "notes": "Files/App Drawer: błędy operacji plikowych i ikon pakietów trafiają do zunifikowanego Log Viewer (#397)",
-      "artifact": "dist/v2.58.34.tar.gz",
-      "sha256": "f06e4e39542800ef3056494d529591551eecf496ccfbe163af6b60636ba2c4f0",
-      "artifact_size": 10445634
     }
   ]
 }
