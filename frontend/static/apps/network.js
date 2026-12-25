@@ -1,9 +1,10 @@
-// EthOS NAS — Network (interfaces, connection and throughput; read-only).
+// EthOS NAS — Network (interfaces, connection, uplink choice and throughput).
 // Firewall state and management live in the Firewall & Access Control app.
 import { escapeAttr, escapeHtml, formatBytes, formatSpeed } from '../core/utils.js';
 import { apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
+import { showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
@@ -12,22 +13,45 @@ import { uiIcon } from '../core/icons.js';
 let shell = null;
 let _thruStop = null;
 let _ifaceStop = null;
+let _connStop = null;
 let _lastIfaces = null;
 let _thruMinutes = 30;
+let _conn = null;
+let _wifiData = null;
+let _wifiError = '';
+let _wifiLoading = false;
+let _wifiScanToken = 0;
+let _uplinkError = '';
+let _mutationBusy = false;
+let _busySsid = '';
 
 function _alive() {
     return Boolean(shell && shell.root.isConnected);
 }
 
+function _setHtml(element, html) {
+    // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
+    element.innerHTML = html;
+}
+
 export async function renderNetworkPage(body) {
     if (_thruStop) { _thruStop(); _thruStop = null; }
     if (_ifaceStop) { _ifaceStop(); _ifaceStop = null; }
+    if (_connStop) { _connStop(); _connStop = null; }
     _lastIfaces = null;
+    _conn = null;
+    _wifiData = null;
+    _wifiError = '';
+    _wifiLoading = false;
+    _wifiScanToken += 1;
+    _uplinkError = '';
+    _mutationBusy = false;
+    _busySsid = '';
     shell?.destroy();
     shell = mountShell(body, {
         idPrefix: 'network',
         title: 'Network',
-        subtitle: 'Interfaces, connection and throughput — read-only.',
+        subtitle: 'Interfaces, LAN/Wi-Fi connection and throughput.',
         icon: 'network',
         sections: [],
         rail: false,
@@ -41,7 +65,7 @@ async function loadInterfaces() {
     const isCurrent = _alive;
     if (_ifaceStop) { _ifaceStop(); _ifaceStop = null; }
     const content = shell.view;
-    content.innerHTML = skeletonRows(6);
+    _setHtml(content, skeletonRows(6));
     shell.setStatus('Loading interfaces…');
 
     try {
@@ -74,9 +98,11 @@ async function loadInterfaces() {
             </tr>`;
         }).join('');
 
-        content.innerHTML = `
+        _setHtml(content, `
             ${_throughputCard()}
             ${_connectionCard(netStatus)}
+            ${_uplinkCard()}
+            ${_wifiCard()}
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
@@ -88,13 +114,20 @@ async function loadInterfaces() {
                     <thead><tr><th>Interface</th><th>IP</th><th>MAC</th><th>Status</th><th>Speed</th><th class="num">RX</th><th class="num">TX</th><th class="num">Errors</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table></div></div>`
-                : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}`;
+                : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}`);
 
         _wireThroughputWindow(content);
         _wireInterfaceActions(content);
+        _wireConnectivityActions(content);
         applyBarWidths(content);
         _lastIfaces = { t: Date.now(), map: _ifaceCounters(interfaces) };
         _startIfaceRates();
+        _startConnectivityPolling();
+        loadConnectivity();
+        if (isAdmin()) {
+            if (_wifiData) renderWifi();
+            else loadWifiNetworks({ initial: true });
+        }
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
@@ -103,7 +136,7 @@ async function loadInterfaces() {
         // #99: the error card replaces the whole view (the toolbar Refresh goes
         // with it), so wire a Retry that re-runs the load — same pattern as
         // Access Control (#84).
-        content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        _setHtml(content, errorState({ detail: err?.detail || err?.message || 'Unknown error' }));
         wireStateActions(content, { retry: () => loadInterfaces() });
         shell.setStatus('Could not read interfaces', 'error');
         logError('Network: interfaces unavailable', err?.detail || err?.message);
@@ -131,6 +164,396 @@ function _connectionCard(status) {
         </div>
         <div class="ui-panel-body"><dl class="ui-kv">${rows.join('')}</dl></div>
     </section>`;
+}
+
+function _uplinkCard() {
+    return `<section class="ui-panel" data-testid="net-uplink-card">
+        <div class="ui-toolbar"><h2>Connection mode</h2></div>
+        <div class="ui-panel-body" id="netUplinkBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+
+function _wifiCard() {
+    const admin = isAdmin();
+    return `<section class="ui-panel" data-testid="net-wifi-card">
+        <div class="ui-toolbar">
+            <h2>Wi-Fi networks</h2>
+            <div class="ui-row">
+                <span id="netWifiMeta" class="ui-muted"></span>
+                ${admin ? `<button class="ui-btn small" id="netWifiScan" data-wifi-scan data-testid="net-wifi-scan">Scan</button>` : ''}
+            </div>
+        </div>
+        <div class="ui-panel-body" id="netWifiBody">${admin ? skeletonRows(4)
+            : '<p class="ui-muted" data-testid="net-wifi-readonly">Only administrators can scan or connect to Wi-Fi networks. Current connection details are shown above.</p>'}</div>
+    </section>`;
+}
+
+function _wireConnectivityActions(content) {
+    content.querySelector('[data-wifi-scan]')?.addEventListener('click', () => {
+        loadWifiNetworks({ refresh: true });
+    });
+}
+
+function _startConnectivityPolling() {
+    if (_connStop) { _connStop(); _connStop = null; }
+    _connStop = poll(() => loadConnectivity({ quiet: true }), 10_000, {
+        appId: 'network', immediate: false, name: 'network-connectivity',
+    });
+}
+
+function _uplinkLabel(conn) {
+    if (!conn) return '—';
+    if (conn.active_uplink === 'wifi') {
+        return conn.wifi?.ssid ? `Wi-Fi · ${conn.wifi.ssid}` : 'Wi-Fi';
+    }
+    if (conn.active_uplink === 'lan') {
+        return conn.wired?.interface ? `LAN · ${conn.wired.interface}` : 'LAN';
+    }
+    return 'No active uplink';
+}
+
+function _renderConnectivity() {
+    const host = document.getElementById('netUplinkBody');
+    if (!host) return;
+    const conn = _conn;
+    if (!conn) {
+        _setHtml(host, _uplinkError
+            ? `<div data-testid="net-uplink-error"><p class="ui-muted error">${escapeHtml(_uplinkError)}</p>
+                <button class="ui-btn small" data-uplink-retry data-testid="net-uplink-retry">Retry</button></div>`
+            : skeletonRows(2));
+        host.querySelector('[data-uplink-retry]')?.addEventListener('click', () => loadConnectivity());
+        return;
+    }
+    if (!conn.available) {
+        _setHtml(host, `<div data-testid="net-uplink-unavailable">
+            <p class="ui-muted warn">${escapeHtml(conn.reason || 'NetworkManager is not available on this host.')}</p>
+            <p class="ui-muted">LAN/Wi-Fi switching requires NetworkManager (nmcli). Hosts using systemd-networkd keep the existing interface and connection views below.</p>
+        </div>`);
+        return;
+    }
+    const admin = isAdmin();
+    const preferred = conn.preferred === 'wifi' ? 'wifi' : 'lan';
+    const active = conn.active_uplink || 'none';
+    const lastSsid = conn.last_ssid || conn.wifi?.ssid || '';
+    const wired = conn.wired || {};
+    const wifi = conn.wifi || {};
+    const lanActive = preferred === 'lan' && active === 'lan';
+    const wifiActive = preferred === 'wifi' && active === 'wifi';
+    const busy = _mutationBusy;
+    const lanDisabled = !admin || busy || lanActive || !wired.connected;
+    const wifiDisabled = !admin || busy || wifiActive || !lastSsid;
+    const wiredStatus = wired.present
+        ? (wired.connected
+            ? `<span class="ui-tag is-ok">Connected</span> ${escapeHtml(wired.interface || '')}${wired.ipv4 ? ` <span class="mono">${escapeHtml(wired.ipv4)}</span>` : ''}`
+            : `<span class="ui-tag is-warn">${wired.present ? 'Disconnected' : 'Not present'}</span>`)
+        : '<span class="ui-tag">Not present</span>';
+    const wifiStatus = wifi.present
+        ? (wifi.connected
+            ? `<span class="ui-tag is-ok">Connected</span> ${escapeHtml(wifi.ssid || '—')}${wifi.signal != null ? ` <span class="ui-muted">${escapeHtml(String(wifi.signal))}%</span>` : ''}${wifi.ipv4 ? ` <span class="mono">${escapeHtml(wifi.ipv4)}</span>` : ''}`
+            : '<span class="ui-tag is-warn">Disconnected</span>')
+        : '<span class="ui-tag">Not present</span>';
+    const errorHtml = _uplinkError
+        ? `<p class="ui-muted error" data-testid="net-uplink-error">${escapeHtml(_uplinkError)}</p>`
+        : '';
+    _setHtml(host, `
+        <dl class="ui-kv">
+            <div><dt class="ui-kv-key">Active uplink</dt><dd class="ui-kv-value" data-testid="net-uplink-active">${escapeHtml(_uplinkLabel(conn))}</dd></div>
+            <div><dt class="ui-kv-key">Preferred mode</dt><dd class="ui-kv-value" data-testid="net-uplink-preferred">${preferred === 'wifi' ? `Wi-Fi${lastSsid ? ` · ${escapeHtml(lastSsid)}` : ''}` : 'LAN'}</dd></div>
+            <div><dt class="ui-kv-key">Wired LAN</dt><dd class="ui-kv-value">${wiredStatus}</dd></div>
+            <div><dt class="ui-kv-key">Wi-Fi</dt><dd class="ui-kv-value">${wifiStatus}</dd></div>
+        </dl>
+        ${admin ? `<div class="ui-row" style="margin-top:12px;">
+            <button class="ui-btn small${preferred === 'lan' ? ' primary' : ''}" data-uplink-mode="lan" data-testid="net-uplink-lan" ${lanDisabled ? 'disabled' : ''}>Stay on LAN</button>
+            <button class="ui-btn small${preferred === 'wifi' ? ' primary' : ''}" data-uplink-mode="wifi" data-testid="net-uplink-wifi" ${wifiDisabled ? 'disabled' : ''}>Use Wi-Fi${lastSsid ? `: ${escapeHtml(lastSsid)}` : ''}</button>
+        </div>
+        <p class="ui-muted" style="margin-top:8px;" data-testid="net-uplink-fallback-note">LAN remains connected as fallback while Wi-Fi is preferred.</p>`
+        : '<p class="ui-muted" style="margin-top:10px;" data-testid="net-uplink-readonly">Only administrators can change the connection mode.</p>'}
+        ${errorHtml}`);
+    host.querySelectorAll('[data-uplink-mode]').forEach((button) => {
+        button.addEventListener('click', () => changeUplink(button.dataset.uplinkMode));
+    });
+}
+
+async function loadConnectivity({ quiet = false } = {}) {
+    if (!_alive()) return;
+    if (quiet && _mutationBusy) return;
+    try {
+        const conn = await apiRequest('/api/network/connectivity');
+        if (!_alive()) return;
+        _conn = conn;
+        _uplinkError = '';
+        _renderConnectivity();
+        if (isAdmin()) renderWifi();
+    } catch (err) {
+        if (!_alive()) return;
+        logError('Network: connection mode unavailable', err?.detail || err?.message);
+        _uplinkError = err?.detail || err?.message || 'Could not read the connection mode.';
+        if (!_conn) {
+            _renderConnectivity();
+        } else if (!quiet) {
+            _renderConnectivity();
+        }
+    }
+}
+
+async function changeUplink(mode) {
+    if (!isAdmin() || _mutationBusy) return;
+    const ssid = mode === 'wifi' ? (_conn?.last_ssid || _conn?.wifi?.ssid || '') : null;
+    if (mode === 'wifi' && !ssid) return;
+    _mutationBusy = true;
+    _uplinkError = '';
+    _renderConnectivity();
+    renderWifi();
+    try {
+        const body = mode === 'wifi' ? { mode: 'wifi', ssid } : { mode: 'lan' };
+        const conn = await apiRequest('/api/network/uplink', { method: 'POST', body });
+        if (!_alive()) return;
+        if (conn) _conn = conn;
+        notify({ kind: 'success', message: mode === 'wifi' ? `Using Wi-Fi${ssid ? `: ${ssid}` : ''}` : 'Using LAN' });
+        _renderConnectivity();
+    } catch (err) {
+        if (!_alive()) return;
+        _uplinkError = err?.detail || err?.message || 'Could not change the connection mode.';
+        logError('Network: uplink change failed', err?.detail || err?.message);
+    } finally {
+        _mutationBusy = false;
+        if (!_alive()) return;
+        renderWifi();
+        _renderConnectivity();
+    }
+}
+
+function _wifiUnavailableReason() {
+    if (_wifiData?.available === false) return _wifiData.reason || '';
+    if (_conn?.available === false) return _conn.reason || '';
+    return '';
+}
+
+function _renderWifiMeta() {
+    const meta = document.getElementById('netWifiMeta');
+    if (!meta) return;
+    const scannedAt = _wifiData?.scanned_at;
+    if (!scannedAt) {
+        meta.textContent = '';
+        return;
+    }
+    const date = new Date(typeof scannedAt === 'number' ? scannedAt * 1000 : scannedAt);
+    meta.textContent = Number.isNaN(date.getTime())
+        ? ''
+        : `Updated ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+}
+
+function _updateScanButton(unavailable) {
+    const button = document.getElementById('netWifiScan');
+    if (!button) return;
+    button.disabled = Boolean(unavailable || _wifiLoading || _mutationBusy);
+    button.textContent = _wifiLoading ? 'Scanning…' : 'Scan';
+}
+
+function _wifiSecurityTag(network) {
+    const tone = network.security === 'unsupported' ? 'is-warn'
+        : network.security === 'open' ? 'is-info'
+            : network.security === 'sae' ? 'is-ok' : '';
+    return `<span class="ui-tag ${tone}" data-testid="net-wifi-security-${escapeAttr(network.ssid)}">${escapeHtml(network.security_label || network.security || '—')}</span>`;
+}
+
+function _wifiStatusTags(network) {
+    const tags = [];
+    if (network.connected) tags.push('<span class="ui-tag is-ok">Connected</span>');
+    if (network.saved) tags.push('<span class="ui-tag is-info">Saved</span>');
+    return tags.length ? tags.join(' ') : '<span class="ui-muted">—</span>';
+}
+
+function _wifiActionCell(network, index) {
+    if (!isAdmin()) return '—';
+    if (network.connected) return '<span class="ui-muted">Connected</span>';
+    if (network.security === 'unsupported') {
+        return `<button class="ui-btn small" disabled data-testid="net-wifi-unsupported-${escapeAttr(network.ssid)}">Unsupported</button>`;
+    }
+    if (_mutationBusy && _busySsid === network.ssid) {
+        return '<button class="ui-btn small" disabled>Connecting…</button>';
+    }
+    return `<button class="ui-btn small" data-wifi-connect="${index}" data-testid="net-wifi-connect-${escapeAttr(network.ssid)}"${_mutationBusy ? ' disabled' : ''}>Connect</button>`;
+}
+
+function renderWifi() {
+    const host = document.getElementById('netWifiBody');
+    if (!host || !isAdmin()) return;
+    const reason = _wifiUnavailableReason();
+    const unavailable = Boolean(reason !== '' || _wifiData?.available === false || _conn?.available === false);
+    _updateScanButton(unavailable);
+    _renderWifiMeta();
+    if (unavailable) {
+        const message = reason || 'NetworkManager is not available on this host.';
+        _setHtml(host, `<div data-testid="net-wifi-unavailable">
+            <p class="ui-muted warn">${escapeHtml(message)}</p>
+            <p class="ui-muted">Wi-Fi scanning and switching require NetworkManager and nmcli. This host is not exposing those tools, so the list stays disabled.</p>
+        </div>`);
+        return;
+    }
+    if (_wifiError && !_wifiData) {
+        _setHtml(host, `<div data-testid="net-wifi-error">
+            <p class="ui-muted error">${escapeHtml(_wifiError)}</p>
+            <button class="ui-btn small" data-wifi-retry data-testid="net-wifi-retry">Retry</button>
+        </div>`);
+        host.querySelector('[data-wifi-retry]')?.addEventListener('click', () => loadWifiNetworks({ refresh: true }));
+        return;
+    }
+    if (_wifiLoading && !_wifiData) {
+        _setHtml(host, skeletonRows(4));
+        return;
+    }
+    const networks = Array.isArray(_wifiData?.networks) ? _wifiData.networks : [];
+    const errorHtml = _wifiError
+        ? `<div data-testid="net-wifi-error"><p class="ui-muted error">${escapeHtml(_wifiError)}</p>
+            <button class="ui-btn small" data-wifi-retry data-testid="net-wifi-retry">Retry</button></div>`
+        : '';
+    const wireRetry = () => {
+        host.querySelector('[data-wifi-retry]')?.addEventListener('click', () => loadWifiNetworks({ refresh: true }));
+    };
+    if (!networks.length) {
+        _setHtml(host, `${errorHtml}${emptyState({
+            icon: 'network', title: 'No Wi-Fi networks found',
+            hint: 'Make sure Wi-Fi is enabled and nearby networks are in range.',
+        })}`);
+        wireRetry();
+        return;
+    }
+    const rows = networks.map((network, index) => {
+        const ssid = String(network.ssid || '');
+        const signal = Number(network.signal);
+        return `<tr data-ssid="${escapeAttr(ssid)}" data-testid="net-wifi-row-${index}">
+            <td class="num">${Number.isFinite(signal) ? `${escapeHtml(String(signal))}%` : '—'}</td>
+            <td>${escapeHtml(ssid)}</td>
+            <td>${_wifiSecurityTag(network)}</td>
+            <td>${_wifiStatusTags(network)}</td>
+            <td>${_wifiActionCell(network, index)}</td>
+        </tr>`;
+    }).join('');
+    _setHtml(host, `${errorHtml}<div class="ui-table-wrap"><table class="ui-table" data-testid="net-wifi-table">
+        <thead><tr><th class="num">Signal</th><th>Network</th><th>Security</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>${rows}</tbody>
+    </table></div>`);
+    host.querySelectorAll('[data-wifi-connect]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const network = networks[Number(button.dataset.wifiConnect)];
+            if (network) onWifiConnectClick(network);
+        });
+    });
+    wireRetry();
+}
+
+async function loadWifiNetworks({ initial = false, refresh = false, silent = false } = {}) {
+    if (!isAdmin() || !_alive()) return;
+    const token = ++_wifiScanToken;
+    _wifiLoading = true;
+    _wifiError = '';
+    renderWifi();
+    try {
+        const query = initial || refresh ? '?refresh=1' : '';
+        const data = await apiRequest(`/api/network/wifi/networks${query}`);
+        if (!_alive() || token !== _wifiScanToken) return;
+        _wifiData = data || { available: false, networks: [] };
+        _wifiLoading = false;
+        renderWifi();
+    } catch (err) {
+        if (!_alive() || token !== _wifiScanToken) return;
+        _wifiLoading = false;
+        _wifiError = err?.detail || err?.message || 'Could not scan for Wi-Fi networks.';
+        if (!silent) logError('Network: Wi-Fi scan failed', _wifiError);
+        renderWifi();
+    }
+}
+
+function _passwordValid(password) {
+    if (password.length >= 8 && password.length <= 63) return true;
+    return password.length === 64 && /^[0-9a-fA-F]+$/.test(password);
+}
+
+function _isAuthFailure(err) {
+    const detail = String(err?.detail || err?.message || '');
+    return Number(err?.status) === 400 && /(password|auth|secret)/i.test(detail);
+}
+
+async function _openWifiPasswordModal(network, { retry = false } = {}) {
+    const ssid = String(network.ssid || '');
+    await showFormModal({
+        title: `Connect to ${ssid}`,
+        confirmLabel: 'Connect',
+        bodyHtml: `
+            <div class="ui-fields">
+                <div class="ui-field full">
+                    <label for="net-wifi-password">Wi-Fi password</label>
+                    <input id="net-wifi-password" name="password" type="password" class="ui-input"
+                        autocomplete="off" autocapitalize="off" spellcheck="false"
+                        placeholder="Wi-Fi password" data-testid="net-wifi-password-input">
+                </div>
+            </div>
+            ${retry ? '<p class="ui-muted error" data-testid="net-wifi-password-retry-note">The saved password was rejected. Enter the new password to reconnect.</p>'
+        : '<p class="ui-muted">The password is sent once to NetworkManager and stored only in a root-only keyfile; it is never shown again.</p>'}`,
+        validate: (values) => {
+            const password = String(values.password || '');
+            if (!password) return 'Enter the Wi-Fi password.';
+            if (!_passwordValid(password)) return 'Use 8–63 characters or a 64-digit hex key.';
+            return null;
+        },
+        onSubmit: async (values, { setError }) => {
+            try {
+                await _doWifiConnect(ssid, String(values.password || ''), network.security);
+                loadWifiNetworks({ refresh: true, silent: true });
+                return true;
+            } catch (err) {
+                setError(err?.detail || err?.message || 'Could not connect to this network.');
+                return false;
+            }
+        },
+    });
+}
+
+async function _doWifiConnect(ssid, password, security) {
+    if (!isAdmin() || _mutationBusy) return;
+    _mutationBusy = true;
+    _busySsid = ssid;
+    _wifiError = '';
+    renderWifi();
+    try {
+        const conn = await apiRequest('/api/network/wifi/connect', {
+            method: 'POST', body: { ssid, password: password || '', security },
+        });
+        if (!_alive()) return conn;
+        if (conn) _conn = conn;
+        notify({ kind: 'success', message: `Connected to ${ssid}` });
+        return conn;
+    } finally {
+        _mutationBusy = false;
+        _busySsid = '';
+        if (_alive()) {
+            _renderConnectivity();
+            renderWifi();
+        }
+    }
+}
+
+async function onWifiConnectClick(network) {
+    if (!isAdmin() || _mutationBusy) return;
+    _wifiError = '';
+    const ssid = String(network.ssid || '');
+    if (network.security === 'open' || network.saved) {
+        try {
+            await _doWifiConnect(ssid, '', network.security);
+            loadWifiNetworks({ refresh: true, silent: true });
+        } catch (err) {
+            if (network.saved && _isAuthFailure(err)) {
+                await _openWifiPasswordModal(network, { retry: true });
+                return;
+            }
+            _wifiError = err?.detail || err?.message || 'Could not connect to this network.';
+            logError('Network: Wi-Fi connect failed', _wifiError);
+            renderWifi();
+        }
+        return;
+    }
+    await _openWifiPasswordModal(network, { retry: false });
 }
 
 function _throughputCard() {

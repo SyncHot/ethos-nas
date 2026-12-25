@@ -101,6 +101,10 @@ PROCESS_KILL_HELPER_BIN="/usr/local/bin/ethos-process-kill"
 # Linux accounts for the Settings → Users screen. Argument-free sudo rule; the
 # helper validates usernames/passwords and refuses system accounts.
 USER_ACCOUNTS_HELPER_BIN="/usr/local/bin/ethos-user-accounts"
+# LAN/Wi-Fi selection (deploy/ethos-network): NetworkManager scan/connect and
+# keyfile writes; argument-free sudo rule, strict JSON stdin, psk only in 0600
+# keyfiles.
+NETWORK_HELPER_BIN="/usr/local/bin/ethos-network"
 # First-run setup (deploy/ethos-set-password): sets the admin password the
 # operator chose in the browser wizard. Usable only while
 # /etc/ethos-nas/setup.json exists and is unclaimed.
@@ -156,13 +160,14 @@ if [ "${UNINSTALL}" = 1 ]; then
     rm -f "${SAMBA_ACCOUNTS_HELPER_BIN}"
     rm -f "${PROCESS_KILL_HELPER_BIN}"
     rm -f "${USER_ACCOUNTS_HELPER_BIN}"
+    rm -f "${NETWORK_HELPER_BIN}"
     rm -f "${SET_PASSWORD_HELPER_BIN}"
     rm -f "${UPDATE_HELPER_BIN}" "${UPDATE_CONF}" "${UPDATE_PUBKEY_PEM}"
     rm -f "${OS_UPDATE_HELPER_BIN}" "${OS_UPDATE_CONF}"
     rm -f "${PROVISION_HELPER_BIN}" "${PROVISION_SUDOERS_FILE}"
     rm -f /usr/local/bin/ethos-os-image
     rm -rf /var/lib/ethos-provision
-    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${PROCESS_KILL_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
+    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${PROCESS_KILL_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${NETWORK_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
     echo "  user '${TARGET_USER}' kept (remove manually with: userdel ${TARGET_USER})"
     exit 0
 fi
@@ -283,6 +288,10 @@ RULES=(
     # Argument-free: one JSON request on stdin, exact key set per action,
     # uid >= 1000 only, reserved names refused, passwords only on stdin.
     "${TARGET_USER} ALL=(root) NOPASSWD: ${USER_ACCOUNTS_HELPER_BIN}"
+    # LAN/Wi-Fi selection (routers/network.py + deploy/ethos-network).
+    # Argument-free: one JSON request on stdin, exact keys per action, Wi-Fi
+    # passwords only written to 0600 NetworkManager keyfiles.
+    "${TARGET_USER} ALL=(root) NOPASSWD: ${NETWORK_HELPER_BIN}"
     # Power — system buttons (see routers/system.py; no wildcards in args)
     "${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot"
     "${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} shutdown"
@@ -632,6 +641,13 @@ USER_ACCOUNTS_SRC="${REPO_DIR}/deploy/ethos-user-accounts"
 if [ -f "${USER_ACCOUNTS_SRC}" ]; then
     install -m 0755 -o root -g root "${USER_ACCOUNTS_SRC}" "${USER_ACCOUNTS_HELPER_BIN}"
     echo "✓ ${USER_ACCOUNTS_HELPER_BIN} installed (Linux account lifecycle helper)"
+fi
+
+# ── 4d-ter-ter. LAN/Wi-Fi helper (NetworkManager scan/connect + keyfiles) ────
+NETWORK_SRC="${REPO_DIR}/deploy/ethos-network"
+if [ -f "${NETWORK_SRC}" ]; then
+    install -m 0755 -o root -g root "${NETWORK_SRC}" "${NETWORK_HELPER_BIN}"
+    echo "✓ ${NETWORK_HELPER_BIN} installed (LAN/Wi-Fi helper)"
 fi
 
 # ── 4d-quater. First-run setup helper (claim the appliance in the browser) ──

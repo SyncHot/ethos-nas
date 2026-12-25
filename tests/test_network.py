@@ -509,6 +509,34 @@ def part_b(token) -> int:
                     if not check(f"Connection card shows gateway {gw_ip}", gw_ip in card_text, card_text[:200]):
                         failures += 1
 
+            # LAN/Wi-Fi panels (plan: Network LAN/Wi-Fi choice). Live hosts may be
+            # available (controls/read-only) or unavailable (systemd-networkd).
+            try:
+                page.wait_for_selector(
+                    '[data-testid="net-uplink-active"], [data-testid="net-uplink-unavailable"]',
+                    timeout=10_000,
+                )
+            except Exception:
+                pass
+            check(
+                "LAN/Wi-Fi cards rendered",
+                page.locator('[data-testid="net-uplink-card"]').count() == 1
+                and page.locator('[data-testid="net-wifi-card"]').count() == 1,
+            )
+            check(
+                "Connection mode card resolved (controls, read-only or unavailable)",
+                page.locator(
+                    '[data-testid="net-uplink-active"], [data-testid="net-uplink-unavailable"]'
+                ).count() == 1,
+            )
+            check(
+                "Wi-Fi card renders read-only note or unavailable/list state",
+                page.locator(
+                    '[data-testid="net-wifi-readonly"], [data-testid="net-wifi-unavailable"], '
+                    '[data-testid="net-wifi-table"]'
+                ).count() == 1,
+            )
+
             # #99 regression: the interfaces error card must offer a Retry that
             # re-runs the load (the card replaces the whole view, so without
             # wiring the Refresh button disappears with it).

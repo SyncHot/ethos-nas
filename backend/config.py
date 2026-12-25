@@ -8,7 +8,7 @@ from pathlib import Path
 # The value shipped in the repo. Hitting it in production means every token is
 # forgeable — main.py checks for it at startup and raises a notification event.
 DEFAULT_JWT_SECRET = "change-this-in-production"
-APP_VERSION = "2.58.58"
+APP_VERSION = "2.58.59"
 
 # Checkout root (…/ethos-nas). APK locations resolve from here instead of a
 # hardcoded home directory, so a clone works for any user.
@@ -338,6 +338,15 @@ class Settings:
     # ── Network throughput history (services/net_stats_service.py) ───────────
     # How often the sampler records total RX/TX counters (seconds).
     NET_STATS_INTERVAL: int = _env_int("ETHOS_NET_STATS_INTERVAL", 60, minimum=1)
+
+    # ── LAN/Wi-Fi selection (services/network_manager_service.py) ────────────
+    # Root helper installed by setup_scripts/setup_service.sh (argument-free
+    # sudo rule; JSON request on stdin, Wi-Fi passwords never in argv).
+    # Tests point ETHOS_NETWORK_HELPER at a fixture helper and run it directly.
+    NETWORK_HELPER: str = os.getenv("ETHOS_NETWORK_HELPER", "/usr/local/bin/ethos-network")
+    NETWORK_VIA_SUDO: bool = not os.getenv("ETHOS_NETWORK_HELPER")
+    NETWORK_HELPER_TIMEOUT: int = _env_int("ETHOS_NETWORK_HELPER_TIMEOUT", 100, minimum=5)
+    NETWORK_SCAN_CACHE_SECONDS: int = _env_int("ETHOS_NETWORK_SCAN_CACHE_SECONDS", 10, minimum=0)
 
     # ── Downloads: tb7.pl multihoster (services/tb7.py) ──────────────────────
     # Override only for tests/development (a local fixture server); production

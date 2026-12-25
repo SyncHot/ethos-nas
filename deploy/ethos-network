@@ -1,0 +1,762 @@
+#!/usr/bin/python3
+"""Narrow root helper for EthOS NAS LAN/Wi-Fi selection.
+
+The service runs unprivileged and must never edit NetworkManager keyfiles or
+run privileged ``nmcli`` itself. This helper is the single root entry point.
+
+Security boundary — everything below is enforced here, not in the caller:
+
+* no command-line arguments: exactly one JSON request is read from stdin;
+* a bounded request size and an exact key set per action;
+* Wi-Fi passwords are only accepted on stdin and only written to a 0600
+  keyfile; they never appear in argv, env, logs or stdout;
+* only EthOS-owned profiles (``ethos-wifi-*.nmconnection``) are created or
+  modified; wired profiles are never touched;
+* LAN is always the fallback: selecting Wi-Fi never disconnects wired, and
+  switching to LAN refuses to disconnect Wi-Fi until wired is active;
+* a failed activation restores the previous keyfile and active Wi-Fi profile;
+* hosts without NetworkManager (e.g. the EthOS OS image using
+  systemd-networkd) report ``available: false`` instead of mutating anything.
+
+Runs only as root; ``/etc/sudoers.d/ethos-nas`` grants it argument-free.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+SERVICE_USER = "ethos-nas"
+MAX_REQUEST_BYTES = 16384
+COMMAND_TIMEOUT = 30
+CONNECT_TIMEOUT = 50
+NM_CONNECTIONS_DIR = Path("/etc/NetworkManager/system-connections")
+PROFILE_PREFIX = "ethos-wifi-"
+PROFILE_SUFFIX = ".nmconnection"
+WIFI_METRIC = 50
+WIFI_PRIORITY = 100
+
+SSID_MAX_BYTES = 32
+WPA_PASSWORD_MIN = 8
+WPA_PASSWORD_MAX = 63
+WPA_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+VALID_SECURITY = frozenset({"open", "wpa-psk", "sae"})
+
+_REQUIRED_KEYS = {
+    "status": frozenset({"action"}),
+    "scan_wifi": frozenset({"action"}),
+    "connect_wifi": frozenset({"action", "ssid", "security", "password"}),
+    "prefer_uplink": frozenset({"action", "mode", "ssid"}),
+}
+
+
+class HelperError(Exception):
+    """A request the helper refuses or an operation that failed."""
+
+    def __init__(self, detail: str, error_code: str = "invalid_input") -> None:
+        super().__init__(detail)
+        self.error_code = error_code
+
+
+def _unavailable_reason() -> str:
+    return (
+        "NetworkManager is not available on this host (for example an EthOS OS "
+        "systemd-networkd system). Install and enable NetworkManager to manage "
+        "LAN/Wi-Fi from the web UI."
+    )
+
+
+def _nmcli_path() -> str | None:
+    return shutil.which("nmcli") or (
+        "/usr/bin/nmcli" if Path("/usr/bin/nmcli").is_file() else None
+    )
+
+
+def _nmcli(args: list[str], *, timeout: int = COMMAND_TIMEOUT, check: bool = True) -> subprocess.CompletedProcess:
+    """Run nmcli without a shell; never put secrets in argv."""
+    binary = _nmcli_path()
+    if not binary:
+        raise HelperError(_unavailable_reason(), "unavailable")
+    try:
+        result = subprocess.run(
+            [binary, *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, PermissionError):
+        raise HelperError(_unavailable_reason(), "unavailable") from None
+    except subprocess.TimeoutExpired:
+        raise HelperError("NetworkManager command timed out", "timeout") from None
+    except OSError as exc:
+        raise HelperError("NetworkManager command failed", "nm_error") from exc
+    if check and result.returncode != 0:
+        detail = _safe_detail(result.stderr or result.stdout)
+        lowered = detail.lower()
+        if "not running" in lowered or "networkmanager is not running" in lowered:
+            raise HelperError(_unavailable_reason(), "unavailable")
+        if (
+            "secrets were required" in lowered
+            or "no password provided" in lowered
+            or "password" in lowered and "auth" in lowered
+            or "authentication" in lowered
+        ):
+            raise HelperError("Wi-Fi authentication failed — check the password and try again.", "auth_failed")
+        raise HelperError(detail or "NetworkManager command failed", "nm_error")
+    return result
+
+
+def _safe_detail(value: str) -> str:
+    """Keep nmcli diagnostics short and single-line; never echo a request."""
+    text = " ".join(str(value or "").split())
+    return text[:300]
+
+
+def _networkmanager_available() -> bool:
+    binary = _nmcli_path()
+    if not binary:
+        return False
+    try:
+        result = subprocess.run(
+            [binary, "-t", "-f", "RUNNING", "general"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0:
+        return False
+    return (result.stdout or "").strip().lower() == "running"
+
+
+def _split_terse(line: str) -> list[str]:
+    """Split one ``nmcli -t`` line on unescaped colons and unescape values."""
+    fields: list[str] = []
+    current: list[str] = []
+    escaped = False
+    for char in line.rstrip("\n"):
+        if escaped:
+            current.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == ":":
+            fields.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if escaped:
+        current.append("\\")
+    fields.append("".join(current))
+    return fields
+
+
+def _validate_ssid(value) -> str:
+    if not isinstance(value, str) or not value:
+        raise HelperError("SSID must be a non-empty string")
+    if len(value.encode("utf-8")) > SSID_MAX_BYTES:
+        raise HelperError(f"SSID must be at most {SSID_MAX_BYTES} UTF-8 bytes")
+    if CONTROL_RE.search(value):
+        raise HelperError("SSID must not contain control characters")
+    return value
+
+
+def _validate_security(value) -> str:
+    if not isinstance(value, str) or value not in VALID_SECURITY:
+        raise HelperError("Unsupported Wi-Fi security type (use open, wpa-psk or sae)")
+    return value
+
+
+def _validate_password(value, security: str) -> str:
+    if not isinstance(value, str):
+        raise HelperError("Password must be a string")
+    if security == "open":
+        if value:
+            raise HelperError("Open networks require no password")
+        return ""
+    if value == "":
+        # Empty is allowed only when an existing saved profile can be reused;
+        # connect_wifi verifies that before activating.
+        return ""
+    if len(value) < WPA_PASSWORD_MIN or len(value) > WPA_PASSWORD_MAX:
+        if WPA_HEX_RE.fullmatch(value):
+            return value
+        raise HelperError(
+            f"Wi-Fi password must be {WPA_PASSWORD_MIN}-{WPA_PASSWORD_MAX} characters or 64 hex digits"
+        )
+    if CONTROL_RE.search(value):
+        raise HelperError("Wi-Fi password must not contain control characters")
+    return value
+
+
+def _profile_path(ssid: str) -> Path:
+    digest = hashlib.sha256(ssid.encode("utf-8")).hexdigest()[:12]
+    return NM_CONNECTIONS_DIR / f"{PROFILE_PREFIX}{digest}{PROFILE_SUFFIX}"
+
+
+def _parse_keyfile(text: str) -> dict[str, dict[str, str]]:
+    """Minimal NM keyfile reader for the EthOS-owned fields we need."""
+    sections: dict[str, dict[str, str]] = {}
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            sections.setdefault(section, {})
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        sections.setdefault(section, {})[key.strip()] = value
+    return sections
+
+
+def _unescape_keyfile(value: str) -> str:
+    # Our writer escapes backslashes; tolerate both our files and NM rewrites.
+    return value.replace("\\\\", "\\")
+
+
+def _saved_profiles() -> dict[str, dict]:
+    """Map SSID -> {path, uuid, key_mgmt, text} for EthOS-owned profiles."""
+    profiles: dict[str, dict] = {}
+    try:
+        entries = list(NM_CONNECTIONS_DIR.iterdir())
+    except OSError:
+        return profiles
+    for path in entries:
+        if not (path.name.startswith(PROFILE_PREFIX) and path.name.endswith(PROFILE_SUFFIX)):
+            continue
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        sections = _parse_keyfile(text)
+        ssid = _unescape_keyfile(sections.get("wifi", {}).get("ssid", ""))
+        if not ssid:
+            continue
+        connection = sections.get("connection", {})
+        security = sections.get("wifi-security", {})
+        profiles[ssid] = {
+            "path": path,
+            "uuid": connection.get("uuid") or None,
+            "key_mgmt": security.get("key-mgmt") or None,
+            "text": text,
+        }
+    return profiles
+
+
+def _devices() -> list[dict]:
+    result = _nmcli(["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    devices: list[dict] = []
+    for line in (result.stdout or "").splitlines():
+        fields = _split_terse(line)
+        if len(fields) < 4:
+            continue
+        name, kind, state, connection = fields[:4]
+        devices.append(
+            {
+                "device": name,
+                "type": kind,
+                "state": state,
+                "connected": state.lower().startswith("connected"),
+                "connection": connection,
+            }
+        )
+    return devices
+
+
+def _pick_wifi_device(devices: list[dict]) -> dict | None:
+    wifi = [item for item in devices if item["type"] == "wifi"]
+    if not wifi:
+        return None
+    for item in wifi:
+        if item["connected"]:
+            return item
+    return wifi[0]
+
+
+def _pick_wired_device(devices: list[dict]) -> dict | None:
+    wired = [item for item in devices if item["type"] == "ethernet"]
+    if not wired:
+        return None
+    for item in wired:
+        if item["connected"]:
+            return item
+    return wired[0]
+
+
+def _device_ipv4(device: str) -> str | None:
+    if not device:
+        return None
+    try:
+        result = _nmcli(["-t", "-f", "IP4.ADDRESS", "device", "show", device], check=False)
+    except HelperError:
+        return None
+    if result.returncode != 0:
+        return None
+    for line in (result.stdout or "").splitlines():
+        fields = _split_terse(line)
+        if len(fields) < 2:
+            continue
+        value = fields[1].strip()
+        if value:
+            return value.split("/", 1)[0]
+    return None
+
+
+def _active_wifi_ssid() -> tuple[str | None, int | None]:
+    """Return (SSID, signal) for the active Wi-Fi row, if any."""
+    try:
+        result = _nmcli(["-t", "-f", "IN-USE,SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no"], check=False)
+    except HelperError:
+        return None, None
+    if result.returncode != 0:
+        return None, None
+    for line in (result.stdout or "").splitlines():
+        fields = _split_terse(line)
+        if len(fields) < 3:
+            continue
+        marker, ssid, signal = fields[0].strip(), fields[1], fields[2].strip()
+        if marker in ("*", "yes") and ssid:
+            try:
+                return ssid, int(signal)
+            except ValueError:
+                return ssid, None
+    return None, None
+
+
+def _status() -> dict:
+    if not _networkmanager_available():
+        return {
+            "ok": True,
+            "available": False,
+            "backend": "unavailable",
+            "reason": _unavailable_reason(),
+        }
+    devices = _devices()
+    wired_dev = _pick_wired_device(devices)
+    wifi_dev = _pick_wifi_device(devices)
+    profiles = _saved_profiles()
+    wifi_ssid, wifi_signal = _active_wifi_ssid() if wifi_dev and wifi_dev["connected"] else (None, None)
+    return {
+        "ok": True,
+        "available": True,
+        "backend": "networkmanager",
+        "reason": None,
+        "wired": {
+            "present": wired_dev is not None,
+            "connected": bool(wired_dev and wired_dev["connected"]),
+            "interface": wired_dev["device"] if wired_dev else None,
+            "ipv4": _device_ipv4(wired_dev["device"]) if wired_dev and wired_dev["connected"] else None,
+            "connection": wired_dev["connection"] if wired_dev and wired_dev["connected"] else None,
+        },
+        "wifi": {
+            "present": wifi_dev is not None,
+            "connected": bool(wifi_dev and wifi_dev["connected"]),
+            "interface": wifi_dev["device"] if wifi_dev else None,
+            "ssid": wifi_ssid,
+            "signal": wifi_signal,
+            "ipv4": _device_ipv4(wifi_dev["device"]) if wifi_dev and wifi_dev["connected"] else None,
+            "connection": wifi_dev["connection"] if wifi_dev and wifi_dev["connected"] else None,
+        },
+        "saved_ssids": sorted(profiles),
+    }
+
+
+def _security_kind(raw: str) -> tuple[str, str]:
+    label = (raw or "").strip()
+    upper = label.upper()
+    if not label or label == "--":
+        return "open", "Open"
+    if "WEP" in upper or "802.1X" in upper or "OWE" in upper or "ENTERPRISE" in upper:
+        return "unsupported", label
+    if "WPA3" in upper:
+        if "WPA2" in upper:
+            # Mixed WPA2/WPA3 transition networks: WPA2-PSK is the broadly
+            # compatible choice.
+            return "wpa-psk", "WPA2/WPA3"
+        return "sae", "WPA3"
+    if "WPA2" in upper:
+        return "wpa-psk", "WPA2"
+    if "WPA" in upper:
+        return "wpa-psk", "WPA"
+    return "unsupported", label
+
+
+def _scan_networks(rescan: bool) -> dict:
+    if not _networkmanager_available():
+        raise HelperError(_unavailable_reason(), "unavailable")
+    devices = _devices()
+    wifi_dev = _pick_wifi_device(devices)
+    if not wifi_dev:
+        return {"ok": True, "networks": [], "wifi_present": False}
+    last_error: HelperError | None = None
+    result = None
+    for mode in (("yes", "no") if rescan else ("no",)):
+        try:
+            result = _nmcli(
+                ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", mode],
+                timeout=CONNECT_TIMEOUT,
+            )
+            break
+        except HelperError as exc:
+            last_error = exc
+            if exc.error_code == "unavailable":
+                raise
+    if result is None:
+        raise last_error or HelperError("Wi-Fi scan failed", "nm_error")
+    profiles = _saved_profiles()
+    by_ssid: dict[str, dict] = {}
+    for line in (result.stdout or "").splitlines():
+        fields = _split_terse(line)
+        if len(fields) < 4:
+            continue
+        in_use, ssid, signal_raw, sec_raw = fields[0], fields[1], fields[2], ":".join(fields[3:])
+        ssid = ssid.strip()
+        if not ssid:
+            continue
+        try:
+            signal = max(0, min(100, int(signal_raw)))
+        except ValueError:
+            signal = 0
+        kind, security_label = _security_kind(sec_raw)
+        connected = in_use.strip() in ("*", "yes")
+        entry = {
+            "ssid": ssid,
+            "signal": signal,
+            "security": kind,
+            "security_label": security_label,
+            "connected": connected,
+            "saved": ssid in profiles,
+        }
+        previous = by_ssid.get(ssid)
+        if previous is None or (entry["connected"] and not previous["connected"]) or (
+            not previous["connected"] and signal > previous["signal"]
+        ):
+            by_ssid[ssid] = entry
+    networks = sorted(
+        by_ssid.values(),
+        key=lambda item: (0 if item["connected"] else 1, -item["signal"], item["ssid"].lower()),
+    )
+    return {"ok": True, "networks": networks, "wifi_present": True}
+
+
+def _keyfile_escape(value: str) -> str:
+    return value.replace("\\", "\\\\")
+
+
+def _profile_text(ssid: str, security: str, password: str, profile_uuid: str) -> str:
+    lines = [
+        "[connection]",
+        f"id=EthOS Wi-Fi {profile_uuid[:8]}",
+        f"uuid={profile_uuid}",
+        "type=wifi",
+        "autoconnect=true",
+        f"autoconnect-priority={WIFI_PRIORITY}",
+        "",
+        "[wifi]",
+        "mode=infrastructure",
+        f"ssid={_keyfile_escape(ssid)}",
+        "",
+    ]
+    if security in ("wpa-psk", "sae"):
+        lines.extend(
+            [
+                "[wifi-security]",
+                f"key-mgmt={security}",
+                f"psk={_keyfile_escape(password)}",
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            "[ipv4]",
+            "method=auto",
+            f"route-metric={WIFI_METRIC}",
+            "",
+            "[ipv6]",
+            "method=auto",
+            "addr-gen-mode=stable-privacy",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _write_profile(ssid: str, security: str, password: str, old: dict | None) -> tuple[Path, str]:
+    path = _profile_path(ssid)
+    profile_uuid = (old or {}).get("uuid") or str(uuid.uuid4())
+    text = _profile_text(ssid, security, password, profile_uuid)
+    _atomic_write(path, text.encode("utf-8"), mode=0o600)
+    return path, profile_uuid
+
+
+def _restore_profile(old: dict | None, new_path: Path) -> None:
+    """Restore the previous keyfile (or remove the new one) and reload NM."""
+    try:
+        if old is not None:
+            _atomic_write(Path(old["path"]), old["text"].encode("utf-8"), mode=0o600)
+        else:
+            try:
+                new_path.unlink()
+            except FileNotFoundError:
+                pass
+    finally:
+        try:
+            _nmcli(["connection", "reload"], check=False)
+        except HelperError:
+            pass
+
+
+def _modify_profile(uuid_value: str, args: list[str]) -> None:
+    _nmcli(["connection", "modify", "uuid", uuid_value, *args])
+
+
+def _set_preferred_wifi_profile(ssid: str, profile_uuid: str | None) -> None:
+    profiles = _saved_profiles()
+    chosen = profiles.get(ssid)
+    target_uuid = profile_uuid or (chosen or {}).get("uuid")
+    for other_ssid, other in profiles.items():
+        if other_ssid == ssid:
+            continue
+        other_uuid = other.get("uuid")
+        if other_uuid:
+            try:
+                _modify_profile(other_uuid, ["connection.autoconnect", "no"])
+            except HelperError:
+                pass
+    if target_uuid:
+        _modify_profile(
+            target_uuid,
+            [
+                "connection.autoconnect",
+                "yes",
+                "connection.autoconnect-priority",
+                str(WIFI_PRIORITY),
+                "ipv4.route-metric",
+                str(WIFI_METRIC),
+            ],
+        )
+
+
+def _activate_uuid(uuid_value: str) -> None:
+    _nmcli(["connection", "up", "uuid", uuid_value], timeout=CONNECT_TIMEOUT)
+
+
+def _restore_active_wifi(previous_active: dict | None) -> None:
+    if not previous_active:
+        return
+    previous_uuid = previous_active.get("uuid")
+    try:
+        if previous_uuid:
+            _modify_profile(previous_uuid, ["connection.autoconnect", "yes"])
+            _activate_uuid(previous_uuid)
+    except HelperError:
+        pass
+
+
+def _previous_wifi_snapshot() -> dict | None:
+    devices = _devices()
+    wifi_dev = _pick_wifi_device(devices)
+    if not wifi_dev or not wifi_dev["connected"]:
+        return None
+    ssid, _ = _active_wifi_ssid()
+    profiles = _saved_profiles()
+    profile = profiles.get(ssid) if ssid else None
+    return {
+        "ssid": ssid,
+        "uuid": (profile or {}).get("uuid"),
+        "connection": wifi_dev.get("connection"),
+    }
+
+
+def _connect_wifi(request: dict) -> dict:
+    ssid = _validate_ssid(request.get("ssid"))
+    security = _validate_security(request.get("security"))
+    password = _validate_password(request.get("password"), security)
+    if not _networkmanager_available():
+        raise HelperError(_unavailable_reason(), "unavailable")
+    devices = _devices()
+    wifi_dev = _pick_wifi_device(devices)
+    if not wifi_dev:
+        raise HelperError("No Wi-Fi adapter found on this host", "no_wifi")
+    profiles = _saved_profiles()
+    existing = profiles.get(ssid)
+    if not password and security != "open" and existing is None:
+        raise HelperError("Enter the Wi-Fi password for this network", "invalid_input")
+
+    previous_active = _previous_wifi_snapshot()
+    if existing is not None and not password:
+        # Reuse the saved profile unchanged; just make it preferred and up.
+        profile_uuid = existing.get("uuid")
+        try:
+            _set_preferred_wifi_profile(ssid, profile_uuid)
+            if profile_uuid:
+                _activate_uuid(profile_uuid)
+        except HelperError:
+            _restore_active_wifi(previous_active)
+            raise
+        return {"ok": True, "connected_ssid": ssid, "reused": True}
+
+    try:
+        path, profile_uuid = _write_profile(ssid, security, password, existing)
+        _nmcli(["connection", "reload"])
+        _set_preferred_wifi_profile(ssid, profile_uuid)
+        _activate_uuid(profile_uuid)
+    except HelperError:
+        _restore_profile(existing, _profile_path(ssid))
+        _restore_active_wifi(previous_active)
+        raise
+    except OSError as exc:
+        _restore_profile(existing, _profile_path(ssid))
+        _restore_active_wifi(previous_active)
+        raise HelperError("Could not save the Wi-Fi profile", "nm_error") from exc
+    return {"ok": True, "connected_ssid": ssid, "reused": False}
+
+
+def _prefer_lan() -> dict:
+    if not _networkmanager_available():
+        raise HelperError(_unavailable_reason(), "unavailable")
+    devices = _devices()
+    wired_dev = _pick_wired_device(devices)
+    if not wired_dev or not wired_dev["connected"]:
+        raise HelperError(
+            "LAN is not connected; Wi-Fi was left unchanged.",
+            "lan_unavailable",
+        )
+    wifi_dev = _pick_wifi_device(devices)
+    if wifi_dev and wifi_dev["connected"]:
+        _nmcli(["device", "disconnect", wifi_dev["device"]], timeout=CONNECT_TIMEOUT)
+    for _ssid, profile in _saved_profiles().items():
+        profile_uuid = profile.get("uuid")
+        if profile_uuid:
+            try:
+                _modify_profile(profile_uuid, ["connection.autoconnect", "no"])
+            except HelperError:
+                pass
+    return {"ok": True, "preferred": "lan"}
+
+
+def _prefer_wifi(request: dict) -> dict:
+    ssid = _validate_ssid(request.get("ssid"))
+    if not _networkmanager_available():
+        raise HelperError(_unavailable_reason(), "unavailable")
+    devices = _devices()
+    wifi_dev = _pick_wifi_device(devices)
+    if not wifi_dev:
+        raise HelperError("No Wi-Fi adapter found on this host", "no_wifi")
+    profiles = _saved_profiles()
+    profile = profiles.get(ssid)
+    if profile is None:
+        raise HelperError("Connect to this Wi-Fi network first", "not_saved")
+    profile_uuid = profile.get("uuid")
+    if not profile_uuid:
+        raise HelperError("The saved Wi-Fi profile is incomplete", "nm_error")
+    previous_active = _previous_wifi_snapshot()
+    try:
+        _set_preferred_wifi_profile(ssid, profile_uuid)
+        active_ssid, _ = _active_wifi_ssid() if wifi_dev["connected"] else (None, None)
+        if active_ssid != ssid:
+            _activate_uuid(profile_uuid)
+    except HelperError:
+        _restore_active_wifi(previous_active)
+        raise
+    return {"ok": True, "preferred": "wifi", "ssid": ssid}
+
+
+def handle_request(request) -> dict:
+    if not isinstance(request, dict):
+        raise HelperError("Request must be a JSON object")
+    action = request.get("action")
+    required = _REQUIRED_KEYS.get(action) if isinstance(action, str) else None
+    if required is None:
+        raise HelperError("Unknown network operation")
+    if frozenset(request) != required:
+        raise HelperError("Invalid request")
+
+    if action == "status":
+        return _status()
+    if action == "scan_wifi":
+        return _scan_networks(rescan=True)
+    if action == "connect_wifi":
+        return _connect_wifi(request)
+    mode = request.get("mode")
+    if mode == "lan":
+        if request.get("ssid") not in (None, ""):
+            raise HelperError("ssid is only valid for Wi-Fi mode")
+        return _prefer_lan()
+    if mode == "wifi":
+        return _prefer_wifi(request)
+    raise HelperError("mode must be lan or wifi")
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        print("Network helper must run as root", file=sys.stderr)
+        return 1
+    if len(sys.argv) != 1:
+        print("This helper accepts requests only through stdin", file=sys.stderr)
+        return 1
+    raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+    if len(raw) > MAX_REQUEST_BYTES:
+        sys.stdout.write(
+            json.dumps({"ok": False, "error_code": "invalid_input", "detail": "Request too large"}) + "\n"
+        )
+        return 1
+    try:
+        request = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        sys.stdout.write(
+            json.dumps({"ok": False, "error_code": "invalid_input", "detail": "Request must be JSON"}) + "\n"
+        )
+        return 1
+    try:
+        response = handle_request(request)
+    except HelperError as exc:
+        # Never include the original request (it may hold a Wi-Fi password).
+        sys.stdout.write(
+            json.dumps({"ok": False, "error_code": exc.error_code, "detail": str(exc)}) + "\n"
+        )
+        return 1
+    except Exception:  # noqa: BLE001 — never dump a request or traceback with secrets
+        sys.stdout.write(
+            json.dumps({"ok": False, "error_code": "internal", "detail": "Network helper failed"}) + "\n"
+        )
+        return 1
+    sys.stdout.write(json.dumps(response, separators=(",", ":")) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

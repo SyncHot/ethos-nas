@@ -1,23 +1,31 @@
 """EthOS NAS — Network Management Router
 
 REST:
-- GET /api/network/interfaces        — list interfaces with stats
-- GET /api/network/status            — default gateway, DNS servers, default routes (read-only)
-- GET /api/network/stats/history     — throughput history from the background sampler
+- GET  /api/network/interfaces       — list interfaces with stats
+- GET  /api/network/status           — default gateway, DNS servers, default routes (read-only)
+- GET  /api/network/stats/history    — throughput history from the background sampler
+- GET  /api/network/connectivity     — LAN/Wi-Fi state + preferred uplink
+- GET  /api/network/wifi/networks    — nearby Wi-Fi networks (admin)
+- POST /api/network/wifi/connect     — connect/save a Wi-Fi network (admin)
+- POST /api/network/uplink           — choose LAN or saved Wi-Fi preference (admin)
 """
 
+import asyncio
 import json
 import logging
 import os
 import socket
 import subprocess
 import time
-from typing import Optional
+from typing import NoReturn, Optional
 
 import psutil
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 
 from backend.config import settings
+from backend.routers.auth import require_admin
+from backend.services import network_manager_service as netmgr
 
 logger = logging.getLogger("ethos-nas.routers.network")
 router = APIRouter()
@@ -173,7 +181,6 @@ async def stats_history(
     minutes: int = Query(default=60, ge=1, le=720),
 ) -> dict:
     """Throughput points {ts, rx_bps, tx_bps} for the last `minutes` minutes."""
-    import asyncio
     from backend.services import net_stats_service as nss
     samples = await asyncio.to_thread(nss.get_history, minutes)
     return {
@@ -181,3 +188,80 @@ async def stats_history(
         "interval_seconds": settings.NET_STATS_INTERVAL,
         "now": int(time.time()),
     }
+
+
+# ── LAN / Wi-Fi selection (NetworkManager via root helper) ───────────────────
+
+
+class WifiConnectBody(BaseModel):
+    ssid: str
+    password: str = ""
+    security: str = "wpa-psk"
+    model_config = {"extra": "forbid"}
+
+
+class UplinkBody(BaseModel):
+    mode: str
+    ssid: str | None = None
+    model_config = {"extra": "forbid"}
+
+
+def _raise_network_error(exc: Exception) -> NoReturn:
+    if isinstance(exc, netmgr.NetworkValidationError):
+        status_code = 400
+    elif isinstance(exc, netmgr.NetworkConflict):
+        status_code = 409
+    elif isinstance(exc, netmgr.NetworkUnavailable):
+        status_code = 503
+    elif isinstance(exc, netmgr.NetworkTimeout):
+        status_code = 504
+    elif isinstance(exc, netmgr.NetworkBadGateway):
+        status_code = 502
+    else:
+        status_code = 502
+    logger.error("network: %s", exc)
+    raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+
+@router.get("/connectivity")
+async def get_connectivity() -> dict:
+    """Current LAN/Wi-Fi state, active uplink and stored preference."""
+    try:
+        return await asyncio.to_thread(netmgr.get_connectivity)
+    except netmgr.NetworkError as exc:
+        _raise_network_error(exc)
+    except Exception:  # noqa: BLE001 — map unexpected failures to a clear 502
+        _raise_network_error(netmgr.NetworkBadGateway("Network status unavailable"))
+
+
+@router.get("/wifi/networks", dependencies=[Depends(require_admin)])
+async def wifi_networks(refresh: bool = Query(default=False)) -> dict:
+    """Scan nearby Wi-Fi networks (cached 10 s, max 40, admin only)."""
+    try:
+        return await asyncio.to_thread(netmgr.scan_wifi, refresh)
+    except netmgr.NetworkError as exc:
+        _raise_network_error(exc)
+    except Exception:  # noqa: BLE001
+        _raise_network_error(netmgr.NetworkBadGateway("Wi-Fi scan failed"))
+
+
+@router.post("/wifi/connect", dependencies=[Depends(require_admin)])
+async def wifi_connect(body: WifiConnectBody) -> dict:
+    """Save/connect a Wi-Fi network and make it preferred (LAN stays up)."""
+    try:
+        return await asyncio.to_thread(netmgr.connect_wifi, body.ssid, body.password, body.security)
+    except netmgr.NetworkError as exc:
+        _raise_network_error(exc)
+    except Exception:  # noqa: BLE001
+        _raise_network_error(netmgr.NetworkBadGateway("Wi-Fi connection failed"))
+
+
+@router.post("/uplink", dependencies=[Depends(require_admin)])
+async def set_uplink(body: UplinkBody) -> dict:
+    """Prefer LAN (disconnect Wi-Fi) or return to a saved Wi-Fi network."""
+    try:
+        return await asyncio.to_thread(netmgr.set_preferred_uplink, body.mode, body.ssid)
+    except netmgr.NetworkError as exc:
+        _raise_network_error(exc)
+    except Exception:  # noqa: BLE001
+        _raise_network_error(netmgr.NetworkBadGateway("Could not change the preferred uplink"))

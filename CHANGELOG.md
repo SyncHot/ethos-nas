@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.59] - 2026-12-25
+### Added
+
+- Network: choose LAN or Wi-Fi as the preferred uplink directly in the Network app, scan nearby Wi-Fi networks and connect (open/WPA2/WPA3 with a password modal, or reconnect to a saved profile without re-entering the password). Wired LAN remains connected as a fallback while Wi-Fi is preferred, and hosts without NetworkManager (e.g. systemd-networkd images) show a clear unavailable message instead of fake controls (#473, #475, #474).
+
 ## [2.58.58] - 2026-12-25
 ### Fixed
 

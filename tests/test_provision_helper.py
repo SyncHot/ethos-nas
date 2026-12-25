@@ -33,6 +33,7 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-user-accounts",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-samba-accounts",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-process-kill",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-network",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove samba",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install archive-tools",
@@ -50,6 +51,7 @@ EXPECTED_HELPERS = {
     "ethos-user-accounts",
     "ethos-samba-accounts",
     "ethos-process-kill",
+    "ethos-network",
     "ethos-system-deps",
 }
 
