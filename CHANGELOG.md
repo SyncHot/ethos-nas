@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.58.57] - 2026-12-25
+### Fixed
+- Accessibility: the quick-add input in Notes, the text prompt sheet in Music and the search field in Books now have an accessible name independent of their placeholder (WCAG 3.3.2); the Videos and Books PWAs get a styled `:focus-visible` ring consistent with Notes (#469).
+
 ## [2.58.56] - 2026-12-25
 ### Fixed
 - Accessibility: the keyboard focus ring on modal/primary/ghost/danger buttons is now clearly visible in the light theme (WCAG 1.4.11, ≥3:1 contrast); the dark theme is unchanged (#466).
