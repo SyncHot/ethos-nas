@@ -138,6 +138,8 @@ described in the [documentation](docs/).
 - Port 9000 (and 80/443 if you use the Domains package)
 - Administrator access is granted to the first interactive Linux account; all
   authentication goes through PAM
+- All `ETHOS_*` environment variables (including the OpenSubtitles API key for
+  subtitle search) are documented in [docs/environment.md](docs/environment.md)
 
 ## Development
 

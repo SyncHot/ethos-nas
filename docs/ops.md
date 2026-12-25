@@ -18,6 +18,10 @@ Status: current as of 2026-11-13. Related: `docs/service-user.md`, `TODO.md` §6
 | State | `backend/data/` (`ETHOS_DATA_DIR`) — 30 JSON stores, one SQLite index, caches, trash |
 | Logs | journald (`journalctl -u ethos-nas`) + unified store `<DATA_DIR>/logs/events.jsonl` (Logs app; ring 5000, 5 × 1 MiB) |
 
+Every `ETHOS_*` environment variable the backend reads (defaults, purpose, how
+to set them — including `ETHOS_SUBTITLE_API_KEY` for subtitle search) is
+documented in [environment.md](environment.md).
+
 The service user has **narrow NOPASSWD sudo rules** for `tee /etc/samba/smb.conf`, `systemctl
 reload smbd`, `ufw`, USB partitioning, power commands and the Docker provisioning helper
 (`/usr/local/bin/ethos-docker-install`, no arguments, fixed package list). That is why the unit must not use
