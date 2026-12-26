@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T08:09:06+00:00",
+  "generated_at": "2026-12-26T20:11:48+00:00",
   "latest": {
-    "version": "2.77.0",
-    "git_sha": "441f6f2",
-    "git_sha_full": "441f6f2e75ac8f498b20a3db24d2f829c3990bbb",
-    "build": 1393,
-    "released_at": "2026-12-26T08:09:06+00:00",
-    "notes": "Code Editor: the bottom terminal panel can target a saved SSH host — type on the remote machine through a real PTY with readable disconnect states and a per-user session cap (#314)",
-    "artifact": "dist/v2.77.0.tar.gz",
-    "sha256": "349d9adbfe3e92aefd8cf7278532589a83ea94fa0ffe4edb37bef1648d6bd88a",
-    "artifact_size": 13943799
+    "version": "2.77.1",
+    "git_sha": "2575098",
+    "git_sha_full": "2575098ada817e3e270eb0cd51e5207b53a4cb89",
+    "build": 1401,
+    "released_at": "2026-12-26T20:11:48+00:00",
+    "notes": "Editor SSH: port forward manager + security fix",
+    "artifact": "dist/v2.77.1.tar.gz",
+    "sha256": "4130b9affa788325a3b1af0fa7bf25725f171fb1e907aa1011f8748a4ebbb734",
+    "artifact_size": 13946953
   },
   "releases": [
+    {
+      "version": "2.77.1",
+      "git_sha": "2575098",
+      "git_sha_full": "2575098ada817e3e270eb0cd51e5207b53a4cb89",
+      "build": 1401,
+      "released_at": "2026-12-26T20:11:48+00:00",
+      "notes": "Editor SSH: port forward manager + security fix",
+      "artifact": "dist/v2.77.1.tar.gz",
+      "sha256": "4130b9affa788325a3b1af0fa7bf25725f171fb1e907aa1011f8748a4ebbb734",
+      "artifact_size": 13946953
+    },
     {
       "version": "2.77.0",
       "git_sha": "441f6f2",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.60.0.tar.gz",
       "sha256": "b9c30e85d6bb07a1bfab61b7bd044a049ba9a6353d72154de206c49ceb397a70",
       "artifact_size": 13829943
-    },
-    {
-      "version": "2.59.0",
-      "git_sha": "97e500b",
-      "git_sha_full": "97e500b91248357fca3601fb0916f32d1f2c8aed",
-      "build": 1320,
-      "released_at": "2026-12-25T14:54:52+00:00",
-      "notes": "Packages: pre-update restore points — every update snapshots the old config/compose (max 5 per package); Backup Manager can roll a package back to any point.",
-      "artifact": "dist/v2.59.0.tar.gz",
-      "sha256": "ddaf0aa2a0a01fa8e1d2bb2a7eca968b84da2b11ca744c803e2c76efe2624645",
-      "artifact_size": 13823086
     }
   ]
 }
