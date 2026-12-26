@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.76.0] - 2026-12-26
+### Added
+
+- Code Editor (backend): remote SSH host manager — add/list/update/delete hosts with credentials encrypted at rest (AES-256-GCM), a readable «Test połączenia» (server banner/version, clear errors for refused/timeout/auth failures) and read-only project-directory listing with markers (.git, package.json, pyproject.toml, ethos-nas) (ethos-nas#525).
+
 ## [2.75.4] - 2026-12-26
 ### Fixed
 
