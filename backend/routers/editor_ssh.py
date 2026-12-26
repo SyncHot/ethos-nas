@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.services import editor_ssh_service as svc
+from backend.services import editor_ssh_forwards as fwd
 
 logger = logging.getLogger("ethos-nas.routers.editor_ssh")
 router = APIRouter()
@@ -34,6 +35,11 @@ class HostIn(BaseModel):
     auth_type: Literal["key", "password"]
     private_key: str | None = Field(default=None, max_length=65536)
     password: str | None = Field(default=None, max_length=4096)
+
+
+class ForwardIn(BaseModel):
+    local_port: int = Field(ge=1, le=65535)
+    remote_port: int = Field(ge=1, le=65535)
 
 
 def _current_user(request: Request) -> dict:
@@ -100,6 +106,11 @@ def delete_host(request: Request, host_id: str) -> None:
         raise HTTPException(status_code=404, detail="Host not found") from None
     except Exception as exc:  # noqa: BLE001 — mapped below
         raise _http(exc) from exc
+    # clean up forwards regardless of outcome (ignore errors)
+    try:
+        fwd.delete_host_forwards(host_id)
+    except Exception:
+        logger.debug("Failed to clean forwards for host %s", host_id, exc_info=True)
 
 
 @router.post("/hosts/{host_id}/test")
@@ -123,4 +134,58 @@ def list_projects(request: Request, host_id: str, path: str = Query(min_length=1
     except KeyError:
         raise HTTPException(status_code=404, detail="Host not found") from None
     except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+
+
+@router.get("/hosts/{host_id}/forwards")
+def list_forwards(request: Request, host_id: str) -> dict:
+    user = _current_user(request)
+    try:
+        # verify access
+        svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        forwards = fwd.list_forwards(host_id)
+        return {"forwards": forwards}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/hosts/{host_id}/forwards", status_code=201)
+def create_forward(request: Request, host_id: str, body: ForwardIn) -> dict:
+    user = _current_user(request)
+    try:
+        svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        rec = fwd.create_forward(host_id, body.local_port, body.remote_port)
+        return rec
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/hosts/{host_id}/forwards/{fwd_id}/start")
+def start_forward(request: Request, host_id: str, fwd_id: str) -> dict:
+    user = _current_user(request)
+    try:
+        host_rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        rec = fwd.start_forward(host_rec, fwd_id)
+        return rec
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host or forward not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/hosts/{host_id}/forwards/{fwd_id}/stop")
+def stop_forward(request: Request, host_id: str, fwd_id: str) -> dict:
+    user = _current_user(request)
+    try:
+        # verify access
+        svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        rec = fwd.stop_forward(fwd_id)
+        return rec
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host or forward not found") from None
+    except Exception as exc:
         raise _http(exc) from exc
