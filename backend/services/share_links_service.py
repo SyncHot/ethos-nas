@@ -18,6 +18,8 @@ Multi-file links (Photo Station multi-share) additionally carry
 self-contained gallery page instead of a raw download.
 """
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -54,8 +56,59 @@ def _parse_iso(value: str | None) -> datetime | None:
         return None
 
 
+def parse_iso(value: str | None) -> datetime | None:
+    """Public alias of _parse_iso (router session-expiry math, #508)."""
+    return _parse_iso(value)
+
+
 def _default_store() -> dict:
     return {"version": 1, "links": []}
+
+
+# ── Password protection (#508) ───────────────────────────────────────────────
+# Optional password on a link: stored as a PBKDF2-SHA256 salted hash only —
+# never plaintext. Verification is timing-safe (hmac.compare_digest).
+
+_PBKDF2_ITERATIONS = 200_000
+_PASSWORD_MAX_LEN = 128
+
+
+def _validate_password(password: str | None) -> str | None:
+    """Normalise an optional creation password; raises ValueError when bad."""
+    if password is None:
+        return None
+    if not isinstance(password, str) or not password.strip() or len(password) > _PASSWORD_MAX_LEN:
+        raise ValueError(f"Password must be 1-{_PASSWORD_MAX_LEN} characters")
+    return password
+
+
+def hash_password(password: str) -> dict:
+    """Derive a salted PBKDF2-SHA256 verifier record (no plaintext retained)."""
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return {
+        "algo": "pbkdf2-sha256",
+        "iterations": _PBKDF2_ITERATIONS,
+        "salt": salt.hex(),
+        "hash": dk.hex(),
+    }
+
+
+def verify_password(link: dict, password: str) -> bool:
+    """Timing-safe password check against a link's stored verifier."""
+    rec = link.get("pw")
+    if not isinstance(rec, dict) or not isinstance(password, str):
+        return False
+    try:
+        salt = bytes.fromhex(str(rec.get("salt", "")))
+        expected = bytes.fromhex(str(rec.get("hash", "")))
+        iterations = int(rec.get("iterations", _PBKDF2_ITERATIONS))
+    except (TypeError, ValueError):
+        return False
+    if not salt or not expected:
+        return False
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return hmac.compare_digest(dk, expected)
 
 
 def _load() -> dict:
@@ -98,9 +151,14 @@ def link_status(link: dict) -> str:
 
 
 def with_status(link: dict) -> dict:
-    """Copy of a link dict with the derived `status` field added."""
+    """Client-safe copy: adds `status`/`password_protected`, strips the verifier.
+
+    The PBKDF2 record (`pw`) never leaves the server — API consumers only see
+    the boolean `password_protected` flag (#508).
+    """
     d = dict(link)
     d["status"] = link_status(link)
+    d["password_protected"] = bool(d.pop("pw", None))
     return d
 
 
@@ -144,6 +202,7 @@ def create_link(
     max_downloads: int | None = None,
     owner: str = "",
     owner_role: str = "user",
+    password: str | None = None,
 ) -> dict:
     """Create a share link for an existing file or directory.
 
@@ -155,6 +214,8 @@ def create_link(
         raise ValueError(f"Path not found: {abs_path}")
 
     expires_at, limit = _validate_options(expires_in_days, max_downloads)
+    pw_clean = _validate_password(password)
+    pw_rec = hash_password(pw_clean) if pw_clean is not None else None
 
     label = (name or "").strip() or os.path.basename(abs_path.rstrip("/")) or abs_path
     if len(label) > 200:
@@ -174,12 +235,17 @@ def create_link(
         "owner": owner,
         "owner_role": owner_role,
     }
+    if pw_rec:
+        link["pw"] = pw_rec
 
     with _LOCK:
         store = _load()
         store["links"].append(link)
         _save(store)
-    logger.info("Share link created for %s (expires=%s max_dl=%s)", abs_path, expires_at, limit)
+    # Never log the password — only whether the link is protected (#508).
+    logger.info(
+        "Share link created for %s (expires=%s max_dl=%s protected=%s)", abs_path, expires_at, limit, bool(pw_rec)
+    )
     return dict(link)
 
 
@@ -193,6 +259,7 @@ def create_multi_link(
     max_downloads: int | None = None,
     owner: str = "",
     owner_role: str = "user",
+    password: str | None = None,
 ) -> dict:
     """Create ONE share link covering several files (Photo Station multi-share).
 
@@ -219,6 +286,8 @@ def create_multi_link(
         raise ValueError("At least one existing file is required")
 
     expires_at, limit = _validate_options(expires_in_days, max_downloads)
+    pw_clean = _validate_password(password)
+    pw_rec = hash_password(pw_clean) if pw_clean is not None else None
     label = (name or "").strip() or f"{len(clean)} photo{'s' if len(clean) != 1 else ''}"
     if len(label) > 200:
         label = label[:200]
@@ -236,12 +305,20 @@ def create_multi_link(
         "owner": owner,
         "owner_role": owner_role,
     }
+    if pw_rec:
+        link["pw"] = pw_rec
 
     with _LOCK:
         store = _load()
         store["links"].append(link)
         _save(store)
-    logger.info("Multi share link created for %d files (expires=%s max_dl=%s)", len(clean), expires_at, limit)
+    logger.info(
+        "Multi share link created for %d files (expires=%s max_dl=%s protected=%s)",
+        len(clean),
+        expires_at,
+        limit,
+        bool(pw_rec),
+    )
     return dict(link)
 
 
@@ -252,6 +329,7 @@ def create_album_link(
     max_downloads: int | None = None,
     owner: str = "",
     owner_role: str = "user",
+    password: str | None = None,
 ) -> dict:
     """Create a public link for a Photos album (live view).
 
@@ -265,6 +343,8 @@ def create_album_link(
         raise ValueError("Album not found")
 
     expires_at, limit = _validate_options(expires_in_days, max_downloads)
+    pw_clean = _validate_password(password)
+    pw_rec = hash_password(pw_clean) if pw_clean is not None else None
     label = (name or "").strip() or str(album.get("name") or "Photos album")
     if len(label) > 200:
         label = label[:200]
@@ -283,12 +363,20 @@ def create_album_link(
         "owner": owner,
         "owner_role": owner_role,
     }
+    if pw_rec:
+        link["pw"] = pw_rec
 
     with _LOCK:
         store = _load()
         store["links"].append(link)
         _save(store)
-    logger.info("Album share link created for album %s (expires=%s max_dl=%s)", album_id, expires_at, limit)
+    logger.info(
+        "Album share link created for album %s (expires=%s max_dl=%s protected=%s)",
+        album_id,
+        expires_at,
+        limit,
+        bool(pw_rec),
+    )
     return dict(link)
 
 

@@ -86,6 +86,10 @@ export async function renderShareLinksPage(body) {
                     <label for="slNewMaxDl">Max downloads</label>
                     <input id="slNewMaxDl" class="ui-input" data-testid="sl-new-maxdl" type="number" min="1" placeholder="∞">
                 </div>
+                <div class="ui-field">
+                    <label for="slNewPassword">Password (optional)</label>
+                    <input id="slNewPassword" class="ui-input" data-testid="sl-new-password" type="password" autocomplete="new-password" placeholder="none">
+                </div>
             </div>
             <div class="ui-form-actions">
                 <button id="slCreateBtn" class="ui-btn primary" data-testid="sl-create-btn">${uiIcon('plus', ICON_SIZES.sm)} Create link</button>
@@ -162,7 +166,7 @@ async function loadLinks() {
                     : escapeHtml(link.path);
             return `<tr data-testid="sl-row-${escapeAttr(link.id)}">
                 <td>
-                    <div>${escapeHtml(link.name)}</div>
+                    <div>${escapeHtml(link.name)}${link.password_protected ? ` <span class="ui-tag is-warn" title="Password protected">${uiIcon('lock', ICON_SIZES.sm)} Protected</span>` : ''}</div>
                     <p class="ui-muted path sl-url-cell" title="${escapeAttr(_linkUrl(link.token))}">${escapeHtml(_linkUrl(link.token))}</p>
                 </td>
                 <td class="path">${pathCell}</td>
@@ -212,10 +216,14 @@ async function createLink() {
         if (expires) payload.expires_in_days = Number(expires);
         const maxDownloads = parseInt(shell.view.querySelector('#slNewMaxDl')?.value || '', 10);
         if (maxDownloads > 0) payload.max_downloads = maxDownloads;
+        const password = shell.view.querySelector('#slNewPassword')?.value || '';
+        if (password) payload.password = password;
 
         const link = await apiRequest('/api/share-links', { method: 'POST', body: payload });
         pathEl.value = '';
         shell.view.querySelector('#slNewName').value = '';
+        const pwEl = shell.view.querySelector('#slNewPassword');
+        if (pwEl) pwEl.value = '';
         notify({ kind: 'success', message: `Share link created for “${link.name}”` });
         await loadLinks();
     } catch (err) {

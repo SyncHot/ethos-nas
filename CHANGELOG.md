@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.67.0] - 2026-12-26
+### Added
+
+- Shared Links: links can now be password protected — an optional password at creation (stored as a salted PBKDF2 hash, never plaintext), a password prompt for recipients, timing-safe verification and a "Protected" badge in the list; the download counter and expiry keep working on protected links (#508).
+
 ## [2.66.0] - 2026-12-26
 ### Added
 

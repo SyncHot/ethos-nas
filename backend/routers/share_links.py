@@ -26,6 +26,8 @@ so the share follows the album and dies with it.
 """
 
 import asyncio
+import hashlib
+import hmac
 import html
 import io
 import json
@@ -75,6 +77,15 @@ class ShareLinkCreate(BaseModel):
     name: str | None = Field(None, max_length=200, description="Display label (defaults to basename / 'N photos')")
     expires_in_days: float | None = Field(None, gt=0, description="Optional expiry in days")
     max_downloads: int | None = Field(None, gt=0, description="Optional download cap")
+    password: str | None = Field(
+        None,
+        max_length=128,
+        description="Optional password — stored as a salted PBKDF2 hash, verified timing-safe (#508)",
+    )
+
+
+class ShareLinkVerify(BaseModel):
+    password: str = Field(..., max_length=128)
 
 
 def _public_url(request: Request, token: str) -> str:
@@ -117,6 +128,7 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
                 max_downloads=body.max_downloads,
                 owner=username,
                 owner_role=role,
+                password=body.password,
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
@@ -130,6 +142,7 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
                 max_downloads=body.max_downloads,
                 owner=username,
                 owner_role=role,
+                password=body.password,
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
@@ -144,6 +157,7 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
                 max_downloads=body.max_downloads,
                 owner=username,
                 owner_role=role,
+                password=body.password,
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
@@ -238,6 +252,133 @@ def _safe_child(root: str, rel: str) -> str:
     if target != root_real and not target.startswith(root_real + os.sep):
         raise HTTPException(status_code=400, detail="Path escapes the shared folder")
     return target
+
+
+# ---------------------------------------------------------------------------
+# Password gate (#508) — optional per-link password, cookie session after a
+# timing-safe verify. The plaintext password never appears in logs, URLs or
+# responses; only the PBKDF2 verifier stays in the store.
+# ---------------------------------------------------------------------------
+
+_COOKIE_PREFIX = "sl_auth_"
+_COOKIE_MAX_AGE = 24 * 3600  # seconds; capped by the link's own expiry
+
+
+def _cookie_name(link_id: str) -> str:
+    return _COOKIE_PREFIX + str(link_id)[:16]
+
+
+def _sign_session(link_id: str, exp: int) -> str:
+    msg = f"{link_id}|{exp}".encode()
+    return hmac.new(settings.JWT_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def _password_ok(link: dict, request: Request) -> bool:
+    """True when the link is unprotected or a valid session cookie is present."""
+    if not link.get("pw"):
+        return True
+    raw = request.cookies.get(_cookie_name(str(link.get("id"))), "")
+    exp_s, _, sig = raw.rpartition(".")
+    if not exp_s or not sig:
+        return False
+    try:
+        exp = int(exp_s)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    return hmac.compare_digest(sig, _sign_session(str(link.get("id")), exp))
+
+
+def _require_password(link: dict, request: Request) -> None:
+    """403 (readable detail, no disk path) when a protected link lacks a session."""
+    if link.get("pw") and not _password_ok(link, request):
+        raise HTTPException(status_code=403, detail="This share link is password protected")
+
+
+_PASSWORD_PROMPT = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password required — EthOS NAS</title>
+<style>
+  body {{ background:#0b1220; color:#e2e8f0; font-family:system-ui,-apple-system,'Segoe UI',sans-serif;
+         min-height:100vh; display:flex; align-items:center; justify-content:center; margin:0; }}
+  .box {{ background:#111a2c; border:1px solid #1e293b; border-radius:13px; padding:28px 30px;
+          width:min(92vw,360px); }}
+  h1 {{ font-size:16px; margin:0 0 6px; }}
+  p {{ font-size:13px; color:#94a3b8; margin:0 0 16px; }}
+  input {{ width:100%; box-sizing:border-box; background:#0f172a; border:1px solid #1e293b; color:#e2e8f0;
+           border-radius:9px; padding:10px 12px; font-size:14px; margin-bottom:12px; }}
+  button {{ width:100%; background:#0e7490; border:none; color:#fff; font-size:14px; font-weight:600;
+            padding:10px; border-radius:9px; cursor:pointer; }}
+  button:hover {{ background:#0891b2; }}
+  .err {{ color:#f87171; font-size:12.5px; min-height:16px; margin-top:10px; }}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Password required</h1>
+  <p>This share link is protected. Enter its password to continue.</p>
+  <form id="f">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" autofocus>
+    <button type="submit">Unlock</button>
+  </form>
+  <div class="err" id="err"></div>
+</div>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {{
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+  try {{
+    const r = await fetch(location.pathname + '/verify', {{
+      method: 'POST',
+      headers: {{'Content-Type': 'application/json'}},
+      body: JSON.stringify({{password: document.getElementById('pw').value}}),
+    }});
+    if (r.ok) {{ location.reload(); return; }}
+    const d = await r.json().catch(() => ({{}}));
+    err.textContent = (d && d.detail) || 'Incorrect password';
+  }} catch (ex) {{
+    err.textContent = 'Verification failed — try again';
+  }}
+}});
+</script>
+</body>
+</html>
+"""
+
+
+@router.post("/public/{token}/verify")
+async def public_link_verify(token: str, body: ShareLinkVerify, response: Response) -> dict:
+    """Check a protected link's password and open a 24 h (max) cookie session.
+
+    Timing-safe verification lives in the service (hmac.compare_digest on the
+    PBKDF2 derived keys). Failures log only the link id — never the secret.
+    """
+    link = _resolve_link(token)
+    if not link.get("pw"):
+        return {"ok": True, "protected": False}
+    if not svc.verify_password(link, body.password):
+        logger.warning("Share link %s: failed password attempt", str(link.get("id"))[:8])
+        raise HTTPException(status_code=403, detail="Incorrect password for this share link")
+
+    link_id = str(link.get("id"))
+    exp = int(time.time()) + _COOKIE_MAX_AGE
+    exp_dt = svc.parse_iso(link.get("expires_at"))
+    if exp_dt is not None:
+        exp = min(exp, int(exp_dt.timestamp()))
+    response.set_cookie(
+        _cookie_name(link_id),
+        value=f"{exp}.{_sign_session(link_id, exp)}",
+        max_age=max(1, exp - int(time.time())),
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return {"ok": True, "protected": True}
 
 
 # ---------------------------------------------------------------------------
@@ -354,7 +495,7 @@ def _video_thumb(path: str) -> bytes | None:
 
 
 @router.get("/public/{token}", response_model=None)
-async def public_link(token: str):
+async def public_link(token: str, request: Request):
     """Serve a share link without authentication.
 
     Files → attachment download (Range-capable via FileResponse).
@@ -364,6 +505,13 @@ async def public_link(token: str):
     download + "download all" .zip), no account or external assets needed.
     """
     link = _resolve_link(token)
+
+    if link.get("pw") and not _password_ok(link, request):
+        # Browser navigation gets a self-contained password prompt (403);
+        # API clients get the readable JSON error — never a disk path.
+        if "text/html" in request.headers.get("accept", ""):
+            return HTMLResponse(_PASSWORD_PROMPT, status_code=403)
+        raise HTTPException(status_code=403, detail="This share link is password protected")
 
     if link.get("files"):
         return HTMLResponse(_multi_page_html(link))
@@ -406,10 +554,11 @@ async def public_link(token: str):
 
 
 @router.get("/public/{token}/download")
-async def public_link_file(token: str, file: str = Query(...)) -> FileResponse:
+async def public_link_file(token: str, request: Request, file: str = Query(...)) -> FileResponse:
     """Download one file from a shared directory (traversal-safe) or by display
     name from a multi-file link."""
     link = _resolve_link(token)
+    _require_password(link, request)
 
     if link.get("files"):
         entry = _multi_entry_by_name(link, file)
@@ -428,10 +577,11 @@ async def public_link_file(token: str, file: str = Query(...)) -> FileResponse:
 
 
 @router.get("/public/{token}/thumb", response_model=None)
-async def public_link_thumb(token: str, file: str = Query(...)):
+async def public_link_thumb(token: str, request: Request, file: str = Query(...)):
     """WebP thumbnail for one file of a multi-file link (images via PIL,
     videos via ffmpeg frame grab). Falls back to a placeholder SVG."""
     link = _resolve_link(token)
+    _require_password(link, request)
     if not link.get("files"):
         raise HTTPException(status_code=404, detail="This share link has no files")
     entry = _multi_entry_by_name(link, file)
@@ -478,9 +628,10 @@ def _cleanup_stale_zips() -> None:
 
 
 @router.get("/public/{token}/zip")
-async def public_link_zip(token: str):
+async def public_link_zip(token: str, request: Request):
     """All files of a multi-file link as one .zip download."""
     link = _resolve_link(token)
+    _require_password(link, request)
     if not link.get("files"):
         raise HTTPException(status_code=404, detail="This share link has no files")
     entries = _multi_entries(link)

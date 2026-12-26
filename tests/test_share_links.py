@@ -347,6 +347,128 @@ def part_a2_multi(token) -> int:
     return failures
 
 
+def part_c_password(token) -> int:
+    """Password protection (#508): 403 without/wrong password, session cookie
+    after a timing-safe verify, counter still enforced, no secret in logs."""
+    print("\nPart C — password protection (#508)")
+    import urllib.request as _ur
+
+    failures = 0
+    PW = "correct horse battery staple"
+    tmpdir = FX.scoped_tmpdir(prefix="ethos-shares-pw-", writable=False)
+    probe = os.path.join(tmpdir, "secret.txt")
+    payload_a = b"password protected payload\n"
+    FX.write_bytes(probe, payload_a)
+    created_ids: list[str] = []
+    try:
+        code, link = api("POST", "/api/share-links", token, {"path": probe, "password": PW})
+        if not check("create with password → 200", code == 200 and isinstance(link, dict), f"HTTP {code} {link}"):
+            return failures
+        created_ids.append(str(link.get("id")))
+        tok = str(link.get("token"))
+
+        blob = json.dumps(link)
+        if not check(
+            "create response: protected flag, no verifier/plaintext leak",
+            link.get("password_protected") is True and "pw" not in link and PW not in blob,
+            blob[:160],
+        ):
+            failures += 1
+
+        status, body = http_get(f"{BASE}/api/share-links/public/{tok}")
+        try:
+            detail = str(json.loads(body.decode()).get("detail", ""))
+        except Exception:
+            detail = body.decode(errors="replace")
+        if not check(
+            "public GET without password → 403 (readable, no disk path)",
+            status == 403 and "password" in detail.lower() and tmpdir not in detail,
+            f"HTTP {status} {detail[:120]!r}",
+        ):
+            failures += 1
+
+        code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
+        if not check("verify wrong password → 403", code == 403, f"HTTP {code} {data}"):
+            failures += 1
+
+        req = _ur.Request(
+            f"{BASE}/api/share-links/public/{tok}/verify",
+            data=json.dumps({"password": PW}).encode(),
+            method="POST",
+        )
+        req.add_header("Content-Type", "application/json")
+        cookie = ""
+        try:
+            with _ur.urlopen(req, timeout=30) as resp:
+                vcode, vbody = resp.status, json.loads(resp.read().decode())
+                for sc in resp.headers.get_all("Set-Cookie") or []:
+                    if sc.startswith("sl_auth_"):
+                        cookie = sc.split(";")[0]
+        except urllib.error.HTTPError as e:
+            vcode, vbody = e.code, None
+        if not check(
+            "verify correct password → 200 + session cookie",
+            vcode == 200 and (vbody or {}).get("ok") and bool(cookie),
+            f"HTTP {vcode} cookie={cookie[:24]!r}",
+        ):
+            failures += 1
+        else:
+            req = _ur.Request(f"{BASE}/api/share-links/public/{tok}")
+            req.add_header("Cookie", cookie)
+            with _ur.urlopen(req, timeout=30) as resp:
+                status, body = resp.status, resp.read()
+            if not check(
+                "public GET with session → 200 + exact bytes", status == 200 and body == payload_a, f"HTTP {status}"
+            ):
+                failures += 1
+
+        # Tampered signature must be rejected (HMAC-bound session).
+        req = _ur.Request(f"{BASE}/api/share-links/public/{tok}")
+        req.add_header("Cookie", f"sl_auth_{str(link.get('id'))[:16]}.9999999999.deadbeef")
+        try:
+            with _ur.urlopen(req, timeout=30) as resp:
+                tstatus = resp.status
+        except urllib.error.HTTPError as e:
+            tstatus = e.code
+        if not check("tampered session cookie → 403", tstatus == 403, f"HTTP {tstatus}"):
+            failures += 1
+
+        code, mine = api("GET", "/api/share-links", token)
+        row = next((l for l in (mine or {}).get("links", []) if l.get("id") == link.get("id")), None)
+        if not check(
+            "download counter enforced on protected link (1 after session GET)",
+            bool(row) and row.get("downloads") == 1 and row.get("password_protected") is True,
+            str(row)[:160],
+        ):
+            failures += 1
+
+        # Directory link with password: JSON 403 without a session.
+        code, dlink = api("POST", "/api/share-links", token, {"path": tmpdir, "password": PW})
+        if code == 200 and isinstance(dlink, dict):
+            created_ids.append(str(dlink.get("id")))
+            status, body = http_get(f"{BASE}/api/share-links/public/{dlink.get('token')}")
+            if not check("protected dir listing → 403", status == 403, f"HTTP {status}"):
+                failures += 1
+        else:
+            if not check("create protected dir link → 200", False, f"HTTP {code} {dlink}"):
+                failures += 1
+
+        # No plaintext secret in the event log (admin-only endpoint; skipped
+        # for non-admin accounts).
+        code, logs = api("GET", "/api/logs?limit=200", token)
+        if code == 200:
+            dump = json.dumps(logs)
+            if not check("no plaintext password in /api/logs", PW not in dump and "wrong-pass" not in dump):
+                failures += 1
+        else:
+            print(f"  [SKIP] log audit needs admin (HTTP {code})")
+    finally:
+        for lid in created_ids:
+            api("DELETE", f"/api/share-links/{lid}", token)
+        FX.rmtree(tmpdir)
+    return failures
+
+
 def part_b(token) -> int:
     print("\nPart B — UI (Playwright)")
     try:
@@ -374,6 +496,9 @@ def part_b(token) -> int:
         FX.write_bytes(probe, b"ui share probe\n")
         code, seed = api("POST", "/api/share-links", token, {"path": probe})
         seeded_id = str(seed.get("id")) if isinstance(seed, dict) and seed.get("id") is not None else ""
+        # Second seed: password-protected link → the list must badge it (#508).
+        code, seed_pw = api("POST", "/api/share-links", token, {"path": probe, "password": "ui-seed-pw"})
+        seeded_pw_id = str(seed_pw.get("id")) if isinstance(seed_pw, dict) and seed_pw.get("id") is not None else ""
 
         try:
             page.goto(BASE, wait_until="networkidle")
@@ -418,6 +543,22 @@ def part_b(token) -> int:
                 chip.inner_text() if chip.count() else "no chip",
             ):
                 failures += 1
+
+            # #508: optional password field at creation + protected badge.
+            if not check(
+                "create form offers a password field",
+                page.locator('[data-testid="sl-new-password"]').count() > 0,
+            ):
+                failures += 1
+            try:
+                row_pw = page.locator(f'[data-testid="sl-row-{seeded_pw_id}"]')
+                row_pw.wait_for(state="visible", timeout=10_000)
+                row_text = row_pw.inner_text() or ""
+                if not check("protected link badged in list", "Protected" in row_text, row_text[:160]):
+                    failures += 1
+            except Exception as e:
+                if not check("protected link badged in list", False, str(e)[:150]):
+                    failures += 1
 
             # Create a second link from the form.
             page.fill('[data-testid="sl-new-path"]', probe)
@@ -542,6 +683,7 @@ def main() -> int:
 
     total = part_a(token)
     total += part_a2_multi(token)
+    total += part_c_password(token)
     total += part_b(token)
 
     print(f"\n{'=' * 50}\nRESULT: {'PASS' if total == 0 else f'{total} FAILURE(S)'}")
