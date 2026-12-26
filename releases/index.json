@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T03:39:53+00:00",
+  "generated_at": "2026-12-26T04:40:26+00:00",
   "latest": {
-    "version": "2.75.2",
-    "git_sha": "95f210a",
-    "git_sha_full": "95f210a23b4a8793f9d0fc424b5e9c6f7642541d",
-    "build": 1378,
-    "released_at": "2026-12-26T03:39:53+00:00",
-    "notes": "Setup: successful first-run claim now removes the plaintext first-boot credentials file",
-    "artifact": "dist/v2.75.2.tar.gz",
-    "sha256": "6d967ddcbfdcfa0e6961e561ef8c93bca36d2b7a487d92aa89946cfe9e86fbb9",
-    "artifact_size": 13921766
+    "version": "2.75.3",
+    "git_sha": "3c0950d",
+    "git_sha_full": "3c0950d95a44b29a321419446bf7ebd948092d89",
+    "build": 1382,
+    "released_at": "2026-12-26T04:40:26+00:00",
+    "notes": "Packages: installing over a stale root-owned package dir now stops leftover containers first and names them if reclaim still fails",
+    "artifact": "dist/v2.75.3.tar.gz",
+    "sha256": "0e545637cf0d30290e67f98ebd26c67de88628b904e78f1db26136fd1ec41172",
+    "artifact_size": 13924440
   },
   "releases": [
+    {
+      "version": "2.75.3",
+      "git_sha": "3c0950d",
+      "git_sha_full": "3c0950d95a44b29a321419446bf7ebd948092d89",
+      "build": 1382,
+      "released_at": "2026-12-26T04:40:26+00:00",
+      "notes": "Packages: installing over a stale root-owned package dir now stops leftover containers first and names them if reclaim still fails",
+      "artifact": "dist/v2.75.3.tar.gz",
+      "sha256": "0e545637cf0d30290e67f98ebd26c67de88628b904e78f1db26136fd1ec41172",
+      "artifact_size": 13924440
+    },
     {
       "version": "2.75.2",
       "git_sha": "95f210a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.78.tar.gz",
       "sha256": "3f3e0d4cf7d68a3cabbf70760085ad0e811a8d2a0c88273b4e9adbb2c7117d6a",
       "artifact_size": 13798782
-    },
-    {
-      "version": "2.58.77",
-      "git_sha": "ffea1d5",
-      "git_sha_full": "ffea1d57eb0b26fa86b9c22add7bae4b08ca4e25",
-      "build": 1303,
-      "released_at": "2026-12-25T11:39:58+00:00",
-      "notes": "Robustness: package installs reap killed processes after timeouts, file-event broadcasts fan out to all clients, Downloads task history capped in memory",
-      "artifact": "dist/v2.58.77.tar.gz",
-      "sha256": "bbaf24c9f0de1b36f559518b0f57b8220e608debc2ad578ce810f1127728452e",
-      "artifact_size": 13797159
     }
   ]
 }
