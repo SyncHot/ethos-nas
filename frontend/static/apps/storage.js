@@ -436,6 +436,50 @@ async function openShareQuotaDialog(share) {
     _runSection('shares');
 }
 
+// ── Per-share WebDAV toggle (#514, backend #513) ────────────────────────────
+
+// Backend name rule (webdav_service._NAME_RE): ^[A-Za-z0-9_][A-Za-z0-9_\-.]{0,63}$.
+function _webdavName(share) {
+    let name = String(share?.name || share?.key || '').replace(/[^A-Za-z0-9_\-.]/g, '-');
+    if (!/^[A-Za-z0-9_]/.test(name)) name = `dav-${name}`;
+    return name.slice(0, 64);
+}
+
+async function enableWebdavShare(shares, btn) {
+    const share = shares.find((item) => item.key === btn.getAttribute('data-webdav-enable'));
+    if (!share) return;
+    const name = _webdavName(share);
+    btn.disabled = true;
+    try {
+        await apiRequest('/api/shares/webdav', { method: 'POST', body: { name, path: share.path } });
+        notify({ kind: 'success', message: `WebDAV share "${name}" enabled (${share.path})` });
+    } catch (err) {
+        btn.disabled = false;
+        const msg = err?.detail || err?.message || 'Unknown error';
+        notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        logError('Storage: WebDAV enable failed', String(msg));
+        return;
+    }
+    _runSection('shares');
+}
+
+async function disableWebdavShare(btn) {
+    const name = btn.getAttribute('data-webdav-disable');
+    if (!name) return;
+    btn.disabled = true;
+    try {
+        await apiRequest(`/api/shares/webdav/${encodeURIComponent(name)}`, { method: 'DELETE' });
+        notify({ kind: 'success', message: `WebDAV share "${name}" disabled` });
+    } catch (err) {
+        btn.disabled = false;
+        const msg = err?.detail || err?.message || 'Unknown error';
+        notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        logError('Storage: WebDAV disable failed', String(msg));
+        return;
+    }
+    _runSection('shares');
+}
+
 async function loadSharesTab(isCurrent) {
     const content = shell.view;
     // The shares surface is admin-only (require_admin) — show the friendly
@@ -449,9 +493,15 @@ async function loadSharesTab(isCurrent) {
     shell.setStatus('Loading shared folders…');
 
     try {
-        const data = await apiRequest('/api/storage/shares');
+        // WebDAV state (#514) is best-effort: an older backend without the
+        // toggle API must not break the quota table — it degrades to "off".
+        const [data, davData] = await Promise.all([
+            apiRequest('/api/storage/shares'),
+            apiRequest('/api/shares/webdav').catch(() => ({ shares: [] })),
+        ]);
         if (!isCurrent()) return;
         const shares = data.shares || [];
+        const davByPath = new Map((davData.shares || []).map((s) => [s.path, s]));
 
         const rows = shares.map((share) => {
             const used = Number(share.used_bytes) || 0;
@@ -469,11 +519,17 @@ async function loadSharesTab(isCurrent) {
                        </div>
                    </td>`
                 : `<td class="num"><span class="ui-muted">unlimited</span></td><td class="num"><span class="ui-muted">—</span></td>`;
+            const dav = davByPath.get(share.path);
+            const davCell = dav
+                ? `<td><span class="ui-tag is-success" title="/dav/${escapeAttr(dav.name)}" data-testid="storage-share-webdav-on-${escapeAttr(share.key)}">on</span>
+                       <button class="ui-btn small" data-webdav-disable="${escapeAttr(dav.name)}" data-testid="storage-share-webdav-toggle-${escapeAttr(share.key)}">Disable</button></td>`
+                : `<td><button class="ui-btn small" data-webdav-enable="${escapeAttr(share.key)}" data-testid="storage-share-webdav-toggle-${escapeAttr(share.key)}">Enable WebDAV</button></td>`;
             return `<tr data-testid="storage-shares-row-${escapeAttr(share.key)}">
                 <td>${uiIcon('folder', ICON_SIZES.md)} ${escapeHtml(share.name)}</td>
                 <td><span class="ui-tag is-info">${escapeHtml(share.path)}</span></td>
                 <td class="num">${escapeHtml(formatBytes(used))}</td>
                 ${limitCell}
+                ${davCell}
                 <td class="num"><button class="ui-btn small" data-share-quota="${escapeAttr(share.key)}" data-testid="storage-share-edit-${escapeAttr(share.key)}">Edit limit</button></td>
             </tr>`;
         }).join('');
@@ -490,7 +546,7 @@ async function loadSharesTab(isCurrent) {
                 </div>
             </div>
             ${shares.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table">
-                    <thead><tr><th>Share</th><th>Path</th><th class="num">Used</th><th class="num">Limit</th><th class="num">Use%</th><th class="num"></th></tr></thead>
+                    <thead><tr><th>Share</th><th>Path</th><th class="num">Used</th><th class="num">Limit</th><th class="num">Use%</th><th>WebDAV</th><th class="num"></th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table></div></div>`
                 : emptyState({ icon: 'folder', title: 'No shared folders', hint: 'Mount a volume or create a folder under /mnt or /media.' })}`;
@@ -500,6 +556,12 @@ async function loadSharesTab(isCurrent) {
                 const share = shares.find((item) => item.key === btn.getAttribute('data-share-quota'));
                 if (share) openShareQuotaDialog(share);
             });
+        });
+        content.querySelectorAll('[data-webdav-enable]').forEach((btn) => {
+            btn.addEventListener('click', () => enableWebdavShare(shares, btn));
+        });
+        content.querySelectorAll('[data-webdav-disable]').forEach((btn) => {
+            btn.addEventListener('click', () => disableWebdavShare(btn));
         });
         content.querySelector('[data-refresh-shares]')?.addEventListener('click', () => _runSection('shares'));
         applyBarWidths(content);

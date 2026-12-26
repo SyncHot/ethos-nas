@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.71.0] - 2026-12-26
+### Added
+
+- Storage: the Shares tab now has a per-folder WebDAV toggle — enable or disable WebDAV access for any shared folder straight from the table (Enable/Disable button, "on" tag with the `/dav/<share>` mount path); success and errors are reported through the notification center and the view refreshes after every change (#514).
+
 ## [2.70.0] - 2026-12-26
 ### Added
 
