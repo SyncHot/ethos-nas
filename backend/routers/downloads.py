@@ -55,6 +55,7 @@ from pydantic import BaseModel, Field
 from backend.config import settings
 from backend.routers.auth import require_admin
 from backend.services import path_scope, pressure_guard, user_data
+from backend.services import download_nzb
 from backend.services import download_rss
 from backend.services.bencode import parse_magnet as _parse_magnet
 from backend.services.bencode import parse_torrent as _parse_torrent
@@ -1475,6 +1476,26 @@ def _public(task: dict) -> dict:
             }
             for f in (task.get("_files") or [])
         ]
+    if task.get("kind") == "nzb":
+        # Metadata-only Usenet task (#506): expose the per-file summary; the
+        # full segment list stays internal (`_nzb`, persisted) for the future
+        # NNTP client — dumping ~20k segments onto the task list would be
+        # disproportionate.
+        nzb = task.get("_nzb") or {}
+        out["nzb"] = {
+            "file_count": int(nzb.get("file_count") or 0),
+            "segment_count": int(nzb.get("segment_count") or 0),
+            "total_bytes": int(nzb.get("total_bytes") or 0),
+            "files": [
+                {
+                    "name": f.get("name", ""),
+                    "groups": list(f.get("groups") or []),
+                    "size": int(f.get("size") or 0),
+                    "segment_count": len(f.get("segments") or []),
+                }
+                for f in (nzb.get("files") or [])
+            ],
+        }
     return out
 
 
@@ -1955,6 +1976,15 @@ async def _pump_scoped() -> None:
                 continue
             if float(t.get("_next_retry_at") or 0) > _now():
                 continue  # backoff — the retry timer will call the pump again
+            if t.get("kind") == "nzb":
+                # NNTP client is not implemented yet (#506): a metadata-only
+                # task must never reach the HTTP engine — surface the readable
+                # message instead (same pattern as the ENGINE_MISSING notices).
+                t["status"] = "error"
+                t["error"] = download_nzb.NNTP_NOT_IMPLEMENTED
+                _save_tasks()
+                _notify_status_change(t, "waiting", "error")
+                continue
             if len(_active) + len(started) >= limit:
                 break
             disk_error = _check_disk_space(t, cfg)
@@ -2881,6 +2911,138 @@ async def add_torrent(files: list[UploadFile] = File(...), folder: str = "", cat
     if not created:
         detail = "; ".join(f"{e['file']}: {e['error']}" for e in errors) or "no files uploaded"
         raise HTTPException(status_code=400, detail=f"No torrents queued — {detail}")
+
+    _tasks.extend(created)
+    _save_tasks()
+    await _pump()
+    return {"queued": [_public(t) for t in created], "errors": errors}
+
+
+def _nzb_task_name(raw_name: str) -> str:
+    """Task name for an .nzb upload/path: basename without the extension."""
+    name = os.path.basename(str(raw_name or "").replace("\\", "/")).strip()
+    if name.lower().endswith(".nzb"):
+        name = name[:-4]
+    return name.strip() or "nzb-task"
+
+
+def _make_nzb_task(target_dir: str, info: dict, name: str, category: str) -> dict:
+    """Build (not yet persisted) a metadata-only Usenet task (#506).
+
+    ``path`` is the folder the future NNTP client will fill (same convention
+    as debrid tasks); ``_nzb`` carries the parsed file/segment metadata and
+    persists with the task for that client.
+    """
+    return {
+        "id": _uid(),
+        # Synthetic identity — there is no NNTP URL yet; keeps the task list
+        # readable and duplicate detection meaningful per destination.
+        "url": f"nzb://{name}",
+        "name": name,
+        "path": os.path.abspath(os.path.join(target_dir, name)),
+        "kind": "nzb",
+        "_allow_private": _is_admin(),
+        "owner": _owner(),
+        "source": "auto",
+        "status": "waiting",
+        "size": int(info.get("total_bytes") or 0),
+        "downloaded": 0,
+        "speed": 0,
+        "error": "",
+        "category": category,
+        "_nzb": info,
+        "created_at": _now(),
+        "started_at": 0,
+        "finished_at": 0,
+    }
+
+
+@router.post("/tasks/nzb")
+async def add_nzb(
+    files: Optional[list[UploadFile]] = File(None),
+    path: str = "",
+    folder: str = "",
+    category: str = "",
+):
+    """Upload one or more .nzb files (or point at one on the NAS) → queue.
+
+    Each file is parsed locally (stdlib XML, nzb 1.0) into a ``kind="nzb"``
+    task carrying its file/segment metadata — the NNTP client that downloads
+    the segments lands in a follow-up ticket (#506 scope note). Files that
+    fail to parse are reported in `errors` without aborting the rest of the
+    batch, exactly like `.torrent` uploads.
+
+    Destination precedence matches `POST /tasks`: explicit `folder`, then the
+    category's save path, then the configured download directory. The optional
+    `path` query parameter queues an .nzb already on the NAS (absolute/`~` or
+    relative to the download dir, scope-sanitized like every path endpoint).
+    """
+    cfg = _load_config()
+    if not pressure_guard.heavy_work_allowed():
+        raise HTTPException(
+            status_code=503, detail="The NAS is low on memory — try again in a moment", headers={"Retry-After": "30"}
+        )
+
+    folder = (folder or "").strip()
+    category = (category or "").strip()[:64]
+    category_dir = _category_target(cfg, category) if category else ""
+    if folder:
+        # Absolute path or a subpath of download_dir; role-scoped like add_task.
+        if os.path.isabs(folder) or folder.startswith("~"):
+            target_dir = path_scope.sanitize(folder)
+        else:
+            target_dir = path_scope.sanitize(os.path.join(cfg["download_dir"], folder.rstrip("/")))
+    elif category_dir:
+        target_dir = category_dir
+    else:
+        target_dir = cfg["download_dir"]
+
+    created: list[dict] = []
+    errors: list[dict] = []
+
+    def _queue_one(raw_name: str, data: bytes) -> None:
+        try:
+            info = download_nzb.parse_nzb(data)
+        except download_nzb.NzbParseError as exc:
+            errors.append({"file": raw_name or "unknown", "error": str(exc)})
+            return
+        created.append(_make_nzb_task(target_dir, info, _nzb_task_name(raw_name), category))
+
+    for f in files or []:
+        data = await f.read()
+        _queue_one(f.filename or "", data)
+
+    path = (path or "").strip()
+    if path:
+        resolved = (
+            path_scope.sanitize(path)
+            if os.path.isabs(path) or path.startswith("~")
+            else path_scope.sanitize(os.path.join(cfg["download_dir"], path.lstrip("/")))
+        )
+        try:
+            size = os.path.getsize(resolved)
+        except OSError as exc:
+            errors.append({"file": path, "error": f"cannot read file: {exc}"})
+        else:
+            if size > download_nzb.MAX_PAYLOAD_BYTES:
+                errors.append(
+                    {
+                        "file": path,
+                        "error": f".nzb file is larger than {download_nzb.MAX_PAYLOAD_BYTES // (1024 * 1024)} MiB",
+                    }
+                )
+            else:
+                try:
+                    with open(resolved, "rb") as fh:
+                        data = fh.read()
+                except OSError as exc:
+                    errors.append({"file": path, "error": f"cannot read file: {exc}"})
+                else:
+                    _queue_one(os.path.basename(resolved), data)
+
+    if not created:
+        detail = "; ".join(f"{e['file']}: {e['error']}" for e in errors) or "no files uploaded"
+        raise HTTPException(status_code=400, detail=f"No NZB files queued — {detail}")
 
     _tasks.extend(created)
     _save_tasks()

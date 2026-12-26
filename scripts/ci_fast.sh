@@ -76,6 +76,7 @@ for t in tests/test_stores.py \
     tests/test_debrid_service.py \
     tests/test_download_config.py \
     tests/test_download_tasks.py \
+    tests/test_download_nzb.py \
     tests/test_download_transfer.py \
     tests/test_rss_service.py \
     tests/test_ws_contract.py \
