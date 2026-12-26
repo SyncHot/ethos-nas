@@ -421,8 +421,6 @@ def _run_ssh(
         "-p",
         str(rec.get("_port")),
         "-o",
-        "BatchMode=yes",
-        "-o",
         f"ConnectTimeout={CONNECT_TIMEOUT_S}",
         "-o",
         "StrictHostKeyChecking=no",
@@ -431,6 +429,8 @@ def _run_ssh(
         "-o",
         "LogLevel=ERROR",
     ]
+    if not env_extra.get("SSHPASS"):
+        argv += ["-o", "BatchMode=yes"]
     if verbose:
         argv.append("-v")
     argv += extra_argv
