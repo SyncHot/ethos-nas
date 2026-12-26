@@ -7,6 +7,10 @@ REST (all under /api/editor/ssh, JWT required by the main.py middleware):
 - DELETE /hosts/{host_id}      — remove a host
 - POST   /hosts/{host_id}/test — connection test (banner/server version or readable 4xx)
 - GET    /hosts/{host_id}/projects?path=/abs/path — read-only project dir listing
+- GET    /hosts/{host_id}/forwards — list SSH local port forwards for a host
+- POST   /hosts/{host_id}/forwards — create a new forward (local/remote ports validated)
+- POST   /hosts/{host_id}/forwards/{fwd_id}/start — start a forward (spawns ssh -N -L)
+- POST   /hosts/{host_id}/forwards/{fwd_id}/stop  — stop a running forward
 
 AuthZ: hosts are per-user (`owner`); a user manages only their own hosts,
 admins manage every host. Validation failures and SSH errors surface as 400
@@ -182,7 +186,11 @@ def stop_forward(request: Request, host_id: str, fwd_id: str) -> dict:
     user = _current_user(request)
     try:
         # verify access
-        svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        host_rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        # verify forward belongs to this host
+        forwards = fwd.list_forwards(host_id)
+        if not any(f.get("id") == fwd_id for f in forwards):
+            raise PermissionError("Forward does not belong to this host")
         rec = fwd.stop_forward(fwd_id)
         return rec
     except KeyError:
