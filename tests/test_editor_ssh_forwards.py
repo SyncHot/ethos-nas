@@ -60,6 +60,7 @@ def unit_tests():
 
     # reap stale PID
     import subprocess
+
     proc = subprocess.Popen(["sleep", "0.01"])
     pid = proc.pid
     fwd2 = fwd.create_forward("h1", 9090, 81)
@@ -90,7 +91,7 @@ def main():
     finally:
         shutil.rmtree(_DATA_DIR, ignore_errors=True)
     failed = [n for n, ok, _ in _results if not ok]
-    print(f"\n{len(_results)-len(failed)}/{len(_results)} checks passed")
+    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     return 1 if failed else 0
 
 

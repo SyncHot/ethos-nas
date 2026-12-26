@@ -131,7 +131,9 @@ def delete_host_forwards(host_id: str) -> None:
         logger.info("Deleted %d forwards for host %s", len(to_remove), host_id)
 
 
-def _build_ssh_argv(host_rec: dict[str, Any], local_port: int, remote_port: int) -> tuple[list[str], dict[str, str], Any]:
+def _build_ssh_argv(
+    host_rec: dict[str, Any], local_port: int, remote_port: int
+) -> tuple[list[str], dict[str, str], Any]:
     extra_argv, env_extra, cleanup = svc._prepare_auth(host_rec)
     argv: list[str] = []
     if env_extra.get("SSHPASS"):
@@ -177,7 +179,9 @@ def start_forward(host_rec: dict[str, Any], fwd_id: str) -> dict[str, Any]:
 
     argv, env, cleanup = _build_ssh_argv(host_rec, local_port, remote_port)
     try:
-        proc = subprocess.Popen(argv, start_new_session=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        proc = subprocess.Popen(
+            argv, start_new_session=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
     except FileNotFoundError as exc:
         logger.error("ssh binary not found while starting forward %s", fwd_id, exc_info=True)
         raise svc.SshError("The ssh binary is not available on the server") from exc
