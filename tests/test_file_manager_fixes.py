@@ -16,15 +16,20 @@ removed at the end.
 Run:  .venv/bin/python tests/test_file_manager_fixes.py   (server must be up)
       ETHOS_TEST_BASE=http://127.0.0.1:9002 to target an isolated instance.
 """
+
 import io
 import json
 import os
+
+
 def _require_test_password() -> str:
     """Test credentials are never committed — export ETHOS_TEST_PASSWORD."""
     pw = os.environ.get("ETHOS_TEST_PASSWORD", "")
     if not pw:
         raise SystemExit("ETHOS_TEST_PASSWORD is not set (tests carry no default credentials)")
     return pw
+
+
 import sys
 import urllib.error
 import urllib.parse
@@ -69,8 +74,12 @@ def upload_chunk(token: str, upload_id: str, chunk_index: int, blob: bytes):
     parts = [
         f'--{boundary}\r\nContent-Disposition: form-data; name="upload_id"\r\n\r\n{upload_id}\r\n'.encode(),
         f'--{boundary}\r\nContent-Disposition: form-data; name="chunk_index"\r\n\r\n{chunk_index}\r\n'.encode(),
-        (f'--{boundary}\r\nContent-Disposition: form-data; name="data"; filename="blob"\r\n'
-         "Content-Type: application/octet-stream\r\n\r\n").encode() + blob + b"\r\n",
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="data"; filename="blob"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode()
+        + blob
+        + b"\r\n",
         f"--{boundary}--\r\n".encode(),
     ]
     body = b"".join(parts)
@@ -87,8 +96,9 @@ def upload_chunk(token: str, upload_id: str, chunk_index: int, blob: bytes):
 def complete_upload(token: str, upload_id: str):
     """POST /api/files/chunked/complete (multipart form)."""
     boundary = "----ethos" + uuid.uuid4().hex
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="upload_id"\r\n\r\n'
-            f"{upload_id}\r\n--{boundary}--\r\n").encode()
+    body = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="upload_id"\r\n\r\n{upload_id}\r\n--{boundary}--\r\n'
+    ).encode()
     req = urllib.request.Request(f"{BASE}/api/files/chunked/complete", data=body, method="POST")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     req.add_header("Authorization", f"Bearer {token}")
@@ -153,16 +163,21 @@ def main() -> int:
         print("Step 3: /api/files/stat powers the Properties dialog")
         status, st = api("GET", f"/api/files/stat?path={urllib.parse.quote(renamed)}", token)
         check("stat → 200", status == 200, f"HTTP {status}")
-        check("stat has size/owner/mode",
-              bool(st) and st.get("size") == 1 and bool(st.get("owner")) and bool(st.get("permissions")),
-              str(st))
+        check(
+            "stat has size/owner/mode",
+            bool(st) and st.get("size") == 1 and bool(st.get("owner")) and bool(st.get("permissions")),
+            str(st),
+        )
         status, dst = api("GET", f"/api/files/stat?path={urllib.parse.quote(fixture)}", token)
         check("dir stat has item_count", bool(dst) and isinstance(dst.get("item_count"), int), str(dst))
 
         print("Step 4: zero-byte chunked upload")
-        status, init = api("POST", "/api/files/chunked/init", token,
-                           {"file_id": "empty-" + uuid.uuid4().hex[:8], "filename": "empty.bin",
-                            "dest_dir": fixture})
+        status, init = api(
+            "POST",
+            "/api/files/chunked/init",
+            token,
+            {"file_id": "empty-" + uuid.uuid4().hex[:8], "filename": "empty.bin", "dest_dir": fixture},
+        )
         check("init → 200", status == 200, f"HTTP {status}")
         if status == 200 and init:
             status, res = complete_upload(token, init["upload_id"])
@@ -171,9 +186,12 @@ def main() -> int:
             check("0-byte file created", FX.exists(empty_path) and len(FX.read_bytes(empty_path)) == 0)
 
         print("Step 5: out-of-order chunk is rejected")
-        status, init = api("POST", "/api/files/chunked/init", token,
-                           {"file_id": "ooo-" + uuid.uuid4().hex[:8], "filename": "ooo.bin",
-                            "dest_dir": fixture})
+        status, init = api(
+            "POST",
+            "/api/files/chunked/init",
+            token,
+            {"file_id": "ooo-" + uuid.uuid4().hex[:8], "filename": "ooo.bin", "dest_dir": fixture},
+        )
         if status == 200 and init:
             status, _ = upload_chunk(token, init["upload_id"], 1, b"payload")
             check("chunk 1 before 0 → 400", status == 400, f"HTTP {status}")
@@ -181,22 +199,22 @@ def main() -> int:
             check("chunk 0 accepted", status == 200, f"HTTP {status}")
             status, _ = complete_upload(token, init["upload_id"])
             ooo = os.path.join(fixture, "ooo.bin")
-            check("upload finalized intact",
-                  status == 200 and FX.exists(ooo) and FX.read_bytes(ooo) == b"payload",
-                  f"HTTP {status}")
+            check(
+                "upload finalized intact",
+                status == 200 and FX.exists(ooo) and FX.read_bytes(ooo) == b"payload",
+                f"HTTP {status}",
+            )
 
         print("Step 6: search skips node_modules/.git")
         nm = os.path.join(fixture, "node_modules")
         FX.mkdir_p(nm)
         FX.write_bytes(os.path.join(nm, "needle.txt"), b"n")
         FX.write_bytes(os.path.join(fixture, "needle-root.txt"), b"n")
-        status, found = api(
-            "GET", f"/api/files/search?q=needle&path={urllib.parse.quote(fixture)}", token)
+        status, found = api("GET", f"/api/files/search?q=needle&path={urllib.parse.quote(fixture)}", token)
         paths = {r["path"] for r in (found or {}).get("results", [])}
         check("search → 200", status == 200, f"HTTP {status}")
         check("match at root found", os.path.join(fixture, "needle-root.txt") in paths, str(paths))
-        check("node_modules not crawled",
-              os.path.join(fixture, "node_modules", "needle.txt") not in paths, str(paths))
+        check("node_modules not crawled", os.path.join(fixture, "node_modules", "needle.txt") not in paths, str(paths))
 
         print("Step 7: folder download as ZIP (the folder context-menu action)")
         zipdir = os.path.join(fixture, "zipdir")
@@ -213,8 +231,11 @@ def main() -> int:
                 payload = r.read()
             names = zipfile.ZipFile(io.BytesIO(payload)).namelist()
             check("folder zip → application/zip", content_type.startswith("application/zip"), content_type)
-            check("zip keeps folder + nested file",
-                  "zipdir/top.txt" in names and "zipdir/nested/deep.txt" in names, str(names))
+            check(
+                "zip keeps folder + nested file",
+                "zipdir/top.txt" in names and "zipdir/nested/deep.txt" in names,
+                str(names),
+            )
         except (urllib.error.HTTPError, zipfile.BadZipFile) as exc:
             check("folder zip download", False, str(exc))
 
@@ -243,12 +264,9 @@ def main() -> int:
                 payload = r.read()
             names = zipfile.ZipFile(io.BytesIO(payload)).namelist()
             expected_top = set(multi_names) | {"multi dir"}
-            missing = [n for n in expected_top
-                       if not any(e == n or e.startswith(n + "/") for e in names)]
-            check("multi-path zip → every selected item present", not missing,
-                  f"missing={missing} entries={names}")
-            check("multi-path zip keeps folder contents",
-                  "multi dir/sub/inner.txt" in names, str(names))
+            missing = [n for n in expected_top if not any(e == n or e.startswith(n + "/") for e in names)]
+            check("multi-path zip → every selected item present", not missing, f"missing={missing} entries={names}")
+            check("multi-path zip keeps folder contents", "multi dir/sub/inner.txt" in names, str(names))
         except (urllib.error.HTTPError, zipfile.BadZipFile) as exc:
             check("multi-path zip download", False, str(exc))
     finally:

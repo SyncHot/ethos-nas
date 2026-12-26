@@ -260,11 +260,10 @@ def main() -> int:
 
             for i, n in enumerate(multi_names + ["sel dir"]):
                 page.locator(f"tr.fm-list-row[data-name='{css_name(n)}']").click(
-                    modifiers=["ControlOrMeta"] if i else [])
-            sel_rows = page.evaluate(
-                "document.querySelectorAll('tr.fm-list-row.selected').length")
-            check("multi-select marks every row", sel_rows == len(multi_names) + 1,
-                  f"selected={sel_rows}")
+                    modifiers=["ControlOrMeta"] if i else []
+                )
+            sel_rows = page.evaluate("document.querySelectorAll('tr.fm-list-row.selected').length")
+            check("multi-select marks every row", sel_rows == len(multi_names) + 1, f"selected={sel_rows}")
             page.evaluate("""() => {
                 window.__lastZipUrl = null;
                 const orig = window.open;
@@ -285,18 +284,15 @@ def main() -> int:
                 paths = json.loads(qs.get("path", [""])[0])
             except ValueError:
                 paths = []
-            check("multi-select ZIP URL carries every path",
-                  len(paths) == len(multi_names) + 1, f"paths={paths}")
+            check("multi-select ZIP URL carries every path", len(paths) == len(multi_names) + 1, f"paths={paths}")
             resp = page.request.get(base + url if url.startswith("/") else url)
             body = resp.body()
             if resp.ok and body[:2] == b"PK":
                 with zipfile.ZipFile(io.BytesIO(body)) as zf:
                     entries = zf.namelist()
                 expected_top = set(multi_names) | {"sel dir"}
-                missing = [n for n in expected_top
-                           if not any(e == n or e.startswith(n + "/") for e in entries)]
-                check("multi-select ZIP contains every item", not missing,
-                      f"missing={missing} entries={entries}")
+                missing = [n for n in expected_top if not any(e == n or e.startswith(n + "/") for e in entries)]
+                check("multi-select ZIP contains every item", not missing, f"missing={missing} entries={entries}")
             else:
                 check("multi-select ZIP download", False, f"status={resp.status}")
             for extra in context.pages:
@@ -315,14 +311,11 @@ def main() -> int:
             page.locator(".fm-search-input").fill("plain")
             page.wait_for_selector("tr.fm-search-result", timeout=10000)
             result_rows = page.locator("tr.fm-search-result")
-            check("search finds both matches", result_rows.count() == 2,
-                  f"rows={result_rows.count()}")
+            check("search finds both matches", result_rows.count() == 2, f"rows={result_rows.count()}")
             for i in range(result_rows.count()):
                 result_rows.nth(i).click(modifiers=["ControlOrMeta"])
-            sel_search = page.evaluate(
-                "document.querySelectorAll('tr.fm-search-result.selected').length")
-            check("Ctrl+click selects search results", sel_search == 2,
-                  f"selected={sel_search}")
+            sel_search = page.evaluate("document.querySelectorAll('tr.fm-search-result.selected').length")
+            check("Ctrl+click selects search results", sel_search == 2, f"selected={sel_search}")
             page.evaluate("""() => {
                 window.__lastZipUrl = null;
                 const orig = window.open;
@@ -343,16 +336,17 @@ def main() -> int:
                 paths = json.loads(qs.get("path", [""])[0])
             except ValueError:
                 paths = []
-            check("search-view ZIP carries both absolute paths",
-                  len(paths) == 2 and all(p.startswith(fixture) for p in paths),
-                  f"paths={paths}")
+            check(
+                "search-view ZIP carries both absolute paths",
+                len(paths) == 2 and all(p.startswith(fixture) for p in paths),
+                f"paths={paths}",
+            )
             resp = page.request.get(base + url if url.startswith("/") else url)
             body = resp.body()
             if resp.ok and body[:2] == b"PK":
                 with zipfile.ZipFile(io.BytesIO(body)) as zf:
                     entries = sorted(zf.namelist())
-                check("search-view ZIP contains both files",
-                      entries == ["plain.txt", "plain2.txt"], str(entries))
+                check("search-view ZIP contains both files", entries == ["plain.txt", "plain2.txt"], str(entries))
             else:
                 check("search-view ZIP download", False, f"status={resp.status}")
             for extra in context.pages:
