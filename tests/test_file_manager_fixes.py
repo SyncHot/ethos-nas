@@ -240,13 +240,15 @@ def main() -> int:
             check("folder zip download", False, str(exc))
 
         print("Step 8: multi-path ZIP keeps every selected item (#523)")
-        # N sources at once — files with apostrophe / '#' / space / Unicode plus
-        # a folder. The endpoint takes the JSON-array form (names containing
-        # commas or quotes must never travel as a comma-separated list).
+        # N sources at once — files with apostrophe / '#' / space / '+' /
+        # Unicode plus a folder. The endpoint takes the JSON-array form (names
+        # containing commas or quotes must never travel as a comma-separated
+        # list); '+' must survive percent-encoding (%2B) intact (#522).
         multi_names = [
             "alpha.txt",
             "beta.txt",
             "it's a #test.txt",
+            "a+b c.txt",
             "zażółć gęślą jaźń.txt",
         ]
         for n in multi_names:
