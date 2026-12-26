@@ -105,6 +105,11 @@ USER_ACCOUNTS_HELPER_BIN="/usr/local/bin/ethos-user-accounts"
 # keyfile writes; argument-free sudo rule, strict JSON stdin, psk only in 0600
 # keyfiles.
 NETWORK_HELPER_BIN="/usr/local/bin/ethos-network"
+# RAID array lifecycle (deploy/ethos-raid): mdadm create/stop/detail for
+# RAID1 arrays. Argument-free sudo rule — device paths are dynamic and
+# sudoers forbids argument wildcards, so the helper allowlists every md/disk
+# path itself (same contract as ethos-process-kill). No direct `mdadm` rule.
+RAID_HELPER_BIN="/usr/local/bin/ethos-raid"
 # First-run setup (deploy/ethos-set-password): sets the admin password the
 # operator chose in the browser wizard. Usable only while
 # /etc/ethos-nas/setup.json exists and is unclaimed.
@@ -161,13 +166,14 @@ if [ "${UNINSTALL}" = 1 ]; then
     rm -f "${PROCESS_KILL_HELPER_BIN}"
     rm -f "${USER_ACCOUNTS_HELPER_BIN}"
     rm -f "${NETWORK_HELPER_BIN}"
+    rm -f "${RAID_HELPER_BIN}"
     rm -f "${SET_PASSWORD_HELPER_BIN}"
     rm -f "${UPDATE_HELPER_BIN}" "${UPDATE_CONF}" "${UPDATE_PUBKEY_PEM}"
     rm -f "${OS_UPDATE_HELPER_BIN}" "${OS_UPDATE_CONF}"
     rm -f "${PROVISION_HELPER_BIN}" "${PROVISION_SUDOERS_FILE}"
     rm -f /usr/local/bin/ethos-os-image
     rm -rf /var/lib/ethos-provision
-    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${PROCESS_KILL_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${NETWORK_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}"
+    echo "✓ removed: ${UNIT_DST}, ${TERM_UNIT_DST}, ${SUDOERS_FILE}, ${WRAPPER_BIN}, ${DOCKER_HELPER_BIN}, ${SYSTEM_DEPS_HELPER_BIN}, ${SAMBA_ACCOUNTS_HELPER_BIN}, ${PROCESS_KILL_HELPER_BIN}, ${USER_ACCOUNTS_HELPER_BIN}, ${NETWORK_HELPER_BIN}, ${SET_PASSWORD_HELPER_BIN}, ${UPDATE_HELPER_BIN}, ${OS_UPDATE_HELPER_BIN}, ${PROVISION_HELPER_BIN}, ${RAID_HELPER_BIN}"
     echo "  user '${TARGET_USER}' kept (remove manually with: userdel ${TARGET_USER})"
     exit 0
 fi
@@ -292,6 +298,11 @@ RULES=(
     # Argument-free: one JSON request on stdin, exact keys per action, Wi-Fi
     # passwords only written to 0600 NetworkManager keyfiles.
     "${TARGET_USER} ALL=(root) NOPASSWD: ${NETWORK_HELPER_BIN}"
+    # RAID array lifecycle (deploy/ethos-raid; API lands in child issue #516).
+    # Argument-free: one JSON request on stdin. The helper allowlists md and
+    # disk device paths, refuses non-RAID1 levels, and passes only validated
+    # arguments to mdadm — there is deliberately no direct `mdadm` rule.
+    "${TARGET_USER} ALL=(root) NOPASSWD: ${RAID_HELPER_BIN}"
     # Power — system buttons (see routers/system.py; no wildcards in args)
     "${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot"
     "${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} shutdown"
@@ -648,6 +659,13 @@ NETWORK_SRC="${REPO_DIR}/deploy/ethos-network"
 if [ -f "${NETWORK_SRC}" ]; then
     install -m 0755 -o root -g root "${NETWORK_SRC}" "${NETWORK_HELPER_BIN}"
     echo "✓ ${NETWORK_HELPER_BIN} installed (LAN/Wi-Fi helper)"
+fi
+
+# ── 4d-ter-quater. RAID helper (mdadm create/stop/detail; JSON request on stdin) ─
+RAID_SRC="${REPO_DIR}/deploy/ethos-raid"
+if [ -f "${RAID_SRC}" ]; then
+    install -m 0755 -o root -g root "${RAID_SRC}" "${RAID_HELPER_BIN}"
+    echo "✓ ${RAID_HELPER_BIN} installed (RAID array helper)"
 fi
 
 # ── 4d-quater. First-run setup helper (claim the appliance in the browser) ──

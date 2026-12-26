@@ -1,0 +1,228 @@
+#!/usr/bin/python3
+"""Narrow root helper: mdadm RAID1 array lifecycle (create / stop / detail).
+
+Installed to /usr/local/bin/ethos-raid by setup_scripts/setup_service.sh.
+The sudoers rule is argument-free — device paths are dynamic and sudoers
+forbids wildcards in arguments (repo policy; sudo-rs rejects them) — so the
+helper reads one strict JSON request on stdin, the same contract as
+ethos-process-kill / ethos-user-accounts / ethos-network:
+
+    {"action": "create", "md": "/dev/md0", "level": 1,
+     "disks": ["/dev/sdb1", "/dev/sdc1"]}
+    {"action": "stop",   "md": "/dev/md0"}
+    {"action": "detail", "md": "/dev/md0"}
+
+Security boundary (everything lives here because the sudo rule is
+argument-free):
+  * ``md`` must be /dev/md0 … /dev/md15 — nothing else is ever passed on;
+  * ``level`` is RAID1 only (RAID5/6 need a product decision, out of scope
+    for issue #515);
+  * every disk must match the block-device allowlist regex, exist as a real
+    block device, be unique and not already be a member of an active array;
+  * ``create`` refuses to touch an existing /dev/mdN, ``stop``/``detail``
+    require the array to exist;
+  * mdadm is invoked with an argument list only — never ``shell=True``, no
+    shell interpolation anywhere.
+
+Failures are reported on stderr and logged to the journal (syslog ident
+``ethos-raid``). Guarded by tests/test_raid_helper.py.
+"""
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import syslog
+
+_MAX_REQUEST_BYTES = 4096
+_MDSTAT_PATH = "/proc/mdstat"
+_MDADM_TIMEOUT_SECONDS = 300
+
+# /dev/md0 … /dev/md15 — the only array names this helper will ever touch.
+_MD_RE = re.compile(r"^/dev/md(?:[0-9]|1[0-5])$")
+# Block devices that may become RAID members: whole disks or their partitions
+# on the usual buses (SATA/IDE/VirtIO/NVMe/eMMC). No paths, no options.
+_DISK_RE = re.compile(
+    r"^/dev/(?:sd[a-z][0-9]*|hd[a-z][0-9]*|vd[a-z][0-9]*"
+    r"|nvme[0-9]+n[0-9]+(?:p[0-9]+)?|mmcblk[0-9]+(?:p[0-9]+)?)$"
+)
+_LEVELS = {1}  # RAID1 only — see module docstring.
+
+_ACTIONS = {
+    "create": {"action", "md", "level", "disks"},
+    "stop": {"action", "md"},
+    "detail": {"action", "md"},
+}
+
+
+class HelperError(ValueError):
+    def __init__(self, message, code=5):
+        super().__init__(message)
+        self.code = code
+
+
+def _log_failure(message):
+    """Journal the failure (ident ethos-raid); never raise from logging."""
+    try:
+        syslog.openlog("ethos-raid", syslog.LOG_PID, syslog.LOG_DAEMON)
+        syslog.syslog(syslog.LOG_ERR, message)
+    except OSError:
+        pass
+
+
+def _is_block_device(path):
+    try:
+        return stat.S_ISBLK(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _active_array_members():
+    """Basenames of devices that are members of an active /proc/mdstat array."""
+    members = set()
+    try:
+        with open(_MDSTAT_PATH, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if "active" not in line:
+                    continue
+                # "md0 : active raid1 sda2[0] sdb2[1](F)" → members carry an
+                # [index] marker; the level token (raid1/…) does not.
+                for token in line.split():
+                    if "[" in token:
+                        members.add(token.split("[")[0].split("(")[0])
+    except OSError:
+        return members  # no mdstat (no RAID support) — nothing is "in use"
+    return members
+
+
+def _validate_md(value):
+    if not isinstance(value, str) or not _MD_RE.match(value):
+        raise HelperError("md must be /dev/md0 … /dev/md15")
+    return value
+
+
+def _validate_disks(value):
+    if not isinstance(value, list) or len(value) < 2:
+        raise HelperError("disks must be a list of at least 2 device paths")
+    seen = set()
+    disks = []
+    for disk in value:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise HelperError(f"invalid disk device path: {disk!r}")
+        if disk in seen:
+            raise HelperError(f"duplicate disk: {disk}")
+        seen.add(disk)
+        if not _is_block_device(disk):
+            raise HelperError(f"not a block device: {disk}")
+        if os.path.basename(disk) in _active_array_members():
+            raise HelperError(f"disk already belongs to an active array: {disk}")
+        disks.append(disk)
+    return disks
+
+
+def validate_request(request):
+    """Strict per-action key set + value validation. Returns normalized dict."""
+    if not isinstance(request, dict):
+        raise HelperError("Invalid request")
+    action = request.get("action")
+    if not isinstance(action, str) or action not in _ACTIONS:
+        raise HelperError("action must be create, stop or detail")
+    if set(request) != _ACTIONS[action]:
+        raise HelperError(f"invalid keys for action {action}")
+    md = _validate_md(request["md"])
+    if action == "create":
+        level = request["level"]
+        if isinstance(level, bool) or level not in _LEVELS:
+            raise HelperError("only RAID1 (level 1) is supported")
+        disks = _validate_disks(request["disks"])
+        if _is_block_device(md):
+            raise HelperError(f"array already exists: {md}")
+        return {"action": action, "md": md, "level": level, "disks": disks}
+    # stop/detail operate on an existing array only.
+    if not _is_block_device(md):
+        raise HelperError(f"array does not exist: {md}", code=3)
+    return {"action": action, "md": md}
+
+
+def _run_mdadm(args):
+    """Run mdadm with an argument list only; return stdout, raise on failure."""
+    if shutil.which("mdadm") is None:
+        raise HelperError("mdadm is not installed on this host", code=3)
+    try:
+        proc = subprocess.run(  # noqa: S603 — fixed argv, no shell, root helper
+            ["mdadm", *args],
+            capture_output=True,
+            text=True,
+            timeout=_MDADM_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise HelperError("mdadm timed out", code=4) from None
+    except OSError as exc:
+        raise HelperError(f"could not run mdadm: {exc.strerror or exc}", code=4) from None
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        message = f"mdadm failed ({proc.returncode}): {detail}"
+        _log_failure(f"{message} (args={' '.join(args)})")
+        raise HelperError(message, code=4)
+    return proc.stdout
+
+
+def handle_request(request):
+    req = validate_request(request)
+    action, md = req["action"], req["md"]
+    if action == "create":
+        args = [
+            "--create",
+            md,
+            f"--level={req['level']}",
+            f"--raid-devices={len(req['disks'])}",
+            *req["disks"],
+            "--run",
+        ]
+        out = _run_mdadm(args)
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    if action == "stop":
+        out = _run_mdadm(["--stop", md])
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    out = _run_mdadm(["--detail", md])
+    return {"ok": True, "action": action, "md": md, "detail": out}
+
+
+def main():
+    if os.geteuid() != 0:
+        print("RAID helper must run as root (via sudo)", file=sys.stderr)
+        return 1
+    if len(sys.argv) != 1:
+        print("This helper accepts requests only through stdin", file=sys.stderr)
+        return 1
+    raw = sys.stdin.buffer.read(_MAX_REQUEST_BYTES + 1)
+    if len(raw) > _MAX_REQUEST_BYTES:
+        print("Request too large", file=sys.stderr)
+        return 1
+    try:
+        request = json.loads(raw)
+        response = handle_request(request)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        message = "Invalid request"
+        print(message, file=sys.stderr)
+        _log_failure(message)
+        return 5
+    except HelperError as exc:
+        message = str(exc)
+        print(message, file=sys.stderr)
+        _log_failure(f"{message} (request={raw[:200]!r})")
+        return exc.code
+    sys.stdout.write(json.dumps(response, separators=(",", ":")) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except HelperError as exc:  # defensive — handle_request already wraps
+        print(str(exc), file=sys.stderr)
+        _log_failure(str(exc))
+        sys.exit(exc.code)
