@@ -52,20 +52,29 @@ PSEUDO_FSTYPES = {
 
 
 def walk_search(root_path: str, term: str, limit: int,
-                exts: set[str] | None = None, min_size: int = 0) -> tuple[list[dict], bool]:
+                exts: set[str] | None = None, min_size: int = 0, max_size: int = 0,
+                mtime_from: float | None = None, mtime_to: float | None = None,
+                offset: int = 0) -> tuple[list[dict], bool]:
     """Recursively collect items whose names contain term (case-insensitive).
 
     With ``exts`` set, only regular files with a matching extension are
-    returned; with ``min_size`` > 0, smaller files are skipped. When either
-    filter is active, directories are excluded from the results.
+    returned; with ``min_size``/``max_size`` > 0, files outside the size range
+    are skipped; with ``mtime_from``/``mtime_to`` (epoch seconds, ``to``
+    exclusive), files modified outside the range are skipped. When any filter
+    is active, directories are excluded from the results.
     Well-known heavy directories (``SEARCH_SKIP_DIRS``) are not descended into.
 
-    Returns ``(results, truncated)``; blocking — call it through
-    ``asyncio.to_thread``.
+    Pagination (#507): ``offset`` skips the first ``offset`` matches and the
+    walk stops as soon as ``offset + limit`` matches are collected — page N
+    never walks the rest of the tree. Returns ``(page, truncated)`` where
+    ``truncated`` means more matches may exist beyond this page; blocking —
+    call it through ``asyncio.to_thread``.
     """
     results: list[dict] = []
     truncated = False
-    filtered = exts is not None or min_size > 0
+    need = max(0, offset) + limit
+    filtered = (exts is not None or min_size > 0 or max_size > 0
+                or mtime_from is not None or mtime_to is not None)
     for dirpath, dirnames, filenames in os.walk(root_path):
         dirnames[:] = [d for d in dirnames if d not in SEARCH_SKIP_DIRS]
         names = sorted(filenames) if filtered else sorted(filenames + dirnames)
@@ -87,6 +96,12 @@ def walk_search(root_path: str, term: str, limit: int,
                     continue
             if min_size > 0 and size < min_size:
                 continue
+            if max_size > 0 and size > max_size:
+                continue
+            if mtime_from is not None and st.st_mtime < mtime_from:
+                continue
+            if mtime_to is not None and st.st_mtime >= mtime_to:
+                continue
             results.append({
                 "name": name,
                 "path": full,
@@ -94,12 +109,12 @@ def walk_search(root_path: str, term: str, limit: int,
                 "size": size,
                 "modified": st.st_mtime,
             })
-            if len(results) >= limit:
+            if len(results) >= need:
                 truncated = True
                 break
         if truncated:
             break
-    return results, truncated
+    return results[max(0, offset):], truncated
 
 
 def real_mountpoints() -> list[str]:

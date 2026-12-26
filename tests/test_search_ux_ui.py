@@ -265,6 +265,67 @@ def main() -> int:
                 empty_rendered = False
             check("empty result set renders the empty state", empty_rendered)
 
+            # ── #507: mtime range filter controls reach the request ──
+            page.evaluate(
+                """() => {
+                    const from = document.querySelector('[data-testid="us-date-from"]');
+                    const to = document.querySelector('[data-testid="us-date-to"]');
+                    from.value = '2026-01-01';
+                    to.value = '2026-12-25';
+                    to.dispatchEvent(new Event('change', { bubbles: true }));
+                }"""
+            )
+            check("date filter change re-runs the search", wait_pending(1))
+            date_url = page.evaluate(
+                "() => window.__searchGate.pending.find((p) => !p.settled).url"
+            )
+            check("request carries date_from/date_to (#507)",
+                  "date_from=2026-01-01" in date_url and "date_to=2026-12-25" in date_url, date_url)
+            truncated_payload = search_payload("beta", "page1.txt")
+            truncated_payload["truncated_any"] = True
+            page.evaluate(
+                """() => {
+                    const entry = window.__searchGate.pending.find((p) => !p.settled);
+                    entry.resolve(new Response(JSON.stringify(%s), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+                }"""
+                % json.dumps(truncated_payload)
+            )
+            try:
+                wait_for_js(
+                    page,
+                    "() => document.querySelector('[data-testid=\"us-load-more\"]') !== null",
+                    timeout=8000,
+                )
+                load_more_shown = True
+            except AssertionError:
+                load_more_shown = False
+            check("truncated result set shows Load more (#507)", load_more_shown)
+
+            # ── #507: Load more fetches the next page and appends it ──
+            page.click('[data-testid="us-load-more"]')
+            check("load-more issues the next page request", wait_pending(1))
+            more_url = page.evaluate(
+                "() => window.__searchGate.pending.find((p) => !p.settled).url"
+            )
+            check("load-more requests offset=100 (#507)", "offset=100" in more_url, more_url)
+            page.evaluate(
+                """() => {
+                    const entry = window.__searchGate.pending.find((p) => !p.settled);
+                    entry.resolve(new Response(JSON.stringify(%s), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+                }"""
+                % json.dumps(search_payload("beta", "page2.txt"))
+            )
+            try:
+                wait_for_js(
+                    page,
+                    "() => document.querySelectorAll('[data-testid=\"us-result-row\"]').length === 2",
+                    timeout=8000,
+                )
+                appended = True
+            except AssertionError:
+                appended = False
+            check("load-more appends the next page to the results (#507)", appended)
+
             # ── #281: Retry on the error card re-runs the search ──
             page.fill('[data-testid="us-query-input"]', "gamma")
             page.press('[data-testid="us-query-input"]', "Enter")

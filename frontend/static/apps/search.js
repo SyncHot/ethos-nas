@@ -25,11 +25,18 @@ const state = {
     scope: 'auto',
     type: 'all',
     minSizeMb: 0,
+    maxSizeMb: 0,
+    dateFrom: '',
+    dateTo: '',
     query: '',
     sort: 'date',
     results: null,
+    items: [],
+    offset: 0,
     elapsedMs: 0,
 };
+
+const PAGE_SIZE = 100;
 
 const RECENT_KEY = 'ethos-us-recent';
 
@@ -95,6 +102,19 @@ export async function renderSearchPage(body) {
                     <input id="usMinSize" class="ui-input" data-testid="us-minsize-input" type="number" min="0" step="1"
                            value="${state.minSizeMb}" style="width:80px;">
                 </label>
+                <label class="ui-field" style="flex-direction:row;align-items:center;gap:6px;">
+                    <span class="ui-label">Max size (MB)</span>
+                    <input id="usMaxSize" class="ui-input" data-testid="us-maxsize-input" type="number" min="0" step="1"
+                           value="${state.maxSizeMb}" style="width:80px;">
+                </label>
+                <label class="ui-field" style="flex-direction:row;align-items:center;gap:6px;">
+                    <span class="ui-label">Modified</span>
+                    <input id="usDateFrom" class="ui-input" data-testid="us-date-from" type="date"
+                           value="${escapeAttr(state.dateFrom)}" style="width:150px;" aria-label="Modified from date">
+                    <span class="ui-muted">–</span>
+                    <input id="usDateTo" class="ui-input" data-testid="us-date-to" type="date"
+                           value="${escapeAttr(state.dateTo)}" style="width:150px;" aria-label="Modified to date">
+                </label>
                 <select aria-label="Search scope" id="usScope" class="ui-select" data-testid="us-scope-select" style="width:auto;">
                     <option value="auto"${state.scope === 'auto' ? ' selected' : ''}>All volumes</option>
                 </select>
@@ -137,6 +157,14 @@ export async function renderSearchPage(body) {
         state.sort = event.target.value || 'date';
         if (state.results) shell.view.querySelector('#usResults').innerHTML = renderResults();
     });
+    // mtime range filter: changing either date re-runs the search (#507).
+    const onDateChange = () => {
+        state.dateFrom = shell.view.querySelector('#usDateFrom')?.value || '';
+        state.dateTo = shell.view.querySelector('#usDateTo')?.value || '';
+        if (state.query.trim()) doSearch();
+    };
+    shell.view.querySelector('#usDateFrom')?.addEventListener('change', onDateChange);
+    shell.view.querySelector('#usDateTo')?.addEventListener('change', onDateChange);
     shell.view.querySelector('#usRecent')?.addEventListener('click', (event) => {
         const chip = event.target.closest('[data-recent]');
         if (!chip) return;
@@ -147,6 +175,7 @@ export async function renderSearchPage(body) {
 
     shell.view.querySelector('#usResults')?.addEventListener('click', (event) => {
         if (event.target.closest('[data-download]')) return;
+        if (event.target.closest('[data-testid="us-load-more"]')) { loadMore(); return; }
         const filesBtn = event.target.closest('[data-open-files]');
         if (filesBtn) { openPathInFiles(filesBtn.dataset.openFiles); return; }
         const row = event.target.closest('.ui-result-row[data-open]');
@@ -191,14 +220,13 @@ async function doSearch() {
     if (!query) return;
     state.query = query;
     state.minSizeMb = Math.max(0, parseFloat(shell.view.querySelector('#usMinSize')?.value || '0') || 0);
+    state.maxSizeMb = Math.max(0, parseFloat(shell.view.querySelector('#usMaxSize')?.value || '0') || 0);
+    // A new query always restarts pagination (#507).
+    state.offset = 0;
 
     const resultsEl = shell.view.querySelector('#usResults');
     if (resultsEl) resultsEl.innerHTML = '<div class="ui-empty">Searching all volumes…</div>';
     shell.setStatus('Searching…');
-
-    const params = new URLSearchParams({ q: query, type: state.type });
-    if (state.scope !== 'auto') params.set('roots', state.scope);
-    if (state.minSizeMb > 0) params.set('min_size_mb', String(state.minSizeMb));
 
     // Sequence this request (#282): abort any in-flight search and tag this
     // one, so only the newest request may render results or touch the button.
@@ -213,8 +241,10 @@ async function doSearch() {
 
     const started = performance.now();
     try {
-        state.results = await apiRequest(`/api/files/universal-search?${params.toString()}`, { signal: controller.signal });
+        const result = await apiRequest(`/api/files/universal-search?${_buildParams(0).toString()}`, { signal: controller.signal });
         if (!isCurrent()) return;
+        state.results = result;
+        state.items = result?.results || [];
         state.elapsedMs = Math.round(performance.now() - started);
         _remember(query);
         _paintRecent();
@@ -233,6 +263,40 @@ async function doSearch() {
             const btn = shell?.view.querySelector('#usGoBtn');
             if (btn) btn.disabled = false;
         }
+    }
+}
+
+function _buildParams(offset) {
+    const params = new URLSearchParams({ q: state.query, type: state.type, limit: String(PAGE_SIZE) });
+    if (state.scope !== 'auto') params.set('roots', state.scope);
+    if (state.minSizeMb > 0) params.set('min_size_mb', String(state.minSizeMb));
+    if (state.maxSizeMb > 0) params.set('max_size_mb', String(state.maxSizeMb));
+    if (state.dateFrom) params.set('date_from', state.dateFrom);
+    if (state.dateTo) params.set('date_to', state.dateTo);
+    if (offset > 0) params.set('offset', String(offset));
+    return params;
+}
+
+// Fetch the next page and append it to the accumulated results (#507). The
+// server stops each root's walk early, so paging never re-walks the tree.
+async function loadMore() {
+    if (!shell || !state.results?.truncated_any) return;
+    const btn = shell.view.querySelector('[data-testid="us-load-more"]');
+    if (btn) btn.disabled = true;
+    state.offset += PAGE_SIZE;
+    try {
+        const result = await apiRequest(`/api/files/universal-search?${_buildParams(state.offset).toString()}`);
+        const seen = new Set((state.items || []).map((item) => item.path));
+        for (const item of result?.results || []) {
+            if (!seen.has(item.path)) state.items.push(item);
+        }
+        state.results = { ...result, total: state.items.length };
+        shell.view.querySelector('#usResults').innerHTML = renderResults();
+        shell.setStatus(`${state.items.length} result(s) loaded`, 'ok');
+    } catch (err) {
+        state.offset -= PAGE_SIZE; // roll back so a retry asks for the same page
+        if (btn) btn.disabled = false;
+        logError('Search: load-more failed', err?.detail || err?.message);
     }
 }
 
@@ -257,16 +321,17 @@ function _sortedResults(items) {
 
 function renderResults() {
     const result = state.results;
+    const items = state.items || [];
     if (!result) return '<div class="ui-empty">No results yet.</div>';
-    if (result.total === 0) {
+    if (items.length === 0) {
         return `<div class="ui-empty">No files matching “${escapeHtml(result.query)}” in the selected scope.</div>`;
     }
 
     const skipped = (result.skipped_roots || []).map((entry) => escapeHtml(entry.root)).join(', ');
     let html = `<div class="ui-toolbar">
-        <p class="ui-muted">${result.total} result${result.total === 1 ? '' : 's'} for “${escapeHtml(result.query)}”
+        <p class="ui-muted">${items.length} result${items.length === 1 ? '' : 's'} for “${escapeHtml(result.query)}”
             in ${(state.elapsedMs / 1000).toFixed(1)}s across ${(result.roots || []).length} scope${(result.roots || []).length === 1 ? '' : 's'}
-            ${result.truncated_any ? ' · some scopes hit the per-root limit' : ''}</p>
+            ${result.truncated_any ? ' · more results available' : ''}</p>
     </div>`;
     if (skipped) html += `<div class="ui-callout">Skipped unavailable scope(s): ${skipped}</div>`;
 
@@ -274,7 +339,7 @@ function renderResults() {
     for (const stat of result.roots || []) {
         if (stat.count > 0) groups.set(stat.root, { stat, items: [] });
     }
-    for (const item of _sortedResults(result.results || [])) {
+    for (const item of _sortedResults(items)) {
         let group = groups.get(item.root);
         if (!group) { group = { stat: { root: item.root, count: 0, truncated: false }, items: [] }; groups.set(item.root, group); }
         group.items.push(item);
@@ -284,10 +349,13 @@ function renderResults() {
         html += `<section class="ui-panel">
             <div class="ui-toolbar">
                 <h2 class="path">${escapeHtml(root)}</h2>
-                <span class="ui-tag">${group.stat.count} result${group.stat.count === 1 ? '' : 's'}${group.stat.truncated ? ' · truncated' : ''}</span>
+                <span class="ui-tag">${group.items.length} result${group.items.length === 1 ? '' : 's'}${group.stat.truncated ? ' · truncated' : ''}</span>
             </div>
             <div class="ui-panel-body ui-list">${group.items.map(renderRow).join('')}</div>
         </section>`;
+    }
+    if (result.truncated_any) {
+        html += `<div class="ui-toolbar"><button id="usLoadMore" class="ui-btn" data-testid="us-load-more">Load more results</button></div>`;
     }
     return html;
 }

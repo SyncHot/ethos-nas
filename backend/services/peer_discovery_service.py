@@ -18,7 +18,7 @@ import subprocess
 import time
 from typing import Optional
 
-logger = logging.getLogger("ethos-nas.services.peer_discovery")
+logger = logging.getLogger("ethos-nas.services.peer_discovery_service")
 
 SERVICE_TYPE = "_ethos._tcp"
 BROWSE_TIMEOUT_S = 6.0

@@ -70,6 +70,47 @@ def main() -> int:
         results, _ = search_service.walk_search(str(tmp), "gamma", 100, min_size=10_000)
         check("min_size filters small files", results == [])
 
+        print("size/mtime range filters (#507)")
+        _touch(tmp / "big.bin", 5_000)
+        os.utime(tmp / "alpha.txt", (1_600_000_000, 1_600_000_000))
+        os.utime(tmp / "beta.MP4", (1_700_000_000, 1_700_000_000))
+
+        results, _ = search_service.walk_search(str(tmp), "", 100, max_size=100)
+        check("max_size filters large files",
+              bool(results) and all(item["size"] <= 100 for item in results)
+              and not any(item["name"] == "big.bin" for item in results))
+
+        results, _ = search_service.walk_search(str(tmp), "alpha", 100, mtime_to=1_650_000_000)
+        check("mtime_to excludes newer files",
+              [item["name"] for item in results] == ["alpha.txt"], str([item["name"] for item in results]))
+
+        results, _ = search_service.walk_search(str(tmp), "beta", 100, mtime_from=1_750_000_000)
+        check("mtime_from excludes older files", results == [])
+
+        results, _ = search_service.walk_search(
+            str(tmp), "", 100, mtime_from=1_550_000_000, mtime_to=1_650_000_000)
+        check("mtime range keeps only in-range files",
+              any(item["name"] == "alpha.txt" for item in results)
+              and not any(item["name"] == "beta.MP4" for item in results))
+
+        print("pagination stops the walk early (#507)")
+        pages = tmp / "pages"
+        for i in range(5):
+            _touch(pages / f"hit{i}.txt", 4)
+        _touch(pages / "deep" / "hit9.txt", 4)
+        results, trunc = search_service.walk_search(str(pages), "hit", 2, offset=2)
+        check("page 2 returns the sliced window",
+              [item["name"] for item in results] == ["hit2.txt", "hit3.txt"],
+              str([item["name"] for item in results]))
+        check("paginated walk stops before descending into deep dirs",
+              not any("deep" in item["path"] for item in results))
+        check("truncated set when more matches remain past the page", trunc is True)
+        results, trunc = search_service.walk_search(str(pages), "hit", 100)
+        check("full walk (offset=0) still finds everything", len(results) == 6 and trunc is False,
+              f"n={len(results)} truncated={trunc}")
+        results, trunc = search_service.walk_search(str(pages), "hit", 2, offset=10)
+        check("offset past the end returns an empty page", results == [] and trunc is False)
+
         results, _ = search_service.walk_search(str(tmp), "sub", 100)
         check("directories are returned without filters",
               any(item["is_dir"] for item in results), str(results))
