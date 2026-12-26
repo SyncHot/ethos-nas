@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T00:03:03+00:00",
+  "generated_at": "2026-12-26T00:07:47+00:00",
   "latest": {
-    "version": "2.65.0",
-    "git_sha": "9518154",
-    "git_sha_full": "95181544452fbd9573e551115466f650f128a4a7",
-    "build": 1346,
-    "released_at": "2026-12-26T00:03:03+00:00",
-    "notes": "Files: folder upload — pick a whole directory, nested folders are recreated in the destination with per-file progress and cancel",
-    "artifact": "dist/v2.65.0.tar.gz",
-    "sha256": "558c83f897fd2ccb81126f3112de75caca0ebfbd7edd22f358e2b54a19429985",
-    "artifact_size": 13857059
+    "version": "2.66.0",
+    "git_sha": "91c2034",
+    "git_sha_full": "91c2034e2c03a3ef4ecb3e75130784e174785537",
+    "build": 1348,
+    "released_at": "2026-12-26T00:07:47+00:00",
+    "notes": "Files: chunked uploads resume from the last acknowledged chunk after a failed transfer",
+    "artifact": "dist/v2.66.0.tar.gz",
+    "sha256": "bff07629091ab2fd89751236e3b0f1d2fd6923629aa8327c4cf88910ce9fa45d",
+    "artifact_size": 13860304
   },
   "releases": [
+    {
+      "version": "2.66.0",
+      "git_sha": "91c2034",
+      "git_sha_full": "91c2034e2c03a3ef4ecb3e75130784e174785537",
+      "build": 1348,
+      "released_at": "2026-12-26T00:07:47+00:00",
+      "notes": "Files: chunked uploads resume from the last acknowledged chunk after a failed transfer",
+      "artifact": "dist/v2.66.0.tar.gz",
+      "sha256": "bff07629091ab2fd89751236e3b0f1d2fd6923629aa8327c4cf88910ce9fa45d",
+      "artifact_size": 13860304
+    },
     {
       "version": "2.65.0",
       "git_sha": "9518154",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.65.tar.gz",
       "sha256": "e313a6bea00150ec1e483c5525ba8fa8d25931dcd501012be4c0cf27235fed31",
       "artifact_size": 10551970
-    },
-    {
-      "version": "2.58.64",
-      "git_sha": "838038f",
-      "git_sha_full": "838038f9c05b977a57144984c9b0b2a2b4b0e4f9",
-      "build": 1264,
-      "released_at": "2026-12-25T09:38:37+00:00",
-      "notes": "Settings: failed/error status pills now render in the danger colour instead of a neutral base pill",
-      "artifact": "dist/v2.58.64.tar.gz",
-      "sha256": "5bf06a559965a6917fcacd2340854e2b53f6faea608e0025b38d02864e6adf01",
-      "artifact_size": 10550056
     }
   ]
 }
