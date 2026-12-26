@@ -66,21 +66,102 @@ def _discard_dir(path: Path, reason: str) -> bool:
     mount). Deleting then silently fails and the next install refuses with
     "Package directory already exists". Renaming only needs write access to the
     parent — which the service owns — so a retry can always proceed.
+
+    A pure ``os.rename`` is tried first: it preserves the tree as-is and, when
+    it fails, the underlying error is logged before the copy fallback (#519) —
+    ``shutil.move``'s internal rename-to-copytree fallback used to swallow it,
+    hiding the real cause (e.g. EBUSY while a container still bind-mounts the
+    directory).
     """
     if not path.exists():
         return True
-    shutil.rmtree(path, ignore_errors=True)
+    try:
+        shutil.rmtree(path, ignore_errors=True)
+    except OSError as exc:  # ignore_errors swallows most; exotic paths can still raise
+        logger.warning("rmtree of %s raised despite ignore_errors: %s", path, exc)
     if not path.exists():
         return True
+    # Unique backup name: `int(time.time())` has second resolution, and two
+    # reclaims in the same second would otherwise collide (ENOTEMPTY on rename,
+    # "already exists" on the copy fallback) — #519.
     stale = packages_store.BACKUP_DIR / f"{path.name}-{reason}-{int(time.time())}"
+    suffix = 0
+    while stale.exists():
+        suffix += 1
+        stale = packages_store.BACKUP_DIR / f"{path.name}-{reason}-{int(time.time())}-{suffix}"
     try:
         stale.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(path), str(stale))
+        try:
+            os.rename(path, stale)
+        except OSError as exc:
+            logger.warning("Could not rename %s aside (%s); falling back to copy", path, exc)
+            shutil.move(str(path), str(stale))
     except OSError as exc:
         logger.error("Could not remove or move package directory %s: %s", path, exc)
         return False
     logger.warning("Leftover package directory %s moved to %s", path, stale)
     return True
+
+
+def _holders_in_client(client, path: Path) -> list[str]:
+    """Names of containers with a bind mount at or under `path` (#519)."""
+    holders: list[str] = []
+    for container in client.containers.list(all=True):
+        attrs = getattr(container, "attrs", None) or {}
+        for mount in attrs.get("Mounts") or []:
+            source = mount.get("Source") or ""
+            if not source:
+                continue
+            src = Path(source)
+            if src == path or path in src.parents:
+                holders.append(container.name)
+                break
+    return holders
+
+
+def _container_holders(path: Path) -> list[str]:
+    """Containers that still bind-mount inside `path` (#519).
+
+    A leftover container keeps its bind-mount source alive, so dockerd
+    re-creates the directory (as root when the container ran as root) after
+    every restart and a plain rename of the package dir fails with EBUSY.
+    Callers stop these containers before reclaiming the directory. Docker
+    being unavailable is not an error here — there is simply nothing to stop.
+    """
+    try:
+        import docker as docker_sdk  # local: docker may be missing on dev hosts
+
+        client = docker_sdk.from_env()
+    except Exception as exc:  # docker missing, socket denied, engine down
+        logger.warning("Cannot check which containers use %s: %s", path, exc)
+        return []
+    try:
+        return _holders_in_client(client, path)
+    except Exception as exc:
+        logger.warning("Could not list containers using %s: %s", path, exc)
+        return []
+    finally:
+        try:
+            client.close()
+        except Exception:  # closing a broken client is best-effort
+            pass
+
+
+def _stop_containers(names: list[str]) -> list[str]:
+    """`docker stop` the named containers; return those that could not be stopped."""
+    stuck: list[str] = []
+    for name in names:
+        try:
+            proc = subprocess.run(["docker", "stop", name], capture_output=True, text=True, timeout=60)
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            logger.warning("Could not stop container %s: %s", name, exc)
+            stuck.append(name)
+            continue
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[-200:]
+            logger.warning("docker stop %s failed: %s", name, detail)
+            stuck.append(name)
+    return stuck
 
 
 def _docker_root() -> Optional[Path]:
@@ -1522,12 +1603,21 @@ async def install(
         # A previous install may have rolled back without removing its files
         # (root-owned entries survive `rmtree` as the service user). Reclaim the
         # directory instead of refusing to install forever.
+        # Containers that still bind-mount inside the directory keep dockerd
+        # re-creating it (as root) and make the rename fail with EBUSY — stop
+        # them first so the reclaim can proceed (#519).
+        holders = await asyncio.to_thread(_container_holders, target)
+        if holders:
+            package_jobs.log(job_id, f"stopping containers that still use {target}: {', '.join(holders)}")
+            stuck = await asyncio.to_thread(_stop_containers, holders)
+            if stuck:
+                logger.warning("Package %s: could not stop containers %s", pkg_id, ", ".join(stuck))
         if not _discard_dir(target, "stale"):
             shutil.rmtree(staging, ignore_errors=True)
-            raise PackageError(
-                f"Stale package directory for {pkg_id} cannot be moved aside; remove {target} on the NAS and retry",
-                409,
-            )
+            detail = f"Stale package directory for {pkg_id} cannot be moved aside; remove {target} on the NAS and retry"
+            if holders:
+                detail += f" — containers still referencing it: {', '.join(holders)}"
+            raise PackageError(detail, 409)
         package_jobs.log(job_id, "warning: reclaimed a stale package directory")
     packages_store.APPS_DIR.mkdir(parents=True, exist_ok=True)
     shutil.move(str(staging), str(target))

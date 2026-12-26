@@ -433,6 +433,114 @@ with tempfile.TemporaryDirectory() as _tmp:
         check("undeletable dir moved into .backup", moved and not _target.exists())
         check("moved dir keeps its files", bool(_backed_up) and (_backed_up[0] / "server").is_dir(), str(_backed_up))
         check("missing dir is a no-op", package_installer._discard_dir(_root / "nope", "stale"))
+
+        # #519: a failing rename must be logged with its real error, then the
+        # copy fallback still reclaims the directory.
+        import logging as _logging  # noqa: E402
+        import os as _os  # noqa: E402
+
+        class _Cap(_logging.Handler):
+            def __init__(self):
+                super().__init__()
+                self.messages = []
+
+            def emit(self, record):
+                self.messages.append(record.getMessage())
+
+        _cap = _Cap()
+        package_installer.logger.addHandler(_cap)
+        _target.mkdir()
+        (_target / "server").mkdir()
+        _real_rename = _os.rename
+        _real_rmtree2 = package_installer.shutil.rmtree
+
+        def _busy_rename(src, dst, *a, **k):
+            if str(src) == str(_target):
+                raise OSError(16, "Device or resource busy")
+            return _real_rename(src, dst)
+
+        # rmtree must fail on the first call (as with root-owned leftovers),
+        # otherwise the directory is deleted before any rename is attempted;
+        # shutil.move's copy fallback still needs a working rmtree afterwards.
+        _rmtree_calls = {"n": 0}
+
+        def _fake_rmtree(*a, **k):
+            _rmtree_calls["n"] += 1
+            if _rmtree_calls["n"] == 1:
+                return None
+            return _real_rmtree2(*a, **k)
+
+        package_installer.shutil.rmtree = _fake_rmtree
+        _os.rename = _busy_rename
+        try:
+            moved = package_installer._discard_dir(_target, "stale")
+        finally:
+            _os.rename = _real_rename
+            package_installer.shutil.rmtree = _real_rmtree2
+            package_installer.logger.removeHandler(_cap)
+        check("rename failure still reclaims via fallback", moved and not _target.exists())
+        check(
+            "rename error is logged, not swallowed",
+            any("Device or resource busy" in m for m in _cap.messages),
+            str(_cap.messages),
+        )
+
+        # #519: real permission simulation of root-owned leftovers — a mode-0500
+        # dir cannot be deleted by its owner (no write bit) but renames fine
+        # (non-root only: root ignores mode bits).
+        if _os.geteuid() != 0:
+            _target.mkdir()
+            (_target / "server").mkdir()
+            (_target / "server" / "f.bin").write_bytes(b"x")
+            (_target / "server").chmod(0o500)
+            moved = package_installer._discard_dir(_target, "stale")
+            _backed = list(_backup.glob("demo-pkg-stale-*"))
+            for _b in _backed:
+                for _p in _b.rglob("*"):
+                    if _p.is_dir():
+                        _p.chmod(0o700)  # let the temp-dir cleanup delete it
+            check("mode-0500 dir reclaimed via rename", moved and not _target.exists())
+        else:
+            print("  [SKIP] mode-0500 simulation needs a non-root user (root ignores mode bits)")
+
+        # #519: containers bind-mounting inside the package dir are detected so
+        # install can stop them before reclaiming.
+        class _FakeContainer:
+            def __init__(self, name, mounts):
+                self.name = name
+                self.attrs = {"Mounts": mounts}
+
+        class _FakeContainers:
+            def __init__(self, items):
+                self._items = items
+
+            def list(self, all=False):  # noqa: A002
+                return self._items
+
+        class _FakeClient:
+            def __init__(self, items):
+                self.containers = _FakeContainers(items)
+
+        _holders = [
+            _FakeContainer("domains-web", [{"Type": "bind", "Source": str(_target / "server")}]),
+            _FakeContainer("unrelated", [{"Type": "bind", "Source": "/srv/elsewhere"}]),
+            _FakeContainer("domains-db", [{"Type": "volume", "Source": "ethos-vol"}]),
+        ]
+        check(
+            "container holding the dir is detected",
+            package_installer._holders_in_client(_FakeClient(_holders), _target) == ["domains-web"],
+        )
+
+        # #519: a failed `docker stop` is reported back so install can name it.
+        _real_run = package_installer.subprocess.run
+        package_installer.subprocess.run = lambda *a, **k: type(
+            "P", (), {"returncode": 1, "stderr": "no such container", "stdout": ""}
+        )()
+        try:
+            _stuck = package_installer._stop_containers(["ghost-1"])
+        finally:
+            package_installer.subprocess.run = _real_run
+        check("failed stop is reported", _stuck == ["ghost-1"], str(_stuck))
     finally:
         packages_store.BACKUP_DIR = _old_backup
 
