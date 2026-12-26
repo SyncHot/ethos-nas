@@ -118,7 +118,11 @@ def unit_tests() -> None:
             made += 1
         except ValueError:
             break
-    check(f"host limit {svc.MAX_HOSTS_PER_USER}/user enforced", made < svc.MAX_HOSTS_PER_USER * 2, f"created {made} without error")
+    check(
+        f"host limit {svc.MAX_HOSTS_PER_USER}/user enforced",
+        made < svc.MAX_HOSTS_PER_USER * 2,
+        f"created {made} without error",
+    )
 
     # delete
     svc.delete_host("alice", False, rec["id"])
