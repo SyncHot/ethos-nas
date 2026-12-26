@@ -159,6 +159,7 @@ def stream_from_ftp(
     on_open=None,
     limit_bps: int = 0,
     global_bps: int = 0,
+    on_retry=None,
 ) -> int:
     """Stream an ftp(s):// URL into ``state["dest"]`` — the FTP twin of
     `download_transfer.stream_to_file` (same callbacks, same .part contract).
@@ -232,6 +233,11 @@ def stream_from_ftp(
             if retries > MAX_TRANSFER_RETRIES:
                 logger.error("FTP transfer of %s failed after %d retries: %s", url, retries - 1, exc)
                 raise RuntimeError(f"FTP download failed: {exc}") from exc
+            if on_retry is not None:
+                try:
+                    on_retry(retries, MAX_TRANSFER_RETRIES, exc)
+                except Exception:  # noqa: BLE001 — a broken observer must not kill the transfer
+                    logger.warning("on_retry callback failed for %s", url, exc_info=True)
             logger.warning(
                 "FTP transfer of %s stalled at %d bytes (%s) — retry %d/%d",
                 url,

@@ -9,6 +9,7 @@ import http.server
 import io
 import os
 import shutil
+import socket
 import socketserver
 import sys
 import tempfile
@@ -22,7 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from backend.services.download_transfer import (  # noqa: E402
+    FAST_FAIL_CONNECT_FAILURES,
     MAX_REDIRECTS,
+    MAX_TRANSFER_RETRIES,
     RETRYABLE_NET_ERRORS,
     RedirectBlockedError,
     _GuardedRedirectHandler,
@@ -235,6 +238,113 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             check("admin hop to loopback allowed", False, repr(exc))
         srv3.shutdown()
+
+        # ── Transfer-retry visibility + fast-fail (ethos-nas#512) ────────────
+        # A dead host (connection refused at 0 bytes) must fail after
+        # FAST_FAIL_CONNECT_FAILURES attempts instead of burning the full
+        # MAX_TRANSFER_RETRIES backoff (~3.5 min), reporting each attempt via
+        # on_retry so the task record can show "retrying connection n/10".
+        dead = socket.socket()
+        dead.bind(("127.0.0.1", 0))
+        dead_port = dead.getsockname()[1]
+        dead.close()
+        retry_calls = []
+        started = time.time()
+        try:
+            stream_to_file(
+                f"http://127.0.0.1:{dead_port}/nope.bin",
+                {"dest": os.path.join(tmp, "dead.bin")},
+                0,
+                threading.Event(),
+                on_retry=lambda a, m, e: retry_calls.append((a, m, str(e))),
+            )
+            check("dead host fast-fails", False, "no exception")
+        except urllib.error.URLError:
+            check("dead host fast-fails with URLError", True)
+        except Exception as exc:  # noqa: BLE001
+            check("dead host fast-fails with URLError", False, repr(exc))
+        elapsed = time.time() - started
+        check(
+            "fast-fail stops before the full retry budget",
+            len(retry_calls) == FAST_FAIL_CONNECT_FAILURES - 1 and elapsed < 60,
+            f"on_retry×{len(retry_calls)} in {elapsed:.1f}s (budget would be {MAX_TRANSFER_RETRIES} retries)",
+        )
+        check(
+            "on_retry reports attempt number and max",
+            all(a == i + 1 and m == MAX_TRANSFER_RETRIES for i, (a, m, _e) in enumerate(retry_calls)),
+            str(retry_calls),
+        )
+
+        # A mid-download stall (bytes already flowing) keeps the full retry
+        # budget: the server drops after 10 of 100 bytes, then serves the rest
+        # via Range — the transfer must complete and not fast-fail.
+        stall_payload = b"0123456789" * 10
+        stall_state = {"served": False}
+
+        class StallHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                rng = self.headers.get("Range")
+                if not stall_state["served"]:
+                    # First attempt: advertise 100 bytes, send 10, drop.
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(stall_payload)))
+                    self.end_headers()
+                    self.wfile.write(stall_payload[:10])
+                    self.wfile.flush()
+                    self.close_connection = True
+                else:
+                    # Retry: serve the remainder (206 + Range) or the whole file.
+                    start = 10 if rng else 0
+                    body = stall_payload[start:]
+                    self.send_response(206 if rng else 200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                stall_state["served"] = True
+
+        srv4 = socketserver.TCPServer(("127.0.0.1", 0), StallHandler)
+        threading.Thread(target=srv4.serve_forever, daemon=True).start()
+        stall_retries = []
+        state6 = {"dest": os.path.join(tmp, "stalled.bin")}
+        written5 = stream_to_file(
+            f"http://127.0.0.1:{srv4.server_address[1]}/file.bin",
+            state6,
+            0,
+            threading.Event(),
+            on_retry=lambda a, m, e: stall_retries.append(a),
+        )
+        srv4.shutdown()
+        check(
+            "mid-download stall retries and completes",
+            written5 == len(stall_payload)
+            and Path(state6["dest"]).read_bytes() == stall_payload
+            and stall_retries == [1],
+            f"written={written5} retries={stall_retries}",
+        )
+
+        # Router view: the task record exposes the transfer-retry fields (#512).
+        from backend.routers.downloads import _public  # noqa: E402
+
+        view = _public(
+            {
+                "id": "t1",
+                "url": "http://x/y",
+                "name": "y",
+                "status": "downloading",
+                "_transfer_retry": 3,
+                "_transfer_error": "Connection refused",
+            }
+        )
+        check(
+            "task view exposes transfer_retry/transfer_error/transfer_max",
+            view.get("transfer_retry") == 3
+            and view.get("transfer_error") == "Connection refused"
+            and view.get("transfer_max") == MAX_TRANSFER_RETRIES,
+            str({k: view.get(k) for k in ("transfer_retry", "transfer_error", "transfer_max")}),
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

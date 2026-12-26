@@ -34,8 +34,25 @@ CHUNK_SIZE = 65536
 RETRYABLE_NET_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException, urllib.error.URLError)
 MAX_TRANSFER_RETRIES = 10  # per file, before the task is marked failed
 RETRY_BACKOFF_CAP = 30.0  # seconds
+# Fast-fail (ethos-nas#512): a host that refuses connections / does not resolve
+# at zero bytes will not come back within the retry window — after this many
+# consecutive connection-phase failures the task fails immediately instead of
+# burning ~3.5 min of backoff per task-level re-queue. Mid-download stalls keep
+# the full MAX_TRANSFER_RETRIES budget (the server was reachable a moment ago).
+FAST_FAIL_CONNECT_FAILURES = 3
 # Redirect-chain cap (ethos-nas#167): applies to every transfer, admins included.
 MAX_REDIRECTS = 10
+
+
+def _is_connect_failure(exc: BaseException) -> bool:
+    """True for connection-phase failures: refused host or unresolvable name.
+
+    ``urllib.error.URLError`` wraps the underlying ``ConnectionRefusedError`` /
+    ``socket.gaierror`` (DNS NXDOMAIN) in its ``reason``; both mean the peer was
+    never reached, so no byte of this attempt can succeed.
+    """
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    return isinstance(reason, (ConnectionRefusedError, socket.gaierror))
 
 
 class RedirectBlockedError(RuntimeError):
@@ -180,6 +197,7 @@ def stream_to_file(
     limit_key: str = "",
     headers: dict | None = None,
     allow_private_redirects: bool = False,
+    on_retry=None,
 ) -> int:
     """Stream `url` into `state["dest"]`, resuming from `resume_from` bytes on disk.
 
@@ -193,7 +211,10 @@ def stream_to_file(
 
     on_open(status, content_length, headers, start_pos) is called before the
     file is opened for each attempt; on_chunk(pos) after every chunk written
-    (pos = new absolute file position). Returns the final file size in bytes.
+    (pos = new absolute file position); on_retry(attempt, max_attempts, exc)
+    after every retryable failure, before the backoff wait (ethos-nas#512 —
+    lets the router record the attempt in the task record). Returns the final
+    file size in bytes.
 
     `headers` carries optional request metadata (Referer, Cookie,
     Authorization, User-Agent) — user-supplied per-task headers (#167) or
@@ -204,6 +225,7 @@ def stream_to_file(
     """
     pos = max(0, int(resume_from or 0))
     retries = 0
+    connect_fails = 0  # consecutive connection-phase failures at zero bytes (#512)
     last_disk_check = 0.0
     extra_headers = {str(k): str(v) for k, v in (headers or {}).items() if v}
     # A package limit is shared by every part; a per-task limit spaces only this file.
@@ -274,8 +296,28 @@ def stream_to_file(
             raise  # permanent server-side error — retrying won't help
         except RETRYABLE_NET_ERRORS as exc:
             retries += 1
+            # Fast-fail (#512): a dead host (connection refused / DNS failure)
+            # at zero bytes cannot recover inside the backoff window — fail now
+            # instead of burning the full retry budget on every re-queue.
+            if pos == 0 and _is_connect_failure(exc):
+                connect_fails += 1
+            else:
+                connect_fails = 0
             if retries > MAX_TRANSFER_RETRIES:
                 raise
+            if connect_fails >= FAST_FAIL_CONNECT_FAILURES:
+                logger.error(
+                    "Transfer of %s: host unreachable at 0 bytes (%s) — giving up after %d connect failures",
+                    url,
+                    exc,
+                    connect_fails,
+                )
+                raise
+            if on_retry is not None:
+                try:
+                    on_retry(retries, MAX_TRANSFER_RETRIES, exc)
+                except Exception:  # noqa: BLE001 — a broken observer must not kill the transfer
+                    logger.warning("on_retry callback failed for %s", url, exc_info=True)
             logger.warning(
                 "Transfer of %s stalled at %d bytes (%s) — retry %d/%d", url, pos, exc, retries, MAX_TRANSFER_RETRIES
             )

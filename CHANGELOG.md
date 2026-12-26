@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.69.1] - 2026-12-26
+### Fixed
+
+- Downloads: transfer-level retries are now visible — a task whose host is unreachable shows the current retry attempt ("retrying connection n/10") and last error through the tasks API instead of a frozen "Downloading · 0%" row; a dead host (connection refused / DNS failure at zero bytes) fails fast after 3 attempts instead of burning ~3.5 minutes of backoff per re-queue (#512).
+
 ## [2.69.0] - 2026-12-26
 ### Added
 

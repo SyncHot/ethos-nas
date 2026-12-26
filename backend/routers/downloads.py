@@ -62,6 +62,7 @@ from backend.services.bencode import parse_torrent as _parse_torrent
 from backend.services.download_ftp import stream_from_ftp as _stream_from_ftp
 from backend.services.download_transfer import check_disk_space as _check_disk_space
 from backend.services.download_transfer import finalize_part as _finalize_part
+from backend.services.download_transfer import MAX_TRANSFER_RETRIES as _MAX_TRANSFER_RETRIES
 from backend.services.download_transfer import part_path as _part_path
 from backend.services.download_transfer import resume_source as _resume_source
 from backend.services.download_transfer import stream_to_file as _stream_to_file
@@ -847,6 +848,7 @@ def _debrid_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             limit_key=f"pkg:{pkg_key}" if pkg_limit else "",
             headers=f.get("_link_url_headers") or None,
             allow_private_redirects=bool(task.get("_allow_private")),
+            on_retry=_transfer_retry_recorder(task),
         )
         # Only mark complete when the transfer actually finished — a pause
         # mid-file must leave it resumable instead of corrupting on re-scan.
@@ -1438,6 +1440,13 @@ def _public(task: dict) -> dict:
         "category": task.get("category") or task.get("_qb_category") or "",
         "retry_count": int(task.get("_retry_count") or 0),
         "retry_at": int(task.get("_next_retry_at") or 0),
+        # Transfer-level retry visibility (ethos-nas#512): the engine retries
+        # transient network failures up to transfer_max times with backoff;
+        # these fields expose the current attempt so a dead host shows as
+        # "retrying" instead of a frozen progress row.
+        "transfer_retry": int(task.get("_transfer_retry") or 0),
+        "transfer_error": task.get("_transfer_error", ""),
+        "transfer_max": _MAX_TRANSFER_RETRIES,
         "mirror_count": len(_mirror_urls(task)),
         "mirror_index": int(task.get("_mirror_index") or 0),
         "extract_state": task.get("_extract_state", ""),
@@ -1682,6 +1691,10 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
 
     resume = max(int(task.get("_resume_pos") or 0), _resume_source(dest))
     state = {"dest": dest, "opened": False}
+    # Every attempt starts from a clean transfer-retry slate (#512); the engines
+    # report each retryable failure through _transfer_retry_recorder(task).
+    task["_transfer_retry"] = 0
+    task["_transfer_error"] = ""
     last_bytes = resume
     last_t = _now()
     ema = 0.0
@@ -1747,6 +1760,7 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             _on_open,
             limit_bps=pkg_limit or int(limits.get("per_task_bps") or 0),
             global_bps=int(limits.get("global_bps") or 0),
+            on_retry=_transfer_retry_recorder(task),
         )
     else:
         _stream_to_file(
@@ -1763,8 +1777,13 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             # mirror failover — the same in-memory task dict backs both.
             headers=task.get("_task_headers") or None,
             allow_private_redirects=bool(task.get("_allow_private")),
+            on_retry=_transfer_retry_recorder(task),
         )
     task["speed"] = 0
+    # A completed transfer clears the retry state (#512) — a failure keeps the
+    # last attempt/error for diagnostics until the next run resets them.
+    task["_transfer_retry"] = 0
+    task["_transfer_error"] = ""
     _save_tasks()
 
 
@@ -1858,6 +1877,22 @@ def _set_status(task: dict, status: str) -> None:
 
 # ── Task retry (JDownloader-style backoff) ──────────────────────────────────
 # Retry policy lives in services/download_retry.py (P2-01).
+
+
+def _transfer_retry_recorder(task: dict):
+    """on_retry callback for the transfer engines (ethos-nas#512).
+
+    Records the current transfer attempt (number + last error) in the task
+    record so `GET /api/downloads/tasks` can show "retrying connection n/10"
+    instead of a frozen "Downloading · 0%" row while the engine backs off.
+    """
+
+    def _on_retry(attempt, max_attempts, exc):
+        task["_transfer_retry"] = int(attempt)
+        task["_transfer_error"] = str(exc)[:200]
+        _save_tasks()
+
+    return _on_retry
 
 
 def _fail_task(task: dict, message: str, *, permanent: bool = False) -> None:
