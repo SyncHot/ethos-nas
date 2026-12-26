@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.68.0] - 2026-12-26
+### Added
+
+- Universal Search: filter results by modification date (from/to) and by an upper size bound next to the existing minimum; results paginate with a "Load more" button so paging no longer re-walks the whole tree (#507).
+
 ## [2.67.0] - 2026-12-26
 ### Added
 
