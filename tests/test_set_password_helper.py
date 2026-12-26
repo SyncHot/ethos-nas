@@ -7,6 +7,7 @@ while the appliance is unclaimed. The checks below run without root by loading
 the script as a module and stubbing the two commands it shells out to, so the
 refusals are tested against the real code rather than a copy.
 """
+
 import json
 import re
 import sys
@@ -65,10 +66,14 @@ class _Group:
 
 # ...and the admin account only exists inside an EthOS image.
 helper.pwd = type("_Pwd", (), {"getpwnam": staticmethod(_getpwnam)})
-helper.grp = type("_Grp", (), {
-    "getgrgid": staticmethod(lambda gid: _Group()),
-    "getgrnam": staticmethod(lambda name: _Group()),
-})
+helper.grp = type(
+    "_Grp",
+    (),
+    {
+        "getgrgid": staticmethod(lambda gid: _Group()),
+        "getgrnam": staticmethod(lambda name: _Group()),
+    },
+)
 
 
 def reset(claimed=False, user="ethosadmin", firstboot=True):
@@ -125,18 +130,26 @@ response, error = attempt(action="setup-password", username="ethosadmin", passwo
 check("valid claim accepted", response == {"ok": True, "username": "ethosadmin"}, str(error or response))
 commands = [call["args"][0] for call in CALLS]
 check("password written with chpasswd", commands == ["chpasswd", "chage"], str(commands))
-check("password travels on stdin, never argv",
-      CALLS[0]["stdin"] == "ethosadmin:Passw0rdPass\n" and "Passw0rdPass" not in " ".join(CALLS[0]["args"]),
-      str(CALLS[0]))
-check("expiry is cleared for the chosen password",
-      CALLS[1]["args"][:2] == ["chage", "-d"] and CALLS[1]["args"][-1] == "ethosadmin", str(CALLS[1]))
+check(
+    "password travels on stdin, never argv",
+    CALLS[0]["stdin"] == "ethosadmin:Passw0rdPass\n" and "Passw0rdPass" not in " ".join(CALLS[0]["args"]),
+    str(CALLS[0]),
+)
+check(
+    "expiry is cleared for the chosen password",
+    CALLS[1]["args"][:2] == ["chage", "-d"] and CALLS[1]["args"][-1] == "ethosadmin",
+    str(CALLS[1]),
+)
 
 state = json.loads(STATE.read_text(encoding="utf-8"))
 check("state marked claimed", bool(state.get("claimed_at")), str(state))
 check("state stores no password", "Passw0rdPass" not in STATE.read_text(encoding="utf-8"))
 check("firstboot credentials file removed after claim", not FIRSTBOOT.exists())
-check("state stays readable by the service group", re.fullmatch(r"0?640", oct(STATE.stat().st_mode)[-3:]) is not None,
-      oct(STATE.stat().st_mode))
+check(
+    "state stays readable by the service group",
+    re.fullmatch(r"0?640", oct(STATE.stat().st_mode)[-3:]) is not None,
+    oct(STATE.stat().st_mode),
+)
 
 CALLS.clear()
 _, error = attempt(action="setup-password", username="ethosadmin", password="Passw0rdPass")
@@ -145,34 +158,44 @@ check("no commands on second use", not CALLS)
 
 print("choosing a username")
 reset()
-response, error = attempt(action="setup-password", username="ethosadmin",
-                           password="Passw0rdPass", new_username="marcin")
+response, error = attempt(
+    action="setup-password", username="ethosadmin", password="Passw0rdPass", new_username="marcin"
+)
 check("rename accepted", response == {"ok": True, "username": "marcin"}, str(error or response))
 commands = [call["args"] for call in CALLS]
-check("account renamed with usermod",
-      any(args[:3] == ["usermod", "-l", "marcin"] for args in commands), str(commands))
-check("private group renamed too",
-      any(args[:3] == ["groupmod", "-n", "marcin"] for args in commands), str(commands))
-check("password set on the new name",
-      any(args[0] == "chpasswd" and call["stdin"] == "marcin:Passw0rdPass\n"
-          for args, call in zip(commands, CALLS)), str(commands))
+check("account renamed with usermod", any(args[:3] == ["usermod", "-l", "marcin"] for args in commands), str(commands))
+check("private group renamed too", any(args[:3] == ["groupmod", "-n", "marcin"] for args in commands), str(commands))
+check(
+    "password set on the new name",
+    any(args[0] == "chpasswd" and call["stdin"] == "marcin:Passw0rdPass\n" for args, call in zip(commands, CALLS)),
+    str(commands),
+)
 state = json.loads(STATE.read_text(encoding="utf-8"))
 check("state records the new username", state.get("user") == "marcin", str(state))
 
-for bad, why in (("Root", "uppercase"), ("-bad", "leading dash"), ("a" * 33, "too long"),
-                 ("bad name", "space"), ("root", "reserved"), ("someone", "taken")):
+for bad, why in (
+    ("Root", "uppercase"),
+    ("-bad", "leading dash"),
+    ("a" * 33, "too long"),
+    ("bad name", "space"),
+    ("root", "reserved"),
+    ("someone", "taken"),
+):
     reset()
-    _, error = attempt(action="setup-password", username="ethosadmin",
-                       password="Passw0rdPass", new_username=bad)
+    _, error = attempt(action="setup-password", username="ethosadmin", password="Passw0rdPass", new_username=bad)
     check(f"invalid username refused ({why})", error is not None, str(error))
     check(f"nothing executed for {why}", not CALLS)
 
 reset()
-response, error = attempt(action="setup-password", username="ethosadmin",
-                          password="Passw0rdPass", new_username="ethosadmin")
+response, error = attempt(
+    action="setup-password", username="ethosadmin", password="Passw0rdPass", new_username="ethosadmin"
+)
 check("keeping the image name works", response == {"ok": True, "username": "ethosadmin"}, str(error))
-check("no rename when the name is unchanged",
-      not any(call["args"][0] in ("usermod", "groupmod") for call in CALLS), str(CALLS))
+check(
+    "no rename when the name is unchanged",
+    not any(call["args"][0] in ("usermod", "groupmod") for call in CALLS),
+    str(CALLS),
+)
 
 print("firstboot credentials removal")
 reset()
