@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T02:15:26+00:00",
+  "generated_at": "2026-12-26T02:23:48+00:00",
   "latest": {
-    "version": "2.73.0",
-    "git_sha": "5fb5f96",
-    "git_sha_full": "5fb5f961860b3389a0c2a2df59ef805c9d096e32",
-    "build": 1368,
-    "released_at": "2026-12-26T02:15:26+00:00",
-    "notes": "Storage: RAID1 arrays can be created, stopped and inspected via the NAS API with per-member health and degradation notifications (#516)",
-    "artifact": "dist/v2.73.0.tar.gz",
-    "sha256": "da9fc81cc9ae1ba13c164e7fa310b49ea6c7415d0cbb2d251dee5a36f0313dd2",
-    "artifact_size": 13901898
+    "version": "2.74.0",
+    "git_sha": "d9c79ea",
+    "git_sha_full": "d9c79ea64c6e16ef07214664d2a0b997b16243c8",
+    "build": 1370,
+    "released_at": "2026-12-26T02:23:48+00:00",
+    "notes": "Storage: new admin-only RAID tab — arrays with per-member health, RAID1 create flow and stop-with-confirm; ops report through the shared progress panel (#517)",
+    "artifact": "dist/v2.74.0.tar.gz",
+    "sha256": "280bca304cba2620a238a98ea6e12f7395c6181d0497d22c8afbc3f246837c5b",
+    "artifact_size": 13908151
   },
   "releases": [
+    {
+      "version": "2.74.0",
+      "git_sha": "d9c79ea",
+      "git_sha_full": "d9c79ea64c6e16ef07214664d2a0b997b16243c8",
+      "build": 1370,
+      "released_at": "2026-12-26T02:23:48+00:00",
+      "notes": "Storage: new admin-only RAID tab — arrays with per-member health, RAID1 create flow and stop-with-confirm; ops report through the shared progress panel (#517)",
+      "artifact": "dist/v2.74.0.tar.gz",
+      "sha256": "280bca304cba2620a238a98ea6e12f7395c6181d0497d22c8afbc3f246837c5b",
+      "artifact_size": 13908151
+    },
     {
       "version": "2.73.0",
       "git_sha": "5fb5f96",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.74.tar.gz",
       "sha256": "0c9e7cc59dc6415b6bd616ac45e1ab6d007062d88c2bb94151a68885c180cdab",
       "artifact_size": 13791333
-    },
-    {
-      "version": "2.58.73",
-      "git_sha": "dd15270",
-      "git_sha_full": "dd15270f083592618c18987da44f0ceffe9b4fb1",
-      "build": 1292,
-      "released_at": "2026-12-25T11:02:05+00:00",
-      "notes": "Logs: credential-bearing URLs, Basic auth / X-API-Key headers, PEM private-key blocks and provider API-key shapes (sk-, ghp_, github_pat_) are now redacted before storage",
-      "artifact": "dist/v2.58.73.tar.gz",
-      "sha256": "f5a65d4d32c31333e0f6643a841b3ad263378aa61b4114e245c7268282c8ac73",
-      "artifact_size": 13790138
     }
   ]
 }
