@@ -1669,6 +1669,29 @@ def extract_archive(
 # ── Chunked Upload ───────────────────────────────────────────────────────────
 
 
+def _safe_relpath(name: str) -> str:
+    """Normalize a client-supplied upload filename to a safe relative path.
+
+    Folder upload (#510) sends ``webkitRelativePath`` values such as
+    ``photos/2024/a.jpg``; plain uploads send a bare name. The result is always
+    relative — leading slashes/backslashes are stripped, ``.``/empty segments
+    dropped — and a ``..`` segment is rejected outright so the destination can
+    never be escaped via the filename field.
+    """
+    if not name or not isinstance(name, str):
+        return "uploaded"
+    parts: list[str] = []
+    for part in re.split(r"[\\/]+", name.replace("\x00", "")):
+        if part == "..":
+            raise ValueError("Invalid upload filename: path traversal is not allowed")
+        if part in ("", "."):
+            continue
+        parts.append(part)
+    if not parts:
+        return "uploaded"
+    return os.path.join(*parts)
+
+
 class _ChunkStore:
     """Tracks in-progress chunked uploads per session/file.
 
@@ -1714,8 +1737,18 @@ class _ChunkStore:
         # uuid4 instead of "<file_id>_<epoch-seconds>": two uploads of the same
         # file in the same second collided, and the second create() truncated the
         # first session's temp file while both appended into it.
-        upload_id = f"{file_id}_{uuid.uuid4().hex[:10]}"
-        dest_path = os.path.join(abs_dest, filename)
+        # file_id is an opaque client token — strip path separators so it can
+        # never reshape the staging path.
+        safe_file_id = os.path.basename(file_id or "") or "upload"
+        upload_id = f"{safe_file_id}_{uuid.uuid4().hex[:10]}"
+        # Folder upload (#510): the filename may carry a relative path
+        # ("sub/dir/a.txt"); _safe_relpath() rejects traversal and the
+        # containment check below guarantees the target stays inside abs_dest.
+        rel_path = _safe_relpath(filename)
+        dest_path = os.path.normpath(os.path.join(abs_dest, rel_path))
+        base = os.path.normpath(abs_dest)
+        if dest_path != base and not dest_path.startswith(base + os.sep):
+            raise ValueError("Invalid upload destination")
         chunk_file = str(tmp_dir / upload_id)
 
         self._chunks[upload_id] = {
@@ -1814,6 +1847,15 @@ class _ChunkStore:
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
             raise ValueError(f"Upload incomplete: received {actual} of {expected} bytes — please retry")
+
+        # Folder upload (#510): nested relative paths need their parent folders
+        # to exist before the file (and its auto-suffix probe) can land.
+        try:
+            os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+            raise ValueError(f"Cannot create destination folder: {exc}") from exc
 
         # Never overwrite a sibling — auto-suffix like copy/move does.
         dest_path = _unique_dest(os.path.dirname(dest_path), os.path.basename(dest_path))

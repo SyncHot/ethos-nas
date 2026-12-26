@@ -369,6 +369,7 @@ function _fmWireActions(root) {
             if (i) { i.value = ''; fmSearch(); i.focus(); }
         },
         'fm-upload-click': () => { const inp = root.querySelector('input.fm-file-input'); if (inp) inp.click(); },
+        'fm-upload-folder-click': () => { const inp = root.querySelector('input.fm-folder-input'); if (inp) inp.click(); },
         'fm-new-folder': () => fmNewFolder(),
         'fm-copy': () => fmCopySelected(),
         'fm-cut': () => fmCutSelected(),
@@ -408,6 +409,10 @@ function _fmWireActions(root) {
     });
     delegate(root, 'change', '[data-change-action]', {
         'fm-upload-files': (_e, el) => fmUploadFiles(el.files),
+        // Folder upload (#510): the FileList carries webkitRelativePath per
+        // file — startUpload keeps those paths and the backend recreates the
+        // folder tree under the current directory.
+        'fm-upload-folder-files': (_e, el) => fmUploadFiles(el.files),
     });
     delegate(root, 'focusout', '[data-focusout-action]', {
         'fm-path-blur': (e) => fmPathInputBlur(e),
@@ -467,6 +472,10 @@ export function initFileManager(body) {
                             ${svgIcon('<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2 2v-4"/><polyline points="17,8 12,3 7,8"/><line x1="12" y1="3" x2="12" y2="15"/>', 16)}
                         </button>
                         <input type="file" class="fm-file-input" style="display:none" multiple data-change-action="fm-upload-files">
+                        <button class="fm-nav-btn" data-testid="fm-upload-folder-btn" data-action="fm-upload-folder-click" title="Upload folder">
+                            ${svgIcon('<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h8.5A1.5 1.5 0 0 1 20.5 10v7.5A1.5 1.5 0 0 1 19 19H4.5A1.5 1.5 0 0 1 3 17.5Z"/><path d="M12 16.5V10"/><path d="m9.2 12.6 2.8-2.8 2.8 2.8"/>', 16)}
+                        </button>
+                        <input type="file" class="fm-folder-input" style="display:none" webkitdirectory data-change-action="fm-upload-folder-files">
                         <button class="fm-nav-btn" data-testid="fm-new-folder-btn" data-action="fm-new-folder" title="New folder">${svgIcon('<path d="M12 5v14M5 12h14"/>', 16)}</button>
                         <div style="width:1px;height:20px;background:var(--fm-border);margin:0 3px;"></div>
                         <button class="fm-nav-btn" data-testid="fm-copy-btn" data-action="fm-copy" title="Copy selected items (Ctrl+C)">

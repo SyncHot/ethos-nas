@@ -80,18 +80,20 @@ def main() -> int:
     )
     check("upload rows use a text title (no HTML interpolation)", "title: job.filename" in begin)
     check("upload retry is wired to the row", "retry: () => retryUpload(job.jobId)" in begin)
+    check("upload cancel is wired to the row (#510)", "onCancel: () => cancelUpload(job.jobId)" in begin)
     check(
         "clearing a row drops the job (status chip stays honest)",
         "onDismiss: () => { _jobs.delete(job.jobId); }" in begin,
     )
 
     # ── 2. State machine drives update/finish ──────────────────────────────
-    for status in ("'queued'", "'uploading'", "'finalizing'", "'complete'", "'failed'"):
+    for status in ("'queued'", "'uploading'", "'finalizing'", "'complete'", "'cancelled'", "'failed'"):
         check(f"job status {status} is tracked", status in engine)
     check("running states update the task", "job.task.update({" in _function_body(engine, "_syncTask"))
     finish = _function_body(engine, "_finishTask")
     check("success finishes the row as done", "finish('done'" in finish)
     check("failure finishes the row as failed with the reason", "finish('failed'" in finish)
+    check("cancellation finishes the row as cancelled (#510)", "finish('cancelled'" in finish)
     check("retry revives the existing row", "status: 'running'" in _function_body(engine, "retryUpload"))
     check("finished rows are not auto-dismissed", "setTimeout(() => removeUploadProgress" not in engine)
 
@@ -110,8 +112,23 @@ def main() -> int:
     check("engine dispatches ethos:uploads-changed", "new CustomEvent('ethos:uploads-changed'" in engine)
     check("engine still dispatches ethos:uploads-settled", "new CustomEvent('ethos:uploads-settled'" in engine)
     check("status changes bypass the progress throttle", "immediate" in _function_body(engine, "_emitUploadsChanged"))
-    for fn in ("showUploadPanel", "getUploadStatus", "clearFinishedUploads"):
+    for fn in ("showUploadPanel", "getUploadStatus", "clearFinishedUploads", "cancelUpload"):
         check(f"engine exports {fn}", re.search(rf"export function {fn}\b", engine) is not None)
+    check(
+        "cancelUpload stops the chunk loop (#510)",
+        "job.cancelled" in _function_body(engine, "_transferChunks"),
+    )
+
+    # ── 4b. Folder upload (#510) — relative paths + picker wiring ──────────
+    check(
+        "engine keeps webkitRelativePath per job",
+        "file.webkitRelativePath || file.name" in _function_body(engine, "_createJob"),
+    )
+    check("Files toolbar ships the folder picker", "webkitdirectory" in files_js and "fm-upload-folder-btn" in files_js)
+    check(
+        "folder input queues through fmUploadFiles",
+        "'fm-upload-folder-files': (_e, el) => fmUploadFiles(el.files)" in files_js,
+    )
     check(
         "clearFinishedUploads uses the shared clear",
         "clearFinishedTasks('uploads')" in _function_body(engine, "clearFinishedUploads"),

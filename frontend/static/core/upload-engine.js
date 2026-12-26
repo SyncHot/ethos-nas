@@ -56,22 +56,25 @@ function _createJob(file, destDir) {
         uploadId: null,
         file,
         destDir: destDir || '/',
-        filename: file.name,
+        // Folder upload (#510): webkitRelativePath keeps the source folder
+        // tree ("Photos/2024/a.jpg"); the backend recreates it under destDir.
+        filename: file.webkitRelativePath || file.name,
         size: file.size,
         bytesSent: 0,
         progress: 0,
         speed: 0,
-        status: 'queued',   // queued | uploading | finalizing | complete | failed
+        status: 'queued',   // queued | uploading | finalizing | complete | cancelled | failed
         error: '',
         startTime: Date.now(),
         task: null,         // handle from core/progress.js
         running: false,
+        cancelled: false,
     };
 }
 
 /** Run one job to completion (init → chunks → complete), recording any failure. */
 async function _runJob(job) {
-    if (job.running) return;
+    if (job.running || job.cancelled) return;
     job.running = true;
     try {
         job.uploadId = null;
@@ -86,6 +89,7 @@ async function _runJob(job) {
 
         const initData = await _initSession(job);
         job.uploadId = initData.upload_id || initData.uploadId;
+        if (job.cancelled) { _finishCancelled(job); return; }  // cancelled while init was in flight
 
         job.status = 'uploading';
         job.startTime = Date.now();
@@ -93,6 +97,7 @@ async function _runJob(job) {
         _emitUploadsChanged(true);
 
         if (job.size > 0) await _transferChunks(job);
+        if (job.cancelled) { _finishCancelled(job); return; }  // cancelled mid-transfer
 
         job.status = 'finalizing';
         job.progress = 100;
@@ -106,6 +111,7 @@ async function _runJob(job) {
         job.speed = 0;
         _finishTask(job);
     } catch (err) {
+        if (job.cancelled) { _finishCancelled(job); return; }
         job.status = 'failed';
         job.error = _errorText(err);
         _finishTask(job);
@@ -116,6 +122,13 @@ async function _runJob(job) {
         _emitUploadsChanged(true);
         _settleIfIdle();
     }
+}
+
+/** Terminal state for a job cancelled by the user (row + aggregate events). */
+function _finishCancelled(job) {
+    job.status = 'cancelled';
+    job.speed = 0;
+    _finishTask(job);
 }
 
 /** Human-readable reason for a failed transfer (server `detail` first). */
@@ -146,7 +159,7 @@ async function _transferChunks(job) {
     const totalChunks = Math.ceil(job.size / CHUNK_SIZE);
 
     for (let i = 0; i < totalChunks; i++) {
-        if (job.status !== 'uploading') return;  // cancelled/restarted mid-flight
+        if (job.cancelled || job.status !== 'uploading') return;  // cancelled/restarted mid-flight
 
         const start = i * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, job.size);
@@ -208,6 +221,7 @@ export function retryUpload(jobId) {
     job.progress = 0;
     job.speed = 0;
     job.error = '';
+    job.cancelled = false;
     job.status = 'queued';
     // Revive the existing row instead of creating a second one.
     if (job.task) job.task.update({ status: 'running', percent: 0, detail: `${formatBytes(job.size)} — retrying…` });
@@ -216,7 +230,29 @@ export function retryUpload(jobId) {
     return true;
 }
 
-/** Remove every finished (complete/failed) upload row. Active transfers are untouched. */
+/**
+ * Cancel one queued/running upload (per-file, #510). The chunk loop stops at
+ * the next checkpoint; an abandoned server session is swept by the retention
+ * TTL for temp_chunks. Returns false when the job already settled.
+ *
+ * @returns {boolean} true when the cancellation was applied
+ */
+export function cancelUpload(jobId) {
+    const job = _jobs.get(jobId);
+    if (!job || job.cancelled) return false;
+    // finalizing means the server is already moving the file — too late to stop.
+    if (job.status === 'complete' || job.status === 'failed' || job.status === 'finalizing') return false;
+    job.cancelled = true;
+    job.speed = 0;
+    // A running _runJob notices the flag at its next checkpoint and finishes
+    // the row; a job that never started is finished right here.
+    if (!job.running) _finishCancelled(job);
+    _emitUploadsChanged(true);
+    _settleIfIdle();
+    return true;
+}
+
+/** Remove every finished (complete/failed/cancelled) upload row. Active transfers are untouched. */
 export function clearFinishedUploads() {
     clearFinishedTasks('uploads');
     _emitUploadsChanged(true);
@@ -247,6 +283,7 @@ function _beginTask(job) {
         percent: 0,
         testIdPrefix: 'upload',
         retry: () => retryUpload(job.jobId),
+        onCancel: () => cancelUpload(job.jobId),
         // The row is shared with every other app — clearing it must also drop
         // the job record so the File Manager chip stops counting it.
         onDismiss: () => { _jobs.delete(job.jobId); },
@@ -270,11 +307,13 @@ function _syncTask(job) {
     });
 }
 
-/** Terminal state for a job row (complete/failed); retry revives it. */
+/** Terminal state for a job row (complete/failed/cancelled); retry revives it. */
 function _finishTask(job) {
     if (!job.task) return;
     if (job.status === 'complete') {
         job.task.finish('done', { percent: 100, detail: `${formatBytes(job.size)} — uploaded` });
+    } else if (job.status === 'cancelled') {
+        job.task.finish('cancelled', { detail: 'Cancelled' });
     } else if (job.status === 'failed') {
         job.task.finish('failed', { detail: job.error || 'Upload failed' });
     }
@@ -285,17 +324,18 @@ function _finishTask(job) {
 /** Aggregate counters + byte totals for the panel summary and status bars. */
 function _snapshot() {
     const detail = {
-        active: 0, queued: 0, completed: 0, failed: 0,
+        active: 0, queued: 0, completed: 0, failed: 0, cancelled: 0,
         total: 0, bytesSent: 0, bytesTotal: 0, percent: 0,
     };
     for (const job of _jobs.values()) {
         detail.total += 1;
         if (job.status === 'complete') detail.completed += 1;
         else if (job.status === 'failed') detail.failed += 1;
+        else if (job.status === 'cancelled') detail.cancelled += 1;
         else if (job.status === 'queued') detail.queued += 1;
         else detail.active += 1;
 
-        if (job.status !== 'complete' && job.status !== 'failed') {
+        if (job.status !== 'complete' && job.status !== 'failed' && job.status !== 'cancelled') {
             detail.bytesSent += job.bytesSent;
             detail.bytesTotal += job.size;
         }

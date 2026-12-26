@@ -370,12 +370,16 @@ async def api_zip(path: str = Query(...)):
 async def api_chunk_init(body: dict):
     """Initialize a chunked upload session.
 
-    Body: {file_id: "unique-id", filename: "name.ext"}
+    Body: {file_id: "unique-id", filename: "name.ext" | "rel/path/name.ext",
+           dest_dir: "...", total_size: N}
     Returns: {upload_id, dest_dir, filename}
+
+    The filename may be a relative path (folder upload, #510 —
+    ``webkitRelativePath``); files_service._safe_relpath() normalizes it and
+    rejects traversal before anything touches the filesystem.
     """
     file_id = body.get("file_id") or str(uuid.uuid4())
-    # basename() prevents path traversal via the filename field
-    filename = os.path.basename(body.get("filename") or "uploaded")
+    filename = body.get("filename") or "uploaded"
     dest_dir = path_scope.sanitize(body.get("dest_dir") or "/tmp")
     # Exact byte count — lets complete() reject a truncated transfer instead of
     # moving it over the destination and reporting success.
