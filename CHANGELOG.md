@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.1] - 2026-12-26
+### Added
+
+- Editor SSH: backend manager for local port forwards — create/list/start/stop forwards per saved host, with persistence in `editor_ssh_forwards.json` and reap of stale PIDs (ethos-nas#529).
+
+### Fixed
+
+- Editor SSH: enforce forward ownership on stop endpoint to prevent stopping unrelated forwards (ethos-nas#530).
+
 ## [2.77.0] - 2026-12-26
 ### Added
 
