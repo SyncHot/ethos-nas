@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T01:28:53+00:00",
+  "generated_at": "2026-12-26T01:58:16+00:00",
   "latest": {
-    "version": "2.69.1",
-    "git_sha": "d5b348e",
-    "git_sha_full": "d5b348e08728c9d94605d4b7b4edef0ce772f542",
-    "build": 1359,
-    "released_at": "2026-12-26T01:28:53+00:00",
-    "notes": "Downloads: transfer-level retries are now visible in the tasks API (attempt n/10 + last error) and unreachable hosts fail fast after 3 attempts instead of burning minutes of backoff (#512)",
-    "artifact": "dist/v2.69.1.tar.gz",
-    "sha256": "039d9f89b7f45cddd617db772f83643744107c964ba5582f3808a32bc47f783e",
-    "artifact_size": 13876796
+    "version": "2.70.0",
+    "git_sha": "146ca0d",
+    "git_sha_full": "146ca0d2357bbf5562a6f0d0f7d9e18773dddfd0",
+    "build": 1361,
+    "released_at": "2026-12-26T01:58:16+00:00",
+    "notes": "WebDAV: admin-enabled shares mount at /dav/<share> with EthOS Basic/PAM auth",
+    "artifact": "dist/v2.70.0.tar.gz",
+    "sha256": "776f3293e613a8f3acaa0035141dc0839f23b45911940b8bee5465fefa0500c9",
+    "artifact_size": 13887346
   },
   "releases": [
+    {
+      "version": "2.70.0",
+      "git_sha": "146ca0d",
+      "git_sha_full": "146ca0d2357bbf5562a6f0d0f7d9e18773dddfd0",
+      "build": 1361,
+      "released_at": "2026-12-26T01:58:16+00:00",
+      "notes": "WebDAV: admin-enabled shares mount at /dav/<share> with EthOS Basic/PAM auth",
+      "artifact": "dist/v2.70.0.tar.gz",
+      "sha256": "776f3293e613a8f3acaa0035141dc0839f23b45911940b8bee5465fefa0500c9",
+      "artifact_size": 13887346
+    },
     {
       "version": "2.69.1",
       "git_sha": "d5b348e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.70.tar.gz",
       "sha256": "8f08e559f65e7ba352de3f3028f796eeee40b58f187f1f334b5cd225104ad644",
       "artifact_size": 13784918
-    },
-    {
-      "version": "2.58.69",
-      "git_sha": "bbcf261",
-      "git_sha_full": "bbcf261d06db3856638b2b998ed53506d9770bf6",
-      "build": 1282,
-      "released_at": "2026-12-25T10:29:41+00:00",
-      "notes": "Icons: shell chrome icons now use one documented size scale (ICON_SIZES) — no visual change, guard test added",
-      "artifact": "dist/v2.58.69.tar.gz",
-      "sha256": "4866ccc102f086f5849c4f90a042d48012d49a03ada41f528e566aca0ce7bbe4",
-      "artifact_size": 13784358
     }
   ]
 }
