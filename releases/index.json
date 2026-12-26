@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T02:23:48+00:00",
+  "generated_at": "2026-12-26T02:41:00+00:00",
   "latest": {
-    "version": "2.74.0",
-    "git_sha": "d9c79ea",
-    "git_sha_full": "d9c79ea64c6e16ef07214664d2a0b997b16243c8",
-    "build": 1370,
-    "released_at": "2026-12-26T02:23:48+00:00",
-    "notes": "Storage: new admin-only RAID tab — arrays with per-member health, RAID1 create flow and stop-with-confirm; ops report through the shared progress panel (#517)",
-    "artifact": "dist/v2.74.0.tar.gz",
-    "sha256": "280bca304cba2620a238a98ea6e12f7395c6181d0497d22c8afbc3f246837c5b",
-    "artifact_size": 13908151
+    "version": "2.75.0",
+    "git_sha": "03d0b9c",
+    "git_sha_full": "03d0b9ce9a7636af72c007cfa194f4c259d00f9d",
+    "build": 1373,
+    "released_at": "2026-12-26T02:41:00+00:00",
+    "notes": "Storage: point-in-time snapshots of shared folders with schedule and retention",
+    "artifact": "dist/v2.75.0.tar.gz",
+    "sha256": "374260b7fa7cb14ce1daa6c405625d56722bd469a059ec96d08fc29063801352",
+    "artifact_size": 13920690
   },
   "releases": [
+    {
+      "version": "2.75.0",
+      "git_sha": "03d0b9c",
+      "git_sha_full": "03d0b9ce9a7636af72c007cfa194f4c259d00f9d",
+      "build": 1373,
+      "released_at": "2026-12-26T02:41:00+00:00",
+      "notes": "Storage: point-in-time snapshots of shared folders with schedule and retention",
+      "artifact": "dist/v2.75.0.tar.gz",
+      "sha256": "374260b7fa7cb14ce1daa6c405625d56722bd469a059ec96d08fc29063801352",
+      "artifact_size": 13920690
+    },
     {
       "version": "2.74.0",
       "git_sha": "d9c79ea",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.75.tar.gz",
       "sha256": "247f58227765bb0d8e313d0d8ea35043330860f2ec852bd199a04e013f74d870",
       "artifact_size": 13793201
-    },
-    {
-      "version": "2.58.74",
-      "git_sha": "2c8b3e4",
-      "git_sha_full": "2c8b3e42f8ec4c37579a053339739394dd836ac9",
-      "build": 1295,
-      "released_at": "2026-12-25T11:18:16+00:00",
-      "notes": "UI: desktop shell rounded corners and typography/spacing tokens restored (tokens.css now loads before desktop.css/ethos-ui.css)",
-      "artifact": "dist/v2.58.74.tar.gz",
-      "sha256": "0c9e7cc59dc6415b6bd616ac45e1ab6d007062d88c2bb94151a68885c180cdab",
-      "artifact_size": 13791333
     }
   ]
 }
