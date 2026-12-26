@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T04:40:26+00:00",
+  "generated_at": "2026-12-26T07:08:30+00:00",
   "latest": {
-    "version": "2.75.3",
-    "git_sha": "3c0950d",
-    "git_sha_full": "3c0950d95a44b29a321419446bf7ebd948092d89",
-    "build": 1382,
-    "released_at": "2026-12-26T04:40:26+00:00",
-    "notes": "Packages: installing over a stale root-owned package dir now stops leftover containers first and names them if reclaim still fails",
-    "artifact": "dist/v2.75.3.tar.gz",
-    "sha256": "0e545637cf0d30290e67f98ebd26c67de88628b904e78f1db26136fd1ec41172",
-    "artifact_size": 13924440
+    "version": "2.75.4",
+    "git_sha": "bd474c9",
+    "git_sha_full": "bd474c94e521ee1745b6df29facc499239766194",
+    "build": 1385,
+    "released_at": "2026-12-26T07:08:30+00:00",
+    "notes": "Files: multi-select ZIP keeps every selected item; Ctrl+click selects search results",
+    "artifact": "dist/v2.75.4.tar.gz",
+    "sha256": "b7e1b1c535e09206b97d9a221a4b40d8c2a36840c0d7eb30761724b33f067072",
+    "artifact_size": 13926940
   },
   "releases": [
+    {
+      "version": "2.75.4",
+      "git_sha": "bd474c9",
+      "git_sha_full": "bd474c94e521ee1745b6df29facc499239766194",
+      "build": 1385,
+      "released_at": "2026-12-26T07:08:30+00:00",
+      "notes": "Files: multi-select ZIP keeps every selected item; Ctrl+click selects search results",
+      "artifact": "dist/v2.75.4.tar.gz",
+      "sha256": "b7e1b1c535e09206b97d9a221a4b40d8c2a36840c0d7eb30761724b33f067072",
+      "artifact_size": 13926940
+    },
     {
       "version": "2.75.3",
       "git_sha": "3c0950d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.79.tar.gz",
       "sha256": "31f2bc34eeee3532c7c23468ba5a78442f63daaa3fec9cd009c1e21b20408658",
       "artifact_size": 13800819
-    },
-    {
-      "version": "2.58.78",
-      "git_sha": "1a69ee7",
-      "git_sha_full": "1a69ee7a5a37784086e5c9b75a95da529bed63e0",
-      "build": 1305,
-      "released_at": "2026-12-25T11:45:03+00:00",
-      "notes": "Cron: a hung crontab write is now killed after the 10 s timeout instead of leaking one process per timeout",
-      "artifact": "dist/v2.58.78.tar.gz",
-      "sha256": "3f3e0d4cf7d68a3cabbf70760085ad0e811a8d2a0c88273b4e9adbb2c7117d6a",
-      "artifact_size": 13798782
     }
   ]
 }
