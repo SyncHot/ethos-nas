@@ -46,6 +46,8 @@ from backend.services.backup_scheduler import (
 )
 from backend.routers.shares import router as shares_router
 from backend.routers.nfs import router as nfs_router
+from backend.routers.webdav import admin_router as webdav_admin_router
+from backend.routers.webdav import dav_router as webdav_dav_router
 from backend.routers.packages import router as packages_router
 from backend.routers.gallery import router as gallery_router
 from backend.routers.moments import router as moments_router
@@ -568,6 +570,11 @@ async def auth_middleware(request: Request, call_next):
         return await call_next(request)
     if path == "/api/downloads/qb" or path.startswith("/api/downloads/qb/"):
         return await call_next(request)
+    #   • /dav/* — WebDAV (#513); routers/webdav.py authenticates every request
+    #     with HTTP Basic → PAM before touching the filesystem. Never move this
+    #     into the exact public_paths set.
+    if path == "/dav" or path.startswith("/dav/"):
+        return await call_next(request)
 
     # Static files and SPA catch-all are also public
     if path.startswith("/static/") or path.startswith("/assets/"):
@@ -767,8 +774,12 @@ app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
 app.include_router(backup_router, prefix="/api/backup", tags=["Backup"])
 # NFS must be registered before the Samba shares router: /api/shares/{name}
-# would otherwise capture /api/shares/nfs* paths.
+# would otherwise capture /api/shares/nfs* paths. Same for WebDAV (#513).
 app.include_router(nfs_router, prefix="/api/shares/nfs", tags=["NFS Shares"])
+app.include_router(webdav_admin_router, prefix="/api/shares/webdav", tags=["WebDAV"])
+# The DAV endpoint itself: /dav/<share>/... — Basic-auth → PAM inside the
+# router (see the middleware's deliberate-prefix note).
+app.include_router(webdav_dav_router, prefix="/dav", tags=["WebDAV"])
 app.include_router(shares_router, prefix="/api/shares", tags=["Shares"])
 app.include_router(packages_router, prefix="/api/packages", tags=["Packages"])
 app.include_router(gallery_router, prefix="/api/gallery", tags=["Gallery"])

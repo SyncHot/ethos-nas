@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.70.0] - 2026-12-26
+### Added
+
+- WebDAV: shares can now be exposed over WebDAV — an admin enables a directory under Shares → WebDAV API (`/api/shares/webdav`), and any EthOS account mounts it at `/dav/<share>` from Finder/Explorer/DaviX5/curl with its usual username and password (HTTP Basic → PAM). Browsing, upload, download, delete, create-folder, copy and move work; disabled shares stay invisible (404), every path is scope-checked against the account's own permissions, and brute-force logins are rate-limited (#513).
+
 ## [2.69.1] - 2026-12-26
 ### Fixed
 
