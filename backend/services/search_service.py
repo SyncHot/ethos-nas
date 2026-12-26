@@ -23,9 +23,25 @@ logger = logging.getLogger("ethos-nas.services.search_service")
 #: trees, caches, virtualenvs). They dominate the walk time and almost never
 #: hold the file the user is looking for.
 SEARCH_SKIP_DIRS = {
-    ".git", ".hg", ".svn", "node_modules", "__pycache__", ".cache",
-    ".npm", ".yarn", ".gradle", ".mypy_cache", ".pytest_cache", ".ruff_cache",
-    ".venv", "venv", "site-packages", ".tox", ".next", ".nuxt", "dist",
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "__pycache__",
+    ".cache",
+    ".npm",
+    ".yarn",
+    ".gradle",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "venv",
+    "site-packages",
+    ".tox",
+    ".next",
+    ".nuxt",
+    "dist",
     ".@Recycle",
 }
 
@@ -34,27 +50,99 @@ SEARCH_TYPE_EXTS: dict[str, set[str]] = {
     "images": {"jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "avif", "tiff", "tif"},
     "video": {"mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg", "3gp", "ts", "m2ts"},
     "audio": {"mp3", "ogg", "oga", "flac", "wav", "aac", "m4a", "opus", "wma", "mid", "midi"},
-    "docs": {"pdf", "doc", "docx", "odt", "txt", "md", "rtf", "xls", "xlsx", "ods", "csv",
-             "ppt", "pptx", "odp", "epub", "html", "htm"},
+    "docs": {
+        "pdf",
+        "doc",
+        "docx",
+        "odt",
+        "txt",
+        "md",
+        "rtf",
+        "xls",
+        "xlsx",
+        "ods",
+        "csv",
+        "ppt",
+        "pptx",
+        "odp",
+        "epub",
+        "html",
+        "htm",
+    },
     "archives": {"zip", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "7z", "rar", "zst", "lz4"},
-    "code": {"py", "js", "ts", "jsx", "tsx", "c", "cpp", "cc", "h", "hpp", "java", "go",
-             "rs", "rb", "php", "sh", "bash", "sql", "json", "yaml", "yml", "toml",
-             "xml", "css", "html", "htm", "vue", "svelte"},
+    "code": {
+        "py",
+        "js",
+        "ts",
+        "jsx",
+        "tsx",
+        "c",
+        "cpp",
+        "cc",
+        "h",
+        "hpp",
+        "java",
+        "go",
+        "rs",
+        "rb",
+        "php",
+        "sh",
+        "bash",
+        "sql",
+        "json",
+        "yaml",
+        "yml",
+        "toml",
+        "xml",
+        "css",
+        "html",
+        "htm",
+        "vue",
+        "svelte",
+    },
 }
 
 #: Filesystems that never hold user data — excluded from auto search scopes.
 PSEUDO_FSTYPES = {
-    "tmpfs", "squashfs", "overlay", "proc", "procfs", "sysfs", "devtmpfs",
-    "devpts", "cgroup", "cgroup2", "securityfs", "debugfs", "tracefs", "pstore",
-    "bpf", "configfs", "fusectl", "mqueue", "hugetlbfs", "ramfs", "autofs",
-    "binfmt_misc", "nsfs", "efivarfs", "iso9660",
+    "tmpfs",
+    "squashfs",
+    "overlay",
+    "proc",
+    "procfs",
+    "sysfs",
+    "devtmpfs",
+    "devpts",
+    "cgroup",
+    "cgroup2",
+    "securityfs",
+    "debugfs",
+    "tracefs",
+    "pstore",
+    "bpf",
+    "configfs",
+    "fusectl",
+    "mqueue",
+    "hugetlbfs",
+    "ramfs",
+    "autofs",
+    "binfmt_misc",
+    "nsfs",
+    "efivarfs",
+    "iso9660",
 }
 
 
-def walk_search(root_path: str, term: str, limit: int,
-                exts: set[str] | None = None, min_size: int = 0, max_size: int = 0,
-                mtime_from: float | None = None, mtime_to: float | None = None,
-                offset: int = 0) -> tuple[list[dict], bool]:
+def walk_search(
+    root_path: str,
+    term: str,
+    limit: int,
+    exts: set[str] | None = None,
+    min_size: int = 0,
+    max_size: int = 0,
+    mtime_from: float | None = None,
+    mtime_to: float | None = None,
+    offset: int = 0,
+) -> tuple[list[dict], bool]:
     """Recursively collect items whose names contain term (case-insensitive).
 
     With ``exts`` set, only regular files with a matching extension are
@@ -73,8 +161,7 @@ def walk_search(root_path: str, term: str, limit: int,
     results: list[dict] = []
     truncated = False
     need = max(0, offset) + limit
-    filtered = (exts is not None or min_size > 0 or max_size > 0
-                or mtime_from is not None or mtime_to is not None)
+    filtered = exts is not None or min_size > 0 or max_size > 0 or mtime_from is not None or mtime_to is not None
     for dirpath, dirnames, filenames in os.walk(root_path):
         dirnames[:] = [d for d in dirnames if d not in SEARCH_SKIP_DIRS]
         names = sorted(filenames) if filtered else sorted(filenames + dirnames)
@@ -102,25 +189,28 @@ def walk_search(root_path: str, term: str, limit: int,
                 continue
             if mtime_to is not None and st.st_mtime >= mtime_to:
                 continue
-            results.append({
-                "name": name,
-                "path": full,
-                "is_dir": is_dir,
-                "size": size,
-                "modified": st.st_mtime,
-            })
+            results.append(
+                {
+                    "name": name,
+                    "path": full,
+                    "is_dir": is_dir,
+                    "size": size,
+                    "modified": st.st_mtime,
+                }
+            )
             if len(results) >= need:
                 truncated = True
                 break
         if truncated:
             break
-    return results[max(0, offset):], truncated
+    return results[max(0, offset) :], truncated
 
 
 def real_mountpoints() -> list[str]:
     """Readable real (non-pseudo) mountpoints, sorted and deduped."""
     try:
         import psutil
+
         parts = psutil.disk_partitions(all=False)
     except Exception:  # noqa: BLE001 — psutil missing or platform quirk
         return []

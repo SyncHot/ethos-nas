@@ -276,11 +276,12 @@ def main() -> int:
                 }"""
             )
             check("date filter change re-runs the search", wait_pending(1))
-            date_url = page.evaluate(
-                "() => window.__searchGate.pending.find((p) => !p.settled).url"
+            date_url = page.evaluate("() => window.__searchGate.pending.find((p) => !p.settled).url")
+            check(
+                "request carries date_from/date_to (#507)",
+                "date_from=2026-01-01" in date_url and "date_to=2026-12-25" in date_url,
+                date_url,
             )
-            check("request carries date_from/date_to (#507)",
-                  "date_from=2026-01-01" in date_url and "date_to=2026-12-25" in date_url, date_url)
             truncated_payload = search_payload("beta", "page1.txt")
             truncated_payload["truncated_any"] = True
             page.evaluate(
@@ -304,9 +305,7 @@ def main() -> int:
             # ── #507: Load more fetches the next page and appends it ──
             page.click('[data-testid="us-load-more"]')
             check("load-more issues the next page request", wait_pending(1))
-            more_url = page.evaluate(
-                "() => window.__searchGate.pending.find((p) => !p.settled).url"
-            )
+            more_url = page.evaluate("() => window.__searchGate.pending.find((p) => !p.settled).url")
             check("load-more requests offset=100 (#507)", "offset=100" in more_url, more_url)
             page.evaluate(
                 """() => {

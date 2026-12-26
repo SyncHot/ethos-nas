@@ -145,8 +145,12 @@ async def universal_search(
 
     outcomes = (
         await asyncio.gather(
-            *[asyncio.to_thread(search_service.walk_search, r, term, limit, exts, min_size, max_size,
-                                mtime_from, mtime_to, offset) for r in valid]
+            *[
+                asyncio.to_thread(
+                    search_service.walk_search, r, term, limit, exts, min_size, max_size, mtime_from, mtime_to, offset
+                )
+                for r in valid
+            ]
         )
         if valid
         else []
