@@ -499,13 +499,17 @@ async function loadSharesTab(isCurrent) {
     try {
         // WebDAV state (#514) is best-effort: an older backend without the
         // toggle API must not break the quota table — it degrades to "off".
-        const [data, davData] = await Promise.all([
+        // Share snapshots (ethos-os-release#59) degrade the same way.
+        const [data, davData, snapData] = await Promise.all([
             apiRequest('/api/storage/shares'),
             apiRequest('/api/shares/webdav').catch(() => ({ shares: [] })),
+            apiRequest('/api/snapshots').catch(() => ({ snapshots: [], schedule: null })),
         ]);
         if (!isCurrent()) return;
         const shares = data.shares || [];
         const davByPath = new Map((davData.shares || []).map((s) => [s.path, s]));
+        const snapshots = snapData.snapshots || [];
+        const schedule = snapData.schedule || { enabled: false, cron: '0 3 * * *', keep_count: 7, keep_days: 0 };
 
         const rows = shares.map((share) => {
             const used = Number(share.used_bytes) || 0;
@@ -538,6 +542,23 @@ async function loadSharesTab(isCurrent) {
             </tr>`;
         }).join('');
 
+        const snapshotRows = snapshots.map((snap) => {
+            const created = snap.created_at ? new Date(snap.created_at).toLocaleString() : '—';
+            const missing = snap.exists === false;
+            return `<tr data-testid="storage-snapshot-row-${escapeAttr(snap.id)}">
+                <td>${uiIcon('folder', ICON_SIZES.sm)} ${escapeHtml(snap.key)}</td>
+                <td>${escapeHtml(created)}${missing ? ' <span class="ui-tag is-bad" title="Snapshot tree missing (unmounted volume?)">missing</span>' : ''}</td>
+                <td class="num">${escapeHtml(formatBytes(Number(snap.size_bytes) || 0))}</td>
+                <td class="num">${Number(snap.file_count) || 0}</td>
+                <td><span class="ui-tag is-info" title="${snap.backend === 'btrfs' ? 'read-only btrfs subvolume snapshot' : 'hardlink snapshot — survives deletion, not in-place edits'}">${escapeHtml(snap.backend)}</span></td>
+                <td>${escapeHtml(snap.note || '—')}</td>
+                <td class="num">
+                    <button class="ui-btn small" data-snapshot-restore="${escapeAttr(snap.id)}" data-testid="storage-snapshot-restore-${escapeAttr(snap.id)}">Restore</button>
+                    <button class="ui-btn small" data-snapshot-delete="${escapeAttr(snap.id)}" data-testid="storage-snapshot-delete-${escapeAttr(snap.id)}">Delete</button>
+                </td>
+            </tr>`;
+        }).join('');
+
         content.innerHTML = `
             <div class="ui-toolbar">
                 <div>
@@ -553,7 +574,33 @@ async function loadSharesTab(isCurrent) {
                     <thead><tr><th>Share</th><th>Path</th><th class="num">Used</th><th class="num">Limit</th><th class="num">Use%</th><th>WebDAV</th><th class="num"></th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table></div></div>`
-                : emptyState({ icon: 'folder', title: 'No shared folders', hint: 'Mount a volume or create a folder under /mnt or /media.' })}`;
+                : emptyState({ icon: 'folder', title: 'No shared folders', hint: 'Mount a volume or create a folder under /mnt or /media.' })}
+            <div class="ui-panel" style="margin-top:16px;" data-testid="storage-share-snapshots-panel">
+                <div class="ui-toolbar">
+                    <div>
+                        <h3>${uiIcon('camera', ICON_SIZES.md)} Point-in-time snapshots</h3>
+                        <p class="ui-muted">Restore shares after deletion or ransomware. btrfs subvolume snapshots where available, hardlink snapshots elsewhere.</p>
+                    </div>
+                    <div class="ui-row">
+                        <span class="ui-tag" data-testid="storage-snapshots-count">${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}</span>
+                        <button class="ui-btn small" data-snapshot-create data-testid="storage-snapshot-create">${uiIcon('plus', ICON_SIZES.sm)} Create snapshot…</button>
+                    </div>
+                </div>
+                <div class="ui-row" style="margin:8px 0;flex-wrap:wrap;" data-testid="storage-snapshot-schedule">
+                    <label class="ui-row"><input type="checkbox" data-snap-sched-enabled ${schedule.enabled ? 'checked' : ''}> Scheduled</label>
+                    <input class="ethos-modal-input" data-snap-sched-cron value="${escapeAttr(schedule.cron)}" placeholder="0 3 * * *" style="width:130px;" aria-label="Snapshot cron schedule">
+                    <span class="ui-muted">keep</span>
+                    <input class="ethos-modal-input" data-snap-sched-count type="number" min="0" max="365" value="${Number(schedule.keep_count) || 0}" style="width:60px;" aria-label="Snapshots kept per share">
+                    <span class="ui-muted">per share /</span>
+                    <input class="ethos-modal-input" data-snap-sched-days type="number" min="0" max="3650" value="${Number(schedule.keep_days) || 0}" style="width:60px;" aria-label="Days to keep snapshots">
+                    <span class="ui-muted">days (0 = unlimited)</span>
+                    <button class="ui-btn small" data-snap-sched-save data-testid="storage-snapshot-schedule-save">Save schedule</button>
+                </div>
+                ${snapshots.length ? `<div class="ui-table-wrap"><table class="ui-table">
+                    <thead><tr><th>Share</th><th>Created</th><th class="num">Size</th><th class="num">Files</th><th>Backend</th><th>Note</th><th class="num"></th></tr></thead>
+                    <tbody>${snapshotRows}</tbody>
+                </table></div>` : '<p class="ui-muted" style="padding:8px 0;">No snapshots yet — create one to protect a folder against deletion.</p>'}
+            </div>`;
 
         content.querySelectorAll('[data-share-quota]').forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -568,6 +615,14 @@ async function loadSharesTab(isCurrent) {
             btn.addEventListener('click', () => disableWebdavShare(btn));
         });
         content.querySelector('[data-refresh-shares]')?.addEventListener('click', () => _runSection('shares'));
+        content.querySelector('[data-snapshot-create]')?.addEventListener('click', () => openShareSnapshotDialog(shares));
+        content.querySelectorAll('[data-snapshot-restore]').forEach((btn) => {
+            btn.addEventListener('click', () => restoreShareSnapshot(snapshots.find((s) => s.id === btn.getAttribute('data-snapshot-restore'))));
+        });
+        content.querySelectorAll('[data-snapshot-delete]').forEach((btn) => {
+            btn.addEventListener('click', () => deleteShareSnapshot(snapshots.find((s) => s.id === btn.getAttribute('data-snapshot-delete'))));
+        });
+        content.querySelector('[data-snap-sched-save]')?.addEventListener('click', () => saveSnapshotSchedule(content));
         applyBarWidths(content);
         shell.setStatus(`${shares.length} shared folder(s)`, 'ok');
     } catch (err) {
@@ -577,6 +632,108 @@ async function loadSharesTab(isCurrent) {
         wireStateActions(content, { retry: () => _runSection('shares') });
         shell.setStatus('Could not read shared folders', 'error');
         logError('Storage: shared folders unavailable', detail);
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Share snapshots (ethos-os-release#59)
+// ════════════════════════════════════════════════════════════════════════════
+
+async function openShareSnapshotDialog(shares) {
+    if (!shares.length) {
+        notify({ kind: 'error', message: 'No shared folders to snapshot' });
+        return;
+    }
+    const options = shares
+        .map((s) => `<option value="${escapeAttr(s.key)}">${escapeHtml(s.name)} (${escapeHtml(s.path)})</option>`)
+        .join('');
+    const values = await showFormModal({
+        title: 'Create point-in-time snapshot',
+        confirmLabel: 'Create',
+        bodyHtml: `
+            <div style="${FIELD_LABEL}">Shared folder</div>
+            <select class="ethos-modal-input" name="key" style="margin-top:4px;">${options}</select>
+            <div style="${FIELD_LABEL};margin-top:10px;">Note (optional)</div>
+            <input class="ethos-modal-input" name="note" maxlength="200" placeholder="before upgrade…" style="margin-top:4px;">
+            <p style="${FIELD_NOTE}">btrfs shares get a read-only subvolume snapshot; other filesystems get a hardlink snapshot that survives deletion (in-place edits are not reverted).</p>`,
+    });
+    if (!values) return;
+    try {
+        const result = await apiRequest('/api/snapshots', {
+            method: 'POST',
+            body: { key: String(values.key || ''), note: String(values.note || '') },
+        });
+        const snap = result.snapshot || {};
+        notify({ kind: 'success', message: `Snapshot of ${snap.key} created (${snap.file_count ?? 0} files, ${snap.backend})` });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        logError('Storage: share snapshot creation failed', String(msg));
+    }
+    _runSection('shares');
+}
+
+function restoreShareSnapshot(snap) {
+    if (!snap) return;
+    showConfirm(
+        'Restore snapshot',
+        `Copy every file of snapshot ${snap.id} (${snap.key}) back into the share? Existing files are overwritten from the snapshot; extra live files are kept.`,
+        {
+            danger: true,
+            confirmLabel: 'Restore',
+            onConfirm: async () => {
+                try {
+                    const result = await apiRequest(`/api/snapshots/${encodeURIComponent(snap.id)}/restore`, {
+                        method: 'POST',
+                        body: { confirm: true },
+                    });
+                    notify({ kind: 'success', message: `Restored ${result.restored ?? 0} file(s) from ${snap.id}` });
+                } catch (err) {
+                    const msg = err?.detail || err?.message || 'Unknown error';
+                    notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+                    logError('Storage: share snapshot restore failed', String(msg));
+                }
+                _runSection('shares');
+            },
+        },
+    );
+}
+
+function deleteShareSnapshot(snap) {
+    if (!snap) return;
+    showConfirm(
+        'Delete snapshot',
+        `Delete snapshot ${snap.id} of ${snap.key}? The stored tree is removed; the live folder is not touched.`,
+        {
+            danger: true,
+            confirmLabel: 'Delete',
+            onConfirm: async () => {
+                try {
+                    await apiRequest(`/api/snapshots/${encodeURIComponent(snap.id)}`, { method: 'DELETE' });
+                    notify({ kind: 'success', message: `Snapshot ${snap.id} deleted` });
+                } catch (err) {
+                    const msg = err?.detail || err?.message || 'Unknown error';
+                    notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+                    logError('Storage: share snapshot delete failed', String(msg));
+                }
+                _runSection('shares');
+            },
+        },
+    );
+}
+
+async function saveSnapshotSchedule(content) {
+    const enabled = !!content.querySelector('[data-snap-sched-enabled]')?.checked;
+    const cron = String(content.querySelector('[data-snap-sched-cron]')?.value || '').trim();
+    const keep_count = Number(content.querySelector('[data-snap-sched-count]')?.value) || 0;
+    const keep_days = Number(content.querySelector('[data-snap-sched-days]')?.value) || 0;
+    try {
+        await apiRequest('/api/snapshots/schedule', { method: 'PUT', body: { enabled, cron, keep_count, keep_days } });
+        notify({ kind: 'success', message: 'Snapshot schedule saved' });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        notify({ kind: 'error', message: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+        logError('Storage: snapshot schedule save failed', String(msg));
     }
 }
 

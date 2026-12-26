@@ -45,6 +45,7 @@ from backend.services.backup_scheduler import (
     stop_backup_scheduler,
 )
 from backend.routers.shares import router as shares_router
+from backend.routers.share_snapshots import router as share_snapshots_router
 from backend.routers.nfs import router as nfs_router
 from backend.routers.webdav import admin_router as webdav_admin_router
 from backend.routers.webdav import dav_router as webdav_dav_router
@@ -234,6 +235,11 @@ async def lifespan(app: FastAPI):
     # Run scheduled backups when their cron expression fires
     start_backup_scheduler()
 
+    # Point-in-time snapshots of shared folders + schedule (ethos-os-release#59)
+    from backend.services import share_snapshots as _share_snapshots
+
+    _share_snapshots.start_scheduler()
+
     # Watch disk capacity + failed systemd units; emit Notification Center events
     start_health_monitor()
 
@@ -403,6 +409,9 @@ async def lifespan(app: FastAPI):
     await _stop_stats_sampler()
     _teardown_log_broadcaster()
     await stop_backup_scheduler()
+    from backend.services import share_snapshots as _share_snapshots_stop
+
+    await _share_snapshots_stop.stop_scheduler()
     await stop_download_engine()
     stop_watch_folder()
     await stop_health_monitor()
@@ -781,6 +790,7 @@ app.include_router(webdav_admin_router, prefix="/api/shares/webdav", tags=["WebD
 # router (see the middleware's deliberate-prefix note).
 app.include_router(webdav_dav_router, prefix="/dav", tags=["WebDAV"])
 app.include_router(shares_router, prefix="/api/shares", tags=["Shares"])
+app.include_router(share_snapshots_router, prefix="/api/snapshots", tags=["Share Snapshots"])
 app.include_router(packages_router, prefix="/api/packages", tags=["Packages"])
 app.include_router(gallery_router, prefix="/api/gallery", tags=["Gallery"])
 app.include_router(moments_router, prefix="/api/moments", tags=["Highlights"])
