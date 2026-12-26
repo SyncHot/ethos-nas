@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.74.0] - 2026-12-26
+### Added
+
+- Storage: a new admin-only RAID tab lists every mdadm array with its state, size and per-member health (active/faulty/spare tags plus an "Member health" detail view backed by `mdadm --detail`), offers a RAID1 create flow that picks at least two free detected disks (existing array members are excluded) and stops arrays behind a confirmation dialog; long operations report through the shared progress panel and degradation keeps surfacing via the global notification center (#517).
+
 ## [2.73.0] - 2026-12-26
 ### Added
 

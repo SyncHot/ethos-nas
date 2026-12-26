@@ -11,6 +11,9 @@ import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 
 const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
+    // RAID is admin-only (#517): every /api/storage/raid* endpoint is require_admin,
+    // so the rail section is hidden for non-admins (see renderStoragePage).
+    { id: 'raid', label: 'RAID', title: 'RAID Arrays', subtitle: 'mdadm arrays, member health and RAID1 management (admin).', testId: 'storage-tab-raid' },
     { id: 'partitions', label: 'Partitions', title: 'Mounted Partitions', subtitle: 'Mounted filesystems and their usage.', testId: 'storage-tab-partitions' },
     { id: 'shares', label: 'Shares', title: 'Shared Folders', subtitle: 'Per-folder usage and quota limits (admin).', testId: 'storage-tab-shares' },
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
@@ -31,7 +34,7 @@ export async function renderStoragePage(body) {
         title: 'Storage',
         subtitle: 'Disks, partitions and removable media.',
         icon: 'disk',
-        sections: SECTIONS,
+        sections: isAdmin() ? SECTIONS : SECTIONS.filter((s) => s.id !== 'raid'),
         note: 'Formatting and partition changes are destructive.',
     });
     shell.onSection(_runSection);
@@ -317,6 +320,7 @@ function _wireUsbActions(content) {
 
 const LOADERS = {
     disks: loadDisksTab,
+    raid: loadRaidTab,
     partitions: loadPartitionsTab,
     shares: loadSharesTab,
     usb: loadUsbTab,
@@ -1055,4 +1059,255 @@ async function snapshotRollbackAction(mountpoint, snapName) {
         return;
     }
     _runSection('snapshots');
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// RAID (admin) — mdadm array management (#517; backend endpoints from #516)
+// ════════════════════════════════════════════════════════════════════════════
+
+let _raidArrays = []; // last loaded arrays — members are excluded from the create dialog
+
+async function loadRaidTab(isCurrent) {
+    const content = shell.view;
+    // Defense in depth: the rail hides this section for non-admins, but a stale
+    // navigation token could still land here — every /api/storage/raid* endpoint
+    // is require_admin anyway.
+    if (!isAdmin()) {
+        content.innerHTML = errorState({ detail: 'Admin access required — RAID arrays are managed by admins only.' });
+        return;
+    }
+    content.innerHTML = skeletonRows(3);
+    shell.setStatus('Loading RAID arrays…');
+    try {
+        // The arrays list is the shared mdstat read path (same source as the
+        // Smart app). Reading it also triggers the server-side degradation
+        // check (raid_service.check_degradation → emit_event, deduped), so a
+        // degraded array surfaces through the global notification center —
+        // this panel never builds its own toast for it.
+        const data = await apiRequest('/api/smart/raid');
+        if (!isCurrent()) return;
+        _raidArrays = data.arrays || [];
+        _renderRaidTab(data);
+    } catch (err) {
+        if (!isCurrent()) return;
+        shell.setStatus('');
+        content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load RAID status.' });
+        logError('Storage: RAID status failed', err?.detail || err?.message || String(err));
+    }
+}
+
+function _raidMemberTone(role) {
+    if (role === 'faulty' || role === 'removed') return 'is-bad';
+    if (role === 'spare' || role === 'blocked') return 'is-warn';
+    return '';
+}
+
+function _renderRaidTab(data) {
+    const content = shell.view;
+    const arrays = data.arrays || [];
+    shell.setStatus('');
+    const degradedAny = arrays.some((a) => a.degraded);
+    let body;
+    if (!arrays.length) {
+        body = emptyState({
+            icon: 'disk',
+            title: 'No RAID arrays',
+            hint: data.mdstat_available === false
+                ? 'The md driver is not loaded (no /proc/mdstat) on this host.'
+                : 'Create a RAID1 mirror from the disks attached to this host.',
+        });
+    } else {
+        body = arrays.map(_raidArrayCard).join('');
+    }
+
+    content.innerHTML = `
+        <div class="ui-toolbar">
+            <span class="ui-tag ${degradedAny ? 'is-bad' : 'is-ok'}" data-testid="storage-raid-count">${arrays.length} array${arrays.length === 1 ? '' : 's'}${degradedAny ? ' · degraded' : ''}</span>
+            <button class="ui-btn small primary" data-testid="storage-raid-create-btn">${uiIcon('plus', ICON_SIZES.sm)} New RAID1</button>
+            <button class="ui-btn small" data-testid="storage-raid-refresh-btn">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button>
+        </div>
+        <div data-testid="storage-raid-list">${body}</div>`;
+
+    content.querySelector('[data-testid="storage-raid-create-btn"]')?.addEventListener('click', openRaidCreateDialog);
+    content.querySelector('[data-testid="storage-raid-refresh-btn"]')?.addEventListener('click', () => _runSection('raid'));
+    content.addEventListener('click', (event) => {
+        const detailBtn = event.target.closest('[data-raid-detail]');
+        if (detailBtn) { raidDetailAction(detailBtn.dataset.raidDetail); return; }
+        const stopBtn = event.target.closest('[data-raid-stop]');
+        if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); }
+    });
+}
+
+function _raidArrayCard(array) {
+    const name = array.name || '?';
+    const safe = escapeAttr(name);
+    let tone = 'is-ok';
+    let label = 'Active';
+    if (array.state !== 'active') { tone = 'is-bad'; label = 'Inactive'; }
+    else if (array.degraded) { tone = 'is-warn'; label = 'Degraded'; }
+    const members = (array.members || []).map((member) => {
+        const device = member.device || '?';
+        return `<span class="ui-tag ${_raidMemberTone(member.role)}" title="${escapeAttr(member.role)}" data-testid="storage-raid-member-${safe}-${escapeAttr(device)}">${escapeHtml(device)}${member.slot != null ? ` [${escapeHtml(String(member.slot))}]` : ''} · ${escapeHtml(member.role || '?')}</span>`;
+    }).join(' ');
+    const disks = array.total_disks != null
+        ? `${array.active_disks ?? '?'}/${array.total_disks} disks` : '';
+    return `<section class="ui-panel" data-testid="storage-raid-${safe}">
+        <div class="ui-toolbar">
+            <div>
+                <h2>${escapeHtml(name)}${array.level ? ` · ${escapeHtml(array.level)}` : ''}</h2>
+                <p class="ui-muted">${escapeHtml(disks)}${array.size_bytes ? ` · ${escapeHtml(formatBytes(array.size_bytes))}` : ''}</p>
+            </div>
+            <span class="ui-tag ${tone}" data-testid="storage-raid-status-${safe}">${label}</span>
+        </div>
+        <div class="ui-panel-body">
+            <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+            <div class="ui-row ui-row-actions-end" style="margin-top:10px;">
+                <button class="ui-btn small" data-raid-detail="${safe}" data-testid="storage-raid-detailbtn-${safe}">Member health</button>
+                <button class="ui-btn small danger" data-raid-stop="${safe}" data-testid="storage-raid-stop-${safe}">Stop array</button>
+            </div>
+            <div data-raid-detail-host="${safe}" data-testid="storage-raid-detail-${safe}" style="display:none;"></div>
+        </div>
+    </section>`;
+}
+
+async function raidDetailAction(md) {
+    const host = shell.view.querySelector(`[data-raid-detail-host="${CSS.escape(md)}"]`);
+    if (!host) return;
+    if (host.style.display !== 'none') { host.style.display = 'none'; return; }
+    host.style.display = 'block';
+    host.innerHTML = skeletonRows(2);
+    try {
+        const detail = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}`);
+        if (!shell.root.isConnected) return;
+        const members = (detail.members || []).map((m) => {
+            const tone = m.healthy ? 'is-ok' : 'is-bad';
+            return `<tr>
+                <td>${escapeHtml(String(m.number ?? '?'))}</td>
+                <td>${escapeHtml(m.device || '—')}</td>
+                <td><span class="ui-tag ${tone}" data-testid="storage-raid-memberhealth-${escapeAttr(md)}-${escapeAttr(m.device || String(m.number))}">${escapeHtml(m.state || '?')}</span></td>
+            </tr>`;
+        }).join('');
+        host.innerHTML = `
+            <div class="ui-toolbar" style="margin-top:10px;">
+                <h3>${escapeHtml(detail.md || md)}${detail.level ? ` · ${escapeHtml(detail.level)}` : ''}</h3>
+                <span class="ui-tag ${/healthy|clean/i.test(detail.state || '') ? 'is-ok' : 'is-warn'}" data-testid="storage-raid-state-${escapeAttr(md)}">${escapeHtml(detail.state || 'unknown')}</span>
+            </div>
+            ${members ? `<table class="ui-table">
+                <thead><tr><th>#</th><th>Device</th><th>State</th></tr></thead>
+                <tbody>${members}</tbody>
+            </table>` : '<p class="ui-muted">No member table reported by mdadm.</p>'}`;
+    } catch (err) {
+        host.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load array detail.' });
+        logError(`Storage: RAID detail ${md} failed`, err?.detail || err?.message || String(err));
+    }
+}
+
+async function raidStopAction(md) {
+    const ok = await showConfirm(
+        `Stop RAID array ${md}`,
+        `This stops /dev/${md} and removes its mdadm superblocks from the member disks. The data on the array becomes inaccessible (the disks keep their partition tables). Continue?`,
+    );
+    if (!ok) return;
+    const task = startTask({
+        appId: 'storage',
+        title: `Stopping RAID array ${md}`,
+        detail: 'mdadm --stop via the ethos-raid helper…',
+        testIdPrefix: 'raid-op',
+    });
+    try {
+        await apiRequest('/api/storage/raid/stop', { method: 'POST', body: { md } });
+        task.finish('done', { detail: `Stopped ${md}` });
+        notify({ kind: 'success', message: `RAID array ${md} stopped` });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        task.finish('failed', { detail: msg });
+        logError(`Storage: RAID stop ${md} failed`, msg);
+        notify({ kind: 'error', message: msg });
+        _runSection('raid');
+        return;
+    }
+    _runSection('raid');
+}
+
+function _nextFreeMdName() {
+    const used = new Set(_raidArrays.map((a) => a.name));
+    for (let i = 0; i < 16; i += 1) {
+        const candidate = `md${i}`;
+        if (!used.has(candidate)) return candidate;
+    }
+    return 'md0';
+}
+
+async function openRaidCreateDialog() {
+    let disks = [];
+    try {
+        const data = await apiRequest('/api/storage/disks');
+        disks = data.disks || [];
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || 'Could not load the disk list.' });
+        return;
+    }
+    // Disks that already belong to an array are never offered — creating over
+    // a live member would destroy it. Members are usually partitions
+    // (/dev/sdb1, /dev/nvme0n1p1), so the whole-disk parent is excluded too.
+    const memberDevices = new Set();
+    for (const array of _raidArrays) {
+        for (const member of array.members || []) {
+            if (!member.device) continue;
+            memberDevices.add(member.device);
+            const parent = member.device.replace(/p?\d+$/, '');
+            if (parent && parent !== member.device) memberDevices.add(parent);
+        }
+    }
+    const candidates = disks.filter((d) => d.name && !memberDevices.has(d.name));
+    if (candidates.length < 2) {
+        notify({ kind: 'error', message: 'RAID1 needs at least two free disks — none available.' });
+        return;
+    }
+    const diskRows = candidates.map((d) => `
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;">
+            <input type="checkbox" name="${escapeAttr(d.name)}" value="${escapeAttr(d.name)}" data-testid="storage-raid-disk-${escapeAttr(d.name)}">
+            <span>${escapeHtml(d.name)} — ${escapeHtml(d.size_human || formatBytes(d.size_bytes) || '?')}${d.model ? ` · ${escapeHtml(d.model)}` : ''}</span>
+        </label>`).join('');
+    const values = await showFormModal({
+        title: 'New RAID1 array',
+        danger: true,
+        confirmLabel: 'Create',
+        bodyHtml: `
+            <p style="${FIELD_DANGER}">${uiIcon('alert', ICON_SIZES.lg)} Creating a RAID1 array initializes the selected disks — all data on them is destroyed.</p>
+            <div style="${FIELD_LABEL}">Array name</div>
+            <input type="text" name="md" value="${_nextFreeMdName()}" data-testid="storage-raid-md-input" style="width:100%;margin-bottom:12px;">
+            <div style="${FIELD_LABEL}">Member disks (pick at least 2)</div>
+            ${diskRows}
+            <p style="${FIELD_NOTE}">RAID1 mirrors data across the picks for redundancy. Disks that are already array members are excluded.</p>`,
+        validate: (v) => {
+            const md = String(v.md || '').trim();
+            if (!/^md[a-z0-9]{1,3}$/i.test(md)) return 'Array name must look like md0 (md + 1–3 characters).';
+            const picked = candidates.filter((d) => v[d.name]);
+            if (picked.length < 2) return 'Pick at least two disks for a RAID1 mirror.';
+            return null;
+        },
+    });
+    if (!values) return;
+    const md = String(values.md).trim();
+    const picked = candidates.filter((d) => values[d.name]).map((d) => d.name);
+    const task = startTask({
+        appId: 'storage',
+        title: `Creating RAID1 ${md}`,
+        detail: `mdadm --create via the ethos-raid helper (${picked.join(', ')})…`,
+        testIdPrefix: 'raid-op',
+    });
+    try {
+        await apiRequest('/api/storage/raid', { method: 'POST', body: { md, disks: picked } });
+        task.finish('done', { detail: `Created ${md}` });
+        notify({ kind: 'success', message: `RAID1 array ${md} created from ${picked.join(', ')}` });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        task.finish('failed', { detail: msg });
+        logError(`Storage: RAID create ${md} failed`, msg);
+        notify({ kind: 'error', message: msg });
+        _runSection('raid');
+        return;
+    }
+    _runSection('raid');
 }
