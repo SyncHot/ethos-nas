@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T00:22:27+00:00",
+  "generated_at": "2026-12-26T00:29:40+00:00",
   "latest": {
-    "version": "2.68.0",
-    "git_sha": "fb64705",
-    "git_sha_full": "fb647057fa74c7b16ac1d46ec0505d9a22b99def",
-    "build": 1353,
-    "released_at": "2026-12-26T00:22:27+00:00",
-    "notes": "Universal Search: filter by modification date and size range, paginated results with Load more",
-    "artifact": "dist/v2.68.0.tar.gz",
-    "sha256": "afd831b841fb6816a61eb92ad81e0eb001fde5b4560aa9da429c0eb41e142263",
-    "artifact_size": 13866466
+    "version": "2.69.0",
+    "git_sha": "0044c78",
+    "git_sha_full": "0044c78ceaf55d063d0d0c243ed644439f788e28",
+    "build": 1357,
+    "released_at": "2026-12-26T00:29:40+00:00",
+    "notes": "Downloads: queue .nzb uploads as tasks with file/segment metadata (NNTP client follows)",
+    "artifact": "dist/v2.69.0.tar.gz",
+    "sha256": "28c7fedfdd3a61f6924f27f0ae816faf5aa2ec9400c7d809f2823871279a2d86",
+    "artifact_size": 13873698
   },
   "releases": [
+    {
+      "version": "2.69.0",
+      "git_sha": "0044c78",
+      "git_sha_full": "0044c78ceaf55d063d0d0c243ed644439f788e28",
+      "build": 1357,
+      "released_at": "2026-12-26T00:29:40+00:00",
+      "notes": "Downloads: queue .nzb uploads as tasks with file/segment metadata (NNTP client follows)",
+      "artifact": "dist/v2.69.0.tar.gz",
+      "sha256": "28c7fedfdd3a61f6924f27f0ae816faf5aa2ec9400c7d809f2823871279a2d86",
+      "artifact_size": 13873698
+    },
     {
       "version": "2.68.0",
       "git_sha": "fb64705",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.68.tar.gz",
       "sha256": "299ecb42f0eebb88c85b3e64d5a489b9fc41d0dec35ca36365fd2afe1772e9aa",
       "artifact_size": 10554757
-    },
-    {
-      "version": "2.58.67",
-      "git_sha": "e45b58e",
-      "git_sha_full": "e45b58ea79f1014c6e8a0456c78acea7b3e56cee",
-      "build": 1273,
-      "released_at": "2026-12-25T10:00:33+00:00",
-      "notes": "UI: modal action buttons take theme-token colours (consistent in light/dark), disabled cursor unified to not-allowed, Terminal toolbar controls de-inlined",
-      "artifact": "dist/v2.58.67.tar.gz",
-      "sha256": "4d7fe2d16d640ba611a7a583a9f65761b29ca32d6749d77de39547706f8ca0a8",
-      "artifact_size": 10554732
     }
   ]
 }
