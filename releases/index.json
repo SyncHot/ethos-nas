@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-25T22:06:23+00:00",
+  "generated_at": "2026-12-26T00:03:03+00:00",
   "latest": {
-    "version": "2.64.1",
-    "git_sha": "48572ff",
-    "git_sha_full": "48572ffbe44d8a4e1c2b85aef2092339fbca44ea",
-    "build": 1342,
-    "released_at": "2026-12-25T22:06:23+00:00",
-    "notes": "Downloads: HTTP 401 responses are now permanent failures — expired/protected links fail immediately instead of retrying for ~7 minutes",
-    "artifact": "dist/v2.64.1.tar.gz",
-    "sha256": "4199490772c3ae124faabbeeaee83a7f59db99fa6edf33f9b58e7d77f767ac20",
-    "artifact_size": 13851040
+    "version": "2.65.0",
+    "git_sha": "9518154",
+    "git_sha_full": "95181544452fbd9573e551115466f650f128a4a7",
+    "build": 1346,
+    "released_at": "2026-12-26T00:03:03+00:00",
+    "notes": "Files: folder upload — pick a whole directory, nested folders are recreated in the destination with per-file progress and cancel",
+    "artifact": "dist/v2.65.0.tar.gz",
+    "sha256": "558c83f897fd2ccb81126f3112de75caca0ebfbd7edd22f358e2b54a19429985",
+    "artifact_size": 13857059
   },
   "releases": [
+    {
+      "version": "2.65.0",
+      "git_sha": "9518154",
+      "git_sha_full": "95181544452fbd9573e551115466f650f128a4a7",
+      "build": 1346,
+      "released_at": "2026-12-26T00:03:03+00:00",
+      "notes": "Files: folder upload — pick a whole directory, nested folders are recreated in the destination with per-file progress and cancel",
+      "artifact": "dist/v2.65.0.tar.gz",
+      "sha256": "558c83f897fd2ccb81126f3112de75caca0ebfbd7edd22f358e2b54a19429985",
+      "artifact_size": 13857059
+    },
     {
       "version": "2.64.1",
       "git_sha": "48572ff",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.64.tar.gz",
       "sha256": "5bf06a559965a6917fcacd2340854e2b53f6faea608e0025b38d02864e6adf01",
       "artifact_size": 10550056
-    },
-    {
-      "version": "2.58.63",
-      "git_sha": "29b0b66",
-      "git_sha_full": "29b0b664e59d550733460c36212039d365496718",
-      "build": 1262,
-      "released_at": "2026-12-25T09:25:02+00:00",
-      "notes": "Files: Properties dialog fits 360px screens; Audit Log: table scrolls horizontally on mobile (#464)",
-      "artifact": "dist/v2.58.63.tar.gz",
-      "sha256": "3518cc9c71bbab9cca27f7e143c1516371f4a9d432d57a734255414455eb6b69",
-      "artifact_size": 10549415
     }
   ]
 }
