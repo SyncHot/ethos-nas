@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T01:58:16+00:00",
+  "generated_at": "2026-12-26T02:02:07+00:00",
   "latest": {
-    "version": "2.70.0",
-    "git_sha": "146ca0d",
-    "git_sha_full": "146ca0d2357bbf5562a6f0d0f7d9e18773dddfd0",
-    "build": 1361,
-    "released_at": "2026-12-26T01:58:16+00:00",
-    "notes": "WebDAV: admin-enabled shares mount at /dav/<share> with EthOS Basic/PAM auth",
-    "artifact": "dist/v2.70.0.tar.gz",
-    "sha256": "776f3293e613a8f3acaa0035141dc0839f23b45911940b8bee5465fefa0500c9",
-    "artifact_size": 13887346
+    "version": "2.71.0",
+    "git_sha": "c1f744b",
+    "git_sha_full": "c1f744b111b3191c03b63ed410536e7045f58f71",
+    "build": 1363,
+    "released_at": "2026-12-26T02:02:07+00:00",
+    "notes": "Storage: per-folder WebDAV toggle in the Shares tab — enable/disable WebDAV access from the table, with notification-center feedback",
+    "artifact": "dist/v2.71.0.tar.gz",
+    "sha256": "95abde31a1071f1e7e5a00718b8a775fd1d1251eaa187dbc211fa49d2724a3c4",
+    "artifact_size": 13888657
   },
   "releases": [
+    {
+      "version": "2.71.0",
+      "git_sha": "c1f744b",
+      "git_sha_full": "c1f744b111b3191c03b63ed410536e7045f58f71",
+      "build": 1363,
+      "released_at": "2026-12-26T02:02:07+00:00",
+      "notes": "Storage: per-folder WebDAV toggle in the Shares tab — enable/disable WebDAV access from the table, with notification-center feedback",
+      "artifact": "dist/v2.71.0.tar.gz",
+      "sha256": "95abde31a1071f1e7e5a00718b8a775fd1d1251eaa187dbc211fa49d2724a3c4",
+      "artifact_size": 13888657
+    },
     {
       "version": "2.70.0",
       "git_sha": "146ca0d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.71.tar.gz",
       "sha256": "c18f172fcbc1cd73fb202bb240939859b55e66a15501dc29dd0c0a37c68cf7bc",
       "artifact_size": 13786314
-    },
-    {
-      "version": "2.58.70",
-      "git_sha": "2a01f15",
-      "git_sha_full": "2a01f155a7037aed1ac82c2d945512430fd2f934",
-      "build": 1285,
-      "released_at": "2026-12-25T10:39:08+00:00",
-      "notes": "Icons: all desktop apps now draw chrome icons from the shared ICON_SIZES scale — mechanical migration, no visual change (#488)",
-      "artifact": "dist/v2.58.70.tar.gz",
-      "sha256": "8f08e559f65e7ba352de3f3028f796eeee40b58f187f1f334b5cd225104ad644",
-      "artifact_size": 13784918
     }
   ]
 }
