@@ -2001,7 +2001,7 @@ async def _pump_scoped() -> None:
         if not _schedule_policy.in_window(cfg):
             # Tasks stay `waiting`; one timer re-pumps when the window opens.
             _schedule_window_pump(cfg)
-            return
+            pass
         loop = asyncio.get_running_loop()
         started = []
         for t in _queue_order():
