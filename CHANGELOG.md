@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.75.3] - 2026-12-26
+### Fixed
+
+- Packages: installing over a stale, root-owned package directory no longer fails forever — leftover containers that still bind-mount inside the directory are stopped before the reclaim, the rename error is logged instead of swallowed, and if reclaim still fails the message names the exact containers to stop (ethos-nas#519).
+
 ## [2.75.2] - 2026-12-26
 ### Security
 
