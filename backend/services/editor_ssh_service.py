@@ -364,6 +364,46 @@ def _prepare_auth(rec: dict[str, Any]) -> tuple[list[str], dict[str, str], Any]:
     return [], {"SSHPASS": str(rec.get("_secret", ""))}, None
 
 
+def prepare_terminal_session(rec: dict[str, Any]) -> tuple[list[str], dict[str, str], Any]:
+    """Build argv/env for an interactive `ssh -tt` PTY session (no command).
+
+    Returns ``(argv, env, cleanup)`` for the caller to spawn and own. The
+    session is long-lived, so ``cleanup`` (removes the temp key file used by
+    key auth) must run only AFTER the ssh child exits — never right after the
+    spawn. Secrets never enter argv: key auth points at a 0600 temp file,
+    password auth uses ``sshpass -e`` with the password in ``SSHPASS`` only.
+
+    Note on BatchMode: key-auth sessions keep ``BatchMode=yes`` (fail fast on
+    a rejected key, never fall back to an interactive prompt). Password-auth
+    sessions must NOT set it — sshpass works by answering ssh's password
+    prompt, which BatchMode would suppress.
+    """
+    extra_argv, env_extra, cleanup = _prepare_auth(rec)
+    argv: list[str] = []
+    if env_extra.get("SSHPASS"):
+        argv += ["sshpass", "-e"]
+    argv += [
+        "ssh",
+        "-tt",
+        "-p",
+        str(rec.get("_port")),
+        "-o",
+        f"ConnectTimeout={CONNECT_TIMEOUT_S}",
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "LogLevel=ERROR",
+    ]
+    if not env_extra.get("SSHPASS"):
+        argv += ["-o", "BatchMode=yes"]
+    argv += extra_argv
+    argv.append(f"{rec.get('_user')}@{rec.get('_hostname')}")
+    env = {**os.environ, **env_extra}
+    return argv, env, cleanup
+
+
 def _run_ssh(
     rec: dict[str, Any],
     command: str,

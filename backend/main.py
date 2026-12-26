@@ -94,6 +94,7 @@ from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
+from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
@@ -819,6 +820,9 @@ app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearanc
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────
 app.include_router(terminal_router, tags=["Terminal"])
+# Editor SSH terminal proxy (#314): /ws/terminal-ssh/{host_id} — saved hosts
+# only, per-user JWT auth (not admin-only: it is a shell on a remote box).
+app.include_router(editor_ssh_terminal_router, tags=["Editor SSH Terminal"])
 # MUST be registered before docker_logs: `/ws/logs/system` is a static route in
 # the same router, and the legacy `/ws/logs/{container}` shim below must not
 # swallow it.

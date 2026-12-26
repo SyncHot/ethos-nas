@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.0] - 2026-12-26
+### Added
+
+- Code Editor: the bottom terminal panel can now target a saved SSH host — pick one from the target menu («SSH hosts» group, `user@host` labels), type on the remote machine through a real PTY (`ssh -tt`, key or password auth, secrets never in argv), resize with the pane, and see readable disconnect/exit states; per-user session cap (4) with a clear «too many SSH sessions» notice, 16 global (ethos-nas#314, ethos-packages#314).
+
 ## [2.76.0] - 2026-12-26
 ### Added
 
