@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.66.0] - 2026-12-26
+### Added
+
+- Files: chunked uploads now resume — when a transfer fails, "Retry" continues from the last acknowledged chunk instead of re-sending the whole file; already-received chunks are never duplicated and a stale session safely falls back to a fresh upload (#509).
+
 ## [2.65.0] - 2026-12-26
 ### Added
 

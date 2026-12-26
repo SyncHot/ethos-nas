@@ -1781,15 +1781,22 @@ class _ChunkStore:
     def append_chunk(self, upload_id: str, chunk_index: int, data: bytes) -> dict:
         """Append a chunk to an in-progress upload.
 
-        Returns status including current progress percentage and whether complete.
+        Re-sending an already-received chunk is idempotent (#509): the retry of
+        a chunk whose response was lost still succeeds without duplicating
+        bytes, so a resumed session can safely replay its tail. Returns status
+        including current progress percentage and whether complete.
         """
         session = self._chunks.get(upload_id)
         if not session:
             raise ValueError(f"Unknown upload ID: {upload_id}")
 
-        # Chunks are appended in arrival order, so an out-of-order (retried /
-        # raced) chunk would silently corrupt the file. Require sequential
-        # delivery instead of writing garbage.
+        # Chunks are appended in arrival order, so an out-of-order (raced) chunk
+        # would silently corrupt the file. Require sequential delivery instead
+        # of writing garbage — except for a chunk that already arrived, which a
+        # resume/retry may legitimately replay (#509).
+        if chunk_index in session["received"]:
+            logger.info("Chunk %d already received for upload %s — idempotent no-op", chunk_index, upload_id)
+            return self._status_dict(upload_id, session)
         if chunk_index != len(session["received"]):
             logger.error(
                 "Chunk out of order for upload %s: got %d, expected %d",
@@ -1808,6 +1815,10 @@ class _ChunkStore:
             logger.error("Chunk append failed for upload %s (chunk %d): %s", upload_id, chunk_index, exc)
             raise ValueError(f"Chunk write failed: {exc}") from exc
 
+        return self._status_dict(upload_id, session)
+
+    def _status_dict(self, upload_id: str, session: dict) -> dict:
+        """Progress payload shared by append_chunk() and the resume status."""
         # Byte-based progress: the client never declares a chunk count, so the
         # old ratio of received/total_chunks reported 0% forever.
         total_bytes = int(session.get("total_size") or 0)
@@ -1822,6 +1833,29 @@ class _ChunkStore:
             "chunks_received": len(session["received"]),
             "total_chunks": session["total_chunks"],
             "complete": bool(total_bytes) and received_bytes >= total_bytes,
+        }
+
+    def session_status(self, upload_id: str) -> dict:
+        """Resume probe (#509): what the server already has for this session.
+
+        The client resumes from `next_index` (the first chunk index it has NOT
+        received yet) and replays nothing before it. Raises ValueError for an
+        unknown/expired upload_id so the router can answer 404 and the client
+        falls back to a fresh session.
+        """
+        session = self._chunks.get(upload_id)
+        if not session:
+            raise ValueError(f"Unknown upload ID: {upload_id}")
+        received_bytes = 0
+        with contextlib.suppress(OSError):
+            received_bytes = os.path.getsize(session["_chunk_file"])
+        return {
+            "upload_id": upload_id,
+            "resumable": True,
+            "chunks_received": len(session["received"]),
+            "next_index": len(session["received"]),
+            "received_bytes": received_bytes,
+            "total_size": int(session.get("total_size") or 0),
         }
 
     def complete(self, upload_id: str) -> dict:
@@ -1916,8 +1950,13 @@ def create_chunked_upload(file_id: str, dest_dir: str, filename: str, total_size
 
 
 def append_chunk(upload_id: str, chunk_index: int, data: bytes) -> dict:
-    """Append a chunk to an in-progress upload."""
+    """Append a chunk to an in-progress upload (idempotent for replays)."""
     return _chunk_store.append_chunk(upload_id, chunk_index, data)
+
+
+def chunked_upload_status(upload_id: str) -> dict:
+    """Resume probe for a chunked upload session (#509)."""
+    return _chunk_store.session_status(upload_id)
 
 
 def complete_chunked_upload(upload_id: str) -> dict:

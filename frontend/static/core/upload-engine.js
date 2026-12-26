@@ -3,8 +3,10 @@
 // Hooks into backend endpoints: /api/files/chunked/init, upload, complete
 //
 // Each file is tracked as a "job" keyed by a client-side id (jobId). The server
-// session id (uploadId) is re-created when a failed transfer is retried, so the
-// progress row — and its DOM identity — survives the retry.
+// session id (uploadId) survives a failed transfer when the server still knows
+// it, so a retry resumes from the last acknowledged chunk (#509); only an
+// unknown/expired session falls back to a fresh init. The progress row — and
+// its DOM identity — survives the retry either way.
 
 import { apiFetch, readErrorDetail } from './api.js';
 import { formatBytes } from './utils.js';
@@ -61,6 +63,7 @@ function _createJob(file, destDir) {
         filename: file.webkitRelativePath || file.name,
         size: file.size,
         bytesSent: 0,
+        startChunk: 0,     // first chunk index to send (resume skips acknowledged ones)
         progress: 0,
         speed: 0,
         status: 'queued',   // queued | uploading | finalizing | complete | cancelled | failed
@@ -72,23 +75,21 @@ function _createJob(file, destDir) {
     };
 }
 
-/** Run one job to completion (init → chunks → complete), recording any failure. */
+/** Run one job to completion (init/resume → chunks → complete), recording any failure. */
 async function _runJob(job) {
     if (job.running || job.cancelled) return;
     job.running = true;
     try {
-        job.uploadId = null;
-        job.bytesSent = 0;
-        job.progress = 0;
-        job.speed = 0;
         job.error = '';
         job.startTime = Date.now();
         job.status = 'queued';
         _syncTask(job);
         _emitUploadsChanged(true);
 
-        const initData = await _initSession(job);
-        job.uploadId = initData.upload_id || initData.uploadId;
+        // Resume (#509): a retry keeps the server session when it still exists
+        // and skips the chunks the server already acknowledged; only an unknown
+        // upload_id (expired / server restarted) starts a fresh session.
+        await _acquireSession(job);
         if (job.cancelled) { _finishCancelled(job); return; }  // cancelled while init was in flight
 
         job.status = 'uploading';
@@ -154,11 +155,45 @@ async function _initSession(job) {
     return resp.json();
 }
 
-/** Send every chunk of a file sequentially, updating the row after each one. */
+/** GET /chunked/status — resume probe (#509). null when the session is gone. */
+async function _sessionStatus(job) {
+    try {
+        const resp = await apiFetch(
+            `/api/files/chunked/status?upload_id=${encodeURIComponent(job.uploadId)}`,
+        );
+        if (!resp.ok) return null;  // 404 (unknown session) → fresh init
+        return await resp.json();
+    } catch {
+        return null;  // network hiccup on the probe itself → safe to restart
+    }
+}
+
+/** Attach a server session to the job: resume the existing one when possible,
+ *  otherwise create a fresh session (#509). */
+async function _acquireSession(job) {
+    const status = job.uploadId ? await _sessionStatus(job) : null;
+    if (status && status.resumable) {
+        job.bytesSent = status.received_bytes || 0;
+        job.startChunk = status.next_index || 0;
+        job.progress = job.size > 0 ? Math.min(100, (job.bytesSent / job.size) * 100) : 0;
+        return;
+    }
+    job.uploadId = null;
+    job.bytesSent = 0;
+    job.startChunk = 0;
+    job.progress = 0;
+    job.speed = 0;
+    const initData = await _initSession(job);
+    job.uploadId = initData.upload_id || initData.uploadId;
+}
+
+/** Send every chunk of a file sequentially, updating the row after each one.
+ *  On resume the loop starts at job.startChunk — earlier chunks are already
+ *  acknowledged server-side and must not be re-sent (#509). */
 async function _transferChunks(job) {
     const totalChunks = Math.ceil(job.size / CHUNK_SIZE);
 
-    for (let i = 0; i < totalChunks; i++) {
+    for (let i = job.startChunk || 0; i < totalChunks; i++) {
         if (job.cancelled || job.status !== 'uploading') return;  // cancelled/restarted mid-flight
 
         const start = i * CHUNK_SIZE;
@@ -206,9 +241,9 @@ async function _completeUpload(job) {
 // ── Public actions ───────────────────────────────────────────────────────────
 
 /**
- * Re-queue a failed upload. The failed server session is abandoned and a fresh
- * one is created (the backend requires strictly sequential chunk indexes, so a
- * partial session cannot be resumed safely).
+ * Re-queue a failed upload. The server session is kept when it still exists:
+ * the retry probes /chunked/status and resumes from the last acknowledged
+ * chunk (#509); only an unknown upload_id falls back to a fresh session.
  *
  * @returns {boolean} true when a retry was started
  */
@@ -216,10 +251,8 @@ export function retryUpload(jobId) {
     const job = _jobs.get(jobId);
     if (!job || job.running || job.status !== 'failed') return false;
 
-    job.uploadId = null;
-    job.bytesSent = 0;
-    job.progress = 0;
-    job.speed = 0;
+    // Keep uploadId/bytesSent — _runJob resumes the session or resets them on
+    // a fresh-init fallback. The row keeps its DOM identity either way.
     job.error = '';
     job.cancelled = false;
     job.status = 'queued';

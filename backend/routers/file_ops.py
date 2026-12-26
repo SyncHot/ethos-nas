@@ -9,6 +9,7 @@ REST:
 - GET    /api/files/zip       — create and download zip archive of selected items
 - POST   /api/files/chunked/init        — initialize chunked upload session
 - POST   /api/files/chunked/upload      — append a chunk to an in-progress upload
+- GET    /api/files/chunked/status      — resume probe: chunks already received (#509)
 - POST   /api/files/chunked/complete    — finalize chunked upload
 
 EventBroadcaster: Every successful mutation broadcasts to connected WebSocket clients.
@@ -37,6 +38,7 @@ from backend.services.files_service import (
     get_events_for_dir,
     clear_events,
     create_chunked_upload,
+    chunked_upload_status,
     append_chunk,
     complete_chunked_upload,
     start_trash_operation,
@@ -417,6 +419,24 @@ async def api_chunk_upload(upload_id: str = Form(...), chunk_index: int = Form(.
         return await asyncio.to_thread(append_chunk, upload_id, chunk_index, data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/chunked/status")
+async def api_chunk_status(upload_id: str):
+    """Resume probe for a chunked upload session (#509).
+
+    Query parameter:
+      - upload_id: The session ID from /chunked/init
+
+    Returns {upload_id, resumable, chunks_received, next_index, received_bytes,
+    total_size} so the client can resume from the first missing chunk instead
+    of restarting the whole file. 404 when the server no longer knows the
+    session (expired/restarted) — the client then falls back to a fresh init.
+    """
+    try:
+        return await asyncio.to_thread(chunked_upload_status, upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
 
 
 @router.post("/chunked/complete")
