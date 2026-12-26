@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.69.0] - 2026-12-26
+### Added
+
+- Downloads: .nzb files can now be queued — upload one or more .nzb files (or point at one already inside the download directory) and each becomes a task carrying its file/segment metadata; broken files are reported per file without aborting the rest of the batch. The NNTP client that downloads the segments arrives in a follow-up release (#506).
+
 ## [2.68.0] - 2026-12-26
 ### Added
 
