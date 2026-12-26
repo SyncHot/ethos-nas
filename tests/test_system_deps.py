@@ -67,6 +67,19 @@ check(
     "nfs-kernel-server is never auto-removed (shared infrastructure)",
     system_deps.SYSTEM_REQUIREMENTS["nfs-kernel-server"].get("autoremove") is False,
 )
+check("openssh-client is a known requirement", "openssh-client" in system_deps.SYSTEM_REQUIREMENTS)
+check(
+    "openssh-client install hint is the apt command",
+    system_deps.install_hint("openssh-client") == "sudo apt install openssh-client",
+)
+check(
+    "openssh-client probes ssh, ssh-keygen and ssh-keyscan",
+    set(system_deps.SYSTEM_REQUIREMENTS["openssh-client"]["bins"]) == {"ssh", "ssh-keygen", "ssh-keyscan"},
+)
+check(
+    "openssh-client may be auto-removed with its last package",
+    system_deps.SYSTEM_REQUIREMENTS["openssh-client"].get("autoremove") is True,
+)
 check("rclone is a known requirement", "rclone" in system_deps.SYSTEM_REQUIREMENTS)
 check(
     "rclone install hint is the apt command",

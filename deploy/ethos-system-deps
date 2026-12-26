@@ -41,6 +41,7 @@ apt_packages() {
         samba) echo "samba" ;;
         archive-tools) echo "libarchive-tools 7zip" ;;
         nfs-kernel-server) echo "nfs-kernel-server" ;;
+        openssh-client) echo "openssh-client" ;;
         rclone) echo "rclone" ;;
         *) return 1 ;;
     esac

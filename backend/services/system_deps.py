@@ -93,6 +93,17 @@ SYSTEM_REQUIREMENTS: dict[str, dict] = {
         "autoremove": False,
         "provisionable": False,
     },
+    "openssh-client": {
+        # SSH client tools for native packages that connect to remote hosts.
+        # Installed through the helper when missing (no-op when ssh is already
+        # present), and removed on uninstall with the last package that needs it.
+        "label": "OpenSSH client (ssh, ssh-keygen, ssh-keyscan)",
+        "bins": ("ssh", "ssh-keygen", "ssh-keyscan"),
+        "apt": "openssh-client",
+        "serviceable": True,
+        "autoremove": True,
+        "provisionable": False,
+    },
     "rclone": {
         # Offsite backup replication (backup-manager package). Optional: local
         # snapshots work without it, so a failed install never blocks the
