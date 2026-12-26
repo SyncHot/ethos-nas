@@ -1,0 +1,126 @@
+"""EthOS NAS — Editor SSH remote-host manager (#525).
+
+REST (all under /api/editor/ssh, JWT required by the main.py middleware):
+- GET    /hosts                — list hosts visible to the caller (own + all for admin)
+- POST   /hosts                — add a host (key or password; encrypted at rest)
+- PUT    /hosts/{host_id}      — update host data
+- DELETE /hosts/{host_id}      — remove a host
+- POST   /hosts/{host_id}/test — connection test (banner/server version or readable 4xx)
+- GET    /hosts/{host_id}/projects?path=/abs/path — read-only project dir listing
+
+AuthZ: hosts are per-user (`owner`); a user manages only their own hosts,
+admins manage every host. Validation failures and SSH errors surface as 400
+with readable details — never 500. Secrets never appear in responses or logs
+(see services/editor_ssh_service.py).
+"""
+
+import logging
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from backend.services import editor_ssh_service as svc
+
+logger = logging.getLogger("ethos-nas.routers.editor_ssh")
+router = APIRouter()
+
+
+class HostIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    hostname: str = Field(min_length=1, max_length=254)
+    port: int = Field(default=22, ge=1, le=65535)
+    user: str = Field(min_length=1, max_length=32)
+    auth_type: Literal["key", "password"]
+    private_key: str | None = Field(default=None, max_length=65536)
+    password: str | None = Field(default=None, max_length=4096)
+
+
+def _current_user(request: Request) -> dict:
+    user = getattr(request.state, "current_user", None) or {}
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
+
+
+def _is_admin(user: dict) -> bool:
+    return str(user.get("role") or "user") == "admin"
+
+
+def _http(exc: Exception) -> HTTPException:
+    """Map service errors to readable 4xx responses."""
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, svc.SshError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, PermissionError):
+        return HTTPException(status_code=403, detail=str(exc))
+    logger.error("Unexpected editor-ssh error: %s", type(exc).__name__, exc_info=True)
+    return HTTPException(status_code=500, detail="Internal error")
+
+
+@router.get("/hosts")
+def list_hosts(request: Request) -> dict:
+    user = _current_user(request)
+    try:
+        hosts = svc.list_hosts(str(user.get("username", "")), _is_admin(user))
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+    return {"hosts": hosts}
+
+
+@router.post("/hosts", status_code=201)
+def create_host(request: Request, body: HostIn) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.create_host(str(user.get("username", "")), body.model_dump())
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+    return rec
+
+
+@router.put("/hosts/{host_id}")
+def update_host(request: Request, host_id: str, body: HostIn) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.update_host(str(user.get("username", "")), _is_admin(user), host_id, body.model_dump())
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+    return rec
+
+
+@router.delete("/hosts/{host_id}", status_code=204)
+def delete_host(request: Request, host_id: str) -> None:
+    user = _current_user(request)
+    try:
+        svc.delete_host(str(user.get("username", "")), _is_admin(user), host_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+
+
+@router.post("/hosts/{host_id}/test")
+def test_host(request: Request, host_id: str) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        return svc.test_connection(rec)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
+
+
+@router.get("/hosts/{host_id}/projects")
+def list_projects(request: Request, host_id: str, path: str = Query(min_length=1, max_length=4096)) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        return svc.list_projects(rec, path)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:  # noqa: BLE001 — mapped below
+        raise _http(exc) from exc
