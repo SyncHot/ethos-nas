@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T02:41:00+00:00",
+  "generated_at": "2026-12-26T02:44:15+00:00",
   "latest": {
-    "version": "2.75.0",
-    "git_sha": "03d0b9c",
-    "git_sha_full": "03d0b9ce9a7636af72c007cfa194f4c259d00f9d",
-    "build": 1373,
-    "released_at": "2026-12-26T02:41:00+00:00",
-    "notes": "Storage: point-in-time snapshots of shared folders with schedule and retention",
-    "artifact": "dist/v2.75.0.tar.gz",
-    "sha256": "374260b7fa7cb14ce1daa6c405625d56722bd469a059ec96d08fc29063801352",
-    "artifact_size": 13920690
+    "version": "2.75.1",
+    "git_sha": "22b2a22",
+    "git_sha_full": "22b2a2210f90a23b69ac0b792d2e73326b569c99",
+    "build": 1375,
+    "released_at": "2026-12-26T02:44:15+00:00",
+    "notes": "Storage: unwritable shares now return a clean 403 when snapshotting",
+    "artifact": "dist/v2.75.1.tar.gz",
+    "sha256": "237a6b765ad178c5b066ea003ba2463085fa2335416af4b2516b2f3dd0d574e3",
+    "artifact_size": 13921055
   },
   "releases": [
+    {
+      "version": "2.75.1",
+      "git_sha": "22b2a22",
+      "git_sha_full": "22b2a2210f90a23b69ac0b792d2e73326b569c99",
+      "build": 1375,
+      "released_at": "2026-12-26T02:44:15+00:00",
+      "notes": "Storage: unwritable shares now return a clean 403 when snapshotting",
+      "artifact": "dist/v2.75.1.tar.gz",
+      "sha256": "237a6b765ad178c5b066ea003ba2463085fa2335416af4b2516b2f3dd0d574e3",
+      "artifact_size": 13921055
+    },
     {
       "version": "2.75.0",
       "git_sha": "03d0b9c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.76.tar.gz",
       "sha256": "5881e258699d9b1addd1621bd7dbbb8330d405057311eb4161da8f179ce3adc0",
       "artifact_size": 13796256
-    },
-    {
-      "version": "2.58.75",
-      "git_sha": "0a6a37a",
-      "git_sha_full": "0a6a37abf5ba476fd52cb41e6975079a5ad7f315",
-      "build": 1298,
-      "released_at": "2026-12-25T11:25:56+00:00",
-      "notes": "Offline media: players probing the end of a cached file (suffix Range bytes=-N) now get the correct last-N-bytes slice (#496)",
-      "artifact": "dist/v2.58.75.tar.gz",
-      "sha256": "247f58227765bb0d8e313d0d8ea35043330860f2ec852bd199a04e013f74d870",
-      "artifact_size": 13793201
     }
   ]
 }
