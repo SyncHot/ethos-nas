@@ -38,6 +38,7 @@ import time
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.config import settings
@@ -226,7 +227,7 @@ async def setup_status(request: Request) -> dict:
 
 
 @router.post("/claim")
-async def setup_claim(req: ClaimRequest, request: Request) -> dict:
+async def setup_claim(req: ClaimRequest, request: Request) -> JSONResponse:
     """Set the admin password from the browser and sign the operator in."""
     state = _state()
     if not state:
@@ -288,6 +289,9 @@ async def setup_claim(req: ClaimRequest, request: Request) -> dict:
 
     _clear_failures(client)
     logger.info("First-run setup completed for account %s", chosen)
+    # The image's first-boot credential dump (/etc/ethos-os/firstboot-credentials.txt)
+    # is removed by the root helper as part of a successful claim (best-effort,
+    # logged there); after this point its plaintext password is a dead secret.
     try:
         from backend.services.notifications_service import emit_event
 

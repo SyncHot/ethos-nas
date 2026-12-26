@@ -13,13 +13,16 @@ import sys
 import tempfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-set-password-"))
 STATE = DATA / "setup.json"
+FIRSTBOOT = DATA / "firstboot-credentials.txt"
 
-helper = SourceFileLoader("ethos_set_password", str(ROOT / "deploy" / "ethos-set-password")).load_module()
+helper = cast(Any, SourceFileLoader("ethos_set_password", str(ROOT / "deploy" / "ethos-set-password")).load_module())
 helper.STATE_FILE = STATE
+helper.FIRSTBOOT_CREDENTIALS = FIRSTBOOT
 
 results = []
 CALLS = []
@@ -68,11 +71,15 @@ helper.grp = type("_Grp", (), {
 })
 
 
-def reset(claimed=False, user="ethosadmin"):
+def reset(claimed=False, user="ethosadmin", firstboot=True):
     state = {"user": user, "code": "ABCD-EFGH"}
     if claimed:
         state["claimed_at"] = "2026-01-01T00:00:00+00:00"
     STATE.write_text(json.dumps(state), encoding="utf-8")
+    if firstboot:
+        FIRSTBOOT.write_text("password: ***\n", encoding="utf-8")
+    else:
+        FIRSTBOOT.unlink(missing_ok=True)
     CALLS.clear()
 
 
@@ -88,6 +95,7 @@ reset()
 _, error = attempt(action="setup-password", username="root", password="Passw0rdPass")
 check("other accounts are refused", error is not None, str(error))
 check("nothing is executed for a foreign account", not CALLS)
+check("refused claim keeps the firstboot file", FIRSTBOOT.exists())
 
 _, error = attempt(action="setup-password", username="ethosadmin", password="short")
 check("short password refused", error is not None and "10" in str(error), str(error))
@@ -126,6 +134,7 @@ check("expiry is cleared for the chosen password",
 state = json.loads(STATE.read_text(encoding="utf-8"))
 check("state marked claimed", bool(state.get("claimed_at")), str(state))
 check("state stores no password", "Passw0rdPass" not in STATE.read_text(encoding="utf-8"))
+check("firstboot credentials file removed after claim", not FIRSTBOOT.exists())
 check("state stays readable by the service group", re.fullmatch(r"0?640", oct(STATE.stat().st_mode)[-3:]) is not None,
       oct(STATE.stat().st_mode))
 
@@ -164,6 +173,17 @@ response, error = attempt(action="setup-password", username="ethosadmin",
 check("keeping the image name works", response == {"ok": True, "username": "ethosadmin"}, str(error))
 check("no rename when the name is unchanged",
       not any(call["args"][0] in ("usermod", "groupmod") for call in CALLS), str(CALLS))
+
+print("firstboot credentials removal")
+reset()
+response, error = attempt(action="setup-password", username="ethosadmin", password="Passw0rdPass")
+check("claim succeeds with the file present", response is not None, str(error or response))
+check("file is gone after a successful claim", not FIRSTBOOT.exists())
+
+reset(firstboot=False)
+response, error = attempt(action="setup-password", username="ethosadmin", password="Passw0rdPass")
+check("claim succeeds when the file is already absent", response is not None, str(error or response))
+check("missing file does not fail the claim", not FIRSTBOOT.exists())
 
 print("input handling")
 reset()

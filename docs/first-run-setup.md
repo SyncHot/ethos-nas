@@ -114,7 +114,8 @@ provisioned by another mechanism).
   password still works; claiming again just replaces it.
 - **No screen at all** (cloud VM, remote rack): the credentials file
   `/etc/ethos-os/firstboot-credentials.txt` holds the same code; read it over SSH
-  or from the hypervisor console.
+  or from the hypervisor console. A successful web claim removes it automatically
+  (best-effort, by the root helper) — its plaintext password is dead afterwards.
 - The state file lives in `/etc/ethos-nas/` (root:ethos-nas 0640) — the service
   can read it, nothing else can.
 
