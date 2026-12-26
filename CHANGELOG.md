@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.75.4] - 2026-12-26
+### Fixed
+
+- Files: downloading a multi-item selection as ZIP keeps every selected item, and Ctrl/Cmd+click in the search results now selects rows (plain click still opens the containing folder), so search matches outside the current directory can be zipped like any other selection (ethos-nas#523).
+
 ## [2.75.3] - 2026-12-26
 ### Fixed
 
