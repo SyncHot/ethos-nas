@@ -293,6 +293,14 @@ def create_snapshot(key: str, actor: str = "", note: str = "") -> dict:
     dest = os.path.join(snap_root, snap_id)
     try:
         os.makedirs(snap_root, exist_ok=True)
+    except PermissionError as exc:
+        # File ops run as the ethos-nas service user — a share it cannot write
+        # must surface a clean 403 with an actionable detail, never a bare 500.
+        raise SnapshotError(
+            f"The EthOS service user cannot write to {share_path} — snapshots need a "
+            f"writable share (check ownership/ACLs): {exc}",
+            403,
+        ) from exc
     except OSError as exc:
         raise SnapshotError(f"Cannot write snapshot directory under {share_path}: {exc}", 500) from exc
 

@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.75.1] - 2026-12-26
+### Fixed
+
+- Storage: creating a point-in-time snapshot of a share the EthOS service user cannot write to now returns a clean 403 with an actionable message instead of a generic server error (ethos-os-release#59).
+
 ## [2.75.0] - 2026-12-26
 ### Added
 

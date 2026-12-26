@@ -101,6 +101,21 @@ def main() -> int:
         response = client.post("/api/snapshots", headers=admin, json={"key": f"{SHARE_ROOT.name}/ghost"})
         check("unknown share key → 404", response.status_code == 404, str(response.status_code))
 
+        # ── unwritable share surfaces a clean 403 (service-user rule) ────
+        locked = SHARE_ROOT / "locked"
+        locked.mkdir(exist_ok=True)
+        os.chmod(locked, 0o555)
+        try:
+            response = client.post("/api/snapshots", headers=admin, json={"key": f"{SHARE_ROOT.name}/locked"})
+            check(
+                "unwritable share → 403 with detail",
+                response.status_code == 403 and "cannot write" in (response.json().get("detail") or "").lower(),
+                f"{response.status_code} {response.text[:160]}",
+            )
+        finally:
+            os.chmod(locked, 0o755)
+            shutil.rmtree(locked, ignore_errors=True)
+
         # ── listing carries size + retention context ─────────────────────
         response = client.get("/api/snapshots", headers=admin)
         body = response.json() or {}
