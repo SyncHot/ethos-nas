@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T02:02:07+00:00",
+  "generated_at": "2026-12-26T02:09:06+00:00",
   "latest": {
-    "version": "2.71.0",
-    "git_sha": "c1f744b",
-    "git_sha_full": "c1f744b111b3191c03b63ed410536e7045f58f71",
-    "build": 1363,
-    "released_at": "2026-12-26T02:02:07+00:00",
-    "notes": "Storage: per-folder WebDAV toggle in the Shares tab — enable/disable WebDAV access from the table, with notification-center feedback",
-    "artifact": "dist/v2.71.0.tar.gz",
-    "sha256": "95abde31a1071f1e7e5a00718b8a775fd1d1251eaa187dbc211fa49d2724a3c4",
-    "artifact_size": 13888657
+    "version": "2.72.0",
+    "git_sha": "bc04f9a",
+    "git_sha_full": "bc04f9a2e1f4191ed4f764800ad7b09e18889a3c",
+    "build": 1366,
+    "released_at": "2026-12-26T02:09:06+00:00",
+    "notes": "Storage: RAID1 arrays can now be created, stopped and inspected via the new ethos-raid root helper (exact sudoers rule, strict device validation); management UI/API follow in #516/#517",
+    "artifact": "dist/v2.72.0.tar.gz",
+    "sha256": "e380300e1c75c90d1c63706458d2eca1777f0dcb0a1576f59d9942d9762df5ed",
+    "artifact_size": 13894100
   },
   "releases": [
+    {
+      "version": "2.72.0",
+      "git_sha": "bc04f9a",
+      "git_sha_full": "bc04f9a2e1f4191ed4f764800ad7b09e18889a3c",
+      "build": 1366,
+      "released_at": "2026-12-26T02:09:06+00:00",
+      "notes": "Storage: RAID1 arrays can now be created, stopped and inspected via the new ethos-raid root helper (exact sudoers rule, strict device validation); management UI/API follow in #516/#517",
+      "artifact": "dist/v2.72.0.tar.gz",
+      "sha256": "e380300e1c75c90d1c63706458d2eca1777f0dcb0a1576f59d9942d9762df5ed",
+      "artifact_size": 13894100
+    },
     {
       "version": "2.71.0",
       "git_sha": "c1f744b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.72.tar.gz",
       "sha256": "20d4f54431f2c377d6acdbe9835f487d93c66f44a72279fee09b37d44d4bf908",
       "artifact_size": 13788951
-    },
-    {
-      "version": "2.58.71",
-      "git_sha": "da88773",
-      "git_sha_full": "da88773f21014a38c7a3501b223fefa3c2e6cef2",
-      "build": 1287,
-      "released_at": "2026-12-25T10:44:07+00:00",
-      "notes": "UI: typography and spacing now come from one documented token scale (--font-*/--space-*), migrated 1:1 with no visual change",
-      "artifact": "dist/v2.58.71.tar.gz",
-      "sha256": "c18f172fcbc1cd73fb202bb240939859b55e66a15501dc29dd0c0a37c68cf7bc",
-      "artifact_size": 13786314
     }
   ]
 }
