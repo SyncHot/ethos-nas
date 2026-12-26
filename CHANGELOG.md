@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.72.0] - 2026-12-26
+### Added
+
+- Storage: RAID arrays can now be managed from the NAS — a new root helper `ethos-raid` (with an exact, argument-free sudoers rule) creates, stops and inspects RAID1 mdadm arrays with strict device-path validation; the management UI and API land in follow-up tickets (#515).
+
 ## [2.71.0] - 2026-12-26
 ### Added
 
