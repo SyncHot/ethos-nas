@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.75.2] - 2026-12-26
+### Security
+
+- Setup: a successful first-run claim now removes the image's plaintext first-boot credential file (`/etc/ethos-os/firstboot-credentials.txt`) — its password is dead after the claim, and leaving it on disk only exposed the path (ethos-os-release#71, ethos-nas#518).
+
 ## [2.75.1] - 2026-12-26
 ### Fixed
 
