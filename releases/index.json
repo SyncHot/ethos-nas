@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T07:08:30+00:00",
+  "generated_at": "2026-12-26T07:19:39+00:00",
   "latest": {
-    "version": "2.75.4",
-    "git_sha": "bd474c9",
-    "git_sha_full": "bd474c94e521ee1745b6df29facc499239766194",
-    "build": 1385,
-    "released_at": "2026-12-26T07:08:30+00:00",
-    "notes": "Files: multi-select ZIP keeps every selected item; Ctrl+click selects search results",
-    "artifact": "dist/v2.75.4.tar.gz",
-    "sha256": "b7e1b1c535e09206b97d9a221a4b40d8c2a36840c0d7eb30761724b33f067072",
-    "artifact_size": 13926940
+    "version": "2.76.0",
+    "git_sha": "9d3f779",
+    "git_sha_full": "9d3f7791c73aec36d0d09ab5ddd679985864a31c",
+    "build": 1390,
+    "released_at": "2026-12-26T07:19:39+00:00",
+    "notes": "Code Editor: remote SSH host manager — encrypted host store, connection test with readable errors, read-only project listing with markers",
+    "artifact": "dist/v2.76.0.tar.gz",
+    "sha256": "3c65d760cc0cb406251d27fab1949ade2ffde29a51e8e4175941af443d1818e0",
+    "artifact_size": 13935811
   },
   "releases": [
+    {
+      "version": "2.76.0",
+      "git_sha": "9d3f779",
+      "git_sha_full": "9d3f7791c73aec36d0d09ab5ddd679985864a31c",
+      "build": 1390,
+      "released_at": "2026-12-26T07:19:39+00:00",
+      "notes": "Code Editor: remote SSH host manager — encrypted host store, connection test with readable errors, read-only project listing with markers",
+      "artifact": "dist/v2.76.0.tar.gz",
+      "sha256": "3c65d760cc0cb406251d27fab1949ade2ffde29a51e8e4175941af443d1818e0",
+      "artifact_size": 13935811
+    },
     {
       "version": "2.75.4",
       "git_sha": "bd474c9",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.80.tar.gz",
       "sha256": "758c97e41c18c4e7b70be713560200995f50e7a0d2f2ea8c645e3dc8c9accd18",
       "artifact_size": 13817831
-    },
-    {
-      "version": "2.58.79",
-      "git_sha": "594fd1a",
-      "git_sha_full": "594fd1a94a6f0c3da51560630da4a1b5be862131",
-      "build": 1307,
-      "released_at": "2026-12-25T11:50:38+00:00",
-      "notes": "Services: podcast feed cache and package job history are now bounded — no unbounded in-memory growth (#493)",
-      "artifact": "dist/v2.58.79.tar.gz",
-      "sha256": "31f2bc34eeee3532c7c23468ba5a78442f63daaa3fec9cd009c1e21b20408658",
-      "artifact_size": 13800819
     }
   ]
 }
