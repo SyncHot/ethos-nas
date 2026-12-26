@@ -383,7 +383,14 @@ function _fmWireActions(root) {
         'fm-star-folder': () => fmToggleCurrentFolderFavorite(),
         'fm-sort-col': (_e, el) => fmSortBy(el.dataset.col || 'name'),
         'fm-crumb-more': (e, el) => fmShowCrumbMenu(e, el),
-        'fm-search-open-result': (e, el) => { e.stopPropagation(); fmSearchOpenResult(el.dataset.parent || '/'); },
+        'fm-search-open-result': (e, el) => {
+            e.stopPropagation();
+            // Ctrl/Cmd+click selects the result instead of navigating, so a
+            // search-view selection can be zipped/copied like any other (#523).
+            // Plain click keeps the documented "open containing folder" flow.
+            if (e.ctrlKey || e.metaKey) { fmSelectItem(el.dataset.name || '', e); return; }
+            fmSearchOpenResult(el.dataset.parent || '/');
+        },
         'fm-trash-open': () => fmOpenTrash(),
         'fm-trash-scope': () => fmTrashToggleScope(),
         'fm-trash-empty': (_e, el) => fmEmptyTrash(el.dataset.all === 'true'),

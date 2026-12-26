@@ -16,6 +16,7 @@ tests/test_archive_extract.py).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -25,6 +26,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -234,6 +236,125 @@ def main() -> int:
                 resp.ok and body[:2] == b"PK",
                 f"status={resp.status} magic={body[:2]!r}",
             )
+            for extra in context.pages:
+                if extra is not page:
+                    extra.close()
+
+            # ── Multi-select ZIP keeps every selected item (#523) ──
+            # Tricky names (apostrophe, '#', space, Unicode) plus a folder —
+            # none of them may be dropped from the archive.
+            multi_names = ["one.txt", "it's a #two.txt", "zażółć.txt"]
+            for n in multi_names:
+                with open(os.path.join(data_dir, n), "w", encoding="utf-8") as fh:
+                    fh.write(n)
+            sel_dir = os.path.join(data_dir, "sel dir")
+            os.makedirs(os.path.join(sel_dir, "sub"), exist_ok=True)
+            with open(os.path.join(sel_dir, "sub", "inner.txt"), "w") as fh:
+                fh.write("inner")
+            # The listing was rendered before these files existed — refresh.
+            page.click('[data-testid="fm-refresh-btn"]')
+            page.wait_for_selector("tr.fm-list-row[data-name='one.txt']", timeout=10000)
+
+            def css_name(name: str) -> str:
+                return name.replace("\\", "\\\\").replace("'", "\\'")
+
+            for i, n in enumerate(multi_names + ["sel dir"]):
+                page.locator(f"tr.fm-list-row[data-name='{css_name(n)}']").click(
+                    modifiers=["ControlOrMeta"] if i else [])
+            sel_rows = page.evaluate(
+                "document.querySelectorAll('tr.fm-list-row.selected').length")
+            check("multi-select marks every row", sel_rows == len(multi_names) + 1,
+                  f"selected={sel_rows}")
+            page.evaluate("""() => {
+                window.__lastZipUrl = null;
+                const orig = window.open;
+                window.open = function (url, ...rest) {
+                    window.__lastZipUrl = String(url || '');
+                    return orig.call(window, url, ...rest);
+                };
+            }""")
+            page.click('[data-testid="fm-zip-btn"]')
+            wait_for_js(
+                page,
+                "() => typeof window.__lastZipUrl === 'string' && window.__lastZipUrl.indexOf('/api/files/zip') !== -1",
+                timeout=15000,
+            )
+            url = page.evaluate("window.__lastZipUrl")
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            try:
+                paths = json.loads(qs.get("path", [""])[0])
+            except ValueError:
+                paths = []
+            check("multi-select ZIP URL carries every path",
+                  len(paths) == len(multi_names) + 1, f"paths={paths}")
+            resp = page.request.get(base + url if url.startswith("/") else url)
+            body = resp.body()
+            if resp.ok and body[:2] == b"PK":
+                with zipfile.ZipFile(io.BytesIO(body)) as zf:
+                    entries = zf.namelist()
+                expected_top = set(multi_names) | {"sel dir"}
+                missing = [n for n in expected_top
+                           if not any(e == n or e.startswith(n + "/") for e in entries)]
+                check("multi-select ZIP contains every item", not missing,
+                      f"missing={missing} entries={entries}")
+            else:
+                check("multi-select ZIP download", False, f"status={resp.status}")
+            for extra in context.pages:
+                if extra is not page:
+                    extra.close()
+
+            # ── Search view: Ctrl+click selects, ZIP resolves paths outside
+            # the current directory (#523 AC2). Search from the fixture root so
+            # results live in data_dir/ — a subdirectory of state.path.
+            other_dir = os.path.join(fixture, "other")
+            os.makedirs(other_dir, exist_ok=True)
+            with open(os.path.join(other_dir, "plain2.txt"), "w") as fh:
+                fh.write("other")
+            goto_path(fixture)
+            page.wait_for_selector("tr.fm-list-row[data-name='data']", timeout=10000)
+            page.locator(".fm-search-input").fill("plain")
+            page.wait_for_selector("tr.fm-search-result", timeout=10000)
+            result_rows = page.locator("tr.fm-search-result")
+            check("search finds both matches", result_rows.count() == 2,
+                  f"rows={result_rows.count()}")
+            for i in range(result_rows.count()):
+                result_rows.nth(i).click(modifiers=["ControlOrMeta"])
+            sel_search = page.evaluate(
+                "document.querySelectorAll('tr.fm-search-result.selected').length")
+            check("Ctrl+click selects search results", sel_search == 2,
+                  f"selected={sel_search}")
+            page.evaluate("""() => {
+                window.__lastZipUrl = null;
+                const orig = window.open;
+                window.open = function (url, ...rest) {
+                    window.__lastZipUrl = String(url || '');
+                    return orig.call(window, url, ...rest);
+                };
+            }""")
+            page.click('[data-testid="fm-zip-btn"]')
+            wait_for_js(
+                page,
+                "() => typeof window.__lastZipUrl === 'string' && window.__lastZipUrl.indexOf('/api/files/zip') !== -1",
+                timeout=15000,
+            )
+            url = page.evaluate("window.__lastZipUrl")
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            try:
+                paths = json.loads(qs.get("path", [""])[0])
+            except ValueError:
+                paths = []
+            check("search-view ZIP carries both absolute paths",
+                  len(paths) == 2 and all(p.startswith(fixture) for p in paths),
+                  f"paths={paths}")
+            resp = page.request.get(base + url if url.startswith("/") else url)
+            body = resp.body()
+            if resp.ok and body[:2] == b"PK":
+                with zipfile.ZipFile(io.BytesIO(body)) as zf:
+                    entries = sorted(zf.namelist())
+                check("search-view ZIP contains both files",
+                      entries == ["plain.txt", "plain2.txt"], str(entries))
+            else:
+                check("search-view ZIP download", False, f"status={resp.status}")
             for extra in context.pages:
                 if extra is not page:
                     extra.close()

@@ -217,6 +217,40 @@ def main() -> int:
                   "zipdir/top.txt" in names and "zipdir/nested/deep.txt" in names, str(names))
         except (urllib.error.HTTPError, zipfile.BadZipFile) as exc:
             check("folder zip download", False, str(exc))
+
+        print("Step 8: multi-path ZIP keeps every selected item (#523)")
+        # N sources at once — files with apostrophe / '#' / space / Unicode plus
+        # a folder. The endpoint takes the JSON-array form (names containing
+        # commas or quotes must never travel as a comma-separated list).
+        multi_names = [
+            "alpha.txt",
+            "beta.txt",
+            "it's a #test.txt",
+            "zażółć gęślą jaźń.txt",
+        ]
+        for n in multi_names:
+            FX.write_bytes(os.path.join(fixture, n), n.encode("utf-8"))
+        multi_dir = os.path.join(fixture, "multi dir")
+        FX.mkdir_p(os.path.join(multi_dir, "sub"))
+        FX.write_bytes(os.path.join(multi_dir, "sub", "inner.txt"), b"inner")
+        sources = [os.path.join(fixture, n) for n in multi_names] + [multi_dir]
+        req = urllib.request.Request(
+            f"{BASE}/api/files/zip?path={urllib.parse.quote(json.dumps(sources))}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                payload = r.read()
+            names = zipfile.ZipFile(io.BytesIO(payload)).namelist()
+            expected_top = set(multi_names) | {"multi dir"}
+            missing = [n for n in expected_top
+                       if not any(e == n or e.startswith(n + "/") for e in names)]
+            check("multi-path zip → every selected item present", not missing,
+                  f"missing={missing} entries={names}")
+            check("multi-path zip keeps folder contents",
+                  "multi dir/sub/inner.txt" in names, str(names))
+        except (urllib.error.HTTPError, zipfile.BadZipFile) as exc:
+            check("multi-path zip download", False, str(exc))
     finally:
         FX.rmtree(fixture)
 
