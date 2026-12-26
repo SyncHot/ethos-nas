@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T00:07:47+00:00",
+  "generated_at": "2026-12-26T00:14:10+00:00",
   "latest": {
-    "version": "2.66.0",
-    "git_sha": "91c2034",
-    "git_sha_full": "91c2034e2c03a3ef4ecb3e75130784e174785537",
-    "build": 1348,
-    "released_at": "2026-12-26T00:07:47+00:00",
-    "notes": "Files: chunked uploads resume from the last acknowledged chunk after a failed transfer",
-    "artifact": "dist/v2.66.0.tar.gz",
-    "sha256": "bff07629091ab2fd89751236e3b0f1d2fd6923629aa8327c4cf88910ce9fa45d",
-    "artifact_size": 13860304
+    "version": "2.67.0",
+    "git_sha": "42ae356",
+    "git_sha_full": "42ae356c3221ec6a6fab62ed54a0f6eb6ceee3e9",
+    "build": 1350,
+    "released_at": "2026-12-26T00:14:10+00:00",
+    "notes": "Shared Links: optional password protection — salted hash storage, recipient password prompt, timing-safe verify, Protected badge (#508)",
+    "artifact": "dist/v2.67.0.tar.gz",
+    "sha256": "9e7aec5b6bfdceb08870e7e977fa873cd96fb4b5e8aacef3003579821a49aa4a",
+    "artifact_size": 13864129
   },
   "releases": [
+    {
+      "version": "2.67.0",
+      "git_sha": "42ae356",
+      "git_sha_full": "42ae356c3221ec6a6fab62ed54a0f6eb6ceee3e9",
+      "build": 1350,
+      "released_at": "2026-12-26T00:14:10+00:00",
+      "notes": "Shared Links: optional password protection — salted hash storage, recipient password prompt, timing-safe verify, Protected badge (#508)",
+      "artifact": "dist/v2.67.0.tar.gz",
+      "sha256": "9e7aec5b6bfdceb08870e7e977fa873cd96fb4b5e8aacef3003579821a49aa4a",
+      "artifact_size": 13864129
+    },
     {
       "version": "2.66.0",
       "git_sha": "91c2034",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.58.66.tar.gz",
       "sha256": "76abe9708cfdd5870155d74964fc599d3b8cc8d0fa6962efd5425120fd333382",
       "artifact_size": 10553324
-    },
-    {
-      "version": "2.58.65",
-      "git_sha": "c34900a",
-      "git_sha_full": "c34900a858a3037fd54dd11e0f2a0c62d08a2d1e",
-      "build": 1267,
-      "released_at": "2026-12-25T09:42:24+00:00",
-      "notes": "Services: Service and Status columns are clickable sort headers with aria-sort, sharing core/table-sort.js with Processes",
-      "artifact": "dist/v2.58.65.tar.gz",
-      "sha256": "e313a6bea00150ec1e483c5525ba8fa8d25931dcd501012be4c0cf27235fed31",
-      "artifact_size": 10551970
     }
   ]
 }
