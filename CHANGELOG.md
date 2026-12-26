@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.75.0] - 2026-12-26
+### Added
+
+- Storage: shared folders can now be protected with point-in-time snapshots — the Shares tab gains a snapshots panel to create, list (size + file count), restore and delete them, plus a cron schedule with per-share and day-based retention. btrfs shares get read-only subvolume snapshots; every other filesystem falls back to hardlink snapshots that survive deletion (ethos-os-release#59).
+
 ## [2.74.0] - 2026-12-26
 ### Added
 
