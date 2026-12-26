@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T07:19:39+00:00",
+  "generated_at": "2026-12-26T08:09:06+00:00",
   "latest": {
-    "version": "2.76.0",
-    "git_sha": "9d3f779",
-    "git_sha_full": "9d3f7791c73aec36d0d09ab5ddd679985864a31c",
-    "build": 1390,
-    "released_at": "2026-12-26T07:19:39+00:00",
-    "notes": "Code Editor: remote SSH host manager — encrypted host store, connection test with readable errors, read-only project listing with markers",
-    "artifact": "dist/v2.76.0.tar.gz",
-    "sha256": "3c65d760cc0cb406251d27fab1949ade2ffde29a51e8e4175941af443d1818e0",
-    "artifact_size": 13935811
+    "version": "2.77.0",
+    "git_sha": "441f6f2",
+    "git_sha_full": "441f6f2e75ac8f498b20a3db24d2f829c3990bbb",
+    "build": 1393,
+    "released_at": "2026-12-26T08:09:06+00:00",
+    "notes": "Code Editor: the bottom terminal panel can target a saved SSH host — type on the remote machine through a real PTY with readable disconnect states and a per-user session cap (#314)",
+    "artifact": "dist/v2.77.0.tar.gz",
+    "sha256": "349d9adbfe3e92aefd8cf7278532589a83ea94fa0ffe4edb37bef1648d6bd88a",
+    "artifact_size": 13943799
   },
   "releases": [
+    {
+      "version": "2.77.0",
+      "git_sha": "441f6f2",
+      "git_sha_full": "441f6f2e75ac8f498b20a3db24d2f829c3990bbb",
+      "build": 1393,
+      "released_at": "2026-12-26T08:09:06+00:00",
+      "notes": "Code Editor: the bottom terminal panel can target a saved SSH host — type on the remote machine through a real PTY with readable disconnect states and a per-user session cap (#314)",
+      "artifact": "dist/v2.77.0.tar.gz",
+      "sha256": "349d9adbfe3e92aefd8cf7278532589a83ea94fa0ffe4edb37bef1648d6bd88a",
+      "artifact_size": 13943799
+    },
     {
       "version": "2.76.0",
       "git_sha": "9d3f779",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.59.0.tar.gz",
       "sha256": "ddaf0aa2a0a01fa8e1d2bb2a7eca968b84da2b11ca744c803e2c76efe2624645",
       "artifact_size": 13823086
-    },
-    {
-      "version": "2.58.80",
-      "git_sha": "de8e16e",
-      "git_sha_full": "de8e16e3806ce980aa096b8e2233fb8b06e211b3",
-      "build": 1318,
-      "released_at": "2026-12-25T14:22:32+00:00",
-      "notes": "Installer: fresh installs no longer pull in Samba unconditionally — SMB shares arrive with the ethos-shares package via ethos-system-deps",
-      "artifact": "dist/v2.58.80.tar.gz",
-      "sha256": "758c97e41c18c4e7b70be713560200995f50e7a0d2f2ea8c645e3dc8c9accd18",
-      "artifact_size": 13817831
     }
   ]
 }
