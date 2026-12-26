@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.65.0] - 2026-12-26
+### Added
+
+- Files: folder upload — the toolbar's new "Upload folder" button picks a whole directory; every file is queued with its relative path, nested folders are recreated in the destination, and each file gets its own progress row with cancel/retry in the shared upload panel (#510).
+
 ## [2.64.1] - 2026-12-25
 ### Fixed
 
