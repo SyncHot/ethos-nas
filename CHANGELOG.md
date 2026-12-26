@@ -11,6 +11,11 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.73.0] - 2026-12-26
+### Added
+
+- Storage: RAID1 arrays can now be created, stopped and inspected from the NAS API — admin endpoints behind the `ethos-raid` root helper report per-member health (faulty/removed/spare) and raise a notification when an array degrades (#516).
+
 ## [2.72.0] - 2026-12-26
 ### Added
 

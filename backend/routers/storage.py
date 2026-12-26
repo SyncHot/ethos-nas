@@ -14,6 +14,9 @@ REST:
 - POST /api/storage/usb/init             — wipe disk + single full volume
 - GET  /api/storage/shares               — shared folders with usage + quota (admin)
 - PUT  /api/storage/shares/quota         — set/clear a shared folder quota (admin)
+- POST /api/storage/raid                 — create a RAID1 array (admin, via ethos-raid helper)
+- POST /api/storage/raid/stop            — stop/delete a RAID array (admin)
+- GET  /api/storage/raid/{md}            — array detail with per-member health (admin)
 """
 
 import asyncio
@@ -28,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, snapshot_service, storage_quota
+from backend.services import path_scope, raid_service, snapshot_service, storage_quota
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -39,6 +42,21 @@ class ShareQuotaRequest(BaseModel):
 
     key: str = Field(min_length=1, max_length=512)
     limit_bytes: int = Field(ge=0)
+
+
+class RaidCreateRequest(BaseModel):
+    """Body of POST /raid — RAID1 only (RAID5/6 need a product decision)."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(min_length=2, max_length=15)
+
+
+class RaidStopRequest(BaseModel):
+    """Body of POST /raid/stop."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
 
 
 def _fmt_bytes(b: int) -> str:
@@ -560,3 +578,54 @@ async def set_shared_folder_quota(req: ShareQuotaRequest, request: Request) -> d
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     return {"key": req.key, "limit_bytes": stored}
+
+
+# ── RAID1 array lifecycle (#516) ─────────────────────────────────────────────
+# All writes go through the argument-free root helper /usr/local/bin/ethos-raid
+# (issue #515): JSON request on stdin, argument-list subprocess, no shell.
+# The helper re-validates every md/disk path; these endpoints pre-validate for
+# clean 4xx responses and stay admin-only.
+
+
+def _raid_http_error(exc: raid_service.RaidHelperError) -> HTTPException:
+    """Map a helper failure onto the API error contract."""
+    if exc.code == 3:
+        return HTTPException(status_code=404, detail=str(exc))
+    if exc.code == 5:
+        return HTTPException(status_code=422, detail=str(exc))
+    return HTTPException(status_code=502, detail=f"RAID helper failed: {exc}")
+
+
+@router.post("/raid", dependencies=[Depends(require_admin)])
+async def raid_create(req: RaidCreateRequest) -> dict:
+    """Create a RAID1 array from the given disks (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.create_raid1, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": result.get("md"), "disks": req.disks}
+
+
+@router.post("/raid/stop", dependencies=[Depends(require_admin)])
+async def raid_stop(req: RaidStopRequest) -> dict:
+    """Stop (delete) a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.stop_array, req.md)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": result.get("md")}
+
+
+@router.get("/raid/{md}", dependencies=[Depends(require_admin)])
+async def raid_detail(md: str) -> dict:
+    """Array detail with per-member health via ``mdadm --detail`` (admin-only)."""
+    try:
+        return await asyncio.to_thread(raid_service.array_detail, md)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
