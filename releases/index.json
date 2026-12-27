@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-26T20:11:48+00:00",
+  "generated_at": "2026-12-27T18:38:17+00:00",
   "latest": {
-    "version": "2.77.1",
-    "git_sha": "2575098",
-    "git_sha_full": "2575098ada817e3e270eb0cd51e5207b53a4cb89",
-    "build": 1401,
-    "released_at": "2026-12-26T20:11:48+00:00",
-    "notes": "Editor SSH: port forward manager + security fix",
-    "artifact": "dist/v2.77.1.tar.gz",
-    "sha256": "4130b9affa788325a3b1af0fa7bf25725f171fb1e907aa1011f8748a4ebbb734",
-    "artifact_size": 13946953
+    "version": "2.77.2",
+    "git_sha": "44f7a07",
+    "git_sha_full": "44f7a0758906ba2f226578f0bc17b8ab5a85dfba",
+    "build": 1409,
+    "released_at": "2026-12-27T18:38:17+00:00",
+    "notes": "Security: central rate limiting for /api/* and brute-force protection for login",
+    "artifact": "dist/v2.77.2.tar.gz",
+    "sha256": "68f41567cb2a6b2d92248f834b1d814cf7a767a32556de34f35e3f07647657ed",
+    "artifact_size": 13952574
   },
   "releases": [
+    {
+      "version": "2.77.2",
+      "git_sha": "44f7a07",
+      "git_sha_full": "44f7a0758906ba2f226578f0bc17b8ab5a85dfba",
+      "build": 1409,
+      "released_at": "2026-12-27T18:38:17+00:00",
+      "notes": "Security: central rate limiting for /api/* and brute-force protection for login",
+      "artifact": "dist/v2.77.2.tar.gz",
+      "sha256": "68f41567cb2a6b2d92248f834b1d814cf7a767a32556de34f35e3f07647657ed",
+      "artifact_size": 13952574
+    },
     {
       "version": "2.77.1",
       "git_sha": "2575098",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.61.0.tar.gz",
       "sha256": "4601e5292083502e2de337b21257de93b3ddef497256cd3637bcd5efdf79e5e3",
       "artifact_size": 13837104
-    },
-    {
-      "version": "2.60.0",
-      "git_sha": "59f00fe",
-      "git_sha_full": "59f00fe13c073c293eaf22717d8ba8d93cab31e5",
-      "build": 1323,
-      "released_at": "2026-12-25T15:09:20+00:00",
-      "notes": "Network: EthOS servers card — mDNS discovery of other EthOS boxes on the LAN (_ethos._tcp) with GET /api/network/peers (#498)",
-      "artifact": "dist/v2.60.0.tar.gz",
-      "sha256": "b9c30e85d6bb07a1bfab61b7bd044a049ba9a6353d72154de206c49ceb397a70",
-      "artifact_size": 13829943
     }
   ]
 }
