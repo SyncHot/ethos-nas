@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.5] - 2026-12-27
+### Fixed
+- Backup packages: atomic JSON writes (temp+fsync+rename) for `record.json`/`_core.json` to avoid partial files on power loss or full disk (ethos-nas#571).
+
 ## [2.77.4] - 2026-12-27
 ### Added
 - Backup remote: post-sync rclone integrity verification with checksum check after sync (ethos-nas#572).
