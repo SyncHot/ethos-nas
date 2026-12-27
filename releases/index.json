@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T19:11:36+00:00",
+  "generated_at": "2026-12-27T19:25:04+00:00",
   "latest": {
-    "version": "2.77.4",
-    "git_sha": "61f471f",
-    "git_sha_full": "61f471fd72f4c7645313aad44e530e57f8ad2d28",
-    "build": 1415,
-    "released_at": "2026-12-27T19:11:36+00:00",
-    "notes": "Backup remote post-sync integrity verification (#572)",
-    "artifact": "dist/v2.77.4.tar.gz",
-    "sha256": "1d1ea11fc04795a410145608c0c0a2a0effcd32ae6b21090ac135564aca98f76",
-    "artifact_size": 13953525
+    "version": "2.77.5",
+    "git_sha": "c2b82e1",
+    "git_sha_full": "c2b82e17d664b916411f656a62bd2806df928a41",
+    "build": 1419,
+    "released_at": "2026-12-27T19:25:04+00:00",
+    "notes": "Backup packages: atomic JSON writes",
+    "artifact": "dist/v2.77.5.tar.gz",
+    "sha256": "e997c608737d26e0f04b39caa85fcebff179cb2fd1d93877cce06b07162204a7",
+    "artifact_size": 13953546
   },
   "releases": [
+    {
+      "version": "2.77.5",
+      "git_sha": "c2b82e1",
+      "git_sha_full": "c2b82e17d664b916411f656a62bd2806df928a41",
+      "build": 1419,
+      "released_at": "2026-12-27T19:25:04+00:00",
+      "notes": "Backup packages: atomic JSON writes",
+      "artifact": "dist/v2.77.5.tar.gz",
+      "sha256": "e997c608737d26e0f04b39caa85fcebff179cb2fd1d93877cce06b07162204a7",
+      "artifact_size": 13953546
+    },
     {
       "version": "2.77.4",
       "git_sha": "61f471f",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.64.0.tar.gz",
       "sha256": "4afb6b1eb58f7c1cbae437094ccd5dae61cd9394b34c88c490b649cdf14967ff",
       "artifact_size": 13850651
-    },
-    {
-      "version": "2.63.0",
-      "git_sha": "8a8d211",
-      "git_sha_full": "8a8d21148558362f96e509f897d63773ab583116",
-      "build": 1336,
-      "released_at": "2026-12-25T16:51:14+00:00",
-      "notes": "",
-      "artifact": "dist/v2.63.0.tar.gz",
-      "sha256": "68639e5d05e4430e7f5832ec2ae6d843f384bb34cc5c8f12871247bfeae25062",
-      "artifact_size": 13844550
     }
   ]
 }
