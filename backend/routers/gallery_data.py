@@ -34,7 +34,9 @@ from backend.routers.files import _sanitize
 from backend.routers.gallery_private import (
     ENC_SUFFIX,
     _decrypt_to_tmp,
+    _get_ps_token,
     _request_user,
+    _request_user_strict,
     _require_priv_session,
     _rm_quiet,
     _session_for,
@@ -202,8 +204,9 @@ async def gallery_items(
         }
 
     if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
+        ps_token = _get_ps_token(request)
+        user = _request_user_strict(request)
+        if not _session_for(ps_token, user):
             raise HTTPException(status_code=403, detail="pin_required")
 
     cfg = _load_config()
@@ -294,8 +297,9 @@ async def gallery_months(
     first.
     """
     if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
+        ps_token = _get_ps_token(request)
+        user = _request_user_strict(request)
+        if not _session_for(ps_token, user):
             raise HTTPException(status_code=403, detail="pin_required")
 
     cfg = _load_config()
@@ -356,8 +360,9 @@ async def gallery_cameras(
     Returns [{camera, count}] sorted by count desc, then name asc.
     """
     if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
+        ps_token = _get_ps_token(request)
+        user = _request_user_strict(request)
+        if not _session_for(ps_token, user):
             raise HTTPException(status_code=403, detail="pin_required")
 
     cfg = _load_config()
@@ -392,8 +397,9 @@ async def gallery_calendar(
     is irrelevant — samples keep date order (oldest first).
     """
     if view == "private":
-        user = _request_user(request)
-        if not _session_for(request.query_params.get("ps", ""), user):
+        ps_token = _get_ps_token(request)
+        user = _request_user_strict(request)
+        if not _session_for(ps_token, user):
             raise HTTPException(status_code=403, detail="pin_required")
 
     cfg = _load_config()
@@ -411,7 +417,7 @@ async def gallery_calendar(
 
 
 @router.get("/meta")
-async def gallery_meta(request: Request, path: str = Query(...), ps: str = Query(default="")):
+async def gallery_meta(request: Request, path: str = Query(...)):
     """File + EXIF metadata for one item (public, or session-gated private).
 
     Private items are decrypted to a 0600 temp file just long enough to read
@@ -424,7 +430,7 @@ async def gallery_meta(request: Request, path: str = Query(...), ps: str = Query
     try:
         is_priv = any(it.get("private") and it["path"] == ap for it in _index_state["items"])
         if is_priv:
-            _user, key = _require_priv_session(request, ps)
+            _user, key = _require_priv_session(request)
             enc = ap + ENC_SUFFIX
             if not os.path.isfile(enc):
                 raise HTTPException(status_code=404, detail="Encrypted file missing")

@@ -105,6 +105,41 @@ def _request_user(request: Request) -> str:
     return payload["username"] if payload else ""
 
 
+def _request_user_strict(request: Request) -> str:
+    """Username from Authorization header or cookie only (no query token).
+
+    Used for private media endpoints where JWT must not leak via query string.
+    """
+    token = None
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        token = auth[7:].strip()
+    else:
+        token = request.cookies.get("ethos_token") or ""
+        # Fallback: any JWT-looking cookie
+        if not token:
+            for value in request.cookies.values():
+                if isinstance(value, str) and value.startswith("eyJ"):
+                    token = value
+                    break
+    payload = _verify_token(token or "")
+    return payload["username"] if payload else ""
+
+
+def _get_ps_token(request: Request) -> str:
+    """Retrieve private session token from header or cookie (no query).
+
+    Preferred header: X-Photos-Token. Cookie fallback: ps_token.
+    """
+    token = request.headers.get("X-Photos-Token")
+    if token:
+        return token.strip()
+    token = request.cookies.get("ps_token")
+    if token:
+        return token.strip()
+    return ""
+
+
 def _resolve_priv_key(request: Request, pin: str, ps_token: str) -> tuple:
     """Get the AES key for a privacy operation.
 
@@ -128,8 +163,9 @@ def _resolve_priv_key(request: Request, pin: str, ps_token: str) -> tuple:
     return None, "no_session"
 
 
-def _require_priv_session(request: Request, ps_token: str) -> tuple[str, bytes]:
-    user = _request_user(request)
+def _require_priv_session(request: Request) -> tuple[str, bytes]:
+    ps_token = _get_ps_token(request)
+    user = _request_user_strict(request)
     sess = _session_for(ps_token, user) if user else None
     if not sess:
         raise HTTPException(status_code=403, detail="pin_required")
@@ -411,14 +447,14 @@ async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict
 
 
 @router.get("/private-media")
-async def gallery_private_media(request: Request, path: str = Query(...), ps: str = Query(default="")):
+async def gallery_private_media(request: Request, path: str = Query(...)):
     """Decrypted bytes of one private item (session-gated).
 
     Decrypts to a 0600 temp file so Range requests work for videos, then the
     temp file is deleted as soon as the response finishes.  No plaintext copy
     is ever persisted.
     """
-    _user, key = _require_priv_session(request, ps)
+    _user, key = _require_priv_session(request)
     ap = _private_item_path(path)
     enc = ap + ENC_SUFFIX
     if not os.path.isfile(enc):
@@ -434,14 +470,14 @@ async def gallery_private_media(request: Request, path: str = Query(...), ps: st
 
 @router.get("/private-thumb")
 async def gallery_private_thumb(
-    request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640), ps: str = Query(default="")
+    request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640)
 ):
     """On-the-fly WebP thumbnail for a private item (session-gated).
 
     Cached in memory only — plaintext derivatives of private media are never
     written to disk.
     """
-    _user, key = _require_priv_session(request, ps)
+    _user, key = _require_priv_session(request)
     ap = _private_item_path(path)
     enc = ap + ENC_SUFFIX
     if not os.path.isfile(enc):
@@ -478,13 +514,13 @@ async def gallery_private_thumb(
 
 
 @router.get("/private-download")
-async def gallery_private_download(request: Request, path: str = Query(...), ps: str = Query(default="")):
+async def gallery_private_download(request: Request, path: str = Query(...)):
     """Download a private item — serves the ENCRYPTED blob as an attachment.
 
     A copied/downloaded file is therefore useless without the PIN; in-app
     viewing (private-media) is the only way to see it decrypted.
     """
-    _user, _key = _require_priv_session(request, ps)
+    _user, _key = _require_priv_session(request)
     ap = _private_item_path(path)
     enc = ap + ENC_SUFFIX
     if not os.path.isfile(enc):

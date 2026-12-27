@@ -93,11 +93,13 @@ TOK = _token()
 FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
-def api(method, path, token=None, body=None, raw=False):
+def api(method, path, token=None, body=None, raw=False, headers=None):
     """Minimal JSON API client. Returns (status_code, parsed_json_or_bytes)."""
     url = BASE + path
     data = None
     hdrs = {"Authorization": f"Bearer {token or TOK}"}
+    if headers:
+        hdrs.update(headers)
     if body is not None:
         data = json.dumps(body).encode()
         hdrs["Content-Type"] = "application/json"
@@ -452,7 +454,7 @@ def main():
 
     if ps_token:
         # Private view WITH session → 200
-        code, r = api("GET", f"/api/gallery/items?view=private&ps={urllib.parse.quote(ps_token)}&limit=1")
+        code, r = api("GET", "/api/gallery/items?view=private&limit=1", headers={"X-Photos-Token": ps_token})
         ok("E5 private view with session → 200", code == 200, f"HTTP {code}")
 
         # Make a file private
@@ -468,8 +470,9 @@ def main():
             # Private media endpoint
             code, raw = api(
                 "GET",
-                f"/api/gallery/private-media?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
+                f"/api/gallery/private-media?path={urllib.parse.quote(target)}",
                 raw=True,
+                headers={"X-Photos-Token": ps_token},
             )
             ok(
                 "E9 GET /private-media",
@@ -480,16 +483,18 @@ def main():
             # Private thumb
             code, raw = api(
                 "GET",
-                f"/api/gallery/private-thumb?path={urllib.parse.quote(target)}&size=150&ps={urllib.parse.quote(ps_token)}",
+                f"/api/gallery/private-thumb?path={urllib.parse.quote(target)}&size=150",
                 raw=True,
+                headers={"X-Photos-Token": ps_token},
             )
             ok("E10 GET /private-thumb", code == 200 and raw and len(raw) > 0, f"HTTP {code}")
 
             # Private download
             code, raw = api(
                 "GET",
-                f"/api/gallery/private-download?path={urllib.parse.quote(target)}&ps={urllib.parse.quote(ps_token)}",
+                f"/api/gallery/private-download?path={urllib.parse.quote(target)}",
                 raw=True,
+                headers={"X-Photos-Token": ps_token},
             )
             ok("E11 GET /private-download", code == 200 and raw and len(raw) > 0, f"HTTP {code}")
 
