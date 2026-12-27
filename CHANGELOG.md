@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.6] - 2026-12-28
+### Fixed
+- Photos: private media endpoints now read `ps` token and JWT from header/cookie instead of query string, preventing token leakage in logs/referrer (ethos-nas#585).
+
 ## [2.77.5] - 2026-12-27
 ### Fixed
 - Backup packages: atomic JSON writes (temp+fsync+rename) for `record.json`/`_core.json` to avoid partial files on power loss or full disk (ethos-nas#571).
