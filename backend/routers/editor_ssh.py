@@ -141,6 +141,30 @@ def list_projects(request: Request, host_id: str, path: str = Query(min_length=1
         raise _http(exc) from exc
 
 
+@router.get("/hosts/{host_id}/tree")
+def list_tree(request: Request, host_id: str, path: str = Query(min_length=1, max_length=4096)) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        return svc.list_projects(rec, path)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
+@router.get("/hosts/{host_id}/file")
+def read_file_endpoint(request: Request, host_id: str, path: str = Query(min_length=1, max_length=4096)) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        return svc.read_file(rec, path)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
 @router.get("/hosts/{host_id}/forwards")
 def list_forwards(request: Request, host_id: str) -> dict:
     user = _current_user(request)

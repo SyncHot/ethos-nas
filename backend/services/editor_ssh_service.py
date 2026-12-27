@@ -50,6 +50,7 @@ MAX_NAME_LEN = 64
 CONNECT_TIMEOUT_S = 8
 RUN_TIMEOUT_S = 15
 MAX_LIST_ENTRIES = 500
+MAX_FILE_READ_BYTES = 512 * 1024
 PROJECT_MARKERS = (".git", "package.json", "pyproject.toml", "ethos-nas")
 
 # Hostname or IPv4 only in v1 (no IPv6 literals, no shell metacharacters —
@@ -504,3 +505,44 @@ def list_projects(rec: dict[str, Any], path: str) -> dict[str, Any]:
             }
         )
     return {"path": target, "entries": entries}
+
+
+def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
+    """Read-only plain-text file fetch with size and binary guards."""
+    target = _validate_project_path(path)
+    secret = str(rec.get("_secret", ""))
+    # Check existence, regular file and size
+    remote_check = (
+        f"test -f {shlex.quote(target)} || exit 42; "
+        f"size=$(stat -c %s {shlex.quote(target)} 2>/dev/null || echo 0); "
+        f"printf '%s' \"${{size}}\""
+    )
+    proc = _run_ssh(rec, remote_check)
+    stderr = _mask(proc.stderr or "", secret)
+    if proc.returncode == 42:
+        raise SshError(f"File not found or not readable: {target}")
+    if proc.returncode != 0:
+        raise SshError(_map_ssh_error(proc.returncode, stderr))
+    size_str = (proc.stdout or "").strip()
+    try:
+        size = int(size_str)
+    except ValueError:
+        raise SshError("Could not determine file size")
+    if size > MAX_FILE_READ_BYTES:
+        raise SshError(f"File too large ({size} bytes, max {MAX_FILE_READ_BYTES})")
+    # Read content
+    remote_read = f"cat {shlex.quote(target)}"
+    proc2 = _run_ssh(rec, remote_read)
+    stderr2 = _mask(proc2.stderr or "", secret)
+    if proc2.returncode != 0:
+        raise SshError(_map_ssh_error(proc2.returncode, stderr2))
+    content = proc2.stdout or ""
+    # Binary guard
+    if "\x00" in content:
+        raise SshError("File is binary")
+    # UTF-8 sanity check (best effort)
+    try:
+        content.encode("utf-8")
+    except Exception:
+        raise SshError("File is not valid UTF-8 text")
+    return {"path": target, "content": content}
