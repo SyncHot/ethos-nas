@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.2] - 2026-12-27
+### Added
+- Central rate limiting for `/api/*` (100 req/min per IP) and brute-force protection for `/api/auth/login` (audit #555, ethos-nas#568).
+
 ## [2.77.1] - 2026-12-26
 ### Added
 
