@@ -139,6 +139,31 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         logger.warning("Backup %s: remote replication failed: %s", op.schedule_id, detail)
         return {"status": "failed", "detail": detail}
 
+    # Post-sync integrity verification
+    verify_status = "ok"
+    verify_detail = ""
+    try:
+        op.check()
+        check_args = [binary, "check", "--checksum", local_dir, latest, *_config_args()]
+        rc_check, out_check, err_check = await run(check_args, op=op, capture=True, timeout=1800)
+        output = (out_check or err_check).decode(errors="replace").strip()
+        if rc_check == 0:
+            verify_status = "ok"
+            verify_detail = output or "No differences found"
+            logger.info("Backup %s: remote verification ok for %s", op.schedule_id, latest)
+        elif rc_check == 1:
+            verify_status = "warning"
+            verify_detail = output[-300:] if output else "Differences found"
+            logger.warning("Backup %s: remote verification differences: %s", op.schedule_id, verify_detail)
+        else:
+            verify_status = "error"
+            verify_detail = output[-300:] if output else f"rclone check exited {rc_check}"
+            logger.warning("Backup %s: remote verification error: %s", op.schedule_id, verify_detail)
+    except Exception as exc:
+        logger.error("Backup %s: remote verification exception", op.schedule_id, exc_info=True)
+        verify_status = "error"
+        verify_detail = str(exc)[-300:]
+
     keep_days = int(remote.get("keep_days") or 30)
     prune = [binary, "delete", history, "--min-age", f"{keep_days}d", *_config_args()]
     rc_prune, _o, err_prune = await run(prune, op=op, capture=True)
@@ -148,6 +173,8 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         )
     await run([binary, "rmdirs", history, "--leave-root", *_config_args()], capture=True)
 
-    spec = {"status": "success", "detail": f"{latest} · history kept {keep_days} days"}
+    spec = {"status": "success", "detail": f"{latest} · history kept {keep_days} days", "verify_status": verify_status, "verify_detail": verify_detail}
+    if verify_status == "warning":
+        spec["status"] = "warning"
     logger.info("Backup %s: replicated %s to %s", op.schedule_id, os.path.basename(local_dir), latest)
     return spec
