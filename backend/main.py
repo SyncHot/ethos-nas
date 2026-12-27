@@ -6,6 +6,8 @@ Mounts all routers and serves the frontend SPA.
 import asyncio
 import logging
 import re
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -120,6 +122,34 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("ethos-nas")
+
+# API rate limiting (audit #555) — central limit for /api/* endpoints
+API_RATE_LIMIT_PER_MINUTE = 100
+API_RATE_WINDOW_SECONDS = 60
+_API_RATE_ATTEMPTS: dict[str, list[float]] = {}
+_API_RATE_LOCK = threading.Lock()
+
+def _api_rate_cleanup(client_ip: str) -> None:
+    now = time.monotonic()
+    attempts = _API_RATE_ATTEMPTS.get(client_ip, [])
+    fresh = [t for t in attempts if now - t < API_RATE_WINDOW_SECONDS]
+    if fresh:
+        _API_RATE_ATTEMPTS[client_ip] = fresh
+    else:
+        _API_RATE_ATTEMPTS.pop(client_ip, None)
+
+def _api_rate_record(client_ip: str) -> None:
+    now = time.monotonic()
+    with _API_RATE_LOCK:
+        _API_RATE_ATTEMPTS.setdefault(client_ip, []).append(now)
+
+def _api_rate_limited(client_ip: str) -> bool:
+    now = time.monotonic()
+    with _API_RATE_LOCK:
+        attempts = _API_RATE_ATTEMPTS.get(client_ip, [])
+        fresh = [t for t in attempts if now - t < API_RATE_WINDOW_SECONDS]
+        _API_RATE_ATTEMPTS[client_ip] = fresh
+        return len(fresh) >= API_RATE_LIMIT_PER_MINUTE
 
 # Diagnostics: one unified store (docs/logs.md) — in-process records, browser
 # errors and native-package messages. The legacy app_events.jsonl is imported
@@ -753,6 +783,62 @@ async def security_headers_middleware(request: Request, call_next):
     for key, value in SECURITY_HEADERS.items():
         response.headers.setdefault(key, value)
     return response
+
+
+# ── API rate limiting middleware (audit #555) ────────────────────────────────
+
+@app.middleware("http")
+async def api_rate_limit_middleware(request: Request, call_next):
+    path = request.url.path
+    # Skip public paths and prefixes
+    public_paths = {
+        "/api/auth/login",
+        "/api/setup/status",
+        "/api/setup/claim",
+        "/api/app/version",
+        "/api/packages/desktop-icons",
+        "/docs",
+        "/docs/oauth2-redirect",
+        "/openapi.json",
+        "/favicon.ico",
+        "/manifest.webmanifest",
+        "/sw.js",
+        "/notes",
+        "/notes/",
+        "/manifest-notes.webmanifest",
+        "/videos",
+        "/videos/",
+        "/manifest-videos.webmanifest",
+        "/music",
+        "/music/",
+        "/manifest-music.webmanifest",
+        "/books",
+        "/books/",
+        "/manifest-books.webmanifest",
+        "/terminal",
+        "/terminal/",
+        "/manifest-terminal.webmanifest",
+    }
+    if path in public_paths:
+        return await call_next(request)
+    if path.startswith("/api/share-links/public/") or path.startswith("/api/downloads/qb") or path.startswith("/dav/") or path == "/dav":
+        return await call_next(request)
+    if not path.startswith("/api/"):
+        return await call_next(request)
+    # Skip rate limiting for unauthenticated requests to preserve 401 responses
+    auth_header = request.headers.get("authorization", "")
+    cookie_token = request.cookies.get("ethos_token")
+    query_token = request.query_params.get("token")
+    if not auth_header and not cookie_token and not query_token:
+        return await call_next(request)
+    client_ip = request.client.host if request.client else "unknown"
+    # Cleanup old entries
+    _api_rate_cleanup(client_ip)
+    if _api_rate_limited(client_ip):
+        logger.warning("Rate limit exceeded for IP %s on path %s", client_ip, path)
+        return JSONResponse(status_code=429, content={"detail": "Too Many Requests"})
+    _api_rate_record(client_ip)
+    return await call_next(request)
 
 
 # ── API routers ───────────────────────────────────────────────────────────────
