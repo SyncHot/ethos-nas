@@ -103,10 +103,13 @@ def run_nzb_task(task: dict, stop_event: threading.Event, save_progress=None) ->
             continue
 
         start_seg = seg_idx if idx == file_idx else 0
-        # Temp file for incremental write
-        dest_path = task.get("path") or os.path.join(cfg.get("download_dir", "/tmp"), name)
-        _ensure_dir(dest_path)
-        tmp_path = dest_path + ".part"
+        # Sort segments by number for correct ordering
+        segments = sorted(segments, key=lambda s: s.get("number", 0))
+        # Target file path per-file inside task directory
+        task_dir = task.get("path") or cfg.get("download_dir", "/tmp")
+        file_path = os.path.join(task_dir, name)
+        _ensure_dir(file_path)
+        tmp_path = file_path + ".part"
 
         # Open temp file for appending (resume) or create new
         mode = "ab" if os.path.exists(tmp_path) and idx == file_idx else "wb"
@@ -152,7 +155,7 @@ def run_nzb_task(task: dict, stop_event: threading.Event, save_progress=None) ->
                 else:
                     # All segments fetched for this file
                     # Atomic rename
-                    os.replace(tmp_path, dest_path)
+                    os.replace(tmp_path, file_path)
                     # Reset progress for next file
                     prog["file_idx"] = idx + 1
                     prog["segment_idx"] = 0
