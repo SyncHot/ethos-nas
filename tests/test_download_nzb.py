@@ -203,8 +203,8 @@ def test_endpoint() -> None:
                     str(nzb.get("files"))[:160],
                 )
                 check(
-                    "pump refuses HTTP engine → readable NNTP message",
-                    task.get("status") == "error" and "NNTP" in str(task.get("error", "")),
+                    "pump refuses HTTP engine → readable NZB engine missing message",
+                    task.get("status") == "error" and "Silnik NZB" in str(task.get("error", "")),
                     f"{task.get('status')}: {task.get('error')}",
                 )
                 check("size is the summed segment bytes", task.get("size") == 3584, str(task.get("size")))
@@ -272,7 +272,7 @@ def test_endpoint() -> None:
         check("queue holds exactly the queued nzb tasks", len(nzb_tasks) == 3, str(len(nzb_tasks)))
         check(
             "no task was fed to the HTTP engine",
-            all(t.get("status") == "error" and "NNTP" in str(t.get("error", "")) for t in nzb_tasks),
+            all(t.get("status") == "error" and "Silnik NZB" in str(t.get("error", "")) for t in nzb_tasks),
             str([(t.get("name"), t.get("status")) for t in nzb_tasks]),
         )
     finally:

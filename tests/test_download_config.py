@@ -192,6 +192,9 @@ def main() -> int:
         check("render of an empty result is skipped", cfg.render_name_pattern("   ") == "")
 
         # ── v8 → v9: the link-provider slot keeps AllDebrid routing ─────────
+        sidecar = Path(_DATA, "downloads_config.json.sha256")
+        if sidecar.exists():
+            sidecar.unlink()
         Path(_DATA, "downloads_config.json").write_text(
             json.dumps(
                 {
@@ -211,6 +214,9 @@ def main() -> int:
             "v8→v9: tb7 fields default to empty",
             migrated9["debrid"]["tb7_username"] == "" and migrated9["debrid"]["tb7_password"] == "",
         )
+        sidecar = Path(_DATA, "downloads_config.json.sha256")
+        if sidecar.exists():
+            sidecar.unlink()
         Path(_DATA, "downloads_config.json").write_text(
             json.dumps(
                 {

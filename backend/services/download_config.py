@@ -73,6 +73,9 @@ DEFAULT_CONFIG = {
         "tb7_username": "",
         "tb7_password": "",
     },
+    "nntp": {
+        "servers": [],
+    },
 }
 
 
@@ -119,6 +122,8 @@ def _migrate_config(from_version: int, to_version: int, data: dict) -> dict:
         db.setdefault("tb7_username", "")
         db.setdefault("tb7_password", "")
         data["debrid"] = db
+    if from_version < 10:
+        data.setdefault("nntp", {"servers": []})
     return data
 
 
@@ -135,6 +140,7 @@ ENGINE_FIELDS = (
     "package_limits",
     "custom_hosters",
     "debrid",
+    "nntp",
     "qb_api_key",
 )
 USER_FIELDS = (
@@ -186,7 +192,7 @@ def _persist_extract_defaults(username: str) -> None:
         logger.info("Enabled archive extraction + source removal by default for %s", username)
 
 
-_CONFIG_STORE = json_store.get(CONFIG_FILE, version=9, migrate=_migrate_config)
+_CONFIG_STORE = json_store.get(CONFIG_FILE, version=10, migrate=_migrate_config)
 
 
 def parse_hhmm(value) -> Optional[int]:

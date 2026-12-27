@@ -57,6 +57,8 @@ from backend.routers.auth import require_admin
 from backend.services import path_scope, pressure_guard, user_data
 from backend.services import download_nzb
 from backend.services import download_rss
+from backend.services import nzb_engine_client
+from backend.services import nzb_orchestrator
 from backend.services.bencode import parse_magnet as _parse_magnet
 from backend.services.bencode import parse_torrent as _parse_torrent
 from backend.services.download_ftp import stream_from_ftp as _stream_from_ftp
@@ -1973,6 +1975,22 @@ async def _run_download(task: dict, stop_event: threading.Event) -> None:
     _set_status(task, "completed")
 
 
+async def _run_nzb(task: dict, stop_event: threading.Event) -> None:
+    """Wrap NZB orchestrator worker."""
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(_worker_pool, nzb_orchestrator.run_nzb_task, task, stop_event)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("NZB %s failed: %s", task["id"], exc, exc_info=True)
+        _fail_task(task, str(exc))
+        return
+    if stop_event.is_set():
+        _save_tasks()
+        return
+    # Orchestrator already set status; just persist
+    _save_tasks()
+
+
 def _on_worker_done(task_id: str, worker: "asyncio.Task", own_event=None) -> None:
     _active.pop(task_id, None)
     t = _find(task_id)
@@ -2012,13 +2030,31 @@ async def _pump_scoped() -> None:
             if float(t.get("_next_retry_at") or 0) > _now():
                 continue  # backoff — the retry timer will call the pump again
             if t.get("kind") == "nzb":
-                # NNTP client is not implemented yet (#506): a metadata-only
-                # task must never reach the HTTP engine — surface the readable
-                # message instead (same pattern as the ENGINE_MISSING notices).
-                t["status"] = "error"
-                t["error"] = download_nzb.NNTP_NOT_IMPLEMENTED
-                _save_tasks()
-                _notify_status_change(t, "waiting", "error")
+                if not nzb_engine_client.is_installed():
+                    t["status"] = "error"
+                    t["error"] = nzb_engine_client.ENGINE_MISSING
+                    _save_tasks()
+                    _notify_status_change(t, "waiting", "error")
+                    continue
+                if len(_active) + len(started) >= limit:
+                    break
+                disk_error = _check_disk_space(t, cfg)
+                if disk_error:
+                    t["status"] = "error"
+                    t["error"] = disk_error
+                    _save_tasks()
+                    _notify_status_change(t, "waiting", "error")
+                    continue
+                ev = threading.Event()
+                _events[t["id"]] = ev
+                t["status"] = "downloading"
+                wt = loop.create_task(_run_nzb(t, ev))
+                t["_next_retry_at"] = 0
+                t["started_at"] = t.get("started_at") or _now()
+                t["speed"] = 0
+                wt.add_done_callback(lambda _w, _id=t["id"], _ev=ev: _on_worker_done(_id, _w, _ev))
+                _active[t["id"]] = wt
+                started.append(t)
                 continue
             if len(_active) + len(started) >= limit:
                 break
