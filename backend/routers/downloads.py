@@ -1497,16 +1497,27 @@ def _public(task: dict) -> dict:
             "file_count": int(nzb.get("file_count") or 0),
             "segment_count": int(nzb.get("segment_count") or 0),
             "total_bytes": int(nzb.get("total_bytes") or 0),
-            "files": [
+            "files": [],
+        }
+        files_src = task.get("_files") or []
+        if files_src:
+            out["nzb"]["files"] = [
                 {
                     "name": f.get("name", ""),
-                    "groups": list(f.get("groups") or []),
-                    "size": int(f.get("size") or 0),
+                    "error": f.get("error", ""),
+                    "segment_count": int(f.get("segment_count") or 0),
+                }
+                for f in files_src
+            ]
+        else:
+            out["nzb"]["files"] = [
+                {
+                    "name": f.get("name", ""),
+                    "error": "",
                     "segment_count": len(f.get("segments") or []),
                 }
                 for f in (nzb.get("files") or [])
-            ],
-        }
+            ]
     return out
 
 

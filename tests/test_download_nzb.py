@@ -203,6 +203,15 @@ def test_endpoint() -> None:
                     str(nzb.get("files"))[:160],
                 )
                 check(
+                    "per-file fields name/error/segment_count present",
+                    all(
+                        "name" in f and "error" in f and "segment_count" in f
+                        and f.get("error") == ""
+                        for f in nzb.get("files") or []
+                    ),
+                    str(nzb.get("files"))[:160],
+                )
+                check(
                     "pump refuses HTTP engine → readable NZB engine missing message",
                     task.get("status") == "error" and "Silnik NZB" in str(task.get("error", "")),
                     f"{task.get('status')}: {task.get('error')}",
