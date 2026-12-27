@@ -1979,7 +1979,7 @@ async def _run_nzb(task: dict, stop_event: threading.Event) -> None:
     """Wrap NZB orchestrator worker."""
     loop = asyncio.get_running_loop()
     try:
-        await loop.run_in_executor(_worker_pool, nzb_orchestrator.run_nzb_task, task, stop_event)
+        await loop.run_in_executor(_worker_pool, nzb_orchestrator.run_nzb_task, task, stop_event, lambda: _save_tasks())
     except Exception as exc:  # noqa: BLE001
         logger.error("NZB %s failed: %s", task["id"], exc, exc_info=True)
         _fail_task(task, str(exc))

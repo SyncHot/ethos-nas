@@ -45,10 +45,11 @@ def _fetch_segment(message_id: str, server_name: str, attempt: int) -> bytes:
         raise
 
 
-def run_nzb_task(task: dict, stop_event: threading.Event) -> None:
+def run_nzb_task(task: dict, stop_event: threading.Event, save_progress=None) -> None:
     """Worker entry point for kind='nzb' tasks.
 
     Updates task dict in place: status, speed, downloaded_bytes, per-file errors.
+    Supports resume via task['_nzb_progress'] {file_idx, segment_idx}.
     """
     cfg = load_config()
     server_name = _choose_server(cfg)
@@ -66,8 +67,13 @@ def run_nzb_task(task: dict, stop_event: threading.Event) -> None:
         task["error"] = "NZB metadata missing"
         return
 
+    # Progress persistence
+    prog = task.setdefault("_nzb_progress", {"file_idx": 0, "segment_idx": 0})
+    file_idx = int(prog.get("file_idx", 0))
+    seg_idx = int(prog.get("segment_idx", 0))
+
     total_bytes = 0
-    downloaded_bytes = 0
+    downloaded_bytes = int(task.get("downloaded") or 0)
 
     # Prepare per-file entries
     files_out = []
@@ -83,65 +89,97 @@ def run_nzb_task(task: dict, stop_event: threading.Event) -> None:
 
     # Process each file sequentially
     for idx, f in enumerate(files_meta):
+        if idx < file_idx:
+            continue
         if stop_event.is_set():
             task["status"] = "canceled"
             return
         name = f.get("name")
         segments = f.get("segments", [])
         if not segments:
+            # Move to next file
+            prog["file_idx"] = idx + 1
+            prog["segment_idx"] = 0
             continue
-        # Build file data
-        parts = []
-        for seg in segments:
-            message_id = seg.get("message_id")
-            if not message_id:
-                files_out[idx]["error"] = "missing message_id"
-                break
-            # Retry per segment
-            for attempt in range(1, 4):
-                try:
-                    body = _fetch_segment(message_id, server_name, attempt)
-                    parts.append(body)
-                    downloaded_bytes += len(body)
-                    break
-                except Exception as exc:
-                    if attempt >= 3:
-                        files_out[idx]["error"] = f"segment {seg.get('number')} failed: {exc}"
+
+        start_seg = seg_idx if idx == file_idx else 0
+        # Temp file for incremental write
+        dest_path = task.get("path") or os.path.join(cfg.get("download_dir", "/tmp"), name)
+        _ensure_dir(dest_path)
+        tmp_path = dest_path + ".part"
+
+        # Open temp file for appending (resume) or create new
+        mode = "ab" if os.path.exists(tmp_path) and idx == file_idx else "wb"
+        try:
+            with open(tmp_path, mode) as fh:
+                for s_idx in range(start_seg, len(segments)):
+                    if stop_event.is_set():
+                        task["status"] = "canceled"
+                        return
+                    seg = segments[s_idx]
+                    message_id = seg.get("message_id")
+                    if not message_id:
+                        files_out[idx]["error"] = "missing message_id"
                         break
-                    # backoff
-                    delay = download_retry.retry_delay(cfg, attempt)
-                    logger.info("Retrying segment %s in %ds", message_id, delay)
-                    # simple sleep
-                    import time
-                    time.sleep(min(delay, 5))
-            else:
-                continue
-            # If error set, break
+                    # Retry per segment
+                    body = None
+                    for attempt in range(1, 4):
+                        try:
+                            body = _fetch_segment(message_id, server_name, attempt)
+                            fh.write(body)
+                            downloaded_bytes += len(body)
+                            task["downloaded"] = downloaded_bytes
+                            # Update progress
+                            prog["segment_idx"] = s_idx + 1
+                            if save_progress:
+                                try:
+                                    save_progress()
+                                except Exception:
+                                    logger.warning("save_progress callback failed", exc_info=True)
+                            break
+                        except Exception as exc:
+                            if attempt >= 3:
+                                files_out[idx]["error"] = f"segment {seg.get('number')} failed: {exc}"
+                                break
+                            delay = download_retry.retry_delay(cfg, attempt)
+                            logger.info("Retrying segment %s in %ds", message_id, delay)
+                            import time
+                            time.sleep(min(delay, 5))
+                    else:
+                        continue
+                    if files_out[idx]["error"]:
+                        break
+                else:
+                    # All segments fetched for this file
+                    # Atomic rename
+                    os.replace(tmp_path, dest_path)
+                    # Reset progress for next file
+                    prog["file_idx"] = idx + 1
+                    prog["segment_idx"] = 0
+                    continue
+
+            # If error occurred, keep temp file for resume
             if files_out[idx]["error"]:
                 break
-        else:
-            # All segments fetched
-            file_data = b"".join(parts)
-            dest_path = task.get("path")
-            if not dest_path:
-                dest_path = os.path.join(cfg.get("download_dir", "/tmp"), name)
-            try:
-                _ensure_dir(dest_path)
-                _write_atomic(dest_path, file_data)
-            except Exception as exc:
-                files_out[idx]["error"] = f"write failed: {exc}"
-                task["status"] = "error"
-                task["error"] = f"Failed to write {name}: {exc}"
-                return
+        except Exception as exc:
+            files_out[idx]["error"] = f"write failed: {exc}"
+            task["status"] = "error"
+            task["error"] = f"Failed to write {name}: {exc}"
+            return
 
     # Finalize
     if task.get("status") != "error":
-        # Check if any file error
         errors = [f for f in files_out if f.get("error")]
         if errors:
             task["status"] = "error"
             task["error"] = f"{len(errors)} file(s) failed"
         else:
-            task["status"] = "completed"
-            task["downloaded"] = downloaded_bytes
+            # Check if all files processed
+            if prog.get("file_idx", 0) >= len(files_meta):
+                task["status"] = "completed"
+                task["downloaded"] = downloaded_bytes
+            else:
+                # Still in progress, keep downloading status
+                task["status"] = "downloading"
+                task["downloaded"] = downloaded_bytes
     task["speed"] = 0
