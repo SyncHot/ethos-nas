@@ -35,6 +35,7 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -229,10 +230,29 @@ def _mkdir(path: str) -> None:
 
 def _write_json(path: str, payload: dict) -> None:
     """Write a JSON file, turning a disk error into an operator-readable failure."""
+    tmp_path = None
     try:
-        Path(path).write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        dir_name = os.path.dirname(path) or "."
+        fd, tmp_path = tempfile.mkstemp(dir=dir_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
     except OSError as exc:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
         raise _fail(f"Cannot write {path}: {exc.strerror or exc}") from exc
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        raise
 
 
 async def _copy_app(engine, schedule: dict, record: dict, base: str, previous_generation: Optional[dict], op) -> int:
