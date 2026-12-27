@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T19:25:04+00:00",
+  "generated_at": "2026-12-27T23:40:27+00:00",
   "latest": {
-    "version": "2.77.5",
-    "git_sha": "c2b82e1",
-    "git_sha_full": "c2b82e17d664b916411f656a62bd2806df928a41",
-    "build": 1419,
-    "released_at": "2026-12-27T19:25:04+00:00",
-    "notes": "Backup packages: atomic JSON writes",
-    "artifact": "dist/v2.77.5.tar.gz",
-    "sha256": "e997c608737d26e0f04b39caa85fcebff179cb2fd1d93877cce06b07162204a7",
-    "artifact_size": 13953546
+    "version": "2.77.6",
+    "git_sha": "d14f0cd",
+    "git_sha_full": "d14f0cd759ac658c09447eb576555a3072ef2e2b",
+    "build": 1427,
+    "released_at": "2026-12-27T23:40:27+00:00",
+    "notes": "Photos: private tokens moved from query to header/cookie",
+    "artifact": "dist/v2.77.6.tar.gz",
+    "sha256": "e70f95548419e2192011e463545b0bd6e7bde9aa9ce18d57475306a6bac10136",
+    "artifact_size": 13957702
   },
   "releases": [
+    {
+      "version": "2.77.6",
+      "git_sha": "d14f0cd",
+      "git_sha_full": "d14f0cd759ac658c09447eb576555a3072ef2e2b",
+      "build": 1427,
+      "released_at": "2026-12-27T23:40:27+00:00",
+      "notes": "Photos: private tokens moved from query to header/cookie",
+      "artifact": "dist/v2.77.6.tar.gz",
+      "sha256": "e70f95548419e2192011e463545b0bd6e7bde9aa9ce18d57475306a6bac10136",
+      "artifact_size": 13957702
+    },
     {
       "version": "2.77.5",
       "git_sha": "c2b82e1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.64.1.tar.gz",
       "sha256": "4199490772c3ae124faabbeeaee83a7f59db99fa6edf33f9b58e7d77f767ac20",
       "artifact_size": 13851040
-    },
-    {
-      "version": "2.64.0",
-      "git_sha": "aa0d188",
-      "git_sha_full": "aa0d188caf485df87253d0a0429266a57a88d12f",
-      "build": 1340,
-      "released_at": "2026-12-25T18:20:29+00:00",
-      "notes": "Download Manager: remote task adding via POST /api/downloads/jobs (JWT or account API key) with duplicate detection and per-URL error isolation",
-      "artifact": "dist/v2.64.0.tar.gz",
-      "sha256": "4afb6b1eb58f7c1cbae437094ccd5dae61cd9394b34c88c490b649cdf14967ff",
-      "artifact_size": 13850651
     }
   ]
 }
