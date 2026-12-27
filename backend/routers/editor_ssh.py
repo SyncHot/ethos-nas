@@ -62,7 +62,10 @@ def _http(exc: Exception) -> HTTPException:
     if isinstance(exc, ValueError):
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, svc.SshError):
-        return HTTPException(status_code=400, detail=str(exc))
+        detail = str(exc)
+        if hasattr(exc, "error_class"):
+            detail = f"{exc.error_class}: {detail}"
+        return HTTPException(status_code=400, detail=detail)
     if isinstance(exc, PermissionError):
         return HTTPException(status_code=403, detail=str(exc))
     logger.error("Unexpected editor-ssh error: %s", type(exc).__name__, exc_info=True)

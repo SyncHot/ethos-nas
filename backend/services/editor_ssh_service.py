@@ -63,6 +63,10 @@ _REMOTE_VERSION_RE = re.compile(r"remote software version (\S+)")
 class SshError(Exception):
     """A readable, user-facing SSH failure (mapped to HTTP 400 by the router)."""
 
+    def __init__(self, message: str, error_class: str = "generic"):
+        super().__init__(message)
+        self.error_class = error_class
+
 
 def _key() -> bytes:
     return hashlib.sha256(_KEY_INFO + str(settings.JWT_SECRET).encode("utf-8")).digest()
@@ -320,6 +324,27 @@ def _mask(text: str, secret: str) -> str:
     return out.strip()[-400:]
 
 
+def _classify_ssh_error(stderr: str) -> str:
+    s = (stderr or "").lower()
+    if "permission denied" in s:
+        return "auth"
+    if any(
+        k in s
+        for k in (
+            "connection refused",
+            "timed out",
+            "timeout",
+            "could not resolve",
+            "name or service not known",
+            "nodename nor servname",
+            "no route to host",
+            "network is unreachable",
+        )
+    ):
+        return "transient"
+    return "generic"
+
+
 def _map_ssh_error(returncode: int | None, stderr: str) -> str:
     s = (stderr or "").lower()
     patterns = (
@@ -396,6 +421,10 @@ def prepare_terminal_session(rec: dict[str, Any]) -> tuple[list[str], dict[str, 
         "UserKnownHostsFile=/dev/null",
         "-o",
         "LogLevel=ERROR",
+        "-o",
+        "ServerAliveInterval=60",
+        "-o",
+        "ServerAliveCountMax=3",
     ]
     if not env_extra.get("SSHPASS"):
         argv += ["-o", "BatchMode=yes"]
@@ -429,6 +458,10 @@ def _run_ssh(
         "UserKnownHostsFile=/dev/null",
         "-o",
         "LogLevel=ERROR",
+        "-o",
+        "ServerAliveInterval=60",
+        "-o",
+        "ServerAliveCountMax=3",
     ]
     if not env_extra.get("SSHPASS"):
         argv += ["-o", "BatchMode=yes"]
@@ -437,14 +470,36 @@ def _run_ssh(
     argv += extra_argv
     argv += [f"{rec.get('_user')}@{rec.get('_hostname')}", command]
     env = {**os.environ, **env_extra}
+    max_attempts = 3
+    last_err: SshError | None = None
     try:
-        return subprocess.run(  # nosec B603 — fixed argv list, no shell
-            argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise SshError("Timeout — the host did not respond") from exc
-    except FileNotFoundError as exc:
-        raise SshError("The ssh binary is not available on the server") from exc
+        for attempt in range(1, max_attempts + 1):
+            try:
+                proc = subprocess.run(  # nosec B603 — fixed argv list, no shell
+                    argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
+                )
+            except subprocess.TimeoutExpired as exc:
+                last_err = SshError("Timeout — the host did not respond", error_class="transient")
+            except FileNotFoundError as exc:
+                raise SshError("The ssh binary is not available on the server") from exc
+            else:
+                if proc.returncode == 0:
+                    return proc
+                stderr = proc.stderr or ""
+                err_class = _classify_ssh_error(stderr)
+                msg = _map_ssh_error(proc.returncode, stderr)
+                if err_class == "auth":
+                    raise SshError(msg, error_class="auth")
+                if err_class != "transient":
+                    raise SshError(msg, error_class=err_class)
+                last_err = SshError(msg, error_class="transient")
+            if attempt >= max_attempts:
+                break
+            sleep_sec = min(1 * (2 ** (attempt - 1)), 8)
+            time.sleep(sleep_sec)
+        if last_err is None:
+            raise SshError("SSH command failed", error_class="generic")
+        raise last_err
     finally:
         if cleanup:
             cleanup()
@@ -454,9 +509,12 @@ def test_connection(rec: dict[str, Any]) -> dict[str, Any]:
     """Connection test: returns {server_version, banner}; raises SshError (→400)."""
     secret = str(rec.get("_secret", ""))
     proc = _run_ssh(rec, "uname -sr", timeout=RUN_TIMEOUT_S + CONNECT_TIMEOUT_S, verbose=True)
-    stderr = _mask(proc.stderr or "", secret)
+    stderr_raw = proc.stderr or ""
+    stderr = _mask(stderr_raw, secret)
     if proc.returncode != 0:
-        raise SshError(_map_ssh_error(proc.returncode, stderr))
+        err_class = _classify_ssh_error(stderr_raw)
+        msg = _map_ssh_error(proc.returncode, stderr)
+        raise SshError(msg, error_class=err_class)
     banner = (proc.stdout or "").strip()[:200]
     match = _REMOTE_VERSION_RE.search(proc.stderr or "")
     server_version = match.group(1) if match else None
@@ -484,11 +542,14 @@ def list_projects(rec: dict[str, Any], path: str) -> dict[str, Any]:
         """printf '%s\\t%s\\n' "$e" "${m#,}"; done"""
     )
     proc = _run_ssh(rec, remote)
-    stderr = _mask(proc.stderr or "", secret)
+    stderr_raw = proc.stderr or ""
+    stderr = _mask(stderr_raw, secret)
     if proc.returncode == 42:
         raise SshError(f"Directory not found or not readable: {target}")
     if proc.returncode != 0:
-        raise SshError(_map_ssh_error(proc.returncode, stderr))
+        err_class = _classify_ssh_error(stderr_raw)
+        msg = _map_ssh_error(proc.returncode, stderr)
+        raise SshError(msg, error_class=err_class)
     entries: list[dict[str, Any]] = []
     for line in (proc.stdout or "").splitlines()[:MAX_LIST_ENTRIES]:
         if "\t" not in line:
@@ -518,11 +579,14 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
         f"printf '%s' \"${{size}}\""
     )
     proc = _run_ssh(rec, remote_check)
-    stderr = _mask(proc.stderr or "", secret)
+    stderr_raw = proc.stderr or ""
+    stderr = _mask(stderr_raw, secret)
     if proc.returncode == 42:
         raise SshError(f"File not found or not readable: {target}")
     if proc.returncode != 0:
-        raise SshError(_map_ssh_error(proc.returncode, stderr))
+        err_class = _classify_ssh_error(stderr_raw)
+        msg = _map_ssh_error(proc.returncode, stderr)
+        raise SshError(msg, error_class=err_class)
     size_str = (proc.stdout or "").strip()
     try:
         size = int(size_str)
@@ -533,9 +597,12 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
     # Read content
     remote_read = f"cat {shlex.quote(target)}"
     proc2 = _run_ssh(rec, remote_read)
-    stderr2 = _mask(proc2.stderr or "", secret)
+    stderr2_raw = proc2.stderr or ""
+    stderr2 = _mask(stderr2_raw, secret)
     if proc2.returncode != 0:
-        raise SshError(_map_ssh_error(proc2.returncode, stderr2))
+        err_class = _classify_ssh_error(stderr2_raw)
+        msg = _map_ssh_error(proc2.returncode, stderr2)
+        raise SshError(msg, error_class=err_class)
     content = proc2.stdout or ""
     # Binary guard
     if "\x00" in content:
