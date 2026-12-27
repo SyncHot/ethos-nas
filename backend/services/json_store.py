@@ -34,6 +34,7 @@ data.
 
 import contextlib
 import copy
+import hashlib
 import json
 import logging
 import os
@@ -87,8 +88,10 @@ class Store:
         with self._lock:
             if not self._path.exists():
                 return self._default_factory()
+            sidecar = self._path.with_name(self._path.name + '.sha256')
+            # read raw bytes for checksum verification
             try:
-                data = json.loads(self._path.read_text(encoding="utf-8"))
+                raw_bytes = self._path.read_bytes()
             except PermissionError:
                 # Unreadable *for this user* is not corruption. Quarantining here
                 # renamed the service's stores whenever a dev shell / CI imported
@@ -100,10 +103,36 @@ class Store:
                     exc_info=True,
                 )
                 return self._default_factory()
-            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            except (OSError, UnicodeDecodeError):
                 logger.error("Store %s is unreadable — quarantining", self._path, exc_info=True)
                 self._quarantine_unlocked()
                 return self._default_factory()
+
+            digest = hashlib.sha256(raw_bytes).hexdigest()
+            if sidecar.exists():
+                try:
+                    stored_digest = sidecar.read_text(encoding='utf-8').strip()
+                except OSError:
+                    stored_digest = ''
+                if stored_digest and stored_digest != digest:
+                    logger.error("Checksum mismatch for %s — quarantining", self._path, exc_info=True)
+                    self._quarantine_unlocked()
+                    return self._default_factory()
+
+            # parse JSON
+            try:
+                data = json.loads(raw_bytes.decode('utf-8'))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                logger.error("Store %s is unreadable — quarantining", self._path, exc_info=True)
+                self._quarantine_unlocked()
+                return self._default_factory()
+
+            # bootstrap sidecar if missing
+            if not sidecar.exists():
+                try:
+                    sidecar.write_text(digest + '\n', encoding='utf-8')
+                except OSError:
+                    logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
 
             if self._version is not None and isinstance(data, dict):
                 stored = data.get("version")
@@ -199,6 +228,14 @@ class Store:
             with contextlib.suppress(OSError):
                 os.chmod(tmp, self._mode)
             os.replace(tmp, self._path)
+            # write checksum sidecar
+            try:
+                raw = self._path.read_bytes()
+                digest = hashlib.sha256(raw).hexdigest()
+                sidecar = self._path.with_name(self._path.name + '.sha256')
+                sidecar.write_text(digest + '\n', encoding='utf-8')
+            except OSError:
+                logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
         except Exception:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)
