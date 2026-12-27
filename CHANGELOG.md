@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.4] - 2026-12-27
+### Added
+- Backup remote: post-sync rclone integrity verification with checksum check after sync (ethos-nas#572).
+
 ## [2.77.3] - 2026-12-27
 ### Added
 - Store: checksum (sha256) validation for JSON stores to detect silent corruption, with quarantine on mismatch and sidecar bootstrap (ethos-nas#573).
