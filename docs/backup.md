@@ -164,6 +164,13 @@ Advanced), Restore (generation list, in-place/other folder, merge/exact), Activi
 (defaults, rclone remotes, package info). Both themes, 218 px rail collapsing below 780 px, polling
 2 s while a job runs and 20 s idle, timers guarded by `container.isConnected`.
 
+## Ryzyka integralności
+
+- **Nieatomowy zapis paczek**: `backend/services/backup_packages.py::_write_json` używa `Path.write_text(json.dumps(...))` bez pliku tymczasowego i bez `fsync`. Zapis `record.json` i `_core.json` dla każdej paczki może zostać przerwany w trakcie zapisu, pozostawiając plik częściowy/nieparsowalny. Pozostałe artefakty generacji są publikowane atomowo (tmp+rename), więc uszkodzenie dotyczy wyłącznie metadanych paczek.
+- **Brak weryfikacji checksum po stronie remote**: replikacja offsite (`backend/services/backup_remote.py`) buduje `rclone sync <local> <remote>/latest --checksum --backup-dir …`. `--checksum` porównuje hashe po stronie lokalnej i remote, ale po zakończeniu synchronizacji nie następuje niezależny odczyt manifestu z remote ani weryfikacja post-sync. Uszkodzenie w trakcie transferu, błąd dysku remote lub częściowy zapis może pozostać niewykryty do momentu restore.
+- **Pełny dysk / brak miejsca w trakcie rsync**: preflight sprawdza `min_free_gb` przed startem, ale nie chroni przed zapełnieniem w trakcie długiego rsync. W takim przypadku generacja może zostać oznaczona jako niekompletna, a workspace `.tmp-<op_id>` może pozostać nieoczyszczony do kolejnego uruchomienia.
+- **Ryzyko rozjazdu manifestu**: atomowość publikacji manifestów i workspace jest zapewniona przez `_write_json_atomic` (tmp+fsync+os.replace) oraz rename workspace → `snapshots/`. Jednak nieatomowy zapis `record.json/_core.json` w paczkach może doprowadzić do sytuacji, w której manifest wskazuje kompletny zestaw paczek, a jeden z plików `record.json` jest uszkodzony.
+
 ## Status
 
 - [x] v2 stores + v1 migration + legacy layout migration
