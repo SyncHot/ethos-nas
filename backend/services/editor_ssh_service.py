@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from backend.config import settings
 from backend.services import json_store
+from backend.services import audit_service
 
 logger = logging.getLogger("ethos-nas.services.editor_ssh_service")
 
@@ -184,6 +185,7 @@ def _public(rec: dict[str, Any]) -> dict[str, Any]:
         "port": blob.get("port"),
         "user": blob.get("user"),
         "auth_type": blob.get("auth_type"),
+        "sudo_enabled": bool(rec.get("sudo_enabled", False)),
         "created_at": rec.get("created_at"),
         "updated_at": rec.get("updated_at"),
     }
@@ -215,6 +217,7 @@ def list_hosts(user: str, is_admin: bool) -> list[dict[str, Any]]:
 
 def create_host(user: str, payload: dict[str, Any]) -> dict[str, Any]:
     data = _validate(payload)
+    sudo_enabled = bool(payload.get("sudo_enabled", False))
     store = _store()
 
     def _mutate(state: dict) -> dict:
@@ -226,6 +229,7 @@ def create_host(user: str, payload: dict[str, Any]) -> dict[str, Any]:
             "id": uuid.uuid4().hex,
             "name": data["name"],
             "owner": user,
+            "sudo_enabled": sudo_enabled,
             "created_at": time.time(),
             "updated_at": time.time(),
             "blob": encrypt_secret(
@@ -262,6 +266,7 @@ def _require_access(user: str, is_admin: bool, rec: dict[str, Any]) -> None:
 
 def update_host(user: str, is_admin: bool, host_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     data = _validate(payload)
+    sudo_enabled = bool(payload.get("sudo_enabled", False))
     store = _store()
 
     def _mutate(state: dict) -> dict:
@@ -270,6 +275,7 @@ def update_host(user: str, is_admin: bool, host_id: str, payload: dict[str, Any]
             raise KeyError(host_id)
         _require_access(user, is_admin, rec)
         rec["name"] = data["name"]
+        rec["sudo_enabled"] = sudo_enabled
         rec["updated_at"] = time.time()
         rec["blob"] = encrypt_secret(
             json.dumps(
@@ -508,6 +514,18 @@ def _run_ssh(
 def test_connection(rec: dict[str, Any]) -> dict[str, Any]:
     """Connection test: returns {server_version, banner}; raises SshError (→400)."""
     secret = str(rec.get("_secret", ""))
+    if rec.get("sudo_enabled"):
+        try:
+            proc_sudo = _run_ssh(rec, "sudo -n true", timeout=RUN_TIMEOUT_S + CONNECT_TIMEOUT_S, verbose=False)
+        except SshError as exc:
+            logger.info("Editor SSH sudo probe failed for host id=%s: %s", rec.get("id"), str(exc))
+            raise SshError("Sudo unavailable or requires password", error_class="auth") from exc
+        if proc_sudo.returncode != 0:
+            stderr_raw = proc_sudo.stderr or ""
+            stderr = _mask(stderr_raw, secret)
+            logger.info("Editor SSH sudo probe non-zero for host id=%s: %s", rec.get("id"), stderr[:200])
+            raise SshError("Sudo unavailable or requires password", error_class="auth")
+        logger.info("Editor SSH sudo probe OK for host id=%s", rec.get("id"))
     proc = _run_ssh(rec, "uname -sr", timeout=RUN_TIMEOUT_S + CONNECT_TIMEOUT_S, verbose=True)
     stderr_raw = proc.stderr or ""
     stderr = _mask(stderr_raw, secret)
@@ -539,8 +557,10 @@ def list_projects(rec: dict[str, Any], path: str) -> dict[str, Any]:
     remote = (
         f"cd -- {shlex.quote(target)} 2>/dev/null || exit 42; "
         f'for e in *; do [ -d "$e" ] || continue; m=""; {marker_tests} '
-        """printf '%s\\t%s\\n' "$e" "${m#,}"; done"""
+        """printf '%s\\t%s\\n' "$e" "${m#,}”; done"""
     )
+    if rec.get("sudo_enabled"):
+        remote = f"sudo -n bash -c {shlex.quote(remote)}"
     proc = _run_ssh(rec, remote)
     stderr_raw = proc.stderr or ""
     stderr = _mask(stderr_raw, secret)
@@ -550,6 +570,16 @@ def list_projects(rec: dict[str, Any], path: str) -> dict[str, Any]:
         err_class = _classify_ssh_error(stderr_raw)
         msg = _map_ssh_error(proc.returncode, stderr)
         raise SshError(msg, error_class=err_class)
+    if rec.get("sudo_enabled"):
+        try:
+            audit_service.record(
+                action="editor_ssh.sudo_command",
+                user=str(rec.get("owner", "")),
+                target=str(rec.get("id", "")),
+                detail=f"list_projects path={target}",
+            )
+        except Exception:
+            logger.debug("Audit record failed for list_projects", exc_info=True)
     entries: list[dict[str, Any]] = []
     for line in (proc.stdout or "").splitlines()[:MAX_LIST_ENTRIES]:
         if "\t" not in line:
@@ -578,6 +608,8 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
         f"size=$(stat -c %s {shlex.quote(target)} 2>/dev/null || echo 0); "
         f"printf '%s' \"${{size}}\""
     )
+    if rec.get("sudo_enabled"):
+        remote_check = f"sudo -n bash -c {shlex.quote(remote_check)}"
     proc = _run_ssh(rec, remote_check)
     stderr_raw = proc.stderr or ""
     stderr = _mask(stderr_raw, secret)
@@ -596,6 +628,8 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
         raise SshError(f"File too large ({size} bytes, max {MAX_FILE_READ_BYTES})")
     # Read content
     remote_read = f"cat {shlex.quote(target)}"
+    if rec.get("sudo_enabled"):
+        remote_read = f"sudo -n bash -c {shlex.quote(remote_read)}"
     proc2 = _run_ssh(rec, remote_read)
     stderr2_raw = proc2.stderr or ""
     stderr2 = _mask(stderr2_raw, secret)
@@ -612,4 +646,14 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
         content.encode("utf-8")
     except Exception:
         raise SshError("File is not valid UTF-8 text")
+    if rec.get("sudo_enabled"):
+        try:
+            audit_service.record(
+                action="editor_ssh.sudo_command",
+                user=str(rec.get("owner", "")),
+                target=str(rec.get("id", "")),
+                detail=f"read_file path={target}",
+            )
+        except Exception:
+            logger.debug("Audit record failed for read_file", exc_info=True)
     return {"path": target, "content": content}

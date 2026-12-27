@@ -39,6 +39,7 @@ class HostIn(BaseModel):
     auth_type: Literal["key", "password"]
     private_key: str | None = Field(default=None, max_length=65536)
     password: str | None = Field(default=None, max_length=4096)
+    sudo_enabled: bool = Field(default=False)
 
 
 class ForwardIn(BaseModel):
