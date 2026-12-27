@@ -133,7 +133,7 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         args += ["--bwlimit", limit]
 
     op.check()
-    rc, out, err = await run(args, op=op, capture=True)
+    rc, out, err = await run(args, op=op, capture=True, timeout=14400)
     if rc != 0:
         detail = (err or out).decode(errors="replace").strip()[-300:]
         logger.warning("Backup %s: remote replication failed: %s", op.schedule_id, detail)

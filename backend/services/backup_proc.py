@@ -130,7 +130,7 @@ async def _stop(proc: asyncio.subprocess.Process) -> None:
 
 
 async def run(
-    args: list[str], *, op: Optional[OperationHandle] = None, capture: bool = True, stdout_null: bool = False
+    args: list[str], *, op: Optional[OperationHandle] = None, capture: bool = True, stdout_null: bool = False, timeout: Optional[float] = None
 ) -> tuple[int, bytes, bytes]:
     """Run a child process; returns (returncode, stdout, stderr)."""
     if op is not None:
@@ -147,7 +147,15 @@ async def run(
     if op is not None:
         op.attach(proc)
     try:
-        out, err = await proc.communicate()
+        if timeout is not None:
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                await _stop(proc)
+                logger.error("backup: timeout after %s s for %s", timeout, " ".join(args))
+                return 124, b"", b"timeout"
+        else:
+            out, err = await proc.communicate()
     except asyncio.CancelledError:
         await _stop(proc)
         raise
