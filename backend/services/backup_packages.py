@@ -244,14 +244,14 @@ def _write_json(path: str, payload: dict) -> None:
             try:
                 os.unlink(tmp_path)
             except OSError:
-                pass
+                logger.debug("Could not remove temp file %s after write failure", tmp_path, exc_info=True)
         raise _fail(f"Cannot write {path}: {exc.strerror or exc}") from exc
     except Exception:
         if tmp_path and os.path.exists(tmp_path):
             try:
                 os.unlink(tmp_path)
             except OSError:
-                pass
+                logger.debug("Could not remove temp file %s after write failure", tmp_path, exc_info=True)
         raise
 
 
