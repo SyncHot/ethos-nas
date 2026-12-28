@@ -681,6 +681,80 @@ def main() -> int:
             # Leave a clean slate for the checks that follow.
             page.evaluate("() => localStorage.removeItem('ethos-terminal-pwa-keybar-layout')")
 
+            # ── #595 — gesture layer: long-press + drag steering on arrows and
+            # double-tap on the bar background = Tab. Touch via CDP (the capture
+            # path, like #594); frame counts through TrackedWS.
+            up_box = page.locator('#term-keybar .term-key[data-dir="up"]').bounding_box()
+            right_box = page.locator('#term-keybar .term-key[data-dir="right"]').bounding_box()
+            kb_box = page.locator("#term-keybar").bounding_box()
+            assert up_box and right_box and kb_box
+            cdp595 = context.new_cdp_session(page)
+
+            def touch595(kind, x, y):
+                pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
+                cdp595.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+
+            up_cx = up_box["x"] + up_box["width"] / 2
+            up_cy = up_box["y"] + up_box["height"] / 2
+            right_cx = right_box["x"] + right_box["width"] / 2
+            right_cy = right_box["y"] + right_box["height"] / 2
+
+            # Hold Up: it repeats on its own (past the 450 ms delay).
+            u0 = count_sent("\x1b[A")
+            touch595("touchStart", up_cx, up_cy)
+            page.wait_for_timeout(750)
+            u1 = count_sent("\x1b[A")
+            check("hold Up auto-repeats before steering", u1 > u0, f"{u0}->{u1}")
+
+            # Slide onto Right: the stream switches direction, Up goes quiet.
+            r0 = count_sent("\x1b[C")
+            touch595("touchMove", right_cx, right_cy)
+            page.wait_for_timeout(250)
+            r1 = count_sent("\x1b[C")
+            check("sliding onto Right steers the stream", r1 > r0, f"{r0}->{r1}")
+            u2 = count_sent("\x1b[A")
+            page.wait_for_timeout(400)
+            u3 = count_sent("\x1b[A")
+            check("the old direction stops after steering", u3 == u2, f"{u2}->{u3}")
+            r2 = count_sent("\x1b[C")
+            page.wait_for_timeout(300)
+            r3 = count_sent("\x1b[C")
+            check("steered Right keeps repeating", r3 > r2, f"{r2}->{r3}")
+
+            # Steer back onto Up: the stream follows the finger.
+            touch595("touchMove", up_cx, up_cy)
+            page.wait_for_timeout(250)
+            u4 = count_sent("\x1b[A")
+            check("steering back onto Up resumes it", u4 > u3, f"{u3}->{u4}")
+
+            # Release stops everything (same stop path as #594).
+            touch595("touchEnd", 0, 0)
+            page.wait_for_timeout(350)
+            u5 = count_sent("\x1b[A")
+            r4 = count_sent("\x1b[C")
+            page.wait_for_timeout(350)
+            check("release stops the steered stream",
+                  count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
+            cdp595.detach()
+
+            # Double-tap on the bar background (corner padding) inserts Tab; a
+            # single background tap sends nothing and keys keep single-tap semantics.
+            bg_x = kb_box["x"] + 4
+            bg_y = kb_box["y"] + 4
+            t0 = count_sent("\t")
+            page.mouse.click(bg_x, bg_y)
+            page.wait_for_timeout(120)
+            check("single background tap sends nothing", count_sent("\t") == t0)
+            page.mouse.click(bg_x, bg_y)
+            check("double-tap on the bar background sends Tab", count_sent("\t") > t0)
+
+            home_box = page.locator('#term-keybar .term-key[aria-label="Home"]').bounding_box()
+            assert home_box
+            h0 = count_sent("\x1b[H")
+            page.mouse.click(home_box["x"] + home_box["width"] / 2,
+                             home_box["y"] + home_box["height"] / 2)
+            check("single-tap Home still sends exactly one frame", count_sent("\x1b[H") == h0 + 1)
+
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
             # reach readline as \x0c and clear the screen (marker line disappears).
             page.click(".term-pane:not([hidden])")
@@ -794,8 +868,12 @@ def main() -> int:
             touch_y = box["y"] + box["height"] / 2
             cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": touch_x, "y": touch_y}]})
             page.wait_for_timeout(900)
+            # #595 — slide off *every* arrow (up, like the mouse path above): onto
+            # an adjacent arrow now steers the stream instead (covered in the
+            # #595 block), so "slid off" must mean past all of them.
             cdp.send(
-                "Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": touch_x + 120, "y": touch_y}]}
+                "Input.dispatchTouchEvent",
+                {"type": "touchMove", "touchPoints": [{"x": touch_x, "y": touch_y - 80}]},
             )
             page.wait_for_timeout(150)
             count_c1 = count_sent("\x1b[A")

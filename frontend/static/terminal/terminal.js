@@ -1081,6 +1081,78 @@ function exitKeybarEdit() {
 const keyMod = { ctrl: false, alt: false };
 const keybarRepeatStoppers = [];    // filled by initKeyBar; fired on window blur
 
+// #595 — long-press + drag steering: while an arrow is held, sliding the finger
+// onto another arrow switches the repeat stream to that direction (one frame at
+// once, then repeating with no restart delay — the stream stays continuous);
+// sliding off every arrow stops it (#594 paths). One hold at a time; a second
+// finger on an arrow is ignored so it cannot corrupt the steered stream.
+const arrowHold = { btn: null };       // the arrow currently owning the hold
+const arrowControls = new Map();       // repeat key → {takeOver, yieldHold, stop}
+
+function endArrowHold() {
+    if (!arrowHold.btn) return;
+    const controls = arrowControls.get(arrowHold.btn);
+    if (controls) controls.stop();     // full stop: timers + disarm (#593/#594)
+    arrowHold.btn = null;
+}
+
+// The arrow key whose rect contains the point, with a tolerance that covers the
+// 6 px gaps between keys — a finger crossing a gap still finds the key it heads for.
+function arrowUnderPoint(x, y) {
+    if (!els.keybar) return null;
+    for (const btn of els.keybar.querySelectorAll('.term-key[data-repeat]')) {
+        const r = btn.getBoundingClientRect();
+        if (x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= r.bottom + 10) return btn;
+    }
+    return null;
+}
+
+// Steer the held stream to the arrow under (x, y). True = the hold continues
+// (possibly in a new direction); false = no arrow there — the caller stops the
+// hold (#594 slide-off path). Without an active hold (e.g. after a blur stop)
+// steering never restarts anything.
+function steerArrowStream(x, y) {
+    if (!arrowHold.btn) return false;
+    const target = arrowUnderPoint(x, y);
+    if (!target) return false;
+    if (target === arrowHold.btn) return true; // already steering there
+    const from = arrowControls.get(arrowHold.btn);
+    const to = arrowControls.get(target);
+    if (!from || !to) return false;
+    from.yieldHold(); // clear the old direction's timers, keep armed modifiers
+    to.takeOver();    // new direction: one frame now, then continuous repeat
+    arrowHold.btn = target;
+    return true;
+}
+
+// #595 — send one raw sequence from a gesture (no key button involved): the
+// double-tap-on-background Tab. No modifier consumption — the gesture is raw.
+function sendKeybarRaw(seq) {
+    const tab = activeTab();
+    if (!tab || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return;
+    try { tab.ws.send(encoder.encode(seq)); } catch { /* ignore */ }
+    tab.term?.focus();
+}
+
+// #595/#594 — one pointermove path for every sequence key. Plain keys only need
+// the slide-off stop; arrows additionally resolve the direction under the finger
+// on every move, so steering follows the finger and not the capture target.
+function onKeybarPointerMove(btn, isRepeat, view, e) {
+    if (!view.isActive()) return;
+    const r = btn.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (inside && (!isRepeat || arrowHold.btn === btn)) return; // normal repeat / plain key
+    if (!isRepeat) {
+        view.stopRepeat();
+        view.clearPointer(); // a gesture ending off-key must not swallow the next click
+        return;
+    }
+    if (steerArrowStream(e.clientX, e.clientY)) return;
+    endArrowHold();
+    view.stopRepeat();
+    view.clearPointer();
+}
+
 // data-seq attributes carry literal text like "\x1b[D" — turn it into real bytes.
 function decodeKeySeq(seq) {
     return seq.replace(/\\x1b/g, '\x1b').replace(/\\t/g, '\t');
@@ -1172,21 +1244,57 @@ function bindKeybarSeqKey(btn, stoppers) {
         clearTimers();
         disarmKeyModifiers();
     };
+    if (isRepeat) {
+        // #595 — controls for long-press + drag steering (see steerArrowStream).
+        arrowControls.set(btn, {
+            takeOver: () => {
+                clearTimers();
+                send();
+                repeatInterval = setInterval(send, repeatSpeed().interval);
+            },
+            // Another key took over: clear this key's timers but keep the armed
+            // modifiers — the hold (and its Ctrl/Alt) continues.
+            yieldHold: () => { clearTimers(); },
+            stop: stopRepeat,
+        });
+    }
 
     btn.addEventListener('pointerdown', (e) => {
         e.preventDefault(); // keep xterm focused; no selection/scroll
+        // #595 — one arrow hold at a time; a second finger must not corrupt the
+        // steered stream.
+        if (isRepeat && arrowHold.btn) return;
         pointerActive = true;
         clearTimers();
         send();
         if (!isRepeat) return;
+        arrowHold.btn = btn; // #595 — this key owns the hold until a stop path
         // #598 — read the speed at press time so menu changes apply live.
         const speed = repeatSpeed();
         repeatTimer = setTimeout(() => {
             repeatInterval = setInterval(send, speed.interval);
         }, speed.delay);
     });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-        btn.addEventListener(ev, stopRepeat);
+    if (isRepeat) {
+        // #595 — release/cancel end the whole hold (after steering, the active
+        // direction may belong to another key). pointerleave is the mouse path:
+        // leaving the pressed key toward another arrow steers instead of stops;
+        // touch never fires pointerleave mid-drag (capture routes every move to
+        // the pressed key, handled in pointermove below).
+        const endHold = () => { endArrowHold(); stopRepeat(); };
+        btn.addEventListener('pointerup', endHold);
+        btn.addEventListener('pointercancel', endHold);
+        btn.addEventListener('pointerleave', (e) => {
+            if (typeof e.clientX === 'number' && steerArrowStream(e.clientX, e.clientY)) {
+                pointerActive = false; // the gesture moved to another key
+                return;
+            }
+            endHold();
+        });
+    } else {
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+            btn.addEventListener(ev, stopRepeat);
+        }
     }
     // A gesture that ends without a click (drag off / cancel) must not leave
     // the flag set — otherwise the next keyboard activation would be swallowed.
@@ -1197,14 +1305,11 @@ function bindKeybarSeqKey(btn, stoppers) {
     // pointerleave never fires mid-drag — detect a finger sliding off the key
     // from the pointermove coordinates instead (mouse and touch alike). Without
     // this, auto-repeat would keep running until lift after sliding off (#594).
-    btn.addEventListener('pointermove', (e) => {
-        if (!pointerActive) return;
-        const r = btn.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
-            stopRepeat();
-            pointerActive = false; // a gesture ending off-key must not swallow the next click
-        }
-    });
+    btn.addEventListener('pointermove', (e) => onKeybarPointerMove(btn, isRepeat, {
+        isActive: () => pointerActive,
+        stopRepeat,
+        clearPointer: () => { pointerActive = false; },
+    }, e));
     stoppers.push(stopRepeat);
 
     // Keyboard activation (Enter/Space on a focused button) arrives with no
@@ -1261,6 +1366,26 @@ function initKeyBar() {
     });
 
     els.keybar.querySelectorAll('.term-key[data-seq]').forEach((btn) => bindKeybarSeqKey(btn, keybarRepeatStoppers));
+    // #595 — a blurred hold must stop the steered direction too (after steering,
+    // the active key may differ from the pressed one).
+    keybarRepeatStoppers.push(endArrowHold);
+
+    // #595 — double-tap on the bar background (gaps/padding, never a key) inserts
+    // Tab: keys keep their single-tap semantics and the phantom-click guard is
+    // untouched. Two background taps within 350 ms send one raw Tab.
+    let lastBgTapAt = 0;
+    els.keybar.addEventListener('pointerdown', (e) => {
+        if (keybarEditing) return;
+        if (e.target instanceof Element && e.target.closest('.term-key')) return;
+        e.preventDefault(); // no selection/zoom side effects from rapid taps
+        const now = performance.now();
+        if (now - lastBgTapAt <= 350) {
+            lastBgTapAt = 0;
+            sendKeybarRaw('\t');
+        } else {
+            lastBgTapAt = now;
+        }
+    });
 
     // #597 — load/apply the stored layout and wire the editor (menu entry +
     // panel buttons). The default layout keeps the historic DOM order.

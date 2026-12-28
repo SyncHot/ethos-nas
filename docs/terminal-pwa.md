@@ -90,6 +90,23 @@ F-key pages are fixed and not part of the model.
   the terminal. Hiding *Modifiers & basics* also hides Fn/Ctrl/Alt/Esc/Tab — recoverable via Reset
   (the menu entry stays reachable from the topbar, so there is no lockout).
 
+### Gesture layer (#595)
+
+Two pointer gestures on top of the tap/hold semantics — no new keys, no settings:
+
+- **Long-press + drag steering** — hold any arrow and slide the finger onto an adjacent one: the
+  auto-repeat stream switches to the new direction at once (one frame, then repeating with no
+  restart delay), so a held Ctrl keeps working for word motions while steering. Sliding off every
+  arrow stops the stream — the same stop paths as #594 (release, slide-off, blur). One hold at a
+  time; a second finger on an arrow is ignored.
+- **Double-tap = Tab** — two taps on the bar background (the gaps and padding, never a key) within
+  350 ms insert one Tab. Keys keep their single-tap semantics and the phantom-click guard is
+  untouched.
+
+*Adaptation note:* the original Termius idea also had “space + slide” (scrubbing arrows from the
+space bar). The EthOS key bar has no space key — adding one is new-key territory (out of #595’s
+scope), so the gesture ships without it; a scrub anchor is a candidate follow-up.
+
 | Property | Value |
 |---|---|
 | id / start_url / scope | `/terminal` |
