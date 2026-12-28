@@ -438,8 +438,10 @@ def main() -> int:
     # exception). Parent AC2: no app/core JS creates a style element at
     # runtime; books/epub.js styling the EPUB document inside its iframe is
     # the documented exception.
+    # Budget raised 300 → 310 (ticket 622): the Notification Center settings
+    # box gained the admin-only off-device delivery container (#notifDelivery).
     index_lines = index_html.splitlines()
-    check("index.html stays under 300 lines", len(index_lines) < 300, str(len(index_lines)))
+    check("index.html stays under 310 lines", len(index_lines) < 310, str(len(index_lines)))
     check("index.html has no <style> block", "<style" not in index_html)
     inline_scripts = [m.strip() for m in re.findall(r"<script>(.*?)</script>", index_html, re.DOTALL)]
     tailwind_config = "tailwind.config = { darkMode: 'class' };"

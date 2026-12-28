@@ -867,6 +867,15 @@
             padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--ui-radius-xl); background: var(--surface-1);
         }
         .notif-settings.open { display: flex; }
+        /* Off-device delivery section inside the settings box (ticket 622). The sheet is narrow
+           (clamp 320–400px), so panels stack in one column instead of the 2-col ui-grid. */
+        .notif-delivery { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+        .notif-delivery[hidden] { display: none; }
+        .notif-delivery .ui-fields { grid-template-columns: 1fr; gap: 8px; }
+        .notif-delivery .ui-panel { padding: 10px 12px; border-radius: var(--ui-radius-lg); }
+        .notif-delivery .ui-panel h2 { font-size: 13px; margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+        .notif-delivery .ui-muted { font-size: 11px; }
+        .notif-delivery .ui-panel-body { padding: 6px 0 0; }
         .notif-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-2); cursor: pointer; }
         .notif-switch {
             appearance: none; -webkit-appearance: none; flex-shrink: 0;

@@ -197,6 +197,9 @@
                 <span>Desktop notification while this tab is in the background</span>
                 <input type="checkbox" class="notif-switch" id="notifDesktopToggle" data-testid="notif-setting-desktop">
             </label>
+            <!-- Off-device delivery (SMTP / webhook / routed events) — admin-only, filled by
+                 core/notification-center.js when the settings box opens (ticket 622). -->
+            <div class="notif-delivery" id="notifDelivery" hidden></div>
         </div>
         <div class="notif-toolbar">
             <button class="notif-chip active" data-filter="all" type="button" data-testid="notif-filter-all">All <span class="notif-chip-count" id="notifCountAll"></span></button>

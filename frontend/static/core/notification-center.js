@@ -18,7 +18,7 @@
 import { poll } from './poller.js';
 import { escapeAttr, escapeHtml } from './utils.js';
 import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
-import { apiFetch } from './api.js';
+import { apiFetch, apiRequest, isAdmin } from './api.js';
 import { connectWs } from './ws.js';
 
 const NOTIFICATION_TYPES = ['success', 'error', 'warning', 'info'];
@@ -763,6 +763,9 @@ function _toggleSettings(force) {
     const open = force ?? !box.classList.contains('open');
     box.classList.toggle('open', open);
     button?.setAttribute('aria-expanded', String(open));
+    // Off-device delivery settings fill lazily when the box opens (ticket 622);
+    // _renderDelivery hides itself for non-admins.
+    if (open) _renderDelivery();
 }
 
 function _loadSettings() {
@@ -787,6 +790,186 @@ function _saveSettings() {
     } catch {
         // Private mode / quota — preferences are best effort.
     }
+}
+
+// ── Off-device delivery settings (ticket 622) ────────────────────────────────
+// Moved here from Settings → Alerts: SMTP / webhook / routed events / recent
+// deliveries live behind the gear in the Notification Center sheet. Admin-only
+// — the backend still enforces that with 403 regardless of this gate.
+
+const DELIVERY_SOURCES = [
+    { id: 'backup', label: 'Backup jobs' },
+    { id: 'firewall', label: 'Firewall / autoban' },
+    { id: 'health', label: 'Health monitor' },
+    { id: 'downloads', label: 'Downloads' },
+    { id: 'storage', label: 'Storage' },
+    { id: 'surveillance', label: 'Surveillance' },
+];
+
+async function _renderDelivery() {
+    const box = byId('notifDelivery');
+    if (!box) return;
+    if (!isAdmin()) {
+        box.hidden = true;
+        box.innerHTML = '';
+        return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<p class="ui-muted">Loading delivery settings…</p>';
+
+    let cfg;
+    try {
+        cfg = await apiRequest('/api/notifications/delivery/config');
+    } catch (err) {
+        // Inline error card below carries the reason; Retry re-runs this renderer.
+        box.innerHTML = `<div class="ui-row" style="gap:8px;">
+            <span class="ui-muted">Delivery settings unavailable.</span>
+            <button class="ui-btn small" data-testid="notif-delivery-retry" type="button">Retry</button>
+        </div>`;
+        box.querySelector('[data-testid="notif-delivery-retry"]')?.addEventListener('click', _renderDelivery);
+        return;
+    }
+
+    const smtp = cfg.smtp || {};
+    const hook = cfg.webhook || {};
+    const sources = new Set(cfg.sources || []);
+    const deliveries = cfg.deliveries || [];
+    const hasPassword = Boolean(smtp.password);
+
+    const sourceChecks = DELIVERY_SOURCES.map((src) => `
+        <label class="ui-check">
+            <input type="checkbox" id="dlSrc-${escapeAttr(src.id)}" data-src="${escapeAttr(src.id)}"${sources.has(src.id) ? ' checked' : ''}>
+            ${escapeHtml(src.label)}
+        </label>`).join('');
+
+    const deliveryRows = deliveries.length
+        ? deliveries.map((d) => `
+        <div class="ui-row" data-testid="delivery-row">
+            <span class="ui-muted">${escapeHtml(d.ts || '')}</span>
+            <strong>${escapeHtml(d.channel || '')}</strong>
+            <span class="mono">${escapeHtml(d.target || '')}</span>
+            ${d.ok
+                ? '<span class="ui-pill ok">delivered</span>'
+                : `<span class="ui-pill error" title="${escapeAttr(d.error || '')}">failed</span>`}
+            ${d.ok ? '' : `<span class="ui-muted">${escapeHtml(d.error || '')}</span>`}
+        </div>`).join('')
+        : '<p class="ui-muted">No deliveries yet — enable a channel and send a test.</p>';
+
+    // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
+    box.innerHTML = `
+        <section class="ui-panel" data-testid="delivery-smtp-panel">
+            <h2>${uiIcon('bell', ICON_SIZES.sm)} Email (SMTP)</h2>
+            <p class="ui-muted">Send alerts to a mailbox. The password is stored encrypted and never shown again.</p>
+            <div class="ui-panel-body ui-fields">
+                <label class="ui-check full"><input type="checkbox" id="dlSmtpEnabled"${smtp.enabled ? ' checked' : ''}> Enable SMTP delivery</label>
+                <div class="ui-field"><span class="ui-label">Host</span><input class="ui-input" id="dlSmtpHost" value="${escapeAttr(smtp.host || '')}" placeholder="smtp.example.com"></div>
+                <div class="ui-field"><span class="ui-label">Port</span><input class="ui-input" id="dlSmtpPort" type="number" min="1" max="65535" value="${Number(smtp.port) || 587}"></div>
+                <div class="ui-field"><span class="ui-label">Security</span>
+                    <select class="ui-select" id="dlSmtpSecurity" aria-label="SMTP security">
+                        ${['starttls', 'ssl', 'none'].map((s) => `<option value="${s}"${(smtp.security || 'starttls') === s ? ' selected' : ''}>${s}</option>`).join('')}
+                    </select></div>
+                <div class="ui-field"><span class="ui-label">Username</span><input class="ui-input" id="dlSmtpUser" value="${escapeAttr(smtp.username || '')}" autocomplete="off"></div>
+                <div class="ui-field"><span class="ui-label">Password</span><input class="ui-input" id="dlSmtpPass" type="password" autocomplete="new-password" placeholder="${hasPassword ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
+                <div class="ui-field"><span class="ui-label">From</span><input class="ui-input" id="dlSmtpFrom" value="${escapeAttr(smtp.from_addr || '')}" placeholder="nas@example.com"></div>
+                <div class="ui-field full"><span class="ui-label">Recipients (comma-separated)</span><input class="ui-input" id="dlSmtpTo" value="${escapeAttr((smtp.to_addrs || []).join(', '))}" placeholder="me@example.com"></div>
+            </div>
+            <div class="ui-panel-body ui-row">
+                <button class="ui-btn small" data-testid="delivery-test-smtp" id="dlTestSmtp" type="button">${uiIcon('bell', ICON_SIZES.sm)} Test email</button>
+            </div>
+        </section>
+
+        <section class="ui-panel" data-testid="delivery-webhook-panel">
+            <h2>${uiIcon('alert', ICON_SIZES.sm)} Webhook (Telegram / Discord)</h2>
+            <p class="ui-muted">Post alerts to a bot URL. Telegram needs the chat id; the URL may contain a bot token.</p>
+            <div class="ui-panel-body ui-fields">
+                <label class="ui-check full"><input type="checkbox" id="dlHookEnabled"${hook.enabled ? ' checked' : ''}> Enable webhook delivery</label>
+                <div class="ui-field"><span class="ui-label">Style</span>
+                    <select class="ui-select" id="dlHookStyle" aria-label="Webhook style">
+                        ${['telegram', 'discord', 'generic'].map((s) => `<option value="${s}"${(hook.style || 'telegram') === s ? ' selected' : ''}>${s}</option>`).join('')}
+                    </select></div>
+                <div class="ui-field"><span class="ui-label">Chat id (Telegram)</span><input class="ui-input" id="dlHookChat" value="${escapeAttr(hook.chat_id || '')}" placeholder="123456789"></div>
+                <div class="ui-field full"><span class="ui-label">Webhook URL</span><input class="ui-input" id="dlHookUrl" value="${escapeAttr(hook.url || '')}" placeholder="https://api.telegram.org/bot…/sendMessage"></div>
+            </div>
+            <div class="ui-panel-body ui-row">
+                <button class="ui-btn small" data-testid="delivery-test-webhook" id="dlTestHook" type="button">${uiIcon('alert', ICON_SIZES.sm)} Test webhook</button>
+            </div>
+        </section>
+
+        <section class="ui-panel" data-testid="delivery-sources-panel">
+            <h2>${uiIcon('check', ICON_SIZES.sm)} Routed events</h2>
+            <p class="ui-muted">Which event sources are forwarded to the enabled channels. Everything else stays in-app only.</p>
+            <div class="ui-panel-body ui-row">${sourceChecks}</div>
+        </section>
+
+        <section class="ui-panel" data-testid="delivery-history-panel">
+            <h2>${uiIcon('info', ICON_SIZES.sm)} Recent deliveries</h2>
+            <p class="ui-muted">The last ${deliveries.length ? deliveries.length : 0} attempts. Failures keep the error detail and also land in the Logs viewer.</p>
+            <div class="ui-panel-body ui-list" data-testid="delivery-history">${deliveryRows}</div>
+        </section>
+
+        <div class="ui-row">
+            <button class="ui-btn small" data-testid="delivery-save" id="dlSave" type="button">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
+        </div>`;
+
+    const val = (id) => box.querySelector('#' + id)?.value ?? '';
+    const checked = (id) => Boolean(box.querySelector('#' + id)?.checked);
+
+    function collectPayload() {
+        return {
+            smtp: {
+                enabled: checked('dlSmtpEnabled'),
+                host: val('dlSmtpHost').trim(),
+                port: Number(val('dlSmtpPort')) || 587,
+                security: val('dlSmtpSecurity'),
+                username: val('dlSmtpUser').trim(),
+                password: val('dlSmtpPass'),
+                from_addr: val('dlSmtpFrom').trim(),
+                to_addrs: val('dlSmtpTo').split(',').map((s) => s.trim()).filter(Boolean),
+            },
+            webhook: {
+                enabled: checked('dlHookEnabled'),
+                url: val('dlHookUrl').trim(),
+                style: val('dlHookStyle'),
+                chat_id: val('dlHookChat').trim(),
+            },
+            sources: [...box.querySelectorAll('[data-src]')]
+                .filter((b) => b.checked).map((b) => b.dataset.src),
+        };
+    }
+
+    async function save() {
+        try {
+            await apiRequest('/api/notifications/delivery/config', { method: 'PUT', body: collectPayload() });
+            notify({ kind: 'success', message: 'Alert delivery settings saved' });
+            _renderDelivery();
+        } catch (err) {
+            // notify() below surfaces the failure; nothing else to log here.
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    }
+
+    async function testChannel(channel, testId) {
+        const btn = box.querySelector('#' + testId);
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+        try {
+            // Save first so the test uses exactly what is on screen.
+            await apiRequest('/api/notifications/delivery/config', { method: 'PUT', body: collectPayload() });
+            const res = await apiRequest('/api/notifications/delivery/test', { method: 'POST', body: { channel } });
+            if (res?.ok) {
+                notify({ kind: 'success', message: `Test ${channel} delivered` });
+            } else {
+                notify({ kind: 'error', title: `Test ${channel} failed`, message: res?.error || 'Unknown error' });
+            }
+        } catch (err) {
+            // The test result toast below is the user-facing signal.
+            notify({ kind: 'error', title: `Test ${channel} failed`, message: err?.detail || err?.message || 'Unknown error' });
+        }
+        _renderDelivery();
+    }
+
+    box.querySelector('#dlSave')?.addEventListener('click', save);
+    box.querySelector('#dlTestSmtp')?.addEventListener('click', () => testChannel('smtp', 'dlTestSmtp'));
+    box.querySelector('#dlTestHook')?.addEventListener('click', () => testChannel('webhook', 'dlTestHook'));
 }
 
 async function _setSetting(name, enabled) {

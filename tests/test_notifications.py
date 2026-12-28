@@ -387,7 +387,10 @@ def part_b(token) -> int:
         row = page.locator('[data-testid^="notification-event-"]')
         if not check("event row rendered in drawer", row.count() >= 1, f"rows={row.count()}"):
             failures += 1
-        elif "uiprobe.bin" not in (row.first.inner_text()):
+        elif page.locator('[data-testid^="notification-event-"]', has_text="uiprobe.bin").count() == 0:
+            # Any-row check, not row.first: the QA VM's backup scheduler can
+            # land a fresh event (e.g. "Weekly backup report") above our seed
+            # between seeding and the assertion.
             if not check("event row mentions the downloaded file", False, row.first.inner_text()[:120]):
                 failures += 1
 
