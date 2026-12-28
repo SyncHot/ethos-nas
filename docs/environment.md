@@ -79,7 +79,6 @@ misbehaving silently.
 | `ETHOS_UPDATE_MAX_INDEX_BYTES` | 256 KiB | Cap on the release index download. |
 | `ETHOS_UPDATE_TTL_SECONDS` | 3600 (≥1) | Cached result served without a network round-trip. |
 | `ETHOS_UPDATE_CHECK_HOURS` | 24.0 (≥0.1) | Background check cadence. |
-| `ETHOS_EXTENSION_DOWNLOAD_URL` | GitHub latest-release zip | Browser-extension fallback link for Settings → Updates. |
 
 ## OS package updates (apt)
 
@@ -160,7 +159,6 @@ misbehaving silently.
 | `ETHOS_MOMENTS_APK_PATH` | *(empty)* | Explicit Moments APK override (file). |
 | `ETHOS_MUSIC_APK_PATH` | *(empty)* | Explicit Music APK override (file). |
 | `ETHOS_VIDEO_APK_PATH` | *(empty)* | Explicit Video APK override (file). |
-| `ETHOS_EXTENSION_ZIP_PATH` | *(empty)* | Explicit browser-extension zip/dir override; wins over the deployed and dev-checkout locations. |
 
 ## System integration
 

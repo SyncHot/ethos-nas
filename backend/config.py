@@ -251,14 +251,6 @@ class Settings:
     UPDATE_TTL_SECONDS: int = _env_int("ETHOS_UPDATE_TTL_SECONDS", 3600, minimum=1)
     # Background check cadence (the first run happens one interval after start).
     UPDATE_CHECK_HOURS: float = _env_float("ETHOS_UPDATE_CHECK_HOURS", 24.0, minimum=0.1)
-    # Browser-extension fallback for Settings → Updates: the extension repo's
-    # release workflow publishes the stable `ethos-nas-downloader.zip` asset on
-    # every vX.Y.Z tag, so this link survives versions. A zip deployed under
-    # `apks/extension/` is preferred (served by the NAS, shows its version).
-    EXTENSION_DOWNLOAD_URL: str = os.getenv(
-        "ETHOS_EXTENSION_DOWNLOAD_URL",
-        "https://github.com/SyncHot/ethos-nas-chrome-extensions/releases/latest/download/ethos-nas-downloader.zip",
-    )
 
     # ── OS package updates (services/os_update_service.py, docs/os-updates.md) ─
     # Ubuntu apt upgrades of the *current release only*: no release upgrade, no
@@ -383,18 +375,6 @@ class Settings:
     APK_PATHS: dict[str, str] = {
         app: os.getenv(f"ETHOS_{app.upper()}_APK_PATH", "") for app in ("moments", "music", "video")
     }
-
-    # ── Browser extension delivery (routers/updates.py) ──────────────────────
-    # `apks/extension/` inside the install dir is the deployed location — the
-    # extension repo's `package.py` output (ethos-nas-downloader-<x.y.z>.zip)
-    # is copied there. The developer-checkout dist dir is a convenience only.
-    # The newest semantic version wins; ETHOS_EXTENSION_ZIP_PATH (file or dir)
-    # overrides both.
-    EXTENSION_DIRS: list[str] = [
-        str(INSTALL_DIR / "apks" / "extension"),
-        str(DEV_COMPOSE_DIR / "ethos-nas-chrome-extensions" / "dist"),
-    ]
-    EXTENSION_ZIP_PATH: str = os.getenv("ETHOS_EXTENSION_ZIP_PATH", "")
 
     # systemd unit that runs EthOS itself (self-management router).
     SERVICE_UNIT: str = os.getenv("ETHOS_SERVICE_UNIT", "ethos-nas.service")

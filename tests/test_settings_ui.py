@@ -25,10 +25,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-settings-ui-")
-# Deterministic browser-extension package for the Updates card, independent of
-# whether this checkout has a dist/ zip in the sibling extension repository.
-EXTENSION_ZIP = Path(DATA) / "ethos-nas-downloader-9.9.9.zip"
-EXTENSION_ZIP.write_bytes(b"PK\x05\x06" + b"\x00" * 18)  # empty zip archive
 # Deterministic groups stub for the Groups section (#184): an isolated test
 # instance has no root helper installed, so /api/groups would answer 503.
 GROUPS_STUB_DIR = Path(tempfile.mkdtemp(prefix="ethos-groups-ui-stub-"))
@@ -54,7 +50,6 @@ os.environ.update(
         "ETHOS_DATA_DIR": DATA,
         "ETHOS_JWT_SECRET": "settings-ui-test",
         "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-        "ETHOS_EXTENSION_ZIP_PATH": str(EXTENSION_ZIP),
         "ETHOS_USER_ACCOUNTS_HELPER": str(GROUPS_STUB),
     }
 )
@@ -255,20 +250,6 @@ def main() -> int:
                 bool(download_href) and "/archive/refs/tags/v" in download_href and download_href.endswith(".zip"),
                 str(download_href),
             )
-            page.wait_for_selector('[data-testid="extension-download"]:not([hidden])')
-            extension_href = page.get_attribute('[data-testid="extension-download"]', "href")
-            check(
-                "extension card links the NAS-hosted zip",
-                bool(extension_href)
-                and "/api/app/download?app=extension" in extension_href
-                and "token=" in extension_href,
-                str(extension_href),
-            )
-            check(
-                "extension card shows the deployed version",
-                page.locator('[data-testid="extension-version"]').inner_text().strip() == "v9.9.9",
-                page.locator('[data-testid="extension-version"]').inner_text(),
-            )
             page.click('[data-testid="settings-nav-system"]')
             page.wait_for_selector('[data-testid="settings-os-image-card"]')
             check(
@@ -323,11 +304,6 @@ def main() -> int:
             check(
                 "non-admin can download the release",
                 user_page.locator('[data-testid="core-update-download"]:not([hidden])').count() == 1,
-            )
-            user_page.wait_for_selector('[data-testid="extension-download"]:not([hidden])')
-            check(
-                "non-admin can download the browser extension",
-                user_page.locator('[data-testid="extension-download"]:not([hidden])').count() == 1,
             )
             user_page.click('[data-testid="settings-nav-maintenance"]')
             user_page.wait_for_selector('[data-testid="settings-caches-card"]')
