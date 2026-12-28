@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.87.0] - 2026-12-28
+
+### Changed
+
+- **Overview app → Health monitor panel** (#617, EPIC #613) — the Settings → Health section
+  (status, check rows, “Run check now”) and the health threshold config (moved out of
+  Settings → Maintenance) now live in the core Overview app. One home for health; no backend
+  changes (`/api/health/*` untouched). Settings no longer has a Health entry.
+
 ## [2.86.0] - 2026-12-28
 
 ### Changed
