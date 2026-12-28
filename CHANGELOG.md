@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.81.0] - 2026-12-28
+
+### Added
+
+- Terminal PWA: the mobile key bar gains a **special-characters row** — `/ | ~ - _ .`
+  for paths and flags without opening the soft keyboard; an armed sticky Ctrl/Alt
+  remaps them exactly like soft-keyboard characters (Ctrl+`_` → `\x1f`, Alt+`/` →
+  `\x1b/`) (ethos-nas#596).
+
+### Removed
+
+- Settings: **Sharing** section — a duplicate stub; the Sharing app is the single
+  home for share grants (#614).
+
 ## [2.80.0] - 2026-12-28
 
 ### Added
