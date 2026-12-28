@@ -15,6 +15,8 @@ The desktop shell is a window manager — unusable on a phone, and it cannot be 
 `/terminal` is a standalone document with its own manifest (same pattern as `/notes`, `/videos`,
 `/music`, `/books`), so Android/desktop browsers install it as an app with its own task.
 
+Mobile key bar: on touch devices (`pointer: coarse`) the PWA shows an on-screen key bar above the keyboard with Esc, Tab, ← ↑ ↓ →, Home, End. The bar is docked via flex layout, respects `env(safe-area-inset-bottom)`, uses ≥44 px tap targets, and is hidden on desktop. Taps send VT escape sequences to the active PTY via WebSocket and do not blur xterm's helper textarea.
+
 | Property | Value |
 |---|---|
 | id / start_url / scope | `/terminal` |

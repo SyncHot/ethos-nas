@@ -56,6 +56,7 @@ const els = {
     tabAdd: $('term-tab-add'),
     suggest: $('term-suggest'),
     panes: $('term-panes'),
+    keybar: $('term-keybar'),
 };
 
 const state = {
@@ -819,6 +820,52 @@ function bindEvents() {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }
 
+function initKeyBar() {
+    if (!els.keybar) return;
+    const mq = window.matchMedia('(pointer: coarse)');
+    const updateVisibility = () => {
+        els.keybar.hidden = !mq.matches;
+    };
+    updateVisibility();
+    mq.addEventListener?.('change', updateVisibility);
+
+    const seqMap = {
+        'Esc': '\x1b',
+        'Tab': '\t',
+        'Left': '\x1b[D',
+        'Up': '\x1b[A',
+        'Down': '\x1b[B',
+        'Right': '\x1b[C',
+        'Home': '\x1b[H',
+        'End': '\x1b[F',
+    };
+
+    els.keybar.querySelectorAll('.term-key').forEach(btn => {
+        btn.addEventListener('pointerdown', e => { e.preventDefault(); });
+        btn.addEventListener('click', () => {
+            const tab = activeTab();
+            if (!tab || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return;
+            const label = btn.getAttribute('aria-label');
+            const seq = seqMap[label];
+            if (!seq) return;
+            // Decode common escape sequences
+            let bytes;
+            if (seq === '\\x1b') {
+                bytes = encoder.encode('\x1b');
+            } else if (seq === '\\t') {
+                bytes = encoder.encode('\t');
+            } else if (seq.startsWith('\\x1b[')) {
+                const code = seq.replace('\\x1b[', '\x1b[');
+                bytes = encoder.encode(code);
+            } else {
+                bytes = encoder.encode(seq);
+            }
+            try { tab.ws.send(bytes); } catch { /* ignore */ }
+            tab.term?.focus();
+        });
+    });
+}
+
 // ── boot ─────────────────────────────────────────────────────────────────────
 
 async function startMain() {
@@ -854,6 +901,7 @@ async function startMain() {
 
 async function boot() {
     bindEvents();
+    initKeyBar();
 
     // Populate the alert-threshold menu from the shared option list.
     for (const option of ALERT_OPTIONS) {
