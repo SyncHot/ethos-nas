@@ -183,7 +183,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 | Pre-commit verification | `verify-changes` |
 | Legacy TODO.md / archive history lookup | `todo-item` |
 | Forgejo issue — implement #N or triage open issues | `work-issue` (global skill) |
-| Autonomous ticket loop — fresh worker per ticket | `ticket-loop` (global skill) |
+| Autonomous batch — one ticket at a time, direct implementation | `work-issue` (global skill, Mode F/G) |
 | Safe EthOS diagnostics — tickets/API/logs/QA VM | `ethos-dev-diagnostics` (global skill) |
 | Forgejo token access outside MCP (HTTPS push, API) | `git-myserver` |
 | New feature plan doc | `feature-doc` |
@@ -216,10 +216,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   override (`na razie zostaw #N`) or a hotfix for a broken appliance may push it aside.
   Routine ticket reads use the compact `tickets` CLI; writes use Forgejo MCP (`load_tool_area` at
   session start and again after compaction / missing-tool error); never `delete_issue`; check open
-  dependencies before closing. Autonomous batches run one fresh `pi -p` worker per ticket through
-  `ticket-loop` (do not implement tickets inside the orchestrator loop; stop only on a true hard
-  blocker: partial/blocked from worker, timeout, dirty tree, production restart, missing secret, or a
-  destructive change). Autonomous workers resolve safe decisions from docs/tests/conventions and
+  dependencies before closing. Autonomous batches implement tickets directly, one at a time (no
+  orchestrator — `ticket-loop` was removed 2026-12-28; stop only on a true hard blocker:
+  partial/blocked, timeout, dirty tree, production restart, missing secret, or a destructive change). Autonomous workers resolve safe decisions from docs/tests/conventions and
   must NOT end with owner-side `Remaining:` for work they can do themselves. `TODO.md` is frozen
   closed-item history only; full text
   of completed items is in the private archive repo (`git log private-archive/master`).
@@ -239,7 +238,7 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
-  `docs/vm-testing.md`). **Host rule:** everything (ticket-loop, code/tests, QA VM, Playwright) runs
+  `docs/vm-testing.md`). **Host rule:** everything (code/tests, QA VM, Playwright) runs
   only on qwen4 `192.168.50.119` and its QA VM `vm-0fe778`; never on the NAS `192.168.50.215` — its
   local `ethos-vmm` is NOT the QA VM, and `scripts/qa-vm-*.sh` refuse to run elsewhere with
   localhost targets (issue #226). A local throwaway instance (`run_tests.py`, `./start_server.sh` :9001) is
@@ -280,8 +279,8 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   is not verification.
 - **Scope:** small focused changes; no unrelated refactors; ask when ambiguous.
 - **Autonomy:** don't ask the user to run commands you can run yourself; ask only when ambiguous, risky,
-  or inherently manual (sudo, UI restart). **Autonomous mode (Mode F/G, `/work-autonomously`,
-  `ticket-loop`) is fully autonomous — user invocation is full authorization:** never ask for
+  or inherently manual (sudo, UI restart). **Autonomous mode (Mode F/G, `/work-autonomously`)
+  is fully autonomous — user invocation is full authorization:** never ask for
   approval/spot-check and never leave `Remaining:` for owner-side work (tests, QA VM/Playwright,
   commit, push, release/tag, ticket updates/close) — do it yourself. `BLOCKER(owner)`/`blocked` only
   for true hard blockers: production :9000 restart/update, missing secret, destructive/irreversible
