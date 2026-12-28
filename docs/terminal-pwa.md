@@ -69,6 +69,27 @@ Haptics fire a single 10 ms `navigator.vibrate` tick on explicit Ctrl/Alt arm/di
 never on typed characters or F-keys — and only when the platform exposes the Vibration API
 (iOS/Safari: silent no-op). Default is off so unexpected buzzing never surprises anyone.
 
+### Key bar customization (#597)
+
+Power users can reorder/hide the key bar groups: **⋯ menu → Customize key bar** opens a layout
+editor above the live bar (the menu entry shows on touch devices only, where the bar itself is
+visible). The editor lists the four customizable groups in their current order — **Modifiers &
+basics**, **Arrows**, **Navigation**, **Special characters** — each with ↑/↓ move and Hide/Show
+toggle buttons (real `<button>`s: keyboard- and screen-reader-accessible, ≥44 px targets). The
+F-key pages are fixed and not part of the model.
+
+- Every change persists immediately to `localStorage` key `ethos-terminal-pwa-keybar-layout` as
+  `{ "v": 1, "order": [...], "hidden": [...] }` — client-side only, no backend surface. The bar is
+  one global element shared by all tabs, so the layout survives reloads and tab switches alike.
+- The stored value is schema-validated on load: wrong version, unknown/missing/duplicated ids or
+  wrong types fall back to the default layout — a corrupt value can never brick the bar or throw
+  at boot (`parseKeybarLayout`).
+- **Reset to defaults** restores `mod, arrows, nav, chars` all visible; users without a stored key
+  always get the default (historic) layout.
+- Entering the editor disarms the Fn page (it edits the normal layout); **Done** returns focus to
+  the terminal. Hiding *Modifiers & basics* also hides Fn/Ctrl/Alt/Esc/Tab — recoverable via Reset
+  (the menu entry stays reachable from the topbar, so there is no lockout).
+
 | Property | Value |
 |---|---|
 | id / start_url / scope | `/terminal` |

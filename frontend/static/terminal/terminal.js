@@ -29,6 +29,7 @@ const TABS_KEY = 'ethos-terminal-pwa-tabs';
 const ALERTS_KEY = 'ethos-terminal-pwa-alerts';
 const REPEAT_KEY = 'ethos-terminal-pwa-repeat';   // #598 — hold repeat speed (slow/normal/fast)
 const HAPTICS_KEY = 'ethos-terminal-pwa-haptics'; // #598 — vibration tick on modifier taps (on/off)
+const KEYBAR_LAYOUT_KEY = 'ethos-terminal-pwa-keybar-layout'; // #597 — group order/visibility (client-side only)
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 // Alerts thresholds offered in the menu; "off" disables command-finished alerts.
 const ALERT_OPTIONS = [
@@ -72,6 +73,11 @@ const els = {
     suggest: $('term-suggest'),
     panes: $('term-panes'),
     keybar: $('term-keybar'),
+    keybarEdit: $('term-keybar-edit'),
+    keybarRows: $('term-kb-edit-rows'),
+    keybarReset: $('term-kb-reset'),
+    keybarDone: $('term-kb-done'),
+    keybarCustomize: $('term-keybar-customize'),
 };
 
 const state = {
@@ -895,14 +901,181 @@ function setFnPage(on) {
     els.keybar.querySelectorAll('.term-key-fn').forEach((btn) => {
         btn.setAttribute('aria-pressed', String(on));
     });
-    els.keybar.querySelectorAll('.term-keygroup').forEach((group) => {
+    // #597 — the hidden state is layout-aware now (a group hidden by the stored
+    // layout stays hidden when the F page closes); one place computes it.
+    syncKeybarVisibility();
+}
+
+// #597 — customizable layout: which groups appear, in what order. The three
+// original groups plus the #596 character row are reorderable/hideable; the
+// F-key pages stay fixed (they are the Fn page). Stored client-side only.
+const KEYBAR_GROUP_IDS = ['mod', 'arrows', 'nav', 'chars'];
+const KEYBAR_GROUP_LABELS = {
+    mod: 'Modifiers & basics',
+    arrows: 'Arrows',
+    nav: 'Navigation',
+    chars: 'Special characters',
+};
+
+function defaultKeybarLayout() {
+    return { v: 1, order: [...KEYBAR_GROUP_IDS], hidden: [] };
+}
+
+// True when `arr` is a list of known, duplicate-free group ids.
+function isKnownIdList(arr) {
+    if (!Array.isArray(arr)) return false;
+    const seen = new Set();
+    for (const id of arr) {
+        if (!KEYBAR_GROUP_IDS.includes(id) || seen.has(id)) return false;
+        seen.add(id);
+    }
+    return true;
+}
+
+// Schema-validated parse: anything unexpected (old version, unknown/missing/
+// duplicated ids, wrong types) falls back to the default layout — a corrupt
+// stored value must never brick the bar or throw at boot.
+function parseKeybarLayout(raw) {
+    const fallback = defaultKeybarLayout();
+    if (!raw) return fallback;
+    let data;
+    try { data = JSON.parse(raw); } catch { return fallback; }
+    if (!data || typeof data !== 'object' || data.v !== 1) return fallback;
+    if (!Array.isArray(data.order) || data.order.length !== KEYBAR_GROUP_IDS.length) return fallback;
+    if (!isKnownIdList(data.order) || !isKnownIdList(data.hidden)) return fallback;
+    return { v: 1, order: [...data.order], hidden: [...data.hidden] };
+}
+
+let keybarLayout = defaultKeybarLayout();
+
+function loadKeybarLayout() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEYBAR_LAYOUT_KEY); } catch { /* ignore */ }
+    keybarLayout = parseKeybarLayout(raw);
+}
+
+function saveKeybarLayout() {
+    try { localStorage.setItem(KEYBAR_LAYOUT_KEY, JSON.stringify(keybarLayout)); } catch { /* ignore */ }
+}
+
+// DOM order + visibility follow the layout. The F-key pages are appended last
+// (fixed); the edit panel is not a .term-keygroup and keeps its place.
+function applyKeybarLayout() {
+    if (!els.keybar) return;
+    // Hiding the modifier group also hides Fn/Ctrl/Alt/Esc/Tab — disarm the F
+    // page so the bar never shows an unreachable armed state.
+    if (keybarLayout.hidden.includes('mod') && fnArmed) setFnPage(false);
+    const byId = {};
+    for (const group of els.keybar.querySelectorAll('.term-keygroup[data-keygroup]')) {
+        byId[group.dataset.keygroup] = group;
+    }
+    for (const id of keybarLayout.order) {
+        const group = byId[id];
+        if (group) els.keybar.appendChild(group); // appendChild moves the node
+    }
+    for (const group of els.keybar.querySelectorAll('.term-keygroup.term-fgroup')) {
+        els.keybar.appendChild(group);
+    }
+    syncKeybarVisibility();
+}
+
+// One place computing each group's hidden state: layout-hidden, the Fn page
+// swap (arrows/nav/chars hide while F-pages are up), or visible.
+function syncKeybarVisibility() {
+    if (!els.keybar) return;
+    for (const group of els.keybar.querySelectorAll('.term-keygroup')) {
+        const id = group.dataset.keygroup;
         if (group.classList.contains('term-fgroup')) {
-            group.hidden = !on;
+            group.hidden = !fnArmed;
+        } else if (id && keybarLayout.hidden.includes(id)) {
+            group.hidden = true; // hidden by the stored layout (#597)
         } else if (!group.querySelector('.term-key-fn')) {
-            group.hidden = on; // arrows + nav hide while the F page is up
+            group.hidden = fnArmed; // arrows/nav/chars hide while the F page is up
+        } else {
+            group.hidden = false;   // the Fn/Ctrl/Alt group stays reachable
         }
-        // The Fn/Ctrl/Alt/Esc/Tab group stays visible so Fn can be tapped off.
+    }
+}
+
+// #597 — edit mode: the menu's "Customize key bar" opens a layout editor above
+// the live bar; rows reorder/hide the four customizable groups, changes persist
+// immediately (localStorage) and survive reloads/tab switches. Fn is disarmed
+// on entry — editing the normal layout while the F page is up would confuse.
+let keybarEditing = false;
+
+function renderKeybarEditPanel() {
+    if (!els.keybarRows) return;
+    els.keybarRows.textContent = '';
+    keybarLayout.order.forEach((id, index) => {
+        const row = document.createElement('div');
+        row.className = 'term-kb-edit-row';
+        const label = document.createElement('span');
+        label.className = 'term-kb-edit-label';
+        const isHidden = keybarLayout.hidden.includes(id);
+        label.textContent = KEYBAR_GROUP_LABELS[id] + (isHidden ? ' — hidden' : '');
+
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.textContent = '↑';
+        up.setAttribute('aria-label', `Move ${KEYBAR_GROUP_LABELS[id]} up`);
+        up.disabled = index === 0;
+        up.addEventListener('click', () => moveKeybarGroup(id, -1));
+
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.textContent = '↓';
+        down.setAttribute('aria-label', `Move ${KEYBAR_GROUP_LABELS[id]} down`);
+        down.disabled = index === keybarLayout.order.length - 1;
+        down.addEventListener('click', () => moveKeybarGroup(id, 1));
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.textContent = isHidden ? 'Show' : 'Hide';
+        toggle.setAttribute('aria-label', `${isHidden ? 'Show' : 'Hide'} ${KEYBAR_GROUP_LABELS[id]}`);
+        toggle.setAttribute('aria-pressed', String(isHidden));
+        toggle.addEventListener('click', () => toggleKeybarGroupHidden(id));
+
+        row.append(label, up, down, toggle);
+        els.keybarRows.append(row);
     });
+}
+
+function moveKeybarGroup(id, delta) {
+    const order = keybarLayout.order;
+    const from = order.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    saveKeybarLayout();
+    applyKeybarLayout();
+    renderKeybarEditPanel();
+}
+
+function toggleKeybarGroupHidden(id) {
+    const hidden = keybarLayout.hidden;
+    const at = hidden.indexOf(id);
+    if (at >= 0) hidden.splice(at, 1);
+    else hidden.push(id);
+    saveKeybarLayout();
+    applyKeybarLayout();
+    renderKeybarEditPanel();
+}
+
+function enterKeybarEdit() {
+    if (!els.keybar || keybarEditing) return;
+    keybarEditing = true;
+    if (fnArmed) setFnPage(false); // the editor works on the normal page
+    if (els.menu) els.menu.hidden = true;
+    if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'false');
+    if (els.keybarEdit) els.keybarEdit.hidden = false;
+    renderKeybarEditPanel();
+}
+
+function exitKeybarEdit() {
+    if (!keybarEditing) return;
+    keybarEditing = false;
+    if (els.keybarEdit) els.keybarEdit.hidden = true;
+    activeTab()?.term?.focus();
 }
 
 const keyMod = { ctrl: false, alt: false };
@@ -1054,6 +1227,8 @@ function initKeyBar() {
     const mq = window.matchMedia('(pointer: coarse)');
     const updateVisibility = () => {
         els.keybar.hidden = !mq.matches;
+        // #597 — the editor entry only makes sense where the bar is visible.
+        if (els.keybarCustomize) els.keybarCustomize.hidden = !mq.matches;
     };
     updateVisibility();
     mq.addEventListener?.('change', updateVisibility);
@@ -1086,6 +1261,19 @@ function initKeyBar() {
     });
 
     els.keybar.querySelectorAll('.term-key[data-seq]').forEach((btn) => bindKeybarSeqKey(btn, keybarRepeatStoppers));
+
+    // #597 — load/apply the stored layout and wire the editor (menu entry +
+    // panel buttons). The default layout keeps the historic DOM order.
+    loadKeybarLayout();
+    applyKeybarLayout();
+    els.keybarCustomize?.addEventListener('click', enterKeybarEdit);
+    els.keybarReset?.addEventListener('click', () => {
+        keybarLayout = defaultKeybarLayout();
+        saveKeybarLayout();
+        applyKeybarLayout();
+        renderKeybarEditPanel();
+    });
+    els.keybarDone?.addEventListener('click', exitKeybarEdit);
 
     // A held key must not keep repeating after the app loses focus.
     window.addEventListener('blur', () => {

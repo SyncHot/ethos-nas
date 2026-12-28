@@ -56,6 +56,9 @@
             <label class="term-menu-row" for="term-haptics">Haptic feedback
                 <select id="term-haptics"></select>
             </label>
+            <!-- #597 — key bar layout editor entry; initKeyBar shows it only on
+                 touch devices (where the key bar itself is visible). -->
+            <button type="button" id="term-keybar-customize" hidden>Customize key bar</button>
             <button type="button" id="term-theme">Toggle theme</button>
             <a href="/" target="_blank" rel="noopener" id="term-desktop-link">Open desktop</a>
             <button type="button" id="term-logout">Sign out</button>
@@ -92,20 +95,32 @@
                 <div id="term-suggest" class="term-suggest" hidden role="listbox" aria-label="Suggestions"></div>
                 <div class="term-panes" id="term-panes"></div>
                 <div id="term-keybar" class="term-keybar" aria-label="Mobile keyboard helpers">
-                    <div class="term-keygroup" role="group" aria-label="Modifiers and basics">
+                    <!-- #597 — layout editor: opens above the live bar (the groups
+                         below stay visible as a preview); rows are rendered by
+                         terminal.js from the stored layout model. -->
+                    <div id="term-keybar-edit" class="term-keybar-edit" role="group"
+                         aria-label="Key bar layout editor" hidden>
+                        <div class="term-kb-edit-title">Key bar layout</div>
+                        <div class="term-kb-edit-rows" id="term-kb-edit-rows"></div>
+                        <div class="term-kb-edit-actions">
+                            <button type="button" id="term-kb-reset">Reset to defaults</button>
+                            <button type="button" id="term-kb-done">Done</button>
+                        </div>
+                    </div>
+                    <div class="term-keygroup" data-keygroup="mod" role="group" aria-label="Modifiers and basics">
                         <button type="button" class="term-key term-key-fn" data-fn aria-pressed="false" aria-label="Function keys page (F1 to F12)">Fn</button>
                         <button type="button" class="term-key term-key-mod" data-mod="ctrl" aria-pressed="false" aria-label="Ctrl modifier (sticky)">Ctrl</button>
                         <button type="button" class="term-key term-key-mod" data-mod="alt" aria-pressed="false" aria-label="Alt modifier (sticky)">Alt</button>
                         <button type="button" class="term-key" data-seq="\x1b" aria-label="Esc">Esc</button>
                         <button type="button" class="term-key" data-seq="\t" aria-label="Tab">Tab</button>
                     </div>
-                    <div class="term-keygroup" role="group" aria-label="Arrow keys — hold to repeat">
+                    <div class="term-keygroup" data-keygroup="arrows" role="group" aria-label="Arrow keys — hold to repeat">
                         <button type="button" class="term-key" data-seq="\x1b[D" data-dir="left" data-repeat aria-label="Left arrow">←</button>
                         <button type="button" class="term-key" data-seq="\x1b[A" data-dir="up" data-repeat aria-label="Up arrow">↑</button>
                         <button type="button" class="term-key" data-seq="\x1b[B" data-dir="down" data-repeat aria-label="Down arrow">↓</button>
                         <button type="button" class="term-key" data-seq="\x1b[C" data-dir="right" data-repeat aria-label="Right arrow">→</button>
                     </div>
-                    <div class="term-keygroup" role="group" aria-label="Navigation">
+                    <div class="term-keygroup" data-keygroup="nav" role="group" aria-label="Navigation">
                         <button type="button" class="term-key" data-seq="\x1b[H" aria-label="Home">Home</button>
                         <button type="button" class="term-key" data-seq="\x1b[F" aria-label="End">End</button>
                         <button type="button" class="term-key" data-seq="\x1b[5~" aria-label="Page up">PgUp</button>
@@ -116,7 +131,7 @@
                          bytes travel the same data-seq path; data-char marks the key as a
                          character so an armed Ctrl/Alt remaps it exactly like the same
                          character typed on the soft keyboard (Ctrl+_ → \x1f, Alt+/ → \x1b/). -->
-                    <div class="term-keygroup term-cgroup" role="group" aria-label="Special characters">
+                    <div class="term-keygroup term-cgroup" data-keygroup="chars" role="group" aria-label="Special characters">
                         <button type="button" class="term-key" data-seq="/" data-char="/" aria-label="Slash">/</button>
                         <button type="button" class="term-key" data-seq="|" data-char="|" aria-label="Pipe">|</button>
                         <button type="button" class="term-key" data-seq="~" data-char="~" aria-label="Tilde">~</button>

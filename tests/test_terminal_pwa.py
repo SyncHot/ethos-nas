@@ -560,6 +560,127 @@ def main() -> int:
             )
             page.keyboard.press("Control+U")  # clear the readline line left by the taps
 
+            # ── #597 — customizable key bar: menu entry, layout editor,
+            # persistence across reloads, schema-validated fallback. The layout
+            # lives in one global localStorage key; the bar is a single element
+            # shared by all tabs (no per-tab state to drift).
+            def keybar_dom_order():
+                return page.evaluate(
+                    "() => [...document.querySelectorAll('#term-keybar .term-keygroup[data-keygroup]')]"
+                    ".map((g) => g.dataset.keygroup)"
+                )
+
+            check(
+                "menu has a Customize key bar entry",
+                page.locator("#term-keybar-customize").count() == 1,
+            )
+            open_menu()
+            check(
+                "Customize entry is visible on a touch device",
+                page.locator("#term-keybar-customize").is_visible(),
+            )
+            page.click("#term-keybar-customize")
+            page.wait_for_selector("#term-keybar-edit:not([hidden])", timeout=5000)
+            check(
+                "editor opens with four group rows",
+                page.locator("#term-kb-edit-rows .term-kb-edit-row").count() == 4,
+            )
+            labels = page.locator("#term-kb-edit-rows .term-kb-edit-label").all_text_contents()
+            check(
+                "default editor order: mod, arrows, nav, chars",
+                labels == ["Modifiers & basics", "Arrows", "Navigation", "Special characters"],
+                str(labels),
+            )
+            res = measure_targets(page)
+            check(
+                "editor: no horizontal scroll (390 px)",
+                res["scrollW"] <= res["innerW"] + 1,
+                f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+            )
+            check("editor targets ≥44 px", not bad_targets(res), str(bad_targets(res))[:300])
+
+            # Keyboard path: focus "Move Navigation up" and press Enter (no
+            # pointer involved) — the order must change exactly like a click.
+            page.locator('#term-kb-edit-rows button[aria-label="Move Navigation up"]').focus()
+            page.keyboard.press("Enter")
+            stored = page.evaluate(
+                "() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))"
+            )
+            check(
+                "keyboard Enter on Move-up reorders (nav above arrows)",
+                stored == {"v": 1, "order": ["mod", "nav", "arrows", "chars"], "hidden": []},
+                str(stored),
+            )
+            check(
+                "bar DOM follows the stored order",
+                keybar_dom_order() == ["mod", "nav", "arrows", "chars"],
+                str(keybar_dom_order()),
+            )
+
+            # Hide the character row → the bar loses it, the editor marks it.
+            page.locator('#term-kb-edit-rows button[aria-label="Hide Special characters"]').click()
+            check(
+                "hiding a group removes it from the live bar",
+                page.locator("#term-keybar .term-cgroup:visible").count() == 0,
+            )
+            stored = page.evaluate(
+                "() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))"
+            )
+            check(
+                "hide persists to localStorage",
+                stored == {"v": 1, "order": ["mod", "nav", "arrows", "chars"], "hidden": ["chars"]},
+                str(stored),
+            )
+
+            # Reload → order + hidden state survive; the editor reflects them.
+            page.reload()
+            page.locator("#term-main").wait_for(state="visible", timeout=15000)
+            wait_for_js(page, "() => document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+            check(
+                "reorder + hide survive a reload",
+                keybar_dom_order() == ["mod", "nav", "arrows", "chars"]
+                and page.locator("#term-keybar .term-cgroup:visible").count() == 0,
+                str(keybar_dom_order()),
+            )
+            open_menu()
+            page.click("#term-keybar-customize")
+            page.wait_for_selector("#term-keybar-edit:not([hidden])", timeout=5000)
+            labels = page.locator("#term-kb-edit-rows .term-kb-edit-label").all_text_contents()
+            check(
+                "editor shows the stored order and the hidden marker",
+                labels[1] == "Navigation" and labels[3] == "Special characters — hidden",
+                str(labels),
+            )
+
+            # Reset to defaults → historic layout, everything visible again.
+            page.click("#term-kb-reset")
+            page.click("#term-kb-done")
+            page.wait_for_selector("#term-keybar-edit[hidden]", state="attached", timeout=5000)
+            check(
+                "reset restores the default layout (4 visible groups, DOM order)",
+                keybar_dom_order() == ["mod", "arrows", "nav", "chars"]
+                and page.locator("#term-keybar .term-keygroup:visible").count() == 4,
+                str(keybar_dom_order()),
+            )
+
+            # Corrupt storage must never brick the bar: invalid JSON and a
+            # schema-valid JSON with unknown ids both fall back to defaults.
+            for bad in ("not json {{{", '{"v":1,"order":["bogus"],"hidden":[]}'):
+                page.evaluate(
+                    "(v) => localStorage.setItem('ethos-terminal-pwa-keybar-layout', v)", bad
+                )
+                page.reload()
+                page.locator("#term-main").wait_for(state="visible", timeout=15000)
+                wait_for_js(page, "() => document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+                check(
+                    f"corrupt layout ({bad[:18]}…) falls back to defaults",
+                    keybar_dom_order() == ["mod", "arrows", "nav", "chars"]
+                    and page.locator("#term-keybar .term-keygroup:visible").count() == 4,
+                    str(keybar_dom_order()),
+                )
+            # Leave a clean slate for the checks that follow.
+            page.evaluate("() => localStorage.removeItem('ethos-terminal-pwa-keybar-layout')")
+
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
             # reach readline as \x0c and clear the screen (marker line disappears).
             page.click(".term-pane:not([hidden])")
