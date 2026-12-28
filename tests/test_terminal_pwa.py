@@ -198,7 +198,7 @@ def main() -> int:
                 return [t for t in res["targets"] if t["h"] < 43.5 or t["w"] < 43.5]
 
             # ── login gate (no token) ────────────────────────────────────────
-            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             page = context.new_page()
             page.goto(base + "/terminal")
             page.locator("#term-login").wait_for(state="visible", timeout=15000)
@@ -219,7 +219,7 @@ def main() -> int:
             context.close()
 
             # ── non-admin → admin card (options answers 403) ─────────────────
-            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             context.add_init_script(f"localStorage.setItem('token', {json.dumps(user_token)});")
             page = context.new_page()
             page.goto(base + "/terminal")
@@ -229,7 +229,32 @@ def main() -> int:
             context.close()
 
             # ── admin: picker, xterm, real PTY round-trip ────────────────────
-            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            # #594 — transparent WebSocket wrapper: log every sent frame so the
+            # key-bar repeat checks can count sends directly. Rendered-text counts
+            # are unreliable here because the tty runs in canonical mode and only
+            # flushes its line buffer on Enter; send() fires on every repeat tick.
+            context.add_init_script(
+                """
+                window.__sentLog = [];
+                const OrigWS = window.WebSocket;
+                class TrackedWS extends OrigWS {
+                    send(data) {
+                        try {
+                            if (data instanceof ArrayBuffer) {
+                                window.__sentLog.push(new TextDecoder().decode(new Uint8Array(data)));
+                            } else if (ArrayBuffer.isView(data)) {
+                                window.__sentLog.push(
+                                    new TextDecoder().decode(
+                                        new Uint8Array(data.buffer, data.byteOffset, data.byteLength)));
+                            }
+                        } catch { /* logging must never break the socket */ }
+                        return super.send(data);
+                    }
+                }
+                window.WebSocket = TrackedWS;
+                """
+            )
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
             context.add_init_script(f"localStorage.setItem('token', {json.dumps(admin_token)});")
             page = context.new_page()
@@ -274,25 +299,42 @@ def main() -> int:
 
             # Mobile key bar presence & tap targets
             check("key bar exists on mobile", page.locator("#term-keybar").count() > 0)
-            # Headless Chromium reports pointer:fine, so the production CSS hides
-            # the bar via `display:none !important`. Force it visible for the
-            # test (inline !important outranks the media-query rule) and drop the
-            # `hidden` attribute initKeyBar sets for fine pointers.
-            page.evaluate("""() => {
-                const el = document.querySelector('#term-keybar');
-                if (el) {
-                    el.removeAttribute('hidden');
-                    el.style.setProperty('display', 'flex', 'important');
-                    el.style.setProperty('visibility', 'visible', 'important');
-                }
-            }""")
+            # #594 — has_touch makes headless Chromium report pointer:coarse, so
+            # initKeyBar unhides the bar and the pointer:fine CSS rule does not
+            # apply: it must be visible natively, with no style forcing.
+            coarse = page.evaluate("() => window.matchMedia('(pointer: coarse)').matches")
+            keybar_unhidden = page.evaluate(
+                "() => { const el = document.getElementById('term-keybar'); return !!el && !el.hidden; }"
+            )
+            check(
+                "key bar is natively visible on a touch device (pointer: coarse)",
+                coarse and keybar_unhidden,
+                f"coarse={coarse} hidden={not keybar_unhidden}",
+            )
+            if not keybar_unhidden:
+                # Environment fallback (headless without a coarse pointer): force
+                # the bar visible so the geometry/behaviour checks below still run.
+                page.evaluate("""() => {
+                    const el = document.querySelector('#term-keybar');
+                    if (el) {
+                        el.removeAttribute('hidden');
+                        el.style.setProperty('display', 'flex', 'important');
+                        el.style.setProperty('visibility', 'visible', 'important');
+                    }
+                }""")
             keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key").all()]
             check(
                 "key bar tap targets ≥44 px",
-                len(keybar_boxes) == 12 and all(
-                    b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes
-                ),
+                len(keybar_boxes) == 12 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
                 f"boxes={keybar_boxes}",
+            )
+            # #594 — 12 keys + group gaps must fit a 390 px phone without a
+            # horizontal document scroll (column-flex bar, flex-grow keys).
+            res = measure_targets(page)
+            check(
+                "no horizontal scroll (key bar visible, 390 px)",
+                res["scrollW"] <= res["innerW"] + 1,
+                f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
             )
 
             # #593 — Termius-style structure: three groups of four keys.
@@ -303,9 +345,22 @@ def main() -> int:
                 page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]').count() == 1
                 and page.locator('#term-keybar .term-key-mod[data-mod="alt"]').count() == 1,
             )
-            check("all four arrows are hold-to-repeat", page.locator('#term-keybar .term-key[data-repeat]').count() == 4)
+            check(
+                "all four arrows are hold-to-repeat", page.locator("#term-keybar .term-key[data-repeat]").count() == 4
+            )
             for name in ("Esc", "Tab", "Home", "End", "PgUp", "PgDn"):
                 check(f"key bar has {name} key", page.locator("#term-keybar .term-key", has_text=name).count() == 1)
+
+            # #594 — long-press must not pop the context menu on any key.
+            ctx_prevented = page.evaluate(
+                """() => {
+                    const btn = document.querySelector('#term-keybar .term-key');
+                    const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+                    btn.dispatchEvent(ev);
+                    return ev.defaultPrevented;
+                }"""
+            )
+            check("long-press context menu is suppressed on the key bar", ctx_prevented)
 
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
             # reach readline as \x0c and clear the screen (marker line disappears).
@@ -371,6 +426,71 @@ def main() -> int:
                 timeout=8000,
             )
             check("holding Up auto-repeats (≥3 ^[[A in ~900 ms)", True)
+
+            # Count WebSocket frames whose decoded bytes equal a marker (e.g. the
+            # Up-arrow sequence "\x1b[A") — see the TrackedWS wrapper above.
+            def count_sent(marker: str) -> int:
+                return page.evaluate(
+                    "() => (window.__sentLog || []).filter((s) => s === %s).length" % json.dumps(marker)
+                )
+
+            # #594 — a held arrow must stop repeating when the app loses focus:
+            # window blur fires every repeat stopper initKeyBar registered.
+            count_a0 = count_sent("\x1b[A")
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            page.wait_for_timeout(900)  # repeat is running by now (450 ms delay + intervals)
+            page.evaluate("() => window.dispatchEvent(new Event('blur'))")
+            page.wait_for_timeout(150)
+            count_a1 = count_sent("\x1b[A")
+            page.wait_for_timeout(700)  # far beyond delay+interval — repeats would pile up if not stopped
+            count_a2 = count_sent("\x1b[A")
+            page.mouse.up()
+            check(
+                "holding an arrow stops repeating on window blur",
+                count_a1 > count_a0 and count_a2 == count_a1,
+                f"before={count_a0} at-blur={count_a1} after-wait={count_a2}",
+            )
+
+            # #594 — sliding the pointer off a held arrow stops the repeat.
+            count_b0 = count_sent("\x1b[A")
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            page.wait_for_timeout(900)
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] - 80)  # off the key
+            page.wait_for_timeout(150)
+            count_b1 = count_sent("\x1b[A")
+            page.wait_for_timeout(700)
+            count_b2 = count_sent("\x1b[A")
+            page.mouse.up()
+            check(
+                "sliding off a held arrow stops repeating (pointerleave path)",
+                count_b1 > count_b0 and count_b2 == count_b1,
+                f"before={count_b0} slid-off={count_b1} after-wait={count_b2}",
+            )
+
+            # #594 — touch implicitly captures the pointer to the press target, so
+            # pointerleave never fires mid-drag: the pointermove bounds check must
+            # stop the repeat when a finger slides off the key (real Android path).
+            cdp = context.new_cdp_session(page)
+            count_c0 = count_sent("\x1b[A")
+            touch_x = box["x"] + box["width"] / 2
+            touch_y = box["y"] + box["height"] / 2
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": touch_x, "y": touch_y}]})
+            page.wait_for_timeout(900)
+            cdp.send(
+                "Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": touch_x + 120, "y": touch_y}]}
+            )
+            page.wait_for_timeout(150)
+            count_c1 = count_sent("\x1b[A")
+            page.wait_for_timeout(700)
+            count_c2 = count_sent("\x1b[A")
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            check(
+                "sliding a finger off a held arrow stops repeating (touch capture path)",
+                count_c1 > count_c0 and count_c2 == count_c1,
+                f"before={count_c0} slid-off={count_c1} after-wait={count_c2}",
+            )
             # Single tap sends exactly one sequence — the trailing click after
             # pointerup must not fire a phantom keypress (#593). Settle briefly,
             # then assert the final on-screen count is exactly one.
@@ -407,6 +527,21 @@ def main() -> int:
             # termios state it found at the prompt).
             page.keyboard.type("stty echo")
             page.keyboard.press("Enter")
+
+            # #594 — sticky Ctrl+C delivers SIGINT to a running job (exit 130).
+            page.keyboard.type("sleep 30")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(400)  # let sleep start before the interrupt
+            ctrl_btn.click()
+            page.keyboard.press("c")  # → \x03 → SIGINT
+            page.keyboard.type("echo EXIT_$?")
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('EXIT_130')",
+                timeout=15000,
+            )
+            check("sticky Ctrl+C sends \\x03 and kills a running job (exit 130)", True)
 
             # Round-trip: the echoed command line differs from the command's
             # output, so seeing the output proves bytes came back from the PTY.
@@ -520,6 +655,18 @@ def main() -> int:
             )
             check("failed login retries the prompt in the terminal", True)
 
+            # #594 — switching tabs disarms sticky modifiers (activateTab calls
+            # disarmKeyModifiers), so an armed Ctrl cannot leak into another session.
+            ctrl_btn.click()
+            check("Ctrl armed before the tab switch", ctrl_btn.get_attribute("aria-pressed") == "true")
+            page.click("#term-tab-list .term-tab:first-child")
+            wait_for_js(
+                page,
+                "() => document.querySelector('#term-keybar .term-key-mod[data-mod=\"ctrl\"]').getAttribute('aria-pressed') === 'false'",
+                timeout=5000,
+            )
+            check("switching tabs disarms the sticky Ctrl", True)
+
             # ── session restore: a saved tab list re-attaches both tmux sids ──
             saved = page.evaluate("() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-tabs') || 'null')")
             base_tab = (saved or {}).get("tabs", [None])[0] if saved else None
@@ -573,6 +720,32 @@ def main() -> int:
             )
 
             check("no page errors during the admin session", not errors, "; ".join(errors[:3]))
+            context.close()
+
+            # ── #594 — desktop (pointer: fine): the key bar stays hidden ─────
+            context = browser.new_context(viewport={"width": 1280, "height": 800})
+            context.add_init_script(f"localStorage.setItem('token', {json.dumps(admin_token)});")
+            page = context.new_page()
+            page.goto(base + "/terminal?target=host")
+            page.locator("#term-main").wait_for(state="visible", timeout=15000)
+            desktop_keybar = page.evaluate(
+                """() => {
+                    const el = document.getElementById('term-keybar');
+                    if (!el) return { exists: false };
+                    return {
+                        exists: true,
+                        hiddenAttr: el.hasAttribute('hidden'),
+                        display: getComputedStyle(el).display,
+                    };
+                }"""
+            )
+            check(
+                "key bar is hidden on desktop (pointer: fine)",
+                desktop_keybar.get("exists") is True
+                and desktop_keybar.get("hiddenAttr") is True
+                and desktop_keybar.get("display") == "none",
+                json.dumps(desktop_keybar),
+            )
             context.close()
 
             browser.close()

@@ -934,6 +934,18 @@ function bindKeybarSeqKey(btn, stoppers) {
     const clearPointer = () => { pointerActive = false; };
     btn.addEventListener('pointercancel', clearPointer);
     btn.addEventListener('pointerleave', clearPointer);
+    // Touch implicitly captures the pointer to the press target, so
+    // pointerleave never fires mid-drag — detect a finger sliding off the key
+    // from the pointermove coordinates instead (mouse and touch alike). Without
+    // this, auto-repeat would keep running until lift after sliding off (#594).
+    btn.addEventListener('pointermove', (e) => {
+        if (!pointerActive) return;
+        const r = btn.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+            stopRepeat();
+            pointerActive = false; // a gesture ending off-key must not swallow the next click
+        }
+    });
     stoppers.push(stopRepeat);
 
     // Keyboard activation (Enter/Space on a focused button) arrives with no
