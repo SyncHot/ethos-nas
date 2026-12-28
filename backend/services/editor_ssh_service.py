@@ -37,6 +37,8 @@ from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from fastapi import HTTPException
+
 from backend.config import settings
 from backend.services import json_store
 from backend.services import audit_service
@@ -52,6 +54,7 @@ CONNECT_TIMEOUT_S = 8
 RUN_TIMEOUT_S = 15
 MAX_LIST_ENTRIES = 500
 MAX_FILE_READ_BYTES = 512 * 1024
+MAX_FILE_WRITE_BYTES = 512 * 1024
 PROJECT_MARKERS = (".git", "package.json", "pyproject.toml", "ethos-nas")
 
 # Hostname or IPv4 only in v1 (no IPv6 literals, no shell metacharacters —
@@ -446,6 +449,7 @@ def _run_ssh(
     *,
     timeout: int = RUN_TIMEOUT_S,
     verbose: bool = False,
+    input_data: str | None = None,
 ) -> subprocess.CompletedProcess:
     """Run one read-only command on the remote host via the system ssh binary."""
     extra_argv, env_extra, cleanup = _prepare_auth(rec)
@@ -482,7 +486,7 @@ def _run_ssh(
         for attempt in range(1, max_attempts + 1):
             try:
                 proc = subprocess.run(  # nosec B603 — fixed argv list, no shell
-                    argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
+                    argv, capture_output=True, text=True, timeout=timeout, env=env, check=False, input=input_data
                 )
             except subprocess.TimeoutExpired as exc:
                 last_err = SshError("Timeout — the host did not respond", error_class="transient")
@@ -657,3 +661,64 @@ def read_file(rec: dict[str, Any], path: str) -> dict[str, Any]:
         except Exception:
             logger.debug("Audit record failed for read_file", exc_info=True)
     return {"path": target, "content": content}
+
+
+def write_file(rec: dict[str, Any], path: str, content: str, expected_mtime: int | None = None) -> dict[str, Any]:
+    """Write file atomically with size/binary guards and mtime conflict detection."""
+    target = _validate_project_path(path)
+    secret = str(rec.get("_secret", ""))
+    # Size guard
+    try:
+        byte_len = len(content.encode("utf-8"))
+    except Exception:
+        raise SshError("Content is not valid UTF-8")
+    if byte_len > MAX_FILE_WRITE_BYTES:
+        raise SshError(f"File too large ({byte_len} bytes, max {MAX_FILE_WRITE_BYTES})")
+    # Binary guard
+    if "\x00" in content:
+        raise SshError("File is binary")
+    # Conflict detection via mtime
+    if expected_mtime is not None:
+        remote_stat = f"stat -c %Y {shlex.quote(target)}"
+        if rec.get("sudo_enabled"):
+            remote_stat = f"sudo -n bash -c {shlex.quote(remote_stat)}"
+        proc_stat = _run_ssh(rec, remote_stat)
+        stderr_raw = proc_stat.stderr or ""
+        stderr = _mask(stderr_raw, secret)
+        if proc_stat.returncode != 0:
+            # File may not exist — treat as conflict? Return file not found
+            err_class = _classify_ssh_error(stderr_raw)
+            msg = _map_ssh_error(proc_stat.returncode, stderr)
+            raise SshError(msg, error_class=err_class)
+        try:
+            remote_mtime = int((proc_stat.stdout or "").strip())
+        except ValueError:
+            raise SshError("Could not determine file mtime")
+        if remote_mtime != expected_mtime:
+            raise HTTPException(status_code=409, detail="Conflict: file changed")
+    # Atomic write via remote bash mktemp + mv
+    remote_cmd = (
+        f'tmp=$(mktemp "{shlex.quote(target)}.tmp.XXXXXX"); '
+        f'cat > "$tmp" && mv -f "$tmp" "{shlex.quote(target)}"'
+    )
+    if rec.get("sudo_enabled"):
+        remote_cmd = f"sudo -n bash -c {shlex.quote(remote_cmd)}"
+    proc_write = _run_ssh(rec, remote_cmd, input_data=content)
+    stderr_raw = proc_write.stderr or ""
+    stderr = _mask(stderr_raw, secret)
+    if proc_write.returncode != 0:
+        err_class = _classify_ssh_error(stderr_raw)
+        msg = _map_ssh_error(proc_write.returncode, stderr)
+        raise SshError(msg, error_class=err_class)
+    # Audit log (no file content)
+    if rec.get("sudo_enabled"):
+        try:
+            audit_service.record(
+                action="editor_ssh.write_file",
+                user=str(rec.get("owner", "")),
+                target=str(rec.get("id", "")),
+                detail=f"path={target}",
+            )
+        except Exception:
+            logger.debug("Audit record failed for write_file", exc_info=True)
+    return {"ok": True, "path": target}

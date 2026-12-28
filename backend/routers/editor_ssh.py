@@ -47,6 +47,11 @@ class ForwardIn(BaseModel):
     remote_port: int = Field(ge=1, le=65535)
 
 
+class WriteFileIn(BaseModel):
+    content: str = Field(max_length=1024*1024)
+    expected_mtime: int | None = None
+
+
 def _current_user(request: Request) -> dict:
     user = getattr(request.state, "current_user", None) or {}
     if not user:
@@ -163,6 +168,18 @@ def read_file_endpoint(request: Request, host_id: str, path: str = Query(min_len
     try:
         rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
         return svc.read_file(rec, path)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Host not found") from None
+    except Exception as exc:
+        raise _http(exc) from exc
+
+
+@router.put("/hosts/{host_id}/file")
+def write_file_endpoint(request: Request, host_id: str, path: str = Query(min_length=1, max_length=4096), body: WriteFileIn = ...) -> dict:
+    user = _current_user(request)
+    try:
+        rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
+        return svc.write_file(rec, path, body.content, body.expected_mtime)
     except KeyError:
         raise HTTPException(status_code=404, detail="Host not found") from None
     except Exception as exc:
