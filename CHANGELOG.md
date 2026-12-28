@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.79.0] - 2026-12-28
+### Added
+- Terminal PWA: the mobile key bar gains an `Fn` toggle that swaps the arrow/nav rows for three function-key pages (F1–F4, F5–F8, F9–F12) sending standard xterm sequences — tapping a key returns to the normal page; hold-repeat speed is now a menu setting (Slow / Normal / Fast, default unchanged) and an optional haptic tick can vibrate on Ctrl/Alt taps (off by default, only where the device supports it) (ethos-nas#598).
+
 ## [2.78.1] - 2026-12-28
 ### Fixed
 - Terminal PWA: holding an arrow on the mobile key bar now stops auto-repeat when a finger slides off the key — touch pointer capture previously hid that gesture until release, so repeats ran on until the key was lifted — and when the app loses focus. Expanded E2E coverage for the key bar (sticky modifiers, repeat-stop paths, Ctrl+C/SIGINT, desktop/mobile visibility) (ethos-nas#594).
