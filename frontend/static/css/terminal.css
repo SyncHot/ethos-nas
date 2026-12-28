@@ -440,6 +440,13 @@ button, select, input { color: inherit; font: inherit; }
     border-radius: 9px;
     background: var(--surface-0);
 }
+/* #734 — the editor's own display:flex would otherwise beat the UA [hidden]
+   rule (same pitfall as .term-keygroup in #598): the panel stayed visible on
+   touch devices from page load, "Done" looked dead, and the ~280 px block
+   squeezed the terminal pane until output could not be scrolled. */
+.term-keybar-edit[hidden] {
+    display: none !important;
+}
 .term-kb-edit-title {
     padding: 0 2px;
     font-size: 11px;

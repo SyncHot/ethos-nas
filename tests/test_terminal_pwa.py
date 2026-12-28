@@ -574,6 +574,13 @@ def main() -> int:
                 "menu has a Customize key bar entry",
                 page.locator("#term-keybar-customize").count() == 1,
             )
+            # #734 — the editor must not contribute layout until it is opened:
+            # .term-keybar-edit's display:flex once beat the UA [hidden] rule,
+            # leaving ~280 px of phantom "extra keyboard" on every touch device.
+            check(
+                "layout editor is hidden until opened (#734)",
+                not page.locator("#term-keybar-edit").is_visible(),
+            )
             open_menu()
             check(
                 "Customize entry is visible on a touch device",
@@ -656,6 +663,13 @@ def main() -> int:
             page.click("#term-kb-reset")
             page.click("#term-kb-done")
             page.wait_for_selector("#term-keybar-edit[hidden]", state="attached", timeout=5000)
+            # #734 — [hidden] must actually hide the panel (computed display),
+            # not merely carry the attribute: Done used to look dead on phones
+            # and the stuck editor squeezed the terminal pane flat.
+            check(
+                "Done really hides the editor (#734)",
+                not page.locator("#term-keybar-edit").is_visible(),
+            )
             check(
                 "reset restores the default layout (4 visible groups, DOM order)",
                 keybar_dom_order() == ["mod", "arrows", "nav", "chars"]

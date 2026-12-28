@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.3] - 2026-12-28
+
+### Fixed
+
+- **Terminal PWA (mobile): the key-bar layout editor no longer sticks open** (#734) — the
+  "Customize key bar" panel was visible from page load on touch devices (its `display:flex`
+  beat the `hidden` attribute), so "Done" looked dead, the extra ~280 px block squeezed the
+  terminal pane until output could not be scrolled. The panel is now truly hidden until you
+  open it, and "Done" restores the full pane height.
+
 ## [2.93.2] - 2026-12-28
 
 ### Fixed
