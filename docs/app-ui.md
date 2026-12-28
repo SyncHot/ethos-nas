@@ -16,6 +16,7 @@ palettes.
 | Skill | `.github/skills/app-ui/SKILL.md` |
 | Guard | `tests/test_app_ui.py` (in CI) |
 | Package counterpart | `ethos-packages/AGENTS.md` → “Native package UI shell (mandatory)” |
+| Design standard | `ethos-packages/docs/design-standards.md` — the canonical visual standard (typography, tokens, metrics, exceptions) shared by core apps and packages |
 
 ## When to use which shell
 
@@ -52,6 +53,49 @@ palettes.
 | Long work | `core/progress.js`; dialogs via `core/modal.js`; never a local progress bar or modal |
 | Feedback | `notify(...)` from `core/notification-center.js`; never a local toast |
 | Tests | `data-testid` on every interactive element; guard in `tests/test_app_ui.py` |
+
+## Typography
+
+One stack for every window, set once on `.ui-shell` — the same stack native
+package windows use (`docs/design-standards.md` §2 in ethos-packages):
+
+```css
+font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+/* paths, keys, numeric values, tags, small buttons */
+font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+```
+
+No webfonts, no other families; buttons/inputs/selects inherit.
+
+| Element | Size / weight |
+|---|---|
+| Page title `h1` | `clamp(22px, 3.4vw, 30px)`, ls `-0.02em` — one per view |
+| Subtitle | 12 px muted, lh 1.5 |
+| Status line (`role="status"`) | 12 px/600 accent; `.error` red, `.warn` amber; min-height 18 px |
+| Panel title `h2` | 13 px |
+| Brand | 26 px emoji + name 14 px (ls `-0.01em`) + `EthOS` line 10 px muted |
+| Nav item | 12 px/600, text-only |
+| Summary label / value | 9 px uppercase ls `0.1em` muted / 20 px `tabular-nums` |
+| Table body / header | 11 px / 9 px uppercase ls `0.08em` muted nowrap |
+| Button / `.small` | 11 px/600 / 10 px mono; min-height 32 px |
+| Input | 12 px mono (`.mono` for paths/keys) |
+| Field label | 10 px uppercase ls `0.09em` muted |
+| Tag / rail-foot pill | 10 px mono / 10 px/700 |
+| Hint / foot note | 10 px, lh 1.5–1.6, muted |
+
+Column-aligned numbers get `tabular-nums` and right alignment (`.num`).
+
+### Token reference
+
+Core apps style with the shared `--ui-*` vocabulary from `ethos-ui.css` plus the
+host theme layer — never a hardcoded colour:
+
+| Group | Tokens |
+|---|---|
+| Accent | `--ui-accent`, `--ui-accent-soft`, `--ui-accent-border` |
+| States | `--ui-ok`, `--ui-bad`, `--ui-warn`, `--ui-info` — each with `-soft` + `-border` |
+| Surfaces | `--ui-panel`, `--ui-surface`, `--ui-side-bg`, `--ui-input-bg`, `--ui-border`, `--ui-hover`, `--ui-selection`, `--ui-glow-1`, `--ui-glow-2` |
+| Host theme layer | `--bg-primary`, `--surface-0..2`, `--text-1..3` (light/dark via `<html class>`; see *Theming*) |
 
 ## Skeleton
 
