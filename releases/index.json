@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T23:40:27+00:00",
+  "generated_at": "2026-12-28T05:25:02+00:00",
   "latest": {
-    "version": "2.77.6",
-    "git_sha": "d14f0cd",
-    "git_sha_full": "d14f0cd759ac658c09447eb576555a3072ef2e2b",
-    "build": 1427,
-    "released_at": "2026-12-27T23:40:27+00:00",
-    "notes": "Photos: private tokens moved from query to header/cookie",
-    "artifact": "dist/v2.77.6.tar.gz",
-    "sha256": "e70f95548419e2192011e463545b0bd6e7bde9aa9ce18d57475306a6bac10136",
-    "artifact_size": 13957702
+    "version": "2.77.7",
+    "git_sha": "a5fb490",
+    "git_sha_full": "a5fb49026f22bb6004234b39b8e005749c8f1ee2",
+    "build": 1433,
+    "released_at": "2026-12-28T05:25:02+00:00",
+    "notes": "API: disable rate limiting for authenticated users",
+    "artifact": "dist/v2.77.7.tar.gz",
+    "sha256": "55985cae07ce4f5c84790cb8a26e98c40d4a46fdb7a3af140a85d61375aa4011",
+    "artifact_size": 13959330
   },
   "releases": [
+    {
+      "version": "2.77.7",
+      "git_sha": "a5fb490",
+      "git_sha_full": "a5fb49026f22bb6004234b39b8e005749c8f1ee2",
+      "build": 1433,
+      "released_at": "2026-12-28T05:25:02+00:00",
+      "notes": "API: disable rate limiting for authenticated users",
+      "artifact": "dist/v2.77.7.tar.gz",
+      "sha256": "55985cae07ce4f5c84790cb8a26e98c40d4a46fdb7a3af140a85d61375aa4011",
+      "artifact_size": 13959330
+    },
     {
       "version": "2.77.6",
       "git_sha": "d14f0cd",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.65.0.tar.gz",
       "sha256": "558c83f897fd2ccb81126f3112de75caca0ebfbd7edd22f358e2b54a19429985",
       "artifact_size": 13857059
-    },
-    {
-      "version": "2.64.1",
-      "git_sha": "48572ff",
-      "git_sha_full": "48572ffbe44d8a4e1c2b85aef2092339fbca44ea",
-      "build": 1342,
-      "released_at": "2026-12-25T22:06:23+00:00",
-      "notes": "Downloads: HTTP 401 responses are now permanent failures — expired/protected links fail immediately instead of retrying for ~7 minutes",
-      "artifact": "dist/v2.64.1.tar.gz",
-      "sha256": "4199490772c3ae124faabbeeaee83a7f59db99fa6edf33f9b58e7d77f767ac20",
-      "artifact_size": 13851040
     }
   ]
 }
