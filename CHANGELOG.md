@@ -11,6 +11,21 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.85.0] - 2026-12-28
+
+### Changed
+
+- **Security app → Account tab** (#628, EPIC #613) — the Settings → Security section
+  (session info, API keys, TOTP/2FA enrollment + recovery codes, active sessions)
+  moved into the core Security app as a new “Account” tab. No backend changes;
+  `/api/auth/*` untouched. Settings → Sign-in (login guard) stays until #629.
+
+### Fixed
+
+- Frontend size-budget guard: raised budgets for `packages.js` (#605), `storage.js`
+  (snapshots) and `terminal.js` (#594–#597) — the guard was red on HEAD; raises are
+  deliberate per the test’s policy.
+
 ## [2.84.0] - 2026-12-28
 
 ### Removed
