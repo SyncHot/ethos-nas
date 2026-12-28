@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T11:29:16+00:00",
+  "generated_at": "2026-12-28T11:39:05+00:00",
   "latest": {
-    "version": "2.91.0",
-    "git_sha": "7bb5492",
-    "git_sha_full": "7bb54929e3c7e0fbad32d4c1fff2d35c7eda0d50",
-    "build": 1485,
-    "released_at": "2026-12-28T11:29:16+00:00",
-    "notes": "Network app: DDNS + Wake-on-LAN cards moved from Settings (#621)",
-    "artifact": "dist/v2.91.0.tar.gz",
-    "sha256": "abc00a4d954f183030ddb97a8d358d16f9f2ce38307e5ecda05fff00c9244d8f",
-    "artifact_size": 13995654
+    "version": "2.92.0",
+    "git_sha": "a383acc",
+    "git_sha_full": "a383accfa44e7727ef043e0c2115809bfe96fe81",
+    "build": 1488,
+    "released_at": "2026-12-28T11:39:05+00:00",
+    "notes": "Notification Center: off-device delivery settings (SMTP/webhook/routing) moved from Settings (#622)",
+    "artifact": "dist/v2.92.0.tar.gz",
+    "sha256": "798f9e0f9c39516062e81855ee1462136eef0e60bf2326af03efbecf3cad5968",
+    "artifact_size": 13999570
   },
   "releases": [
+    {
+      "version": "2.92.0",
+      "git_sha": "a383acc",
+      "git_sha_full": "a383accfa44e7727ef043e0c2115809bfe96fe81",
+      "build": 1488,
+      "released_at": "2026-12-28T11:39:05+00:00",
+      "notes": "Notification Center: off-device delivery settings (SMTP/webhook/routing) moved from Settings (#622)",
+      "artifact": "dist/v2.92.0.tar.gz",
+      "sha256": "798f9e0f9c39516062e81855ee1462136eef0e60bf2326af03efbecf3cad5968",
+      "artifact_size": 13999570
+    },
     {
       "version": "2.91.0",
       "git_sha": "7bb5492",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.77.0.tar.gz",
       "sha256": "349d9adbfe3e92aefd8cf7278532589a83ea94fa0ffe4edb37bef1648d6bd88a",
       "artifact_size": 13943799
-    },
-    {
-      "version": "2.76.0",
-      "git_sha": "9d3f779",
-      "git_sha_full": "9d3f7791c73aec36d0d09ab5ddd679985864a31c",
-      "build": 1390,
-      "released_at": "2026-12-26T07:19:39+00:00",
-      "notes": "Code Editor: remote SSH host manager — encrypted host store, connection test with readable errors, read-only project listing with markers",
-      "artifact": "dist/v2.76.0.tar.gz",
-      "sha256": "3c65d760cc0cb406251d27fab1949ade2ffde29a51e8e4175941af443d1818e0",
-      "artifact_size": 13935811
     }
   ]
 }
