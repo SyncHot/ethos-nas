@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.92.0] - 2026-12-28
+
+### Changed
+
+- **Notification Center → off-device delivery settings** (#622, EPIC #613) — the Settings →
+  Alerts section (SMTP email, Telegram/Discord webhook, routed event sources, recent
+  deliveries) moved into the Notification Center sheet: the gear button in the drawer
+  header now fills an admin-only delivery panel (lazy-loaded on open). The Settings app
+  no longer has an Alerts section. Backend `notifications.py` untouched. Also hardens
+  `test_notifications.py` against concurrent QA-VM backup events and raises the
+  index.html line budget 300 → 310 for the new delivery container.
+
 ## [2.91.0] - 2026-12-28
 
 ### Changed
