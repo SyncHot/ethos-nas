@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.4] - 2026-12-28
+
+### Fixed
+
+- **Terminal PWA: switching tabs no longer drags a held key along** (#735) — holding an arrow
+  (or any repeat key) and tapping another terminal tab used to keep the auto-repeat stream running
+  into the newly activated session; the hold now stops on the tab switch, exactly like when the
+  app loses focus, and a fresh tap works right away.
+
 ## [2.93.3] - 2026-12-28
 
 ### Fixed

@@ -272,6 +272,10 @@ function activateTab(id) {
     if (!tab) return;
     disarmKeyModifiers(); // a modifier armed for one session must not leak into another
     setFnPage(false);     // #598 — the F-key page is per-session too; never leak across tabs
+    // #735 — a held keybar key belongs to the session you were holding on: stop
+    // the repeat stream (same path as window blur) so it cannot follow into the
+    // newly activated tab.
+    for (const stop of keybarRepeatStoppers) stop();
     state.activeId = id;
     for (const item of state.tabs) {
         if (item.pane) item.pane.hidden = item.id !== id;

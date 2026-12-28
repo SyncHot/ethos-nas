@@ -1095,6 +1095,39 @@ def main() -> int:
             )
             check("switching tabs disarms the sticky Ctrl", True)
 
+            # ── #735 — switching tabs must also stop an active keybar hold: the
+            # repeat stream belongs to the session you were holding on, and
+            # activateTab() runs keybarRepeatStoppers (the window-blur path), so
+            # frames never follow into the newly activated tab. ─────────────
+            fn735 = page.locator('#term-keybar [data-fn]')
+            if fn735.get_attribute("aria-pressed") == "true":
+                fn735.click()  # ensure the normal page (arrows visible) for the hold
+                page.wait_for_timeout(100)
+            cdp735 = context.new_cdp_session(page)
+
+            def touch735(kind, x, y):
+                pts = [] if kind == "touchEnd" else [{"x": x, "y": y, "id": 0}]
+                cdp735.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+
+            up735 = page.locator('#term-keybar .term-key[data-dir="up"]').bounding_box()
+            assert up735
+            touch735("touchStart", up735["x"] + up735["width"] / 2, up735["y"] + up735["height"] / 2)
+            page.wait_for_timeout(750)  # past the repeat delay → frames flowing
+            a0 = count_sent("\x1b[A")
+            check("hold Up repeats before the tab switch (#735)", a0 > 0, f"frames={a0}")
+            page.click("#term-tab-list .term-tab:nth-child(2)")  # real switch to tab 2
+            page.wait_for_timeout(450)
+            a1 = count_sent("\x1b[A")
+            check("tab switch stops the held stream (#735)", a1 == a0, f"{a0}->{a1}")
+            touch735("touchEnd", 0, 0)
+            page.wait_for_timeout(200)
+            home735 = page.locator('#term-keybar .term-key[aria-label="Home"]').bounding_box()
+            assert home735
+            h0 = count_sent("\x1b[H")
+            page.mouse.click(home735["x"] + home735["width"] / 2, home735["y"] + home735["height"] / 2)
+            check("fresh tap works after the tab-switch stop (#735)", count_sent("\x1b[H") == h0 + 1)
+            cdp735.detach()
+
             # ── session restore: a saved tab list re-attaches both tmux sids ──
             saved = page.evaluate("() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-tabs') || 'null')")
             base_tab = (saved or {}).get("tabs", [None])[0] if saved else None
