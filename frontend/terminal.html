@@ -111,6 +111,19 @@
                         <button type="button" class="term-key" data-seq="\x1b[5~" aria-label="Page up">PgUp</button>
                         <button type="button" class="term-key" data-seq="\x1b[6~" aria-label="Page down">PgDn</button>
                     </div>
+                    <!-- #596 — special-characters row (Termux extra-keys style): paths and
+                         flags (/etc, --help, ~/.bashrc) without the soft keyboard. Plain
+                         bytes travel the same data-seq path; data-char marks the key as a
+                         character so an armed Ctrl/Alt remaps it exactly like the same
+                         character typed on the soft keyboard (Ctrl+_ → \x1f, Alt+/ → \x1b/). -->
+                    <div class="term-keygroup term-cgroup" role="group" aria-label="Special characters">
+                        <button type="button" class="term-key" data-seq="/" data-char="/" aria-label="Slash">/</button>
+                        <button type="button" class="term-key" data-seq="|" data-char="|" aria-label="Pipe">|</button>
+                        <button type="button" class="term-key" data-seq="~" data-char="~" aria-label="Tilde">~</button>
+                        <button type="button" class="term-key" data-seq="-" data-char="-" aria-label="Hyphen">-</button>
+                        <button type="button" class="term-key" data-seq="_" data-char="_" aria-label="Underscore">_</button>
+                        <button type="button" class="term-key" data-seq="." data-char="." aria-label="Period">.</button>
+                    </div>
                     <!-- #598 — function-key page (Fn toggle): standard xterm sequences,
                          hidden until Fn is armed. Raw sequences: an armed Ctrl/Alt does
                          not modify them (vi/emacs usage). -->

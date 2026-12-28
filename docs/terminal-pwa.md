@@ -23,6 +23,11 @@ keyboard — modelled on Termius' "keyboard add-on" and Termux' classic `extra-k
   stops on release/slide-off/blur), like Termius' "holding longer produces a continuous series of
   keystrokes"
 - **Navigation:** `Home`, `End`, `PgUp`, `PgDn`
+- **Special characters (#596):** `/ | ~ - _ .` — paths and flags (`/etc`, `--help`,
+  `~/.bashrc`) without opening the soft keyboard, Termux `extra-keys` style. Plain bytes
+  travel the same `data-seq` path; an armed Ctrl/Alt remaps them exactly like a
+  soft-keyboard character (Ctrl+`_` → `\x1f`, Alt+`/` → `\x1b/`; Ctrl+`/` has no control
+  mapping and sends `/`). The row hides while the Fn page is up, like arrows/nav.
 - **Function keys (#598):** `Fn` swaps the arrow/nav groups for three hidden pages `F1–F4`,
   `F5–F8`, `F9–F12` (standard xterm sequences, see below). Tapping any F-key sends its sequence
   and returns to the normal page; re-tapping `Fn` or switching tabs also disarms it. An armed

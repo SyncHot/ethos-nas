@@ -848,7 +848,8 @@ function bindEvents() {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }
 
-// ── mobile key bar (Termius-style: three groups of four above the keyboard) ──
+// ── mobile key bar (Termius-style groups above the keyboard: modifiers+basics,
+// arrows, navigation, special characters #596) ──
 //
 // Sticky modifiers + long-press repeat, modelled on Termius' "keyboard add-on"
 // (docs.termius.com/terminal/mobile-terminal): Ctrl/Alt latch when tapped and
@@ -921,8 +922,9 @@ function ctrlChar(ch) {
     return Object.prototype.hasOwnProperty.call(specials, ch) ? String.fromCharCode(specials[ch]) : null;
 }
 
-// Remap one typed character while a modifier is armed (called from term.onData).
-// Multi-char data (e.g. a paste) passes through untouched and keeps the modifier armed.
+// Remap one typed character while a modifier is armed (called from term.onData
+// and by key-bar character keys, #596). Multi-char data (e.g. a paste) passes
+// through untouched and keeps the modifier armed.
 function consumeKeyModifier(data) {
     if (!keyMod.ctrl && !keyMod.alt) return data;
     if (data.length !== 1) return data;
@@ -970,7 +972,16 @@ function bindKeybarSeqKey(btn, stoppers) {
             if (keyMod.ctrl && (btn.dataset.dir === 'left' || btn.dataset.dir === 'right')) {
                 seq = btn.dataset.dir === 'left' ? '\x1b[1;5D' : '\x1b[1;5C';
             }
-            if (!isRepeat) disarmKeyModifiers();
+            // #596 — character keys (/ | ~ - _ .) remap an armed Ctrl/Alt exactly
+            // like the same character typed on the soft keyboard: Ctrl+_ → \x1f,
+            // Alt+/ → \x1b/; a character without a control mapping (Ctrl+/) sends
+            // itself. consumeKeyModifier disarms afterwards, like every other
+            // consumption path.
+            if (btn.dataset.char !== undefined) {
+                seq = consumeKeyModifier(seq);
+            } else if (!isRepeat) {
+                disarmKeyModifiers();
+            }
         }
         try { tab.ws.send(encoder.encode(seq)); } catch { /* ignore */ }
         // #598 — tapping an F-key sends it and returns to the normal page.

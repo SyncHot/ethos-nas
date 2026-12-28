@@ -333,12 +333,13 @@ def main() -> int:
                         el.style.setProperty('visibility', 'visible', 'important');
                     }
                 }""")
-            # #598 — the Fn page adds a key to group 1 and three hidden F groups;
-            # geometry checks count the *visible* keys (13 by default).
+            # #598/#596 — the Fn page adds a key to group 1 and three hidden F
+            # groups; geometry checks count the *visible* keys (19 by default:
+            # 13 + the six special-character keys of #596).
             keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key:visible").all()]
             check(
                 "key bar tap targets ≥44 px",
-                len(keybar_boxes) == 13 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
+                len(keybar_boxes) == 19 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
                 f"boxes={keybar_boxes}",
             )
             # #594 — 12 keys + group gaps must fit a 390 px phone without a
@@ -350,11 +351,12 @@ def main() -> int:
                 f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
             )
 
-            # #593/#598 — Termius-style structure: three visible groups by default
-            # (modifiers+basics now carries five keys with Fn), plus three hidden
-            # F-key pages revealed by the Fn toggle.
-            check("key bar has 3 visible key groups", page.locator("#term-keybar .term-keygroup:visible").count() == 3)
-            check("key bar has 13 visible keys", page.locator("#term-keybar .term-key:visible").count() == 13)
+            # #593/#598/#596 — Termius-style structure: four visible groups by
+            # default (modifiers+basics carries five keys with Fn, plus the
+            # special-characters row of #596), plus three hidden F-key pages
+            # revealed by the Fn toggle.
+            check("key bar has 4 visible key groups", page.locator("#term-keybar .term-keygroup:visible").count() == 4)
+            check("key bar has 19 visible keys", page.locator("#term-keybar .term-key:visible").count() == 19)
             check(
                 "key bar has 12 hidden F-keys in 3 pages",
                 page.locator("#term-keybar .term-fgroup").count() == 3
@@ -370,6 +372,19 @@ def main() -> int:
             )
             for name in ("Esc", "Tab", "Home", "End", "PgUp", "PgDn"):
                 check(f"key bar has {name} key", page.locator("#term-keybar .term-key", has_text=name).count() == 1)
+
+            # #596 — special-characters row: one group with exactly the six keys
+            # / | ~ - _ . (Termux extra-keys style), each ≥44 px via the box check.
+            check(
+                "key bar has a special-characters row (#596)",
+                page.locator("#term-keybar .term-cgroup").count() == 1
+                and page.locator("#term-keybar .term-cgroup .term-key").count() == 6,
+            )
+            for ch in ("/", "|", "~", "-", "_", "."):
+                check(
+                    f"character row has a {ch!r} key",
+                    page.locator(f'#term-keybar .term-cgroup .term-key[data-char="{ch}"]').count() == 1,
+                )
 
             # #594 — long-press must not pop the context menu on any key.
             ctx_prevented = page.evaluate(
@@ -482,7 +497,9 @@ def main() -> int:
                 "Fn arms the F-key page (aria-pressed, groups swapped)",
                 fn_btn.get_attribute("aria-pressed") == "true"
                 and page.locator("#term-keybar .term-fgroup:visible").count() == 3
-                and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 0,
+                and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 0
+                # #596 — the character row hides with arrows/nav while the F page is up.
+                and page.locator("#term-keybar .term-cgroup:visible").count() == 0,
             )
             res = measure_targets(page)
             check(
@@ -512,6 +529,36 @@ def main() -> int:
                 and page.locator("#term-keybar .term-fgroup:visible").count() == 0
                 and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 1,
             )
+
+            # ── #596 — special-characters row behaviour: plain bytes via the
+            # data-seq path, sticky Ctrl/Alt remapped exactly like soft-keyboard
+            # characters. Counted through the TrackedWS frame log; the taps leave
+            # characters on the readline line, so clear it (Ctrl+U) at the end.
+            slash_btn = page.locator('#term-keybar .term-cgroup .term-key[data-char="/"]')
+            s0 = count_sent("/")
+            slash_btn.click()
+            check("character row: / tap sends '/'", count_sent("/") > s0)
+
+            alt_btn2 = page.locator('#term-keybar .term-key-mod[data-mod="alt"]')
+            alt_btn2.click()  # arm Alt
+            a0 = count_sent("\x1b/")
+            slash_btn.click()
+            check("sticky Alt+/ sends \\x1b/ (meta prefix)", count_sent("\x1b/") > a0)
+            check("Alt disarms after the character key", alt_btn2.get_attribute("aria-pressed") == "false")
+
+            ctrl_btn2 = page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]')
+            ctrl_btn2.click()  # arm Ctrl
+            u0 = count_sent("\x1f")
+            page.locator('#term-keybar .term-cgroup .term-key[data-char="_"]').click()
+            check("sticky Ctrl+_ sends \\x1f", count_sent("\x1f") > u0)
+            ctrl_btn2.click()  # re-arm — the _ tap consumed the first arming
+            c0 = count_sent("/")
+            slash_btn.click()  # Ctrl+/ has no control mapping → raw '/' + disarm
+            check(
+                "sticky Ctrl+/ (no ctrl-char map) sends raw '/' and disarms",
+                count_sent("/") > c0 and ctrl_btn2.get_attribute("aria-pressed") == "false",
+            )
+            page.keyboard.press("Control+U")  # clear the readline line left by the taps
 
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
             # reach readline as \x0c and clear the screen (marker line disappears).
