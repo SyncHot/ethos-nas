@@ -25,8 +25,7 @@ import {
 const SECTION_KEY = 'ethos-settings-section';
 
 const SECTIONS = [
-    { id: 'updates', label: 'Updates', title: 'Updates', subtitle: 'Core releases and the phone apps.' },
-    { id: 'system', label: 'System', title: 'System', subtitle: 'Ubuntu release, package updates and reboot state.' },
+    { id: 'system', label: 'System & updates', title: 'System & updates', subtitle: 'EthOS core releases, phone apps, OS images and package updates.' },
     { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
     { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
@@ -150,10 +149,20 @@ function _rememberedSection() {
 // Updates
 // ════════════════════════════════════════════════════════════════════════════
 
-async function renderUpdates(isCurrent) {
+// System & updates — one surface for every update path (ticket 619, EPIC 613):
+// EthOS core + phone apps first, then OS packages/images. Restart/shutdown
+// live in the Storage app's Maintenance danger zone (ticket 618).
+async function renderSystemUpdates(isCurrent) {
+    shell.view.replaceChildren();
+    await _renderUpdatesBody(isCurrent);
+    if (!isCurrent()) return;
+    await _renderSystemBody(isCurrent);
+}
+
+async function _renderUpdatesBody(isCurrent) {
     const isAdmin = _isAdmin();
     // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
-    shell.view.innerHTML = `
+    shell.view.insertAdjacentHTML('beforeend', `
         <section class="ui-panel" data-testid="core-update-card">
             <div class="ui-toolbar">
                 <div>
@@ -239,7 +248,7 @@ async function renderUpdates(isCurrent) {
                 <span class="ui-muted">Admin accounts only — a shell bypasses file permissions. Install it from
                     the browser menu (“Add to Home screen”).</span>
             </div>
-        </section>`;
+        </section>`);
 
     await Promise.all([
         _fillCoreUpdate(isCurrent),
@@ -251,7 +260,7 @@ async function renderUpdates(isCurrent) {
         button.disabled = true;
         try {
             await apiRequest('/api/system/update/check', { method: 'POST' });
-            renderSection('updates');
+            renderSection('system');
         } catch (err) {
             logError('Settings: update check failed', err?.detail || err?.message);
             notify({ kind: 'error', title: 'Update check failed', message: err?.detail || err?.message || 'Unknown error' });
@@ -476,7 +485,7 @@ function _refreshSystemIfVisible() {
     if (shell?.active === 'system' && shell.root.isConnected) renderSection('system');
 }
 
-async function renderSystem(isCurrent) {
+async function _renderSystemBody(isCurrent) {
     const isAdmin = _isAdmin();
     const [data, applyState, imageData] = await Promise.all([
         apiRequest('/api/system/os-update').catch((err) => {
@@ -581,7 +590,7 @@ async function renderSystem(isCurrent) {
     const more = packages.length > OS_TABLE_ROWS
         ? `<p class="ui-muted">and ${packages.length - OS_TABLE_ROWS} more package(s)…</p>` : '';
 
-    shell.view.innerHTML = `
+    shell.view.insertAdjacentHTML('beforeend', `
         <section class="ui-panel" data-testid="settings-os-image-card">
             <div class="ui-toolbar">
                 <div>
@@ -663,7 +672,7 @@ async function renderSystem(isCurrent) {
                             : '<span class="ui-tag">Admin required</span>'}
                     </div>
                 </section>`
-            : ''}`;
+            : ''}`);
 
     shell.view.querySelector('[data-action="os-check"]')?.addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -2399,8 +2408,7 @@ async function renderRemote(isCurrent) {
 }
 
 const RENDERERS = {
-    updates: renderUpdates,
-    system: renderSystem,
+    system: renderSystemUpdates,
     packages: renderPackagesConfig,
     power: renderPower,
     users: renderUsers,

@@ -60,7 +60,6 @@ from backend.routers.auth import _create_token  # noqa: E402
 FAILURES = []
 
 SECTIONS = [
-    ("updates", '[data-testid="core-update-card"]'),
     ("system", '[data-testid="settings-system-card"]'),
     ("packages", '[data-testid="pkg-data-root"]'),
     ("power", '[data-testid="settings-power-card"]'),
@@ -216,8 +215,13 @@ def main() -> int:
                     f"{section} sets aria-current",
                     page.locator(f'[data-testid="settings-nav-{section}"][aria-current="page"]').count() == 1,
                 )
-            # The update controls are admin-only.
-            page.click('[data-testid="settings-nav-updates"]')
+            # The update controls are admin-only; Updates and System merged into one
+            # "System & updates" section (#619) — the old updates nav item is gone.
+            check(
+                "old updates nav item is gone",
+                page.locator('[data-testid="settings-nav-updates"]').count() == 0,
+            )
+            page.click('[data-testid="settings-nav-system"]')
             page.wait_for_selector('[data-testid="core-update-card"]')
             check("admin sees the update check button", page.locator('[data-testid="core-update-check"]').count() == 1)
             page.wait_for_selector('[data-testid="core-update-download"]:not([hidden])')
@@ -274,7 +278,7 @@ def main() -> int:
             user_errors = []
             user_page.on("pageerror", lambda exc: user_errors.append(str(exc)))
             open_settings(user_page, base, user_token)
-            user_page.click('[data-testid="settings-nav-updates"]')
+            user_page.click('[data-testid="settings-nav-system"]')
             user_page.wait_for_selector('[data-testid="core-update-card"]')
             check("non-admin has no update button", user_page.locator('[data-testid="core-update-check"]').count() == 0)
             user_page.wait_for_selector('[data-testid="core-update-download"]:not([hidden])')

@@ -63,7 +63,6 @@ PENDING: set[str] = set()
 LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
 
 SETTINGS_SECTIONS = (
-    "updates",
     "system",
     "users",
     "appearance",
