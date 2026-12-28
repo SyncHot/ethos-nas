@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Security app → Account tab smoke (#628).
+"""Security app → Account + Login guard tabs smoke (#628/#629).
 
 The Settings → Security section moved into the core Security app as the
-"Account" tab (sessions, API keys, 2FA). Boots an isolated EthOS instance,
-opens Access Control → Account and checks the three cards render through the
-real UI (mountShell loader path), with no page errors.
+"Account" tab (#628) and Settings → Sign-in (login guard) as the "Login
+guard" tab (#629). Boots an isolated EthOS instance, opens Access Control
+and checks both tabs render through the real UI (mountShell loader path),
+with no page errors.
 
 Requires Playwright. Skips when the browser runtime is missing.
 Run:  .venv/bin/python tests/test_security_account_ui.py
@@ -145,6 +146,31 @@ def main() -> int:
             check("Account re-renders after tab switch", page.locator('[data-testid="api-key-card"]').count() == 1)
 
             check("no page errors", not errors, "; ".join(errors[:5]))
+
+            # ── Login guard tab (#629) ──
+            page.click('[data-testid="sec-tab-login-guard"]')
+            wait_for_js(page, "() => !!document.querySelector('[data-testid=\"sg-config-panel\"]')", 20000)
+            check("sign-in guard config panel renders", page.locator('[data-testid="sg-config-panel"]').count() == 1)
+            check(
+                "trusted-IPs allowlist textarea renders",
+                page.locator('[data-testid="sg-allowlist"]').count() == 1,
+            )
+            wait_for_js(
+                page,
+                "() => { const el = document.querySelector('[data-testid=\"sg-blocks\"]'); return el && !el.innerHTML.includes('Loading…'); }",
+                20000,
+            )
+            check("blocked-addresses panel renders", page.locator('[data-testid="sg-blocks-panel"]').count() == 1)
+            check("save button renders", page.locator('[data-testid="sg-save"]').count() == 1)
+
+            # Save round-trip: PUT /api/security/login-guard then re-render.
+            with page.expect_response(lambda r: "/api/security/login-guard" in r.url and r.request.method == "PUT", timeout=20000) as resp_info:
+                page.click('[data-testid="sg-save"]')
+            check("save fires PUT login-guard", resp_info.value.status == 200, str(resp_info.value.status))
+            wait_for_js(page, "() => !!document.querySelector('[data-testid=\"sg-config-panel\"]')", 20000)
+            check("guard panel re-renders after save", page.locator('[data-testid="sg-config-panel"]').count() == 1)
+
+            check("no page errors (login guard)", not errors, "; ".join(errors[:5]))
 
             browser.close()
 

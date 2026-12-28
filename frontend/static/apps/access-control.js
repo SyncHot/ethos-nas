@@ -17,6 +17,7 @@ const SECTIONS = [
     { id: 'logins', label: 'Failed Logins', title: 'Failed Logins', subtitle: 'Authentication failures grouped by source IP.', testId: 'sec-tab-logins' },
     { id: 'bans', label: 'Bans', title: 'Bans', subtitle: 'Manual (permanent) and automatic (temporary) UFW drop rules.', testId: 'sec-tab-bans' },
     { id: 'account', label: 'Account', title: 'Account & keys', subtitle: 'Session, API keys, two-factor and active sessions.', testId: 'sec-tab-account' },
+    { id: 'login-guard', label: 'Login guard', title: 'Sign-in guard', subtitle: 'Brute-force protection, trusted IPs and blocked addresses.', testId: 'sec-tab-login-guard' },
 ];
 
 // Rules whose removal can cut off the NAS itself (installed by the backend
@@ -1622,6 +1623,119 @@ function _wireRevokeButtons(card) {
     });
 }
 
+// Duration/date formatters for the login-guard block rows (Settings keeps its
+// own copies for the remaining sections; #629 moved Sign-in here).
+function _fmtDuration(seconds) {
+    const value = Number(seconds);
+    if (seconds == null || Number.isNaN(value)) return '—';
+    if (value >= 60) return `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`;
+    return `${value.toFixed(1)}s`;
+}
+
+function _fmtDate(value) {
+    if (!value) return '—';
+    const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+// Login guard (ticket 453; moved from Settings → Sign-in, #629): persistent
+// brute-force guard — config, IP allowlist and blocked addresses with manual unlock.
+async function loadLoginGuard(isCurrent) {
+    let data;
+    try {
+        data = await apiRequest('/api/security/login-guard');
+    } catch (err) {
+        logError('Security: login guard unavailable', err?.detail || err?.message);
+        shell.view.innerHTML = errorState({ detail: err?.detail || err?.message });
+        wireStateActions(shell.view, { retry: () => _runSection('login-guard') });
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const cfg = data.config || {};
+    const blocks = Array.isArray(data.blocks) ? data.blocks : [];
+    const allowlist = Array.isArray(cfg.allowlist) ? cfg.allowlist : [];
+
+    const blockRows = blocks.length
+        ? blocks.map((b) => `
+        <div class="ui-row" data-testid="sg-block-row">
+            <span class="mono">${escapeHtml(b.ip)}</span>
+            <span class="ui-pill error" title="${escapeAttr(b.reason || '')}">${Number(b.strikes) || 1}× block</span>
+            <span class="ui-muted">unlocks in ${_fmtDuration(b.remaining_seconds)} (${escapeHtml(_fmtDate(b.until))})</span>
+            <button class="ui-btn small" data-testid="sg-unblock" data-ip="${escapeAttr(b.ip)}">${uiIcon('check', ICON_SIZES.sm)} Unblock</button>
+        </div>`).join('')
+        : '<p class="ui-muted">No addresses are currently blocked.</p>';
+
+    shell.view.innerHTML = `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel" data-testid="sg-config-panel">
+                <h2>${uiIcon('shield', ICON_SIZES.md)} Sign-in guard</h2>
+                <p class="ui-muted">Counts failed passwords per IP and temporarily blocks the address with an escalating lockout (15 min, doubling per repeat offence, max 24 h). Every block and unlock lands in the audit log.</p>
+                <div class="ui-panel-body ui-fields">
+                    <label class="ui-check full"><input type="checkbox" id="sgEnabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
+                    <div class="ui-field"><span class="ui-label">Max failed attempts</span><input class="ui-input" id="sgMaxAttempts" type="number" min="3" max="50" value="${Number(cfg.max_attempts) || 10}"></div>
+                    <div class="ui-field"><span class="ui-label">Window (seconds)</span><input class="ui-input" id="sgWindow" type="number" min="60" max="86400" value="${Number(cfg.window_seconds) || 900}"></div>
+                </div>
+            </section>
+
+            <section class="ui-panel" data-testid="sg-allowlist-panel">
+                <h2>${uiIcon('lock', ICON_SIZES.md)} Trusted IPs (allowlist)</h2>
+                <p class="ui-muted">Allowlisted addresses are never blocked and skip the sign-in throttle — one IP or CIDR per line.</p>
+                <div class="ui-panel-body">
+                    <textarea class="ui-textarea mono" id="sgAllowlist" rows="6" data-testid="sg-allowlist" placeholder="e.g. 192.168.50.11&#10;10.0.0.0/24">${escapeHtml(allowlist.join('\n'))}</textarea>
+                </div>
+            </section>
+        </div>
+
+        <section class="ui-panel" data-testid="sg-blocks-panel">
+            <h2>${uiIcon('alert', ICON_SIZES.md)} Blocked addresses</h2>
+            <div class="ui-panel-body ui-list" data-testid="sg-blocks">${blockRows}</div>
+        </section>
+
+        <div class="ui-row">
+            <button class="ui-btn" data-testid="sg-save" id="sgSave">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
+        </div>`;
+
+    document.getElementById('sgSave')?.addEventListener('click', async () => {
+        try {
+            await apiRequest('/api/security/login-guard', {
+                method: 'PUT',
+                body: {
+                    enabled: Boolean(document.getElementById('sgEnabled')?.checked),
+                    max_attempts: Number(document.getElementById('sgMaxAttempts')?.value) || 10,
+                    window_seconds: Number(document.getElementById('sgWindow')?.value) || 900,
+                    allowlist: String(document.getElementById('sgAllowlist')?.value || '')
+                        .split(/[\s,]+/).map((part) => part.trim()).filter(Boolean),
+                },
+            });
+            notify({ kind: 'success', message: 'Secure SignIn settings saved' });
+            _runSection('login-guard');
+        } catch (err) {
+            logError('Security: Secure SignIn save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    });
+
+    shell.view.querySelectorAll('[data-testid="sg-unblock"]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const ip = btn.getAttribute('data-ip') || '';
+            btn.disabled = true;
+            try {
+                await apiRequest(`/api/security/login-guard/blocks/${encodeURIComponent(ip)}`, { method: 'DELETE' });
+                notify({ kind: 'success', message: `${ip} unblocked` });
+                _runSection('login-guard');
+            } catch (err) {
+                btn.disabled = false;
+                logError('Security: unblock failed', err?.detail || err?.message);
+                notify({ kind: 'error', title: 'Unblock failed', message: err?.detail || err?.message || 'Unknown error' });
+            }
+        });
+    });
+
+    shell.setStatus(blocks.length ? `${blocks.length} address(es) blocked` : 'Secure SignIn guard loaded', blocks.length ? 'error' : 'ok');
+}
+
 const LOADERS = {
     overview: loadOverview,
     ufw: loadUfw,
@@ -1630,6 +1744,7 @@ const LOADERS = {
     logins: loadLogins,
     bans: loadBans,
     account: loadAccount,
+    'login-guard': loadLoginGuard,
 };
 
 function _kv(rows) {

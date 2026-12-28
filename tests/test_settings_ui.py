@@ -68,7 +68,6 @@ SECTIONS = [
     ("power", '[data-testid="settings-power-card"]'),
     ("users", ".ui-table"),
     ("groups", '[data-testid="settings-groups-panel"]'),
-    ("secure-signin", '[data-testid="sg-config-panel"]'),
     ("notifications", '[data-testid="delivery-smtp-panel"]'),
     ("remote", '[data-testid="ddns-config-panel"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
