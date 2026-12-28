@@ -44,6 +44,7 @@ const TABS = [
     { id: 'pwa', label: 'Phone apps', title: 'Phone Apps', subtitle: 'Installable phone apps (PWAs) served by this NAS.' },
     { id: 'browser', label: 'Browser apps', title: 'Browser Apps', subtitle: 'Browser extensions from the signed catalog — download the zip and load it in your browser.' },
     { id: 'sources', label: 'Sources', title: 'Package Sources', subtitle: 'Signed repositories and their trust level.' },
+    { id: 'settings', label: 'Settings', title: 'Package Settings', subtitle: 'Default data folder for packages that keep data in Docker.' },
 ];
 
 // The "Phone apps" shelf (docs/pwa-apps-inventory.md § Decyzja): core PWAs are
@@ -491,7 +492,7 @@ function _renderFilterBar() {
 function _syncToolbar() {
     const root = shell?.root;
     if (!root) return;
-    const catalogTab = _pkg.tab !== 'sources' && _pkg.tab !== 'pwa' && _pkg.tab !== 'browser';
+    const catalogTab = _pkg.tab !== 'sources' && _pkg.tab !== 'pwa' && _pkg.tab !== 'browser' && _pkg.tab !== 'settings';
     const search = root.querySelector('#pkgSearchWrap');
     if (search) search.hidden = !catalogTab;
     const filters = root.querySelector('#pkgFilterBar');
@@ -540,9 +541,94 @@ function _renderContent() {
         _renderBrowser(content);
     } else if (_pkg.tab === 'sources') {
         _renderSources(content);
+    } else if (_pkg.tab === 'settings') {
+        _renderPackageSettings(content);
     } else {
         _renderCatalog(content);
     }
+}
+
+// Package settings — default data folder for Docker-backed packages (ticket 620,
+// EPIC 613; moved from Settings → Packages). Backend /api/packages/settings untouched.
+async function _renderPackageSettings(content) {
+    const admin = _pkg.isAdmin;
+    const data = admin
+        ? await apiJsonFetch('/api/packages/settings').catch((err) => {
+            logError('Packages: package defaults unavailable', err?.detail || err?.message);
+            return null;
+        })
+        : null;
+    if (_pkg.tab !== 'settings' || shell?.view !== content) return;
+
+    const current = data?.data_root || '';
+    const fallback = data?.default_data_root || '';
+    const custom = Boolean(data?.custom);
+    content.innerHTML = `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel">
+                <h2>${uiIcon('folder', ICON_SIZES.md)} Default data folder</h2>
+                <p class="ui-muted">Used for <strong>new</strong> installs of packages that keep data in Docker
+                (Grafana, databases, …). Installed packages keep the folder recorded at install — change it
+                per package in Package Center → Installed → Settings.</p>
+                <div class="ui-panel-body ui-list">
+                    <div class="ui-field">
+                        <label class="ui-label" for="pkg-data-root">Folder for new package data</label>
+                        <div class="ui-row ui-row-stretch">
+                            <input class="ui-input ui-grow" id="pkg-data-root" type="text" data-testid="pkg-data-root"
+                                   value="${escapeAttr(custom ? current : '')}" placeholder="${escapeAttr(fallback)}"
+                                   spellcheck="false" autocomplete="off">
+                            <button type="button" class="ui-btn small" data-action="pkg-data-browse" data-testid="pkg-data-browse">${uiIcon('folder', ICON_SIZES.sm)} Choose…</button>
+                        </div>
+                        <span class="ui-muted ui-hint">Pick any folder under /home, /mnt or /media, or type a path. Leave empty for the built-in location.</span>
+                    </div>
+                    <div class="ui-row">
+                        <button class="ui-btn small primary" data-action="pkg-data-save" data-testid="pkg-data-save"${admin ? '' : ' disabled'}>${uiIcon('check', ICON_SIZES.sm)} Save</button>
+                        <button class="ui-btn small" data-action="pkg-data-reset" data-testid="pkg-data-reset"${admin && custom ? '' : ' disabled'}>Reset to default</button>
+                    </div>
+                    <p class="ui-muted ui-note">Current default: <span class="mono">${escapeHtml(current || '—')}</span>${custom ? '' : ' (built-in)'}${data?.default_data_root ? ` · built-in: <span class="mono">${escapeHtml(data.default_data_root)}</span>` : ''}</p>
+                </div>
+            </section>
+            <section class="ui-panel">
+                <h2>${uiIcon('info', ICON_SIZES.md)} How it works</h2>
+                <p class="ui-muted">Every folder is a normal directory: it shows up in Files, can live on a data
+                disk and is included in backups you make of that location. Changing the default never moves data —
+                existing packages keep the folder they were installed with.</p>
+                <p class="ui-muted">A package that runs as a fixed user (for example Grafana as uid 472) gets a POSIX
+                ACL on its folder, so it can write there without the folder being world-writable.</p>
+                ${admin ? '' : '<span class="ui-tag">Admin required</span>'}
+            </section>
+        </div>`;
+
+    const save = async (value) => {
+        try {
+            const result = await apiJsonFetch('/api/packages/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data_root: value }),
+            });
+            addNotification(result.custom
+                ? `Default package data folder: ${result.data_root}`
+                : 'Default package data folder reset to the built-in location', 'success');
+            _renderContent();
+        } catch (err) {
+            logError('Packages: could not save the package data folder', err?.detail || err?.message);
+            addNotification(`Could not save: ${err?.detail || err?.message || 'Unknown error'}`, 'error');
+        }
+    };
+    content.querySelector('[data-action="pkg-data-save"]')?.addEventListener('click', () => {
+        const input = content.querySelector('[data-testid="pkg-data-root"]');
+        save(input?.value?.trim() || '');
+    });
+    content.querySelector('[data-action="pkg-data-browse"]')?.addEventListener('click', async () => {
+        const input = content.querySelector('[data-testid="pkg-data-root"]');
+        const picked = await pickFolder({
+            title: 'Default folder for package data',
+            startPath: input?.value?.trim() || '/mnt',
+            roots: ['/home', '/mnt', '/media'],
+        });
+        if (picked && input) input.value = picked;
+    });
+    content.querySelector('[data-action="pkg-data-reset"]')?.addEventListener('click', () => save(''));
 }
 
 function _renderCatalog(content) {

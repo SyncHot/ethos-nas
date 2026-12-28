@@ -14,7 +14,6 @@ import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/
 import { logError, logInfo } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 import { consumeContext } from '../core/app-links.js';
-import { pickFolder } from '../core/file-picker.js';
 import { getShellVariant, setShellVariant, SHELL_VARIANTS } from '../core/shell-variant.js';  // issue 152
 import { openLogs } from './logs.js';
 import {
@@ -26,7 +25,6 @@ const SECTION_KEY = 'ethos-settings-section';
 
 const SECTIONS = [
     { id: 'system', label: 'System & updates', title: 'System & updates', subtitle: 'EthOS core releases, phone apps, OS images and package updates.' },
-    { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
     { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
     // Admin-only (ticket 184): the rail never shows this section to other roles.
@@ -1610,87 +1608,6 @@ function _tokenInfo() {
 // Packages
 // ════════════════════════════════════════════════════════════════════════════
 
-async function renderPackagesConfig(isCurrent) {
-    const admin = _isAdmin();
-    const data = admin
-        ? await apiRequest('/api/packages/settings').catch((err) => {
-            logError('Settings: package defaults unavailable', err?.detail || err?.message);
-            return null;
-        })
-        : null;
-    if (!isCurrent()) return;
-
-    const current = data?.data_root || '';
-    const fallback = data?.default_data_root || '';
-    const custom = Boolean(data?.custom);
-    shell.view.innerHTML = `
-        <div class="ui-grid ui-grid-2">
-            <section class="ui-panel">
-                <h2>${uiIcon('folder', ICON_SIZES.md)} Default data folder</h2>
-                <p class="ui-muted">Used for <strong>new</strong> installs of packages that keep data in Docker
-                (Grafana, databases, …). Installed packages keep the folder recorded at install — change it
-                per package in Package Center → Installed → Settings.</p>
-                <div class="ui-panel-body ui-list">
-                    <div class="ui-field">
-                        <label class="ui-label" for="pkg-data-root">Folder for new package data</label>
-                        <div class="ui-row ui-row-stretch">
-                            <input class="ui-input ui-grow" id="pkg-data-root" type="text" data-testid="pkg-data-root"
-                                   value="${escapeAttr(custom ? current : '')}" placeholder="${escapeAttr(fallback)}"
-                                   spellcheck="false" autocomplete="off">
-                            <button type="button" class="ui-btn small" data-action="pkg-data-browse" data-testid="pkg-data-browse">${uiIcon('folder', ICON_SIZES.sm)} Choose…</button>
-                        </div>
-                        <span class="ui-muted ui-hint">Pick any folder under /home, /mnt or /media, or type a path. Leave empty for the built-in location.</span>
-                    </div>
-                    <div class="ui-row">
-                        <button class="ui-btn small primary" data-action="pkg-data-save" data-testid="pkg-data-save"${admin ? '' : ' disabled'}>${uiIcon('check', ICON_SIZES.sm)} Save</button>
-                        <button class="ui-btn small" data-action="pkg-data-reset" data-testid="pkg-data-reset"${admin && custom ? '' : ' disabled'}>Reset to default</button>
-                    </div>
-                    <p class="ui-muted ui-note">Current default: <span class="mono">${escapeHtml(current || '—')}</span>${custom ? '' : ' (built-in)'}${data?.default_data_root ? ` · built-in: <span class="mono">${escapeHtml(data.default_data_root)}</span>` : ''}</p>
-                </div>
-            </section>
-            <section class="ui-panel">
-                <h2>${uiIcon('info', ICON_SIZES.md)} How it works</h2>
-                <p class="ui-muted">Every folder is a normal directory: it shows up in Files, can live on a data
-                disk and is included in backups you make of that location. Changing the default never moves data —
-                existing packages keep the folder they were installed with.</p>
-                <p class="ui-muted">A package that runs as a fixed user (for example Grafana as uid 472) gets a POSIX
-                ACL on its folder, so it can write there without the folder being world-writable.</p>
-                ${admin ? '' : '<span class="ui-tag">Admin required</span>'}
-            </section>
-        </div>`;
-
-    const save = async (value) => {
-        try {
-            const result = await apiRequest('/api/packages/settings', {
-                method: 'PUT',
-                body: { data_root: value },
-            });
-            notify({ kind: 'success', message: result.custom
-                ? `Default package data folder: ${result.data_root}`
-                : 'Default package data folder reset to the built-in location' });
-            renderSection('packages');
-        } catch (err) {
-            logError('Settings: could not save the package data folder', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Could not save', message: err?.detail || err?.message || 'Unknown error' });
-        }
-    };
-    shell.view.querySelector('[data-action="pkg-data-save"]')?.addEventListener('click', () => {
-        const input = shell.view.querySelector('[data-testid="pkg-data-root"]');
-        save(input?.value?.trim() || '');
-    });
-    shell.view.querySelector('[data-action="pkg-data-browse"]')?.addEventListener('click', async () => {
-        const input = shell.view.querySelector('[data-testid="pkg-data-root"]');
-        const picked = await pickFolder({
-            title: 'Default folder for package data',
-            startPath: input?.value?.trim() || '/mnt',
-            roots: ['/home', '/mnt', '/media'],
-        });
-        if (picked && input) input.value = picked;
-    });
-    shell.view.querySelector('[data-action="pkg-data-reset"]')?.addEventListener('click', () => save(''));
-    shell.setStatus(custom ? `Custom default: ${current}` : 'Built-in default folder', 'ok');
-}
-
 // ════════════════════════════════════════════════════════════════════════════
 // Appearance
 // ════════════════════════════════════════════════════════════════════════════
@@ -2409,7 +2326,6 @@ async function renderRemote(isCurrent) {
 
 const RENDERERS = {
     system: renderSystemUpdates,
-    packages: renderPackagesConfig,
     power: renderPower,
     users: renderUsers,
     groups: renderGroups,
