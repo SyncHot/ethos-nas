@@ -4,7 +4,7 @@ import { escapeAttr, escapeHtml, formatBytes, formatSpeed } from '../core/utils.
 import { apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
-import { showFormModal } from '../core/modal.js';
+import { showConfirm, showFormModal } from '../core/modal.js';
 import { notify } from '../core/notification-center.js';
 import { logError } from '../core/logger.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
@@ -117,7 +117,9 @@ async function loadInterfaces() {
                     <thead><tr><th>Interface</th><th>IP</th><th>MAC</th><th>Status</th><th>Speed</th><th class="num">RX</th><th class="num">TX</th><th class="num">Errors</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table></div></div>`
-                : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}`);
+                : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}
+            ${isAdmin() ? _ddnsCard() : ''}
+            ${_wolCard()}`);
 
         _wireThroughputWindow(content);
         _wireInterfaceActions(content);
@@ -133,6 +135,8 @@ async function loadInterfaces() {
             else loadWifiNetworks({ initial: true });
         }
         loadPeers();
+        if (isAdmin()) loadDdns();
+        loadWakeOnLan();
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
@@ -818,3 +822,333 @@ async function loadThroughput() {
     if (!_alive()) return;
     _thruStop = poll(draw, 30_000, { appId: 'network', immediate: false, name: 'network-draw' });
 }
+
+// ── DDNS + Wake-on-LAN cards (ticket 621, EPIC 613; moved from Settings → Remote/Power) ──
+
+function _ddnsCard() {
+    return `<div data-testid="net-ddns-card"><p class="ui-muted">Loading DDNS settings…</p></div>`;
+}
+
+function _wolCard() {
+    return `<div data-testid="net-wol-card"><p class="ui-muted">Loading power entries…</p></div>`;
+}
+
+const WOL_MAC_RE = /^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/;
+const WOL_SCHEDULE_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const DDNS_PROVIDERS = [
+    { id: 'custom', label: 'Custom update URL' },
+    { id: 'duckdns', label: 'DuckDNS (token)' },
+    { id: 'no-ip', label: 'No-IP (user + password)' },
+    { id: 'dynv6', label: 'Dynv6 (token)' },
+];
+
+function _powerEntryRow(entry, isAdmin) {
+    const sent = entry.last_sent_at ? escapeHtml(String(entry.last_sent_at).replace('T', ' ').slice(0, 16)) : '—';
+    const resultTag = entry.last_result
+        ? ` <span class="ui-tag" title="${escapeAttr(entry.last_result)}">${String(entry.last_result).startsWith('Magic packet sent') ? 'sent' : 'failed'}</span>`
+        : '';
+    const actions = isAdmin
+        ? `<td class="num">
+                <button class="ui-btn small" data-action="power-send" data-id="${escapeAttr(entry.id)}" data-testid="net-wol-send">${uiIcon('play', ICON_SIZES.sm)} Send now</button>
+                <button class="ui-btn small" data-action="power-edit" data-id="${escapeAttr(entry.id)}" data-testid="net-wol-edit">${uiIcon('edit', ICON_SIZES.sm)} Edit</button>
+                <button class="ui-btn small danger" data-action="power-delete" data-id="${escapeAttr(entry.id)}" data-testid="net-wol-delete">${uiIcon('trash', ICON_SIZES.sm)} Delete</button>
+           </td>`
+        : '';
+    return `<tr>
+        <td>${escapeHtml(entry.name || '—')}</td>
+        <td><span class="ui-tag">Wake-on-LAN</span></td>
+        <td class="num">${escapeHtml(entry.mac || '—')}</td>
+        <td>${escapeHtml(entry.ip || '—')}</td>
+        <td>${entry.schedule ? escapeHtml(entry.schedule) : '—'}</td>
+        <td>${sent}${resultTag}</td>
+        ${actions}
+    </tr>`;
+}
+
+async function _openPowerEditor(entry) {
+    const isEdit = Boolean(entry?.id);
+    await showFormModal({
+        title: isEdit ? `Edit power entry — ${entry.name}` : 'Add power entry',
+        confirmLabel: isEdit ? 'Save changes' : 'Add entry',
+        bodyHtml: `
+            <div class="ui-field">
+                <label>Name</label>
+                <input class="ui-input" type="text" name="name" maxlength="64" value="${escapeAttr(entry?.name || '')}" placeholder="Living room PC" aria-label="Entry name" data-testid="net-wol-name-input">
+            </div>
+            <div class="ui-field">
+                <label>MAC address</label>
+                <input class="ui-input" type="text" name="mac" maxlength="29" value="${escapeAttr(entry?.mac || '')}" placeholder="AA:BB:CC:DD:EE:FF" aria-label="MAC address" data-testid="net-wol-mac-input">
+            </div>
+            <div class="ui-field">
+                <label>IP address (optional)</label>
+                <input class="ui-input" type="text" name="ip" maxlength="45" value="${escapeAttr(entry?.ip || '')}" placeholder="Directed-send fallback" aria-label="IP address, optional" data-testid="net-wol-ip-input">
+            </div>
+            <div class="ui-field">
+                <label>Scheduled time HH:MM (optional)</label>
+                <input class="ui-input" type="text" name="schedule" maxlength="5" value="${escapeAttr(entry?.schedule || '')}" placeholder="07:30" aria-label="Scheduled time, optional" data-testid="net-wol-schedule-input">
+            </div>
+            <div class="ui-field">
+                <label><input type="checkbox" name="enabled" aria-label="Enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
+            </div>
+            <p class="ui-muted">The schedule is stored for a future trigger; "Send now" always fires immediately. WoL packets are UDP broadcasts, so delivery cannot be confirmed.</p>`,
+        validate(values) {
+            if (!String(values.name ?? '').trim()) return 'Give the entry a name.';
+            if (!WOL_MAC_RE.test(String(values.mac ?? '').trim())) return 'MAC address must look like AA:BB:CC:DD:EE:FF.';
+            const schedule = String(values.schedule ?? '').trim();
+            if (schedule && !WOL_SCHEDULE_RE.test(schedule)) return 'Schedule must be HH:MM in 24-hour form.';
+            return '';
+        },
+        async onSubmit(values, { setError }) {
+            const body = {
+                name: String(values.name ?? '').trim(),
+                mac: String(values.mac ?? '').trim(),
+                ip: String(values.ip ?? '').trim(),
+                schedule: String(values.schedule ?? '').trim(),
+                enabled: Boolean(values.enabled),
+            };
+            try {
+                if (isEdit) {
+                    await apiRequest(`/api/power/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body });
+                } else {
+                    await apiRequest('/api/power/entries', { method: 'POST', body });
+                }
+                loadWakeOnLan();
+            } catch (err) {
+                logError('Network: power entry save failed', err?.detail || err?.message);
+                setError(err?.detail || err?.message || 'Could not save the entry.');
+                return false;
+            }
+            return true;
+        },
+    });
+}
+
+async function _sendPowerNow(entryId, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        await apiRequest(`/api/power/entries/${encodeURIComponent(entryId)}/send`, { method: 'POST' });
+        // Success and failure are both reported through the notification center
+        // by the backend event — no bespoke toast here.
+        loadWakeOnLan();
+    } catch (err) {
+        logError('Network: WoL send failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Wake-on-LAN failed', message: err?.detail || err?.message || 'The request did not reach the server.' });
+    } finally {
+        if (btn?.isConnected) btn.disabled = false;
+    }
+}
+
+async function _deletePowerEntry(entryId, entries) {
+    const entry = entries.find((item) => item.id === entryId);
+    const ok = await showConfirm(
+        'Delete power entry',
+        `Remove "${entry?.name || entryId}"? This cannot be undone.`,
+    );
+    if (!ok) return;
+    try {
+        await apiRequest(`/api/power/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
+        loadWakeOnLan();
+    } catch (err) {
+        logError('Network: power entry delete failed', err?.detail || err?.message);
+        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete the entry.' });
+    }
+}
+
+async function loadDdns() {
+    const isCurrent = _alive;
+    const host = shell?.view?.querySelector('[data-testid="net-ddns-card"]');
+    if (!host) return;
+    let cfgData;
+    let statusData;
+    try {
+        [cfgData, statusData] = await Promise.all([
+            apiRequest('/api/ddns/config'),
+            apiRequest('/api/ddns/status'),
+        ]);
+    } catch (err) {
+        logError('Network: DDNS config unavailable', err?.detail || err?.message);
+        _setHtml(host, errorState({ detail: err?.detail || err?.message }));
+        wireStateActions(host, { retry: () => loadDdns() });
+        return;
+    }
+    if (!isCurrent()) return;
+
+    const cfg = cfgData.config || {};
+    const status = statusData.status || {};
+    const history = status.history || [];
+    const hasSecret = Boolean(cfg.secret);
+    const provider = DDNS_PROVIDERS.some((p) => p.id === cfg.provider) ? cfg.provider : 'custom';
+
+    const historyRows = history.length
+        ? history.map((h) => `
+        <div class="ui-row" data-testid="ddns-history-row">
+            <span class="ui-muted">${escapeHtml(h.ts || '')}</span>
+            <span class="mono">${escapeHtml(h.ip || '—')}</span>
+            ${h.ok
+                ? '<span class="ui-pill ok">updated</span>'
+                : `<span class="ui-pill error" title="${escapeAttr(h.detail || '')}">failed</span>`}
+            ${h.ok ? '' : `<span class="ui-muted">${escapeHtml(h.detail || '')}</span>`}
+        </div>`).join('')
+        : '<p class="ui-muted">No update attempts yet.</p>';
+
+    const resultPill = status.last_result
+        ? (status.last_result === 'failed'
+            ? `<span class="ui-pill error" title="${escapeAttr(status.last_error || '')}">failed</span>`
+            : `<span class="ui-pill ok">${escapeHtml(status.last_result)}</span>`)
+        : '<span class="ui-muted">never checked</span>';
+
+    _setHtml(host, `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel" data-testid="ddns-config-panel">
+                <h2>${uiIcon('network', ICON_SIZES.md)} DDNS updater</h2>
+                <p class="ui-muted">Updates a DNS record whenever the public IP changes. The token/password is stored encrypted and never shown again.</p>
+                <div class="ui-panel-body ui-fields">
+                    <label class="ui-check full"><input type="checkbox" id="ddnsEnabled"${cfg.enabled ? ' checked' : ''}> Enable DDNS updates</label>
+                    <div class="ui-field"><span class="ui-label">Provider</span>
+                        <select class="ui-select" id="ddnsProvider" aria-label="DDNS provider">
+                            ${DDNS_PROVIDERS.map((p) => `<option value="${p.id}"${provider === p.id ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
+                        </select></div>
+                    <div class="ui-field" id="ddnsHostField"><span class="ui-label">Hostname</span><input class="ui-input" id="ddnsHost" value="${escapeAttr(cfg.hostname || '')}" placeholder="nas.example.com"></div>
+                    <div class="ui-field full" id="ddnsUrlField"><span class="ui-label">Update URL (custom)</span><input class="ui-input" id="ddnsUrl" value="${escapeAttr(cfg.update_url || '')}" placeholder="https://example.com/nic?ip={ip}"></div>
+                    <p class="ui-muted full" id="ddnsUrlHint">Custom URLs must contain the <span class="mono">{ip}</span> placeholder; <span class="mono">{host}</span> is optional.</p>
+                    <div class="ui-field" id="ddnsUserField"><span class="ui-label">Username</span><input class="ui-input" id="ddnsUser" value="${escapeAttr(cfg.username || '')}" autocomplete="off"></div>
+                    <div class="ui-field" id="ddnsSecretField"><span class="ui-label">Token / password</span><input class="ui-input" id="ddnsSecret" type="password" autocomplete="new-password" placeholder="${hasSecret ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
+                    <div class="ui-field"><span class="ui-label">Check interval (minutes)</span><input class="ui-input" id="ddnsInterval" type="number" min="1" max="1440" value="${Number(cfg.interval_minutes) || 5}"></div>
+                </div>
+                <div class="ui-panel-body ui-row">
+                    <button class="ui-btn small" data-testid="ddns-test" id="ddnsTest">${uiIcon('refresh', ICON_SIZES.sm)} Check now</button>
+                </div>
+            </section>
+
+            <section class="ui-panel" data-testid="ddns-status-panel">
+                <h2>${uiIcon('info', ICON_SIZES.md)} Status</h2>
+                <p class="ui-muted">Last result: ${resultPill}</p>
+                <div class="ui-panel-body ui-fields">
+                    <div class="ui-field"><span class="ui-label">Current public IP</span><span class="mono">${escapeHtml(status.last_ip || 'unknown')}</span></div>
+                    <div class="ui-field"><span class="ui-label">Last check</span><span class="ui-muted">${escapeHtml(status.last_check_at || 'never')}</span></div>
+                    <div class="ui-field"><span class="ui-label">Last update</span><span class="ui-muted">${escapeHtml(status.last_update_at || 'never')}</span></div>
+                    ${status.last_error ? `<div class="ui-field full"><span class="ui-label">Last error</span><span class="ui-muted">${escapeHtml(status.last_error)}</span></div>` : ''}
+                </div>
+                <h2>${uiIcon('activity', ICON_SIZES.md)} Recent attempts</h2>
+                <div class="ui-panel-body ui-list" data-testid="ddns-history">${historyRows}</div>
+            </section>
+        </div>
+        <div class="ui-row">
+            <button class="ui-btn" data-testid="ddns-save" id="ddnsSave">${uiIcon('check', ICON_SIZES.sm)} Save settings</button>
+        </div>`);
+
+    const val = (id) => document.getElementById(id)?.value ?? '';
+    const checked = (id) => Boolean(document.getElementById(id)?.checked);
+
+    // The custom provider is the only one with a free-form URL field; the
+    // hostname stays visible because {host} placeholders are optional there.
+    function syncProviderFields() {
+        const sel = val('ddnsProvider');
+        const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+        show('ddnsUrlField', sel === 'custom');
+        show('ddnsUrlHint', sel === 'custom');
+    }
+    document.getElementById('ddnsProvider')?.addEventListener('change', syncProviderFields);
+    syncProviderFields();
+
+    function collectPayload() {
+        return {
+            enabled: checked('ddnsEnabled'),
+            provider: val('ddnsProvider'),
+            hostname: val('ddnsHost').trim(),
+            update_url: val('ddnsUrl').trim(),
+            username: val('ddnsUser').trim(),
+            secret: val('ddnsSecret'),
+            interval_minutes: Number(val('ddnsInterval')) || 5,
+        };
+    }
+
+    async function save() {
+        try {
+            await apiRequest('/api/ddns/config', { method: 'PUT', body: collectPayload() });
+            notify({ kind: 'success', message: 'DDNS settings saved' });
+            loadDdns();
+        } catch (err) {
+            logError('Network: DDNS config save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    }
+
+    async function testNow() {
+        const btn = document.getElementById('ddnsTest');
+        if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+        try {
+            // Save first so the check uses exactly what is on screen.
+            await apiRequest('/api/ddns/config', { method: 'PUT', body: collectPayload() });
+            const res = await apiRequest('/api/ddns/test', { method: 'POST' });
+            if (res?.ok) {
+                notify({ kind: 'success', message: `DDNS check OK — ${res.detail || 'record up to date'}` });
+            } else {
+                notify({ kind: 'error', title: 'DDNS check failed', message: res?.detail || 'Unknown error' });
+            }
+        } catch (err) {
+            logError('Network: DDNS test failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'DDNS check failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+        loadDdns();
+    }
+
+    document.getElementById('ddnsSave')?.addEventListener('click', save);
+    document.getElementById('ddnsTest')?.addEventListener('click', testNow);
+
+}
+async function loadWakeOnLan() {
+    const isCurrent = _alive;
+    const host = shell?.view?.querySelector('[data-testid="net-wol-card"]');
+    if (!host) return;
+    const adminUser = isAdmin();
+    let data = null;
+    try {
+        data = await apiRequest('/api/power/entries');
+    } catch (err) {
+        logError('Network: power entries unavailable', err?.detail || err?.message);
+    }
+    if (!isCurrent()) return;
+
+    const entries = Array.isArray(data?.items) ? data.items : [];
+    const bodyRows = !data
+        ? `<tr><td colspan="7">${emptyState({ title: 'Power entries unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`
+        : entries.length
+            ? entries.map((entry) => _powerEntryRow(entry, adminUser)).join('')
+            : `<tr><td colspan="7">${emptyState({ title: 'No power entries', hint: adminUser ? 'Add a Wake-on-LAN entry to wake a machine on your network.' : 'An admin has not added any power entries yet.' })}</td></tr>`;
+
+    _setHtml(host, `
+        <section class="ui-panel" data-testid="net-wol-panel">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('activity', ICON_SIZES.md)} Wake-on-LAN</h2>
+                    <p class="ui-muted">Entries persist across restarts. "Send now" fires the magic packet immediately; a scheduled time is stored for a future trigger.</p>
+                </div>
+                <div class="ui-row">
+                    ${adminUser
+                        ? `<button class="ui-btn small primary" data-action="power-add" data-testid="net-wol-add">${uiIcon('plus', ICON_SIZES.sm)} Add entry</button>`
+                        : '<span class="ui-tag">Admin required</span>'}
+                </div>
+            </div>
+            <div class="ui-panel-body ui-table-wrap">
+                <table class="ui-table">
+                    <thead><tr><th>Name</th><th>Type</th><th>MAC</th><th>IP</th><th>Schedule</th><th>Last sent</th>${adminUser ? '<th>Actions</th>' : ''}</tr></thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>
+        </section>`);
+
+    if (!adminUser) return;
+    host.querySelector('[data-action="power-add"]')?.addEventListener('click', () => { _openPowerEditor(null); });
+    host.querySelectorAll('[data-action="power-send"]').forEach((btn) => {
+        btn.addEventListener('click', async () => { await _sendPowerNow(btn.dataset.id, btn); });
+    });
+    host.querySelectorAll('[data-action="power-edit"]').forEach((btn) => {
+        btn.addEventListener('click', () => { _openPowerEditor(entries.find((item) => item.id === btn.dataset.id) || null); });
+    });
+    host.querySelectorAll('[data-action="power-delete"]').forEach((btn) => {
+        btn.addEventListener('click', async () => { await _deletePowerEntry(btn.dataset.id, entries); });
+    });
+}
+

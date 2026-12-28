@@ -61,11 +61,10 @@ FAILURES = []
 
 SECTIONS = [
     ("system", '[data-testid="settings-system-card"]'),
-    ("power", '[data-testid="settings-power-card"]'),
+    ("power", '[data-testid="settings-shutdown-policy-card"]'),
     ("users", ".ui-table"),
     ("groups", '[data-testid="settings-groups-panel"]'),
     ("notifications", '[data-testid="delivery-smtp-panel"]'),
-    ("remote", '[data-testid="ddns-config-panel"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
     ("about", ".ui-table"),
 ]
@@ -263,7 +262,6 @@ def main() -> int:
             # Retry on error cards (#257): block a section endpoint, verify the
             # error card's Retry button re-renders the section once the API recovers.
             _check_retry(page, "notifications", "**/api/notifications/delivery/config", "delivery-smtp-panel")
-            _check_retry(page, "remote", "**/api/ddns/config", "ddns-config-panel")
 
             # Degraded pill (#256): an inline-caught API error must not leave the
             # shell pill claiming "Ready".
