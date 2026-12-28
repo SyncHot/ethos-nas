@@ -825,11 +825,11 @@ async def api_rate_limit_middleware(request: Request, call_next):
         return await call_next(request)
     if not path.startswith("/api/"):
         return await call_next(request)
-    # Skip rate limiting for unauthenticated requests to preserve 401 responses
+    # Skip rate limiting for authenticated requests
     auth_header = request.headers.get("authorization", "")
     cookie_token = request.cookies.get("ethos_token")
     query_token = request.query_params.get("token")
-    if not auth_header and not cookie_token and not query_token:
+    if auth_header or cookie_token or query_token:
         return await call_next(request)
     client_ip = request.client.host if request.client else "unknown"
     # Cleanup old entries
