@@ -86,14 +86,24 @@
                 <div id="term-suggest" class="term-suggest" hidden role="listbox" aria-label="Suggestions"></div>
                 <div class="term-panes" id="term-panes"></div>
                 <div id="term-keybar" class="term-keybar" aria-label="Mobile keyboard helpers">
-                    <button type="button" class="term-key" data-seq="\x1b" aria-label="Esc">Esc</button>
-                    <button type="button" class="term-key" data-seq="\t" aria-label="Tab">Tab</button>
-                    <button type="button" class="term-key" data-seq="\x1b[D" aria-label="Left">←</button>
-                    <button type="button" class="term-key" data-seq="\x1b[A" aria-label="Up">↑</button>
-                    <button type="button" class="term-key" data-seq="\x1b[B" aria-label="Down">↓</button>
-                    <button type="button" class="term-key" data-seq="\x1b[C" aria-label="Right">→</button>
-                    <button type="button" class="term-key" data-seq="\x1b[H" aria-label="Home">Home</button>
-                    <button type="button" class="term-key" data-seq="\x1b[F" aria-label="End">End</button>
+                    <div class="term-keygroup" role="group" aria-label="Modifiers and basics">
+                        <button type="button" class="term-key term-key-mod" data-mod="ctrl" aria-pressed="false" aria-label="Ctrl modifier (sticky)">Ctrl</button>
+                        <button type="button" class="term-key term-key-mod" data-mod="alt" aria-pressed="false" aria-label="Alt modifier (sticky)">Alt</button>
+                        <button type="button" class="term-key" data-seq="\x1b" aria-label="Esc">Esc</button>
+                        <button type="button" class="term-key" data-seq="\t" aria-label="Tab">Tab</button>
+                    </div>
+                    <div class="term-keygroup" role="group" aria-label="Arrow keys — hold to repeat">
+                        <button type="button" class="term-key" data-seq="\x1b[D" data-dir="left" data-repeat aria-label="Left arrow">←</button>
+                        <button type="button" class="term-key" data-seq="\x1b[A" data-dir="up" data-repeat aria-label="Up arrow">↑</button>
+                        <button type="button" class="term-key" data-seq="\x1b[B" data-dir="down" data-repeat aria-label="Down arrow">↓</button>
+                        <button type="button" class="term-key" data-seq="\x1b[C" data-dir="right" data-repeat aria-label="Right arrow">→</button>
+                    </div>
+                    <div class="term-keygroup" role="group" aria-label="Navigation">
+                        <button type="button" class="term-key" data-seq="\x1b[H" aria-label="Home">Home</button>
+                        <button type="button" class="term-key" data-seq="\x1b[F" aria-label="End">End</button>
+                        <button type="button" class="term-key" data-seq="\x1b[5~" aria-label="Page up">PgUp</button>
+                        <button type="button" class="term-key" data-seq="\x1b[6~" aria-label="Page down">PgDn</button>
+                    </div>
                 </div>
             </section>
         </main>

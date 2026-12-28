@@ -249,6 +249,7 @@ function renderTabs() {
 function activateTab(id) {
     const tab = state.tabs.find((item) => item.id === id);
     if (!tab) return;
+    disarmKeyModifiers(); // a modifier armed for one session must not leak into another
     state.activeId = id;
     for (const item of state.tabs) {
         if (item.pane) item.pane.hidden = item.id !== id;
@@ -376,7 +377,10 @@ function ensureTabTerm(tab) {
         }
         return true;
     });
-    term.onData((data) => {
+    term.onData((raw) => {
+        // Sticky Ctrl/Alt from the mobile key bar: remap before sending so the
+        // PTY sees exactly what a hardware keyboard would produce.
+        const data = consumeKeyModifier(raw);
         if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
             tab.ws.send(encoder.encode(data));
         }
@@ -820,6 +824,133 @@ function bindEvents() {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }
 
+// ── mobile key bar (Termius-style: three groups of four above the keyboard) ──
+//
+// Sticky modifiers + long-press repeat, modelled on Termius' "keyboard add-on"
+// (docs.termius.com/terminal/mobile-terminal): Ctrl/Alt latch when tapped and
+// are consumed by the next key — a letter typed on the soft keyboard becomes
+// its control character (Ctrl+C → \x03) or an ESC-prefixed meta key (Alt+b →
+// \x1bb), and bar arrows gain the Ctrl modifier (Ctrl+←/→ = word motion).
+// Arrows marked data-repeat also auto-repeat while held, like Termius'
+// "holding longer produces a continuous series of keystrokes".
+
+const KEY_REPEAT_DELAY_MS = 450;    // hold time before auto-repeat starts
+const KEY_REPEAT_INTERVAL_MS = 90;  // gap between repeats while held
+
+const keyMod = { ctrl: false, alt: false };
+const keybarRepeatStoppers = [];    // filled by initKeyBar; fired on window blur
+
+// data-seq attributes carry literal text like "\x1b[D" — turn it into real bytes.
+function decodeKeySeq(seq) {
+    return seq.replace(/\\x1b/g, '\x1b').replace(/\\t/g, '\t');
+}
+
+// Ctrl+<char> → the control character a hardware keyboard would send.
+function ctrlChar(ch) {
+    const code = ch.charCodeAt(0);
+    if (code >= 97 && code <= 122) return String.fromCharCode(code - 96); // a–z → \x01–\x1a
+    if (code >= 65 && code <= 90) return String.fromCharCode(code - 64);  // A–Z
+    const specials = { '[': 27, '\\': 28, ']': 29, '^': 30, '_': 31 };
+    return Object.prototype.hasOwnProperty.call(specials, ch) ? String.fromCharCode(specials[ch]) : null;
+}
+
+// Remap one typed character while a modifier is armed (called from term.onData).
+// Multi-char data (e.g. a paste) passes through untouched and keeps the modifier armed.
+function consumeKeyModifier(data) {
+    if (!keyMod.ctrl && !keyMod.alt) return data;
+    if (data.length !== 1) return data;
+    const useCtrl = keyMod.ctrl; // Ctrl wins when both are somehow armed
+    disarmKeyModifiers();
+    if (useCtrl) {
+        const cc = ctrlChar(data);
+        return cc !== null ? cc : data;
+    }
+    return '\x1b' + data; // Alt/Meta prefix
+}
+
+function disarmKeyModifiers() {
+    if (!keyMod.ctrl && !keyMod.alt) return;
+    keyMod.ctrl = false;
+    keyMod.alt = false;
+    syncKeyModButtons();
+}
+
+function syncKeyModButtons() {
+    if (!els.keybar) return;
+    els.keybar.querySelectorAll('.term-key-mod').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(keyMod[btn.dataset.mod] === true));
+    });
+}
+
+// Bind one sequence key: tap sends once; data-repeat arrows also auto-repeat
+// while held (pointerdown → delay → interval, stopped on release/leave/blur).
+function bindKeybarSeqKey(btn, stoppers) {
+    const isRepeat = btn.hasAttribute('data-repeat');
+    let repeatTimer = null;
+    let repeatInterval = null;
+    let pointerActive = false; // set on pointerdown, consumed by the trailing click
+
+    const send = () => {
+        const tab = activeTab();
+        if (!tab || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return;
+        let seq = decodeKeySeq(btn.dataset.seq || '');
+        // Ctrl+←/→ = word motion (\x1b[1;5D/C). Non-repeat keys consume an
+        // armed modifier immediately; repeat keys keep it for the whole hold
+        // and disarm on release (see stopRepeat).
+        if (keyMod.ctrl && (btn.dataset.dir === 'left' || btn.dataset.dir === 'right')) {
+            seq = btn.dataset.dir === 'left' ? '\x1b[1;5D' : '\x1b[1;5C';
+        }
+        if (!isRepeat) disarmKeyModifiers();
+        try { tab.ws.send(encoder.encode(seq)); } catch { /* ignore */ }
+        tab.term?.focus();
+    };
+
+    const clearTimers = () => {
+        clearTimeout(repeatTimer);
+        clearInterval(repeatInterval);
+        repeatTimer = null;
+        repeatInterval = null;
+    };
+    const stopRepeat = () => {
+        clearTimers();
+        disarmKeyModifiers();
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // keep xterm focused; no selection/scroll
+        pointerActive = true;
+        clearTimers();
+        send();
+        if (!isRepeat) return;
+        repeatTimer = setTimeout(() => {
+            repeatInterval = setInterval(send, KEY_REPEAT_INTERVAL_MS);
+        }, KEY_REPEAT_DELAY_MS);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+        btn.addEventListener(ev, stopRepeat);
+    }
+    // A gesture that ends without a click (drag off / cancel) must not leave
+    // the flag set — otherwise the next keyboard activation would be swallowed.
+    const clearPointer = () => { pointerActive = false; };
+    btn.addEventListener('pointercancel', clearPointer);
+    btn.addEventListener('pointerleave', clearPointer);
+    stoppers.push(stopRepeat);
+
+    // Keyboard activation (Enter/Space on a focused button) arrives with no
+    // preceding pointer gesture and click.detail === 0 — that is the only path
+    // that sends here. Pointer taps/holds already sent on pointerdown, so their
+    // trailing click (detail > 0, including the one fired after releasing a
+    // long press) must not fire a second, phantom keypress.
+    btn.addEventListener('click', (e) => {
+        if (pointerActive || e.detail > 0) {
+            pointerActive = false;
+            return;
+        }
+        send();
+        disarmKeyModifiers();
+    });
+}
+
 function initKeyBar() {
     if (!els.keybar) return;
     const mq = window.matchMedia('(pointer: coarse)');
@@ -829,40 +960,28 @@ function initKeyBar() {
     updateVisibility();
     mq.addEventListener?.('change', updateVisibility);
 
-    const seqMap = {
-        'Esc': '\x1b',
-        'Tab': '\t',
-        'Left': '\x1b[D',
-        'Up': '\x1b[A',
-        'Down': '\x1b[B',
-        'Right': '\x1b[C',
-        'Home': '\x1b[H',
-        'End': '\x1b[F',
-    };
+    // Long-press must not pop the context menu or start a text selection.
+    els.keybar.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    els.keybar.querySelectorAll('.term-key').forEach(btn => {
-        btn.addEventListener('pointerdown', e => { e.preventDefault(); });
+    // Sticky modifier toggles (Ctrl / Alt). Arming one disarms the other.
+    els.keybar.querySelectorAll('.term-key-mod').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
         btn.addEventListener('click', () => {
-            const tab = activeTab();
-            if (!tab || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return;
-            const label = btn.getAttribute('aria-label');
-            const seq = seqMap[label];
-            if (!seq) return;
-            // Decode common escape sequences
-            let bytes;
-            if (seq === '\\x1b') {
-                bytes = encoder.encode('\x1b');
-            } else if (seq === '\\t') {
-                bytes = encoder.encode('\t');
-            } else if (seq.startsWith('\\x1b[')) {
-                const code = seq.replace('\\x1b[', '\x1b[');
-                bytes = encoder.encode(code);
-            } else {
-                bytes = encoder.encode(seq);
-            }
-            try { tab.ws.send(bytes); } catch { /* ignore */ }
-            tab.term?.focus();
+            const mod = btn.dataset.mod;
+            const next = !keyMod[mod];
+            keyMod.ctrl = false;
+            keyMod.alt = false;
+            keyMod[mod] = next;
+            syncKeyModButtons();
+            activeTab()?.term?.focus(); // keep typing flowing into xterm
         });
+    });
+
+    els.keybar.querySelectorAll('.term-key[data-seq]').forEach((btn) => bindKeybarSeqKey(btn, keybarRepeatStoppers));
+
+    // A held key must not keep repeating after the app loses focus.
+    window.addEventListener('blur', () => {
+        for (const stop of keybarRepeatStoppers) stop();
     });
 }
 

@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.78.0] - 2026-12-28
+### Added
+- Terminal PWA: mobile key bar above the Android keyboard — three groups of four keys
+  (Ctrl, Alt, Esc, Tab · ← ↑ ↓ → · Home, End, PgUp, PgDn). Arrows repeat while held;
+  sticky Ctrl/Alt turn the next typed letter into its control/meta key (Ctrl+C, Ctrl+L,
+  Alt+b …) and Ctrl+←/→ jump by word; PgUp/PgDn drive pagers (ethos-nas#591, #593).
+
 ## [2.77.7] - 2026-12-28
 ### Fixed
 - API rate limiting disabled for authenticated users

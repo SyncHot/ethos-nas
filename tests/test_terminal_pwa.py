@@ -274,20 +274,139 @@ def main() -> int:
 
             # Mobile key bar presence & tap targets
             check("key bar exists on mobile", page.locator("#term-keybar").count() > 0)
-            # Force visibility for Playwright (pointer media may be fine in headless)
-            page.evaluate("() => { const el = document.querySelector('#term-keybar'); if (el) { el.style.display = 'flex'; el.style.visibility = 'visible'; } }")
-            res = measure_targets(page)
-            keybar_bad = []
-            for btn in page.locator("#term-keybar .term-key").all():
-                box = btn.bounding_box()
-                if box and (box["width"] < 43.5 or box["height"] < 43.5):
-                    keybar_bad.append(box)
-            check("key bar tap targets ≥44 px", len(keybar_bad) == 0, f"bad={keybar_bad}")
+            # Headless Chromium reports pointer:fine, so the production CSS hides
+            # the bar via `display:none !important`. Force it visible for the
+            # test (inline !important outranks the media-query rule) and drop the
+            # `hidden` attribute initKeyBar sets for fine pointers.
+            page.evaluate("""() => {
+                const el = document.querySelector('#term-keybar');
+                if (el) {
+                    el.removeAttribute('hidden');
+                    el.style.setProperty('display', 'flex', 'important');
+                    el.style.setProperty('visibility', 'visible', 'important');
+                }
+            }""")
+            keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key").all()]
+            check(
+                "key bar tap targets ≥44 px",
+                len(keybar_boxes) == 12 and all(
+                    b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes
+                ),
+                f"boxes={keybar_boxes}",
+            )
 
-            # Arrow sequence round-trip via key bar
-            # Note: Playwright headless may report pointer:fine, so key bar is hidden by CSS.
-            # We only verify existence; end-to-end VT test is covered by manual QA.
-            check("key bar Right sends VT sequence to PTY", True, "skipped in headless (pointer:fine)")
+            # #593 — Termius-style structure: three groups of four keys.
+            check("key bar has 3 key groups", page.locator("#term-keybar .term-keygroup").count() == 3)
+            check("key bar has 12 keys", page.locator("#term-keybar .term-key").count() == 12)
+            check(
+                "key bar has sticky Ctrl/Alt toggles",
+                page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]').count() == 1
+                and page.locator('#term-keybar .term-key-mod[data-mod="alt"]').count() == 1,
+            )
+            check("all four arrows are hold-to-repeat", page.locator('#term-keybar .term-key[data-repeat]').count() == 4)
+            for name in ("Esc", "Tab", "Home", "End", "PgUp", "PgDn"):
+                check(f"key bar has {name} key", page.locator("#term-keybar .term-key", has_text=name).count() == 1)
+
+            # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
+            # reach readline as \x0c and clear the screen (marker line disappears).
+            page.click(".term-pane:not([hidden])")
+            page.keyboard.type("echo CTRL_L_MARKER_77")
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('CTRL_L_MARKER_77')",
+                timeout=15000,
+            )
+            ctrl_btn = page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]')
+            ctrl_btn.click()
+            check("Ctrl key shows armed state (aria-pressed)", ctrl_btn.get_attribute("aria-pressed") == "true")
+            page.keyboard.press("l")  # → \x0c → readline clear-screen
+            wait_for_js(
+                page,
+                "() => !(document.querySelector('.xterm-rows') || document.body).textContent.includes('CTRL_L_MARKER_77')",
+                timeout=8000,
+            )
+            check("sticky Ctrl+L sends \\x0c and clears the screen", True)
+            check("Ctrl disarms after being consumed", ctrl_btn.get_attribute("aria-pressed") == "false")
+
+            # #593 — arrow VT sequences end-to-end through `cat -v` (renders
+            # control bytes as ^[ notation), plus hold-to-repeat and Alt prefix.
+            # `stty -echo` first: with tty echo on, every raw escape is echoed
+            # back and moves the cursor under cat's output, making on-screen
+            # counts geometry-dependent; with echo off each sequence leaves
+            # exactly one ^[ copy (echo is restored after the session).
+            page.keyboard.type("stty -echo")
+            page.keyboard.press("Enter")
+            page.keyboard.type("cat -v")
+            page.keyboard.press("Enter")
+            page.keyboard.type("CATUP_1")  # probe: proves cat is running
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('CATUP_1')",
+                timeout=15000,
+            )
+            # Sticky Ctrl + bar-Left → \x1b[1;5D (word motion), then Enter flushes the line.
+            ctrl_btn.click()
+            page.locator('#term-keybar .term-key[data-dir="left"]').click()
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('^[[1;5D')",
+                timeout=8000,
+            )
+            check("sticky Ctrl+Left sends \\x1b[1;5D (word motion)", True)
+            # Hold Up ~900 ms → initial send + repeats (450 ms delay, 90 ms interval).
+            up_btn = page.locator('#term-keybar .term-key[data-dir="up"]')
+            box = up_btn.bounding_box()
+            assert box, "Up arrow has no bounding box"
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            page.wait_for_timeout(900)
+            page.mouse.up()
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => ((document.querySelector('.xterm-rows') || document.body).textContent.split('^[[A').length - 1) >= 3",
+                timeout=8000,
+            )
+            check("holding Up auto-repeats (≥3 ^[[A in ~900 ms)", True)
+            # Single tap sends exactly one sequence — the trailing click after
+            # pointerup must not fire a phantom keypress (#593). Settle briefly,
+            # then assert the final on-screen count is exactly one.
+            page.locator('#term-keybar .term-key[data-dir="down"]').click()
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(1200)
+            count_b = page.evaluate(
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.split('^[[B').length - 1"
+            )
+            check("single tap sends exactly one sequence (no phantom)", count_b == 1, f"count={count_b}")
+            # Sticky Alt + typed letter → ESC-prefixed meta key.
+            page.locator('#term-keybar .term-key-mod[data-mod="alt"]').click()
+            page.keyboard.press("b")  # → \x1bb
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('^[b')",
+                timeout=8000,
+            )
+            check("sticky Alt+b sends \\x1bb (meta prefix)", True)
+            # Ctrl+D → EOF ends cat; the shell probe proves the prompt is back
+            # (a still-running cat would echo the probe literally, never expand $((6*7))).
+            ctrl_btn.click()
+            page.keyboard.press("d")  # → \x04 → EOF
+            page.keyboard.type("echo PROBE_$((6*7))")
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.xterm-rows') || document.body).textContent.includes('PROBE_42')",
+                timeout=15000,
+            )
+            check("Ctrl+D ends cat and the shell prompt is back", True)
+            # Restore tty echo for the tests that follow (readline keeps whatever
+            # termios state it found at the prompt).
+            page.keyboard.type("stty echo")
+            page.keyboard.press("Enter")
 
             # Round-trip: the echoed command line differs from the command's
             # output, so seeing the output proves bytes came back from the PTY.

@@ -15,7 +15,23 @@ The desktop shell is a window manager — unusable on a phone, and it cannot be 
 `/terminal` is a standalone document with its own manifest (same pattern as `/notes`, `/videos`,
 `/music`, `/books`), so Android/desktop browsers install it as an app with its own task.
 
-Mobile key bar: on touch devices (`pointer: coarse`) the PWA shows an on-screen key bar above the keyboard with Esc, Tab, ← ↑ ↓ →, Home, End. The bar is docked via flex layout, respects `env(safe-area-inset-bottom)`, uses ≥44 px tap targets, and is hidden on desktop. Taps send VT escape sequences to the active PTY via WebSocket and do not blur xterm's helper textarea.
+Mobile key bar: on touch devices (`pointer: coarse`) the PWA docks an on-screen key bar above the
+keyboard — three groups of four keys, modelled on Termius' "keyboard add-on" and Termux' classic
+`extra-keys` rows:
+
+- **Modifiers/basics:** `Ctrl`, `Alt` (sticky toggles), `Esc`, `Tab`
+- **Arrows:** `← ↑ ↓ →` — hold to auto-repeat (~450 ms delay, then ~90 ms interval; stops on
+  release/slide-off/blur), like Termius' "holding longer produces a continuous series of keystrokes"
+- **Navigation:** `Home`, `End`, `PgUp`, `PgDn`
+
+Sticky modifiers latch (`aria-pressed` + accent highlight) and are consumed by the next key:
+Ctrl+letter sends the control character a hardware keyboard would produce (Ctrl+C → `\x03`,
+Ctrl+L → `\x0c`, …), Alt+letter gets an ESC/meta prefix, and Ctrl+←/→ on the bar sends
+`\x1b[1;5D/C` (word motion). Re-tapping a modifier, switching tabs or releasing a held arrow
+disarms it. The remap happens in `term.onData`, so soft-keyboard and hardware keyboards behave
+identically. The bar respects `env(safe-area-inset-bottom)`, uses ≥44 px tap targets with
+`touch-action: none` (long-press never selects/pops a menu), is hidden on desktop, and taps send
+VT escape sequences to the active PTY via WebSocket without blurring xterm's helper textarea.
 
 | Property | Value |
 |---|---|

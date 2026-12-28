@@ -379,10 +379,10 @@ button, select, input { color: inherit; font: inherit; }
 }
 @keyframes termTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-/* ── mobile key bar ─────────────────────────────────────────────────────── */
+/* ── mobile key bar (Termius-style: three groups of four above the keyboard) ── */
 .term-keybar {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 6px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     background: var(--surface-1);
@@ -392,8 +392,12 @@ button, select, input { color: inherit; font: inherit; }
 @media (pointer: fine) {
     .term-keybar { display: none !important; }
 }
+.term-keygroup {
+    display: flex;
+    gap: 6px;
+}
 .term-key {
-    flex: 1 1 calc(25% - 6px);
+    flex: 1 1 0;
     min-width: 44px;
     height: 44px;
     padding: 0;
@@ -404,6 +408,16 @@ button, select, input { color: inherit; font: inherit; }
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+    /* Long-press repeat must not select text, pop the context menu or scroll. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 .term-key:hover { border-color: var(--accent); }
 .term-key:active { background: var(--surface-1); }
+.term-key-mod[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
