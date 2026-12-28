@@ -11,6 +11,20 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.84.0] - 2026-12-28
+
+### Removed
+
+- Settings: **Tasks section removed** (#615, EPIC #613) — scheduled backups and
+  cron jobs now have one home: the core **Cron Jobs** app (Enable/Disable
+  toggles included). The `/api/tasks` registry backend stays for the backup
+  scheduler.
+
+### Fixed
+
+- Tests: `test_app_ui` no longer expects the removed Sharing section (#614
+  leftover).
+
 ## [2.83.0] - 2026-12-28
 
 ### Added
