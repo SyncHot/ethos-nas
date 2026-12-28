@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.5] - 2026-12-28
+
+### Changed
+
+- **Terminal PWA: buttons and controls are ~60 % smaller** (#742) — the on-screen keyboard keys,
+  menu buttons, tab close/add buttons, suggestion chips and the login form rendered at the old
+  44 px touch-target size and dominated the screen; they now render as compact 18 px controls,
+  giving the terminal itself much more room. Both themes, no layout regressions.
+
 ## [2.93.4] - 2026-12-28
 
 ### Fixed
