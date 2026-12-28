@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T07:42:39+00:00",
+  "generated_at": "2026-12-28T08:50:59+00:00",
   "latest": {
-    "version": "2.79.1",
-    "git_sha": "f776bcf",
-    "git_sha_full": "f776bcfdfe6516dd290552c3e85be843abe7cbf3",
-    "build": 1445,
-    "released_at": "2026-12-28T07:42:39+00:00",
-    "notes": "Download manager: BOM/whitespace/gzip-wrapped .torrent files now parse; rejected files report why (HTML/login page, plain text, corrupt bytes)",
-    "artifact": "dist/v2.79.1.tar.gz",
-    "sha256": "44c40002d44b5050e0c2263354b120023edac698825d330aa3f9c8729b944d2f",
-    "artifact_size": 13973415
+    "version": "2.80.0",
+    "git_sha": "9bfbbcc",
+    "git_sha_full": "9bfbbcc5c97813104d6132106c6f821037901e9a",
+    "build": 1450,
+    "released_at": "2026-12-28T08:50:59+00:00",
+    "notes": "Package Center: new Browser apps tab (download-only browser extensions); Settings extension card removed",
+    "artifact": "dist/v2.80.0.tar.gz",
+    "sha256": "307371c22f1a2ec0fdf03bfa22b33573f6717681e36eb9752826030f15021402",
+    "artifact_size": 13977065
   },
   "releases": [
+    {
+      "version": "2.80.0",
+      "git_sha": "9bfbbcc",
+      "git_sha_full": "9bfbbcc5c97813104d6132106c6f821037901e9a",
+      "build": 1450,
+      "released_at": "2026-12-28T08:50:59+00:00",
+      "notes": "Package Center: new Browser apps tab (download-only browser extensions); Settings extension card removed",
+      "artifact": "dist/v2.80.0.tar.gz",
+      "sha256": "307371c22f1a2ec0fdf03bfa22b33573f6717681e36eb9752826030f15021402",
+      "artifact_size": 13977065
+    },
     {
       "version": "2.79.1",
       "git_sha": "f776bcf",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.69.1.tar.gz",
       "sha256": "039d9f89b7f45cddd617db772f83643744107c964ba5582f3808a32bc47f783e",
       "artifact_size": 13876796
-    },
-    {
-      "version": "2.69.0",
-      "git_sha": "0044c78",
-      "git_sha_full": "0044c78ceaf55d063d0d0c243ed644439f788e28",
-      "build": 1357,
-      "released_at": "2026-12-26T00:29:40+00:00",
-      "notes": "Downloads: queue .nzb uploads as tasks with file/segment metadata (NNTP client follows)",
-      "artifact": "dist/v2.69.0.tar.gz",
-      "sha256": "28c7fedfdd3a61f6924f27f0ae816faf5aa2ec9400c7d809f2823871279a2d86",
-      "artifact_size": 13873698
     }
   ]
 }
