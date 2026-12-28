@@ -511,6 +511,26 @@ def main() -> int:
                 timeout=8000,
             )
             check("sticky Alt+b sends \\x1bb (meta prefix)", True)
+            # #599 QA — the generic ctrlChar remap covers the rest of the
+            # Ctrl+letter checklist (R/A/E/U/K/W) plus Alt+f; every single-char
+            # consumption disarms, so re-arm before each letter. Count exact WS
+            # frames through the TrackedWS wrapper: under `cat -v` the tty is in
+            # canonical mode, so ^U/^W are eaten by the line discipline and the
+            # bytes stay line-buffered until a newline — the frame log is the
+            # reliable proof of the keybar→PTY path (screen state is not).
+            for _letter in ("r", "a", "e", "u", "k", "w"):
+                ctrl_btn.click()
+                page.keyboard.press(_letter)
+            page.locator('#term-keybar .term-key-mod[data-mod="alt"]').click()
+            page.keyboard.press("f")  # → \x1bf
+            mods_ok = page.evaluate(
+                "() => ['\\x12', '\\x01', '\\x05', '\\x15', '\\x0b', '\\x17', '\\x1bf']"
+                ".every((m) => (window.__sentLog || []).includes(m))"
+            )
+            check("sticky Ctrl+R/A/E/U/K/W and Alt+f send their control/meta bytes", mods_ok)
+            # Flush any line-buffered residue under cat so the next ^D sees an
+            # empty buffer and delivers real EOF (canonical-mode semantics).
+            page.keyboard.press("Enter")
             # Ctrl+D → EOF ends cat; the shell probe proves the prompt is back
             # (a still-running cat would echo the probe literally, never expand $((6*7))).
             ctrl_btn.click()
