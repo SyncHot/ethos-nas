@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.83.0] - 2026-12-28
+
+### Added
+
+- Terminal PWA: **gesture layer** (#595) — long-press + drag on an arrow steers
+  the auto-repeat stream onto adjacent arrows (continuous, no restart delay;
+  #594 stop paths unchanged), and a double-tap on the key-bar background
+  (never a key) inserts Tab. Keys keep single-tap semantics; the phantom-click
+  guard is untouched.
+
 ## [2.82.0] - 2026-12-28
 
 ### Added
