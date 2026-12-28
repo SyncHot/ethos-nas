@@ -65,7 +65,6 @@ SECTIONS = [
     ("system", '[data-testid="settings-system-card"]'),
     ("packages", '[data-testid="pkg-data-root"]'),
     ("maintenance", '[data-testid="settings-caches-card"]'),
-    ("tasks", '[data-testid="settings-tasks-card"]'),
     ("power", '[data-testid="settings-power-card"]'),
     ("users", ".ui-table"),
     ("groups", '[data-testid="settings-groups-panel"]'),

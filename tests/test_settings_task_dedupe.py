@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Settings OS-update task dedupe (Playwright).
 
-Regression for the Tasks panel stacking identical "Updating Ubuntu" rows:
-re-rendering Settings while an apt job runs re-attached to the job by starting
-a *new* watcher (and task row) each time. There must be exactly one row no
-matter how often the System section is opened, and it must finish cleanly.
+Regression for stacking identical "Updating Ubuntu" rows in the global progress
+panel (core/progress.js): re-rendering Settings while an apt job runs re-attached
+to the job by starting a *new* watcher (and task row) each time. There must be
+exactly one row no matter how often the System section is opened, and it must
+finish cleanly. (The Settings Tasks section was removed in #615 — the row lives
+in the global panel, independent of any Settings section.)
 
 Run: .venv/bin/python tests/test_settings_task_dedupe.py
 """
