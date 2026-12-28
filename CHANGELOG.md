@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.89.0] - 2026-12-28
+
+### Changed
+
+- **Settings → one “System & updates” section** (#619, EPIC #613) — the Updates (EthOS core
+  release, Android APKs, Music/Books/Terminal PWA links) and System (Ubuntu package updates,
+  EthOS OS image A/B install, reboot-required card) sections merged into a single surface with
+  readable groups. No backend changes (`/api/system/*`, `/api/app/*` untouched); restart/shutdown
+  stay in the Storage app’s Maintenance danger zone (#618). Settings no longer has separate
+  Updates/System entries.
+
 ## [2.88.0] - 2026-12-28
 
 ### Changed
