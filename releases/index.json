@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T08:50:59+00:00",
+  "generated_at": "2026-12-28T10:31:28+00:00",
   "latest": {
-    "version": "2.80.0",
-    "git_sha": "9bfbbcc",
-    "git_sha_full": "9bfbbcc5c97813104d6132106c6f821037901e9a",
-    "build": 1450,
-    "released_at": "2026-12-28T08:50:59+00:00",
-    "notes": "Package Center: new Browser apps tab (download-only browser extensions); Settings extension card removed",
-    "artifact": "dist/v2.80.0.tar.gz",
-    "sha256": "307371c22f1a2ec0fdf03bfa22b33573f6717681e36eb9752826030f15021402",
-    "artifact_size": 13977065
+    "version": "2.81.0",
+    "git_sha": "d6e507d",
+    "git_sha_full": "d6e507d86c0815023b761869c8060564de8bcf62",
+    "build": 1455,
+    "released_at": "2026-12-28T10:31:28+00:00",
+    "notes": "Terminal: special-characters row (/ | ~ - _ .) on the mobile key bar with sticky Ctrl/Alt support; Settings: duplicate Sharing section removed",
+    "artifact": "dist/v2.81.0.tar.gz",
+    "sha256": "2d05972e0e2bd6acc99717bf99e83a526990fc024a053176ecef5148d3fd186c",
+    "artifact_size": 13977772
   },
   "releases": [
+    {
+      "version": "2.81.0",
+      "git_sha": "d6e507d",
+      "git_sha_full": "d6e507d86c0815023b761869c8060564de8bcf62",
+      "build": 1455,
+      "released_at": "2026-12-28T10:31:28+00:00",
+      "notes": "Terminal: special-characters row (/ | ~ - _ .) on the mobile key bar with sticky Ctrl/Alt support; Settings: duplicate Sharing section removed",
+      "artifact": "dist/v2.81.0.tar.gz",
+      "sha256": "2d05972e0e2bd6acc99717bf99e83a526990fc024a053176ecef5148d3fd186c",
+      "artifact_size": 13977772
+    },
     {
       "version": "2.80.0",
       "git_sha": "9bfbbcc",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.70.0.tar.gz",
       "sha256": "776f3293e613a8f3acaa0035141dc0839f23b45911940b8bee5465fefa0500c9",
       "artifact_size": 13887346
-    },
-    {
-      "version": "2.69.1",
-      "git_sha": "d5b348e",
-      "git_sha_full": "d5b348e08728c9d94605d4b7b4edef0ce772f542",
-      "build": 1359,
-      "released_at": "2026-12-26T01:28:53+00:00",
-      "notes": "Downloads: transfer-level retries are now visible in the tasks API (attempt n/10 + last error) and unreachable hosts fail fast after 3 attempts instead of burning minutes of backoff (#512)",
-      "artifact": "dist/v2.69.1.tar.gz",
-      "sha256": "039d9f89b7f45cddd617db772f83643744107c964ba5582f3808a32bc47f783e",
-      "artifact_size": 13876796
     }
   ]
 }
