@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.86.0] - 2026-12-28
+
+### Changed
+
+- **Security app → Login guard tab** (#629, umbrella #616 complete) — the Settings →
+  Sign-in section (brute-force config, trusted-IP allowlist, blocked addresses with
+  manual unlock) moved into the core Security app as a new “Login guard” tab. No backend
+  changes; `/api/security/login-guard` untouched. Settings no longer has a Sign-in entry.
+
 ## [2.85.0] - 2026-12-28
 
 ### Changed
