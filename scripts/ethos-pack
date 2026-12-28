@@ -250,6 +250,30 @@ def _normalize_manifest(pkg_dir: Path, manifest: dict, base_url: str) -> tuple[d
     return normalized, size
 
 
+def _browser_index_entry(normalized: dict):
+    """Resolve a package's `browser` declaration to a downloadable index entry.
+
+    Browser extension packages are download-only (EPIC ethos-nas#604): the
+    signed index carries the artifact URL + sha256 so Package Center cards can
+    offer the download without fetching a manifest — the same reason
+    `system_requires` is indexed. Returns None for every other package.
+    """
+    browser = normalized.get("browser")
+    if not isinstance(browser, dict):
+        return None
+    artifact = str(browser.get("artifact") or "")
+    for item in normalized.get("files") or []:
+        path = str(item.get("path") or "")
+        if path == artifact or path.rsplit("/", 1)[-1] == artifact:
+            return {
+                "target": str(browser.get("target") or ""),
+                "artifact": artifact,
+                "url": item.get("url"),
+                "sha256": item.get("sha256"),
+            }
+    return None
+
+
 def cmd_build(args) -> int:
     repo = Path(args.repo).resolve()
     base_url = args.base_url.rstrip("/")
@@ -283,6 +307,10 @@ def cmd_build(args) -> int:
             # Host software the package needs (probed by services/system_deps.py).
             # Kept in the index so cards can badge it without fetching a manifest.
             "system_requires": list(normalized.get("system_requires") or []),
+            # Download-only browser extension artifact (url + sha256), None for
+            # every other package — lets the Browser apps tab render without a
+            # manifest fetch (EPIC ethos-nas#604).
+            "browser": _browser_index_entry(normalized),
             "screenshots": normalized.get("screenshots") or [],
             "changelog": _changelog_text(normalized.get("changelog")),
             "manifest_url": f"{base_url}/{normalized['id']}/manifest.json",

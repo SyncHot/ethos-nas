@@ -42,6 +42,7 @@ const TABS = [
     { id: 'installed', label: 'Installed', title: 'Installed Packages', subtitle: 'Services, native windows and engine packages on this NAS.' },
     { id: 'updates', label: 'Updates', title: 'Package Updates', subtitle: 'Versions newer than the installed ones.' },
     { id: 'pwa', label: 'Phone apps', title: 'Phone Apps', subtitle: 'Installable phone apps (PWAs) served by this NAS.' },
+    { id: 'browser', label: 'Browser apps', title: 'Browser Apps', subtitle: 'Browser extensions from the signed catalog — download the zip and load it in your browser.' },
     { id: 'sources', label: 'Sources', title: 'Package Sources', subtitle: 'Signed repositories and their trust level.' },
 ];
 
@@ -490,7 +491,7 @@ function _renderFilterBar() {
 function _syncToolbar() {
     const root = shell?.root;
     if (!root) return;
-    const catalogTab = _pkg.tab !== 'sources' && _pkg.tab !== 'pwa';
+    const catalogTab = _pkg.tab !== 'sources' && _pkg.tab !== 'pwa' && _pkg.tab !== 'browser';
     const search = root.querySelector('#pkgSearchWrap');
     if (search) search.hidden = !catalogTab;
     const filters = root.querySelector('#pkgFilterBar');
@@ -535,6 +536,8 @@ function _renderContent() {
         _renderUpdates(content);
     } else if (_pkg.tab === 'pwa') {
         _renderPwa(content);
+    } else if (_pkg.tab === 'browser') {
+        _renderBrowser(content);
     } else if (_pkg.tab === 'sources') {
         _renderSources(content);
     } else {
@@ -543,7 +546,9 @@ function _renderContent() {
 }
 
 function _renderCatalog(content) {
-    const packages = _pkg.catalog.filter(_matches);
+    // Browser extension packages live on their own tab (download-only, never
+    // installed on the NAS — EPIC ethos-nas#604); keep them out of Available.
+    const packages = _pkg.catalog.filter((p) => !p.browser && _matches(p));
     if (!_pkg.sources.length) {
         content.innerHTML = emptyState({
             icon: 'package',
@@ -683,6 +688,96 @@ function _pwaCard(app) {
                 </ol>
             </details>
         </article>`;
+}
+
+// ── Browser apps shelf (EPIC ethos-nas#604) ─────────────────────────────
+// Catalog-driven cards for download-only browser extension packages: the zip
+// is for the operator's browser, never for the NAS, so a card offers Download
+// instead of Install. Same .ui-*/.pkg-card-* vocabulary as every other shelf.
+const BROWSER_LABELS = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox', opera: 'Opera', brave: 'Brave' };
+
+function _browserLabel(target) {
+    return BROWSER_LABELS[String(target || '').toLowerCase()] || 'Browser';
+}
+
+function _renderBrowser(content) {
+    const packages = _pkg.catalog.filter((p) => p.browser);
+    if (!_pkg.sources.length) {
+        // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
+        content.innerHTML = emptyState({
+            icon: 'package',
+            title: 'No package sources yet',
+            hint: 'Add a signed repository to browse packages.',
+            action: { label: 'Add source', id: 'add-source' },
+        });
+        wireStateActions(content, { 'add-source': () => _addSourceDialog() });
+        return;
+    }
+    if (!packages.length) {
+        // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
+        content.innerHTML = emptyState({ icon: 'download', title: 'No browser apps', hint: 'The signed catalog has no browser extensions yet.' });
+        return;
+    }
+    // pi-lens-ignore: no-inner-html-js, no-inner-html -- templates escape every interpolated value (frontend contract)
+    content.innerHTML = `<div class="ui-grid" data-testid="pkg-browser-grid">
+        ${packages.map(_browserCard).join('')}</div>
+        <p class="ui-muted">Browser extensions run in your browser, not on this NAS — download the zip, unpack it and load it via chrome://extensions (Developer mode → “Load unpacked”).</p>`;
+    content.querySelectorAll('[data-card-id]').forEach((card) => {
+        card.addEventListener('click', (ev) => {
+            if (ev.target.closest('a') || ev.target.closest('button')) return;
+            _openDetail(card.dataset.cardId);
+        });
+    });
+}
+
+function _browserCard(pkg) {
+    const b = pkg.browser || {};
+    const label = `Download for ${_browserLabel(b.target)}`;
+    const sha = String(b.sha256 || '');
+    return `
+        <article data-card-id="${escapeAttr(pkg.id)}" data-testid="pkg-card-${escapeAttr(pkg.id)}" class="ui-panel ui-card pkg-card">
+            <div class="pkg-card-head">
+                <div class="ui-card-icon">${_icon(pkg, 28)}</div>
+                <div class="pkg-card-title">
+                    <h2>${escapeHtml(pkg.name)}</h2>
+                    <p class="ui-muted">v${escapeHtml(pkg.version)} · ${escapeHtml(pkg.category || 'other')}</p>
+                    <div class="pkg-card-caps"><span class="ui-tag is-info" data-testid="pkg-browser-target-${escapeAttr(pkg.id)}">${escapeHtml(_browserLabel(b.target))} extension</span></div>
+                </div>
+                ${_trustBadge(pkg)}
+            </div>
+            <p class="ui-muted pkg-card-desc">${escapeHtml(pkg.description || '')}</p>
+            <div class="pkg-card-foot ui-row">
+                <a class="ui-btn small primary" href="${escapeAttr(b.url || '#')}" download data-testid="pkg-browser-download-${escapeAttr(pkg.id)}" title="Download the extension zip (sha256 ${escapeAttr(sha)})">${uiIcon('download', ICON_SIZES.sm)} ${label}</a>
+            </div>
+            ${sha ? `<p class="ui-muted" style="font-size:11px;margin-top:6px;" title="SHA-256 of the signed artifact">sha256:${escapeHtml(sha.slice(0, 12))}…</p>` : ''}
+        </article>`;
+}
+
+async function _openBrowserDetail(pkg) {
+    const detail = await _fetchDetail(pkg) || pkg;
+    const b = detail.browser || {};
+    const label = `Download for ${_browserLabel(b.target)}`;
+    const body = `
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
+            <div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border-radius:12px;">${_icon(detail, 34)}</div>
+            <div>
+                <div style="font-size:16px;font-weight:700;">${escapeHtml(detail.name)}</div>
+                <div style="font-size:12px;color:var(--text-3);">v${escapeHtml(detail.version)} · ${escapeHtml(detail.author || 'unknown')} · ${_trustBadge(detail)}</div>
+            </div>
+        </div>
+        <p style="font-size:13px;line-height:1.55;color:var(--text-2);">${escapeHtml(detail.description || '')}</p>
+        ${detail.changelog ? `<p style="font-size:12px;color:var(--text-2);white-space:pre-wrap;">${escapeHtml(detail.changelog)}</p>` : ''}
+        <div class="ui-panel-body" style="margin-top:10px;">
+            <a class="ui-btn small primary" href="${escapeAttr(b.url || '#')}" download data-testid="pkg-browser-download-detail-${escapeAttr(detail.id)}" title="SHA-256: ${escapeAttr(String(b.sha256 || ''))}">${uiIcon('download', ICON_SIZES.sm)} ${label}</a>
+            ${b.sha256 ? `<div style="font-size:11px;color:var(--text-3);margin-top:6px;word-break:break-all;">sha256: ${escapeHtml(String(b.sha256))}</div>` : ''}
+        </div>
+        <ol class="ui-muted" style="font-size:12px;line-height:1.6;margin:10px 0 0;padding-left:18px;">
+            <li>Download the zip and unpack it to a folder.</li>
+            <li>Open <code>chrome://extensions</code> (or your browser's extension page).</li>
+            <li>Enable <strong>Developer mode</strong>, then choose <strong>“Load unpacked”</strong> and select the unpacked folder.</li>
+        </ol>
+        <div style="font-size:12px;color:var(--text-3);margin-top:8px;">Source: ${escapeHtml(detail.source_name || detail.source || '')}${detail.key_id ? ` · key ${escapeHtml(detail.key_id)}` : ''}</div>`;
+    await showFormModal({ title: detail.name, width: '620px', confirmLabel: 'Close', bodyHtml: body });
 }
 
 // A short, collapsed "what's changing" note for an update card (issue 406).
@@ -995,6 +1090,11 @@ async function _fetchDetail(pkg) {
 async function _openDetail(pkgId, preset = null) {
     const pkg = _pkg.catalog.find((p) => p.id === pkgId);
     if (!pkg) return;
+    if (pkg.browser) {
+        // Download-only extension package: no install/update/uninstall surface.
+        await _openBrowserDetail(pkg);
+        return;
+    }
     const detail = preset || await _fetchDetail(pkg) || pkg;
     const canInstall = _pkg.isAdmin && !detail.installed && _blockedDeps(detail).length === 0;
     const canUpdate = _pkg.isAdmin && detail.update_available && _blockedDeps(detail).length === 0;

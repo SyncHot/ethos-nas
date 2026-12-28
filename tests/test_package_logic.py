@@ -631,6 +631,84 @@ check(
 )
 check("the manifest itself is never mutated", _manifest_ui["ui"]["port"] == 3000)
 
+# ── Browser extension packages (EPIC ethos-nas#604) ────────────────────────
+print("Browser packages")
+_browser_pkg = {
+    "id": "ethos-chrome-downloader",
+    "name": "EthOS NAS Downloader",
+    "version": "1.2.0",
+    "description": "Browser extension",
+    "icon": "📥",
+    "category": "tools",
+    "runtime": "files",
+    "browser": {"target": "chrome", "artifact": "ext-1.2.0.zip"},
+    "files": [
+        {"url": "https://x/icon.svg", "sha256": HEX, "path": "icon.svg"},
+        {"url": "https://x/ext-1.2.0.zip", "sha256": HEX, "path": "ext-1.2.0.zip"},
+    ],
+}
+check(
+    "browser manifest normalizes",
+    validate_manifest(dict(_browser_pkg))["browser"] == {"target": "chrome", "artifact": "ext-1.2.0.zip"},
+)
+check("plain package has no browser field", validate_manifest(dict(BASE)).get("browser") is None)
+check(
+    "browser without files rejected",
+    not _ok(lambda: validate_manifest({k: v for k, v in _browser_pkg.items() if k != "files"})),
+)
+check(
+    "unknown browser target rejected",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "browser": {"target": "safari", "artifact": "ext-1.2.0.zip"}})),
+)
+check(
+    "missing browser.artifact rejected",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "browser": {"target": "chrome"}})),
+)
+check(
+    "artifact outside files[] rejected",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "browser": {"target": "chrome", "artifact": "other.zip"}})),
+)
+check(
+    "unknown browser field rejected",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "browser": {"target": "chrome", "artifact": "ext-1.2.0.zip", "url": "https://evil/x"}})),
+)
+check(
+    "browser requires runtime files",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "runtime": "compose"})),
+)
+check(
+    "browser + compose rejected",
+    not _ok(lambda: validate_manifest({**_browser_pkg, "compose": {"url": "https://x/c.yml", "sha256": HEX}})),
+)
+
+_idx_entry = {
+    "id": "ethos-chrome-downloader",
+    "name": "EthOS NAS Downloader",
+    "version": "1.2.0",
+    "description": "Browser extension",
+    "icon": "📥",
+    "manifest_url": "https://x/manifest.json",
+    "browser": {"target": "chrome", "artifact": "ext-1.2.0.zip", "url": "https://x/ext-1.2.0.zip", "sha256": HEX},
+}
+check(
+    "index entry keeps the browser artifact",
+    validate_index({"schema": 2, "packages": [dict(_idx_entry)]})["packages"][0]["browser"]["url"]
+    == "https://x/ext-1.2.0.zip",
+)
+check(
+    "index browser url must be https",
+    not _ok(lambda: validate_index({"schema": 2, "packages": [{**_idx_entry, "browser": {**_idx_entry["browser"], "url": "http://x/e.zip"}}]})),
+)
+check(
+    "index entry without browser passes",
+    validate_index({"schema": 2, "packages": [{k: v for k, v in _idx_entry.items() if k != "browser"}]})["packages"][0].get("browser")
+    is None,
+)
+check(
+    "installer rejects browser packages (download-only)",
+    not _ok(lambda: package_installer._installable({"id": "ethos-chrome-downloader", "browser": {"target": "chrome", "artifact": "e.zip"}})),
+)
+
 failed = [n for n, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
 sys.exit(1 if failed else 0)

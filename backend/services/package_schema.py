@@ -67,6 +67,11 @@ PACKAGE_SYSTEM_REQUIRES = frozenset(system_deps.SYSTEM_REQUIREMENTS)
 # the service user; `files` is a declarative bundle with no service at all (a
 # native UI or assets). See docs/app-store.md.
 PACKAGE_RUNTIMES = frozenset({"compose", "venv", "files"})
+# Browser extension packages (`browser` manifest field) are download-only
+# artifacts: the catalog carries the zip so Package Center can offer it, but
+# nothing is deployed on the NAS (EPIC ethos-nas#604). Closed target list —
+# a new browser needs an explicit entry here, not free-form text.
+BROWSER_TARGETS = frozenset({"chrome", "edge", "firefox", "opera", "brave"})
 PACKAGE_WHEEL_ARCHES = frozenset({"x86_64", "aarch64", "any"})
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 # `name[extras]` plus up to four comma-separated version clauses. Deliberately
@@ -195,6 +200,42 @@ def _validate_files(files: Any) -> list[dict]:
             }
         )
     return out
+
+
+def _validate_browser(manifest: dict, files: list[dict], runtime: str) -> Optional[dict]:
+    """Validate the optional `browser` field of a download-only extension package.
+
+    The manifest declares `{target, artifact}`; `ethos-pack build` resolves the
+    artifact to `{url, sha256}` inside the signed index entry so catalog cards
+    can offer the download without fetching a manifest. The artifact must be
+    one of the package's own `files[]` entries — the signature chain then covers
+    it like every other declared file.
+    """
+    browser = manifest.get("browser")
+    if browser is None:
+        return None
+    if not isinstance(browser, dict):
+        raise PackageError("browser must be an object", 400)
+    unknown = sorted(set(browser) - {"target", "artifact"})
+    if unknown:
+        raise PackageError(f"unknown browser field: {unknown[0]}", 400)
+    target = str(browser.get("target") or "").strip().lower()
+    if target not in BROWSER_TARGETS:
+        raise PackageError(
+            f"browser.target must be one of: {', '.join(sorted(BROWSER_TARGETS))}", 400
+        )
+    artifact = str(browser.get("artifact") or "").strip()
+    if not artifact:
+        raise PackageError("browser.artifact is required", 400)
+    paths = {str(item.get("path") or "") for item in files}
+    names = {path.rsplit("/", 1)[-1] for path in paths}
+    if artifact not in paths and artifact not in names:
+        raise PackageError(f"browser.artifact must be listed in files[]: {artifact}", 400)
+    if runtime != "files":
+        raise PackageError("browser packages must use runtime 'files' (download-only)", 400)
+    if manifest.get("compose") or manifest.get("compose_url"):
+        raise PackageError("browser packages cannot declare compose", 400)
+    return {"target": target, "artifact": artifact}
 
 
 def _validate_compose(manifest: dict) -> Optional[dict]:
@@ -604,6 +645,7 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
 
     files = _validate_files(manifest.get("files"))
     python = _validate_python(manifest, runtime, files)
+    browser = _validate_browser(manifest, files, runtime)
     settings = _validate_settings(manifest.get("settings"))
     if settings and not (compose or legacy_compose):
         # Settings exist to feed compose interpolation; a files-only package has
@@ -638,6 +680,7 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
         "compose": compose,
         "files": files,
         "python": python,
+        "browser": browser,
         "settings": settings,
         "data": data,
         "ui": _validate_ui(manifest.get("ui")),
@@ -705,6 +748,15 @@ def validate_index(index: Any) -> dict:
         manifest_sha = entry.get("manifest_sha256")
         if manifest_sha:
             require_sha256(manifest_sha, "manifest_sha256")
+        browser = entry.get("browser")
+        if browser is not None:
+            # Download-only extension packages carry their artifact in the index
+            # entry; the URL must stay HTTPS like every other catalog reference.
+            browser_url = browser.get("url") if isinstance(browser, dict) else None
+            if not isinstance(browser_url, str) or not is_https(browser_url):
+                raise PackageError(
+                    f"Index package {entry['id']}: browser.url must be https", 400
+                )
         out.append(
             {
                 **entry,

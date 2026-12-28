@@ -571,6 +571,16 @@ async def install_package(req: InstallRequest) -> dict:
         manifest = await package_repo.fetch_manifest(entry)
     except PackageError as exc:
         raise _http_error(exc) from None
+    if manifest.get("browser"):
+        # Defense in depth: refuse before a job starts (the installer's
+        # `_installable` guard is the second line, EPIC ethos-nas#604).
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{req.package_id} is a browser extension — download it from the "
+                "'Browser apps' tab; it cannot be installed on the NAS"
+            ),
+        )
     # Defense in depth (#359): shipping an unauthenticated panel on the LAN is
     # a conscious decision — refuse without the explicit ack, whatever client
     # sent the request.

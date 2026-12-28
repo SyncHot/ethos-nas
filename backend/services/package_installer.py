@@ -1435,6 +1435,14 @@ def _write_record(
 
 def _installable(manifest: dict) -> str:
     """Reject a manifest that conflicts with what is already installed."""
+    if manifest.get("browser"):
+        # Download-only extension packages (EPIC ethos-nas#604): the zip is for
+        # the operator's browser, not for the NAS — there is nothing to deploy.
+        raise PackageError(
+            "Browser extension packages are download-only — download the zip from "
+            "the 'Browser apps' tab; they cannot be installed on the NAS",
+            400,
+        )
     installed = {str(p.get("id")) for p in packages_store.load_installed()}
     for conflict_id in manifest.get("conflicts") or []:
         if conflict_id in installed:
