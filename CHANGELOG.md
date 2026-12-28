@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.90.0] - 2026-12-28
+
+### Changed
+
+- **Packages app → Settings tab** (#620, EPIC #613) — the default data folder configuration for
+  Docker-backed packages (set/reset folder + “How it works”) moved from Settings into the core
+  Packages app as a new “Settings” tab. No backend changes (`/api/packages/settings` untouched);
+  `tests/test_package_settings.py` needed no adaptation (it covers the backend schema only).
+  Settings no longer has a Packages section.
+
 ## [2.89.0] - 2026-12-28
 
 ### Changed
