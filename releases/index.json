@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T12:03:47+00:00",
+  "generated_at": "2026-12-28T16:09:41+00:00",
   "latest": {
-    "version": "2.93.1",
-    "git_sha": "369c032",
-    "git_sha_full": "369c032de8b18b4cb4e29740d68e7e92f5643157",
-    "build": 1494,
-    "released_at": "2026-12-28T12:03:47+00:00",
-    "notes": "Downloads: a URL answering with HTML instead of a .torrent now ends as a readable error instead of a silent completed",
-    "artifact": "dist/v2.93.1.tar.gz",
-    "sha256": "2bb248200e87b37f9239f750c707433b3131b3bddf01f95f45a59f0daaf08e6c",
-    "artifact_size": 14003937
+    "version": "2.93.2",
+    "git_sha": "91701a7",
+    "git_sha_full": "91701a76b5579299b265e7b7eb995076b636dc0d",
+    "build": 1498,
+    "released_at": "2026-12-28T16:09:41+00:00",
+    "notes": "Music: searched tracks start playing almost instantly — background stream warm-up fills the cache (#731)",
+    "artifact": "dist/v2.93.2.tar.gz",
+    "sha256": "42442d48e4e2c6e7e32d4a10d52640644040bb9a4a3a33ef8dc46af11bf9662e",
+    "artifact_size": 14007504
   },
   "releases": [
+    {
+      "version": "2.93.2",
+      "git_sha": "91701a7",
+      "git_sha_full": "91701a76b5579299b265e7b7eb995076b636dc0d",
+      "build": 1498,
+      "released_at": "2026-12-28T16:09:41+00:00",
+      "notes": "Music: searched tracks start playing almost instantly — background stream warm-up fills the cache (#731)",
+      "artifact": "dist/v2.93.2.tar.gz",
+      "sha256": "42442d48e4e2c6e7e32d4a10d52640644040bb9a4a3a33ef8dc46af11bf9662e",
+      "artifact_size": 14007504
+    },
     {
       "version": "2.93.1",
       "git_sha": "369c032",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.77.3.tar.gz",
       "sha256": "db4b422926ce25d984cdac7182fd9436d6b4fcca93ce018dfd2eb9989287fe4c",
       "artifact_size": 13953124
-    },
-    {
-      "version": "2.77.2",
-      "git_sha": "44f7a07",
-      "git_sha_full": "44f7a0758906ba2f226578f0bc17b8ab5a85dfba",
-      "build": 1409,
-      "released_at": "2026-12-27T18:38:17+00:00",
-      "notes": "Security: central rate limiting for /api/* and brute-force protection for login",
-      "artifact": "dist/v2.77.2.tar.gz",
-      "sha256": "68f41567cb2a6b2d92248f834b1d814cf7a767a32556de34f35e3f07647657ed",
-      "artifact_size": 13952574
     }
   ]
 }
