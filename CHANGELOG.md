@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.91.0] - 2026-12-28
+
+### Changed
+
+- **Network app → DDNS + Wake-on-LAN cards** (#621, EPIC #613) — the Settings → Remote section
+  (DDNS updater: custom URL / DuckDNS / No-IP / Dynv6, status, recent attempts, check-now) and
+  the Wake-on-LAN half of Settings → Power (entries table, add/edit/delete, magic-packet send)
+  moved into the core Network app as two cards at the bottom of the page. The Settings → Power
+  section is reduced to the auto-shutdown policy only. No backend changes (`/api/ddns/*`,
+  `/api/power/entries*` untouched). Settings no longer has a Remote section.
+
 ## [2.90.0] - 2026-12-28
 
 ### Changed
