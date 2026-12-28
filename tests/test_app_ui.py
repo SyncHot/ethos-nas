@@ -65,13 +65,11 @@ LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js
 SETTINGS_SECTIONS = (
     "updates",
     "system",
-    "maintenance",
     "users",
     "appearance",
     "about",
 )
 SETTINGS_TESTIDS = (
-    "settings-caches-card",
     "core-update-card",
     "core-update-status",
     "core-update-check",

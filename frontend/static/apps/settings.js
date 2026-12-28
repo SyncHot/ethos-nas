@@ -28,7 +28,6 @@ const SECTIONS = [
     { id: 'updates', label: 'Updates', title: 'Updates', subtitle: 'Core releases and the phone apps.' },
     { id: 'system', label: 'System', title: 'System', subtitle: 'Ubuntu release, package updates and reboot state.' },
     { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
-    { id: 'maintenance', label: 'Maintenance', title: 'Maintenance', subtitle: 'Caches, health thresholds and the danger zone.' },
     { id: 'power', label: 'Power', title: 'Power & Wake-on-LAN', subtitle: 'Persisted power entries and Wake-on-LAN magic packets.' },
     { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
     // Admin-only (ticket 184): the rail never shows this section to other roles.
@@ -49,13 +48,6 @@ const APK_APPS = [
     { id: 'video', label: 'EthOS Video', icon: 'video', linkTestId: 'apk-link-video' },
 ];
 
-const CACHE_LABELS = {
-    temp_chunks: 'Abandoned uploads',
-    transcodes: 'Playback transcodes',
-    trash: 'Recycle bin',
-    thumbnails: 'Image thumbnails',
-    video_thumbs: 'Video thumbnails',
-};
 
 let shell = null;
 let navToken = 0;
@@ -925,159 +917,6 @@ async function _rebootServer() {
 // ════════════════════════════════════════════════════════════════════════════
 // Maintenance
 // ════════════════════════════════════════════════════════════════════════════
-
-async function renderMaintenance(isCurrent) {
-    const [usage, health, policy] = await Promise.all([
-        apiRequest('/api/system/storage-usage').catch((err) => {
-            logError('Settings: cache usage unavailable', err?.detail || err?.message);
-            return null;
-        }),
-        apiRequest('/api/health/status').catch((err) => {
-            logError('Settings: health thresholds unavailable', err?.detail || err?.message);
-            return null;
-        }),
-        apiRequest('/api/system/retention/policy').catch((err) => {
-            logError('Settings: retention policy unavailable', err?.detail || err?.message);
-            return null;
-        }),
-    ]);
-    if (!isCurrent()) return;
-
-    const isAdmin = _isAdmin();
-    const monitor = health?.monitor || {};
-    const areas = Object.entries(usage?.areas || {})
-        .sort((a, b) => (Number(b[1]?.bytes) || 0) - (Number(a[1]?.bytes) || 0));
-
-    // Retention policy card body (ticket 155): admin gets an editable field, others a tag.
-    // NOTE: no '#NNN' tokens here — the app-UI guard scans this whole file for hex colours.
-    const retentionHint = policy?.source === 'env'
-        ? `Currently the server-environment default (${Number(policy?.env_default) || 30} day(s)).`
-        : 'Stored — survives restarts.';
-    const retentionBody = isAdmin
-        ? `<div class="ui-fields">
-                ${_numberField('trashRetentionDays', 'Trash retention (days)', policy?.trash_retention_days ?? policy?.env_default, 1, 3650)}
-            </div>
-            <p class="ui-muted">${escapeHtml(retentionHint)}</p>
-            <div class="ui-form-actions">
-                <button class="ui-btn primary" data-testid="retention-save" data-action="retention-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
-            </div>`
-        : '<span class="ui-tag">Admin required</span>';
-
-    const cacheRows = areas.length
-        ? areas.map(([name, area]) => `<tr>
-                <td>${escapeHtml(CACHE_LABELS[name] || name)}</td>
-                <td class="num">${escapeHtml(formatBytes(area.bytes || 0))}</td>
-                <td class="num">${Number(area.files) || 0}</td>
-            </tr>`).join('')
-        : `<tr><td colspan="3">${emptyState({ title: 'Nothing cached', hint: 'Caches and the recycle bin are empty.' })}</td></tr>`;
-
-    shell.view.innerHTML = `
-        <section class="ui-panel" data-testid="settings-caches-card">
-            <div class="ui-toolbar">
-                <div>
-                    <h2>${uiIcon('disk', ICON_SIZES.md)} Caches &amp; recycle bin</h2>
-                    <p class="ui-muted">${usage
-                        ? `${escapeHtml(formatBytes(usage.total_bytes || 0))} in ${Number(usage.total_files) || 0} file(s) — swept automatically`
-                        : 'Cache usage is unavailable.'}</p>
-                </div>
-                <div class="ui-row">
-                    ${isAdmin
-                        ? `<button class="ui-btn small" data-action="cache-sweep">${uiIcon('trash', ICON_SIZES.sm)} Clean now</button>`
-                        : '<span class="ui-tag">Admin required</span>'}
-                </div>
-            </div>
-            <div class="ui-panel-body ui-table-wrap">
-                <table class="ui-table">
-                    <thead><tr><th>Area</th><th class="num">Size</th><th class="num">Files</th></tr></thead>
-                    <tbody>${usage ? cacheRows : `<tr><td colspan="3">${emptyState({ title: 'Storage usage unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`}</tbody>
-                </table>
-            </div>
-            <div class="ui-panel-body" data-testid="retention-policy-row">
-                <p class="ui-muted">Recycle-bin items older than the retention below are removed automatically by the sweeper.</p>
-                ${retentionBody}
-            </div>
-        </section>
-
-        <section class="ui-panel">
-            <div class="ui-toolbar">
-                <div>
-                    <h2>${uiIcon('alert', ICON_SIZES.md)} Danger zone</h2>
-                    <p class="ui-muted">These actions interrupt everyone using the NAS. Settings stay saved.</p>
-                </div>
-                ${isAdmin ? '' : '<span class="ui-tag">Admin required</span>'}
-            </div>
-            <div class="ui-panel-body ui-row">
-                <button class="ui-btn" data-action="restart" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Restart application</button>
-                <button class="ui-btn danger" data-action="reboot" ${isAdmin ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Reboot server</button>
-            </div>
-        </section>`;
-
-    shell.view.querySelector('[data-action="cache-sweep"]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            const summary = await apiRequest('/api/system/retention/sweep', { method: 'POST' });
-            notify({
-                kind: 'success',
-                title: 'Caches cleaned',
-                message: `Freed ${formatBytes(summary?.freed_bytes || 0)} (${summary?.removed_files || 0} item(s))`,
-            });
-            renderSection('maintenance');
-        } catch (err) {
-            logError('Settings: cache sweep failed', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Cleanup failed', message: err?.detail || err?.message || 'Unknown error' });
-            button.disabled = false;
-        }
-    });
-
-    shell.view.querySelector('[data-action="retention-save"]')?.addEventListener('click', async (event) => {
-        const input = document.getElementById('trashRetentionDays');
-        const days = Number(input?.value);
-        if (!Number.isFinite(days) || days < 1 || days > 3650) {
-            notify({ kind: 'error', title: 'Invalid retention', message: 'Enter a whole number of days between 1 and 3650.' });
-            return;
-        }
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await apiRequest('/api/system/retention/policy', { method: 'PUT', body: { trash_retention_days: days } });
-            notify({ kind: 'success', title: 'Retention policy', message: `Trash items are kept for ${days} day(s)` });
-            renderSection('maintenance');
-        } catch (err) {
-            logError('Settings: retention policy save failed', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
-            button.disabled = false;
-        }
-    });
-
-    shell.view.querySelector('[data-action="restart"]')?.addEventListener('click', async () => {
-        const ok = await showConfirm('Restart EthOS NAS', 'Restart the web server? This page reconnects automatically.');
-        if (!ok) return;
-        try {
-            await apiRequest('/api/system/restart', { method: 'POST' });
-            showRestartOverlay();
-        } catch (err) {
-            logError('Settings: restart failed', err?.detail || err?.message);
-            showAlert('Restart failed', err?.detail || err?.message || 'Could not reach the server');
-        }
-    });
-
-    shell.view.querySelector('[data-action="reboot"]')?.addEventListener('click', async () => {
-        const ok = await showConfirm('Reboot server', 'Reboot the entire server? This disconnects all users.', { danger: true });
-        if (!ok) return;
-        try {
-            await apiRequest('/api/system/shutdown', { method: 'POST', body: { action: 'reboot', confirm: true } });
-            notify({ kind: 'info', title: 'Reboot', message: 'The server is rebooting…' });
-        } catch (err) {
-            logError('Settings: reboot failed', err?.detail || err?.message);
-            showAlert('Reboot failed', err?.detail || err?.message || 'Could not reach the server');
-        }
-    });
-
-    const maintenanceText = `Caches are ${usage ? 'reported' : 'unavailable'} · thresholds ${health ? 'loaded' : 'unavailable'}`;
-    if (usage && health) shell.setStatus(maintenanceText, 'ok');
-    else degradeSection(maintenanceText);
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 // Power / Wake-on-LAN
@@ -2563,7 +2402,6 @@ const RENDERERS = {
     updates: renderUpdates,
     system: renderSystem,
     packages: renderPackagesConfig,
-    maintenance: renderMaintenance,
     power: renderPower,
     users: renderUsers,
     groups: renderGroups,

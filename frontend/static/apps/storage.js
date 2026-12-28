@@ -2,12 +2,13 @@
 import { escapeAttr, escapeHtml, formatBytes } from '../core/utils.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { apiRequest, isAdmin } from '../core/api.js';
-import { showConfirm, showFormModal } from '../core/modal.js';
+import { showAlert, showConfirm, showFormModal } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 import { logError } from '../core/logger.js';
 import { notify } from '../core/notification-center.js';
 import { startTask } from '../core/progress.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
+import { showRestartOverlay } from '../core/window-manager.js';
 
 const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
@@ -19,6 +20,7 @@ const SECTIONS = [
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
     { id: 'snapshots', label: 'Snapshots', title: 'Snapshots (btrfs/zfs)', subtitle: 'Browse, restore and roll back filesystem snapshots.', testId: 'storage-tab-snapshots' },
     { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
+    { id: 'maintenance', label: 'Maintenance', title: 'Caches & Cleanup', subtitle: 'Cache areas, recycle-bin retention and the danger zone.', testId: 'storage-tab-maintenance' },
 ];
 
 let shell = null;
@@ -318,6 +320,173 @@ function _wireUsbActions(content) {
     });
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// Maintenance — caches, recycle-bin retention and the danger zone (#618,
+// moved from Settings; health thresholds live in the Overview app, #617)
+// ════════════════════════════════════════════════════════════════════════════
+
+const CACHE_LABELS = {
+    temp_chunks: 'Abandoned uploads',
+    transcodes: 'Playback transcodes',
+    trash: 'Recycle bin',
+    thumbnails: 'Image thumbnails',
+    video_thumbs: 'Video thumbnails',
+};
+
+
+function _numberField(id, label, value, min, max, step = 1) {
+    const text = value == null ? '' : escapeAttr(String(value));
+    return `<div class="ui-field">
+        <label for="${escapeAttr(id)}">${escapeHtml(label)}</label>
+        <input class="ui-input" id="${escapeAttr(id)}" type="number" min="${min}" max="${max}" step="${step}" value="${text}">
+    </div>`;
+}
+
+async function loadMaintenanceTab(isCurrent) {
+    const [usage, policy] = await Promise.all([
+        apiRequest('/api/system/storage-usage').catch((err) => {
+            logError('Storage: cache usage unavailable', err?.detail || err?.message);
+            return null;
+        }),
+        apiRequest('/api/system/retention/policy').catch((err) => {
+            logError('Storage: retention policy unavailable', err?.detail || err?.message);
+            return null;
+        }),
+    ]);
+    if (!isCurrent()) return;
+
+    const areas = Object.entries(usage?.areas || {})
+        .sort((a, b) => (Number(b[1]?.bytes) || 0) - (Number(a[1]?.bytes) || 0));
+
+    // Retention policy card body (ticket 155): admin gets an editable field, others a tag.
+    // NOTE: no '#NNN' tokens here — the app-UI guard scans this whole file for hex colours.
+    const retentionHint = policy?.source === 'env'
+        ? `Currently the server-environment default (${Number(policy?.env_default) || 30} day(s)).`
+        : 'Stored — survives restarts.';
+    const retentionBody = isAdmin()
+        ? `<div class="ui-fields">
+                ${_numberField('trashRetentionDays', 'Trash retention (days)', policy?.trash_retention_days ?? policy?.env_default, 1, 3650)}
+            </div>
+            <p class="ui-muted">${escapeHtml(retentionHint)}</p>
+            <div class="ui-form-actions">
+                <button class="ui-btn primary" data-testid="retention-save" data-action="retention-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
+            </div>`
+        : '<span class="ui-tag">Admin required</span>';
+
+    const cacheRows = areas.length
+        ? areas.map(([name, area]) => `<tr>
+                <td>${escapeHtml(CACHE_LABELS[name] || name)}</td>
+                <td class="num">${escapeHtml(formatBytes(area.bytes || 0))}</td>
+                <td class="num">${Number(area.files) || 0}</td>
+            </tr>`).join('')
+        : `<tr><td colspan="3">${emptyState({ title: 'Nothing cached', hint: 'Caches and the recycle bin are empty.' })}</td></tr>`;
+
+    shell.view.innerHTML = `
+        <section class="ui-panel" data-testid="storage-caches-card">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('disk', ICON_SIZES.md)} Caches &amp; recycle bin</h2>
+                    <p class="ui-muted">${usage
+                        ? `${escapeHtml(formatBytes(usage.total_bytes || 0))} in ${Number(usage.total_files) || 0} file(s) — swept automatically`
+                        : 'Cache usage is unavailable.'}</p>
+                </div>
+                <div class="ui-row">
+                    ${isAdmin()
+                        ? `<button class="ui-btn small" data-action="cache-sweep">${uiIcon('trash', ICON_SIZES.sm)} Clean now</button>`
+                        : '<span class="ui-tag">Admin required</span>'}
+                </div>
+            </div>
+            <div class="ui-panel-body ui-table-wrap">
+                <table class="ui-table">
+                    <thead><tr><th>Area</th><th class="num">Size</th><th class="num">Files</th></tr></thead>
+                    <tbody>${usage ? cacheRows : `<tr><td colspan="3">${emptyState({ title: 'Storage usage unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`}</tbody>
+                </table>
+            </div>
+            <div class="ui-panel-body" data-testid="retention-policy-row">
+                <p class="ui-muted">Recycle-bin items older than the retention below are removed automatically by the sweeper.</p>
+                ${retentionBody}
+            </div>
+        </section>
+
+        <section class="ui-panel">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('alert', ICON_SIZES.md)} Danger zone</h2>
+                    <p class="ui-muted">These actions interrupt everyone using the NAS. Settings stay saved.</p>
+                </div>
+                ${isAdmin() ? '' : '<span class="ui-tag">Admin required</span>'}
+            </div>
+            <div class="ui-panel-body ui-row">
+                <button class="ui-btn" data-action="restart" ${isAdmin() ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Restart application</button>
+                <button class="ui-btn danger" data-action="reboot" ${isAdmin() ? '' : 'disabled'}>${uiIcon('refresh', ICON_SIZES.sm)} Reboot server</button>
+            </div>
+        </section>`;
+
+    shell.view.querySelector('[data-action="cache-sweep"]')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            const summary = await apiRequest('/api/system/retention/sweep', { method: 'POST' });
+            notify({
+                kind: 'success',
+                title: 'Caches cleaned',
+                message: `Freed ${formatBytes(summary?.freed_bytes || 0)} (${summary?.removed_files || 0} item(s))`,
+            });
+            _runSection('maintenance');
+        } catch (err) {
+            logError('Storage: cache sweep failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Cleanup failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
+
+    shell.view.querySelector('[data-action="retention-save"]')?.addEventListener('click', async (event) => {
+        const input = document.getElementById('trashRetentionDays');
+        const days = Number(input?.value);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+            notify({ kind: 'error', title: 'Invalid retention', message: 'Enter a whole number of days between 1 and 3650.' });
+            return;
+        }
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await apiRequest('/api/system/retention/policy', { method: 'PUT', body: { trash_retention_days: days } });
+            notify({ kind: 'success', title: 'Retention policy', message: `Trash items are kept for ${days} day(s)` });
+            _runSection('maintenance');
+        } catch (err) {
+            logError('Storage: retention policy save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
+
+    shell.view.querySelector('[data-action="restart"]')?.addEventListener('click', async () => {
+        const ok = await showConfirm('Restart EthOS NAS', 'Restart the web server? This page reconnects automatically.');
+        if (!ok) return;
+        try {
+            await apiRequest('/api/system/restart', { method: 'POST' });
+            showRestartOverlay();
+        } catch (err) {
+            logError('Storage: restart failed', err?.detail || err?.message);
+            showAlert('Restart failed', err?.detail || err?.message || 'Could not reach the server');
+        }
+    });
+
+    shell.view.querySelector('[data-action="reboot"]')?.addEventListener('click', async () => {
+        const ok = await showConfirm('Reboot server', 'Reboot the entire server? This disconnects all users.', { danger: true });
+        if (!ok) return;
+        try {
+            await apiRequest('/api/system/shutdown', { method: 'POST', body: { action: 'reboot', confirm: true } });
+            notify({ kind: 'info', title: 'Reboot', message: 'The server is rebooting…' });
+        } catch (err) {
+            logError('Storage: reboot failed', err?.detail || err?.message);
+            showAlert('Reboot failed', err?.detail || err?.message || 'Could not reach the server');
+        }
+    });
+
+}
+
+
 const LOADERS = {
     disks: loadDisksTab,
     raid: loadRaidTab,
@@ -326,6 +495,7 @@ const LOADERS = {
     usb: loadUsbTab,
     snapshots: loadSnapshotsTab,
     users: loadUsersTab,
+    maintenance: loadMaintenanceTab,
 };
 
 // ════════════════════════════════════════════════════════════════════════════

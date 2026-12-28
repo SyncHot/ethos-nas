@@ -63,7 +63,6 @@ SECTIONS = [
     ("updates", '[data-testid="core-update-card"]'),
     ("system", '[data-testid="settings-system-card"]'),
     ("packages", '[data-testid="pkg-data-root"]'),
-    ("maintenance", '[data-testid="settings-caches-card"]'),
     ("power", '[data-testid="settings-power-card"]'),
     ("users", ".ui-table"),
     ("groups", '[data-testid="settings-groups-panel"]'),
@@ -283,10 +282,6 @@ def main() -> int:
                 "non-admin can download the release",
                 user_page.locator('[data-testid="core-update-download"]:not([hidden])').count() == 1,
             )
-            user_page.click('[data-testid="settings-nav-maintenance"]')
-            user_page.wait_for_selector('[data-testid="settings-caches-card"]')
-            restart_disabled = user_page.eval_on_selector('[data-action="restart"]', "el => el.disabled")
-            check("non-admin cannot restart", restart_disabled is True)
             # Groups are admin-only (#184): the rail item must not exist at all.
             check(
                 "non-admin has no groups section",
