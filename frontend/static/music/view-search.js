@@ -7,6 +7,7 @@ import * as offline from './offline.js';
 import { $, cardHtml, els, emptyHtml, errorHtml, errorText, esc, hydrateCovers, loadingHtml, rowHtml, toast } from './dom.js';
 import { noteNetworkError } from './net.js';
 import { indexTracks, setQueueContext } from './playback.js';
+import { warmTracks } from './player-ui.js';
 import { pushSearchHistory, searchHistory, ui } from './state.js';
 import { CATEGORIES } from './view-home.js';
 import { stationRowHtml } from './view-radio.js';
@@ -212,6 +213,11 @@ export async function runSearch(query, { append = false, record = true } = {}) {
         indexTracks(state.tracks);
         indexTracks(state.library);
         paintSearchResults();
+        // #731: warm the top results so the first click plays from the NAS
+        // stream cache instead of waiting for a fresh yt-dlp resolve (~8 s,
+        // 25–35 s when a YouTube bot-check retry cycle stacks on top).
+        // Fire-and-forget metadata + URL only — no audio is downloaded.
+        warmTracks(state.tracks, 3);
     } catch (error) {
         if (seq !== ui.searchSeq) return;
         if (append) {

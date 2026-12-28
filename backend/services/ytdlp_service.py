@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -135,24 +136,20 @@ def _is_hls_stream(url: str, ext: str = "") -> bool:
     return "/hls_playlist/" in low or ".m3u8" in low
 
 
-def resolve_stream(video_id: str) -> Tuple[str, str]:
-    """Cached stream URL + content type for the proxy endpoint."""
+# ── Single-flight resolve (#731) ──────────────────────────────────────
+# Warm-up (``/api/music/resolve``), playback (``/api/music/stream``) and the
+# proxy's retry can all ask for the same video within milliseconds. Fired
+# separately, each one runs its own yt-dlp extraction — duplicate work that
+# also multiplies the odds of a YouTube bot-check. The first caller resolves;
+# concurrent callers wait for its result (or failure) instead.
+_inflight_guard = threading.Lock()
+_inflight: Dict[str, Dict[str, Any]] = {}  # video_id -> {"event", "info", "error"}
+
+
+def _cache_stream(video_id: str, url: str, ext: str) -> None:
+    """Store a resolved stream URL (IP-bound, short-lived) under the hard cap."""
     now = time.time()
-    hit = stream_cache.get(video_id)
-    if hit and hit[2] > now:
-        return hit[0], hit[1]
-
-    info = resolve(video_id, fmt=STREAM_FORMAT)
-    url = info["url"]
-    if not url:
-        raise HTTPException(status_code=502, detail="YouTube nie zwróciła strumienia dla tego utworu")
-    if _is_hls_stream(url, info.get("ext") or ""):
-        # Never cache or relay an HLS playlist as audio/mp4: <audio> just stops
-        # silently. The engine's direct-format selector should prevent this.
-        logger.warning("music: engine returned HLS playlist for %r — refusing to cache", video_id)
-        raise HTTPException(status_code=502, detail="Silnik zwrócił playlistę HLS zamiast bezpośredniego strumienia")
-
-    ctype = f"audio/{'mp4' if info['ext'] in ('m4a', 'aac', 'mp4') else 'webm'}"
+    ctype = f"audio/{'mp4' if ext in ('m4a', 'aac', 'mp4') else 'webm'}"
     stream_cache[video_id] = (url, ctype, now + STREAM_CACHE_TTL_SEC)
     if len(stream_cache) > STREAM_CACHE_MAX:
         for stale in [key for key, value in stream_cache.items() if value[2] <= now]:
@@ -161,7 +158,64 @@ def resolve_stream(video_id: str) -> Tuple[str, str]:
         # a long listening session cannot grow the cache without bound.
         while len(stream_cache) > STREAM_CACHE_MAX:
             stream_cache.pop(next(iter(stream_cache)), None)
-    return url, ctype
+
+
+def _resolve_shared(video_id: str) -> dict:
+    """Engine ``/resolve`` in the playback format — single-flight per video.
+
+    The leader performs the extraction, validates it and populates
+    ``stream_cache``; waiters receive the same info dict or the same error.
+    Both ``resolve_stream`` (playback) and ``resolve_any`` (warm-up / debug)
+    go through here, so one track is never extracted twice at once (#731).
+    """
+    with _inflight_guard:
+        flight = _inflight.get(video_id)
+        if flight is None:
+            flight = {"event": threading.Event(), "info": None, "error": None}
+            _inflight[video_id] = flight
+            leader = True
+        else:
+            leader = False
+
+    if not leader:
+        flight["event"].wait()
+        if flight["error"] is not None:
+            raise flight["error"]
+        return flight["info"]
+
+    try:
+        info = resolve(video_id, fmt=STREAM_FORMAT)
+        url = str(info.get("url") or "")
+        if not url:
+            raise HTTPException(status_code=502, detail="YouTube nie zwróciła strumienia dla tego utworu")
+        if _is_hls_stream(url, info.get("ext") or ""):
+            # Never cache or relay an HLS playlist as audio/mp4: <audio> just stops
+            # silently. The engine's direct-format selector should prevent this.
+            logger.warning("music: engine returned HLS playlist for %r — refusing to cache", video_id)
+            raise HTTPException(status_code=502, detail="Silnik zwrócił playlistę HLS zamiast bezpośredniego strumienia")
+    except BaseException as exc:  # noqa: BLE001 — waiters must see the failure too
+        flight["error"] = exc
+        flight["event"].set()
+        with _inflight_guard:
+            _inflight.pop(video_id, None)
+        raise
+
+    _cache_stream(video_id, url, str(info.get("ext") or ""))
+    flight["info"] = info
+    flight["event"].set()
+    with _inflight_guard:
+        _inflight.pop(video_id, None)
+    return info
+
+
+def resolve_stream(video_id: str) -> Tuple[str, str]:
+    """Cached stream URL + content type for the proxy endpoint (single-flight)."""
+    now = time.time()
+    hit = stream_cache.get(video_id)
+    if hit and hit[2] > now:
+        return hit[0], hit[1]
+    info = _resolve_shared(video_id)
+    return str(info["url"]), f"audio/{'mp4' if info['ext'] in ('m4a', 'aac', 'mp4') else 'webm'}"
 
 
 def download(video_id: str) -> dict:
@@ -236,12 +290,19 @@ def version() -> Optional[str]:
 
 
 async def resolve_any(video_id: Optional[str], url: Optional[str]) -> dict:
-    """Metadata + direct stream URL for one video (debug / advanced clients)."""
+    """Metadata + direct stream URL for one video (debug / advanced clients).
+
+    Resolves in the playback format through the single-flight path and
+    populates ``stream_cache``, so the PWA's warm-up calls (upcoming tracks,
+    top search results) turn the next ``/api/music/stream`` into a cache hit
+    instead of a second yt-dlp extraction (#731). Metadata + URL only — no
+    audio bytes are fetched or stored anywhere.
+    """
     vid = extract_video_id(video_id or "", url or "")
     if not vid:
         raise HTTPException(status_code=422, detail="Podaj video_id lub url")
     try:
-        return await asyncio.to_thread(resolve, vid)
+        return await asyncio.to_thread(_resolve_shared, vid)
     except HTTPException:
         raise
     except Exception as exc:

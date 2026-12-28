@@ -262,16 +262,34 @@ export function openSleepSheet() {
     openSheet('Sleep timer', nodes);
 }
 
+/**
+ * Fire-and-forget stream warm-up for one track (#731): asks the NAS to resolve
+ * its stream URL into ``stream_cache`` so playback starts from a cache hit
+ * instead of waiting for a fresh yt-dlp extraction. Metadata + URL only — no
+ * audio bytes are downloaded on the server, the device or the NAS.
+ */
+export function warmTrack(track) {
+    if (!track || !track.id || track.is_live || isEpisode(track)) return false;
+    if (offline.hasLocal(track) || ui.warmed.has(track.id)) return false;
+    ui.warmed.add(track.id);
+    if (ui.warmed.size > 50) ui.warmed = new Set([...ui.warmed].slice(-25));
+    json(`/api/music/resolve?video_id=${encodeURIComponent(track.id)}`).catch(() => {});
+    return true;
+}
+
+/** Warm up to ``limit`` tracks (first ones win); returns how many were queued. */
+export function warmTracks(tracks, limit = 3) {
+    let warmed = 0;
+    for (const track of tracks || []) {
+        if (warmTrack(track)) warmed += 1;
+        if (warmed >= limit) break;
+    }
+    return warmed;
+}
+
 export function warmUpcomingTracks() {
     const queue = engine.queue || [];
-    for (let i = engine.index + 1; i < Math.min(queue.length, engine.index + 3); i += 1) {
-        const track = queue[i];
-        if (!track || !track.id || track.is_live || isEpisode(track)) continue;
-        if (offline.hasLocal(track) || ui.warmed.has(track.id)) continue;
-        ui.warmed.add(track.id);
-        if (ui.warmed.size > 50) ui.warmed = new Set([...ui.warmed].slice(-25));
-        json(`/api/music/resolve?video_id=${encodeURIComponent(track.id)}`).catch(() => {});
-    }
+    warmTracks(queue.slice(engine.index + 1, engine.index + 3), 2);
 }
 
 export function playbackKeys() {

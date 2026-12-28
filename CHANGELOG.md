@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.2] - 2026-12-28
+
+### Fixed
+
+- **Music: tracks found via search now start almost instantly** (#731) — the first three results
+  are stream-resolved in the background right after the results paint, so pressing play uses the
+  cached direct-https URL (~1 s to sound) instead of resolving on click. Concurrent resolves of the
+  same track (warm-up + playback + proxy retry) now share a single engine extraction, which also
+  removes the duplicate YouTube bot-check retries that could stretch playback start to 25–35 s.
+  Nothing is downloaded: playback still streams through the same-origin proxy.
+
 ## [2.93.1] - 2026-12-28
 
 ### Fixed
