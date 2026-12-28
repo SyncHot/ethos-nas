@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T11:20:05+00:00",
+  "generated_at": "2026-12-28T11:22:59+00:00",
   "latest": {
-    "version": "2.89.0",
-    "git_sha": "94097e8",
-    "git_sha_full": "94097e8710fe0e2843f63a23da9a5c85ca070de6",
-    "build": 1479,
-    "released_at": "2026-12-28T11:20:05+00:00",
-    "notes": "Settings: merged Updates + System into one System & updates section (#619)",
-    "artifact": "dist/v2.89.0.tar.gz",
-    "sha256": "a79571f074b55d51c910c37c6182ea4551644d150efaba0963e4ad1adb879113",
-    "artifact_size": 13991111
+    "version": "2.90.0",
+    "git_sha": "120bd76",
+    "git_sha_full": "120bd76136be5fd1bba6576f89cbf16914724e28",
+    "build": 1482,
+    "released_at": "2026-12-28T11:22:59+00:00",
+    "notes": "Packages app Settings tab (#620): default data folder config moved from Settings",
+    "artifact": "dist/v2.90.0.tar.gz",
+    "sha256": "f9f94caf0571df7368beb83c3db5c6f36cf784c29b6eb4b54b3ba79501d6432d",
+    "artifact_size": 13992370
   },
   "releases": [
+    {
+      "version": "2.90.0",
+      "git_sha": "120bd76",
+      "git_sha_full": "120bd76136be5fd1bba6576f89cbf16914724e28",
+      "build": 1482,
+      "released_at": "2026-12-28T11:22:59+00:00",
+      "notes": "Packages app Settings tab (#620): default data folder config moved from Settings",
+      "artifact": "dist/v2.90.0.tar.gz",
+      "sha256": "f9f94caf0571df7368beb83c3db5c6f36cf784c29b6eb4b54b3ba79501d6432d",
+      "artifact_size": 13992370
+    },
     {
       "version": "2.89.0",
       "git_sha": "94097e8",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.75.4.tar.gz",
       "sha256": "b7e1b1c535e09206b97d9a221a4b40d8c2a36840c0d7eb30761724b33f067072",
       "artifact_size": 13926940
-    },
-    {
-      "version": "2.75.3",
-      "git_sha": "3c0950d",
-      "git_sha_full": "3c0950d95a44b29a321419446bf7ebd948092d89",
-      "build": 1382,
-      "released_at": "2026-12-26T04:40:26+00:00",
-      "notes": "Packages: installing over a stale root-owned package dir now stops leftover containers first and names them if reclaim still fails",
-      "artifact": "dist/v2.75.3.tar.gz",
-      "sha256": "0e545637cf0d30290e67f98ebd26c67de88628b904e78f1db26136fd1ec41172",
-      "artifact_size": 13924440
     }
   ]
 }
