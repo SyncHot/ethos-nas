@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.1] - 2026-12-28
+
+### Fixed
+
+- **Download Manager: a URL answering with HTML instead of a .torrent no longer ends as a silent
+  "completed"** (#603) — when the task name, Content-Type or Content-Disposition signalled a
+  torrent but the body was not valid bencode (typically a login page served with a 200), the task
+  now finishes as `error` naming the problem ("the server returned HTML instead of a .torrent file
+  — the site probably requires login") instead of completing with an HTML file on disk. Valid
+  torrents are unaffected; configured mirrors still get their chance before the task is given up.
+
 ## [2.93.0] - 2026-12-28
 
 ### Fixed
