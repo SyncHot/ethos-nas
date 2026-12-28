@@ -4,6 +4,7 @@
 Run:  .venv/bin/python tests/test_bencode.py
 """
 
+import gzip
 import hashlib
 import sys
 from pathlib import Path
@@ -73,6 +74,47 @@ def main() -> int:
             check(f"{label} → ValueError", True)
         else:
             check(f"{label} → ValueError", False)
+
+    # Real-world wrappers (#600): BOM / whitespace / gzip must parse identically.
+    combos = {
+        "UTF-8 BOM": b"\xef\xbb\xbf" + torrent,
+        "leading whitespace": b"\r\n  \t" + torrent,
+        "gzip": gzip.compress(torrent),
+        "whitespace+gzip+BOM": b" \n" + gzip.compress(b"\xef\xbb\xbf" + torrent),
+    }
+    for label, wrapped in combos.items():
+        try:
+            p = parse_torrent(wrapped)
+        except ValueError as exc:
+            check(f"{label}-wrapped torrent parses", False, str(exc))
+            continue
+        check(f"{label}-wrapped torrent parses identically",
+              (p["hash"], p["name"], p["size"]) == (parsed["hash"], parsed["name"], parsed["size"]),
+              f"{p['hash']} vs {parsed['hash']}")
+
+    # Actionable rejection diagnostics (#600).
+    def _err(blob: bytes) -> str:
+        try:
+            parse_torrent(blob)
+        except ValueError as exc:
+            return str(exc)
+        return ""
+
+    html_msg = _err(b"<!DOCTYPE html>\n<html><head><title>Login</title></head>"
+                    b"<body>Please sign in to download.</body></html>")
+    check("HTML page → diagnostic names HTML + login",
+          "HTML" in html_msg and "login" in html_msg, html_msg)
+    txt_msg = _err(b"this is not a torrent at all")
+    check("plain text → diagnostic says plain text", "plain text" in txt_msg, txt_msg)
+    bin_msg = _err(bytes(range(256)))
+    check("binary garbage → diagnostic includes hex bytes",
+          "expected bencode" in bin_msg and "00 01" in bin_msg, bin_msg)
+    check("empty file → diagnostic says empty", "empty" in _err(b""))
+    u16_msg = _err("<?xml version='1.0'?>".encode("utf-16"))
+    check("UTF-16 BOM → diagnostic names UTF-16", "UTF-16" in u16_msg, u16_msg)
+    check("all messages keep the 'not a torrent file' prefix",
+          all(_err(b).startswith("not a torrent file")
+              for b in (b"garbage", b"<!DOCTYPE html>", b"", bytes(range(256)), "x".encode("utf-16"))))
 
     # ── Magnet parsing ───────────────────────────────────────────────────────
     m = parse_magnet("magnet:?xt=urn:btih:" + "A" * 40 + "&dn=My%20File")

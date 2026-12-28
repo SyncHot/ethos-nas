@@ -8,6 +8,7 @@ No third-party dependencies: a minimal bencode decoder is enough for
 `.torrent` metadata and keeps the install lean.
 """
 
+import gzip
 import hashlib
 import logging
 import os
@@ -100,14 +101,72 @@ def _bdecode_at(data: bytes, i: int):
     raise ValueError(f"invalid bencode at byte {c!r}")
 
 
+_ASCII_WS = b" \t\r\n\v\f"
+
+
+def _unwrap_torrent_payload(data: bytes) -> bytes:
+    """Strip real-world wrappers so an intact bencode payload can be found (#600).
+
+    Handles gzip (``1f 8b``), a UTF-8 BOM and leading ASCII whitespace in any
+    order/combination — sloppy download tools and some trackers produce all
+    three. Idempotent: an already-clean payload passes through untouched.
+    """
+    while True:
+        if data[:2] == b"\x1f\x8b":
+            try:
+                data = gzip.decompress(data)
+            except (OSError, ValueError, EOFError) as exc:
+                raise ValueError(
+                    "not a torrent file — content is marked gzip but could not be decompressed"
+                ) from exc
+            continue
+        if data.startswith(b"\xef\xbb\xbf"):
+            data = data[3:]
+            continue
+        stripped = data.lstrip(_ASCII_WS)
+        if stripped != data and stripped:
+            data = stripped
+            continue
+        return data
+
+
+def _describe_rejection(data: bytes) -> str:
+    """Actionable 'not a torrent file' diagnostic for the upload/watch-folder UI (#600)."""
+    if not data.strip():
+        return "not a torrent file — the file is empty"
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return ("not a torrent file — content starts with a UTF-16 BOM; "
+                "a real .torrent is binary bencode, not encoded text")
+    head = data[:256]
+    try:
+        text = head.decode("utf-8").lstrip().lower()
+    except UnicodeDecodeError:
+        text = ""
+    if (text.startswith(("<!doctype", "<html", "<?xml", "<nzb"))
+            or "<html" in text or "<body" in text):
+        return ("not a torrent file — content looks like an HTML/XML page rather than "
+                "bencoded metadata (the source may require login or blocked the download)")
+    if text and all(c.isprintable() or c in "\r\n\t" for c in text):
+        return f"not a torrent file — content is plain text, not bencode (starts with {head[:16]!r})"
+    return (f"not a torrent file — expected bencode starting with 'd', "
+            f"got bytes: {data[:8].hex(' ')}")
+
+
 def bdecode(data: bytes) -> dict:
-    """Decode a full .torrent file (top-level dictionary)."""
-    if not data or data[0:1] != b"d":
-        raise ValueError("not a torrent file")
+    """Decode a full .torrent file (top-level dictionary).
+
+    Tolerates real-world wrappers (gzip, UTF-8 BOM, leading whitespace — #600);
+    rejections carry an actionable diagnostic.
+    """
+    data = _unwrap_torrent_payload(data)
+    if not data.strip():
+        raise ValueError(_describe_rejection(data))
+    if data[0:1] != b"d":
+        raise ValueError(_describe_rejection(data))
     value, _ = _bdecode_at(data, 0)
     if not isinstance(value, dict):
         # The decoder returns any bencode value; a torrent must be a dictionary.
-        raise ValueError("not a torrent file")
+        raise ValueError("not a torrent file — the top-level bencode value is not a dictionary")
     return value
 
 
@@ -159,6 +218,8 @@ def _raw_info_span(data: bytes):
 
 def parse_torrent(data: bytes) -> dict:
     """Parse .torrent bytes → {magnet, hash, name, size, files} (raises ValueError)."""
+    # Unwrap before anything else so the raw-info-span info-hash sees clean bytes (#600).
+    data = _unwrap_torrent_payload(data)
     meta = bdecode(data)
     if not isinstance(meta, dict):
         raise ValueError("not a torrent file")

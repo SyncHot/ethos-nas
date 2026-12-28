@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.79.1] - 2026-12-28
+### Fixed
+- Download manager: `.torrent` uploads no longer reject files that are merely
+  wrapped — UTF-8 BOM, leading whitespace and gzip-compressed torrents now parse;
+  genuinely bad files get an actionable reason (HTML/login page, plain text,
+  corrupt bytes) instead of a bare "not a torrent file" (ethos-nas#600).
+
 ## [2.79.0] - 2026-12-28
 ### Added
 - Terminal PWA: the mobile key bar gains an `Fn` toggle that swaps the arrow/nav rows for three function-key pages (F1–F4, F5–F8, F9–F12) sending standard xterm sequences — tapping a key returns to the normal page; hold-repeat speed is now a menu setting (Slow / Normal / Fast, default unchanged) and an optional haptic tick can vibrate on Ctrl/Alt taps (off by default, only where the device supports it) (ethos-nas#598).
