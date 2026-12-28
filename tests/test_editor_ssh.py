@@ -235,6 +235,52 @@ def unit_tests() -> None:
     finally:
         svc._run_ssh = orig_run
 
+    # write_file — mocked transport
+    class WriteFakeProc:
+        def __init__(self, rc=0, out="", err=""):
+            self.returncode, self.stdout, self.stderr = rc, out, err
+
+    # success path
+    svc._run_ssh = lambda *a, **k: WriteFakeProc(0, "", "")
+    try:
+        res = svc.write_file(internal, "/tmp/test.txt", "hello world")
+        check("write_file success returns ok", res.get("ok") is True and res.get("path") == "/tmp/test.txt")
+    except Exception as exc:
+        check("write_file success returns ok", False, str(type(exc).__name__))
+
+    # conflict mtime → HTTPException 409
+    def stat_then_write(cmd, *a, **k):
+        if "stat -c %Y" in cmd:
+            return WriteFakeProc(0, "1234567890", "")
+        return WriteFakeProc(0, "", "")
+    svc._run_ssh = lambda *a, **k: stat_then_write(a[1])
+    try:
+        from fastapi import HTTPException
+        svc.write_file(internal, "/tmp/test.txt", "new", expected_mtime=111)
+        check("write_file conflict mtime raises 409", False)
+    except HTTPException as exc:
+        check("write_file conflict mtime raises 409", exc.status_code == 409 and "Conflict" in str(exc.detail))
+    except Exception as exc:
+        check("write_file conflict mtime raises 409", False, str(type(exc).__name__))
+
+    # size guard
+    try:
+        svc.write_file(internal, "/tmp/big.txt", "a" * (svc.MAX_FILE_WRITE_BYTES + 10))
+        check("write_file size guard rejects oversize", False)
+    except svc.SshError as exc:
+        check("write_file size guard rejects oversize", "too large" in str(exc).lower())
+    except Exception as exc:
+        check("write_file size guard rejects oversize", False, str(type(exc).__name__))
+
+    # binary guard
+    try:
+        svc.write_file(internal, "/tmp/bin.txt", "abc\x00def")
+        check("write_file binary guard rejects null byte", False)
+    except svc.SshError as exc:
+        check("write_file binary guard rejects null byte", "binary" in str(exc).lower())
+    except Exception as exc:
+        check("write_file binary guard rejects null byte", False, str(type(exc).__name__))
+
     for bad_path in ["relative/path", "/x" * 3000, "/bad\x00path"]:
         try:
             svc.list_projects(internal, bad_path)

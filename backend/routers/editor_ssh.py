@@ -48,7 +48,7 @@ class ForwardIn(BaseModel):
 
 
 class WriteFileIn(BaseModel):
-    content: str = Field(max_length=1024*1024)
+    content: str = Field(max_length=512*1024)
     expected_mtime: int | None = None
 
 
@@ -182,6 +182,8 @@ def write_file_endpoint(request: Request, host_id: str, path: str = Query(min_le
         return svc.write_file(rec, path, body.content, body.expected_mtime)
     except KeyError:
         raise HTTPException(status_code=404, detail="Host not found") from None
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _http(exc) from exc
 
