@@ -45,10 +45,12 @@ EXTENSIONS = {".js", ".css"}
 BUDGETS: dict[str, int] = {
     "frontend/static/apps/settings.js": 216_000,  # was 179 985 B
     "frontend/static/videos/videos.js": 125_500,  # was 104 341 B
-    "frontend/static/apps/packages.js": 93_500,  # was 77 671 B
+    "frontend/static/apps/packages.js": 113_000,  # was 77 671 B; +Browser apps tab (#605)
+    "frontend/static/apps/storage.js": 99_500,  # was ≈47 KB at default-budget landing; +point-in-time snapshots (80d4f68)
+    "frontend/static/terminal/terminal.js": 71_000,  # +key bar trilogy: repeat/steering/customize (#594–#597)
     "frontend/static/css/desktop.css": 85_000,  # was 70 743 B
     "frontend/static/music/offline.js": 83_000,  # was 68 833 B
-    "frontend/static/apps/access-control.js": 81_000,  # was 67 119 B
+    "frontend/static/apps/access-control.js": 105_000,  # was 67 119 B; +Account section (#628)
     "frontend/static/books/books.js": 67_500,  # was 56 002 B
     "frontend/static/core/window-manager.js": 65_000,  # was 53 894 B
     "frontend/static/videos/offline.js": 64_000,  # was 53 153 B

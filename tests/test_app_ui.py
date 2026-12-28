@@ -68,7 +68,6 @@ SETTINGS_SECTIONS = (
     "system",
     "maintenance",
     "users",
-    "security",
     "appearance",
     "about",
 )
