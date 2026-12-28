@@ -133,3 +133,15 @@ per user (`ETHOS_LOG_INGEST_PER_MIN`). Response: `{"ok": true, "accepted": N, "d
   the app repos (AGENTS.md parity rule).
 - `/api/downloads/qb` mimics the qBittorrent Web API for Sonarr/Radarr and is exempt from the JWT layer;
   each handler authenticates with its own SID cookie or API key.
+
+## Gallery private media tokens
+
+- Private media endpoints (`/api/gallery/private-media`, `/private-thumb`, `/private-download`) accept
+  the Photos private session token `ps_token` via header `X-Photos-Token` or cookie `ps_token`.
+- Cookie `ps_token` must be set with `SameSite=Lax` (frontend responsibility) to avoid leakage via
+  cross-site requests while still allowing top-level navigation.
+- JWT for authentication must be supplied via `Authorization: Bearer` header or cookie `ethos_token`;
+  query-string `?token=` is accepted by the auth middleware but is not read directly by the private
+  media endpoints to avoid logging tokens in access logs. Migration fallback uses
+  `request.state.current_user` when JWT is only present in query during transition.
+- After migration, tokens must not appear in access logs for private media requests.

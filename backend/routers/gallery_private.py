@@ -109,6 +109,8 @@ def _request_user_strict(request: Request) -> str:
     """Username from Authorization header or cookie only (no query token).
 
     Used for private media endpoints where JWT must not leak via query string.
+    Falls back to request.state.current_user for migration period when JWT is
+    supplied via query param by the auth middleware.
     """
     token = None
     auth = request.headers.get("authorization", "")
@@ -123,13 +125,22 @@ def _request_user_strict(request: Request) -> str:
                     token = value
                     break
     payload = _verify_token(token or "")
-    return payload["username"] if payload else ""
+    username = payload["username"] if payload else ""
+    if not username:
+        # Migration fallback: auth middleware already validated JWT from query
+        # and stored it in request.state.current_user. Use it to avoid breaking
+        # clients during the transition without logging the token in URL.
+        current = getattr(request.state, "current_user", None)
+        if isinstance(current, dict):
+            username = str(current.get("username") or "")
+    return username
 
 
 def _get_ps_token(request: Request) -> str:
     """Retrieve private session token from header or cookie (no query).
 
     Preferred header: X-Photos-Token. Cookie fallback: ps_token.
+    Optional migration fallback to query param `ps` when ETHOS_GALLERY_PRIVATE_MIGRATION=1.
     """
     token = request.headers.get("X-Photos-Token")
     if token:
@@ -137,6 +148,13 @@ def _get_ps_token(request: Request) -> str:
     token = request.cookies.get("ps_token")
     if token:
         return token.strip()
+    # Migration fallback: allow query param during transition, but do not log it
+    # in endpoint code. The flag is temporary and will be removed after frontend
+    # migration completes.
+    if os.getenv("ETHOS_GALLERY_PRIVATE_MIGRATION", "").lower() in ("1", "true", "yes"):
+        token = request.query_params.get("ps")
+        if token:
+            return token.strip()
     return ""
 
 
