@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T18:41:30+00:00",
+  "generated_at": "2026-12-28T19:11:24+00:00",
   "latest": {
-    "version": "2.93.3",
-    "git_sha": "edeaadf",
-    "git_sha_full": "edeaadf21893cc7d7b1145629c8aa9967e80b1cd",
-    "build": 1500,
-    "released_at": "2026-12-28T18:41:30+00:00",
-    "notes": "Terminal (mobile): key-bar layout editor no longer sticks open — Done closes it and the terminal pane keeps its height",
-    "artifact": "dist/v2.93.3.tar.gz",
-    "sha256": "83f70947f0bd1a815473ec3f8f5cd977ff2389e870f56e739e16e7cee285075c",
-    "artifact_size": 14007894
+    "version": "2.93.4",
+    "git_sha": "446edec",
+    "git_sha_full": "446edec856ed1c99ac81702de287f95a55ae1a8d",
+    "build": 1502,
+    "released_at": "2026-12-28T19:11:24+00:00",
+    "notes": "Terminal (mobile): switching tabs stops a held keybar key — the repeat stream no longer follows into the new session",
+    "artifact": "dist/v2.93.4.tar.gz",
+    "sha256": "175ac0d05f2dbcd7414800ae28c0c41b089688dd1da6a8b9beb4466342731eeb",
+    "artifact_size": 14008538
   },
   "releases": [
+    {
+      "version": "2.93.4",
+      "git_sha": "446edec",
+      "git_sha_full": "446edec856ed1c99ac81702de287f95a55ae1a8d",
+      "build": 1502,
+      "released_at": "2026-12-28T19:11:24+00:00",
+      "notes": "Terminal (mobile): switching tabs stops a held keybar key — the repeat stream no longer follows into the new session",
+      "artifact": "dist/v2.93.4.tar.gz",
+      "sha256": "175ac0d05f2dbcd7414800ae28c0c41b089688dd1da6a8b9beb4466342731eeb",
+      "artifact_size": 14008538
+    },
     {
       "version": "2.93.3",
       "git_sha": "edeaadf",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.77.5.tar.gz",
       "sha256": "e997c608737d26e0f04b39caa85fcebff179cb2fd1d93877cce06b07162204a7",
       "artifact_size": 13953546
-    },
-    {
-      "version": "2.77.4",
-      "git_sha": "61f471f",
-      "git_sha_full": "61f471fd72f4c7645313aad44e530e57f8ad2d28",
-      "build": 1415,
-      "released_at": "2026-12-27T19:11:36+00:00",
-      "notes": "Backup remote post-sync integrity verification (#572)",
-      "artifact": "dist/v2.77.4.tar.gz",
-      "sha256": "1d1ea11fc04795a410145608c0c0a2a0effcd32ae6b21090ac135564aca98f76",
-      "artifact_size": 13953525
     }
   ]
 }
