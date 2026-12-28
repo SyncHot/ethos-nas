@@ -613,9 +613,7 @@ def main() -> int:
             # pointer involved) — the order must change exactly like a click.
             page.locator('#term-kb-edit-rows button[aria-label="Move Navigation up"]').focus()
             page.keyboard.press("Enter")
-            stored = page.evaluate(
-                "() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))"
-            )
+            stored = page.evaluate("() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))")
             check(
                 "keyboard Enter on Move-up reorders (nav above arrows)",
                 stored == {"v": 1, "order": ["mod", "nav", "arrows", "chars"], "hidden": []},
@@ -633,9 +631,7 @@ def main() -> int:
                 "hiding a group removes it from the live bar",
                 page.locator("#term-keybar .term-cgroup:visible").count() == 0,
             )
-            stored = page.evaluate(
-                "() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))"
-            )
+            stored = page.evaluate("() => JSON.parse(localStorage.getItem('ethos-terminal-pwa-keybar-layout'))")
             check(
                 "hide persists to localStorage",
                 stored == {"v": 1, "order": ["mod", "nav", "arrows", "chars"], "hidden": ["chars"]},
@@ -683,9 +679,7 @@ def main() -> int:
             # Corrupt storage must never brick the bar: invalid JSON and a
             # schema-valid JSON with unknown ids both fall back to defaults.
             for bad in ("not json {{{", '{"v":1,"order":["bogus"],"hidden":[]}'):
-                page.evaluate(
-                    "(v) => localStorage.setItem('ethos-terminal-pwa-keybar-layout', v)", bad
-                )
+                page.evaluate("(v) => localStorage.setItem('ethos-terminal-pwa-keybar-layout', v)", bad)
                 page.reload()
                 page.locator("#term-main").wait_for(state="visible", timeout=15000)
                 wait_for_js(page, "() => document.getElementById('term-pill').textContent === 'host'", timeout=15000)
@@ -750,8 +744,7 @@ def main() -> int:
             u5 = count_sent("\x1b[A")
             r4 = count_sent("\x1b[C")
             page.wait_for_timeout(350)
-            check("release stops the steered stream",
-                  count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
+            check("release stops the steered stream", count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
             cdp595.detach()
 
             # Double-tap on the bar background (corner padding) inserts Tab; a
@@ -768,8 +761,7 @@ def main() -> int:
             home_box = page.locator('#term-keybar .term-key[aria-label="Home"]').bounding_box()
             assert home_box
             h0 = count_sent("\x1b[H")
-            page.mouse.click(home_box["x"] + home_box["width"] / 2,
-                             home_box["y"] + home_box["height"] / 2)
+            page.mouse.click(home_box["x"] + home_box["width"] / 2, home_box["y"] + home_box["height"] / 2)
             check("single-tap Home still sends exactly one frame", count_sent("\x1b[H") == h0 + 1)
 
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
@@ -1102,7 +1094,7 @@ def main() -> int:
             # repeat stream belongs to the session you were holding on, and
             # activateTab() runs keybarRepeatStoppers (the window-blur path), so
             # frames never follow into the newly activated tab. ─────────────
-            fn735 = page.locator('#term-keybar [data-fn]')
+            fn735 = page.locator("#term-keybar [data-fn]")
             if fn735.get_attribute("aria-pressed") == "true":
                 fn735.click()  # ensure the normal page (arrows visible) for the hold
                 page.wait_for_timeout(100)
