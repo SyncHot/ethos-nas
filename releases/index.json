@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T10:37:46+00:00",
+  "generated_at": "2026-12-28T10:46:02+00:00",
   "latest": {
-    "version": "2.82.0",
-    "git_sha": "5bfb550",
-    "git_sha_full": "5bfb550846c9bf96ac0b48de5d09d4f11d769a1b",
-    "build": 1458,
-    "released_at": "2026-12-28T10:37:46+00:00",
-    "notes": "Terminal: customizable key bar — reorder/hide key groups from the menu, persisted client-side with safe defaults (#597)",
-    "artifact": "dist/v2.82.0.tar.gz",
-    "sha256": "84e92597a1fdf3691ce8604f5b693ed1061e93254eaba0c65f09a70b253b9529",
-    "artifact_size": 13982107
+    "version": "2.83.0",
+    "git_sha": "885259f",
+    "git_sha_full": "885259f93f9081df19eefe5375bb91a6a903fc81",
+    "build": 1461,
+    "released_at": "2026-12-28T10:46:02+00:00",
+    "notes": "Terminal PWA gesture layer (#595): arrow steering drag + double-tap Tab",
+    "artifact": "dist/v2.83.0.tar.gz",
+    "sha256": "ef95f68764ec00ca3861d680d23b38c87a84b829f1155785f62cc00728d625ce",
+    "artifact_size": 13985458
   },
   "releases": [
+    {
+      "version": "2.83.0",
+      "git_sha": "885259f",
+      "git_sha_full": "885259f93f9081df19eefe5375bb91a6a903fc81",
+      "build": 1461,
+      "released_at": "2026-12-28T10:46:02+00:00",
+      "notes": "Terminal PWA gesture layer (#595): arrow steering drag + double-tap Tab",
+      "artifact": "dist/v2.83.0.tar.gz",
+      "sha256": "ef95f68764ec00ca3861d680d23b38c87a84b829f1155785f62cc00728d625ce",
+      "artifact_size": 13985458
+    },
     {
       "version": "2.82.0",
       "git_sha": "5bfb550",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.72.0.tar.gz",
       "sha256": "e380300e1c75c90d1c63706458d2eca1777f0dcb0a1576f59d9942d9762df5ed",
       "artifact_size": 13894100
-    },
-    {
-      "version": "2.71.0",
-      "git_sha": "c1f744b",
-      "git_sha_full": "c1f744b111b3191c03b63ed410536e7045f58f71",
-      "build": 1363,
-      "released_at": "2026-12-26T02:02:07+00:00",
-      "notes": "Storage: per-folder WebDAV toggle in the Shares tab — enable/disable WebDAV access from the table, with notification-center feedback",
-      "artifact": "dist/v2.71.0.tar.gz",
-      "sha256": "95abde31a1071f1e7e5a00718b8a775fd1d1251eaa187dbc211fa49d2724a3c4",
-      "artifact_size": 13888657
     }
   ]
 }
