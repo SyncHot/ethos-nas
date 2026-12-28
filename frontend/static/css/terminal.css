@@ -396,6 +396,12 @@ button, select, input { color: inherit; font: inherit; }
     display: flex;
     gap: 6px;
 }
+/* #598 — hidden key groups (the F-key pages until Fn is armed, and the
+   arrow/nav groups while they are): .term-keygroup's display:flex would
+   otherwise override the UA [hidden] rule. */
+.term-keybar .term-keygroup[hidden] {
+    display: none;
+}
 .term-key {
     flex: 1 1 0;
     min-width: 44px;
@@ -416,7 +422,8 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-key:hover { border-color: var(--accent); }
 .term-key:active { background: var(--surface-1); }
-.term-key-mod[aria-pressed="true"] {
+.term-key-mod[aria-pressed="true"],
+.term-key-fn[aria-pressed="true"] {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);

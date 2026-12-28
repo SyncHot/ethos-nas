@@ -16,13 +16,17 @@ The desktop shell is a window manager — unusable on a phone, and it cannot be 
 `/music`, `/books`), so Android/desktop browsers install it as an app with its own task.
 
 Mobile key bar: on touch devices (`pointer: coarse`) the PWA docks an on-screen key bar above the
-keyboard — three groups of four keys, modelled on Termius' "keyboard add-on" and Termux' classic
-`extra-keys` rows:
+keyboard — modelled on Termius' "keyboard add-on" and Termux' classic `extra-keys` rows:
 
-- **Modifiers/basics:** `Ctrl`, `Alt` (sticky toggles), `Esc`, `Tab`
-- **Arrows:** `← ↑ ↓ →` — hold to auto-repeat (~450 ms delay, then ~90 ms interval; stops on
-  release/slide-off/blur), like Termius' "holding longer produces a continuous series of keystrokes"
+- **Modifiers/basics:** `Fn`, `Ctrl`, `Alt` (sticky toggles), `Esc`, `Tab`
+- **Arrows:** `← ↑ ↓ →` — hold to auto-repeat (delay/interval depend on the repeat-speed setting,
+  stops on release/slide-off/blur), like Termius' "holding longer produces a continuous series of
+  keystrokes"
 - **Navigation:** `Home`, `End`, `PgUp`, `PgDn`
+- **Function keys (#598):** `Fn` swaps the arrow/nav groups for three hidden pages `F1–F4`,
+  `F5–F8`, `F9–F12` (standard xterm sequences, see below). Tapping any F-key sends its sequence
+  and returns to the normal page; re-tapping `Fn` or switching tabs also disarms it. An armed
+  Ctrl/Alt never modifies F-keys — they are raw sequences, as vi/emacs users expect.
 
 Sticky modifiers latch (`aria-pressed` + accent highlight) and are consumed by the next key:
 Ctrl+letter sends the control character a hardware keyboard would produce (Ctrl+C → `\x03`,
@@ -32,6 +36,33 @@ disarms it. The remap happens in `term.onData`, so soft-keyboard and hardware ke
 identically. The bar respects `env(safe-area-inset-bottom)`, uses ≥44 px tap targets with
 `touch-action: none` (long-press never selects/pops a menu), is hidden on desktop, and taps send
 VT escape sequences to the active PTY via WebSocket without blurring xterm's helper textarea.
+
+### F-key sequences (#598)
+
+The F pages send exactly what xterm.js sends for hardware function keys:
+
+| Key | Sequence | Key | Sequence |
+|---|---|---|---|
+| F1 | `\x1bOP` | F7 | `\x1b[18~` |
+| F2 | `\x1bOQ` | F8 | `\x1b[19~` |
+| F3 | `\x1bOR` | F9 | `\x1b[20~` |
+| F4 | `\x1bOS` | F10 | `\x1b[21~` |
+| F5 | `\x1b[15~` | F11 | `\x1b[23~` |
+| F6 | `\x1b[17~` | F12 | `\x1b[24~` |
+
+### Key bar settings (#598)
+
+Two more menu rows follow the command-alerts pattern (localStorage, applied live at tap/press
+time — no rebinding, no reload):
+
+| Setting | Storage key | Values |
+|---|---|---|
+| Key repeat speed | `ethos-terminal-pwa-repeat` | `slow` 700/150 ms · `normal` 450/90 ms (default) · `fast` 280/50 ms |
+| Haptic feedback | `ethos-terminal-pwa-haptics` | `off` (default) · `on` |
+
+Haptics fire a single 10 ms `navigator.vibrate` tick on explicit Ctrl/Alt arm/disarm taps only —
+never on typed characters or F-keys — and only when the platform exposes the Vibration API
+(iOS/Safari: silent no-op). Default is off so unexpected buzzing never surprises anyone.
 
 | Property | Value |
 |---|---|

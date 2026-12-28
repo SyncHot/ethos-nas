@@ -27,6 +27,8 @@ import { attachImagePaste, pasteImageFiles } from '../core/terminal-paste-image.
 
 const TABS_KEY = 'ethos-terminal-pwa-tabs';
 const ALERTS_KEY = 'ethos-terminal-pwa-alerts';
+const REPEAT_KEY = 'ethos-terminal-pwa-repeat';   // #598 — hold repeat speed (slow/normal/fast)
+const HAPTICS_KEY = 'ethos-terminal-pwa-haptics'; // #598 — vibration tick on modifier taps (on/off)
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 // Alerts thresholds offered in the menu; "off" disables command-finished alerts.
 const ALERT_OPTIONS = [
@@ -34,6 +36,17 @@ const ALERT_OPTIONS = [
     { value: '10000', label: 'After 10 s', ms: 10_000 },
     { value: '30000', label: 'After 30 s', ms: 30_000 },
     { value: '120000', label: 'After 2 min', ms: 120_000 },
+];
+// #598 — hold-repeat speeds (Termius-style three degrees). "normal" is the
+// historic default (450/90 ms); the menu select persists the choice.
+const REPEAT_OPTIONS = [
+    { value: 'slow', label: 'Slow' },
+    { value: 'normal', label: 'Normal' },
+    { value: 'fast', label: 'Fast' },
+];
+const HAPTICS_OPTIONS = [
+    { value: 'off', label: 'Off' },
+    { value: 'on', label: 'On' },
 ];
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -49,6 +62,8 @@ const els = {
     notif: $('term-notif'),
     pasteImage: $('term-paste-image'),
     alerts: $('term-alerts'),
+    repeat: $('term-repeat'),
+    haptics: $('term-haptics'),
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
     logout: $('term-logout'),
@@ -250,6 +265,7 @@ function activateTab(id) {
     const tab = state.tabs.find((item) => item.id === id);
     if (!tab) return;
     disarmKeyModifiers(); // a modifier armed for one session must not leak into another
+    setFnPage(false);     // #598 — the F-key page is per-session too; never leak across tabs
     state.activeId = id;
     for (const item of state.tabs) {
         if (item.pane) item.pane.hidden = item.id !== id;
@@ -789,6 +805,14 @@ function bindEvents() {
         for (const tab of state.tabs) tab.watcher?.setThreshold(alertThresholdMs());
     });
 
+    // #598 — repeat speed + haptics persist; both are read live at tap/press time.
+    els.repeat.addEventListener('change', () => {
+        try { localStorage.setItem(REPEAT_KEY, els.repeat.value); } catch { /* ignore */ }
+    });
+    els.haptics.addEventListener('change', () => {
+        try { localStorage.setItem(HAPTICS_KEY, els.haptics.value); } catch { /* ignore */ }
+    });
+
     window.addEventListener('offline', () => {
         state.offline = true;
         const tab = activeTab();
@@ -834,8 +858,51 @@ function bindEvents() {
 // Arrows marked data-repeat also auto-repeat while held, like Termius'
 // "holding longer produces a continuous series of keystrokes".
 
-const KEY_REPEAT_DELAY_MS = 450;    // hold time before auto-repeat starts
-const KEY_REPEAT_INTERVAL_MS = 90;  // gap between repeats while held
+// #598 — hold-repeat speeds. The value is read at pointerdown time (not baked
+// into the closure), so changing the menu setting applies live on the next hold.
+const REPEAT_SPEEDS = {
+    slow: { delay: 700, interval: 150 },
+    normal: { delay: 450, interval: 90 },  // default — historic constants
+    fast: { delay: 280, interval: 50 },
+};
+
+function repeatSpeed() {
+    let stored = 'normal';
+    try { stored = localStorage.getItem(REPEAT_KEY) || 'normal'; } catch { /* ignore */ }
+    return REPEAT_SPEEDS[stored] || REPEAT_SPEEDS.normal;
+}
+
+// #598 — haptic tick: only on explicit Ctrl/Alt taps, only when the user
+// enabled it and the platform exposes navigator.vibrate (iOS/Safari = no-op).
+function hapticsEnabled() {
+    try { return localStorage.getItem(HAPTICS_KEY) === 'on'; } catch { return false; }
+}
+
+function hapticTick() {
+    if (!hapticsEnabled()) return;
+    if (typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(10); } catch { /* ignore */ }
+}
+
+// #598 — Fn page state: a separate toggle (not a character modifier like
+// keyMod) that swaps the arrow/nav groups for the F1–F12 groups.
+let fnArmed = false;
+
+function setFnPage(on) {
+    fnArmed = on;
+    if (!els.keybar) return;
+    els.keybar.querySelectorAll('.term-key-fn').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(on));
+    });
+    els.keybar.querySelectorAll('.term-keygroup').forEach((group) => {
+        if (group.classList.contains('term-fgroup')) {
+            group.hidden = !on;
+        } else if (!group.querySelector('.term-key-fn')) {
+            group.hidden = on; // arrows + nav hide while the F page is up
+        }
+        // The Fn/Ctrl/Alt/Esc/Tab group stays visible so Fn can be tapped off.
+    });
+}
 
 const keyMod = { ctrl: false, alt: false };
 const keybarRepeatStoppers = [];    // filled by initKeyBar; fired on window blur
@@ -896,12 +963,18 @@ function bindKeybarSeqKey(btn, stoppers) {
         let seq = decodeKeySeq(btn.dataset.seq || '');
         // Ctrl+←/→ = word motion (\x1b[1;5D/C). Non-repeat keys consume an
         // armed modifier immediately; repeat keys keep it for the whole hold
-        // and disarm on release (see stopRepeat).
-        if (keyMod.ctrl && (btn.dataset.dir === 'left' || btn.dataset.dir === 'right')) {
-            seq = btn.dataset.dir === 'left' ? '\x1b[1;5D' : '\x1b[1;5C';
+        // and disarm on release (see stopRepeat). F-keys are raw xterm
+        // sequences (#598): an armed Ctrl/Alt never modifies them.
+        const isFKey = btn.hasAttribute('data-fkey');
+        if (!isFKey) {
+            if (keyMod.ctrl && (btn.dataset.dir === 'left' || btn.dataset.dir === 'right')) {
+                seq = btn.dataset.dir === 'left' ? '\x1b[1;5D' : '\x1b[1;5C';
+            }
+            if (!isRepeat) disarmKeyModifiers();
         }
-        if (!isRepeat) disarmKeyModifiers();
         try { tab.ws.send(encoder.encode(seq)); } catch { /* ignore */ }
+        // #598 — tapping an F-key sends it and returns to the normal page.
+        if (isFKey && fnArmed) setFnPage(false);
         tab.term?.focus();
     };
 
@@ -922,9 +995,11 @@ function bindKeybarSeqKey(btn, stoppers) {
         clearTimers();
         send();
         if (!isRepeat) return;
+        // #598 — read the speed at press time so menu changes apply live.
+        const speed = repeatSpeed();
         repeatTimer = setTimeout(() => {
-            repeatInterval = setInterval(send, KEY_REPEAT_INTERVAL_MS);
-        }, KEY_REPEAT_DELAY_MS);
+            repeatInterval = setInterval(send, speed.interval);
+        }, speed.delay);
     });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
         btn.addEventListener(ev, stopRepeat);
@@ -985,7 +1060,17 @@ function initKeyBar() {
             keyMod.alt = false;
             keyMod[mod] = next;
             syncKeyModButtons();
+            hapticTick(); // #598 — tick on every explicit arm/disarm tap
             activeTab()?.term?.focus(); // keep typing flowing into xterm
+        });
+    });
+
+    // #598 — Fn toggles the F1–F12 page (separate state, not a character modifier).
+    els.keybar.querySelectorAll('.term-key-fn').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
+        btn.addEventListener('click', () => {
+            setFnPage(!fnArmed);
+            activeTab()?.term?.focus();
         });
     });
 
@@ -1042,6 +1127,22 @@ async function boot() {
         els.alerts.append(node);
     }
     els.alerts.value = localStorage.getItem(ALERTS_KEY) || '30000';
+
+    // #598 — repeat-speed and haptics selects (same pattern as alerts).
+    for (const option of REPEAT_OPTIONS) {
+        const node = document.createElement('option');
+        node.value = option.value;
+        node.textContent = option.label;
+        els.repeat.append(node);
+    }
+    els.repeat.value = localStorage.getItem(REPEAT_KEY) || 'normal';
+    for (const option of HAPTICS_OPTIONS) {
+        const node = document.createElement('option');
+        node.value = option.value;
+        node.textContent = option.label;
+        els.haptics.append(node);
+    }
+    els.haptics.value = localStorage.getItem(HAPTICS_KEY) || 'off';
 
     if (!authed()) { showLogin(); return; }
     await startMain();

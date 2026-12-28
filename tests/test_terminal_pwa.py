@@ -257,6 +257,17 @@ def main() -> int:
             )
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
             context.add_init_script(f"localStorage.setItem('token', {json.dumps(admin_token)});")
+            # #598 — stub navigator.vibrate so haptics checks can count ticks even
+            # though headless Chromium may not expose the Vibration API at all.
+            context.add_init_script(
+                """
+                window.__vibeCount = 0;
+                Object.defineProperty(navigator, 'vibrate', {
+                    value: () => { window.__vibeCount++; return true; },
+                    configurable: true,
+                });
+                """
+            )
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -322,10 +333,12 @@ def main() -> int:
                         el.style.setProperty('visibility', 'visible', 'important');
                     }
                 }""")
-            keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key").all()]
+            # #598 — the Fn page adds a key to group 1 and three hidden F groups;
+            # geometry checks count the *visible* keys (13 by default).
+            keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key:visible").all()]
             check(
                 "key bar tap targets ≥44 px",
-                len(keybar_boxes) == 12 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
+                len(keybar_boxes) == 13 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
                 f"boxes={keybar_boxes}",
             )
             # #594 — 12 keys + group gaps must fit a 390 px phone without a
@@ -337,9 +350,16 @@ def main() -> int:
                 f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
             )
 
-            # #593 — Termius-style structure: three groups of four keys.
-            check("key bar has 3 key groups", page.locator("#term-keybar .term-keygroup").count() == 3)
-            check("key bar has 12 keys", page.locator("#term-keybar .term-key").count() == 12)
+            # #593/#598 — Termius-style structure: three visible groups by default
+            # (modifiers+basics now carries five keys with Fn), plus three hidden
+            # F-key pages revealed by the Fn toggle.
+            check("key bar has 3 visible key groups", page.locator("#term-keybar .term-keygroup:visible").count() == 3)
+            check("key bar has 13 visible keys", page.locator("#term-keybar .term-key:visible").count() == 13)
+            check(
+                "key bar has 12 hidden F-keys in 3 pages",
+                page.locator("#term-keybar .term-fgroup").count() == 3
+                and page.locator("#term-keybar .term-fgroup .term-key").count() == 12,
+            )
             check(
                 "key bar has sticky Ctrl/Alt toggles",
                 page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]').count() == 1
@@ -361,6 +381,137 @@ def main() -> int:
                 }"""
             )
             check("long-press context menu is suppressed on the key bar", ctx_prevented)
+
+            # ── #598 — Fn page (F1–F12), repeat-speed setting, haptic feedback ──
+            # Count WebSocket frames whose decoded bytes equal a marker (e.g. the
+            # Up-arrow sequence "\x1b[A") — see the TrackedWS wrapper above.
+            def count_sent(marker: str) -> int:
+                return page.evaluate(
+                    "() => (window.__sentLog || []).filter((s) => s === %s).length" % json.dumps(marker)
+                )
+
+            fn_btn = page.locator("#term-keybar .term-key-fn")
+            check(
+                "key bar has an Fn toggle (disarmed by default)",
+                fn_btn.count() == 1 and fn_btn.get_attribute("aria-pressed") == "false",
+            )
+
+            def open_menu():
+                page.click("#term-menu-btn")
+                page.wait_for_selector("#term-menu:not([hidden])", timeout=5000)
+
+            def close_menu():
+                page.click("#term-menu-btn")
+                page.wait_for_selector("#term-menu[hidden]", state="attached", timeout=5000)
+
+            open_menu()
+            check(
+                "menu defaults: repeat=normal, haptics=off",
+                page.locator("#term-repeat").input_value() == "normal"
+                and page.locator("#term-haptics").input_value() == "off",
+            )
+            close_menu()
+
+            # Haptics: off by default → an explicit Ctrl tap produces no tick…
+            ctrl_btn = page.locator('#term-keybar .term-key-mod[data-mod="ctrl"]')
+            v0 = page.evaluate("() => window.__vibeCount || 0")
+            ctrl_btn.click()
+            v1 = page.evaluate("() => window.__vibeCount || 0")
+            check("haptics off by default: Ctrl tap does not vibrate", v1 == v0, f"before={v0} after={v1}")
+
+            # …enabled → every explicit arm/disarm tap ticks once.
+            open_menu()
+            page.select_option("#term-haptics", "on")
+            close_menu()
+            ctrl_btn.click()  # disarm again — the sticky state must not leak later
+            v2 = page.evaluate("() => window.__vibeCount || 0")
+            check("haptics on: Ctrl tap vibrates (≥1 tick)", v2 > v1, f"before={v1} after={v2}")
+            check("Ctrl disarmed after the haptics taps", ctrl_btn.get_attribute("aria-pressed") == "false")
+
+            # Repeat speed: slow → a ~500 ms hold sends exactly once (the 700 ms
+            # delay is never reached). Right arrow on an empty prompt is a no-op
+            # in readline, so the frame log is the only observable — and enough.
+            open_menu()
+            page.select_option("#term-repeat", "slow")
+            close_menu()
+            right_btn = page.locator('#term-keybar .term-key[data-dir="right"]')
+            rbox = right_btn.bounding_box()
+            assert rbox, "Right arrow has no bounding box"
+
+            def hold_right(ms: int) -> None:
+                page.mouse.move(rbox["x"] + rbox["width"] / 2, rbox["y"] + rbox["height"] / 2)
+                page.mouse.down()
+                page.wait_for_timeout(ms)
+                page.mouse.up()
+
+            r0 = count_sent("\x1b[C")
+            hold_right(500)
+            r1 = count_sent("\x1b[C")
+            check("slow repeat: ~500 ms hold sends exactly once", r1 - r0 == 1, f"sent={r1 - r0}")
+
+            # fast → a 600 ms hold repeats at least three times (280 ms delay +
+            # 50 ms interval ⇒ ~7 frames; ≥3 keeps the check load-tolerant).
+            open_menu()
+            page.select_option("#term-repeat", "fast")
+            close_menu()
+            r2 = count_sent("\x1b[C")
+            hold_right(600)
+            r3 = count_sent("\x1b[C")
+            check("fast repeat: 600 ms hold sends ≥3 frames", r3 - r2 >= 3, f"sent={r3 - r2}")
+
+            # The settings survive a reload and the selects reflect them.
+            page.reload()
+            page.locator("#term-main").wait_for(state="visible", timeout=15000)
+            wait_for_js(page, "() => document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+            check(
+                "repeat speed + haptics persist across reload",
+                page.locator("#term-repeat").input_value() == "fast"
+                and page.locator("#term-haptics").input_value() == "on",
+            )
+            # Back to defaults for the remaining checks.
+            open_menu()
+            page.select_option("#term-repeat", "normal")
+            page.select_option("#term-haptics", "off")
+            close_menu()
+
+            # Fn arms the F-key page: three F groups visible, arrows/nav hidden,
+            # no horizontal scroll at 390 px; tapping an F key sends the raw
+            # xterm sequence and returns to the normal page.
+            fn_btn.click()
+            check(
+                "Fn arms the F-key page (aria-pressed, groups swapped)",
+                fn_btn.get_attribute("aria-pressed") == "true"
+                and page.locator("#term-keybar .term-fgroup:visible").count() == 3
+                and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 0,
+            )
+            res = measure_targets(page)
+            check(
+                "no horizontal scroll with Fn armed (390 px)",
+                res["scrollW"] <= res["innerW"] + 1,
+                f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
+            )
+            for label, seq in (("F1", "\x1bOP"), ("F5", "\x1b[15~"), ("F12", "\x1b[24~")):
+                if fn_btn.get_attribute("aria-pressed") != "true":
+                    fn_btn.click()  # each F-key tap returned to the normal page
+                check(f"Fn page shows {label}", page.locator("#term-keybar .term-fgroup:visible").count() == 3)
+                f0 = count_sent(seq)
+                # Exact aria-label selector — has_text="F1" would also match F10.
+                page.locator(f'#term-keybar .term-fgroup .term-key[aria-label="{label}"]').click()
+                check(f"{label} tap sends {seq!r}", count_sent(seq) > f0)
+                check(
+                    f"{label} tap returns to the normal page",
+                    fn_btn.get_attribute("aria-pressed") == "false"
+                    and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 1,
+                )
+            # Re-tapping Fn alone also disarms the page.
+            fn_btn.click()
+            fn_btn.click()
+            check(
+                "re-tapping Fn disarms the F-key page",
+                fn_btn.get_attribute("aria-pressed") == "false"
+                and page.locator("#term-keybar .term-fgroup:visible").count() == 0
+                and page.locator('#term-keybar .term-key[data-dir="up"]:visible').count() == 1,
+            )
 
             # #593 — sticky Ctrl consumed by the next typed letter: Ctrl+L must
             # reach readline as \x0c and clear the screen (marker line disappears).
@@ -429,10 +580,7 @@ def main() -> int:
 
             # Count WebSocket frames whose decoded bytes equal a marker (e.g. the
             # Up-arrow sequence "\x1b[A") — see the TrackedWS wrapper above.
-            def count_sent(marker: str) -> int:
-                return page.evaluate(
-                    "() => (window.__sentLog || []).filter((s) => s === %s).length" % json.dumps(marker)
-                )
+            # (count_sent is defined in the #598 block above.)
 
             # #594 — a held arrow must stop repeating when the app loses focus:
             # window blur fires every repeat stopper initKeyBar registered.

@@ -50,6 +50,12 @@
             <label class="term-menu-row" for="term-alerts">Command alerts
                 <select id="term-alerts"></select>
             </label>
+            <label class="term-menu-row" for="term-repeat">Key repeat speed
+                <select id="term-repeat"></select>
+            </label>
+            <label class="term-menu-row" for="term-haptics">Haptic feedback
+                <select id="term-haptics"></select>
+            </label>
             <button type="button" id="term-theme">Toggle theme</button>
             <a href="/" target="_blank" rel="noopener" id="term-desktop-link">Open desktop</a>
             <button type="button" id="term-logout">Sign out</button>
@@ -87,6 +93,7 @@
                 <div class="term-panes" id="term-panes"></div>
                 <div id="term-keybar" class="term-keybar" aria-label="Mobile keyboard helpers">
                     <div class="term-keygroup" role="group" aria-label="Modifiers and basics">
+                        <button type="button" class="term-key term-key-fn" data-fn aria-pressed="false" aria-label="Function keys page (F1 to F12)">Fn</button>
                         <button type="button" class="term-key term-key-mod" data-mod="ctrl" aria-pressed="false" aria-label="Ctrl modifier (sticky)">Ctrl</button>
                         <button type="button" class="term-key term-key-mod" data-mod="alt" aria-pressed="false" aria-label="Alt modifier (sticky)">Alt</button>
                         <button type="button" class="term-key" data-seq="\x1b" aria-label="Esc">Esc</button>
@@ -103,6 +110,27 @@
                         <button type="button" class="term-key" data-seq="\x1b[F" aria-label="End">End</button>
                         <button type="button" class="term-key" data-seq="\x1b[5~" aria-label="Page up">PgUp</button>
                         <button type="button" class="term-key" data-seq="\x1b[6~" aria-label="Page down">PgDn</button>
+                    </div>
+                    <!-- #598 — function-key page (Fn toggle): standard xterm sequences,
+                         hidden until Fn is armed. Raw sequences: an armed Ctrl/Alt does
+                         not modify them (vi/emacs usage). -->
+                    <div class="term-keygroup term-fgroup" role="group" aria-label="Function keys F1 to F4" hidden>
+                        <button type="button" class="term-key" data-seq="\x1bOP" data-fkey aria-label="F1">F1</button>
+                        <button type="button" class="term-key" data-seq="\x1bOQ" data-fkey aria-label="F2">F2</button>
+                        <button type="button" class="term-key" data-seq="\x1bOR" data-fkey aria-label="F3">F3</button>
+                        <button type="button" class="term-key" data-seq="\x1bOS" data-fkey aria-label="F4">F4</button>
+                    </div>
+                    <div class="term-keygroup term-fgroup" role="group" aria-label="Function keys F5 to F8" hidden>
+                        <button type="button" class="term-key" data-seq="\x1b[15~" data-fkey aria-label="F5">F5</button>
+                        <button type="button" class="term-key" data-seq="\x1b[17~" data-fkey aria-label="F6">F6</button>
+                        <button type="button" class="term-key" data-seq="\x1b[18~" data-fkey aria-label="F7">F7</button>
+                        <button type="button" class="term-key" data-seq="\x1b[19~" data-fkey aria-label="F8">F8</button>
+                    </div>
+                    <div class="term-keygroup term-fgroup" role="group" aria-label="Function keys F9 to F12" hidden>
+                        <button type="button" class="term-key" data-seq="\x1b[20~" data-fkey aria-label="F9">F9</button>
+                        <button type="button" class="term-key" data-seq="\x1b[21~" data-fkey aria-label="F10">F10</button>
+                        <button type="button" class="term-key" data-seq="\x1b[23~" data-fkey aria-label="F11">F11</button>
+                        <button type="button" class="term-key" data-seq="\x1b[24~" data-fkey aria-label="F12">F12</button>
                     </div>
                 </div>
             </section>
