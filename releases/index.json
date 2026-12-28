@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T10:51:49+00:00",
+  "generated_at": "2026-12-28T11:01:28+00:00",
   "latest": {
-    "version": "2.84.0",
-    "git_sha": "569b81e",
-    "git_sha_full": "569b81ed89444f748f6d316268b82d63269d66eb",
-    "build": 1464,
-    "released_at": "2026-12-28T10:51:49+00:00",
-    "notes": "Settings cleanup (#615): Tasks section removed — one home is the Cron Jobs app",
-    "artifact": "dist/v2.84.0.tar.gz",
-    "sha256": "bf9f8668f8aecddad8f4ab23dd8cba517d553e02f39be4b6a3a440fc3c12b3c6",
-    "artifact_size": 13984984
+    "version": "2.85.0",
+    "git_sha": "6fad213",
+    "git_sha_full": "6fad21392bcb1e6910800f22ccde11691e0eff48",
+    "build": 1467,
+    "released_at": "2026-12-28T11:01:28+00:00",
+    "notes": "Security app Account tab (#628): sessions, API keys, 2FA moved from Settings",
+    "artifact": "dist/v2.85.0.tar.gz",
+    "sha256": "40b43c28dbd515b989f28e5745dec3a970d463f8fedb503013b93c95f0e2bc17",
+    "artifact_size": 13986661
   },
   "releases": [
+    {
+      "version": "2.85.0",
+      "git_sha": "6fad213",
+      "git_sha_full": "6fad21392bcb1e6910800f22ccde11691e0eff48",
+      "build": 1467,
+      "released_at": "2026-12-28T11:01:28+00:00",
+      "notes": "Security app Account tab (#628): sessions, API keys, 2FA moved from Settings",
+      "artifact": "dist/v2.85.0.tar.gz",
+      "sha256": "40b43c28dbd515b989f28e5745dec3a970d463f8fedb503013b93c95f0e2bc17",
+      "artifact_size": 13986661
+    },
     {
       "version": "2.84.0",
       "git_sha": "569b81e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.74.0.tar.gz",
       "sha256": "280bca304cba2620a238a98ea6e12f7395c6181d0497d22c8afbc3f246837c5b",
       "artifact_size": 13908151
-    },
-    {
-      "version": "2.73.0",
-      "git_sha": "5fb5f96",
-      "git_sha_full": "5fb5f961860b3389a0c2a2df59ef805c9d096e32",
-      "build": 1368,
-      "released_at": "2026-12-26T02:15:26+00:00",
-      "notes": "Storage: RAID1 arrays can be created, stopped and inspected via the NAS API with per-member health and degradation notifications (#516)",
-      "artifact": "dist/v2.73.0.tar.gz",
-      "sha256": "da9fc81cc9ae1ba13c164e7fa310b49ea6c7415d0cbb2d251dee5a36f0313dd2",
-      "artifact_size": 13901898
     }
   ]
 }
