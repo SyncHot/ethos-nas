@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.82.0] - 2026-12-28
+
+### Added
+
+- Terminal PWA: **customizable key bar** — ⋯ menu → "Customize key bar" opens a
+  layout editor to reorder/hide the four key groups (modifiers+basics, arrows,
+  navigation, special characters); changes persist client-side (localStorage),
+  survive reloads and tab switches, fall back to defaults when the stored value
+  is corrupt, and Reset restores the historic layout (ethos-nas#597).
+
 ## [2.81.0] - 2026-12-28
 
 ### Added
