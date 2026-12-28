@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.78.1] - 2026-12-28
+### Fixed
+- Terminal PWA: holding an arrow on the mobile key bar now stops auto-repeat when a finger slides off the key — touch pointer capture previously hid that gesture until release, so repeats ran on until the key was lifted — and when the app loses focus. Expanded E2E coverage for the key bar (sticky modifiers, repeat-stop paths, Ctrl+C/SIGINT, desktop/mobile visibility) (ethos-nas#594).
+
 ## [2.78.0] - 2026-12-28
 ### Added
 - Terminal PWA: mobile key bar above the Android keyboard — three groups of four keys
