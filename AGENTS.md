@@ -235,6 +235,15 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   parity domain without a matrix update fails the build.
 - **QA order:** UI first (Playwright against the QA VM — see `docs/vm-testing.md`, skill `qa-vm`),
   then API. Native package apps open as `openApp('pkg-<package_id>')`.
+- **Parity tickets (gap-analysis 2026-12-28 — epics #644, #646–#653 + children):** mandatory QA VM
+  gate with full UI click-through (every button/dialog/flow/state; zero JS errors, zero error
+  notifications in the Notification Center, no `error` log entries during the flow), consistent
+  EthOS shell UI in both themes and a simple-to-use bar. Logs are part of QA: read the Logs app /
+  `journalctl -u ethos-nas` / container logs during and after the click-through, fix every error and
+  iterate until the feature is polished in every detail — close only with clean logs and no rough
+  edges left. Two-machine features (replication, twin, sync, federation, A/B…) are tested on a
+  second VM created via the VMM API on qwen4 (`http://127.0.0.1:8095`, separate host ports — never
+  touch 18190–18194). Full rule: global AGENTS.md → "Parity / gap-analysis tickets (2026-12-28)".
 - **QA gates happen on the QA VM — production is update-only.** Verification and gate evidence
   (test suites, Playwright UI runs, isolated experiments) target the QA VM (`ethos-qa`, host ports
   18190/18191; credentials in `~/.config/ethos/test-password.env`; procedure: skill `qa-vm`, spec
