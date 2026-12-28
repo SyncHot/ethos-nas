@@ -503,8 +503,38 @@ async def request_apply() -> dict:
     return {"status": "updating", "target": current.get("latest")}
 
 
+def _recompute_update_available() -> None:
+    """Re-evaluate the cached update verdict against the current checkout.
+
+    Ticket 612: after a self-update (or a manual git pull / rollback) the
+    cached ``update_available`` was computed against a *different* checkout,
+    so the Updates card can keep offering the release we just installed until
+    the TTL expires or a manual check runs. This re-evaluates it using the
+    cached ``latest`` only — no network request, and ``checked_at`` stays
+    untouched so the background cadence and TTL semantics are unchanged.
+    """
+    state = _load()
+    latest = state.get("latest")
+    if not latest:
+        return
+    current = current_release()
+    available = is_newer(latest, current)
+    cached_current = state.get("current") or {}
+    if state.get("update_available") == available and cached_current == current:
+        return  # cache already matches the running checkout
+    _save({**state, "current": current, "update_available": available})
+    logger.info(
+        "Update status recomputed against the current checkout: running %s (%s), update_available=%s",
+        current.get("version"), current.get("git_sha") or "?", available,
+    )
+
+
 def reconcile_result() -> None:
     """After a restart: report the helper outcome once and remember it."""
+    # Ticket 612: re-evaluate the cached verdict against whatever checkout we
+    # actually run now (self-update, manual pull, rollback). Idempotent, cheap,
+    # no network — runs before the one-shot result reporting below.
+    _recompute_update_available()
     state_dir = _state_dir()
     result = _read_json(state_dir / "result.json")
     if not result:

@@ -302,6 +302,56 @@ def main() -> int:
         finally:
             update_service.current_release = original_current
             update_service._process_started_at = original_start
+
+        print("\n[reconcile recompute — ticket 612]")
+        # A cached verdict computed against the pre-update checkout must be
+        # re-evaluated at startup so the card stops offering the installed release.
+        (DATA_DIR / "update" / "result.json").unlink(missing_ok=True)
+        (DATA_DIR / "update" / "job.json").unlink(missing_ok=True)
+        update_service._save({
+            "checked_at": 1,
+            "checked_at_iso": "2026-11-15T09:00:00+00:00",
+            "current": {"version": "2.1.0", "git_sha": "old0000", "build": 100},
+            "latest": {"version": "2.2.0", "git_sha": "abc1234", "build": 101},
+            "update_available": True,
+            "error": "",
+        })
+        original_current = update_service.current_release
+        update_service.current_release = lambda: {"version": "2.2.0", "git_sha": "abc1234", "build": 101}
+        try:
+            update_service.reconcile_result()
+            st = update_service.status()
+            check("stale verdict recomputed after apply",
+                  st["update_available"] is False, str(st.get("update_available")))
+            check("recompute keeps checked_at (TTL/cadence untouched)",
+                  st["checked_at"] == 1, str(st.get("checked_at")))
+            check("recompute keeps the cached latest",
+                  (st.get("latest") or {}).get("version") == "2.2.0", str(st.get("latest")))
+        finally:
+            update_service.current_release = original_current
+
+        # A cache that already matches the running checkout is left alone.
+        update_service._save({
+            "checked_at": 1,
+            "current": {"version": "2.2.0", "git_sha": "abc1234", "build": 101},
+            "latest": {"version": "2.2.0", "git_sha": "abc1234", "build": 101},
+            "update_available": False,
+        })
+        original_current = update_service.current_release
+        update_service.current_release = lambda: {"version": "2.2.0", "git_sha": "abc1234", "build": 101}
+        try:
+            update_service.reconcile_result()
+            st = update_service.status()
+            check("matching cache is left alone",
+                  st["update_available"] is False and st["checked_at"] == 1, str(st))
+        finally:
+            update_service.current_release = original_current
+
+        # No cached latest (never checked) → recompute is a no-op, no crash.
+        update_service._save({"checked_at": 1})
+        update_service.reconcile_result()
+        check("recompute without a cached latest is a no-op",
+              update_service.status()["update_available"] is None)
     finally:
         update_service.emit_event = original_emit
 
