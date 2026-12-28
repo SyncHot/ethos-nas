@@ -11,6 +11,22 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.80.0] - 2026-12-28
+
+### Added
+
+- Package Center: new **Browser apps** tab — download-only browser extension
+  packages (first: EthOS Downloader for Chrome) with sha256 and load-unpacked
+  instructions instead of an Install button (#605).
+- Package manifests can declare a `browser` block (`target`, `artifact`); the
+  signed catalog index carries resolved download URLs (#605).
+
+### Removed
+
+- Settings: **Browser extension** card and the `/api/app/*?app=extension`
+  endpoints — browser extensions are now distributed exclusively through
+  Package Center's Browser apps tab (#606).
+
 ## [2.79.1] - 2026-12-28
 ### Fixed
 - Download manager: `.torrent` uploads no longer reject files that are merely
