@@ -167,8 +167,11 @@ def main() -> int:
             browser = p.chromium.launch()
 
             # #270 — WCAG 2.5.5 hit-area guard (pattern: #267 videos / #269 notes).
-            # Every visible button/input/select on the phone surfaces must expose a
-            # ≥44 px bounding box, with no horizontal document scroll. xterm internals
+            # #742 (owner, 2026-12-28): every control shrank ~60 % (44 px → 18 px),
+            # so the floor moved to 18 px — it still guards against collapsed or
+            # zero-size targets. Every visible button/input/select on the phone
+            # surfaces must expose a ≥18 px bounding box, with no horizontal document
+            # scroll. xterm internals
             # are excluded: the helper textarea is an offscreen key-capture proxy
             # (opacity 0), not a touch target — same documented-exception idea as the
             # videos player overlay.
@@ -195,7 +198,7 @@ def main() -> int:
                 )
 
             def bad_targets(res):
-                return [t for t in res["targets"] if t["h"] < 43.5 or t["w"] < 43.5]
+                return [t for t in res["targets"] if t["h"] < 17.5 or t["w"] < 17.5]
 
             # ── login gate (no token) ────────────────────────────────────────
             context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -204,10 +207,10 @@ def main() -> int:
             page.locator("#term-login").wait_for(state="visible", timeout=15000)
             check("anonymous visitor sees the login card", page.locator("#term-login").is_visible())
             check("anonymous visitor does not see the terminal", page.locator("#term-main").is_hidden())
-            # #270 — login surface: fields + submit + topbar menu button ≥44 px.
+            # #270/#742 — login surface: fields + submit + topbar menu button ≥18 px.
             res = measure_targets(page)
             check(
-                "login targets ≥44 px",
+                "login targets ≥18 px",
                 bool(res["targets"]) and not bad_targets(res),
                 str(bad_targets(res))[:600],
             )
@@ -285,7 +288,7 @@ def main() -> int:
                 page.evaluate("(t) => { document.documentElement.className = t; }", theme)
                 res = measure_targets(page)
                 check(
-                    f"main touch targets ≥44 px ({theme})",
+                    f"main touch targets ≥18 px ({theme})",
                     bool(res["targets"]) and not bad_targets(res),
                     str(bad_targets(res))[:600],
                 )
@@ -295,11 +298,11 @@ def main() -> int:
                     f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
                 )
             page.evaluate("() => { document.documentElement.className = 'light'; }")
-            # #270 — menu surface: items + the command-alerts select ≥44 px.
+            # #270/#742 — menu surface: items + the command-alerts select ≥18 px.
             page.click("#term-menu-btn")
             page.wait_for_selector("#term-menu:not([hidden])", timeout=5000)
             res = measure_targets(page)
-            check("menu items ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            check("menu items ≥18 px", not bad_targets(res), str(bad_targets(res))[:600])
             page.click("#term-menu-btn")
             page.wait_for_selector("#term-menu[hidden]", state="attached", timeout=5000)
 
@@ -338,8 +341,8 @@ def main() -> int:
             # 13 + the six special-character keys of #596).
             keybar_boxes = [btn.bounding_box() for btn in page.locator("#term-keybar .term-key:visible").all()]
             check(
-                "key bar tap targets ≥44 px",
-                len(keybar_boxes) == 19 and all(b and b["width"] >= 43.5 and b["height"] >= 43.5 for b in keybar_boxes),
+                "key bar tap targets ≥18 px",
+                len(keybar_boxes) == 19 and all(b and b["width"] >= 17.5 and b["height"] >= 17.5 for b in keybar_boxes),
                 f"boxes={keybar_boxes}",
             )
             # #594 — 12 keys + group gaps must fit a 390 px phone without a
@@ -374,7 +377,7 @@ def main() -> int:
                 check(f"key bar has {name} key", page.locator("#term-keybar .term-key", has_text=name).count() == 1)
 
             # #596 — special-characters row: one group with exactly the six keys
-            # / | ~ - _ . (Termux extra-keys style), each ≥44 px via the box check.
+            # / | ~ - _ . (Termux extra-keys style), each ≥18 px via the box check.
             check(
                 "key bar has a special-characters row (#596)",
                 page.locator("#term-keybar .term-cgroup").count() == 1
@@ -604,7 +607,7 @@ def main() -> int:
                 res["scrollW"] <= res["innerW"] + 1,
                 f"scrollWidth={res['scrollW']} innerWidth={res['innerW']}",
             )
-            check("editor targets ≥44 px", not bad_targets(res), str(bad_targets(res))[:300])
+            check("editor targets ≥18 px", not bad_targets(res), str(bad_targets(res))[:300])
 
             # Keyboard path: focus "Move Navigation up" and press Enter (no
             # pointer involved) — the order must change exactly like a click.
@@ -995,9 +998,9 @@ def main() -> int:
             )
             echo_chip = page.locator("#term-suggest .term-suggest-chip", has_text="echo").first
             check("suggestion strip shows command candidates", echo_chip.count() == 1)
-            # #270 — completion chips are tap targets too (phone has no hardware keyboard).
+            # #270/#742 — completion chips are tap targets too (phone has no hardware keyboard).
             res = measure_targets(page)
-            check("suggestion chips ≥44 px", not bad_targets(res), str(bad_targets(res))[:600])
+            check("suggestion chips ≥18 px", not bad_targets(res), str(bad_targets(res))[:600])
             echo_chip.click()
             wait_for_js(
                 page,

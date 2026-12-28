@@ -1,7 +1,9 @@
 /* EthOS Terminal PWA (/terminal) — mobile-first layout on the shared tokens
    (frontend/static/css/tokens.css). Same structural pattern as notes.css /
    books.css: each standalone PWA owns its sheet; the toast card styles below
-   mirror core/notification-center.js output (.notification-*). */
+   mirror core/notification-center.js output (.notification-*).
+   #742 (2026-12-28, owner): every interactive control shrinks ~60 % — the #270
+   44 px WCAG touch targets became compact 18 px controls. */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -65,10 +67,10 @@ button, select, input { color: inherit; font: inherit; }
 .term-pill.is-bad { color: var(--status-bad); border-color: rgba(185, 28, 28, 0.35); }
 
 .term-icon-btn {
-    width: 44px; height: 44px; padding: 0; /* #270 — WCAG 2.5.5 touch target */
-    border: 1px solid var(--border); border-radius: 10px;
+    width: 18px; height: 18px; padding: 0; /* #742 — −60 % (was 44 px per #270 WCAG 2.5.5) */
+    border: 1px solid var(--border); border-radius: 4px;
     background: var(--surface-0); color: var(--text-1);
-    font-size: 18px; line-height: 1; cursor: pointer;
+    font-size: 12px; line-height: 1; cursor: pointer;
 }
 .term-icon-btn:hover { border-color: var(--accent); }
 
@@ -77,7 +79,7 @@ button, select, input { color: inherit; font: inherit; }
 .term-menu {
     position: absolute;
     right: 12px;
-    top: calc(env(safe-area-inset-top) + 63px); /* #270 — below the 44 px topbar button (8+44+8+1 border + 2 gap) */
+    top: calc(env(safe-area-inset-top) + 47px); /* #742 — below the compact topbar (8 pad + ~29 brand + 8 pad + 1 border + ~2 gap; was 63 px when the 44 px button set the height, #270) */
     z-index: 30;
     min-width: 230px;
     padding: 6px;
@@ -93,11 +95,11 @@ button, select, input { color: inherit; font: inherit; }
 .term-menu button, .term-menu a {
     display: flex;
     align-items: center;
-    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
+    min-height: 18px; /* #742 — −60 % (was 44 px per #270) */
     width: 100%;
-    padding: 9px 10px;
+    padding: 2px 6px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 3px;
     background: transparent;
     color: var(--text-1);
     font-size: 12px;
@@ -120,10 +122,10 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-menu-row select {
     max-width: 130px;
-    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
-    padding: 5px 7px;
+    min-height: 18px; /* #742 — −60 % (was 44 px per #270) */
+    padding: 2px 5px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--surface-1);
     color: var(--text-1);
     font-size: 12px;
@@ -167,9 +169,9 @@ button, select, input { color: inherit; font: inherit; }
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    min-width: 100px; /* #270 — keeps the label tap zone clear of the 44 px × */
+    min-width: 100px; /* #270 — keeps the label tap zone clear of the × button */
     max-width: 170px;
-    padding: 0 2px 0 10px; /* #270 — the 44 px close button sets the row height */
+    padding: 0 2px 0 10px; /* #270 — the close button sets the row height (#742: now 18 px) */
     border: 1px solid var(--border);
     border-radius: 9px;
     background: var(--surface-0);
@@ -189,9 +191,9 @@ button, select, input { color: inherit; font: inherit; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 44px; height: 44px; padding: 0; /* #270 — WCAG 2.5.5 touch target (was 15×13) */
+    width: 18px; height: 18px; padding: 0; /* #742 — −60 % (was 44 px per #270; originally 15×13) */
     border: 0;
-    border-radius: 9px;
+    border-radius: 4px;
     background: transparent;
     color: var(--text-3);
     font-size: 13px;
@@ -201,14 +203,14 @@ button, select, input { color: inherit; font: inherit; }
 .term-tab-close:hover { color: var(--status-bad); background: var(--surface-1); }
 .term-tab-add {
     flex: none;
-    width: 44px; /* #270 — WCAG 2.5.5 touch target */
-    height: 44px;
+    width: 18px; /* #742 — −60 % (was 44 px per #270) */
+    height: 18px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--surface-0);
     color: var(--text-1);
-    font-size: 18px;
+    font-size: 12px;
     line-height: 1;
     cursor: pointer;
 }
@@ -234,10 +236,10 @@ button, select, input { color: inherit; font: inherit; }
     gap: 4px;
     flex: none;
     max-width: 260px;
-    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
-    padding: 5px 9px;
+    min-height: 18px; /* #742 — −60 % (was 44 px per #270) */
+    padding: 2px 6px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 3px;
     background: var(--surface-0);
     color: var(--text-1);
     font-size: 11px;
@@ -298,10 +300,10 @@ button, select, input { color: inherit; font: inherit; }
     text-transform: uppercase; color: var(--text-3);
 }
 #term-login-form input {
-    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
-    padding: 10px 11px;
+    min-height: 18px; /* #742 — −60 % (was 44 px per #270) */
+    padding: 3px 6px;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--surface-1);
     color: var(--text-1);
     font-size: 14px;
@@ -311,10 +313,10 @@ button, select, input { color: inherit; font: inherit; }
 }
 
 .term-primary {
-    min-height: 44px; /* #270 — WCAG 2.5.5 touch target */
-    padding: 10px 14px;
+    min-height: 18px; /* #742 — −60 % (was 44 px per #270) */
+    padding: 2px 8px;
     border: 1px solid var(--accent);
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--accent);
     color: var(--on-accent);
     font-size: 12px;
@@ -404,14 +406,14 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-key {
     flex: 1 1 0;
-    min-width: 44px;
-    height: 44px;
+    min-width: 18px; /* #742 — −60 % (was 44 px per #270) */
+    height: 18px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--surface-0);
     color: var(--text-1);
-    font-size: 13px;
+    font-size: 12px; /* #742 — fits the 18 px key at every platform line-height */
     font-weight: 600;
     cursor: pointer;
     /* Long-press repeat must not select text, pop the context menu or scroll. */
@@ -475,11 +477,11 @@ button, select, input { color: inherit; font: inherit; }
 }
 .term-kb-edit-row button,
 .term-kb-edit-actions button {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 10px;
+    min-width: 18px; /* #742 — −60 % (was 44 px per #270) */
+    min-height: 18px;
+    padding: 0 6px;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--surface-1);
     color: var(--text-1);
     font-size: 13px;

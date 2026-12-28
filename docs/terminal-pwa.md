@@ -38,7 +38,8 @@ Ctrl+letter sends the control character a hardware keyboard would produce (Ctrl+
 Ctrl+L → `\x0c`, …), Alt+letter gets an ESC/meta prefix, and Ctrl+←/→ on the bar sends
 `\x1b[1;5D/C` (word motion). Re-tapping a modifier, switching tabs or releasing a held arrow
 disarms it. The remap happens in `term.onData`, so soft-keyboard and hardware keyboards behave
-identically. The bar respects `env(safe-area-inset-bottom)`, uses ≥44 px tap targets with
+identically. The bar respects `env(safe-area-inset-bottom)`, uses compact 18 px tap targets
+(#742 — owner resize, −60 % from the #270 44 px targets) with
 `touch-action: none` (long-press never selects/pops a menu), is hidden on desktop, and taps send
 VT escape sequences to the active PTY via WebSocket without blurring xterm's helper textarea.
 
@@ -75,7 +76,8 @@ Power users can reorder/hide the key bar groups: **⋯ menu → Customize key ba
 editor above the live bar (the menu entry shows on touch devices only, where the bar itself is
 visible). The editor lists the four customizable groups in their current order — **Modifiers &
 basics**, **Arrows**, **Navigation**, **Special characters** — each with ↑/↓ move and Hide/Show
-toggle buttons (real `<button>`s: keyboard- and screen-reader-accessible, ≥44 px targets). The
+toggle buttons (real `<button>`s: keyboard- and screen-reader-accessible, compact 18 px targets
+per #742). The
 F-key pages are fixed and not part of the model.
 
 - Every change persists immediately to `localStorage` key `ethos-terminal-pwa-keybar-layout` as
