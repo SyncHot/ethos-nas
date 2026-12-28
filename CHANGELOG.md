@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.0] - 2026-12-28
+
+### Fixed
+
+- **Updates card no longer offers the release you just installed** (#612) — after a self-update
+  (or a manual git pull / rollback) the cached `update_available` verdict was recomputed only on
+  the next TTL expiry or manual check, so `GET /api/system/update` kept returning
+  `update_available=true` against the *pre-update* checkout. `reconcile_result()` now re-evaluates
+  the verdict against the running checkout at startup (cached `latest` only — no network,
+  `checked_at`/TTL/cadence untouched).
+
 ## [2.92.0] - 2026-12-28
 
 ### Changed
