@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T05:25:02+00:00",
+  "generated_at": "2026-12-28T06:59:45+00:00",
   "latest": {
-    "version": "2.77.7",
-    "git_sha": "a5fb490",
-    "git_sha_full": "a5fb49026f22bb6004234b39b8e005749c8f1ee2",
-    "build": 1433,
-    "released_at": "2026-12-28T05:25:02+00:00",
-    "notes": "API: disable rate limiting for authenticated users",
-    "artifact": "dist/v2.77.7.tar.gz",
-    "sha256": "55985cae07ce4f5c84790cb8a26e98c40d4a46fdb7a3af140a85d61375aa4011",
-    "artifact_size": 13959330
+    "version": "2.78.0",
+    "git_sha": "9d9d26d",
+    "git_sha_full": "9d9d26d58e5ff89c6d6c5d340e37c08443c859e1",
+    "build": 1436,
+    "released_at": "2026-12-28T06:59:45+00:00",
+    "notes": "Terminal PWA: mobile key bar with sticky Ctrl/Alt, arrow long-press repeat and PgUp/PgDn above the Android keyboard",
+    "artifact": "dist/v2.78.0.tar.gz",
+    "sha256": "ee2c3834bd8052bfe8e2d969cbb7b76bc172235e6c98f8e159712eea2f0133bf",
+    "artifact_size": 13964549
   },
   "releases": [
+    {
+      "version": "2.78.0",
+      "git_sha": "9d9d26d",
+      "git_sha_full": "9d9d26d58e5ff89c6d6c5d340e37c08443c859e1",
+      "build": 1436,
+      "released_at": "2026-12-28T06:59:45+00:00",
+      "notes": "Terminal PWA: mobile key bar with sticky Ctrl/Alt, arrow long-press repeat and PgUp/PgDn above the Android keyboard",
+      "artifact": "dist/v2.78.0.tar.gz",
+      "sha256": "ee2c3834bd8052bfe8e2d969cbb7b76bc172235e6c98f8e159712eea2f0133bf",
+      "artifact_size": 13964549
+    },
     {
       "version": "2.77.7",
       "git_sha": "a5fb490",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.66.0.tar.gz",
       "sha256": "bff07629091ab2fd89751236e3b0f1d2fd6923629aa8327c4cf88910ce9fa45d",
       "artifact_size": 13860304
-    },
-    {
-      "version": "2.65.0",
-      "git_sha": "9518154",
-      "git_sha_full": "95181544452fbd9573e551115466f650f128a4a7",
-      "build": 1346,
-      "released_at": "2026-12-26T00:03:03+00:00",
-      "notes": "Files: folder upload — pick a whole directory, nested folders are recreated in the destination with per-file progress and cancel",
-      "artifact": "dist/v2.65.0.tar.gz",
-      "sha256": "558c83f897fd2ccb81126f3112de75caca0ebfbd7edd22f358e2b54a19429985",
-      "artifact_size": 13857059
     }
   ]
 }
