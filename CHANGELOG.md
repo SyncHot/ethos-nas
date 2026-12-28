@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.88.0] - 2026-12-28
+
+### Changed
+
+- **Storage app → Maintenance tab** (#618, EPIC #613) — the Settings → Maintenance section
+  (caches & recycle bin with “Clean now”, trash-retention policy and the danger zone with
+  restart/reboot) now lives in the core Storage app as a new “Maintenance” tab. Health
+  thresholds already moved to Overview (#617); the vestigial health fetch in the old section
+  is gone. No backend changes (`/api/system/retention/*`, `/api/system/restart`,
+  `/api/system/shutdown` untouched). Settings no longer has a Maintenance entry.
+
 ## [2.87.0] - 2026-12-28
 
 ### Changed
