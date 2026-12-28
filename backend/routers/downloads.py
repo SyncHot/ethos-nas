@@ -69,6 +69,8 @@ from backend.services.download_transfer import part_path as _part_path
 from backend.services.download_transfer import resume_source as _resume_source
 from backend.services.download_transfer import stream_to_file as _stream_to_file
 from backend.services.download_transfer import forget_shared_limiter as _forget_shared_limiter
+from backend.services.download_transfer import looks_like_torrent as _looks_like_torrent
+from backend.services.download_transfer import validate_torrent_body as _validate_torrent_body
 from backend.services import task_registry
 
 logger = logging.getLogger("ethos-nas.routers.downloads")
@@ -1703,7 +1705,7 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     task["path"] = dest
 
     resume = max(int(task.get("_resume_pos") or 0), _resume_source(dest))
-    state = {"dest": dest, "opened": False}
+    state = {"dest": dest, "opened": False, "content_type": "", "content_disposition": ""}
     # Every attempt starts from a clean transfer-retry slate (#512); the engines
     # report each retryable failure through _transfer_retry_recorder(task).
     task["_transfer_retry"] = 0
@@ -1714,6 +1716,11 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
 
     def _on_open(status, content_length, headers, start_pos):
         nonlocal last_bytes, last_t, ema
+        # Response metadata for the post-stream torrent-body validation (#603):
+        # a .torrent-signalling response whose body is not bencode must end as
+        # an error, never as a silent "completed".
+        state["content_type"] = str(headers.get("Content-Type") or "")
+        state["content_disposition"] = str(headers.get("Content-Disposition") or "")
         # Content-Disposition may name the file better than the URL did (first
         # attempt only); RFC 5987 `filename*=` is decoded too (#167).
         if not state["opened"]:
@@ -1792,6 +1799,19 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
             allow_private_redirects=bool(task.get("_allow_private")),
             on_retry=_transfer_retry_recorder(task),
         )
+    # A response that signals a .torrent but is not valid bencode must end as
+    # an error, never as a silent "completed" — the realistic failure is a login
+    # page served with a 200 (#603). The bogus file stays on disk for
+    # diagnostics; the task error names the problem. Raising here routes through
+    # _run_download's handler → _fail_task (the message is not retryable, so no
+    # same-URL retry burns; configured mirrors still get their chance).
+    if _looks_like_torrent(
+        str(state.get("content_type") or ""), str(state.get("content_disposition") or ""),
+        str(task.get("name") or ""),
+    ):
+        reason = _validate_torrent_body(state["dest"])
+        if reason:
+            raise RuntimeError(reason)
     task["speed"] = 0
     # A completed transfer clears the retry state (#512) — a failure keeps the
     # last attempt/error for diagnostics until the next run resets them.

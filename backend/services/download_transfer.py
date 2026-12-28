@@ -125,6 +125,67 @@ def resume_source(dest: str) -> int:
     return os.path.getsize(part) if os.path.exists(part) else 0
 
 
+# ── Torrent-body validation (#603) ──────────────────────────────────────────
+# A URL pasted into Download Manager that answers with HTML (a login page,
+# an error interstitial) used to finish as a silent "completed" when the task
+# name or Content-Type signalled a .torrent. The worker calls these two helpers
+# after streaming: `looks_like_torrent` decides whether the body must be valid
+# bencode, `validate_torrent_body` says why it is not.
+
+_TORRENT_VALIDATION_MAX_BYTES = 64 * 1024 * 1024
+
+
+def looks_like_torrent(content_type: str, content_disposition: str, name: str) -> bool:
+    """True when the response headers or the task name signal a .torrent file.
+
+    Any of the three signals is enough: an ``application/x-bittorrent``
+    Content-Type, a Content-Disposition naming a ``*.torrent`` file, or a task
+    name ending in ``.torrent``.
+    """
+    if "application/x-bittorrent" in (content_type or "").lower():
+        return True
+    if ".torrent" in (content_disposition or "").lower():
+        return True
+    return str(name or "").lower().endswith(".torrent")
+
+
+def validate_torrent_body(path: str) -> str | None:
+    """Check that a downloaded file is a real bencode torrent (#603).
+
+    Returns ``None`` when the bytes parse as a .torrent, otherwise a short,
+    user-readable reason. The realistic failure is a login/error page served
+    with a 200 instead of the file; a body that does not even start with the
+    bencode dictionary marker ``d`` is rejected without parsing. Files larger
+    than the cap cannot be torrent metadata and are rejected up front.
+    """
+    try:
+        size = os.path.getsize(path)
+    except OSError as exc:
+        return f"cannot read the downloaded file for validation ({exc})"
+    if size == 0:
+        return "the server returned an empty body — no .torrent file was delivered"
+    if size > _TORRENT_VALIDATION_MAX_BYTES:
+        return ("the downloaded file is too large to be a .torrent "
+                f"({size} bytes) — the server did not deliver torrent metadata")
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError as exc:
+        return f"cannot read the downloaded file for validation ({exc})"
+    if data.lstrip()[:1] != b"d":
+        snippet = data[:80].decode("utf-8", "replace").strip().replace("\n", " ")
+        return ("the server returned HTML instead of a .torrent file — the site "
+                f'probably requires login (body starts with "{snippet}")')
+    try:
+        from backend.services.bencode import parse_torrent
+        parse_torrent(data)
+    except ValueError as exc:
+        return f"the downloaded file is not a valid .torrent ({exc})"
+    except Exception:  # noqa: BLE001 — any parser failure means "not a torrent"
+        return "the downloaded file is not a valid .torrent (the parser rejected it)"
+    return None
+
+
 class RateLimiter:
     """Token-bucket style minimum spacing between chunk writes (thread-safe)."""
 

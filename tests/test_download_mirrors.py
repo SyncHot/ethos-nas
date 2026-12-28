@@ -202,6 +202,7 @@ def main() -> int:
             limit_key="",
             headers=None,
             allow_private_redirects=False,
+            on_retry=None,  # added with the #512 transfer-retry recorder
         ):
             seen.append(url)
             if "a.example" in url:
