@@ -17,7 +17,7 @@ so runtime config changes are what drive the alerts):
   and that an immediate manual re-check emits ZERO new events (dedup proven live).
 
 Part B (UI via Playwright, auto-skips when chromium is unavailable): Settings → System
-shows the Health Monitor card; "Run check now" responds with a toast.
+shows the Health Monitor card (Overview app, #617); "Run check now" responds with a toast.
 
 Self-cleaning: deletes only its own source=health notification events at the end of A2.
 """
@@ -1105,13 +1105,14 @@ def part_b(token) -> int:
                 timeout=60_000,
             )
 
-            # Open Settings → System tab (default) and wait for the health panel.
-            page.evaluate("window.openApp('settings')")
-            panel_sel = '[data-testid="settings-health-panel"]'
+            # Open the Overview app and wait for the health panel (#617 moved
+            # it out of Settings — one home is the Overview app).
+            page.evaluate("window.openApp('overview')")
+            panel_sel = '[data-testid="overview-health-panel"]'
             try:
                 wait_for_js(
                     page,
-                    "() => { const c = document.querySelector('[data-testid=\"settings-health-panel\"]'); "
+                    "() => { const c = document.querySelector('[data-testid=\"overview-health-panel\"]'); "
                     "return c && !/Loading/.test(c.textContent); }",
                     timeout=30_000,
                 )
@@ -1119,7 +1120,7 @@ def part_b(token) -> int:
                 pass
             card = page.locator(panel_sel)
             if not check(
-                "Health Monitor card rendered in Settings → System",
+                "Health Monitor card rendered in Overview",
                 card.count() == 1 and "Health monitor" in (card.inner_text() or ""),
             ):
                 browser.close()

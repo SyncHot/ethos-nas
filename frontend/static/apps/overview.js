@@ -5,13 +5,15 @@
 // and the timers self-terminate when the window is closed (isConnected guard)
 // — there is no app-close lifecycle hook in this codebase.
 
-import { apiJsonFetch, isAdmin } from '../core/api.js';
+import { apiJsonFetch, apiRequest, isAdmin } from '../core/api.js';
 import { poll } from '../core/poller.js';
 import { connectWs } from '../core/ws.js';
 import { onAppClose } from '../core/window-manager.js';
 import { formatBytes, formatSpeed, formatUptime, escapeAttr, escapeHtml } from '../core/utils.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 import { skeletonRows } from '../core/states.js';
+import { notify } from '../core/notification-center.js';
+import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
 
 const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
@@ -41,6 +43,201 @@ function _bar(pct) {
 // not jump when real data lands; every paint helper overwrites these nodes.
 function _ovSkel(width = '70%', height = 13) {
     return `<span class="ethos-skel" aria-hidden="true" style="display:inline-block;width:${width};height:${height}px;border-radius:6px;vertical-align:middle;background:linear-gradient(90deg,var(--surface-2) 25%,var(--surface-1) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:ethos-skel-shimmer 1.4s ease-in-out infinite;"></span>`;
+}
+
+// ── Health monitor panel (#617 — moved from Settings → Health) ─────────────
+
+function _relTime(iso) {
+    if (!iso) return 'never';
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return String(iso);
+    const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (seconds < 5) return 'just now';
+    if (seconds < 60) return `${seconds}s ago`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} h ${minutes % 60} min ago`;
+    return `${Math.floor(hours / 24)} d ago`;
+}
+
+function _healthSummary(health) {
+    if (!health) return 'Health monitor is not reporting.';
+    const monitor = health.monitor || {};
+    return `Checks every ${monitor.interval_seconds ?? '—'} s · last check ${_relTime(monitor.last_check_at)} · `
+        + `${monitor.checks_run ?? 0} run(s)`;
+}
+
+function _healthRows(health) {
+    if (!health) {
+        return `<div class="ui-list-row"><span class="ui-tag is-warn">offline</span>`
+            + `<span class="ui-list-row-main">No health data — the monitor did not answer.</span></div>`;
+    }
+    const monitor = health.monitor || {};
+    const rows = [];
+
+    for (const unit of health.failed_units || []) {
+        rows.push(_healthRow('bad', 'unit', `${unit.name} — ${unit.description || 'failed'}`));
+    }
+
+    const hot = (health.disks || []).filter((item) => Number(item.percent) >= (monitor.disk_warn_percent ?? 90));
+    for (const disk of hot) {
+        rows.push(_healthRow('warn', 'disk',
+            `${disk.mount} — ${Math.round(Number(disk.percent) || 0)}% used (${formatBytes(disk.free || 0)} free)`));
+    }
+
+    if (!rows.length) {
+        rows.push(_healthRow('ok', 'all', 'All disks below the warning threshold · no failed services'));
+    }
+
+    const memory = health.memory;
+    if (memory && memory.total > 0) {
+        const warn = monitor.memory_warn_percent ?? 90;
+        const tone = Number(memory.percent) >= warn ? 'bad' : 'ok';
+        rows.push(_healthRow(tone, 'memory',
+            `${Math.round(Number(memory.percent) || 0)}% used (${formatBytes(memory.used || 0)} of ${formatBytes(memory.total || 0)})`));
+    }
+
+    const temps = health.temps || [];
+    if (temps.length) {
+        const hottest = temps.reduce((a, b) => (b.current > a.current ? b : a));
+        const warn = monitor.temp_warn_celsius ?? 85;
+        rows.push(_healthRow(hottest.current >= warn ? 'bad' : 'ok', 'temp',
+            `${hottest.label} — ${hottest.current}°C (hottest of ${temps.length} sensors)`));
+    }
+
+    const smart = health.smart;
+    if (smart && Array.isArray(smart.results)) {
+        for (const entry of smart.results) {
+            if (!entry.ok) rows.push(_healthRow('warn', 'smart', `${entry.device} — SMART unavailable`));
+            else if (entry.passed) rows.push(_healthRow('ok', 'smart', `${entry.device} — SMART OK${entry.model ? ` (${entry.model})` : ''}`));
+            else rows.push(_healthRow('bad', 'smart', `${entry.device} — SMART FAILING`));
+        }
+    }
+
+    return rows.join('');
+}
+
+function _healthRow(tone, kind, text) {
+    return `<div class="ui-list-row"><span class="ui-tag is-${tone}">${escapeHtml(kind)}</span>`
+        + `<span class="ui-list-row-main">${escapeHtml(text)}</span></div>`;
+}
+
+function _numberField(id, label, value, min, max, step = 1) {
+    const text = value == null ? '' : escapeAttr(String(value));
+    return `<div class="ui-field">
+        <label for="${escapeAttr(id)}">${escapeHtml(label)}</label>
+        <input class="ui-input" id="${escapeAttr(id)}" type="number" min="${min}" max="${max}" step="${step}" value="${text}">
+    </div>`;
+}
+
+function _healthConfigBody() {
+    const read = (id, field) => {
+        const input = document.getElementById(id);
+        if (!input || input.value === '') return null;
+        const value = Number(input.value);
+        return Number.isFinite(value) ? { [field]: value } : null;
+    };
+    const body = {};
+    for (const part of [
+        read('healthCfgWarn', 'disk_warn_percent'),
+        read('healthCfgRecover', 'disk_recover_percent'),
+        read('healthCfgMemWarn', 'memory_warn_percent'),
+        read('healthCfgMemRecover', 'memory_recover_percent'),
+        read('healthCfgTempWarn', 'temp_warn_celsius'),
+        read('healthCfgCooldown', 'alert_cooldown_seconds'),
+        read('healthCfgInterval', 'check_interval_seconds'),
+    ]) {
+        if (part) Object.assign(body, part);
+    }
+    return body;
+}
+
+async function _loadHealthPanel() {
+    const host = document.getElementById('ovHealthCard');
+    if (!host) return;
+    const health = await apiJsonFetch('/api/health/status').catch((err) => {
+        logError('Overview: health status unavailable', err?.detail || err?.message || String(err));
+        return null;
+    });
+    const monitor = health?.monitor || {};
+    host.innerHTML = `
+        <div class="ui-toolbar">
+            <div>
+                <h2>${uiIcon('activity', ICON_SIZES.md)} Health monitor</h2>
+                <p class="ui-muted">${_healthSummary(health)}</p>
+            </div>
+            <button class="ui-btn small" data-action="health-run">${uiIcon('play', ICON_SIZES.sm)} Run check now</button>
+        </div>
+        <div class="ui-panel-body ui-list">${_healthRows(health)}</div>
+        <div class="ui-panel-body">
+            <p class="ui-muted">Warnings are raised and cleared at these values. Cooldown suppresses repeats.</p>
+            <div class="ui-fields">
+                ${_numberField('healthCfgWarn', 'Disk warn %', monitor.disk_warn_percent, 1, 100)}
+                ${_numberField('healthCfgRecover', 'Disk recover %', monitor.disk_recover_percent, 0, 100)}
+                ${_numberField('healthCfgMemWarn', 'Memory warn %', monitor.memory_warn_percent, 1, 100)}
+                ${_numberField('healthCfgMemRecover', 'Memory recover %', monitor.memory_recover_percent, 0, 100)}
+                ${_numberField('healthCfgTempWarn', 'Temperature warn °C', monitor.temp_warn_celsius, 40, 125)}
+                ${_numberField('healthCfgCooldown', 'Alert cooldown (s)', monitor.alert_cooldown_seconds, 60, 604800, 60)}
+                ${_numberField('healthCfgInterval', 'Check interval (s)', monitor.interval_seconds, 30, 86400, 30)}
+            </div>
+            <div class="ui-form-actions">
+                <button class="ui-btn" data-action="health-reset">${uiIcon('refresh', ICON_SIZES.sm)} Reset to defaults</button>
+                <button class="ui-btn primary" data-testid="health-cfg-save" data-action="health-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
+            </div>
+        </div>`;
+
+    host.querySelector('[data-action="health-run"]')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            const result = await apiRequest('/api/health/check-now', { method: 'POST' });
+            const count = (result?.emitted || []).length;
+            notify({
+                kind: count ? 'warning' : 'success',
+                title: 'Health check',
+                message: count ? `${count} new alert(s)` : 'All checks passed',
+            });
+            await _loadHealthPanel();
+        } catch (err) {
+            logError('Overview: manual health check failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Health check failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
+
+    host.querySelector('[data-action="health-save"]')?.addEventListener('click', async (event) => {
+        const body = _healthConfigBody();
+        if (!Object.keys(body).length) {
+            notify({ kind: 'info', message: 'Nothing to save' });
+            return;
+        }
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await apiRequest('/api/health/config', { method: 'PUT', body });
+            notify({ kind: 'success', title: 'Health monitor', message: 'Thresholds saved' });
+            await _loadHealthPanel();
+        } catch (err) {
+            logError('Overview: health thresholds save failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
+
+    host.querySelector('[data-action="health-reset"]')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await apiRequest('/api/health/config', { method: 'DELETE' });
+            notify({ kind: 'success', title: 'Health monitor', message: 'Reset to defaults' });
+            await _loadHealthPanel();
+        } catch (err) {
+            logError('Overview: health thresholds reset failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Reset failed', message: err?.detail || err?.message || 'Unknown error' });
+            button.disabled = false;
+        }
+    });
 }
 
 export async function renderOverviewPage(body) {
@@ -113,9 +310,14 @@ export async function renderOverviewPage(body) {
                     ${skeletonRows(2, { ariaLabel: 'Loading UPS status' })}
                 </div>
             </section>` : ''}
-        </div>`;
+        </div>
+
+        <section class="ui-panel" id="ovHealthCard" data-testid="overview-health-panel">
+            ${skeletonRows(2, { ariaLabel: 'Loading health status' })}
+        </section>`;
 
     applyBarWidths(shell.view);
+    _loadHealthPanel();
     shell.view.querySelector('[data-action="open-network"]')?.addEventListener('click', () => {
         if (typeof window.openApp === 'function') window.openApp('network');
     });

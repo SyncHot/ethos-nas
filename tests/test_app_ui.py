@@ -63,7 +63,6 @@ PENDING: set[str] = set()
 LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
 
 SETTINGS_SECTIONS = (
-    "overview",
     "updates",
     "system",
     "maintenance",
@@ -89,8 +88,6 @@ SETTINGS_TESTIDS = (
     "settings-os-apply",
     "settings-os-table",
     "settings-os-reboot",
-    "health-config-row",
-    "health-cfg-save",
     "apk-link-moments",
     "apk-link-video",
     "music-pwa-link",

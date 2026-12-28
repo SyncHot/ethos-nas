@@ -25,7 +25,6 @@ import {
 const SECTION_KEY = 'ethos-settings-section';
 
 const SECTIONS = [
-    { id: 'overview', label: 'Health', title: 'System Health', subtitle: 'Health checks and system alerts at a glance.' },
     { id: 'updates', label: 'Updates', title: 'Updates', subtitle: 'Core releases and the phone apps.' },
     { id: 'system', label: 'System', title: 'System', subtitle: 'Ubuntu release, package updates and reboot state.' },
     { id: 'packages', label: 'Packages', title: 'Packages', subtitle: 'Default data folder for apps that keep data in Docker.' },
@@ -154,113 +153,6 @@ function _rememberedSection() {
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Overview
-// ════════════════════════════════════════════════════════════════════════════
-
-async function renderHealth(isCurrent) {
-    const health = await apiRequest('/api/health/status').catch((err) => {
-        logError('Settings: health status unavailable', err?.detail || err?.message);
-        return null;
-    });
-    if (!isCurrent()) return;
-
-    shell.view.innerHTML = `
-        <section class="ui-panel" data-testid="settings-health-panel">
-            <div class="ui-toolbar">
-                <div>
-                    <h2>${uiIcon('activity', ICON_SIZES.md)} Health monitor</h2>
-                    <p class="ui-muted">${_healthSummary(health)}</p>
-                </div>
-                <button class="ui-btn small" data-action="health-run">${uiIcon('play', ICON_SIZES.sm)} Run check now</button>
-            </div>
-            <div class="ui-panel-body ui-list">${_healthRows(health)}</div>
-        </section>`;
-
-    shell.view.querySelector('[data-action="health-run"]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            const result = await apiRequest('/api/health/check-now', { method: 'POST' });
-            const count = (result?.emitted || []).length;
-            notify({
-                kind: count ? 'warning' : 'success',
-                title: 'Health check',
-                message: count ? `${count} new alert(s)` : 'All checks passed',
-            });
-            renderSection('overview');
-        } catch (err) {
-            logError('Settings: manual health check failed', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Health check failed', message: err?.detail || err?.message || 'Unknown error' });
-            button.disabled = false;
-        }
-    });
-
-    if (health) shell.setStatus(`Updated ${_clock()}`, 'ok');
-    else degradeSection('Health monitor is not reporting.');
-}
-
-function _healthSummary(health) {
-    if (!health) return 'Health monitor is not reporting.';
-    const monitor = health.monitor || {};
-    return `Checks every ${monitor.interval_seconds ?? '—'} s · last check ${_relTime(monitor.last_check_at)} · `
-        + `${monitor.checks_run ?? 0} run(s)`;
-}
-
-function _healthRows(health) {
-    if (!health) {
-        return `<div class="ui-list-row"><span class="ui-tag is-warn">offline</span>`
-            + `<span class="ui-list-row-main">No health data — the monitor did not answer.</span></div>`;
-    }
-    const monitor = health.monitor || {};
-    const rows = [];
-
-    for (const unit of health.failed_units || []) {
-        rows.push(_healthRow('bad', 'unit', `${unit.name} — ${unit.description || 'failed'}`));
-    }
-
-    const hot = (health.disks || []).filter((item) => Number(item.percent) >= (monitor.disk_warn_percent ?? 90));
-    for (const disk of hot) {
-        rows.push(_healthRow('warn', 'disk',
-            `${disk.mount} — ${Math.round(Number(disk.percent) || 0)}% used (${formatBytes(disk.free || 0)} free)`));
-    }
-
-    if (!rows.length) {
-        rows.push(_healthRow('ok', 'all', 'All disks below the warning threshold · no failed services'));
-    }
-
-    const memory = health.memory;
-    if (memory && memory.total > 0) {
-        const warn = monitor.memory_warn_percent ?? 90;
-        const tone = Number(memory.percent) >= warn ? 'bad' : 'ok';
-        rows.push(_healthRow(tone, 'memory',
-            `${Math.round(Number(memory.percent) || 0)}% used (${formatBytes(memory.used || 0)} of ${formatBytes(memory.total || 0)})`));
-    }
-
-    const temps = health.temps || [];
-    if (temps.length) {
-        const hottest = temps.reduce((a, b) => (b.current > a.current ? b : a));
-        const warn = monitor.temp_warn_celsius ?? 85;
-        rows.push(_healthRow(hottest.current >= warn ? 'bad' : 'ok', 'temp',
-            `${hottest.label} — ${hottest.current}°C (hottest of ${temps.length} sensors)`));
-    }
-
-    const smart = health.smart;
-    if (smart && Array.isArray(smart.results)) {
-        for (const entry of smart.results) {
-            if (!entry.ok) rows.push(_healthRow('warn', 'smart', `${entry.device} — SMART unavailable`));
-            else if (entry.passed) rows.push(_healthRow('ok', 'smart', `${entry.device} — SMART OK${entry.model ? ` (${entry.model})` : ''}`));
-            else rows.push(_healthRow('bad', 'smart', `${entry.device} — SMART FAILING`));
-        }
-    }
-
-    return rows.join('');
-}
-
-function _healthRow(tone, kind, text) {
-    return `<div class="ui-list-row"><span class="ui-tag is-${tone}">${escapeHtml(kind)}</span>`
-        + `<span class="ui-list-row-main">${escapeHtml(text)}</span></div>`;
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 // Updates
@@ -1106,30 +998,6 @@ async function renderMaintenance(isCurrent) {
             </div>
         </section>
 
-        <section class="ui-panel" data-testid="health-config-row">
-            <div class="ui-toolbar">
-                <div>
-                    <h2>${uiIcon('activity', ICON_SIZES.md)} Health thresholds</h2>
-                    <p class="ui-muted">Warnings are raised and cleared at these values. Cooldown suppresses repeats.</p>
-                </div>
-            </div>
-            <div class="ui-panel-body">
-                <div class="ui-fields">
-                    ${_numberField('healthCfgWarn', 'Disk warn %', monitor.disk_warn_percent, 1, 100)}
-                    ${_numberField('healthCfgRecover', 'Disk recover %', monitor.disk_recover_percent, 0, 100)}
-                    ${_numberField('healthCfgMemWarn', 'Memory warn %', monitor.memory_warn_percent, 1, 100)}
-                    ${_numberField('healthCfgMemRecover', 'Memory recover %', monitor.memory_recover_percent, 0, 100)}
-                    ${_numberField('healthCfgTempWarn', 'Temperature warn °C', monitor.temp_warn_celsius, 40, 125)}
-                    ${_numberField('healthCfgCooldown', 'Alert cooldown (s)', monitor.alert_cooldown_seconds, 60, 604800, 60)}
-                    ${_numberField('healthCfgInterval', 'Check interval (s)', monitor.interval_seconds, 30, 86400, 30)}
-                </div>
-                <div class="ui-form-actions">
-                    <button class="ui-btn" data-action="health-reset">${uiIcon('refresh', ICON_SIZES.sm)} Reset to defaults</button>
-                    <button class="ui-btn primary" data-testid="health-cfg-save" data-action="health-save">${uiIcon('check', ICON_SIZES.sm)} Save</button>
-                </div>
-            </div>
-        </section>
-
         <section class="ui-panel">
             <div class="ui-toolbar">
                 <div>
@@ -1178,39 +1046,6 @@ async function renderMaintenance(isCurrent) {
         } catch (err) {
             logError('Settings: retention policy save failed', err?.detail || err?.message);
             notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
-            button.disabled = false;
-        }
-    });
-
-    shell.view.querySelector('[data-action="health-save"]')?.addEventListener('click', async (event) => {
-        const body = _healthConfigBody();
-        if (!Object.keys(body).length) {
-            notify({ kind: 'info', message: 'Nothing to save' });
-            return;
-        }
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await apiRequest('/api/health/config', { method: 'PUT', body });
-            notify({ kind: 'success', title: 'Health monitor', message: 'Thresholds saved' });
-            renderSection('maintenance');
-        } catch (err) {
-            logError('Settings: health thresholds save failed', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
-            button.disabled = false;
-        }
-    });
-
-    shell.view.querySelector('[data-action="health-reset"]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await apiRequest('/api/health/config', { method: 'DELETE' });
-            notify({ kind: 'success', title: 'Health monitor', message: 'Reset to defaults' });
-            renderSection('maintenance');
-        } catch (err) {
-            logError('Settings: health thresholds reset failed', err?.detail || err?.message);
-            notify({ kind: 'error', title: 'Reset failed', message: err?.detail || err?.message || 'Unknown error' });
             button.disabled = false;
         }
     });
@@ -1536,27 +1371,6 @@ function _numberField(id, label, value, min, max, step = 1) {
     </div>`;
 }
 
-function _healthConfigBody() {
-    const read = (id, field) => {
-        const input = document.getElementById(id);
-        if (!input || input.value === '') return null;
-        const value = Number(input.value);
-        return Number.isFinite(value) ? { [field]: value } : null;
-    };
-    const body = {};
-    for (const part of [
-        read('healthCfgWarn', 'disk_warn_percent'),
-        read('healthCfgRecover', 'disk_recover_percent'),
-        read('healthCfgMemWarn', 'memory_warn_percent'),
-        read('healthCfgMemRecover', 'memory_recover_percent'),
-        read('healthCfgTempWarn', 'temp_warn_celsius'),
-        read('healthCfgCooldown', 'alert_cooldown_seconds'),
-        read('healthCfgInterval', 'check_interval_seconds'),
-    ]) {
-        if (part) Object.assign(body, part);
-    }
-    return body;
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 // Users
@@ -2746,7 +2560,6 @@ async function renderRemote(isCurrent) {
 }
 
 const RENDERERS = {
-    overview: renderHealth,
     updates: renderUpdates,
     system: renderSystem,
     packages: renderPackagesConfig,

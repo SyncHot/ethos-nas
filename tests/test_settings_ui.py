@@ -60,7 +60,6 @@ from backend.routers.auth import _create_token  # noqa: E402
 FAILURES = []
 
 SECTIONS = [
-    ("overview", '[data-testid="settings-health-panel"]'),
     ("updates", '[data-testid="core-update-card"]'),
     ("system", '[data-testid="settings-system-card"]'),
     ("packages", '[data-testid="pkg-data-root"]'),
@@ -149,10 +148,10 @@ def _check_degrade_pill(page) -> None:
 
     # Recovery: unblock and revisit — the happy path must show 'Ready' again.
     page.unroute(pattern)
-    page.click('[data-testid="settings-nav-overview"]')
-    page.wait_for_selector('[data-testid="settings-health-panel"]', timeout=15000)
+    page.click('[data-testid="settings-nav-system"]')
+    page.wait_for_selector('[data-testid="settings-system-card"]', timeout=15000)
     check(
-        "healthy section shows 'Ready'",
+        "recovery: system section shows 'Ready'",
         page.locator('[data-testid="settings-pill"]').inner_text().strip() == "Ready",
     )
     page.click('[data-testid="settings-nav-groups"]')
@@ -218,23 +217,6 @@ def main() -> int:
                     f"{section} sets aria-current",
                     page.locator(f'[data-testid="settings-nav-{section}"][aria-current="page"]').count() == 1,
                 )
-                if section == "overview":
-                    check(
-                        "health section has the Health label",
-                        page.locator('[data-testid="settings-nav-overview"]').inner_text().strip() == "Health",
-                    )
-                    check(
-                        "health monitor keeps its manual check action",
-                        page.locator('[data-action="health-run"]').count() == 1,
-                    )
-                    check(
-                        "health section has no resource dashboard",
-                        page.locator(
-                            '[data-testid="settings-shell"] .ui-summary, [data-testid="settings-shell"] .ui-grid'
-                        ).count()
-                        == 0,
-                    )
-
             # The update controls are admin-only.
             page.click('[data-testid="settings-nav-updates"]')
             page.wait_for_selector('[data-testid="core-update-card"]')
