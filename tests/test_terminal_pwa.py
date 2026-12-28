@@ -284,6 +284,42 @@ def main() -> int:
             )
             check("PTY round-trip: command output renders in the terminal", True)
 
+            # #591 — mobile key bar: arrows / Esc / Tab / Home / End above the
+            # soft keyboard must send real VT sequences to the active PTY.
+            # `cat -vET` renders control bytes literally (^[[A, ^I, …).
+            check("mobile key bar is visible", page.locator("#term-keybar").is_visible())
+            page.click(".term-pane:not([hidden])")
+            page.keyboard.type("cat -vET")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(300)
+            keybar_checks = (
+                ("up", "^[[A"),
+                ("down", "^[[B"),
+                ("right", "^[[C"),
+                ("left", "^[[D"),
+                ("home", "^[[H"),
+                ("end", "^[[F"),
+                ("tab", "^I"),
+                ("esc", "^["),
+            )
+            for key, expected in keybar_checks:
+                page.click(f'#term-keybar .term-key[data-key="{key}"]')
+                try:
+                    wait_for_js(
+                        page,
+                        "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                        f".textContent.includes({json.dumps(expected)})",
+                        timeout=8000,
+                    )
+                    check(f"key bar {key} sends {expected!r} to the PTY", True)
+                except Exception as exc:  # noqa: BLE001 — keep the remaining keys running
+                    check(f"key bar {key} sends {expected!r} to the PTY", False, str(exc))
+            check(
+                "key bar taps keep the xterm textarea focused",
+                page.evaluate("() => !!document.activeElement?.classList.contains('xterm-helper-textarea')"),
+            )
+            page.keyboard.press("Control+C")
+
             _check_osc52_clipboard(page, base)
 
             # ── suggestions: live chip strip + pure suggest.js model ─────────

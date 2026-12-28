@@ -132,6 +132,14 @@ reconnects and tmux re-attaches (`docs/terminal.md`).
   collapsed). Both endpoints are admin-only; completion only lists names and never runs a shell.
 - `core/ws.js` `connectWs()` appends the JWT (`?token=`), handles backoff and stop codes
   (`1000, 4002, 4003, 4004`), heartbeat 30 s — same options as the desktop app.
+- **Mobile key bar (#591).** A phone soft keyboard has no arrows, so `#term-keybar` docks
+  below the terminal pane (above the keyboard, thanks to
+  `interactive-widget=resizes-content` in the viewport meta) with `Esc`, `Tab`, `←`, `↑`,
+  `↓`, `→`, `Home`, `End` (≥44 px tap targets). Each button sends the VT sequence xterm.js
+  would send for a hardware key (`\x1b`, `\t`, `\x1b[A/B/C/D`, `\x1b[H`, `\x1b[F`) to the
+  active tab's PTY. Wiring uses `pointerdown` + `preventDefault()` so the tap never blurs
+  xterm's helper textarea and the Android/iOS keyboard stays open. Hidden on wide
+  fine-pointer desktops (`min-width: 821px` + `hover: hover` + `pointer: fine`).
 
 ## Clipboard paste
 
@@ -178,5 +186,6 @@ no offline mode beyond "page opens and says so").
       API), `test_terminal.py` (env injection), `test_pwa_assets.py` (asset guards)
 - [x] Tabs + terminal-native login (`login` target) + suggestion strip + recent-command history
       (EPIC #133, #134/#135/#136)
+- [x] Mobile key bar: arrows / Esc / Tab / Home / End above the soft keyboard (#591)
 - [ ] Desktop window parity for command-finished alerts (deliberately desktop-only for now —
       the desktop app already shows status inline)

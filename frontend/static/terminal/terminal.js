@@ -56,6 +56,7 @@ const els = {
     tabAdd: $('term-tab-add'),
     suggest: $('term-suggest'),
     panes: $('term-panes'),
+    keybar: $('term-keybar'),
 };
 
 const state = {
@@ -508,6 +509,49 @@ function connectTab(tab) {
     );
 }
 
+// ── mobile key bar (arrows / Esc / Tab / Home / End) ─────────────────────────
+// Phones have no arrow keys, so the bar above the soft keyboard sends the same
+// VT sequences xterm.js would send for a hardware keyboard.
+
+const KEY_SEQUENCES = {
+    esc: '\x1b',
+    tab: '\t',
+    up: '\x1b[A',
+    down: '\x1b[B',
+    right: '\x1b[C',
+    left: '\x1b[D',
+    home: '\x1b[H',
+    end: '\x1b[F',
+};
+
+function pressKey(tab, name) {
+    const seq = KEY_SEQUENCES[name];
+    if (!tab || !seq) return;
+    if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
+        tab.ws.send(encoder.encode(seq));
+    }
+    noteTypedInput(tab, seq);
+}
+
+function bindKeybar() {
+    if (!els.keybar) return;
+    const trigger = (event) => {
+        const button = event.target.closest?.('.term-key');
+        if (!button) return false;
+        pressKey(activeTab(), button.dataset.key);
+        return true;
+    };
+    // pointerdown + preventDefault keeps xterm's helper textarea focused, so the
+    // Android/iOS soft keyboard stays open while tapping the bar.
+    els.keybar.addEventListener('pointerdown', (event) => {
+        if (trigger(event)) event.preventDefault();
+    });
+    // Keyboard activation (Enter/Space on a focused button) sends no pointerdown.
+    els.keybar.addEventListener('click', (event) => {
+        if (event.detail === 0) trigger(event);
+    });
+}
+
 // ── suggestions (zsh-style completions, docs/terminal-pwa.md) ────────────────
 // ./suggest.js owns the pure input-line model; this section debounces the
 // POST /api/terminal/complete calls for the active tab, renders the chip strip
@@ -757,6 +801,7 @@ function bindEvents() {
     });
 
     els.tabAdd.addEventListener('click', () => openNewTab());
+    bindKeybar();
 
     els.menuBtn.addEventListener('click', () => toggleMenu());
     els.pasteImage?.addEventListener('click', pasteImageFromClipboard);

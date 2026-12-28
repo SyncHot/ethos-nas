@@ -274,6 +274,49 @@ button, select, input { color: inherit; font: inherit; }
 .term-host .xterm { height: 100%; }
 .term-host .xterm-viewport { background: var(--surface-0) !important; }
 
+/* ── mobile key bar (arrows / Esc / Tab / Home / End above the keyboard) ──── */
+
+.term-keybar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    background: var(--surface-1);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+.term-keybar::-webkit-scrollbar { display: none; }
+.term-keybar[hidden] { display: none !important; }
+/* Hardware-keyboard desktop browsers already have these keys. */
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+    .term-keybar { display: none; }
+}
+.term-key {
+    flex: 1 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-0);
+    color: var(--text-1);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.term-key:active {
+    border-color: var(--accent);
+    background: var(--surface-1);
+}
+.term-key-arrow { font-size: 17px; }
+
 /* ── login / admin cards ─────────────────────────────────────────────────── */
 
 .term-card {

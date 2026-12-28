@@ -2,7 +2,7 @@
 <html lang="en" class="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Terminal — EthOS</title>
     <meta name="description" content="Installable EthOS terminal: shells, containers and AI agents from your phone or desktop.">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -85,6 +85,16 @@
                 </div>
                 <div id="term-suggest" class="term-suggest" hidden role="listbox" aria-label="Suggestions"></div>
                 <div class="term-panes" id="term-panes"></div>
+                <div class="term-keybar" id="term-keybar" role="toolbar" aria-label="Terminal keys">
+                    <button type="button" class="term-key" data-key="esc" aria-label="Escape">Esc</button>
+                    <button type="button" class="term-key" data-key="tab" aria-label="Tab">Tab</button>
+                    <button type="button" class="term-key term-key-arrow" data-key="left" aria-label="Left arrow">←</button>
+                    <button type="button" class="term-key term-key-arrow" data-key="up" aria-label="Up arrow">↑</button>
+                    <button type="button" class="term-key term-key-arrow" data-key="down" aria-label="Down arrow">↓</button>
+                    <button type="button" class="term-key term-key-arrow" data-key="right" aria-label="Right arrow">→</button>
+                    <button type="button" class="term-key" data-key="home" aria-label="Home">Home</button>
+                    <button type="button" class="term-key" data-key="end" aria-label="End">End</button>
+                </div>
             </section>
         </main>
     </div>
