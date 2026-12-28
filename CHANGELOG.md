@@ -11,6 +11,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.77.7] - 2026-12-28
+### Fixed
+- API rate limiting disabled for authenticated users
+
 ## [2.77.6] - 2026-12-28
 ### Fixed
 - Photos: private media endpoints now read `ps` token and JWT from header/cookie instead of query string, preventing token leakage in logs/referrer (ethos-nas#585).
