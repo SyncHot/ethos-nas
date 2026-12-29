@@ -303,3 +303,5 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 
 - **Merge policy:** After tests/linters pass and QA VM gate is green, merge the PR to `master` immediately and push both remotes. Do not leave PRs open.
 
+- **Release after tests:** When runtime changes pass QA VM gate, run `scripts/ethos-release publish`, commit the signed index, push both remotes, and tag `vX.Y.Z` via `release-tag-changelog` workflow.
+
