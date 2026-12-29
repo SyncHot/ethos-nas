@@ -1673,9 +1673,9 @@ async function loadLoginGuard(isCurrent) {
                 <h2>${uiIcon('shield', ICON_SIZES.md)} Sign-in guard</h2>
                 <p class="ui-muted">Counts failed passwords per IP and temporarily blocks the address with an escalating lockout (15 min, doubling per repeat offence, max 24 h). Every block and unlock lands in the audit log.</p>
                 <div class="ui-panel-body ui-fields">
-                    <label class="ui-check full"><input type="checkbox" id="sgEnabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
-                    <div class="ui-field"><span class="ui-label">Max failed attempts</span><input class="ui-input" id="sgMaxAttempts" type="number" min="3" max="50" value="${Number(cfg.max_attempts) || 10}"></div>
-                    <div class="ui-field"><span class="ui-label">Window (seconds)</span><input class="ui-input" id="sgWindow" type="number" min="60" max="86400" value="${Number(cfg.window_seconds) || 900}"></div>
+                    <label class="ui-check full"><input type="checkbox" id="sgEnabled" data-testid="sg-enabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
+                    <div class="ui-field"><span class="ui-label">Max failed attempts</span><input class="ui-input" id="sgMaxAttempts" data-testid="sg-max-attempts" type="number" min="3" max="50" value="${Number(cfg.max_attempts) || 10}"></div>
+                    <div class="ui-field"><span class="ui-label">Window (seconds)</span><input class="ui-input" id="sgWindow" data-testid="sg-window" type="number" min="60" max="86400" value="${Number(cfg.window_seconds) || 900}"></div>
                 </div>
             </section>
 
@@ -1709,10 +1709,10 @@ async function loadLoginGuard(isCurrent) {
                         .split(/[\s,]+/).map((part) => part.trim()).filter(Boolean),
                 },
             });
-            notify({ kind: 'success', message: 'Secure SignIn settings saved' });
+            notify({ kind: 'success', message: 'Login guard settings saved' });
             _runSection('login-guard');
         } catch (err) {
-            logError('Security: Secure SignIn save failed', err?.detail || err?.message);
+            logError('Security: Login guard save failed', err?.detail || err?.message);
             notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
         }
     });
@@ -1733,7 +1733,7 @@ async function loadLoginGuard(isCurrent) {
         });
     });
 
-    shell.setStatus(blocks.length ? `${blocks.length} address(es) blocked` : 'Secure SignIn guard loaded', blocks.length ? 'error' : 'ok');
+    shell.setStatus(blocks.length ? `${blocks.length} address(es) blocked` : 'Login guard loaded', blocks.length ? 'error' : 'ok');
 }
 
 const LOADERS = {
