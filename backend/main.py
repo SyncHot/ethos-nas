@@ -42,6 +42,7 @@ from backend.routers.users import router as users_router
 from backend.routers.groups import router as groups_router
 from backend.routers.setup import router as setup_router
 from backend.routers.backup import router as backup_router
+from backend.routers.endpoint_backup import router as endpoint_backup_router
 from backend.services.backup_scheduler import (
     start_backup_scheduler,
     stop_backup_scheduler,
@@ -883,6 +884,7 @@ app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
 app.include_router(backup_router, prefix="/api/backup", tags=["Backup"])
+app.include_router(endpoint_backup_router, prefix="/api/endpoint-backup", tags=["Endpoint Backup"])
 # NFS must be registered before the Samba shares router: /api/shares/{name}
 # would otherwise capture /api/shares/nfs* paths. Same for WebDAV (#513).
 app.include_router(nfs_router, prefix="/api/shares/nfs", tags=["NFS Shares"])
