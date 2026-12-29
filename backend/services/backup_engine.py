@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import Optional
 
 from backend.services import backup_docker, backup_layout, backup_packages, backup_remote
+from backend.services import audit_service
 from backend.services.backup_docker import DockerUnavailable
 from backend.services.backup_proc import OperationHandle, OpCancelled, run, run_streaming
 from backend.services.backup_store import backup_target, now_iso, safe_name
@@ -1040,6 +1041,7 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
+            audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} to folder {destination} ({bytes_total} bytes)")
             return {
                 "status": "success",
                 "error": "",
@@ -1070,6 +1072,7 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
+        audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} ({bytes_total} bytes)")
         return {
             "status": "success",
             "error": "",
