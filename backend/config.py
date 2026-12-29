@@ -331,6 +331,10 @@ class Settings:
     # How often the sampler records total RX/TX counters (seconds).
     NET_STATS_INTERVAL: int = _env_int("ETHOS_NET_STATS_INTERVAL", 60, minimum=1)
 
+    # Metrics history retention and sampling
+    METRICS_RETENTION_DAYS: int = _env_int("ETHOS_METRICS_RETENTION_DAYS", 7, minimum=1)
+    METRICS_INTERVAL: int = _env_int("ETHOS_METRICS_INTERVAL", 60, minimum=15)
+
     # ── LAN/Wi-Fi selection (services/network_manager_service.py) ────────────
     # Root helper installed by setup_scripts/setup_service.sh (argument-free
     # sudo rule; JSON request on stdin, Wi-Fi passwords never in argv).
