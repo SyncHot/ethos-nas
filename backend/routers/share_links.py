@@ -40,7 +40,7 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -74,9 +74,13 @@ class ShareLinkCreate(BaseModel):
     album_id: str | None = Field(
         None, max_length=64, description="Photos album id → live public gallery link (private items excluded)"
     )
+    upload_target_path: str | None = Field(
+        None, description="Target directory for anonymous uploads (file request portal)"
+    )
     name: str | None = Field(None, max_length=200, description="Display label (defaults to basename / 'N photos')")
     expires_in_days: float | None = Field(None, gt=0, description="Optional expiry in days")
     max_downloads: int | None = Field(None, gt=0, description="Optional download cap")
+    max_total_bytes: int | None = Field(None, gt=0, description="Optional total upload quota in bytes for upload links")
     password: str | None = Field(
         None,
         max_length=128,
@@ -146,9 +150,23 @@ async def create_link(body: ShareLinkCreate, request: Request) -> dict:
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+    elif body.upload_target_path:
+        try:
+            target = path_scope.sanitize(body.upload_target_path)
+            link = svc.create_upload_link(
+                target,
+                name=body.name,
+                expires_in_days=body.expires_in_days,
+                max_total_bytes=body.max_total_bytes,
+                owner=username,
+                owner_role=role,
+                password=body.password,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
     else:
         if not body.path:
-            raise HTTPException(status_code=400, detail="Provide 'path' or 'paths'")
+            raise HTTPException(status_code=400, detail="Provide 'path', 'paths', 'album_id' or 'upload_target_path'")
         try:
             link = svc.create_link(
                 path_scope.sanitize(body.path),
@@ -381,6 +399,110 @@ async def public_link_verify(token: str, body: ShareLinkVerify, response: Respon
     return {"ok": True, "protected": True}
 
 
+@router.post("/public/{token}/upload")
+async def public_upload(token: str, request: Request, file: UploadFile):
+    """Anonymous upload to an upload-only share link.
+
+    Enforces expiry, per-link quota, and optional password protection.
+    Files are stored in the link's target directory with a unique name.
+    """
+    link = _resolve_link(token)
+    if link.get("kind") != "upload":
+        raise HTTPException(status_code=400, detail="This share link is not for uploads")
+    # Password gate
+    if link.get("pw") and not _password_ok(link, request):
+        raise HTTPException(status_code=403, detail="This share link is password protected")
+    # Expiry already checked in _resolve_link
+    target_dir = link.get("target_path")
+    if not target_dir or not os.path.isdir(target_dir):
+        raise HTTPException(status_code=410, detail="Upload target is no longer available")
+    # Quota check
+    max_bytes = link.get("max_total_bytes")
+    used = int(link.get("used_bytes", 0))
+    if isinstance(max_bytes, int) and max_bytes > 0 and used >= max_bytes:
+        raise HTTPException(status_code=413, detail="Upload quota reached for this link")
+    # Sanity check target scope
+    try:
+        path_scope.sanitize_for(target_dir, str(link.get("owner") or ""), str(link.get("owner_role") or "user"))
+    except HTTPException:
+        raise HTTPException(status_code=410, detail="Upload target is no longer accessible")
+    # Prepare destination
+    filename = os.path.basename(file.filename.replace("\\", "/").strip()) or "upload"
+    filename = filename[:200]
+    # Unique destination
+    from backend.services.files_service import unique_dest, ensure_free_space, InsufficientSpaceError
+    import asyncio
+    # Create temp file
+    dest_dir = target_dir
+    # Use unique_dest to avoid collisions
+    dest_path = await asyncio.to_thread(unique_dest, dest_dir, filename)
+    tmp_path = dest_path + ".part"
+    # Stream to tmp file
+    try:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        await asyncio.to_thread(ensure_free_space, dest_dir, 0)
+        # Write chunks
+        size = 0
+        while chunk := await file.read(1024 * 1024):
+            # Append to tmp
+            # Use simple file write for safety
+            with open(tmp_path, "ab") as f:
+                f.write(chunk)
+            size += len(chunk)
+            # Mid-stream quota check
+            if isinstance(max_bytes, int) and max_bytes > 0 and used + size > max_bytes:
+                with contextlib.suppress(OSError):
+                    os.remove(tmp_path)
+                raise HTTPException(status_code=413, detail="Upload quota would be exceeded")
+    except InsufficientSpaceError as exc:
+        with contextlib.suppress(OSError):
+            os.remove(tmp_path)
+        raise HTTPException(status_code=507, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            os.remove(tmp_path)
+        logger.error("Upload failed for link %s: %s", link.get("id"), exc)
+        raise HTTPException(status_code=500, detail="Upload failed")
+    # Finalize
+    try:
+        await asyncio.to_thread(os.replace, tmp_path, dest_path)
+    except OSError as exc:
+        logger.error("Could not move uploaded file for link %s: %s", link.get("id"), exc)
+        raise HTTPException(status_code=500, detail="Upload finalization failed")
+    # Record usage
+    svc.record_upload(link["id"], size)
+    # Notify owner
+    try:
+        owner = str(link.get("owner") or "")
+        if owner:
+            emit_event(
+                "info",
+                "Upload received",
+                f"File '{os.path.basename(dest_path)}' ({size} bytes) uploaded via link '{link.get('name')}'",
+                source="share-links-upload",
+                users=[owner],
+            )
+    except Exception:
+        pass
+    # Check if quota now filled
+    try:
+        current = svc.get_link(link["id"])
+        if current and isinstance(max_bytes, int) and max_bytes > 0 and int(current.get("used_bytes", 0)) >= max_bytes:
+            emit_event(
+                "warning",
+                "Upload quota filled",
+                f"Link '{link.get('name')}' has reached its quota ({max_bytes} bytes)",
+                source="share-links-upload",
+                users=[owner] if owner else None,
+            )
+    except Exception:
+        pass
+    return {"ok": True, "path": dest_path, "size": size, "filename": os.path.basename(dest_path)}
+
+
 # ---------------------------------------------------------------------------
 # Multi-file links (Photo Station multi-share)
 # ---------------------------------------------------------------------------
@@ -512,6 +634,9 @@ async def public_link(token: str, request: Request):
         if "text/html" in request.headers.get("accept", ""):
             return HTMLResponse(_PASSWORD_PROMPT, status_code=403)
         raise HTTPException(status_code=403, detail="This share link is password protected")
+
+    if link.get("kind") == "upload":
+        return HTMLResponse(_upload_page_html(link))
 
     if link.get("files"):
         return HTMLResponse(_multi_page_html(link))
@@ -797,7 +922,89 @@ def _multi_page_html(link: dict) -> str:
                 "dl": f"{base}/download?file={fn}",
             }
         )
-    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/") 
     title = html.escape(link.get("name") or "Shared photos")
     zipbtn = f'<a class="zipbtn" href="{base}/zip">⬇ Download all (.zip)</a>' if items else ""
     return _MULTI_PAGE.format(title=title, zipbtn=zipbtn, items=payload)
+
+
+def _upload_page_html(link: dict) -> str:
+    """Render a self-contained upload page for an upload-only share link."""
+    title = html.escape(link.get("name") or "File request")
+    used = int(link.get("used_bytes", 0))
+    max_b = link.get("max_total_bytes")
+    quota_info = ""
+    if isinstance(max_b, int) and max_b > 0:
+        quota_info = f"{used} / {max_b} bytes used"
+    expires = link.get("expires_at")
+    exp_info = ""
+    if expires:
+        exp_info = f"Expires {expires[:10]}"
+    html_page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} — upload via EthOS NAS</title>
+<style>
+body {{ background:#0b1220; color:#e2e8f0; font-family:system-ui,-apple-system,'Segoe UI',sans-serif; min-height:100vh; display:flex; align-items:center; justify-content:center; margin:0; }}
+.box {{ background:#111a2c; border:1px solid #1e293b; border-radius:13px; padding:28px 30px; width:min(92vw,420px); }}
+h1 {{ font-size:18px; margin:0 0 6px; }}
+p {{ font-size:13px; color:#94a3b8; margin:0 0 16px; }}
+.drop {{ border:2px dashed #334155; border-radius:10px; padding:28px; text-align:center; cursor:pointer; transition:border-color .15s; }}
+.drop:hover {{ border-color:#0891b2; }}
+input {{ display:none; }}
+.btn {{ width:100%; background:#0e7490; border:none; color:#fff; font-size:14px; font-weight:600; padding:10px; border-radius:9px; cursor:pointer; margin-top:12px; }}
+.btn:hover {{ background:#0891b2; }}
+#status {{ margin-top:12px; font-size:13px; color:#94a3b8; min-height:18px; }}
+</style>
+</head>
+<body>
+<div class="box">
+<h1>{title}</h1>
+<p>{exp_info} {quota_info}</p>
+<div class="drop" id="drop"><span id="label">Drag & drop files here or click to select</span></div>
+<input id="file" type="file" multiple>
+<button class="btn" id="upload">Upload</button>
+<div id="status"></div>
+</div>
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const label = document.getElementById('label');
+const status = document.getElementById('status');
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => {{ e.preventDefault(); drop.style.borderColor = '#0891b2'; }});
+drop.addEventListener('dragleave', () => {{ drop.style.borderColor = '#334155'; }});
+drop.addEventListener('drop', e => {{
+ e.preventDefault();
+ drop.style.borderColor = '#334155';
+ const files = e.dataTransfer.files;
+ if (files.length) {{ fileInput.files = files; label.textContent = files.length + ' file(s) selected'; }}
+}});
+fileInput.addEventListener('change', () => {{
+ if (fileInput.files.length) label.textContent = fileInput.files.length + ' file(s) selected';
+}});
+document.getElementById('upload').addEventListener('click', async () => {{
+ if (!fileInput.files.length) {{ status.textContent = 'No files selected'; return; }}
+ status.textContent = 'Uploading…';
+ for (const f of fileInput.files) {{
+  const fd = new FormData();
+  fd.append('file', f);
+  try {{
+   const r = await fetch(location.pathname + '/upload', {{ method:'POST', body:fd }});
+   if (!r.ok) {{ const d = await r.json().catch(()=>({{}})); throw new Error(d.detail || r.statusText); }}
+  }} catch (e) {{
+   status.textContent = 'Error: ' + e.message;
+   return;
+  }}
+ }}
+ status.textContent = 'Upload complete';
+ label.textContent = 'Drag & drop files here or click to select';
+ fileInput.value = '';
+}});
+</script>
+</body>
+</html>
+"""
+    return html_page
