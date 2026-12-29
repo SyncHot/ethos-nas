@@ -69,6 +69,7 @@ from backend.routers.files_extract import router as files_extract_router
 from backend.routers.files_favorites import router as files_favorites_router
 from backend.routers.files_media import router as files_media_router
 from backend.routers.files_search import router as files_search_router
+from backend.routers.files_content_search import router as files_content_search_router
 from backend.routers.files_trash import router as files_trash_router
 from backend.routers.files_versions import router as files_versions_router
 from backend.routers.files_transcode import router as files_transcode_router
@@ -84,6 +85,7 @@ from backend.routers.video_station import router as video_station_router
 from backend.routers.ethos_service import router as ethos_service_router
 from backend.routers.sync import router as sync_router
 from backend.routers.sync_client import router as sync_client_router
+from backend.routers.cloud_sync import router as cloud_sync_router
 from backend.routers.updates import router as updates_router
 from backend.routers.disk_clean import router as disk_clean_router
 from backend.routers.notifications import router as notifications_router
@@ -877,6 +879,7 @@ app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extra
 app.include_router(files_favorites_router, prefix="/api/files", tags=["Files Favorites"])
 app.include_router(files_media_router, prefix="/api/files", tags=["Files Media"])
 app.include_router(files_search_router, prefix="/api/files", tags=["Files Search"])
+app.include_router(files_content_search_router, prefix="/api/files", tags=["Files Content Search"])
 app.include_router(files_trash_router, prefix="/api/files", tags=["Files Trash"])
 app.include_router(files_versions_router, prefix="/api/files", tags=["Files Versions"])
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
@@ -913,6 +916,7 @@ app.include_router(music_router, prefix="/api/music", tags=["Music"])
 app.include_router(video_station_router, prefix="/api/videos", tags=["Videos"])
 app.include_router(sync_router, prefix="/api/sync", tags=["Sync"])
 app.include_router(sync_client_router, prefix="/api/sync/client", tags=["Sync Client"])
+app.include_router(cloud_sync_router, prefix="/api/cloud-sync", tags=["Cloud Sync"])
 app.include_router(updates_router, prefix="/api/app", tags=["App Updates"])
 app.include_router(disk_clean_router, prefix="/api/disk-clean", tags=["Disk Cleaner"])
 app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])

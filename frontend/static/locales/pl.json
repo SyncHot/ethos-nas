@@ -12,7 +12,7 @@
   "app.network.title": "Sieć",
   "app.security.title": "Firewall i kontrola dostępu",
   "app.services.title": "Usługi",
-  "app.processes.title": "Menadżer procesów",
+  "app.processes.title": "Procesy",
   "app.audit.title": "Dziennik audytu",
   "app.packages.title": "Pakiety",
   "app.smart.title": "SMART Health",
@@ -20,5 +20,6 @@
   "app.search.title": "Wyszukiwanie uniwersalne",
   "app.shared-links.title": "Udostępnione linki",
   "app.sharing.title": "Udostępnianie",
-  "app.podcast.title": "Podcasty"
+  "app.podcast.title": "Podcasty",
+  "app.cloud_sync.title": "Synchronizacja z chmurą"
 }
