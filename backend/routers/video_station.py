@@ -213,9 +213,9 @@ async def transcode(
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)  # don't start inside the final GOP
     cfg_options = video_station_store.load_config()["options"]
-    client_profile_key = _detect_client_profile(request)
+    client_profile_key = _detect_client_profile(request) if request else "desktop"
     client_profiles = cfg_options.get("client_profiles", {})
-    profile = client_profiles.get(client_profile_key, {})
+    profile = client_profiles.get(client_profile_key, {}) if request else {}
     # Apply per-client profile overrides
     if profile:
         direct_play = bool(profile.get("direct_play"))
@@ -275,9 +275,9 @@ async def start_hls(payload: HlsRequest, request: Request = None) -> dict:
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)
     cfg_options = video_station_store.load_config()["options"]
-    client_profile_key = _detect_client_profile(request)
+    client_profile_key = _detect_client_profile(request) if request else "desktop"
     client_profiles = cfg_options.get("client_profiles", {})
-    profile = client_profiles.get(client_profile_key, {})
+    profile = client_profiles.get(client_profile_key, {}) if request else {}
     # Log hw detection per client
     engine_status = await _ENGINE.status()
     hw_encoder = engine_status.get("encoder")
