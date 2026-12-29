@@ -3,6 +3,7 @@
 
 Run: .venv/bin/python tests/test_os_image_api.py
 """
+
 import base64
 import hashlib
 import hmac
@@ -40,10 +41,17 @@ def _b64(data):
 
 def _token(role):
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": "os-image-api", "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "os-image-api",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -70,16 +78,15 @@ def _json(body):
 
 def main() -> int:
     source = (ROOT / "backend/routers/system_os_image.py").read_text(encoding="utf-8")
-    check("check endpoint is admin-only",
-          '@router.post("/check", dependencies=[Depends(require_admin)])' in source)
-    check("download endpoint is admin-only",
-          '@router.post("/download", dependencies=[Depends(require_admin)])' in source)
-    check("install endpoint is admin-only",
-          '@router.post("/install", dependencies=[Depends(require_admin)])' in source)
-    check("delete endpoint is admin-only",
-          '@router.delete("/download", dependencies=[Depends(require_admin)])' in source)
-    check("status endpoints exist",
-          '@router.get("")' in source and '@router.get("/status")' in source)
+    check("check endpoint is admin-only", '@router.post("/check", dependencies=[Depends(require_admin)])' in source)
+    check(
+        "download endpoint is admin-only", '@router.post("/download", dependencies=[Depends(require_admin)])' in source
+    )
+    check("install endpoint is admin-only", '@router.post("/install", dependencies=[Depends(require_admin)])' in source)
+    check(
+        "delete endpoint is admin-only", '@router.delete("/download", dependencies=[Depends(require_admin)])' in source
+    )
+    check("status endpoints exist", '@router.get("")' in source and '@router.get("/status")' in source)
 
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
@@ -88,15 +95,22 @@ def main() -> int:
     helper.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     helper.chmod(0o755)
     log_path = data_dir / "server.log"
-    env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": str(data_dir),
-           "ETHOS_JWT_SECRET": SECRET, "ETHOS_OS_IMAGE_HELPER": str(helper),
-           "ETHOS_OS_IMAGE_INDEX_URL": "https://127.0.0.1:9/index.json",
-           "ETHOS_PACKAGES_DEFAULT_SOURCE": "0"}
+    env = {
+        **os.environ,
+        "ETHOS_PORT": str(port),
+        "ETHOS_DATA_DIR": str(data_dir),
+        "ETHOS_JWT_SECRET": SECRET,
+        "ETHOS_OS_IMAGE_HELPER": str(helper),
+        "ETHOS_OS_IMAGE_INDEX_URL": "https://127.0.0.1:9/index.json",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
     log = open(log_path, "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
     try:
         deadline = time.time() + 30
@@ -117,8 +131,19 @@ def main() -> int:
         status, body = _call(base, "GET", "/api/system/os-image", user)
         payload = _json(body)
         check("user can read the status", status == 200, str(status))
-        for key in ("enabled", "helper", "identity", "layout", "ab_supported",
-                    "latest", "downloaded", "download", "install", "slots", "error"):
+        for key in (
+            "enabled",
+            "helper",
+            "identity",
+            "layout",
+            "ab_supported",
+            "latest",
+            "downloaded",
+            "download",
+            "install",
+            "slots",
+            "error",
+        ):
             check(f"status has {key}", key in payload, str(sorted(payload)))
         check("single-slot layout is reported", payload.get("ab_supported") is False)
         check("helper is detected", payload.get("helper") is True)
@@ -129,22 +154,29 @@ def main() -> int:
         caps = snap.get("capabilities")
         check("system status carries capabilities (#730)", isinstance(caps, dict), str(sorted(snap)))
         check("capabilities.os is ethos-os (#730)", (caps or {}).get("os") == "ethos-os", str(caps))
-        check("capabilities carry the OS identity keys (#730)",
-              all(key in (caps or {}) for key in ("os_version", "variant", "arch", "layout")), str(caps))
+        check(
+            "capabilities carry the OS identity keys (#730)",
+            all(key in (caps or {}) for key in ("os_version", "variant", "arch", "layout")),
+            str(caps),
+        )
 
         status, body = _call(base, "GET", "/api/system/version", user)
         ver = _json(body)
         os_block = ver.get("os")
         check("version carries the os block (#730)", isinstance(os_block, dict), str(sorted(ver)))
         check("os block names the product (#730)", (os_block or {}).get("product") == "EthOS OS", str(os_block))
-        check("os block has identity keys (#730)",
-              all(key in (os_block or {}) for key in ("version", "variant", "arch", "base", "built_at")),
-              str(sorted(os_block or {})))
+        check(
+            "os block has identity keys (#730)",
+            all(key in (os_block or {}) for key in ("version", "variant", "arch", "base", "built_at")),
+            str(sorted(os_block or {})),
+        )
 
-        for method, path in (("POST", "/api/system/os-image/check"),
-                             ("POST", "/api/system/os-image/download"),
-                             ("POST", "/api/system/os-image/install"),
-                             ("DELETE", "/api/system/os-image/download")):
+        for method, path in (
+            ("POST", "/api/system/os-image/check"),
+            ("POST", "/api/system/os-image/download"),
+            ("POST", "/api/system/os-image/install"),
+            ("DELETE", "/api/system/os-image/download"),
+        ):
             status, _ = _call(base, method, path, user)
             check(f"user cannot {method} {path} (403)", status == 403, str(status))
 
@@ -163,8 +195,7 @@ def main() -> int:
         status, body = _call(base, "GET", "/api/system/os-image/status", admin)
         jobs = _json(body)
         check("job status returns 200", status == 200, str(status))
-        check("job status has download and install",
-              "download" in jobs and "install" in jobs, str(sorted(jobs)))
+        check("job status has download and install", "download" in jobs and "install" in jobs, str(sorted(jobs)))
         status, _ = _call(base, "GET", "/api/system/os-image/status")
         check("anonymous job status is 401", status == 401, str(status))
     finally:

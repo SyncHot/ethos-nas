@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """OS image service — index parsing, guards and job state (no network/sudo).
 
-    .venv/bin/python tests/test_os_image_service.py
+.venv/bin/python tests/test_os_image_service.py
 """
 
 import asyncio
@@ -47,18 +47,32 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
 
 
 def _payload(entry: dict) -> bytes:
-    return json.dumps({"schema": 2, "kind": "ethos-os", "generated_at": "2026-11-22T00:00:00Z",
-                       "latest": {"amd64/nas": entry}, "releases": [entry]}).encode()
+    return json.dumps(
+        {
+            "schema": 2,
+            "kind": "ethos-os",
+            "generated_at": "2026-11-22T00:00:00Z",
+            "latest": {"amd64/nas": entry},
+            "releases": [entry],
+        }
+    ).encode()
 
 
 def _entry(version: str = "0.2.0", sha: str = "a" * 64) -> dict:
     return {
-        "version": version, "build": 40, "git_sha": "abc1234", "layout": "ab1",
-        "released_at": "2026-11-22T00:00:00Z", "notes": "test image",
+        "version": version,
+        "build": 40,
+        "git_sha": "abc1234",
+        "layout": "ab1",
+        "released_at": "2026-11-22T00:00:00Z",
+        "notes": "test image",
         "min_ethos_version": "2.10.0",
-        "rootfs": {"image": "ethos-os-0.2.0-amd64-nas.rootfs.img.xz",
-                   "url": "https://example.invalid/rootfs.img.xz",
-                   "sha256": sha, "size_bytes": 1234},
+        "rootfs": {
+            "image": "ethos-os-0.2.0-amd64-nas.rootfs.img.xz",
+            "url": "https://example.invalid/rootfs.img.xz",
+            "sha256": sha,
+            "size_bytes": 1234,
+        },
     }
 
 
@@ -67,8 +81,9 @@ def _expect(name: str, coro, status: int, needle: str = "") -> None:
         asyncio.run(coro)
         check(name, False, "no exception")
     except os_image_service.OsImageError as exc:
-        check(name, exc.status == status and (needle in str(exc) if needle else True),
-              f"status={exc.status} detail={exc}")
+        check(
+            name, exc.status == status and (needle in str(exc) if needle else True), f"status={exc.status} detail={exc}"
+        )
 
 
 def _write_state(name: str, payload: dict) -> None:
@@ -114,20 +129,30 @@ def _fixture_index_check() -> None:
         settings.OS_IMAGE_PUBKEY = public_b64
         os_image_service.os_identity = lambda: dict(IDENTITY)  # 0.1.0 → fixture 0.2.0 is newer
         result = asyncio.run(os_image_service.check(force=True))
-        check("fixture index: check reports the image",
-              (result.get("latest") or {}).get("version") == "0.2.0", str(result.get("latest")))
-        check("fixture index: update is available", result.get("update_available") is True,
-              str(result.get("update_available")))
+        check(
+            "fixture index: check reports the image",
+            (result.get("latest") or {}).get("version") == "0.2.0",
+            str(result.get("latest")),
+        )
+        check(
+            "fixture index: update is available",
+            result.get("update_available") is True,
+            str(result.get("update_available")),
+        )
         check("fixture index: no error recorded", result.get("error") == "", str(result.get("error")))
-        check("fixture index: check timestamp set", bool(result.get("checked_at_iso")),
-              str(result.get("checked_at_iso")))
+        check(
+            "fixture index: check timestamp set", bool(result.get("checked_at_iso")), str(result.get("checked_at_iso"))
+        )
 
         # A wrong public key must surface an error, never a false image.
         settings.OS_IMAGE_PUBKEY = base64.b64encode(b"x" * 32).decode()
         bad = asyncio.run(os_image_service.check(force=True))
         check("fixture index: bad pubkey surfaces an error", bool(bad.get("error")), str(bad.get("error")))
-        check("fixture index: bad pubkey keeps the cached image",
-              (bad.get("latest") or {}).get("version") == "0.2.0", str(bad.get("latest")))
+        check(
+            "fixture index: bad pubkey keeps the cached image",
+            (bad.get("latest") or {}).get("version") == "0.2.0",
+            str(bad.get("latest")),
+        )
     finally:
         settings.OS_IMAGE_INDEX_URL = old_url
         settings.OS_IMAGE_PUBKEY = old_pub
@@ -148,12 +173,15 @@ def main() -> int:
     check("keeps the rootfs artifact", (parsed.get("rootfs") or {}).get("sha256") == "a" * 64)
     check("keeps the layout", parsed.get("layout") == "ab1")
     check("marks a newer version", os_image_service.update_available(parsed, IDENTITY) is True)
-    check("same version is not newer",
-          os_image_service.update_available(parsed, {**IDENTITY, "version": "0.2.0"}) is False)
-    check("no current version means unknown",
-          os_image_service.update_available(parsed, {**IDENTITY, "version": ""}) is None)
-    for bad in (b"not json", json.dumps({"schema": 1}).encode(),
-                json.dumps({"schema": 2, "kind": "other"}).encode()):
+    check(
+        "same version is not newer",
+        os_image_service.update_available(parsed, {**IDENTITY, "version": "0.2.0"}) is False,
+    )
+    check(
+        "no current version means unknown",
+        os_image_service.update_available(parsed, {**IDENTITY, "version": ""}) is None,
+    )
+    for bad in (b"not json", json.dumps({"schema": 1}).encode(), json.dumps({"schema": 2, "kind": "other"}).encode()):
         try:
             os_image_service.parse_index(bad)
             check(f"rejects bad index {bad[:12]!r}", False, "no exception")
@@ -161,8 +189,7 @@ def main() -> int:
             check(f"rejects bad index {bad[:12]!r}", True)
     broken = _entry()
     broken["rootfs"]["sha256"] = "xyz"
-    check("drops an invalid rootfs sha",
-          not (os_image_service.parse_index(_payload(broken)) or {}).get("rootfs"))
+    check("drops an invalid rootfs sha", not (os_image_service.parse_index(_payload(broken)) or {}).get("rootfs"))
 
     print("\n[status]")
     os_image_service.os_identity = lambda: dict(IDENTITY)
@@ -174,8 +201,7 @@ def main() -> int:
 
     print("\n[download guards]")
     os_image_service.os_identity = lambda: {**IDENTITY, "layout": ""}
-    _expect("refuses download without the A/B layout",
-            os_image_service.start_download(), 409, "A/B")
+    _expect("refuses download without the A/B layout", os_image_service.start_download(), 409, "A/B")
     os_image_service.os_identity = lambda: dict(IDENTITY)
     _expect("refuses download before a check", os_image_service.start_download(), 409, "Check")
     os_image_service._save_state({**os_image_service._load_state(), "latest": _entry()})
@@ -197,29 +223,36 @@ def main() -> int:
     # slots.json lives in DATA_DIR/system, not the image dir.
     (DATA_DIR / "system").mkdir(parents=True, exist_ok=True)
     (DATA_DIR / "system" / "slots.json").write_text(
-        json.dumps({"active": "a", "slots": {"a": {"status": "candidate"},
-                                             "b": {"status": "good"}}}), encoding="utf-8")
-    _expect("refuses install while a candidate is pending",
-            os_image_service.install(), 409, "candidate")
+        json.dumps({"active": "a", "slots": {"a": {"status": "candidate"}, "b": {"status": "good"}}}), encoding="utf-8"
+    )
+    _expect("refuses install while a candidate is pending", os_image_service.install(), 409, "candidate")
     (DATA_DIR / "system" / "slots.json").write_text(
-        json.dumps({"active": "a", "slots": {"a": {"status": "good"},
-                                             "b": {"status": "good"}}}), encoding="utf-8")
+        json.dumps({"active": "a", "slots": {"a": {"status": "good"}, "b": {"status": "good"}}}), encoding="utf-8"
+    )
     settings.OS_IMAGE_HELPER = str(DATA_DIR / "missing")
     _expect("refuses install without the helper", os_image_service.install(), 409, "setup_scripts")
     settings.OS_IMAGE_HELPER = str(HELPER)
 
     print("\n[job state]")
-    _write_state("job.json", {"status": "running", "step": "write", "percent": 40,
-                              "pid": 999999, "at": "2026-11-22T00:00:00+00:00"})
+    _write_state(
+        "job.json",
+        {"status": "running", "step": "write", "percent": 40, "pid": 999999, "at": "2026-11-22T00:00:00+00:00"},
+    )
     stale = os_image_service.install_status()
     check("dead helper pid is stale", stale["stale"] is True and stale["running"] is False)
     check("stale install is a failure", (stale["result"] or {}).get("status") == "failed")
     again = os_image_service.install_status()
-    check("stale timestamp is stable",
-          (again["result"] or {}).get("at") == (stale["result"] or {}).get("at"))
-    _write_state("job.json", {"status": "running", "step": "write", "percent": 40,
-                              "pid": os.getpid(),
-                              "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+    check("stale timestamp is stable", (again["result"] or {}).get("at") == (stale["result"] or {}).get("at"))
+    _write_state(
+        "job.json",
+        {
+            "status": "running",
+            "step": "write",
+            "percent": 40,
+            "pid": os.getpid(),
+            "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        },
+    )
     live = os_image_service.install_status()
     check("live helper job is running", live["running"] is True and live["stale"] is False)
 
