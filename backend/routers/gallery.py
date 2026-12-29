@@ -55,7 +55,7 @@ from pydantic import BaseModel, Field
 # Shared path sanitizer (File Manager)
 from backend.config import settings  # noqa: F401 — kept for anchor stability
 from backend.routers import gallery_data, gallery_private
-from backend.services import gallery_albums, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
+from backend.services import gallery_albums, gallery_auto_albums, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
 from backend.services import path_scope
 
 # Index subsystem (#192): per-account library state, SQLite schema + migrations,
@@ -463,6 +463,29 @@ async def gallery_album_add(album_id: str, body: AlbumPathsRequest) -> dict:
 @router.post("/albums/{album_id}/remove")
 async def gallery_album_remove(album_id: str, body: AlbumPathsRequest) -> dict:
     return await gallery_albums.remove_paths(album_id, body.paths)
+
+
+# ── Auto albums (ML facets) ─────────────────────────────────────────────────────
+
+@router.get("/auto-albums")
+async def gallery_auto_albums_list() -> dict:
+    """List auto-generated albums (faces/geo/time)."""
+    username = user_data.current_username()
+    return await gallery_auto_albums.list_auto_albums(username)
+
+
+@router.post("/auto-albums/refresh")
+async def gallery_auto_albums_refresh() -> dict:
+    """Refresh auto-album suggestions (e.g. after rescan)."""
+    username = user_data.current_username()
+    return await gallery_auto_albums.refresh_auto_albums(username)
+
+
+@router.post("/auto-albums/reject")
+async def gallery_auto_albums_reject(album_id: str = Query(...)) -> dict:
+    """Reject / remove a suggested auto-album (persists rejection)."""
+    username = user_data.current_username()
+    return await gallery_auto_albums.reject_auto_album(username, album_id)
 
 
 # ── Faces + tags (Photos ML engine domain in services/gallery_ml.py) ─────────
