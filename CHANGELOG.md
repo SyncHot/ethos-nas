@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.7] - 2026-12-29
+
+### Fixed
+
+- **Restart App no longer reloads the page mid-restart** (#751) — clicking Restart in the top-right
+  user menu (or the Storage app's restart button) used to reload the page within ~1 s, while the old
+  server was still shutting down package services before `os.execv`; the new process then came up
+  underneath the freshly loaded page and every API/WebSocket call failed, leaving a broken UI. The
+  restart overlay now waits for the server to actually stop — the same mechanism the Reboot flow has
+  used — and reloads once the new server answers; a restart that never takes down reports failure
+  with a retry button instead of silently reloading. The Update flow is unchanged (it already only
+  showed the overlay once the server was down or verified back up).
+
 ## [2.93.6] - 2026-12-29
 
 ### Changed
