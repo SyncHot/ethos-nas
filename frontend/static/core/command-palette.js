@@ -11,6 +11,7 @@ import { getAppIcon } from './app-icons.js';
 import { ICON_SIZES, uiIcon } from './icons.js';
 import { escapeHtml } from './utils.js';
 import { openAppAt } from './app-links.js';
+import { getActions } from './action-registry.js';
 
 // Mirrors Settings' rail (apps/settings.js SECTIONS). Kept as plain data so the
 // palette never imports the whole Settings module; the guard test asserts the
@@ -28,6 +29,7 @@ const SETTINGS_SECTIONS = [
 ];
 
 const MAX_RENDERED = 40;
+const RECENT_KEY = 'ethos.cmdk.recent';
 
 let _root = null;
 let _input = null;
@@ -36,6 +38,26 @@ let _commands = [];
 let _filtered = [];
 let _active = 0;
 let _isOpen = false;
+
+function _loadRecent() {
+    try {
+        const raw = localStorage.getItem(RECENT_KEY);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.slice(0, 8) : [];
+    } catch {
+        return [];
+    }
+}
+
+function _saveRecent(id) {
+    try {
+        const recent = _loadRecent();
+        const filtered = recent.filter(r => r !== id);
+        filtered.unshift(id);
+        localStorage.setItem(RECENT_KEY, JSON.stringify(filtered.slice(0, 8)));
+    } catch { /* ignore */ }
+}
 
 // `fallbackGlyph` is a core/icons.js key used when the app has no branded
 // tile (#229: decorative emoji are gone from shell chrome).
@@ -58,6 +80,19 @@ function _buildCommands() {
             run: () => window.openApp?.(id),
         });
     }
+    // Registered actions (core + packages)
+    const actions = getActions();
+    for (const act of actions) {
+        commands.push({
+            id: act.id,
+            keywords: act.keywords,
+            title: act.title,
+            subtitle: act.subtitle || 'Action',
+            icon: act.icon || _iconTile('action', 'play'),
+            run: act.run,
+        });
+    }
+    // Built-in actions
     commands.push({
         id: 'action:search',
         keywords: 'search files find',
@@ -74,6 +109,37 @@ function _buildCommands() {
         icon: _iconTile('logs', 'fileText'),
         run: () => window.openApp?.('logs'),
     });
+    commands.push({
+        id: 'action:trash-empty',
+        keywords: 'trash empty delete',
+        title: 'Empty Trash',
+        subtitle: 'Remove all items from Trash',
+        icon: _iconTile('trash', 'trash'),
+        run: () => {
+            try {
+                const ev = new CustomEvent('ethos-trash-empty');
+                window.dispatchEvent(ev);
+            } catch {}
+        },
+    });
+    commands.push({
+        id: 'action:desktop-refresh',
+        keywords: 'desktop refresh icons reload',
+        title: 'Refresh Desktop Icons',
+        subtitle: 'Reload icon layout',
+        icon: _iconTile('overview', 'refresh'),
+        run: () => {
+            try { window.refreshDesktopIcons?.(); } catch {}
+        },
+    });
+    commands.push({
+        id: 'action:settings-overview',
+        keywords: 'settings overview health',
+        title: 'Settings → Overview',
+        subtitle: 'Health checks and system alerts',
+        icon: _iconTile('settings', 'wrench'),
+        run: () => openAppAt('settings', 'overview'),
+    });
     for (const [section, label, hint] of SETTINGS_SECTIONS) {
         commands.push({
             id: `settings:${section}`,
@@ -84,7 +150,11 @@ function _buildCommands() {
             run: () => openAppAt('settings', section),
         });
     }
-    return commands;
+    // Recent items first
+    const recentIds = _loadRecent();
+    const recent = recentIds.map(id => commands.find(c => c.id === id)).filter(Boolean);
+    const rest = commands.filter(c => !recentIds.includes(c.id));
+    return [...recent, ...rest];
 }
 
 function _filter(query) {
@@ -131,6 +201,9 @@ function _run(index) {
         command.run();
     } catch (err) {
         console.error('[ethos] command failed:', err);
+    }
+    if (command && command.id) {
+        _saveRecent(command.id);
     }
 }
 

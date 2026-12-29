@@ -18,6 +18,7 @@ import { startTask } from './core/progress.js';
 import { log as logDiagnostic } from './core/logger.js';
 import { pickFile, pickFolder } from './core/file-picker.js';
 import { openShareDialog } from './core/share-dialog.js';
+import { registerAction as _registerAction } from './core/action-registry.js';
 import {
     openWindows, registerCloseGuard as _registerCloseGuard, focusWindow as _focusWindow, renderTaskbar, showRestartOverlay,
     setPackageIdentity, packageIconSrc, closeWindowWin,
@@ -127,6 +128,7 @@ async function _renderNativePackage(pkg, container) {
             },
             proxy: (path, options) => apiJsonFetch(`${base}/proxy/${String(path || '').replace(/^\/+/, '')}`, options),
             reload: () => _renderNativePackage(pkg, container),
+            registerAction: (action) => _registerAction({ ...action, id: `pkg:${pkg.id}:${action.id}` }),
         };
         container.replaceChildren();
         await render(container, ctx);
