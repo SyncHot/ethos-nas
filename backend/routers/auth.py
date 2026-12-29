@@ -36,6 +36,7 @@ from backend.services import (
     api_keys_service,
     audit_service,
     login_guard,
+    password_policy,
     session_service,
     totp_policy_service,
     totp_service,
@@ -345,6 +346,12 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
                 detail="Too many failed attempts — wait a few minutes and try again",
             )
 
+    # Per-account lockout (#711)
+    locked, remaining = password_policy.is_locked(req.username)
+    if locked:
+        logger.warning("Login refused for %s: account locked (%d s remaining)", req.username, remaining)
+        raise HTTPException(status_code=429, detail=f"Account temporarily locked — try again in {max(1, remaining // 60)} minutes")
+
     # Seed admin from system on first boot (users.json absent)
     seed_admin_from_system()
 
@@ -354,6 +361,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
         _login_record_failure(client_ip, req.username)
         if not trusted:
             login_guard.record_failure(client_ip, req.username)
+        password_policy.record_login_failure(req.username)
         logger.warning("PAM authentication failed for user %s", req.username)
         # Audit trail (#147): never record the password itself.
         audit_service.record(
@@ -376,6 +384,19 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
         user = ensure_user_registered(req.username, "user")
     else:
         logger.info("User %s already registered", req.username)
+
+    # Password expiration (#711)
+    if password_policy.is_expired(req.username):
+        logger.warning("Login refused for %s: password expired", req.username)
+        audit_service.record("login_failed", user=req.username, target="session", detail="password_expired", ip=client_ip)
+        raise HTTPException(status_code=403, detail="Password expired — please change it")
+
+    # Password force change (#711)
+    user_record = users_store.find_username(req.username)
+    if user_record and user_record.get("password_force_change"):
+        logger.warning("Login refused for %s: password force change required", req.username)
+        audit_service.record("login_failed", user=req.username, target="session", detail="password_force_change", ip=client_ip)
+        raise HTTPException(status_code=403, detail="Password change required — please update your password")
 
     # TOTP policy enforcement (#707): mandatory 2FA per role/group with grace period
     policy_required = totp_policy_service.is_totp_required(req.username)
@@ -413,6 +434,7 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # brute-force buckets for this identity (audit S1).
     _login_clear(client_ip, req.username)
     login_guard.record_success(client_ip, req.username)
+    password_policy.record_login_success(req.username)
     audit_service.record("login", user=req.username, target="session", detail="password", ip=client_ip)
 
     update_last_login(req.username)
@@ -605,6 +627,13 @@ async def change_password(req: _PasswordChangeRequest, request: Request) -> dict
     # A password change revokes every previously issued token (audit S8): the
     # caller must log in again with the new credentials.
     users_store.bump_token_epoch(username)
+    # Clear force-change flag if set
+    def _clear_force(users):
+        for u in users:
+            if u.get("username") == username:
+                u.pop("password_force_change", None)
+                return u
+    users_store.update(_clear_force)
     logger.info("User %s changed their password", username)
     return dict(result, ok=True)
 

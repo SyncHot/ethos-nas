@@ -149,9 +149,9 @@ def main() -> int:
         response = client.get("/api/users", headers=plain)
         check("non-admin listing is rejected", response.status_code == 403, str(response.status_code))
         for method, path, body in (
-            ("post", "/api/users", {"username": "x", "password": "correct horse 42"}),
+            ("post", "/api/users", {"username": "x", "password": "StrongPass1!Long"}),
             ("patch", f"/api/users/{ALICE}", {"role": "admin"}),
-            ("post", f"/api/users/{ALICE}/password", {"password": "correct horse 42"}),
+            ("post", f"/api/users/{ALICE}/password", {"password": "StrongPass1!Long"}),
             ("delete", f"/api/users/{ALICE}", None),
         ):
             kwargs = {"headers": plain}
@@ -164,19 +164,19 @@ def main() -> int:
 
         # ── create validation ──────────────────────────────────────────
         _clear_calls()
-        response = client.post("/api/users", headers=admin, json={"username": "Alice", "password": "correct horse 42"})
+        response = client.post("/api/users", headers=admin, json={"username": "Alice", "password": "StrongPass1!Long"})
         check("uppercase username is rejected with 422", response.status_code == 422, str(response.status_code))
-        response = client.post("/api/users", headers=admin, json={"username": "root", "password": "correct horse 42"})
+        response = client.post("/api/users", headers=admin, json={"username": "root", "password": "StrongPass1!Long"})
         check("reserved username is rejected with 422", response.status_code == 422)
         response = client.post("/api/users", headers=admin, json={"username": ALICE, "password": "short"})
         check("weak password is rejected with 422", response.status_code == 422)
         response = client.post(
-            "/api/users", headers=admin, json={"username": ALICE, "password": "correct horse 42", "surprise": True}
+            "/api/users", headers=admin, json={"username": ALICE, "password": "StrongPass1!Long", "surprise": True}
         )
         check("unknown fields are rejected", response.status_code == 422)
         check("invalid requests never reach the helper", not _calls())
 
-        secret = "correct horse 42"
+        secret = "StrongPass1!Long"
         response = client.post("/api/users", headers=admin, json={"username": ALICE, "password": secret})
         payload = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
         check("admin creates an account", response.status_code == 201, f"{response.status_code} {response.text[:120]}")
@@ -373,7 +373,7 @@ def main() -> int:
         response = client.post(
             "/api/auth/password",
             headers=admin,
-            json={"current_password": "current secret 1", "new_password": "brand new secret 9"},
+            json={"current_password": "current secret 1", "new_password": "StrongNewPass1!Long"},
         )
         check(
             "user can change their own password",
@@ -395,7 +395,7 @@ def main() -> int:
         response = client.post(
             "/api/auth/password",
             headers=admin,
-            json={"current_password": "wrong", "new_password": "brand new secret 9"},
+            json={"current_password": "wrong", "new_password": "StrongNewPass1!Long"},
         )
         check("wrong current password is rejected", response.status_code == 401, str(response.status_code))
         response = client.post(
@@ -407,12 +407,12 @@ def main() -> int:
             client.post(
                 "/api/auth/password",
                 headers=admin,
-                json={"current_password": "wrong", "new_password": "brand new secret 9"},
+                json={"current_password": "wrong", "new_password": "StrongNewPass1!Long"},
             )
         response = client.post(
             "/api/auth/password",
             headers=admin,
-            json={"current_password": "current secret 1", "new_password": "brand new secret 9"},
+            json={"current_password": "current secret 1", "new_password": "StrongNewPass1!Long"},
         )
         check("repeated failures are rate-limited", response.status_code == 429, str(response.status_code))
     finally:
