@@ -37,6 +37,7 @@ import re
 import time
 import zipfile
 from collections import OrderedDict
+from contextlib import suppress
 from pathlib import Path
 from urllib.parse import quote
 
@@ -452,17 +453,17 @@ async def public_upload(token: str, request: Request, file: UploadFile):
             size += len(chunk)
             # Mid-stream quota check
             if isinstance(max_bytes, int) and max_bytes > 0 and used + size > max_bytes:
-                with contextlib.suppress(OSError):
+                with suppress(OSError):
                     os.remove(tmp_path)
                 raise HTTPException(status_code=413, detail="Upload quota would be exceeded")
     except InsufficientSpaceError as exc:
-        with contextlib.suppress(OSError):
+        with suppress(OSError):
             os.remove(tmp_path)
         raise HTTPException(status_code=507, detail=str(exc))
     except HTTPException:
         raise
     except Exception as exc:
-        with contextlib.suppress(OSError):
+        with suppress(OSError):
             os.remove(tmp_path)
         logger.error("Upload failed for link %s: %s", link.get("id"), exc)
         raise HTTPException(status_code=500, detail="Upload failed")
