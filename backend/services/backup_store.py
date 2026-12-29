@@ -85,6 +85,8 @@ def norm_type(value) -> str:
         return "docker-compose"
     if value in ("packages", "package", "ethos-packages"):
         return "packages"
+    if value in ("vm", "vmm", "virtual-machine"):
+        return "vm"
     return ""
 
 
