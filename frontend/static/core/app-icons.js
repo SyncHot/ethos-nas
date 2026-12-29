@@ -53,7 +53,8 @@ const GLYPHS = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5L15.6 15.6"/>',
     sharing: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M14.8 14.6c2.9-.4 5.2 1.6 5.2 4.4"/>',
     // Shared Links — chain link
-    'shared-links': '<path d="M10.5 13.5a4.5 4.5 0 0 0 6.8.5l2.2-2.2a4.5 4.5 0 0 0-6.4-6.4l-1.3 1.3"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.8-.5l-2.2 2.2a4.5 4.5 0 0 0 6.4 6.4l1.3-1.3"/>',
+    'shared-links': '<path d="M10.5 13.5a4.5 4.5 0 0 0 6.8.5l2.2-2.2a4.5 4.5 0 0 0-6.4-6.4l-1.3 1.3"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.8-.5l-2.2 2.2a4.5 4.5 0 0 0 6.4 6.4l1.3 1.3"/>',
+    podcast: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/><path d="M9 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/><path d="M17 9a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>',
 };
 
 // Cohesive muted palette — every tile uses the same 135deg angle and a
@@ -81,6 +82,7 @@ export const APP_ICON_GRADIENTS = {
     search:     'linear-gradient(135deg,#fbbf24,#d97706)',
     sharing:    'linear-gradient(135deg,#2dd4bf,#0f766e)',
     'shared-links': 'linear-gradient(135deg,#60a5fa,#4338ca)',
+    podcast:    'linear-gradient(135deg,#a855f7,#7c3aed)',
 };
 
 export const FALLBACK_GRADIENT = 'linear-gradient(135deg,#64748b,#475569)';
