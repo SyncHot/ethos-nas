@@ -747,6 +747,34 @@ def main() -> int:
             check("release stops the steered stream", count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
             cdp595.detach()
 
+            # #737 — haptic tick on steering direction change (haptics on)
+            open_menu()
+            page.select_option("#term-haptics", "on")
+            close_menu()
+            v_before = page.evaluate("() => window.__vibeCount || 0")
+            cdp737 = context.new_cdp_session(page)
+            def touch737(kind, x, y):
+                pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
+                cdp737.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+            touch737("touchStart", up_cx, up_cy)
+            page.wait_for_timeout(600)
+            touch737("touchMove", right_cx, right_cy)
+            page.wait_for_timeout(250)
+            v_after = page.evaluate("() => window.__vibeCount || 0")
+            check("haptic tick on steering direction change (haptics on)", v_after == v_before + 1, f"before={v_before} after={v_after}")
+            # no tick on same direction hold
+            v_same_before = page.evaluate("() => window.__vibeCount || 0")
+            touch737("touchMove", right_cx, right_cy)
+            page.wait_for_timeout(200)
+            v_same_after = page.evaluate("() => window.__vibeCount || 0")
+            check("no haptic tick when steering stays on same key", v_same_after == v_same_before, f"before={v_same_before} after={v_same_after}")
+            touch737("touchEnd", 0, 0)
+            cdp737.detach()
+            # reset haptics off for remaining checks
+            open_menu()
+            page.select_option("#term-haptics", "off")
+            close_menu()
+
             # Double-tap on the bar background (corner padding) inserts Tab; a
             # single background tap sends nothing and keys keep single-tap semantics.
             bg_x = kb_box["x"] + 4

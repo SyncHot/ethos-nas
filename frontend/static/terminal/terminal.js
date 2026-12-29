@@ -1177,6 +1177,7 @@ function steerArrowStream(x, y) {
     from.yieldHold(); // clear the old direction's timers, keep armed modifiers
     to.takeOver();    // new direction: one frame now, then continuous repeat
     arrowHold.btn = target;
+    hapticTick(); // #737 — short tick on direction change when haptics enabled
     return true;
 }
 
