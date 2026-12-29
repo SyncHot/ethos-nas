@@ -97,6 +97,20 @@ def _apply_guest_write_fix(config: configparser.ConfigParser, name: str) -> None
     config[name]["force group"] = group
 
 
+def _apply_fruit_options(config: configparser.ConfigParser, name: str) -> None:
+    """Add vfs_fruit/apple-smb options for Time Machine support per share."""
+    # Apple SMB / Time Machine support via vfs_fruit
+    config[name]["vfs objects"] = "fruit"
+    config[name]["fruit:time machine"] = "yes"
+    config[name]["fruit:metadata"] = "netatalk"
+    config[name]["fruit:resource"] = "file"
+    config[name]["fruit:locking"] = "no"
+    config[name]["fruit:zeroconf"] = "no"
+    config[name]["afp read only"] = "no"
+    # Reserved space / rotation guidance placeholder
+    config[name]["fruit:time machine volume size"] = "0"
+
+
 def _share_is_read_only(config: configparser.ConfigParser, name: str) -> bool:
     read_only = config.get(name, "read only", fallback=None)
     if read_only is not None:
@@ -122,7 +136,7 @@ def _run_smb_command(args: list[str]) -> subprocess.CompletedProcess:
 
 def _load_config() -> configparser.ConfigParser:
     """Load smb.conf safely."""
-    config = configparser.ConfigParser(interpolation=None)
+    config = configparser.ConfigParser(interpolation=None, delimiters=('=',))
     if os.path.exists(SMB_CONF):
         config.read(SMB_CONF)
     return config
@@ -393,6 +407,8 @@ def add_share(
 
     _apply_guest_write_fix(config, name)
 
+    _apply_fruit_options(config, name)
+
     _apply_config(config)
     return {"name": name, "path": path, "status": "added"}
 
@@ -482,6 +498,8 @@ def update_share(
     # public writable shares keep working after edits.
     _apply_guest_write_fix(config, name)
 
+    _apply_fruit_options(config, name)
+
     _apply_config(config)
     return {"name": name, "status": "updated"}
 
@@ -555,9 +573,15 @@ def _serialize_config(config: configparser.ConfigParser) -> str:
 
     import io
 
-    buf = io.StringIO()
-    config.write(buf, space_around_delimiters=True)
-    content = buf.getvalue()
+    # ConfigParser validates keys with ':'; disable validation for vfs_fruit options
+    orig_validate = config._validate_key_contents
+    config._validate_key_contents = lambda key: None
+    try:
+        buf = io.StringIO()
+        config.write(buf, space_around_delimiters=True)
+        content = buf.getvalue()
+    finally:
+        config._validate_key_contents = orig_validate
     _validate_smb_content(content)
     return content
 
