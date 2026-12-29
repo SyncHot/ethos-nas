@@ -94,6 +94,7 @@ from backend.routers.notifications_ws import (
     setup_broadcaster as _setup_notification_broadcaster,
 )
 from backend.routers.health import router as health_router
+from backend.routers.health_report import router as health_report_router
 from backend.routers.surveillance import router as surveillance_router
 from backend.routers.surveillance_ws import router as surveillance_ws_router
 from backend.routers.share_links import router as share_links_router
@@ -951,6 +952,7 @@ app.include_router(updates_router, prefix="/api/app", tags=["App Updates"])
 app.include_router(disk_clean_router, prefix="/api/disk-clean", tags=["Disk Cleaner"])
 app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(health_router, prefix="/api/health", tags=["Health"])
+app.include_router(health_report_router, prefix="/api/health", tags=["Health Report"])
 app.include_router(surveillance_router, prefix="/api/surveillance", tags=["Cameras"])
 app.include_router(share_links_router, prefix="/api/share-links", tags=["Share Links"])
 app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
