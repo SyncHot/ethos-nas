@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T19:43:22+00:00",
+  "generated_at": "2026-12-29T06:14:38+00:00",
   "latest": {
-    "version": "2.93.5",
-    "git_sha": "ad4a8b9",
-    "git_sha_full": "ad4a8b9fd5ed1d64d8074dcf86e80b74100431b3",
-    "build": 1505,
-    "released_at": "2026-12-28T19:43:22+00:00",
-    "notes": "Terminal PWA: buttons and controls render ~60% smaller (compact 18 px targets)",
-    "artifact": "dist/v2.93.5.tar.gz",
-    "sha256": "0547e77bcb4a69fb2f23e5a452d736a06628786e9563f7f0aaee35b21f6dcdbd",
-    "artifact_size": 14009054
+    "version": "2.93.6",
+    "git_sha": "1985e0a",
+    "git_sha_full": "1985e0a03b9ae16b16773251389901d837035ed4",
+    "build": 1509,
+    "released_at": "2026-12-29T06:14:38+00:00",
+    "notes": "Terminal: new tabs open straight into a host shell (#750)",
+    "artifact": "dist/v2.93.6.tar.gz",
+    "sha256": "e041955b1dd1dfe58c7660f5718cbb35410d376e9a756ecbed718dbad25c9991",
+    "artifact_size": 14009486
   },
   "releases": [
+    {
+      "version": "2.93.6",
+      "git_sha": "1985e0a",
+      "git_sha_full": "1985e0a03b9ae16b16773251389901d837035ed4",
+      "build": 1509,
+      "released_at": "2026-12-29T06:14:38+00:00",
+      "notes": "Terminal: new tabs open straight into a host shell (#750)",
+      "artifact": "dist/v2.93.6.tar.gz",
+      "sha256": "e041955b1dd1dfe58c7660f5718cbb35410d376e9a756ecbed718dbad25c9991",
+      "artifact_size": 14009486
+    },
     {
       "version": "2.93.5",
       "git_sha": "ad4a8b9",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.77.7.tar.gz",
       "sha256": "55985cae07ce4f5c84790cb8a26e98c40d4a46fdb7a3af140a85d61375aa4011",
       "artifact_size": 13959330
-    },
-    {
-      "version": "2.77.6",
-      "git_sha": "d14f0cd",
-      "git_sha_full": "d14f0cd759ac658c09447eb576555a3072ef2e2b",
-      "build": 1427,
-      "released_at": "2026-12-27T23:40:27+00:00",
-      "notes": "Photos: private tokens moved from query to header/cookie",
-      "artifact": "dist/v2.77.6.tar.gz",
-      "sha256": "e70f95548419e2192011e463545b0bd6e7bde9aa9ce18d57475306a6bac10136",
-      "artifact_size": 13957702
     }
   ]
 }
