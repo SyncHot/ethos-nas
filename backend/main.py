@@ -49,6 +49,7 @@ from backend.services.backup_scheduler import (
 )
 from backend.routers.shares import router as shares_router
 from backend.routers.share_snapshots import router as share_snapshots_router
+from backend.routers.snapshot_replication import router as snapshot_replication_router
 from backend.routers.shares_recycle import router as shares_recycle_router
 from backend.routers.nfs import router as nfs_router
 from backend.routers.webdav import admin_router as webdav_admin_router
@@ -895,6 +896,7 @@ app.include_router(webdav_dav_router, prefix="/dav", tags=["WebDAV"])
 app.include_router(shares_router, prefix="/api/shares", tags=["Shares"])
 app.include_router(shares_recycle_router, prefix="/api/shares", tags=["Shares Recycle"])
 app.include_router(share_snapshots_router, prefix="/api/snapshots", tags=["Share Snapshots"])
+app.include_router(snapshot_replication_router, prefix="/api/snapshots/replication", tags=["Snapshot Replication"])
 app.include_router(packages_router, prefix="/api/packages", tags=["Packages"])
 app.include_router(gallery_router, prefix="/api/gallery", tags=["Gallery"])
 app.include_router(moments_router, prefix="/api/moments", tags=["Highlights"])
