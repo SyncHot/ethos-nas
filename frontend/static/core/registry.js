@@ -32,6 +32,7 @@ const APP_REGISTRY = {
     search:      { id: 'search',   title: t('app.search.title'), icon: 'search' },
     'shared-links': { id: 'shared-links', title: t('app.shared-links.title'), icon: 'link' },
     sharing:     { id: 'sharing',  title: t('app.sharing.title'), icon: 'share' },
+    podcast:     { id: 'podcast', title: t('app.podcast.title'), icon: 'mic' },
 };
 
 export function getRegistry() {

@@ -99,6 +99,7 @@ from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
+from backend.routers.remote_access import router as remote_access_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -906,6 +907,7 @@ app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
+app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────

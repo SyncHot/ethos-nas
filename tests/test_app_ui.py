@@ -52,6 +52,7 @@ SHELL_APPS = {
     "search.js": "single",
     "share-links.js": "single",
     "sharing.js": "rail",
+    "podcast.js": "single",
 }
 
 # Migration allowlist (TODO.md P3-15). Empty as of 2026-11-15: every core app
