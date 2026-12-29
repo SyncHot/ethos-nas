@@ -302,6 +302,12 @@ def stream_to_file(
             req = urllib.request.Request(url, headers=request_headers)
             # Guarded opener: every redirect hop re-runs the SSRF check (#167).
             with opener.open(req, timeout=60) as resp:  # nosec B310 — scheme checked by caller
+                # Track final URL after redirects for login-page detection (#799)
+                try:
+                    final_url = resp.geturl()
+                except Exception:
+                    final_url = url
+                state.setdefault("_final_url", final_url)
                 status = getattr(resp, "status", 200)
                 start_pos = pos
                 if pos > 0 and status == 200:

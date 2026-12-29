@@ -1806,10 +1806,22 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     # diagnostics; the task error names the problem. Raising here routes through
     # _run_download's handler → _fail_task (the message is not retryable, so no
     # same-URL retry burns; configured mirrors still get their chance).
+    # Detect login-page redirects for torrent downloads (#799)
+    final_url = state.get("_final_url") or url
     if _looks_like_torrent(
         str(state.get("content_type") or ""), str(state.get("content_disposition") or ""),
         str(task.get("name") or ""),
     ):
+        # Track final URL after redirects and detect known login path patterns
+        try:
+            parsed = urllib.parse.urlparse(final_url)
+            path_lc = (parsed.path or "").lower()
+            login_patterns = ["login", "signin", "sign-in", "sign_in", "auth"]
+            if final_url != url and any(pat in path_lc for pat in login_patterns):
+                raise RuntimeError("site requires login (extension probe: ethos-nas-chrome-extensions#3)")
+        except Exception:
+            # Parsing failure should not block the download
+            pass
         reason = _validate_torrent_body(state["dest"])
         if reason:
             # Auto-cleanup fake .torrent files after validation error (#797)
