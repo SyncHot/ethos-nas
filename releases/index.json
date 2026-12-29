@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T06:14:38+00:00",
+  "generated_at": "2026-12-29T06:32:00+00:00",
   "latest": {
-    "version": "2.93.6",
-    "git_sha": "1985e0a",
-    "git_sha_full": "1985e0a03b9ae16b16773251389901d837035ed4",
-    "build": 1509,
-    "released_at": "2026-12-29T06:14:38+00:00",
-    "notes": "Terminal: new tabs open straight into a host shell (#750)",
-    "artifact": "dist/v2.93.6.tar.gz",
-    "sha256": "e041955b1dd1dfe58c7660f5718cbb35410d376e9a756ecbed718dbad25c9991",
-    "artifact_size": 14009486
+    "version": "2.93.7",
+    "git_sha": "c2e35ad",
+    "git_sha_full": "c2e35ad828277614c58435e7fc274d188a1b45e5",
+    "build": 1513,
+    "released_at": "2026-12-29T06:32:00+00:00",
+    "notes": "Restart: the restart overlay waits for the server to stop before reloading (#751)",
+    "artifact": "dist/v2.93.7.tar.gz",
+    "sha256": "c6d85ac28b5de2fd943770ad20ea22c8ff96ea9a29b543d7495ba5bf0c90e7b9",
+    "artifact_size": 14012403
   },
   "releases": [
+    {
+      "version": "2.93.7",
+      "git_sha": "c2e35ad",
+      "git_sha_full": "c2e35ad828277614c58435e7fc274d188a1b45e5",
+      "build": 1513,
+      "released_at": "2026-12-29T06:32:00+00:00",
+      "notes": "Restart: the restart overlay waits for the server to stop before reloading (#751)",
+      "artifact": "dist/v2.93.7.tar.gz",
+      "sha256": "c6d85ac28b5de2fd943770ad20ea22c8ff96ea9a29b543d7495ba5bf0c90e7b9",
+      "artifact_size": 14012403
+    },
     {
       "version": "2.93.6",
       "git_sha": "1985e0a",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.78.0.tar.gz",
       "sha256": "ee2c3834bd8052bfe8e2d969cbb7b76bc172235e6c98f8e159712eea2f0133bf",
       "artifact_size": 13964549
-    },
-    {
-      "version": "2.77.7",
-      "git_sha": "a5fb490",
-      "git_sha_full": "a5fb49026f22bb6004234b39b8e005749c8f1ee2",
-      "build": 1433,
-      "released_at": "2026-12-28T05:25:02+00:00",
-      "notes": "API: disable rate limiting for authenticated users",
-      "artifact": "dist/v2.77.7.tar.gz",
-      "sha256": "55985cae07ce4f5c84790cb8a26e98c40d4a46fdb7a3af140a85d61375aa4011",
-      "artifact_size": 13959330
     }
   ]
 }
