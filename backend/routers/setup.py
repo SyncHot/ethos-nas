@@ -211,6 +211,22 @@ def _call_helper(username: str, password: str, new_username: str = "") -> tuple[
     return _run()
 
 
+
+@router.post("/wizard-step")
+async def setup_wizard_step(req: dict, request: Request) -> dict:
+    """Persist wizard step data (language, network, admin, shares, updates)."""
+    # Simple in-memory persist for now: store in JSON store under setup-wizard
+    from backend.services.json_store import json_store
+    # Use a per-appliance key
+    key = f"setup-wizard:{request.client.host}"
+    data = json_store.get(key, {})
+    # Merge incoming step
+    step = req.get("step")
+    payload = req.get("payload", {})
+    data[step] = payload
+    json_store.save(key, data)
+    return {"ok": True, "step": step}
+
 @router.get("/status")
 async def setup_status(request: Request) -> dict:
     """Is this appliance still waiting to be claimed? (public, no secrets)"""
