@@ -492,6 +492,16 @@ self.addEventListener('backgroundfetchclick', (event) => {
 // The package service sends `{title, body, tag, url, note_id, …}`. Show one
 // notification per reminder tag (a re-fired reminder replaces the old card) and
 // send the click to the notes PWA, never to the desktop shell.
+// Extended to support multiple PWA apps with app-specific icons and routing.
+const PUSH_APP_META = {
+    notes: { icon: '/static/icons/notes-192.png', badge: '/static/icons/notes-192.png', defaultUrl: '/notes' },
+    videos: { icon: '/static/icons/videos-192.png', badge: '/static/icons/videos-192.png', defaultUrl: '/videos' },
+    music: { icon: '/static/icons/music-192.png', badge: '/static/icons/music-192.png', defaultUrl: '/music' },
+    books: { icon: '/static/icons/books-192.png', badge: '/static/icons/books-192.png', defaultUrl: '/books' },
+    terminal: { icon: '/static/icons/terminal-192.png', badge: '/static/icons/terminal-192.png', defaultUrl: '/terminal' },
+    downloads: { icon: '/static/icons/videos-192.png', badge: '/static/icons/videos-192.png', defaultUrl: '/files' },
+    backup: { icon: '/static/icons/notes-192.png', badge: '/static/icons/notes-192.png', defaultUrl: '/' },
+};
 self.addEventListener('push', (event) => {
     let payload = {};
     try {
@@ -499,18 +509,20 @@ self.addEventListener('push', (event) => {
     } catch {
         try { payload = { body: event.data ? event.data.text() : '' }; } catch { payload = {}; }
     }
-    const title = String(payload.title || 'Sticky Notes');
+    const app = String(payload.app || 'notes').toLowerCase();
+    const meta = PUSH_APP_META[app] || PUSH_APP_META.notes;
+    const title = String(payload.title || (app === 'notes' ? 'Sticky Notes' : 'EthOS'));
     const body = String(payload.body || 'Reminder');
-    const rawUrl = typeof payload.url === 'string' ? payload.url : '/notes';
-    const url = rawUrl.startsWith('/') ? rawUrl : '/notes';
-    const tag = String(payload.tag || 'sticky-notes');
+    const rawUrl = typeof payload.url === 'string' ? payload.url : meta.defaultUrl;
+    const url = rawUrl.startsWith('/') ? rawUrl : meta.defaultUrl;
+    const tag = String(payload.tag || `sticky-notes-${app}`);
     event.waitUntil(self.registration.showNotification(title, {
         body,
         tag,
         renotify: true,
-        icon: '/static/icons/notes-192.png',
-        badge: '/static/icons/notes-192.png',
-        data: { url, noteId: payload.note_id || null },
+        icon: meta.icon,
+        badge: meta.badge,
+        data: { url, app, noteId: payload.note_id || null },
     }));
 });
 
@@ -519,15 +531,26 @@ self.addEventListener('notificationclick', (event) => {
     const raw = event.notification.data && event.notification.data.url
         ? String(event.notification.data.url)
         : '/notes';
+    const app = event.notification.data && event.notification.data.app
+        ? String(event.notification.data.app)
+        : 'notes';
     const target = new URL(raw.startsWith('/') ? raw : '/notes', self.location.origin).href;
     event.waitUntil((async () => {
         const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        const notesClient = windows.find((client) => {
-            try { return new URL(client.url).pathname.startsWith('/notes'); } catch { return false; }
+        const appClient = windows.find((client) => {
+            try {
+                const path = new URL(client.url).pathname;
+                if (app === 'notes') return path.startsWith('/notes');
+                if (app === 'videos') return path.startsWith('/videos');
+                if (app === 'music') return path.startsWith('/music');
+                if (app === 'books') return path.startsWith('/books');
+                if (app === 'terminal') return path.startsWith('/terminal');
+                return path.startsWith('/notes');
+            } catch { return false; }
         });
-        if (notesClient) {
-            await notesClient.focus();
-            if ('navigate' in notesClient) await notesClient.navigate(target).catch(() => {});
+        if (appClient) {
+            await appClient.focus();
+            if ('navigate' in appClient) await appClient.navigate(target).catch(() => {});
             return;
         }
         if (self.clients.openWindow) await self.clients.openWindow(target);
