@@ -300,3 +300,6 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
 - **NEVER ask clarifying questions.** If a ticket is ambiguous, choose the simplest, most standard implementation that fits the existing codebase architecture and proceed.
 - **Work loop:** Read the assigned Forgejo issue -> create a new branch (`fix/issue-<id>` or `feat/issue-<id>`) -> implement changes -> run existing tests and linters -> fix any failures -> commit and push -> open a Pull Request referencing `Closes #<id>`.
 - **Self-resolution:** If tests fail or you hit an error, debug and retry up to 5 times before leaving a comment on the issue explaining the blocker and moving on.
+
+- **Merge policy:** After tests/linters pass and QA VM gate is green, merge the PR to `master` immediately and push both remotes. Do not leave PRs open.
+
