@@ -30,7 +30,9 @@ const TABS_KEY = 'ethos-terminal-pwa-tabs';
 const ALERTS_KEY = 'ethos-terminal-pwa-alerts';
 const REPEAT_KEY = 'ethos-terminal-pwa-repeat';   // #598 — hold repeat speed (slow/normal/fast)
 const HAPTICS_KEY = 'ethos-terminal-pwa-haptics'; // #598 — vibration tick on modifier taps (on/off)
+const DOUBLE_TAP_KEY = 'ethos-terminal-pwa-double-tap'; // #736 — double-tap window ms
 const KEYBAR_LAYOUT_KEY = 'ethos-terminal-pwa-keybar-layout'; // #597 — group order/visibility (client-side only)
+const DENSITY_KEY = 'ethos-terminal-pwa-density'; // #745 — compact/comfortable density toggle
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 // Alerts thresholds offered in the menu; "off" disables command-finished alerts.
 const ALERT_OPTIONS = [
@@ -50,6 +52,12 @@ const HAPTICS_OPTIONS = [
     { value: 'off', label: 'Off' },
     { value: 'on', label: 'On' },
 ];
+// #736 — double-tap window for background Tab gesture
+const DOUBLE_TAP_OPTIONS = [
+    { value: '250', label: '250 ms', ms: 250 },
+    { value: '350', label: '350 ms', ms: 350 },
+    { value: '500', label: '500 ms', ms: 500 },
+];
 const $ = (id) => document.getElementById(id);
 const els = {
     login: $('term-login'),
@@ -66,6 +74,8 @@ const els = {
     alerts: $('term-alerts'),
     repeat: $('term-repeat'),
     haptics: $('term-haptics'),
+    doubleTap: $('term-double-tap'),
+    density: $('term-density'),
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
     logout: $('term-logout'),
@@ -695,6 +705,29 @@ function toggleTheme() {
     try { localStorage.setItem('ethos-theme', dark ? 'light' : 'dark'); } catch { /* ignore */ }
 }
 
+// #745 — density toggle (compact/comfortable)
+function applyDensity() {
+    const stored = localStorage.getItem(DENSITY_KEY);
+    const comfortable = stored === 'comfortable';
+    if (comfortable) {
+        document.documentElement.classList.add('term-comfortable');
+    } else {
+        document.documentElement.classList.remove('term-comfortable');
+    }
+    if (els.density) {
+        els.density.textContent = comfortable ? 'Compact size' : 'Comfortable size';
+        els.density.setAttribute('aria-pressed', String(comfortable));
+    }
+}
+
+function toggleDensity() {
+    const stored = localStorage.getItem(DENSITY_KEY);
+    const next = stored === 'comfortable' ? 'compact' : 'comfortable';
+    try { localStorage.setItem(DENSITY_KEY, next); } catch { /* ignore */ }
+    applyDensity();
+    toggleMenu(false);
+}
+
 function toggleMenu(force) {
     const open = force === undefined ? els.menu.hidden : force;
     els.menu.hidden = !open;
@@ -803,6 +836,7 @@ function bindEvents() {
     els.install?.addEventListener('click', installApp);
     els.notif?.addEventListener('click', enableNotifications);
     els.theme?.addEventListener('click', toggleTheme);
+    els.density?.addEventListener('click', toggleDensity);
     els.logout?.addEventListener('click', () => {
         try {
             localStorage.removeItem('token');
@@ -825,6 +859,10 @@ function bindEvents() {
     });
     els.haptics.addEventListener('change', () => {
         try { localStorage.setItem(HAPTICS_KEY, els.haptics.value); } catch { /* ignore */ }
+    });
+    // #736 — double-tap window persist
+    els.doubleTap.addEventListener('change', () => {
+        try { localStorage.setItem(DOUBLE_TAP_KEY, els.doubleTap.value); } catch { /* ignore */ }
     });
 
     window.addEventListener('offline', () => {
@@ -897,6 +935,15 @@ function hapticTick() {
     if (!hapticsEnabled()) return;
     if (typeof navigator.vibrate !== 'function') return;
     try { navigator.vibrate(10); } catch { /* ignore */ }
+}
+
+// #736 — double-tap window read (250/350/500 ms, default 350)
+function doubleTapWindowMs() {
+    try {
+        const v = localStorage.getItem(DOUBLE_TAP_KEY) || '350';
+        const opt = DOUBLE_TAP_OPTIONS.find(o => o.value === v);
+        return opt ? opt.ms : 350;
+    } catch { return 350; }
 }
 
 // #598 — Fn page state: a separate toggle (not a character modifier like
@@ -1097,11 +1144,27 @@ const keybarRepeatStoppers = [];    // filled by initKeyBar; fired on window blu
 const arrowHold = { btn: null };       // the arrow currently owning the hold
 const arrowControls = new Map();       // repeat key → {takeOver, yieldHold, stop}
 
+// #738 — scrub anchor: hold keybar background and slide left/right to scrub arrows
+const scrubAnchor = { active: false, pointerId: null, startX: 0, currentArrow: null, moved: false };
+const SCRUB_THRESHOLD = 12; // px movement to start scrubbing
+
 function endArrowHold() {
     if (!arrowHold.btn) return;
     const controls = arrowControls.get(arrowHold.btn);
     if (controls) controls.stop();     // full stop: timers + disarm (#593/#594)
     arrowHold.btn = null;
+}
+
+function stopScrubAnchor() {
+    if (!scrubAnchor.active) return;
+    if (scrubAnchor.currentArrow) {
+        const controls = arrowControls.get(scrubAnchor.currentArrow);
+        if (controls) controls.stop();
+        scrubAnchor.currentArrow = null;
+    }
+    scrubAnchor.active = false;
+    scrubAnchor.pointerId = null;
+    scrubAnchor.moved = false;
 }
 
 // The arrow key whose rect contains the point, with a tolerance that covers the
@@ -1130,6 +1193,7 @@ function steerArrowStream(x, y) {
     from.yieldHold(); // clear the old direction's timers, keep armed modifiers
     to.takeOver();    // new direction: one frame now, then continuous repeat
     arrowHold.btn = target;
+    hapticTick(); // #737 — short tick on direction change when haptics enabled
     return true;
 }
 
@@ -1380,20 +1444,58 @@ function initKeyBar() {
 
     // #595 — double-tap on the bar background (gaps/padding, never a key) inserts
     // Tab: keys keep their single-tap semantics and the phantom-click guard is
-    // untouched. Two background taps within 350 ms send one raw Tab.
+    // untouched. Two background taps within configurable window send one raw Tab.
     let lastBgTapAt = 0;
     els.keybar.addEventListener('pointerdown', (e) => {
         if (keybarEditing) return;
         if (e.target instanceof Element && e.target.closest('.term-key')) return;
         e.preventDefault(); // no selection/zoom side effects from rapid taps
         const now = performance.now();
-        if (now - lastBgTapAt <= 350) {
+        const windowMs = doubleTapWindowMs();
+        if (now - lastBgTapAt <= windowMs) {
             lastBgTapAt = 0;
             sendKeybarRaw('\t');
         } else {
             lastBgTapAt = now;
         }
     });
+
+    // #738 — scrub anchor: hold background and slide left/right to scrub arrows
+    els.keybar.addEventListener('pointerdown', (e) => {
+        if (keybarEditing) return;
+        if (e.target instanceof Element && e.target.closest('.term-key')) return;
+        e.preventDefault();
+        try { e.target.setPointerCapture(e.pointerId); } catch {}
+        scrubAnchor.active = true;
+        scrubAnchor.pointerId = e.pointerId;
+        scrubAnchor.startX = e.clientX;
+        scrubAnchor.moved = false;
+        scrubAnchor.currentArrow = null;
+    });
+    els.keybar.addEventListener('pointermove', (e) => {
+        if (!scrubAnchor.active || e.pointerId !== scrubAnchor.pointerId) return;
+        const deltaX = e.clientX - scrubAnchor.startX;
+        if (Math.abs(deltaX) < SCRUB_THRESHOLD && !scrubAnchor.moved) return;
+        scrubAnchor.moved = true;
+        const direction = deltaX > 0 ? 'right' : 'left';
+        const arrowBtn = [...els.keybar.querySelectorAll('.term-key[data-repeat][data-dir]')].find(btn => btn.dataset.dir === direction);
+        if (!arrowBtn) return;
+        if (scrubAnchor.currentArrow === arrowBtn) return;
+        if (scrubAnchor.currentArrow) {
+            const prevControls = arrowControls.get(scrubAnchor.currentArrow);
+            if (prevControls) prevControls.yieldHold();
+        }
+        const controls = arrowControls.get(arrowBtn);
+        if (controls) {
+            controls.takeOver();
+            scrubAnchor.currentArrow = arrowBtn;
+        }
+    });
+    const stopScrub = () => { stopScrubAnchor(); };
+    els.keybar.addEventListener('pointerup', (e) => { if (scrubAnchor.active && e.pointerId === scrubAnchor.pointerId) stopScrub(); });
+    els.keybar.addEventListener('pointercancel', (e) => { if (scrubAnchor.active && e.pointerId === scrubAnchor.pointerId) stopScrub(); });
+    els.keybar.addEventListener('pointerleave', () => { if (scrubAnchor.active) stopScrub(); });
+    keybarRepeatStoppers.push(stopScrub);
 
     // #597 — load/apply the stored layout and wire the editor (menu entry +
     // panel buttons). The default layout keeps the historic DOM order.
@@ -1450,6 +1552,7 @@ async function startMain() {
 async function boot() {
     bindEvents();
     initKeyBar();
+    applyDensity();
 
     // Populate the alert-threshold menu from the shared option list.
     for (const option of ALERT_OPTIONS) {
@@ -1475,6 +1578,14 @@ async function boot() {
         els.haptics.append(node);
     }
     els.haptics.value = localStorage.getItem(HAPTICS_KEY) || 'off';
+    // #736 — double-tap window select
+    for (const option of DOUBLE_TAP_OPTIONS) {
+        const node = document.createElement('option');
+        node.value = option.value;
+        node.textContent = option.label;
+        els.doubleTap.append(node);
+    }
+    els.doubleTap.value = localStorage.getItem(DOUBLE_TAP_KEY) || '350';
 
     if (!authed()) { showLogin(); return; }
     await startMain();

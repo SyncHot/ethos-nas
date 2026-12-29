@@ -104,6 +104,11 @@ Two pointer gestures on top of the tap/hold semantics — no new keys, no settin
 - **Double-tap = Tab** — two taps on the bar background (the gaps and padding, never a key) within
   350 ms insert one Tab. Keys keep their single-tap semantics and the phantom-click guard is
   untouched.
+- **Scrub anchor ←/→ (#738)** — hold the key bar background and slide horizontally. When the slide
+  exceeds ~12 px to the left/right, the corresponding arrow (←/→) starts auto-repeating with the
+  same stop paths as #595: release, slide-off, blur. This adapts the original Termius “space + slide”
+  idea to the EthOS bar (no space key). UI decision: use background hold + slide rather than adding a
+  new key. The anchor is the wide bar background, so the gesture is discoverable without new UI.
 
 *Adaptation note:* the original Termius idea also had “space + slide” (scrubbing arrows from the
 space bar). The EthOS key bar has no space key — adding one is new-key territory (out of #595’s

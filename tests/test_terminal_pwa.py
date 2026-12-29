@@ -747,6 +747,71 @@ def main() -> int:
             check("release stops the steered stream", count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
             cdp595.detach()
 
+                        # ── #738 — scrub anchor ←/→ on background hold + slide ─────────────
+            cdp738 = context.new_cdp_session(page)
+            def touch738(kind, x, y):
+                pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
+                cdp738.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+            # background point (left side of keybar)
+            bg_x = kb_box["x"] + 20
+            bg_y = kb_box["y"] + kb_box["height"] / 2
+            # slide to right
+            l0 = count_sent("\\x1b[D")
+            r0 = count_sent("\\x1b[C")
+            touch738("touchStart", bg_x, bg_y)
+            page.wait_for_timeout(150)
+            # move finger to right side
+            touch738("touchMove", kb_box["x"] + kb_box["width"] - 20, bg_y)
+            page.wait_for_timeout(500)
+            r1 = count_sent("\\x1b[C")
+            check("scrub anchor right slide starts auto-repeat →", r1 > r0, f"{r0}->{r1}")
+            # slide to left
+            touch738("touchMove", kb_box["x"] + 20, bg_y)
+            page.wait_for_timeout(500)
+            l1 = count_sent("\\x1b[D")
+            check("scrub anchor left slide starts auto-repeat ←", l1 > l0, f"{l0}->{l1}")
+            # ensure right stopped after switch
+            r2 = count_sent("\\x1b[C")
+            page.wait_for_timeout(400)
+            r3 = count_sent("\\x1b[C")
+            check("right stream stops after steering to left via scrub anchor", r3 == r2, f"{r2}->{r3}")
+            # release stops both
+            touch738("touchEnd", 0, 0)
+            page.wait_for_timeout(350)
+            l2 = count_sent("\\x1b[D")
+            r4 = count_sent("\\x1b[C")
+            page.wait_for_timeout(350)
+            check("release stops scrub anchor stream", count_sent("\\x1b[D") == l2 and count_sent("\\x1b[C") == r4)
+            cdp738.detach()
+
+            # #737 — haptic tick on steering direction change (haptics on)
+            open_menu()
+            page.select_option("#term-haptics", "on")
+            close_menu()
+            v_before = page.evaluate("() => window.__vibeCount || 0")
+            cdp737 = context.new_cdp_session(page)
+            def touch737(kind, x, y):
+                pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
+                cdp737.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+            touch737("touchStart", up_cx, up_cy)
+            page.wait_for_timeout(600)
+            touch737("touchMove", right_cx, right_cy)
+            page.wait_for_timeout(250)
+            v_after = page.evaluate("() => window.__vibeCount || 0")
+            check("haptic tick on steering direction change (haptics on)", v_after == v_before + 1, f"before={v_before} after={v_after}")
+            # no tick on same direction hold
+            v_same_before = page.evaluate("() => window.__vibeCount || 0")
+            touch737("touchMove", right_cx, right_cy)
+            page.wait_for_timeout(200)
+            v_same_after = page.evaluate("() => window.__vibeCount || 0")
+            check("no haptic tick when steering stays on same key", v_same_after == v_same_before, f"before={v_same_before} after={v_same_after}")
+            touch737("touchEnd", 0, 0)
+            cdp737.detach()
+            # reset haptics off for remaining checks
+            open_menu()
+            page.select_option("#term-haptics", "off")
+            close_menu()
+
             # Double-tap on the bar background (corner padding) inserts Tab; a
             # single background tap sends nothing and keys keep single-tap semantics.
             bg_x = kb_box["x"] + 4

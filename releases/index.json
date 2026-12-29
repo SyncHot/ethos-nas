@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T14:09:39+00:00",
+  "generated_at": "2026-12-29T15:28:55+00:00",
   "latest": {
-    "version": "2.93.11",
-    "git_sha": "0be6cce",
-    "git_sha_full": "0be6cce41dff9a9dcb711f2ce2dfe885aac522e0",
-    "build": 1567,
-    "released_at": "2026-12-29T14:09:39+00:00",
+    "version": "2.93.12",
+    "git_sha": "5c1e90c",
+    "git_sha_full": "5c1e90cc1bd668775457dd6152d527bd2e08e081",
+    "build": 1576,
+    "released_at": "2026-12-29T15:28:55+00:00",
     "notes": "",
-    "artifact": "dist/v2.93.11.tar.gz",
-    "sha256": "df5a9c0b7208e33a0d42a0fdf2d5119604ef0d917a6fa237fc2795ccaaf8ef84",
-    "artifact_size": 14041694
+    "artifact": "dist/v2.93.12.tar.gz",
+    "sha256": "84338b6631fc0c04a1ff561c46b2a3d5603cd9e45cb3869457cf38f4c2e00d1d",
+    "artifact_size": 14044192
   },
   "releases": [
+    {
+      "version": "2.93.12",
+      "git_sha": "5c1e90c",
+      "git_sha_full": "5c1e90cc1bd668775457dd6152d527bd2e08e081",
+      "build": 1576,
+      "released_at": "2026-12-29T15:28:55+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.12.tar.gz",
+      "sha256": "84338b6631fc0c04a1ff561c46b2a3d5603cd9e45cb3869457cf38f4c2e00d1d",
+      "artifact_size": 14044192
+    },
     {
       "version": "2.93.11",
       "git_sha": "0be6cce",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.85.0.tar.gz",
       "sha256": "40b43c28dbd515b989f28e5745dec3a970d463f8fedb503013b93c95f0e2bc17",
       "artifact_size": 13986661
-    },
-    {
-      "version": "2.84.0",
-      "git_sha": "569b81e",
-      "git_sha_full": "569b81ed89444f748f6d316268b82d63269d66eb",
-      "build": 1464,
-      "released_at": "2026-12-28T10:51:49+00:00",
-      "notes": "Settings cleanup (#615): Tasks section removed — one home is the Cron Jobs app",
-      "artifact": "dist/v2.84.0.tar.gz",
-      "sha256": "bf9f8668f8aecddad8f4ab23dd8cba517d553e02f39be4b6a3a440fc3c12b3c6",
-      "artifact_size": 13984984
     }
   ]
 }
