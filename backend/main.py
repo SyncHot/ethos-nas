@@ -624,6 +624,9 @@ async def auth_middleware(request: Request, call_next):
         "/terminal",
         "/terminal/",
         "/manifest-terminal.webmanifest",
+        # Share target PWA
+        "/share",
+        "/share/",
     }
     if path in public_paths:
         return await call_next(request)
@@ -971,6 +974,84 @@ if (FRONTEND_DIR / "assets").exists():
 async def serve_index() -> FileResponse:
     """Serve the SPA shell."""
     return FileResponse(str(FRONTEND_DIR / "index.html"))
+
+
+@app.get("/share", include_in_schema=False)
+async def serve_share() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "share.html"), media_type="text/html")
+
+
+@app.post("/share", include_in_schema=False)
+async def share_target_post(request: Request) -> dict:
+    from fastapi import HTTPException
+    import os
+    from backend.routers.auth import _verify_token
+    token = await _get_token(request)
+    payload = _verify_token(token or "")
+    if not payload:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    username = payload.get("username", "")
+    form = await request.form()
+    title = form.get("title")
+    text = form.get("text")
+    url = form.get("url")
+    files = form.getlist("files")
+    saved = []
+    from pathlib import Path
+    import uuid
+    base_dir = Path("/home") / username / "Downloads"
+    if not base_dir.is_dir():
+        base_dir = Path("/tmp")
+    base_dir.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        if f.filename:
+            dest = base_dir / f.filename
+            if dest.exists():
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"
+            with open(dest, "wb") as out:
+                out.write(await f.read())
+            saved.append(str(dest))
+    download_added = False
+    if url:
+        # Simple direct download for URLs (text/URL share)
+        try:
+            import urllib.request
+            import asyncio
+            # Derive filename from URL
+            parsed = urllib.parse.urlparse(url)
+            fname = os.path.basename(parsed.path) or "shared_file"
+            fname = fname.split("?")[0]
+            if not fname:
+                fname = f"shared_{uuid.uuid4().hex[:8]}"
+            dest = base_dir / fname
+            # Avoid overwrite
+            if dest.exists():
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
+            # Download in thread to avoid blocking
+            def _download():
+                urllib.request.urlretrieve(url, dest)
+                return str(dest)
+            saved_file = await asyncio.to_thread(_download)
+            saved.append(saved_file)
+            download_added = True
+        except Exception as exc:
+            # Log error for diagnostics
+            import logging
+            logging.getLogger("ethos-nas.routers.share").error("URL download failed %s: %s", url, exc)
+            download_added = False
+    # Save text/title as .txt if present
+    if text or title:
+        try:
+            content = (title or "") + "\n" + (text or "")
+            txt_name = f"shared_{uuid.uuid4().hex[:8]}.txt"
+            txt_path = base_dir / txt_name
+            with open(txt_path, "w", encoding="utf-8") as tf:
+                tf.write(content)
+            saved.append(str(txt_path))
+        except Exception as exc:
+            import logging
+            logging.getLogger("ethos-nas.routers.share").error("Text save failed: %s", exc)
+    return {"status": "ok", "files_saved": saved, "download_added": download_added, "title": title, "text": text, "url": url}
 
 
 # PWA plumbing (TODO.md P3-14). Both files must live at the origin root: a
