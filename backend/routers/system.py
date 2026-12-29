@@ -670,6 +670,59 @@ async def config_import(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=500, detail="Could not write the data directory")
 
 
+@router.get("/config-bundle/export", dependencies=[Depends(require_admin)])
+async def config_bundle_export(include_secrets: bool = False) -> Response:
+    """Download disaster recovery bundle (signed, secrets excluded by default)."""
+    from datetime import datetime, timezone
+    from backend.services import config_bundle
+
+    try:
+        payload = await asyncio.to_thread(config_bundle.export_bundle, bool(include_secrets))
+    except Exception:
+        logger.error("Config bundle export failed", exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not create bundle")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="ethos-config-bundle-{stamp}.zip"'},
+    )
+
+
+@router.post("/config-bundle/import-dry-run", dependencies=[Depends(require_admin)])
+async def config_bundle_import_dry_run(file: UploadFile = File(...)) -> dict:
+    """Dry-run import of a signed bundle: verify signature and report conflicts."""
+    from backend.services import config_bundle
+
+    raw = await file.read()
+    try:
+        result = await asyncio.to_thread(config_bundle.import_dry_run, raw)
+    except config_bundle.BundleError as exc:
+        logger.warning("Config bundle dry-run rejected: %s", exc)
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.error("Config bundle dry-run failed", exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not validate bundle")
+    return result
+
+
+@router.post("/config-bundle/import", dependencies=[Depends(require_admin)])
+async def config_bundle_import(file: UploadFile = File(...)) -> dict:
+    """Import and apply a signed disaster recovery bundle."""
+    from backend.services import config_bundle
+
+    raw = await file.read()
+    try:
+        result = await asyncio.to_thread(config_bundle.import_bundle, raw)
+    except config_bundle.BundleError as exc:
+        logger.warning("Config bundle import rejected: %s", exc)
+        raise HTTPException(status_code=400, detail=str(exc))
+    except OSError:
+        logger.error("Config bundle import failed", exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not write the data directory")
+    return result
+
+
 @router.get("/config-snapshots", dependencies=[Depends(require_admin)])
 async def config_snapshots() -> dict:
     """List the daily state archives kept in `<DATA_DIR>/snapshots/`."""
