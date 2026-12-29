@@ -100,6 +100,7 @@ from backend.routers.share_links import router as share_links_router
 from backend.routers.sharing import router as sharing_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
+from backend.routers.disk_power import router as disk_power_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
@@ -868,6 +869,7 @@ app.include_router(processes_router, prefix="/api/processes", tags=["Processes"]
 app.include_router(logs_router, prefix="/api/logs", tags=["Logs"])
 app.include_router(audit_router, prefix="/api/audit", tags=["Audit"])
 app.include_router(power_router, prefix="/api/power", tags=["Power"])
+app.include_router(disk_power_router, prefix="/api/storage/disks/power", tags=["Storage"])
 app.include_router(docker_router, prefix="/api", tags=["Docker"])
 app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
