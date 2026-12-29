@@ -662,6 +662,35 @@ def unmount_usb(device: str) -> dict:
     lazy = False
 
     if mountpoint:
+        # Prevent unmount while a backup job is using this mount point (eject-safe)
+        try:
+            from backend.services import backup_jobs, backup_store
+            status = backup_jobs.status()
+            def _dest_under_mountpoint(sched_id: str) -> bool:
+                sched = backup_store.find_schedule(sched_id)
+                if not sched:
+                    return False
+                dest = os.path.realpath(sched.get("destination") or "")
+                try:
+                    return os.path.commonpath([dest, mountpoint]) == mountpoint or dest == mountpoint
+                except ValueError:
+                    return False
+            if status["running"]:
+                op = status["op"]
+                if op and _dest_under_mountpoint(op.get("schedule_id", "")):
+                    raise UsbMountError(f"Cannot unmount {mountpoint}: backup job {op.get('op_id')} is running")
+            for q in status["queue"]:
+                if _dest_under_mountpoint(q.get("schedule_id", "")):
+                    raise UsbMountError(f"Cannot unmount {mountpoint}: backup job {q.get('op_id')} is queued")
+        except Exception:
+            # Best-effort: do not fail unmount if backup check is unavailable
+            logger.debug("Backup safety check skipped for %s", mountpoint, exc_info=True)
+
+        # Sync filesystem before unmount for safe eject
+        try:
+            _run_checked(["sync"], timeout=5)
+        except UsbMountError:
+            logger.warning("sync command failed before unmounting %s", mountpoint)
         result = _run_privileged(["umount", mountpoint], device=info["device"])
         if result.returncode != 0:
             # Retry lazily (defers the actual unmount until no process uses it).
