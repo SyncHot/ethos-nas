@@ -734,7 +734,7 @@ async def totp_enable(req: _TotpEnableRequest, request: Request, authorization: 
 
 
 @router.post("/totp/disable")
-async def totp_disable(req: _TotpDisableRequest, request: Request, authorization: str *** Header(default="")) -> dict:
+async def totp_disable(req: _TotpDisableRequest, request: Request, authorization: str = Header(default="")) -> dict:
     """Turn TOTP off after re-verifying the account password against PAM.
 
     Shares the password-failure throttle with /api/auth/password so a guessed
@@ -774,7 +774,7 @@ class _TotpRotateRequest(BaseModel):
 
 
 @router.post("/totp/rotate-recovery")
-async def totp_rotate_recovery(req: _TotpRotateRequest, request: Request, authorization: str *** Header(default="")) -> dict:
+async def totp_rotate_recovery(req: _TotpRotateRequest, request: Request, authorization: str = Header(default="")) -> dict:
     """Rotate recovery codes after re-verifying password.
 
     Returns fresh plaintext recovery codes exactly once.
