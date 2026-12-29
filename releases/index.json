@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T12:48:45+00:00",
+  "generated_at": "2026-12-29T13:39:33+00:00",
   "latest": {
     "version": "2.93.10",
-    "git_sha": "6be4e9e",
-    "git_sha_full": "6be4e9e8503984966ca18f51e01da7ef1275cec2",
-    "build": 1553,
-    "released_at": "2026-12-29T12:48:45+00:00",
-    "notes": "Podcast app with subscriptions, OPML import/export",
+    "git_sha": "04cd3d2",
+    "git_sha_full": "04cd3d279ebfc16415d58e92e17827e2e7673930",
+    "build": 1560,
+    "released_at": "2026-12-29T13:39:33+00:00",
+    "notes": "",
     "artifact": "dist/v2.93.10.tar.gz",
-    "sha256": "6bf2384cf59fdb8b1c7002cc791d13f807174240a0d49ae136a927ded7595d20",
-    "artifact_size": 14035901
+    "sha256": "80b0e4ce3a0a050ea3eb4cc42cb3e7e2f0f0e297193b6b4365fa4d46d6a3a6a8",
+    "artifact_size": 14044354
   },
   "releases": [
+    {
+      "version": "2.93.10",
+      "git_sha": "04cd3d2",
+      "git_sha_full": "04cd3d279ebfc16415d58e92e17827e2e7673930",
+      "build": 1560,
+      "released_at": "2026-12-29T13:39:33+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.10.tar.gz",
+      "sha256": "80b0e4ce3a0a050ea3eb4cc42cb3e7e2f0f0e297193b6b4365fa4d46d6a3a6a8",
+      "artifact_size": 14044354
+    },
     {
       "version": "2.93.10",
       "git_sha": "6be4e9e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.83.0.tar.gz",
       "sha256": "ef95f68764ec00ca3861d680d23b38c87a84b829f1155785f62cc00728d625ce",
       "artifact_size": 13985458
-    },
-    {
-      "version": "2.82.0",
-      "git_sha": "5bfb550",
-      "git_sha_full": "5bfb550846c9bf96ac0b48de5d09d4f11d769a1b",
-      "build": 1458,
-      "released_at": "2026-12-28T10:37:46+00:00",
-      "notes": "Terminal: customizable key bar — reorder/hide key groups from the menu, persisted client-side with safe defaults (#597)",
-      "artifact": "dist/v2.82.0.tar.gz",
-      "sha256": "84e92597a1fdf3691ce8604f5b693ed1061e93254eaba0c65f09a70b253b9529",
-      "artifact_size": 13982107
     }
   ]
 }
