@@ -1413,10 +1413,13 @@ async function loadRaidTab(isCurrent) {
         // check (raid_service.check_degradation → emit_event, deduped), so a
         // degraded array surfaces through the global notification center —
         // this panel never builds its own toast for it.
-        const data = await apiRequest('/api/smart/raid');
+        const [data, scrubData] = await Promise.all([
+            apiRequest('/api/smart/raid'),
+            apiRequest('/api/storage/raid/scrub').catch(() => ({ arrays: {} }))
+        ]);
         if (!isCurrent()) return;
         _raidArrays = data.arrays || [];
-        _renderRaidTab(data);
+        _renderRaidTab(data, scrubData.arrays || {});
     } catch (err) {
         if (!isCurrent()) return;
         shell.setStatus('');
@@ -1431,7 +1434,7 @@ function _raidMemberTone(role) {
     return '';
 }
 
-function _renderRaidTab(data) {
+function _renderRaidTab(data, scrubMap = {}) {
     const content = shell.view;
     const arrays = data.arrays || [];
     shell.setStatus('');
@@ -1446,7 +1449,7 @@ function _renderRaidTab(data) {
                 : 'Create a RAID1 mirror from the disks attached to this host.',
         });
     } else {
-        body = arrays.map(_raidArrayCard).join('');
+        body = arrays.map((a) => _raidArrayCard(a, scrubMap[a.name])).join('');
     }
 
     content.innerHTML = `
@@ -1463,11 +1466,13 @@ function _renderRaidTab(data) {
         const detailBtn = event.target.closest('[data-raid-detail]');
         if (detailBtn) { raidDetailAction(detailBtn.dataset.raidDetail); return; }
         const stopBtn = event.target.closest('[data-raid-stop]');
-        if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); }
+        if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); return; }
+        const scrubBtn = event.target.closest('[data-raid-scrub]');
+        if (scrubBtn) { raidScrubAction(scrubBtn.dataset.raidScrub); }
     });
 }
 
-function _raidArrayCard(array) {
+function _raidArrayCard(array, scrubInfo) {
     const name = array.name || '?';
     const safe = escapeAttr(name);
     let tone = 'is-ok';
@@ -1480,6 +1485,11 @@ function _raidArrayCard(array) {
     }).join(' ');
     const disks = array.total_disks != null
         ? `${array.active_disks ?? '?'}/${array.total_disks} disks` : '';
+    const scrubStatus = scrubInfo?.status || 'idle';
+    const mismatch = scrubInfo?.mismatch_count ?? 0;
+    const lastScrub = scrubInfo?.last_scrub ? new Date(scrubInfo.last_scrub).toLocaleString() : '—';
+    const scrubTone = mismatch > 0 ? 'is-bad' : scrubStatus === 'running' ? 'is-warn' : 'is-ok';
+    const scrubLabel = scrubStatus === 'running' ? 'Scrubbing…' : mismatch > 0 ? `Mismatches: ${mismatch}` : 'Scrub OK';
     return `<section class="ui-panel" data-testid="storage-raid-${safe}">
         <div class="ui-toolbar">
             <div>
@@ -1490,8 +1500,13 @@ function _raidArrayCard(array) {
         </div>
         <div class="ui-panel-body">
             <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+            <div class="ui-row" style="margin-top:6px;">
+                <span class="ui-tag ${scrubTone}" data-testid="storage-raid-scrub-${safe}">${scrubLabel}</span>
+                <span class="ui-muted" style="font-size:12px;">Last scrub: ${escapeHtml(lastScrub)}</span>
+            </div>
             <div class="ui-row ui-row-actions-end" style="margin-top:10px;">
                 <button class="ui-btn small" data-raid-detail="${safe}" data-testid="storage-raid-detailbtn-${safe}">Member health</button>
+                <button class="ui-btn small" data-raid-scrub="${safe}" data-testid="storage-raid-scrubbtn-${safe}">Start scrub</button>
                 <button class="ui-btn small danger" data-raid-stop="${safe}" data-testid="storage-raid-stop-${safe}">Stop array</button>
             </div>
             <div data-raid-detail-host="${safe}" data-testid="storage-raid-detail-${safe}" style="display:none;"></div>
@@ -1551,6 +1566,33 @@ async function raidStopAction(md) {
         const msg = err?.detail || err?.message || 'Unknown error';
         task.finish('failed', { detail: msg });
         logError(`Storage: RAID stop ${md} failed`, msg);
+        notify({ kind: 'error', message: msg });
+        _runSection('raid');
+        return;
+    }
+    _runSection('raid');
+}
+
+async function raidScrubAction(md) {
+    const ok = await showConfirm(
+        `Start RAID scrub ${md}`,
+        `This starts a read-only consistency check (scrub) for /dev/${md}. The array will be scanned for mismatches/bad blocks. This may take a long time and will increase disk load. Continue?`,
+    );
+    if (!ok) return;
+    const task = startTask({
+        appId: 'storage',
+        title: `Scrubbing RAID array ${md}`,
+        detail: 'mdadm --action=check via the ethos-raid helper…',
+        testIdPrefix: 'raid-op',
+    });
+    try {
+        await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}/scrub`, { method: 'POST' });
+        task.finish('done', { detail: `Scrub started for ${md}` });
+        notify({ kind: 'success', message: `RAID scrub started for ${md}` });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        task.finish('failed', { detail: msg });
+        logError(`Storage: RAID scrub ${md} failed`, msg);
         notify({ kind: 'error', message: msg });
         _runSection('raid');
         return;
