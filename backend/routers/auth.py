@@ -37,6 +37,7 @@ from backend.services import (
     audit_service,
     login_guard,
     session_service,
+    totp_policy_service,
     totp_service,
     user_accounts,
     users_store,
@@ -376,10 +377,36 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     else:
         logger.info("User %s already registered", req.username)
 
-    # Second factor (#188): when the account has TOTP enabled, a valid current
-    # code (or an unused recovery code) is required on top of the PAM password.
-    # API-key logins are unaffected — the key is itself a high-entropy secret.
-    gate = _totp_gate(client_ip, req.username, req.totp)
+    # TOTP policy enforcement (#707): mandatory 2FA per role/group with grace period
+    policy_required = totp_policy_service.is_totp_required(req.username)
+    if policy_required:
+        totp_enabled = totp_service.status(req.username).get("enabled")
+        if not totp_enabled:
+            allowed, reason = totp_policy_service.enforce_login(req.username)
+            if reason == "required":
+                logger.warning("Login blocked for %s: TOTP required by policy and grace expired", req.username)
+                audit_service.record("login_failed", user=req.username, target="session", detail="totp_policy_required", ip=client_ip)
+                raise HTTPException(status_code=401, detail="Two-factor authentication required for this account")
+            # grace active: allow login without TOTP, but remind if close to expiry
+            if totp_policy_service.should_remind(req.username):
+                totp_policy_service.record_reminder(req.username)
+                logger.info("TOTP grace reminder for %s", req.username)
+                # emit notification (best effort)
+                try:
+                    from backend.services import notification_service
+                    notification_service.emit_event("totp_grace_reminder", title="2FA required", message=f"Enable TOTP for account {req.username} before grace expires", source="auth", users=[req.username])
+                except Exception:
+                    logger.debug("Could not emit TOTP grace reminder", exc_info=True)
+            # skip TOTP code check during grace
+            gate = None
+        else:
+            gate = _totp_gate(client_ip, req.username, req.totp)
+    else:
+        # Second factor (#188): when the account has TOTP enabled, a valid current
+        # code (or an unused recovery code) is required on top of the PAM password.
+        # API-key logins are unaffected — the key is itself a high-entropy secret.
+        gate = _totp_gate(client_ip, req.username, req.totp)
+
     if gate is not None:
         return gate
     # Full login succeeded (password + second factor when enabled) — clear the
@@ -707,7 +734,7 @@ async def totp_enable(req: _TotpEnableRequest, request: Request, authorization: 
 
 
 @router.post("/totp/disable")
-async def totp_disable(req: _TotpDisableRequest, request: Request, authorization: str = Header(default="")) -> dict:
+async def totp_disable(req: _TotpDisableRequest, request: Request, authorization: str *** Header(default="")) -> dict:
     """Turn TOTP off after re-verifying the account password against PAM.
 
     Shares the password-failure throttle with /api/auth/password so a guessed
@@ -739,3 +766,44 @@ async def totp_disable(req: _TotpDisableRequest, request: Request, authorization
         ip=request.client.host if request.client else "unknown",
     )
     return {"enabled": False}
+
+
+class _TotpRotateRequest(BaseModel):
+    password: str = ""
+    model_config = {"extra": "forbid"}
+
+
+@router.post("/totp/rotate-recovery")
+async def totp_rotate_recovery(req: _TotpRotateRequest, request: Request, authorization: str *** Header(default="")) -> dict:
+    """Rotate recovery codes after re-verifying password.
+
+    Returns fresh plaintext recovery codes exactly once.
+    """
+    username = _current_username(authorization)
+
+    now = time.time()
+    with _PASSWORD_LOCK:
+        attempts = [t for t in _PASSWORD_FAILURES.get(username, []) if now - t < _PASSWORD_WINDOW_SECONDS]
+        _PASSWORD_FAILURES[username] = attempts
+        if len(attempts) >= _PASSWORD_MAX_FAILURES:
+            raise HTTPException(status_code=429, detail="Too many attempts; try again in a few minutes")
+
+    if not await asyncio.to_thread(pam_authenticate, username, req.password):
+        with _PASSWORD_LOCK:
+            _PASSWORD_FAILURES.setdefault(username, []).append(now)
+        logger.warning("TOTP recovery rotation rejected for %s: wrong password", username)
+        raise HTTPException(status_code=401, detail="Password is incorrect")
+
+    codes = totp_service.rotate_recovery_codes(username)
+    if codes is None:
+        raise HTTPException(status_code=400, detail="TOTP not enabled for this account")
+    with _PASSWORD_LOCK:
+        _PASSWORD_FAILURES.pop(username, None)
+    audit_service.record(
+        "totp_recovery_rotate",
+        user=username,
+        target="session",
+        detail="rotated",
+        ip=request.client.host if request.client else "unknown",
+    )
+    return {"recovery_codes": codes}

@@ -98,6 +98,7 @@ from backend.routers.surveillance import router as surveillance_router
 from backend.routers.surveillance_ws import router as surveillance_ws_router
 from backend.routers.share_links import router as share_links_router
 from backend.routers.sharing import router as sharing_router
+from backend.routers.s2s_vpn import router as s2s_vpn_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
 from backend.routers.disk_power import router as disk_power_router
@@ -944,6 +945,7 @@ app.include_router(health_router, prefix="/api/health", tags=["Health"])
 app.include_router(surveillance_router, prefix="/api/surveillance", tags=["Cameras"])
 app.include_router(share_links_router, prefix="/api/share-links", tags=["Share Links"])
 app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
+app.include_router(s2s_vpn_router, prefix="", tags=["S2S VPN"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
