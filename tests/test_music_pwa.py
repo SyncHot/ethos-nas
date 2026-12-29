@@ -40,6 +40,7 @@ os.environ.update(
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
+from ui_wait import wait_for_js  # noqa: E402
 
 results: list[tuple[str, bool, str]] = []
 BASE_URL = ""
@@ -508,7 +509,7 @@ def main() -> int:
             # Scope to #mu-results: a bare .mu-row-title can also match home
             # rows while the search view is still painting (#263 flow loads
             # the app twice, which shifts the paint timing).
-            page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
+            wait_for_js(page, "() => document.querySelector('#mu-results')?.innerText?.includes('Testowy utwór')", timeout=8000)
             check(
                 "search renders a track",
                 "Testowy utwór" in page.inner_text("#mu-results"),
