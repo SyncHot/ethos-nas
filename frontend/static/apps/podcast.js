@@ -1,5 +1,5 @@
 import { mountShell } from '../core/ui-shell.js';
-import { apiFetch, apiPost } from '../core/api.js';
+import { apiFetch, apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 
 const state = {
@@ -31,7 +31,7 @@ async function refreshPodcast(pod) {
             file_url: ep.file_url,
             date: ep.date,
         }));
-        await apiPost(`/api/music/podcasts/${pod.id}/episodes`, episodes);
+        await apiRequest(`/api/music/podcasts/${pod.id}/episodes`, { method: 'POST', body: episodes });
         state.episodes[pod.id] = episodes;
         render();
     } catch (e) {
@@ -121,7 +121,7 @@ function parseOpml(xmlText) {
 
 async function subscribePodcast({ title, rss_url }) {
     try {
-        await apiPost('/api/music/podcasts/subscribe', { podcast: { title, rss_url } });
+        await apiRequest('/api/music/podcasts/subscribe', { method: 'POST', body: { podcast: { title, rss_url } } });
         await loadState();
     } catch (e) {
         notify({ kind: 'error', title: 'Podcasts', message: 'Subscribe failed' });
