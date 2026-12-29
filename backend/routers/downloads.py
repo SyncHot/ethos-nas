@@ -1841,6 +1841,25 @@ def _notify_status_change(task: dict, prev: str | None, status: str) -> None:
     name = task.get("name") or "download"
     if status == "completed":
         emit_event("success", "Download completed", f'"{name}" finished', source="downloads")
+        # Web push for download completion
+        try:
+            from backend.services.push_service import send_push
+            # Determine owner user id from task
+            owner = task.get("user") or "admin"
+            send_push(
+                user_id=owner,
+                topic="downloads",
+                payload={
+                    "title": "Download completed",
+                    "body": f'"{name}" finished',
+                    "app": "downloads",
+                    "url": "/videos",
+                    "tag": f"download-{task.get('id','')}",
+                },
+            )
+        except Exception:
+            logger = logging.getLogger("ethos-nas.routers.downloads")
+            logger.exception("push send failed for download %s", task.get("id"))
     elif status == "error":
         detail = (task.get("error") or "").strip()
         msg = f'"{name}" failed' + (f" — {detail[:200]}" if detail else "")
