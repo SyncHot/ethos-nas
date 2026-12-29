@@ -83,6 +83,7 @@ from backend.routers.music import router as music_router
 from backend.routers.video_station import router as video_station_router
 from backend.routers.ethos_service import router as ethos_service_router
 from backend.routers.sync import router as sync_router
+from backend.routers.sync_client import router as sync_client_router
 from backend.routers.updates import router as updates_router
 from backend.routers.disk_clean import router as disk_clean_router
 from backend.routers.notifications import router as notifications_router
@@ -911,6 +912,7 @@ app.include_router(tasks_router, prefix="/api/tasks", tags=["Tasks"])
 app.include_router(music_router, prefix="/api/music", tags=["Music"])
 app.include_router(video_station_router, prefix="/api/videos", tags=["Videos"])
 app.include_router(sync_router, prefix="/api/sync", tags=["Sync"])
+app.include_router(sync_client_router, prefix="/api/sync/client", tags=["Sync Client"])
 app.include_router(updates_router, prefix="/api/app", tags=["App Updates"])
 app.include_router(disk_clean_router, prefix="/api/disk-clean", tags=["Disk Cleaner"])
 app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])

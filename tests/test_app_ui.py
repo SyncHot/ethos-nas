@@ -54,6 +54,8 @@ SHELL_APPS = {
     "sharing.js": "rail",
     "podcast.js": "single",
     "migration_assistant.js": "single",
+    "sync_client.js": "single",
+    "endpoint_backup.js": "single",
 }
 
 # Migration allowlist (TODO.md P3-15). Empty as of 2026-11-15: every core app
