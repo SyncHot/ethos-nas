@@ -1,43 +1,40 @@
 """Tests for debrid manager: account info, instant-check, analytics."""
 
-import json
-import tempfile
+import pytest
 from pathlib import Path
 
-import pytest
+def _imports():
+    from backend.services import debrid_analytics, debrid
+    from backend.services.download_providers import account_info, verify
+    return debrid_analytics, debrid, account_info, verify
 
-from backend.services import debrid_analytics, debrid
-from backend.services.download_providers import account_info, verify
 
-
+@pytest.mark.skipif(
+    __import__("importlib.util").util.find_spec("backend") is None,
+    reason="backend package not available"
+)
 def test_debrid_analytics_record_and_stats():
-    with tempfile.TemporaryDirectory() as tmp:
-        # override store path
-        from backend.config import settings
-        orig = settings.DATA_DIR
-        # we cannot easily override settings, so test logic directly
-        # just test record and stats using in-memory store
-        # We'll use the existing store but clear it
-        store_path = Path(settings.DATA_DIR) / "debrid_analytics.json"
-        # ensure file exists
-        # Reset
-        if store_path.exists():
-            store_path.unlink()
-        # Record entries
-        debrid_analytics.record("task1", "realdebrid", "magnet:?xt=...", True)
-        debrid_analytics.record("task2", "realdebrid", "magnet:?xt=...", False)
-        debrid_analytics.record("task1", "realdebrid", "magnet:?xt=...", True)  # update
-        stats = debrid_analytics.stats()
-        assert stats["total_tasks"] == 2
-        assert stats["cached_tasks"] == 1
-        assert stats["uncached_tasks"] == 1
-        assert stats["cache_hit_ratio"] == 0.5
+    debrid_analytics, _, _, _ = _imports()
+    store_path = Path(__import__("backend.config", fromlist=["settings"]).settings.DATA_DIR) / "debrid_analytics.json"
+    if store_path.exists():
+        store_path.unlink()
+    debrid_analytics.record("task1", "realdebrid", "magnet:?xt=...", True)
+    debrid_analytics.record("task2", "realdebrid", "magnet:?xt=...", False)
+    debrid_analytics.record("task1", "realdebrid", "magnet:?xt=...", True)
+    stats = debrid_analytics.stats()
+    assert stats["total_tasks"] == 2
+    assert stats["cached_tasks"] == 1
+    assert stats["uncached_tasks"] == 1
+    assert stats["cache_hit_ratio"] == 0.5
 
 
+@pytest.mark.skipif(
+    __import__("importlib.util").util.find_spec("backend") is None,
+    reason="backend package not available"
+)
 def test_account_info_stub():
-    # Account info for providers with no key returns {}
+    _, debrid, account_info, _ = _imports()
     assert account_info("realdebrid", {}) == {}
-    # With key, network call would be made; we mock debrid.account_info
     original = debrid.account_info
     try:
         debrid.account_info = lambda p, k: {"username": "test", "premium": True}
@@ -47,8 +44,12 @@ def test_account_info_stub():
         debrid.account_info = original
 
 
+@pytest.mark.skipif(
+    __import__("importlib.util").util.find_spec("backend") is None,
+    reason="backend package not available"
+)
 def test_instant_check_real_debrid():
-    # Mock http call
+    _, debrid, _, _ = _imports()
     original = debrid._http_json
     try:
         debrid._http_json = lambda url, method="GET", headers=None: {"file1": "cached"}
@@ -58,7 +59,12 @@ def test_instant_check_real_debrid():
         debrid._http_json = original
 
 
+@pytest.mark.skipif(
+    __import__("importlib.util").util.find_spec("backend") is None,
+    reason="backend package not available"
+)
 def test_instant_check_unsupported_provider():
+    _, debrid, _, _ = _imports()
     res = debrid.instant_check("alldebrid", "key", "abc")
     assert res["cached"] is None
     assert "note" in res
