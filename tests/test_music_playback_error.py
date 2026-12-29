@@ -43,6 +43,7 @@ sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
 from backend.services import ytdlp_service  # noqa: E402
+from ui_wait import wait_for_js  # noqa: E402
 
 results: list[tuple[str, bool, str]] = []
 BASE_URL = ""
@@ -170,7 +171,7 @@ def main() -> int:
 
             # Search → one mocked result → tap it (the engine-less stream).
             page.click('[data-testid="music-nav-search"]')
-            page.wait_for_selector("#mu-search-input", state="visible", timeout=8000)
+            wait_for_js(page, "document.getElementById('mu-search-input') !== null", timeout=8000)
             page.fill("#mu-search-input", "test")
             page.press("#mu-search-input", "Enter")
             page.wait_for_selector("#mu-results .mu-row-title", timeout=8000)
