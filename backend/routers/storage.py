@@ -629,3 +629,22 @@ async def raid_detail(md: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
+
+
+@router.get("/raid/scrub", dependencies=[Depends(require_admin)])
+async def raid_scrub_status() -> dict:
+    """Return last scrub results per array."""
+    results = await asyncio.to_thread(raid_service.get_scrub_results)
+    return {"arrays": results}
+
+
+@router.post("/raid/{md}/scrub", dependencies=[Depends(require_admin)])
+async def raid_scrub_start(md: str) -> dict:
+    """Manually start a scrub for one array."""
+    try:
+        res = await asyncio.to_thread(raid_service.start_scrub, md)
+        return {"ok": True, "md": md, "result": res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
