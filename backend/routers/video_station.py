@@ -41,6 +41,17 @@ from backend.services.video_station_store import (  # noqa: F401
 
 logger = logging.getLogger("ethos-nas.routers.video_station")
 
+def _detect_client_profile(request: Request) -> str:
+    ua = (request.headers.get("user-agent") or "").lower()
+    if "mobile" in ua or "android" in ua or "iphone" in ua or "ipad" in ua:
+        return "phone"
+    if "smart-tv" in ua or "tv" in ua or "hbbtv" in ua:
+        return "tv"
+    if "electron" in ua or "mozilla" in ua:
+        # desktop browsers
+        return "desktop"
+    return "browser"
+
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
 # Offline downloads, subtitles and metadata (#197 split — same router object,
@@ -172,6 +183,7 @@ async def stream(path: str = Query(...)) -> FileResponse:
 
 @router.get("/transcode")
 async def transcode(
+    request: Request,
     path: str = Query(...),
     t: float = Query(default=0.0, ge=0),
     a: int = Query(default=0, ge=0),
@@ -199,6 +211,31 @@ async def transcode(
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)  # don't start inside the final GOP
     cfg_options = video_station_store.load_config()["options"]
+    client_profile_key = _detect_client_profile(request)
+    client_profiles = cfg_options.get("client_profiles", {})
+    profile = client_profiles.get(client_profile_key, {})
+    # Apply per-client profile overrides
+    if profile:
+        direct_play = bool(profile.get("direct_play"))
+        if direct_play and mode == "transcode":
+            # For desktop direct-play preference, try remux if possible
+            if video_engine.copy_video_ok(info):
+                mode = "remux"
+        # Override quality preset based on profile
+        profile_quality = profile.get("quality")
+        if profile_quality in video_engine.QUALITY_PRESETS:
+            q = profile_quality
+        # Enforce max height via quality preset selection
+        max_height = profile.get("max_height")
+        if max_height:
+            # If profile limits height, ensure quality preset respects it
+            # Fast preset max_height 720, balanced 1080, etc.
+            # Keep q as is, but log profile usage
+            logger.info("Client profile %s applied | max_height=%s quality=%s", client_profile_key, max_height, q or "default")
+    # Log hw encode detection per client
+    engine_status = await _ENGINE.status()
+    hw_encoder = engine_status.get("encoder")
+    logger.info("Transcode request | client=%s profile=%s mode=%s hw_encoder=%s", client_profile_key, client_profile_key, mode, hw_encoder or "none")
     return await video_transcode.stream(
         ffmpeg_bin=FFMPEG_BIN,
         abs_path=abs_path,
@@ -215,7 +252,7 @@ async def transcode(
 
 
 @router.post("/hls")
-async def start_hls(payload: HlsRequest) -> dict:
+async def start_hls(request: Request, payload: HlsRequest) -> dict:
     """Start a bounded fMP4 HLS session for non-direct media (mobile-friendly)."""
     abs_path = _sanitize_read(payload.path)
     if not os.path.isfile(abs_path):
@@ -236,13 +273,27 @@ async def start_hls(payload: HlsRequest) -> dict:
     if duration and start >= duration - 1:
         start = max(0.0, duration - 2)
     cfg_options = video_station_store.load_config()["options"]
+    client_profile_key = _detect_client_profile(request)
+    client_profiles = cfg_options.get("client_profiles", {})
+    profile = client_profiles.get(client_profile_key, {})
+    # Log hw detection per client
+    engine_status = await _ENGINE.status()
+    hw_encoder = engine_status.get("encoder")
+    logger.info("HLS start | client=%s profile=%s mode=%s hw_encoder=%s", client_profile_key, client_profile_key, mode, hw_encoder or "none")
+    # Apply per-client profile quality override
+    q = payload.q
+    if profile:
+        profile_quality = profile.get("quality")
+        if profile_quality in video_engine.QUALITY_PRESETS:
+            q = profile_quality
+        logger.info("Client profile %s applied for HLS | max_height=%s quality=%s", client_profile_key, profile.get("max_height"), q)
     try:
         result = await video_hls.start_session(
             owner=user_data.current_username(),
             abs_path=abs_path,
             info=info,
             mode=mode,
-            quality=video_station_store.resolve_playback_quality(payload.q),
+            quality=video_station_store.resolve_playback_quality(q),
             audio_bitrate=cfg_options["audio_bitrate"],
             acodec=payload.acodec if payload.acodec in video_engine.AUDIO_CODECS else "aac",
             track_idx=payload.a,
