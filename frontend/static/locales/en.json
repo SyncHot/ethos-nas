@@ -6,5 +6,18 @@
   "app.settings.about": "About",
   "app.files.title": "Files",
   "app.terminal.title": "Terminal",
-  "app.logs.title": "Log Viewer"
+  "app.logs.title": "Log Viewer",
+  "app.storage.title": "Storage",
+  "app.trash.title": "Trash",
+  "app.network.title": "Network",
+  "app.security.title": "Firewall & Access Control",
+  "app.services.title": "Services",
+  "app.processes.title": "Process Manager",
+  "app.audit.title": "Audit Log",
+  "app.packages.title": "Packages",
+  "app.smart.title": "SMART Health",
+  "app.cron.title": "Cron Jobs",
+  "app.search.title": "Universal Search",
+  "app.shared-links.title": "Shared Links",
+  "app.sharing.title": "Sharing"
 }

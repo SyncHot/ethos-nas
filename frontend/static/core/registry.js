@@ -5,6 +5,7 @@ import { openWindows as _openWins, focusWindow as _focusWin, restoreWindowWin as
 import { getAppIcon, APP_ICON_GRADIENTS, FALLBACK_GRADIENT } from './app-icons.js';
 import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 import { escapeAttr, escapeHtml } from './utils.js';
+import { t } from './i18n.js';
 import { delegate } from './delegate.js';
 import { isAdmin } from './api.js';
 import { openTrashFromDesktop, emptyTrashFromDesktop, refreshTrashBadge } from './desktop-trash.js';
@@ -13,24 +14,24 @@ import { openTrashFromDesktop, emptyTrashFromDesktop, refreshTrashBadge } from '
 // branded tile in app-icons.js (#229: decorative emoji are gone from shell
 // chrome; every glyph lives in one icon module).
 const APP_REGISTRY = {
-    overview:    { id: 'overview', title: 'System Overview', icon: 'chart' },
-    storage:     { id: 'storage', title: 'Storage', icon: 'disk' },
-    files:       { id: 'files', title: 'Files', icon: 'folder' },
-    trash:       { id: 'trash', title: 'Trash', icon: 'trash' },
-    terminal:    { id: 'terminal', title: 'Terminal', icon: 'terminal' },
-    network:     { id: 'network', title: 'Network', icon: 'network' },
-    security:    { id: 'security', title: 'Firewall & Access Control', icon: 'shield' },
-    services:    { id: 'services', title: 'Services', icon: 'settings' },
-    settings:    { id: 'settings', title: 'Settings', icon: 'wrench' },
-    processes:   { id: 'processes', title: 'Process Manager', icon: 'list' },
-    logs:        { id: 'logs', title: 'Log Viewer', icon: 'fileText' },
-    audit:       { id: 'audit', title: 'Audit Log', icon: 'receipt' },
-    packages:    { id: 'packages', title: 'Packages', icon: 'package' },
-    smart:       { id: 'smart',     title: 'SMART Health', icon: 'activity' },
-    cron:        { id: 'cron',      title: 'Cron Jobs', icon: 'clock' },
-    search:      { id: 'search',   title: 'Universal Search', icon: 'search' },
-    'shared-links': { id: 'shared-links', title: 'Shared Links', icon: 'link' },
-    sharing:     { id: 'sharing',  title: 'Sharing', icon: 'share' },
+    overview:    { id: 'overview', title: t('app.overview.title'), icon: 'chart' },
+    storage:     { id: 'storage', title: t('app.storage.title'), icon: 'disk' },
+    files:       { id: 'files', title: t('app.files.title'), icon: 'folder' },
+    trash:       { id: 'trash', title: t('app.trash.title'), icon: 'trash' },
+    terminal:    { id: 'terminal', title: t('app.terminal.title'), icon: 'terminal' },
+    network:     { id: 'network', title: t('app.network.title'), icon: 'network' },
+    security:    { id: 'security', title: t('app.security.title'), icon: 'shield' },
+    services:    { id: 'services', title: t('app.services.title'), icon: 'settings' },
+    settings:    { id: 'settings', title: t('app.settings.title'), icon: 'wrench' },
+    processes:   { id: 'processes', title: t('app.processes.title'), icon: 'list' },
+    logs:        { id: 'logs', title: t('app.logs.title'), icon: 'fileText' },
+    audit:       { id: 'audit', title: t('app.audit.title'), icon: 'receipt' },
+    packages:    { id: 'packages', title: t('app.packages.title'), icon: 'package' },
+    smart:       { id: 'smart',     title: t('app.smart.title'), icon: 'activity' },
+    cron:        { id: 'cron',      title: t('app.cron.title'), icon: 'clock' },
+    search:      { id: 'search',   title: t('app.search.title'), icon: 'search' },
+    'shared-links': { id: 'shared-links', title: t('app.shared-links.title'), icon: 'link' },
+    sharing:     { id: 'sharing',  title: t('app.sharing.title'), icon: 'share' },
 };
 
 export function getRegistry() {
