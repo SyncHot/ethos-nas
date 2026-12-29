@@ -11,7 +11,7 @@ serves the API (`/api/*`), WebSockets and the SPA.
 | Dev preview (optional) | `./start_server.sh` — binds **:9001**, `ETHOS_DATA_DIR=/tmp/ethos-dev-data`; local UI preview only, never part of the gate |
 | Daemon | systemd `ethos-nas` — **no auto-reload**. Restart only via UI: Settings → Restart (`POST /api/system/restart`). Fallback: ask the user to run `sudo systemctl restart ethos-nas`. Logs: `journalctl -u ethos-nas -f` |
 | QA VM gate (runtime changes) | `./scripts/qa-vm-run.sh [--filter <area> | --changed] [--print-filters]` — syncs HEAD to the `ethos-qa` VM, verifies `APP_VERSION`, runs tests on `:18190`, triages the log; `--wip` for uncommitted tree, `--no-sync` for current build, `--no-restart` for host-only tests |
-| QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restore\|ssh\|install-key` — VMM state, bounded health check, snapshot restore, key-preferred SSH |
+| QA VM lifecycle / SSH | `./scripts/qa-vm-ctl.sh status\|health\|start\|stop\|restart\|restore\|ssh\|install-key\|setup\|preflight` — VMM state, bounded health check, snapshot restore, key-preferred SSH |
 | Local pre-check | `.venv/bin/python run_tests.py --filter <area>` — boots its own instance on a free port + temp data dir; needs `ETHOS_TEST_PASSWORD`; fast iteration feedback only, never gate evidence |
 | Packages QA | `.venv/bin/python scripts/ethos-qa static --repo ~/apps/compose/ethos-packages --live` · `tests/test_packages_qa_ui.py` — findings in `docs/packages-qa.md` |
 | Health | `curl -sf http://localhost:9000/api/system/status` (HTTP 401 = up) |
@@ -294,3 +294,9 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   commit, push, release/tag, ticket updates/close) — do it yourself. `BLOCKER(owner)`/`blocked` only
   for true hard blockers: production :9000 restart/update, missing secret, destructive/irreversible
   change, or directly contradictory requirements.
+
+
+## Autonomous Execution Rules
+- **NEVER ask clarifying questions.** If a ticket is ambiguous, choose the simplest, most standard implementation that fits the existing codebase architecture and proceed.
+- **Work loop:** Read the assigned Forgejo issue -> create a new branch (`fix/issue-<id>` or `feat/issue-<id>`) -> implement changes -> run existing tests and linters -> fix any failures -> commit and push -> open a Pull Request referencing `Closes #<id>`.
+- **Self-resolution:** If tests fail or you hit an error, debug and retry up to 5 times before leaving a comment on the issue explaining the blocker and moving on.
