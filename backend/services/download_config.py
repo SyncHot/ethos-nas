@@ -445,6 +445,16 @@ def norm_rss_feeds(raw) -> list:
             interval = max(5, min(1440, int(item.get("interval_minutes") or 15)))
         except (TypeError, ValueError):
             interval = 15
+        try:
+            cooldown = max(0, min(1440, int(item.get("cooldown_minutes") or 0)))
+        except (TypeError, ValueError):
+            cooldown = 0
+        quality_profile = item.get("quality_profile") or []
+        if isinstance(quality_profile, list):
+            quality_profile = [str(q).strip().lower() for q in quality_profile if str(q).strip()]
+        else:
+            quality_profile = []
+        episode_regex = str(item.get("episode_regex") or "").strip()[:512]
         out.append(
             {
                 "id": feed_id,
@@ -455,6 +465,9 @@ def norm_rss_feeds(raw) -> list:
                 "category": str(item.get("category") or "").strip()[:64],
                 "destination": str(item.get("destination") or "").strip()[:4096],
                 "interval_minutes": interval,
+                "cooldown_minutes": cooldown,
+                "quality_profile": quality_profile,
+                "episode_regex": episode_regex,
             }
         )
         if len(out) >= 20:

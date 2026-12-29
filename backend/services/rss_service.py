@@ -128,6 +128,35 @@ def compile_rule(pattern: str, exclude: str = "") -> tuple:
     return inc, exc
 
 
+_EP_RE = re.compile(r"\bS(\d{1,2})[ ._-]?E(\d{1,3})\b", re.IGNORECASE)
+_QUALITY_RE = re.compile(r"(?<![a-z0-9])(\d{3,4}p|4k|5k|7k|8k|uhd)(?![a-z0-9])", re.IGNORECASE)
+
+_QUALITY_RANK = {
+    "4320p": 8, "8k": 8, "8k": 8,
+    "2160p": 7, "4k": 7, "uhd": 7,
+    "1440p": 6,
+    "1080p": 5,
+    "720p": 4,
+    "576p": 3,
+    "480p": 2,
+    "360p": 1,
+}
+
+
+def _extract_quality(title: str) -> str:
+    m = _QUALITY_RE.search(title)
+    if m:
+        return m.group(1).lower()
+    return ""
+
+
+def _extract_episode(title: str) -> tuple[str, str] | None:
+    m = _EP_RE.search(title)
+    if m:
+        return m.group(1), m.group(2)
+    return None
+
+
 def matches(item: dict, pattern: str, exclude: str = "") -> bool:
     """True when the item matches `pattern` and not `exclude`.
 
@@ -144,3 +173,35 @@ def matches(item: dict, pattern: str, exclude: str = "") -> bool:
     if inc is None or not inc.search(haystack):
         return False
     return not (exc is not None and exc.search(haystack))
+
+
+def matches_v2(item: dict, pattern: str, exclude: str = "", episode_regex: str = "", quality_profile: list[str] = []) -> bool:
+    """Extended matching with episode regex and quality profile ranking.
+
+    Returns True when the item passes include/exclude, matches episode_regex (if set),
+    and satisfies quality_profile (if set). Quality profile is a list of preferred
+    qualities in order; only items whose extracted quality is in the profile are
+    accepted. If profile is empty, quality is ignored.
+    """
+    if not matches(item, pattern, exclude):
+        return False
+    title = str(item.get("title") or "")
+    # episode regex filter
+    if episode_regex:
+        try:
+            ep_re = re.compile(episode_regex, re.IGNORECASE)
+        except re.error:
+            return False
+        if not ep_re.search(title):
+            return False
+    # quality profile filter
+    if quality_profile:
+        q = _extract_quality(title)
+        if not q:
+            # no quality tag → reject if profile is mandatory
+            return False
+        # normalize profile entries
+        prof = [str(p).lower() for p in quality_profile]
+        if q not in prof:
+            return False
+    return True
