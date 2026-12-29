@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T13:39:33+00:00",
+  "generated_at": "2026-12-29T14:09:39+00:00",
   "latest": {
-    "version": "2.93.10",
-    "git_sha": "04cd3d2",
-    "git_sha_full": "04cd3d279ebfc16415d58e92e17827e2e7673930",
-    "build": 1560,
-    "released_at": "2026-12-29T13:39:33+00:00",
+    "version": "2.93.11",
+    "git_sha": "0be6cce",
+    "git_sha_full": "0be6cce41dff9a9dcb711f2ce2dfe885aac522e0",
+    "build": 1567,
+    "released_at": "2026-12-29T14:09:39+00:00",
     "notes": "",
-    "artifact": "dist/v2.93.10.tar.gz",
-    "sha256": "80b0e4ce3a0a050ea3eb4cc42cb3e7e2f0f0e297193b6b4365fa4d46d6a3a6a8",
-    "artifact_size": 14044354
+    "artifact": "dist/v2.93.11.tar.gz",
+    "sha256": "df5a9c0b7208e33a0d42a0fdf2d5119604ef0d917a6fa237fc2795ccaaf8ef84",
+    "artifact_size": 14041694
   },
   "releases": [
+    {
+      "version": "2.93.11",
+      "git_sha": "0be6cce",
+      "git_sha_full": "0be6cce41dff9a9dcb711f2ce2dfe885aac522e0",
+      "build": 1567,
+      "released_at": "2026-12-29T14:09:39+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.11.tar.gz",
+      "sha256": "df5a9c0b7208e33a0d42a0fdf2d5119604ef0d917a6fa237fc2795ccaaf8ef84",
+      "artifact_size": 14041694
+    },
     {
       "version": "2.93.10",
       "git_sha": "04cd3d2",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.84.0.tar.gz",
       "sha256": "bf9f8668f8aecddad8f4ab23dd8cba517d553e02f39be4b6a3a440fc3c12b3c6",
       "artifact_size": 13984984
-    },
-    {
-      "version": "2.83.0",
-      "git_sha": "885259f",
-      "git_sha_full": "885259f93f9081df19eefe5375bb91a6a903fc81",
-      "build": 1461,
-      "released_at": "2026-12-28T10:46:02+00:00",
-      "notes": "Terminal PWA gesture layer (#595): arrow steering drag + double-tap Tab",
-      "artifact": "dist/v2.83.0.tar.gz",
-      "sha256": "ef95f68764ec00ca3861d680d23b38c87a84b829f1155785f62cc00728d625ce",
-      "artifact_size": 13985458
     }
   ]
 }
