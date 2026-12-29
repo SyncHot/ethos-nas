@@ -1057,26 +1057,32 @@ def main() -> int:
                 json.dumps(suggest_checks),
             )
 
-            # ── tabs: + opens a new login prompt inside the terminal ─────────
+            # ---- tabs: + opens a new tab straight into a shell (#750) ----
             page.click("#term-tab-add")
             wait_for_js(page, "() => document.querySelectorAll('#term-tab-list .term-tab').length === 2", timeout=8000)
             check("+ adds a second tab", page.locator("#term-tab-list .term-tab").count() == 2)
             check("no shell-login card is shown", page.locator("#term-shell-login").count() == 0)
+            # #750 - the new tab targets the host shell directly (activateTab
+            # persists it), with no login prompt; prove it by running a command.
+            saved_tabs = page.evaluate(
+                "() => (JSON.parse(localStorage.getItem('ethos-terminal-pwa-tabs') || 'null') || {}).tabs || []"
+            )
+            check(
+                "new tab opens straight into a host shell (#750)",
+                len(saved_tabs) == 2 and saved_tabs[-1].get("target") == "host",
+                json.dumps(saved_tabs),
+            )
+            wait_for_js(page, "() => document.getElementById('term-pill').textContent === 'host'", timeout=15000)
+            page.click(".term-pane:not([hidden])")
+            page.keyboard.type("echo PWA750_$((6*7))")
+            page.keyboard.press("Enter")
             wait_for_js(
                 page,
                 "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                ".textContent.includes('login:')",
+                ".textContent.includes('PWA750_42')",
                 timeout=15000,
             )
-            check("new tab prompts for login inside the terminal", True)
-            page.keyboard.type("no_such_user_ethos\r")
-            wait_for_js(
-                page,
-                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
-                ".textContent.includes('Login failed')",
-                timeout=15000,
-            )
-            check("failed login retries the prompt in the terminal", True)
+            check("new tab is a working shell - no login prompt (#750)", True)
 
             # #594 — switching tabs disarms sticky modifiers (activateTab calls
             # disarmKeyModifiers), so an armed Ctrl cannot leak into another session.
@@ -1202,6 +1208,30 @@ def main() -> int:
                 and desktop_keybar.get("display") == "none",
                 json.dumps(desktop_keybar),
             )
+            context.close()
+
+            # ---- #750 - escape hatch: ?target=login still offers the in-PTY login ----
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            context.add_init_script(f"localStorage.setItem('token', {json.dumps(admin_token)});")
+            page = context.new_page()
+            page.goto(base + "/terminal?target=login")
+            page.locator("#term-main").wait_for(state="visible", timeout=15000)
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('login:')",
+                timeout=15000,
+            )
+            check("escape hatch ?target=login still prompts for login (#750)", True)
+            page.keyboard.type("no_such_user_ethos")
+            page.keyboard.press("Enter")
+            wait_for_js(
+                page,
+                "() => (document.querySelector('.term-pane:not([hidden]) .xterm-rows') || document.body)"
+                ".textContent.includes('Login failed')",
+                timeout=15000,
+            )
+            check("failed login retries the prompt via escape hatch (#750)", True)
             context.close()
 
             browser.close()

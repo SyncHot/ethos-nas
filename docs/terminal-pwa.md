@@ -202,14 +202,19 @@ reconnects and tmux re-attaches (`docs/terminal.md`).
 - Reuses `localStorage.token` (desktop session shared with this browser); otherwise a sign-in
   card posts `/api/auth/login` (same flow as `/notes`). The EthOS sign-in (admin) is only the
   API gate — the Linux shell login happens **inside the terminal**:
-- **No target dropdown.** Every tab starts the backend `login` target: the PTY itself prints
-  `login: `, reads the Linux login name and then `su - <login>` prompts for the password
-  (`Password:`) which the user types in xterm. A failed attempt prints `Login failed — try again.`
-  and re-prompts; `exit` ends the session. Nothing is stored — no password memory, no extra
-  `Shell login` card. (`?target=host` / `?target=container:<name>` / `?target=agent:<name>` stays
-  as a URL escape hatch for advanced use and tests; the desktop app keeps its target picker.)
+- **No target dropdown — straight into a shell (#750).** Every new tab opens the backend `host`
+  target: `bash --login` runs as the service account with **no login/password prompt**, so commands
+  (e.g. `ssh user@host`) work immediately. The terminal-native Linux login is no longer the default;
+  it stays reachable through the URL escape hatch — `?target=login` prints `login: ` in the PTY and
+  `su - <login>` prompts for the password inside xterm (a failed attempt prints `Login failed — try
+  again.` and re-prompts; `exit` ends the session), while `?target=user:<name>` /
+  `?target=container:<name>` / `?target=agent:<name>` open those targets directly. Nothing is stored
+  — no password memory, no extra `Shell login` card. **Trade-off (owner decision, #750):** on the NAS
+  itself the default shell runs as `ethos-nas` (service account), not your own user — use
+  `?target=login` or `su - <user>` inside the shell to become yourself. The desktop app keeps its
+  target picker and login flow unchanged.
 - **Tabs.** The tab strip under the header (`+` adds a tab, `×` closes it; closing the last tab
-  opens a fresh login tab) keeps one xterm + WebSocket + tmux session per tab. Tabs persist in
+  opens a fresh host-shell tab) keeps one xterm + WebSocket + tmux session per tab. Tabs persist in
   localStorage `ethos-terminal-pwa-tabs` as `{active, tabs: [{sid, target, login}]}`; a reload
   restores every tab and re-attaches its tmux session (`sid`), active tab included.
 - **Zsh-style suggestions.** `terminal/suggest.js` tracks the readline buffer from keystrokes

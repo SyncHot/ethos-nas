@@ -2,9 +2,10 @@
 //
 // Installable phone/desktop client for the browser terminal: multi-tab xterm
 // sessions over `WS /ws/terminal/{target}` (same backend and wire protocol as
-// the desktop window), tmux persistence via a per-tab sid, a login-only shell
-// flow (no Target dropdown: sign in with a Linux login + password and the
-// shell runs as that user through the existing `user:<login>` target), live
+// the desktop window), tmux persistence via a per-tab sid, a no-prompt shell
+// default (new tabs open straight into the `host` shell so commands — e.g.
+// `ssh user@host` — work immediately; #750, with the terminal-native `login` /
+// `user:<name>` flow kept behind the `?target=` escape hatch), live
 // zsh-style suggestions, and notifications when something finishes — a long
 // command completing (OSC marker from the injected PROMPT_COMMAND, parsed by
 // ./completion.js) or the session ending (shell exit / agent CLI done).
@@ -315,7 +316,7 @@ function closeTab(id) {
             activateTab(next.id);
             return;
         }
-        // No tabs left — a terminal always has at least one login prompt.
+        // No tabs left — a terminal always has at least one shell tab.
         openNewTab();
         return;
     }
@@ -324,9 +325,12 @@ function closeTab(id) {
 }
 
 function openNewTab() {
-    // Every new tab starts at the terminal-native login prompt: the user types
-    // the Linux login and password inside the PTY itself (`login` target).
-    const tab = makeTab({ target: 'login', login: 'shell' });
+    // #750 — new tabs open straight into a shell: the `host` target runs bash
+    // as the service account with no login/password prompt, so commands (e.g.
+    // `ssh user@host`) work immediately. The terminal-native Linux login is no
+    // longer the default; it stays reachable through the `?target=login` /
+    // `?target=user:<name>` escape hatch (see startMain).
+    const tab = makeTab({ target: 'host' });
     state.tabs.push(tab);
     activateTab(tab.id);
 }
