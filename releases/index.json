@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T08:44:42+00:00",
+  "generated_at": "2026-12-29T09:03:17+00:00",
   "latest": {
     "version": "2.93.9",
-    "git_sha": "746accf",
-    "git_sha_full": "746accf99e1f5a433f9809d5e58e4cda32be3a36",
-    "build": 1530,
-    "released_at": "2026-12-29T08:44:42+00:00",
+    "git_sha": "a8b759f",
+    "git_sha_full": "a8b759fdc2a6c5398d6416783f46b5eeaa2b4595",
+    "build": 1536,
+    "released_at": "2026-12-29T09:03:17+00:00",
     "notes": "",
     "artifact": "dist/v2.93.9.tar.gz",
-    "sha256": "bddcde4952891982c506b3b96ace478d1121396b1a22e1d817bda91938c9dfe4",
-    "artifact_size": 14026005
+    "sha256": "52bd7f54b600996e72b91d5ad0607c9248bfdb90433b9623b19bb9f69edd3a65",
+    "artifact_size": 14029004
   },
   "releases": [
+    {
+      "version": "2.93.9",
+      "git_sha": "a8b759f",
+      "git_sha_full": "a8b759fdc2a6c5398d6416783f46b5eeaa2b4595",
+      "build": 1536,
+      "released_at": "2026-12-29T09:03:17+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.9.tar.gz",
+      "sha256": "52bd7f54b600996e72b91d5ad0607c9248bfdb90433b9623b19bb9f69edd3a65",
+      "artifact_size": 14029004
+    },
     {
       "version": "2.93.9",
       "git_sha": "746accf",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.80.0.tar.gz",
       "sha256": "307371c22f1a2ec0fdf03bfa22b33573f6717681e36eb9752826030f15021402",
       "artifact_size": 13977065
-    },
-    {
-      "version": "2.79.1",
-      "git_sha": "f776bcf",
-      "git_sha_full": "f776bcfdfe6516dd290552c3e85be843abe7cbf3",
-      "build": 1445,
-      "released_at": "2026-12-28T07:42:39+00:00",
-      "notes": "Download manager: BOM/whitespace/gzip-wrapped .torrent files now parse; rejected files report why (HTML/login page, plain text, corrupt bytes)",
-      "artifact": "dist/v2.79.1.tar.gz",
-      "sha256": "44c40002d44b5050e0c2263354b120023edac698825d330aa3f9c8729b944d2f",
-      "artifact_size": 13973415
     }
   ]
 }
