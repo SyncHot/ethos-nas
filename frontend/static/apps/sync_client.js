@@ -1,4 +1,5 @@
 /* Sync Client App — minimal UI for parity ticket #674 */
+import { mountShell } from '../core/ui-shell.js';
 const API = '/api/sync/client';
 
 function mountSyncClient(host) {

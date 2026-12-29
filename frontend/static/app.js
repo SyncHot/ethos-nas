@@ -9,12 +9,10 @@ import { initAppDrawer, refreshPackageIcons } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
 import { openApp as _openApp, initTopbarMenu, initWindowChrome, renderTaskbar } from './core/window-manager.js';
 import { initTopbarMetrics } from './core/topbar-metrics.js';
-
 // ── Unified Components (Task 3) ───────────────────────────────────────────────
 import { showPrompt, showConfirm as showModalConfirm } from './core/modal.js';
 import { addNotification, startNotificationPolling, pollUnreadCount } from './core/notification-center.js';
 import { setContext } from './core/app-links.js';
-
 // ── File Manager ──────────────────────────────────────────────────────────────
 // #214/#212: only the fm* names with callers outside the module graph stay on
 // window (documented in core/globals.js).
