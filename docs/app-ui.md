@@ -211,3 +211,16 @@ poster shelves, bottom tab bar on phones, immersive player) — see `ethos-packa
 Settings and popovers still use the shell vocabulary and both themes.
 
 New apps and redesigns must not copy an exception.
+
+## Accessibility baseline (a11y)
+
+Core apps must meet WCAG 2 A/AA baseline for role, focus, contrast and keyboard.
+
+- **Roles / labels**: every modal uses `role="dialog"` / `aria-modal="true"` with `aria-labelledby`; confirm uses `role="alertdialog"`; window controls and taskbar items are labelled with `aria-label`; toasts are announced with `aria-live="polite"` and `role="status"`.
+- **Focus management**: modals trap Tab, restore focus on close, handle Escape in capture phase; all interactive elements have visible `:focus-visible` rings (≥3:1 contrast on light theme); app shell marks active section with `aria-current` and announces status changes via `role="status"` + `aria-live="polite"`.
+- **Contrast**: `--text-2` / `--text-3` ≥4.5:1 on backgrounds; `--accent` focus ring ≥3:1 on white; UI tokens use `--ui-*` only, no hardcoded colours.
+- **Keyboard**: every core app supports keyboard navigation for top flows (open/close windows, rail navigation, form submit, dialog actions). Taskbar items are `role="button"` with `onkeydown`; command palette is `Ctrl+K`; modal close is Escape.
+- **Reduced motion**: CSS respects `prefers-reduced-motion`; animations are disabled for users who request it.
+- **CI guard**: static invariants are checked by `tests/test_a11y.py` (run in CI). Live axe scan on QA VM is required before merge: 0 critical violations in core apps (Files, Settings, Process Manager, Docker, Cron, Storage, Music). Guard is referenced in `docs/development-flow.md` and the `app-ui` skill.
+
+Evidence of live axe scans and keyboard flow tests must be attached to the ticket before closing.
