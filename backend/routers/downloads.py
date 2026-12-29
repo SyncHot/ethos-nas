@@ -2599,6 +2599,54 @@ async def add_task(payload: AddTaskRequest):
     url = _validate_url(raw_url)
     _reject_private_url(url)
 
+    # ── .torrent URL → auto-convert to debrid task (#798) ───────────────────
+    if url.lower().split("?")[0].endswith(".torrent"):
+        try:
+            provider, creds = _providers.select_torrent_provider(cfg, source)
+        except _providers.SourceError:
+            provider = None
+        if provider:
+            # Fetch and parse the .torrent to obtain a magnet link
+            try:
+                # bounded fetch (10 MiB cap) to avoid loading huge files
+                def _fetch_torrent_bytes(u: str) -> bytes:
+                    import urllib.request
+                    if not u.lower().startswith(("http://", "https://")):
+                        raise ValueError("unsupported URL scheme")
+                    req = urllib.request.Request(u, headers={"User-Agent": "EthOS-NAS-DownloadStation/2.0"})
+                    with urllib.request.urlopen(req, timeout=20) as resp:
+                        data = resp.read(10 * 1024 * 1024 + 1)
+                    if len(data) > 10 * 1024 * 1024:
+                        raise ValueError("torrent file too large")
+                    return data
+
+                data = await asyncio.to_thread(_fetch_torrent_bytes, url)
+                info = await asyncio.to_thread(_parse_torrent, data)
+                magnet = info.get("magnet")
+                if not magnet:
+                    raise ValueError("torrent has no magnet link")
+                # Use payload name if supplied, otherwise torrent name
+                name = (payload.name or "").strip() or info.get("name") or _name_from_url(url)
+                name = os.path.basename(name.replace("\\", "/")).strip() or f"torrent-{info.get('hash','')[:12]}"
+                if provider == "local" and not _torrent_engine.is_installed():
+                    raise HTTPException(status_code=503, detail=_torrent_engine.ENGINE_MISSING)
+                task = _make_debrid_task(target_dir, magnet, name, provider=provider, creds=creds, source=source)
+                task["_name_fixed"] = bool((payload.name or "").strip())
+                task["category"] = category
+                _apply_seeding_limits(
+                    task,
+                    cfg,
+                    category,
+                    {"max_ratio": payload.max_ratio, "max_seed_minutes": payload.max_seed_minutes, "seed_action": seed_action},
+                )
+                _tasks.append(task)
+                _save_tasks()
+                await _pump()
+                return _public(task)
+            except Exception as exc:
+                # If parsing/fetch fails, fall back to normal HTTP download
+                logger.warning("Torrent URL conversion failed for %s: %s — falling back to HTTP download", url[:160], exc)
+
     # ── FTP/FTPS → built-in engine (ethos-nas#168) ─────────────────────────
     # Link providers and the streaming engine cannot fetch FTP, so only
     # auto/direct apply; everything else is a readable 400. The private-network
