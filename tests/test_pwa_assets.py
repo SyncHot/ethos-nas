@@ -622,7 +622,7 @@ def main() -> int:
         and "term-shell-login" not in term_html
         and "term-target" not in term_html
         and "openNewTab" in term_js
-        and "target: 'login'" in term_js,
+        and "target: 'host'" in term_js,
     )
 
     terminal_py = (ROOT / "backend" / "routers" / "terminal.py").read_text()
