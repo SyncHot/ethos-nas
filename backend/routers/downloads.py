@@ -112,6 +112,7 @@ from backend.services import download_retry as _retry_policy
 from backend.services import download_schedule as _schedule_policy
 from backend.services import download_urls
 from backend.services import watch_folders
+from backend.services import debrid
 
 DATA_DIR = settings.DATA_DIR
 TASKS_FILE = DATA_DIR / "downloads_tasks.json"
@@ -252,6 +253,16 @@ class VerifyDebridRequest(BaseModel):
     provider: str = Field(min_length=1, max_length=32)
     key: str = Field(default="", max_length=512)
     credentials: dict = Field(default_factory=dict)
+
+
+class InstantCheckRequest(BaseModel):
+    """Body of POST /api/downloads/debrid/instant-check."""
+
+    model_config = {"extra": "forbid"}
+
+    provider: str = Field(min_length=1, max_length=32)
+    identifier: str = Field(min_length=1, max_length=1024, description="Torrent hash or magnet link")
+    task_id: str | None = Field(default=None, max_length=128)
 
 
 class PriorityRequest(BaseModel):
@@ -4140,6 +4151,37 @@ async def verify_debrid(payload: VerifyDebridRequest):
     return out
 
 
+@router.post("/debrid/instant-check", dependencies=[Depends(require_admin)])
+async def debrid_instant_check(payload: InstantCheckRequest):
+    """Check if a torrent/magnet is cached on the debrid provider."""
+    provider = payload.provider.strip()
+    spec = _providers.get(provider)
+    if spec is None:
+        raise HTTPException(status_code=400, detail="Unknown download provider")
+    # Get credentials from config
+    cfg = _load_config()
+    creds = _providers.provider_credentials(cfg, provider)
+    if not _providers.credentials_complete(provider, creds):
+        raise HTTPException(status_code=400, detail=f"{spec.label} is not configured")
+    # Perform instant check
+    try:
+        res = await asyncio.to_thread(debrid.instant_check, provider, creds.get("realdebrid_api_token") or creds.get("alldebrid_api_key") or "", payload.identifier)
+    except Exception as exc:
+        logger.warning("Instant check failed for %s: %s", provider, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail=f"Instant check failed: {exc}") from exc
+    # Record analytics if task_id provided
+    if payload.task_id:
+        cached = res.get("cached")
+        record_task = {"task_id": payload.task_id, "provider": provider, "url": payload.identifier, "cached": cached}
+        # Use analytics service
+        try:
+            from backend.services import debrid_analytics
+            debrid_analytics.record(payload.task_id, provider, payload.identifier, cached)
+        except Exception:
+            pass
+    return {"provider": provider, "identifier": payload.identifier, "cached": res.get("cached"), "details": res}
+
+
 @router.get("/providers")
 async def list_providers(request: Request):
     """Provider catalogue for the package UI — never returns a secret."""
@@ -4196,6 +4238,15 @@ async def list_providers(request: Request):
         },
         "active": {"torrent": torrent_name, "link": link_name},
     }
+
+
+@router.get("/debrid/analytics", dependencies=[Depends(require_admin)])
+async def debrid_analytics_stats():
+    """Cache-hit analytics for debrid downloads."""
+    from backend.services import debrid_analytics
+    stats = debrid_analytics.stats()
+    recent = debrid_analytics.recent(limit=50)
+    return {"stats": stats, "recent": recent}
 
 
 @router.get("/rss")
