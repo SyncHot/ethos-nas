@@ -22,6 +22,7 @@ from backend.routers.video_station_models import (
     MetadataRefreshRequest,
     RenderRequest,
     SubtitleFetchRequest,
+    SubtitleOffsetRequest,
 )
 from backend.services import subtitle_service, user_data, video_engine, video_library, video_render, video_station_store
 from backend.services.metadata import service as metadata_service
@@ -189,7 +190,7 @@ async def subtitles_fetch(payload: SubtitleFetchRequest) -> dict:
     if not os.path.isfile(abs_path):
         raise HTTPException(status_code=404, detail="File not found")
     try:
-        result = await asyncio.to_thread(subtitle_service.fetch, payload.id)
+        result = await asyncio.to_thread(subtitle_service.fetch, payload.id, abs_path)
     except subtitle_service.SubtitleNotConfigured:
         raise HTTPException(
             status_code=503, detail="Subtitle provider is not configured — set ETHOS_SUBTITLE_API_KEY"
@@ -198,6 +199,24 @@ async def subtitles_fetch(payload: SubtitleFetchRequest) -> dict:
         logger.error("Subtitle fetch failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return {"ok": True, **result}
+
+
+@router.get("/subtitles/offset")
+async def subtitles_offset_get(path: str = Query(...)) -> dict:
+    abs_path = _sanitize_read(path)
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    offset = subtitle_service.get_offset(abs_path)
+    return {"path": path, "offset": offset}
+
+
+@router.post("/subtitles/offset")
+async def subtitles_offset_set(payload: SubtitleOffsetRequest) -> dict:
+    abs_path = _sanitize_read(payload.path)
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    subtitle_service.set_offset(abs_path, payload.offset)
+    return {"path": payload.path, "offset": payload.offset}
 
 
 # ── Metadata + local artwork (Phase 9) ───────────────────────────────────────
