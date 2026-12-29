@@ -32,6 +32,7 @@ const REPEAT_KEY = 'ethos-terminal-pwa-repeat';   // #598 — hold repeat speed 
 const HAPTICS_KEY = 'ethos-terminal-pwa-haptics'; // #598 — vibration tick on modifier taps (on/off)
 const DOUBLE_TAP_KEY = 'ethos-terminal-pwa-double-tap'; // #736 — double-tap window ms
 const KEYBAR_LAYOUT_KEY = 'ethos-terminal-pwa-keybar-layout'; // #597 — group order/visibility (client-side only)
+const DENSITY_KEY = 'ethos-terminal-pwa-density'; // #745 — compact/comfortable density toggle
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 // Alerts thresholds offered in the menu; "off" disables command-finished alerts.
 const ALERT_OPTIONS = [
@@ -74,6 +75,7 @@ const els = {
     repeat: $('term-repeat'),
     haptics: $('term-haptics'),
     doubleTap: $('term-double-tap'),
+    density: $('term-density'),
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
     logout: $('term-logout'),
@@ -703,6 +705,29 @@ function toggleTheme() {
     try { localStorage.setItem('ethos-theme', dark ? 'light' : 'dark'); } catch { /* ignore */ }
 }
 
+// #745 — density toggle (compact/comfortable)
+function applyDensity() {
+    const stored = localStorage.getItem(DENSITY_KEY);
+    const comfortable = stored === 'comfortable';
+    if (comfortable) {
+        document.documentElement.classList.add('term-comfortable');
+    } else {
+        document.documentElement.classList.remove('term-comfortable');
+    }
+    if (els.density) {
+        els.density.textContent = comfortable ? 'Compact size' : 'Comfortable size';
+        els.density.setAttribute('aria-pressed', String(comfortable));
+    }
+}
+
+function toggleDensity() {
+    const stored = localStorage.getItem(DENSITY_KEY);
+    const next = stored === 'comfortable' ? 'compact' : 'comfortable';
+    try { localStorage.setItem(DENSITY_KEY, next); } catch { /* ignore */ }
+    applyDensity();
+    toggleMenu(false);
+}
+
 function toggleMenu(force) {
     const open = force === undefined ? els.menu.hidden : force;
     els.menu.hidden = !open;
@@ -811,6 +836,7 @@ function bindEvents() {
     els.install?.addEventListener('click', installApp);
     els.notif?.addEventListener('click', enableNotifications);
     els.theme?.addEventListener('click', toggleTheme);
+    els.density?.addEventListener('click', toggleDensity);
     els.logout?.addEventListener('click', () => {
         try {
             localStorage.removeItem('token');
@@ -1472,6 +1498,7 @@ async function startMain() {
 async function boot() {
     bindEvents();
     initKeyBar();
+    applyDensity();
 
     // Populate the alert-threshold menu from the shared option list.
     for (const option of ALERT_OPTIONS) {
