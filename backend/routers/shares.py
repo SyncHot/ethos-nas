@@ -121,6 +121,10 @@ class ShareCreate(BaseModel):
     directory_mask: str = "0755"
     read_users: Optional[list[str]] = None
     write_users: Optional[list[str]] = None
+    signing: bool = False
+    encryption: bool = False
+    multichannel: bool = False
+    fruit: bool = False
     model_config = {"extra": "forbid"}
 
 
@@ -140,6 +144,10 @@ class ShareUpdate(BaseModel):
     directory_mask: Optional[str] = None
     read_users: Optional[list[str]] = None
     write_users: Optional[list[str]] = None
+    signing: Optional[bool] = None
+    encryption: Optional[bool] = None
+    multichannel: Optional[bool] = None
+    fruit: Optional[bool] = None
     model_config = {"extra": "forbid"}
 
 
@@ -183,6 +191,10 @@ async def api_add_share(body: ShareCreate) -> dict:
             directory_mask=body.directory_mask,
             read_users=body.read_users,
             write_users=body.write_users,
+            signing=body.signing,
+            encryption=body.encryption,
+            multichannel=body.multichannel,
+            fruit=body.fruit,
         )
         emit_event("success", "Samba share added", f"{body.name} → {body.path}", source="shares")
         return result
@@ -225,6 +237,10 @@ async def api_update_share(name: str, body: ShareUpdate) -> dict:
             directory_mask=body.directory_mask,
             read_users=body.read_users,
             write_users=body.write_users,
+            signing=body.signing,
+            encryption=body.encryption,
+            multichannel=body.multichannel,
+            fruit=body.fruit,
         )
         emit_event("info", "Samba share updated", name, source="shares")
         return result
