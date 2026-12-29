@@ -21,6 +21,7 @@ result instead of a hung request.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import heapq
 import logging
 import os
@@ -319,6 +320,111 @@ def _top_files(
     return files, count, truncated
 
 
+def _find_duplicates(
+    root: str,
+    min_size: int,
+    *,
+    progress: dict | None = None,
+    cancel: threading.Event | None = None,
+):
+    """Find duplicate files by size then hash.
+
+    Returns (groups, scanned_entries, truncated). Groups is a list of dicts:
+    {hash, size, files: [{path, mtime, size}]} with at least 2 files.
+    """
+    # First pass: collect files by size
+    files_by_size: dict[int, list[str]] = {}
+    count = 0
+    truncated = False
+    stack = [root]
+    while stack:
+        directory = stack.pop()
+        if progress is not None:
+            progress["current"] = directory
+        try:
+            iterator = os.scandir(directory)
+        except OSError:
+            continue
+        with iterator:
+            for entry in iterator:
+                count += 1
+                if count > MAX_WALK_ENTRIES:
+                    truncated = True
+                    break
+                if progress is not None and (count & 0x7FF) == 0:
+                    progress["entries"] = count
+                    if cancel is not None and cancel.is_set():
+                        raise ScanCancelled
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        child = os.path.abspath(entry.path)
+                        if _prune(child):
+                            continue
+                        stack.append(child)
+                    elif entry.is_file(follow_symlinks=False):
+                        try:
+                            st = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        size = st.st_size
+                        if size >= min_size and size > 0:
+                            files_by_size.setdefault(size, []).append(os.path.abspath(entry.path))
+                except OSError:
+                    continue
+        if truncated:
+            break
+    if progress is not None:
+        progress["entries"] = count
+
+    groups = []
+    # Second pass: hash files with same size
+    for size, paths in files_by_size.items():
+        if len(paths) < 2:
+            continue
+        # Limit to avoid explosion
+        if len(paths) > 500:
+            # Sample to keep manageable
+            paths = paths[:500]
+        hash_by_file: dict[str, list[str]] = {}
+        for p in paths:
+            # Cancel check
+            if cancel is not None and cancel.is_set():
+                raise ScanCancelled
+            try:
+                h = hashlib.sha256()
+                with open(p, "rb") as f:
+                    while True:
+                        chunk = f.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        h.update(chunk)
+                digest = h.hexdigest()
+                # Store file metadata
+                try:
+                    st = os.stat(p, follow_symlinks=False)
+                    mtime = int(st.st_mtime)
+                except OSError:
+                    mtime = 0
+                entry = {"path": p, "mtime": mtime, "size": size}
+                hash_by_file.setdefault(digest, []).append(entry)
+            except OSError:
+                continue
+            except ScanCancelled:
+                raise
+        for digest, files in hash_by_file.items():
+            if len(files) > 1:
+                # Sort by mtime newest first for canonical selection
+                files.sort(key=lambda x: x["mtime"], reverse=True)
+                groups.append({
+                    "hash": digest,
+                    "size": size,
+                    "files": files,
+                })
+                if progress is not None:
+                    progress["bytes"] = progress.get("bytes", 0) + size * len(files)
+    return groups, count, truncated
+
+
 def _tree_size_bounded(path: str, *, max_entries: int = MAX_WALK_ENTRIES, deadline: float | None = None) -> int:
     """Size of one file or of a whole directory tree (bounded walk)."""
     try:
@@ -410,6 +516,16 @@ def _scan_worker(job: dict) -> None:
             "scanned_entries": count,
             "truncated": truncated,
         }
+    elif job["mode"] == "duplicates":
+        min_size = job.get("limit", 1024 * 1024)
+        groups, count, truncated = _find_duplicates(job["path"], min_size, progress=progress, cancel=job["cancel"])
+        job["result"] = {
+            "path": job["path"],
+            "groups": groups,
+            "group_count": len(groups),
+            "scanned_entries": count,
+            "truncated": truncated,
+        }
     else:
         sizes, count, truncated = _walk_dir_sizes(job["path"], progress=progress, cancel=job["cancel"])
         job["result"] = {
@@ -445,8 +561,8 @@ def start_scan(path: str, depth: int = 2, mode: str = "tree", limit: int = 25) -
     root = path_scope.sanitize(path)
     if not os.path.isdir(root):
         raise HTTPException(status_code=404, detail=f"Not a directory: {root}")
-    if mode not in ("tree", "files"):
-        raise HTTPException(status_code=400, detail="mode must be 'tree' or 'files'")
+    if mode not in ("tree", "files", "duplicates"):
+        raise HTTPException(status_code=400, detail="mode must be 'tree', 'files' or 'duplicates'")
     with _JOBS_LOCK:
         _prune_jobs()
         running = sum(1 for job in _JOBS.values() if job["state"] == "running")
@@ -987,6 +1103,109 @@ def history(limit: int = HISTORY_LIMIT) -> dict:
     return {"items": list(reversed(rows))[:capped]}
 
 
+async def resolve_duplicates(paths: list[str], action: str, keep_path: str | None = None, username: str = "") -> dict:
+    """Resolve duplicate files by hardlink, trash, or keep newest.
+
+    paths: list of duplicate file paths.
+    action: 'hardlink' | 'trash' | 'keep_newest'
+    keep_path: canonical file to keep (required for hardlink, optional for keep_newest)
+    """
+    if not paths:
+        raise HTTPException(status_code=400, detail="No paths provided")
+    # Sanitize and protect
+    sanitized = []
+    for raw in paths:
+        abs_path = path_scope.sanitize(raw)
+        reason = protected_reason(abs_path)
+        if reason:
+            raise HTTPException(status_code=403, detail=f"Refusing to operate on {abs_path}: {reason}")
+        if not os.path.exists(abs_path):
+            raise HTTPException(status_code=404, detail=f"Path not found: {abs_path}")
+        sanitized.append(abs_path)
+    paths = sanitized
+
+    if action == "hardlink":
+        if not keep_path:
+            raise HTTPException(status_code=400, detail="keep_path required for hardlink")
+        canonical = path_scope.sanitize(keep_path)
+        reason = protected_reason(canonical)
+        if reason:
+            raise HTTPException(status_code=403, detail=f"Refusing to use {canonical}: {reason}")
+        if canonical not in paths:
+            paths = [canonical] + paths
+        successes = []
+        errors = []
+        for p in paths:
+            if p == canonical:
+                continue
+            try:
+                # Ensure same filesystem
+                os.link(canonical, p + ".tmp")
+            except OSError:
+                # Fallback: try unlink then link
+                try:
+                    os.unlink(p)
+                    os.link(canonical, p)
+                    successes.append(p)
+                except OSError as exc:
+                    logger.warning("Hardlink failed for %s -> %s: %s", p, canonical, exc)
+                    errors.append({"path": p, "error": str(exc)})
+                continue
+            # If link succeeded to temp, replace
+            try:
+                os.replace(p + ".tmp", p)
+                successes.append(p)
+            except OSError as exc:
+                errors.append({"path": p, "error": str(exc)})
+        freed = 0
+        # Estimate freed space
+        for p in successes:
+            try:
+                freed += os.stat(canonical).st_size
+            except OSError:
+                pass
+        record_history("dedup_hardlink", items=len(successes), failed=len(errors), freed_bytes=freed, scope="duplicates")
+        invalidate_suggestions()
+        return {"action": "hardlink", "canonical": canonical, "success": successes, "errors": errors}
+    elif action == "trash":
+        if not username:
+            raise HTTPException(status_code=400, detail="Trash mode needs an authenticated account")
+        op_id = await files_service.start_trash_operation(paths, username)
+        task_registry.spawn(_watch_file_op(op_id, "dedup_trash", len(paths), 0), name=f"dedup-watch-{op_id}")
+        logger.info("Dedup moved %d path(s) to trash (op=%s)", len(paths), op_id)
+        return {"ok": True, "mode": "trash", "op_id": op_id, "paths": paths}
+    elif action == "keep_newest":
+        # Determine newest by mtime
+        def mtime(p):
+            try:
+                return os.stat(p).st_mtime
+            except OSError:
+                return 0
+        sorted_paths = sorted(paths, key=mtime, reverse=True)
+        canonical = keep_path or sorted_paths[0]
+        # Ensure canonical is in list
+        if canonical not in sorted_paths:
+            canonical = sorted_paths[0]
+        to_delete = [p for p in sorted_paths if p != canonical]
+        if not to_delete:
+            return {"action": "keep_newest", "canonical": canonical, "deleted": []}
+        # Delete to trash if username provided else permanent?
+        # For safety, move to trash if user provided
+        if username:
+            op_id = await files_service.start_trash_operation(to_delete, username)
+            task_registry.spawn(_watch_file_op(op_id, "dedup_keep_newest", len(to_delete), 0), name=f"dedup-watch-{op_id}")
+            logger.info("Dedup keep_newest moved %d path(s) to trash (op=%s)", len(to_delete), op_id)
+            return {"ok": True, "mode": "trash", "op_id": op_id, "canonical": canonical, "paths": to_delete}
+        else:
+            # Permanent delete
+            result = await asyncio.to_thread(_delete_sync, to_delete)
+            record_history("dedup_keep_newest", items=len(result["deleted"]), failed=len(result["errors"]), freed_bytes=result["freed_bytes"], scope="duplicates")
+            invalidate_suggestions()
+            return {"action": "keep_newest", "canonical": canonical, "deleted": result["deleted"], "errors": result["errors"]}
+    else:
+        raise HTTPException(status_code=400, detail="action must be 'hardlink', 'trash' or 'keep_newest'")
+
+
 __all__ = [
     "CLEANABLE_CACHES",
     "MAX_DELETE_PATHS",
@@ -1001,6 +1220,7 @@ __all__ = [
     "invalidate_suggestions",
     "protected_reason",
     "record_history",
+    "resolve_duplicates",
     "scan_sync",
     "start_scan",
     "top_files_sync",
