@@ -1,0 +1,39 @@
+{
+  "source": "Synology DSM",
+  "export_version": "1.0",
+  "shares": [
+    {
+      "name": "Documents",
+      "path": "/volume1/Documents",
+      "size": 10485760,
+      "hash": "abc123def456",
+      "read_only": false
+    },
+    {
+      "name": "Media",
+      "path": "/volume1/Media",
+      "size": 52428800,
+      "hash": "def456abc123",
+      "read_only": false
+    },
+    {
+      "name": "Backup",
+      "path": "/volume1/Backup",
+      "size": 209715200,
+      "hash": "123abc456def",
+      "read_only": true
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "uid": 1001,
+      "gid": 1001
+    },
+    {
+      "username": "bob",
+      "uid": 1002,
+      "gid": 1002
+    }
+  ]
+}
