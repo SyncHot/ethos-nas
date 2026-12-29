@@ -6,6 +6,8 @@
 `POST   /api/system/os-image/download`  — download the rootfs artifact (admin)
 `POST   /api/system/os-image/install`   — write the standby slot (admin)
 `DELETE /api/system/os-image/download`  — remove the downloaded image (admin)
+`GET    /api/system/os-image/settings`  — read OS image index URL / pubkey (admin)
+`PUT    /api/system/os-image/settings`  — persist OS image index URL / pubkey (admin)
 
 The backend never writes a disk: it downloads and verifies, the root helper
 `ethos-os-image apply` verifies again and writes the inactive slot. See
@@ -72,5 +74,18 @@ async def os_image_install() -> dict:
     logger.info("OS image install requested")
     try:
         return await os_image_service.install()
+    except os_image_service.OsImageError as exc:
+        _raise(exc)
+
+
+@router.get("/settings", dependencies=[Depends(require_admin)])
+async def os_image_settings_get() -> dict:
+    return os_image_service.get_settings()
+
+
+@router.put("/settings", dependencies=[Depends(require_admin)])
+async def os_image_settings_put(body: dict) -> dict:
+    try:
+        return os_image_service.set_settings(body)
     except os_image_service.OsImageError as exc:
         _raise(exc)

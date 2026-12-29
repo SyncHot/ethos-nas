@@ -484,7 +484,7 @@ function _refreshSystemIfVisible() {
 
 async function _renderSystemBody(isCurrent) {
     const isAdmin = _isAdmin();
-    const [data, applyState, imageData] = await Promise.all([
+    const [data, applyState, imageData, imageSettings] = await Promise.all([
         apiRequest('/api/system/os-update').catch((err) => {
             logError('Settings: OS update status unavailable', err?.detail || err?.message);
             return null;
@@ -495,6 +495,10 @@ async function _renderSystemBody(isCurrent) {
         }),
         apiRequest('/api/system/os-image').catch((err) => {
             logError('Settings: OS image status unavailable', err?.detail || err?.message);
+            return null;
+        }),
+        apiRequest('/api/system/os-image/settings').catch((err) => {
+            logError('Settings: OS image settings unavailable', err?.detail || err?.message);
             return null;
         }),
     ]);
@@ -597,6 +601,7 @@ async function _renderSystemBody(isCurrent) {
                 <div class="ui-row">
                     ${isAdmin
                         ? `<button class="ui-btn small" data-action="os-image-check" data-testid="settings-os-image-check">${uiIcon('refresh', ICON_SIZES.sm)} Check</button>
+                           <button class="ui-btn small" data-action="os-image-settings" data-testid="settings-os-image-settings">${uiIcon('wrench', ICON_SIZES.sm)} Configure</button>
                            <button class="ui-btn small" data-action="os-image-download" data-testid="settings-os-image-download" ${imageAb && imageAvailable && !imageReady && !imageBusy ? '' : 'hidden'}>${uiIcon('download', ICON_SIZES.sm)} Download</button>
                            <button class="ui-btn small primary" data-action="os-image-install" data-testid="settings-os-image-install" ${imageAb && imageReady && !imageBusy && !imageStaged ? '' : 'hidden'}>${uiIcon('disk', ICON_SIZES.sm)} Install to standby</button>
                            <button class="ui-btn small danger" data-action="os-image-reboot" data-testid="settings-os-image-reboot" ${imageStaged ? '' : 'hidden'}>${uiIcon('refresh', ICON_SIZES.sm)} Reboot to apply</button>`
@@ -612,6 +617,12 @@ async function _renderSystemBody(isCurrent) {
                     : ''}
                 ${imageData?.slots?.last_result?.status
                     ? `<div class="ui-list-row"><span class="ui-tag ${imageData.slots.last_result.status === 'rolled_back' ? 'is-warn' : 'is-ok'}">last</span><span class="ui-list-row-main">${escapeHtml(imageData.slots.last_result.status)}${imageData.slots.last_result.at ? ` · ${_relTime(imageData.slots.last_result.at)}` : ''}</span></div>`
+                    : ''}
+                ${isAdmin && imageSettings
+                    ? `<div class="ui-list-row"><span class="ui-tag is-info">index</span><span class="ui-list-row-main">${escapeHtml(imageSettings.index_url?.value || '')}${imageSettings.index_url?.source ? ` · ${escapeHtml(imageSettings.index_url.source)}` : ''}${imageSettings.env_overridden ? ' · overridden by env' : ''}</span></div>`
+                    : ''}
+                ${isAdmin && imageSettings
+                    ? `<div class="ui-list-row"><span class="ui-tag is-info">pubkey</span><span class="ui-list-row-main">${escapeHtml(imageSettings.pubkey?.value || '')}${imageSettings.pubkey?.source ? ` · ${escapeHtml(imageSettings.pubkey.source)}` : ''}</span></div>`
                     : ''}
             </div>
         </section>
@@ -697,6 +708,14 @@ async function _renderSystemBody(isCurrent) {
         }
         renderSection('system');
     });
+    shell.view.querySelector('[data-action="os-image-settings"]')?.addEventListener('click', async () => {
+        try {
+            await _openOsImageSettingsModal();
+        } catch (err) {
+            logError('Settings: OS image settings failed', err?.detail || err?.message);
+            notify({ kind: 'error', title: 'Settings failed', message: err?.detail || err?.message || 'Unknown error' });
+        }
+    });
     shell.view.querySelector('[data-action="os-image-download"]')?.addEventListener('click', async () => {
         try {
             await apiRequest('/api/system/os-image/download', { method: 'POST' });
@@ -739,6 +758,60 @@ async function _installOsImage() {
         return;
     }
     _watchOsImageInstall();
+}
+
+async function _openOsImageSettingsModal() {
+    let settings;
+    try {
+        settings = await apiRequest('/api/system/os-image/settings');
+    } catch (err) {
+        logError('Settings: OS image settings fetch failed', err?.detail || err?.message);
+        showAlert('Settings unavailable', err?.detail || err?.message || 'Unknown error');
+        return;
+    }
+    const envOverridden = settings.env_overridden === true;
+    const currentUrl = settings.index_url?.value || '';
+    const currentPubkey = settings.pubkey?.raw || '';
+    const urlSource = settings.index_url?.source || 'default';
+    const pubkeySource = settings.pubkey?.source || 'default';
+    const note = envOverridden ? 'Settings are overridden by environment variables and cannot be changed from the UI.' : '';
+    const formHtml = `
+        <label>Index URL
+            <input type="url" name="os-image-url" data-testid="os-image-url" value="${escapeAttr(currentUrl)}" ${envOverridden ? 'disabled' : ''} placeholder="https://.../index.json">
+        </label>
+        <label>Public key (Ed25519 base64)
+            <input type="text" name="os-image-pubkey" data-testid="os-image-pubkey" value="${escapeAttr(currentPubkey)}" ${envOverridden ? 'disabled' : ''} placeholder="...==">
+        </label>
+        <div class="ui-muted" style="margin-top:8px">Source: ${escapeHtml(urlSource)} / ${escapeHtml(pubkeySource)}</div>
+        ${note ? `<div class="ui-muted" style="color:var(--color-warn)">${escapeHtml(note)}</div>` : ''}
+    `;
+    const values = await showFormModal('EthOS OS image settings', formHtml, {
+        confirmLabel: 'Save',
+        cancelLabel: 'Cancel',
+        validate: (vals) => {
+            const url = (vals['os-image-url'] || '').trim();
+            const pubkey = (vals['os-image-pubkey'] || '').trim();
+            if (!url.startsWith('https://')) return 'Index URL must start with https://';
+            try {
+                atob(pubkey);
+            } catch {
+                return 'Public key must be valid base64';
+            }
+            return null;
+        },
+    });
+    if (!values) return;
+    try {
+        await apiRequest('/api/system/os-image/settings', {
+            method: 'PUT',
+            body: { index_url: values['os-image-url'], pubkey: values['os-image-pubkey'] },
+        });
+        notify({ kind: 'success', title: 'OS image settings saved', message: 'Index URL and public key updated.' });
+        _refreshSystemIfVisible();
+    } catch (err) {
+        logError('Settings: OS image settings save failed', err?.detail || err?.message);
+        showAlert('Save failed', err?.detail || err?.message || 'Unknown error');
+    }
 }
 
 function _watchOsImageDownload() {

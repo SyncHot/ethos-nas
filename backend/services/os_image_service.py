@@ -91,6 +91,19 @@ def _save_state(state: dict) -> None:
     _store().save(state)
 
 
+def _settings_store() -> json_store.Store:
+    return json_store.get(_state_dir() / "os-image-settings.json", dict, version=1)
+
+
+def _load_settings() -> dict:
+    data = _settings_store().load()
+    return data if isinstance(data, dict) else {}
+
+
+def _save_settings(data: dict) -> None:
+    _settings_store().save(data)
+
+
 def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(timespec="seconds")
 
@@ -267,6 +280,80 @@ def status() -> dict:
         "install": install_status(),
         "check_hours": settings.OS_IMAGE_CHECK_HOURS,
     }
+
+
+def get_settings() -> dict:
+    import os as _os
+    from urllib.parse import urlparse
+    settings_data = _load_settings()
+    env_url = _os.getenv("ETHOS_OS_IMAGE_INDEX_URL")
+    env_pubkey = _os.getenv("ETHOS_OS_IMAGE_PUBKEY")
+    # index URL
+    if env_url:
+        url_value = env_url
+        url_source = "env"
+    elif settings_data.get("index_url"):
+        url_value = settings_data.get("index_url")
+        url_source = "store"
+    else:
+        url_value = settings.OS_IMAGE_INDEX_URL
+        url_source = "default"
+    # pubkey
+    if env_pubkey:
+        pubkey_value = env_pubkey
+        pubkey_source = "env"
+    elif settings_data.get("pubkey"):
+        pubkey_value = settings_data.get("pubkey")
+        pubkey_source = "store"
+    else:
+        pubkey_value = settings.OS_IMAGE_PUBKEY
+        pubkey_source = "default"
+    # mask pubkey for display (show first 8 chars)
+    try:
+        import base64
+        decoded = base64.b64decode(pubkey_value, validate=True)
+        if len(decoded) != 32:
+            # not a valid Ed25519 pubkey, keep as is
+            masked_pubkey = pubkey_value
+        else:
+            masked_pubkey = pubkey_value[:8] + "..." + pubkey_value[-8:]
+    except Exception:
+        masked_pubkey = "***"
+    return {
+        "index_url": {"value": url_value, "source": url_source},
+        "pubkey": {"value": masked_pubkey, "source": pubkey_source, "raw": pubkey_value},
+        "env_overridden": bool(env_url or env_pubkey),
+    }
+
+
+def set_settings(body: dict) -> dict:
+    import os as _os
+    from urllib.parse import urlparse
+    import base64
+    if _os.getenv("ETHOS_OS_IMAGE_INDEX_URL"):
+        raise OsImageError("OS image index URL is overridden by environment variable ETHOS_OS_IMAGE_INDEX_URL", 409)
+    if _os.getenv("ETHOS_OS_IMAGE_PUBKEY"):
+        raise OsImageError("OS image pubkey is overridden by environment variable ETHOS_OS_IMAGE_PUBKEY", 409)
+    settings_data = _load_settings()
+    # validate index URL
+    if "index_url" in body:
+        url = str(body.get("index_url") or "").strip()
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise OsImageError("Index URL must be a valid https:// URL", 400)
+        settings_data["index_url"] = url
+    # validate pubkey
+    if "pubkey" in body:
+        pubkey = str(body.get("pubkey") or "").strip()
+        try:
+            decoded = base64.b64decode(pubkey, validate=True)
+            if len(decoded) != 32:
+                raise OsImageError("Pubkey must decode to 32 bytes (Ed25519)", 400)
+        except Exception as exc:
+            raise OsImageError(f"Invalid pubkey: {exc}", 400)
+        settings_data["pubkey"] = pubkey
+    _save_settings(settings_data)
+    return get_settings()
 
 
 async def check(force: bool = False) -> dict:
