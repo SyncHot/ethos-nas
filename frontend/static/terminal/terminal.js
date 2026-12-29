@@ -1144,11 +1144,27 @@ const keybarRepeatStoppers = [];    // filled by initKeyBar; fired on window blu
 const arrowHold = { btn: null };       // the arrow currently owning the hold
 const arrowControls = new Map();       // repeat key → {takeOver, yieldHold, stop}
 
+// #738 — scrub anchor: hold keybar background and slide left/right to scrub arrows
+const scrubAnchor = { active: false, pointerId: null, startX: 0, currentArrow: null, moved: false };
+const SCRUB_THRESHOLD = 12; // px movement to start scrubbing
+
 function endArrowHold() {
     if (!arrowHold.btn) return;
     const controls = arrowControls.get(arrowHold.btn);
     if (controls) controls.stop();     // full stop: timers + disarm (#593/#594)
     arrowHold.btn = null;
+}
+
+function stopScrubAnchor() {
+    if (!scrubAnchor.active) return;
+    if (scrubAnchor.currentArrow) {
+        const controls = arrowControls.get(scrubAnchor.currentArrow);
+        if (controls) controls.stop();
+        scrubAnchor.currentArrow = null;
+    }
+    scrubAnchor.active = false;
+    scrubAnchor.pointerId = null;
+    scrubAnchor.moved = false;
 }
 
 // The arrow key whose rect contains the point, with a tolerance that covers the
@@ -1443,6 +1459,43 @@ function initKeyBar() {
             lastBgTapAt = now;
         }
     });
+
+    // #738 — scrub anchor: hold background and slide left/right to scrub arrows
+    els.keybar.addEventListener('pointerdown', (e) => {
+        if (keybarEditing) return;
+        if (e.target instanceof Element && e.target.closest('.term-key')) return;
+        e.preventDefault();
+        try { e.target.setPointerCapture(e.pointerId); } catch {}
+        scrubAnchor.active = true;
+        scrubAnchor.pointerId = e.pointerId;
+        scrubAnchor.startX = e.clientX;
+        scrubAnchor.moved = false;
+        scrubAnchor.currentArrow = null;
+    });
+    els.keybar.addEventListener('pointermove', (e) => {
+        if (!scrubAnchor.active || e.pointerId !== scrubAnchor.pointerId) return;
+        const deltaX = e.clientX - scrubAnchor.startX;
+        if (Math.abs(deltaX) < SCRUB_THRESHOLD && !scrubAnchor.moved) return;
+        scrubAnchor.moved = true;
+        const direction = deltaX > 0 ? 'right' : 'left';
+        const arrowBtn = [...els.keybar.querySelectorAll('.term-key[data-repeat][data-dir]')].find(btn => btn.dataset.dir === direction);
+        if (!arrowBtn) return;
+        if (scrubAnchor.currentArrow === arrowBtn) return;
+        if (scrubAnchor.currentArrow) {
+            const prevControls = arrowControls.get(scrubAnchor.currentArrow);
+            if (prevControls) prevControls.yieldHold();
+        }
+        const controls = arrowControls.get(arrowBtn);
+        if (controls) {
+            controls.takeOver();
+            scrubAnchor.currentArrow = arrowBtn;
+        }
+    });
+    const stopScrub = () => { stopScrubAnchor(); };
+    els.keybar.addEventListener('pointerup', (e) => { if (scrubAnchor.active && e.pointerId === scrubAnchor.pointerId) stopScrub(); });
+    els.keybar.addEventListener('pointercancel', (e) => { if (scrubAnchor.active && e.pointerId === scrubAnchor.pointerId) stopScrub(); });
+    els.keybar.addEventListener('pointerleave', () => { if (scrubAnchor.active) stopScrub(); });
+    keybarRepeatStoppers.push(stopScrub);
 
     // #597 — load/apply the stored layout and wire the editor (menu entry +
     // panel buttons). The default layout keeps the historic DOM order.
