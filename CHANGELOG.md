@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.9] - 2026-12-29
+
+### Added
+
+- **App Drawer organization** (#725) — the drawer now groups apps into categories (packages use
+  their manifest `category`, core apps a fixed map), pins favourites to a starred top row, allows
+  drag-reordering via a grip handle on each tile (order persists per user), and hides unused apps
+  in a collapsible Hidden section that can be restored at any time. Everything syncs per account
+  and survives sessions and devices.
+
 ## [2.93.8] - 2026-12-29
 
 ### Added
