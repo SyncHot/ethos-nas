@@ -880,6 +880,43 @@
     .ui-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ui-grid-2, .ui-fields { grid-template-columns: 1fr; }
     .ui-wp-preview { width: 100%; max-width: 240px; }
+
+    /* Tables → cards on narrow screens (responsive audit ≤780 px) */
+    .ui-table-wrap { overflow: visible; }
+    .ui-table { display: block; }
+    .ui-table thead { display: none; }
+    .ui-table tbody { display: block; }
+    .ui-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: var(--space-sm);
+        padding: var(--space-lg);
+        border: 1px solid var(--ui-border);
+        border-radius: var(--ui-radius-xl);
+        margin-bottom: var(--space-md);
+        background: var(--ui-panel);
+    }
+    .ui-table td {
+        display: contents;
+        padding: 0;
+        border: 0;
+    }
+    .ui-table td::before {
+        content: attr(data-label);
+        font-size: var(--font-xs);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-3);
+        grid-column: 1;
+    }
+    .ui-table td > * {
+        grid-column: 2;
+    }
+    .ui-table .ui-btn {
+        min-height: 44px;
+        min-width: 44px;
+        padding: var(--space-md) var(--space-xl);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
