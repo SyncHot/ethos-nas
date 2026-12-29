@@ -125,8 +125,8 @@ jobs:
     timeout-minutes: 10
     container:
       image: docker.io/library/debian:bookworm
-    # Publish per-commit to avoid queue starvation; each commit can publish in parallel.
-    # The global publish-ethos-nas queue is kept for safety, but we allow parallel runs per SHA.
+    # Publish per-commit to avoid queue starvation
+    # Parallel runs per SHA, no global blocking
     concurrency:
       group: publish-ethos-nas-${{ github.sha }}
       cancel-in-progress: false
@@ -149,7 +149,8 @@ jobs:
         run: |
           test -n "${GH_PUBLISH_TOKEN}" || { echo "GH_PUBLISH_TOKEN secret is not configured"; exit 1; }
           # Idempotent: skip if commit already exists on GitHub
-          remote_sha=$(git ls-remote "https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git" HEAD | awk '{print $1}')
+          remote_url="https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git"
+          remote_sha=$(git ls-remote "$remote_url" HEAD | awk '{print $1}')
           local_sha=$(git rev-parse HEAD)
           if [ "$remote_sha" = "$local_sha" ]; then
             echo "Commit $local_sha already present on GitHub, skipping push"
