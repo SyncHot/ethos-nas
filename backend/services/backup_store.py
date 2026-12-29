@@ -121,6 +121,7 @@ def norm_options(raw, btype: str) -> dict:
         "exclude_defaults": bool(raw.get("exclude_defaults", True)),
         "preserve_acls": bool(raw.get("preserve_acls", True)),
         "min_free_gb": _as_int(raw.get("min_free_gb"), 5, 0, 100_000),
+        "protect": bool(raw.get("protect", False)),
     }
     if btype == "packages":
         wanted = raw.get("packages")
