@@ -101,6 +101,7 @@ from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
 from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
+from backend.routers.fleet import router as fleet_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -916,6 +917,7 @@ app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SS
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
+app.include_router(fleet_router, prefix="/api/fleet", tags=["Fleet"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────

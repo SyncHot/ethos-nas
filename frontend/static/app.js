@@ -45,6 +45,7 @@ import { renderSharingPage } from './apps/sharing.js';
 import { renderAuditPage } from './apps/audit.js';
 import { renderAccessControlPage } from './apps/access-control.js';
 import { openPodcastApp } from './apps/podcast.js';
+import { renderFleetPage } from './apps/fleet.js';
 
 // ── Intentional window.* globals (#214 / #30c) — documented in core/globals.js;
 // do not add new ones without a ticket.
@@ -60,7 +61,7 @@ const RENDERERS = {
     audit: renderAuditPage, smart: renderSmartPage, services: renderServicesPage, cron: renderCronPage,
     security: renderAccessControlPage, search: renderSearchPage,
     'shared-links': renderShareLinksPage, sharing: renderSharingPage,
-    podcast: openPodcastApp,
+    podcast: openPodcastApp, fleet: renderFleetPage,
 };
 
 function _openAppWrapper(appId) {
