@@ -1,0 +1,70 @@
+"""Site-to-site VPN wizard API.
+
+Provides endpoints for pairing two EthOS NAS devices via WireGuard site-to-site.
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.services.s2s_vpn_service import (
+    create_pair,
+    get_pair,
+    list_pairs,
+    verify_pair,
+)
+
+router = APIRouter(prefix="/api/s2s-vpn", tags=["s2s-vpn"])
+
+
+class PairCreate(BaseModel):
+    name: str
+    remote_host: str
+    remote_pubkey: str
+
+
+class PairResponse(BaseModel):
+    id: str
+    name: str
+    remote_host: str
+    status: str
+
+
+@router.get("/pairs")
+def api_list_pairs():
+    pairs = list_pairs()
+    return {"pairs": pairs}
+
+
+@router.post("/pairs")
+def api_create_pair(payload: PairCreate):
+    if not payload.name or not payload.remote_host or not payload.remote_pubkey:
+        raise HTTPException(status_code=400, detail="name, remote_host and remote_pubkey are required")
+    pair = create_pair(payload.name, payload.remote_host, payload.remote_pubkey)
+    return {"pair": pair}
+
+
+@router.get("/pairs/{pair_id}")
+def api_get_pair(pair_id: str):
+    pair = get_pair(pair_id)
+    if not pair:
+        raise HTTPException(status_code=404, detail="Pair not found")
+    return {"pair": pair}
+
+
+@router.post("/pairs/{pair_id}/verify")
+def api_verify_pair(pair_id: str):
+    try:
+        result = verify_pair(pair_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"result": result}
+
+
+@router.get("/pairs/{pair_id}/qr")
+def api_qr_pair(pair_id: str):
+    pair = get_pair(pair_id)
+    if not pair:
+        raise HTTPException(status_code=404, detail="Pair not found")
+    from backend.services.s2s_vpn_service import generate_qr_payload
+    payload = generate_qr_payload(pair)
+    return {"pair_id": pair_id, "qr_payload": payload, "qr_url": f"https://api.qrserver.com/v1/create-qr-code/?data={payload}"}
