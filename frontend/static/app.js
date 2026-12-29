@@ -5,8 +5,6 @@ import { loadRemoteLayout, ensureTrashPinned } from './core/desktop-layout.js';
 import { loadRemoteWallpaper } from './core/wallpaper.js';
 import { initDesktopTrash, openTrashFromDesktop } from './core/desktop-trash.js';
 import { delegate } from './core/delegate.js';
-
-// ── App Drawer ────────────────────────────────────────────────────────────
 import { initAppDrawer, refreshPackageIcons } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
 import { openApp as _openApp, initTopbarMenu, initWindowChrome, renderTaskbar } from './core/window-manager.js';
