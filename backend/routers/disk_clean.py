@@ -46,8 +46,8 @@ class ScanRequest(BaseModel):
 
     path: str = Field(default="/home", min_length=1)
     depth: int = Field(default=2, ge=1, le=5)
-    mode: Literal["tree", "files"] = "tree"
-    limit: int = Field(default=25, ge=1, le=100)
+    mode: Literal["tree", "files", "duplicates"] = "tree"
+    limit: int = Field(default=25, ge=1, le=100000000)
 
     model_config = {"extra": "forbid"}
 
@@ -83,6 +83,16 @@ class CacheCleanRequest(BaseModel):
     """
 
     areas: list[str] = Field(..., min_length=1, max_length=10)
+
+    model_config = {"extra": "forbid"}
+
+
+class DuplicateResolveRequest(BaseModel):
+    """Body for POST /duplicates/resolve."""
+
+    paths: list[str] = Field(..., min_length=1, max_length=svc.MAX_DELETE_PATHS)
+    action: Literal["hardlink", "trash", "keep_newest"]
+    keep_path: str | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -142,6 +152,13 @@ async def delete_paths(req: DeleteRequest, request: Request):
     """Delete paths — recoverable by default when `mode="trash"` is requested."""
     return await svc.delete_paths(
         req.paths, mode=req.mode, run_async=req.run_async, username=_username(request))
+
+
+@router.post("/duplicates/resolve")
+async def resolve_duplicates(req: DuplicateResolveRequest, request: Request):
+    """Resolve duplicate files by hardlink, trash, or keep newest."""
+    username = _username(request)
+    return await svc.resolve_duplicates(req.paths, req.action, req.keep_path, username)
 
 
 # ── Managed caches ───────────────────────────────────────────────────────────
