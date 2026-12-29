@@ -1,0 +1,10 @@
+{
+  "app.overview.title": "Przegląd systemu",
+  "app.overview.health": "Kontrole zdrowia i alerty systemowe",
+  "app.settings.title": "Ustawienia",
+  "app.settings.appearance": "Wygląd",
+  "app.settings.about": "O aplikacji",
+  "app.files.title": "Pliki",
+  "app.terminal.title": "Terminal",
+  "app.logs.title": "Podgląd logów"
+}

@@ -16,6 +16,7 @@ import { mountShell } from '../core/ui-shell.js';
 import { consumeContext } from '../core/app-links.js';
 import { getShellVariant, setShellVariant, SHELL_VARIANTS } from '../core/shell-variant.js';  // issue 152
 import { openLogs } from './logs.js';
+import { initI18n, setLocale, getLocale } from '../core/i18n.js';
 import {
     WALLPAPER_IDS, CUSTOM_ID, DEFAULT_WALLPAPER,
     saveWallpaper, uploadCustomWallpaper, resetWallpaper, customImageUrl,
@@ -1214,7 +1215,19 @@ function _passwordFieldsHtml() {
         <div class="ui-field full"><label>Password</label>
             <input class="ui-input" type="password" name="password" autocomplete="new-password" aria-label="Password" data-testid="settings-users-password-input"></div>
         <div class="ui-field full"><label>Confirm password</label>
-            <input class="ui-input" type="password" name="confirm" autocomplete="new-password" aria-label="Confirm password" data-testid="settings-users-password-confirm"></div>`;
+            <input class="ui-input" type="password" name="confirm" autocomplete="new-password" aria-label="Confirm password" data-testid="settings-users-password-confirm">
+            <section class="ui-panel">
+                <h2>${uiIcon('globe', ICON_SIZES.md)} Language</h2>
+                <p class="ui-muted">Choose UI language for this account.</p>
+                <div class="ui-panel-body ui-row">
+                    <select class="ui-select" data-testid="settings-lang-select">
+                        <option value="en">English</option>
+                        <option value="pl">Polski</option>
+                    </select>
+                    <button class="ui-btn small" data-action="lang-save">Save</button>
+                </div>
+            </section>
+</div>`;
 }
 
 function _passwordProblem(values) {
@@ -1451,6 +1464,7 @@ function _tokenInfo() {
 // ════════════════════════════════════════════════════════════════════════════
 
 async function renderAppearance(isCurrent) {
+    await initI18n();
     let current = DEFAULT_WALLPAPER;
     let hasCustom = false;
     try {
@@ -1505,6 +1519,28 @@ async function renderAppearance(isCurrent) {
                 </div>
             </section>
         </div>`;
+
+    // Language selector
+    const langSelect = shell.view.querySelector('[data-testid="settings-lang-select"]');
+    if (langSelect) {
+        langSelect.value = getLocale();
+        langSelect.addEventListener('change', () => {
+            // value updated via UI
+        });
+    }
+    shell.view.querySelectorAll('[data-action="lang-save"]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const sel = shell.view.querySelector('[data-testid="settings-lang-select"]');
+            if (!sel) return;
+            const locale = sel.value;
+            try {
+                await setLocale(locale);
+                notify({ kind: 'success', message: 'Language updated' });
+            } catch (e) {
+                notify({ kind: 'error', message: 'Failed to save language' });
+            }
+        });
+    });
 
     if (hasCustom) {
         const preview = shell.view.querySelector('[data-wp-preview]');
