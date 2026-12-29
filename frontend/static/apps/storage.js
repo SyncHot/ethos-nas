@@ -824,7 +824,7 @@ async function openShareSnapshotDialog(shares) {
         confirmLabel: 'Create',
         bodyHtml: `
             <div style="${FIELD_LABEL}">Shared folder</div>
-            <select class="ethos-modal-input" name="key" style="margin-top:4px;">${options}</select>
+            <select class="ethos-modal-input" name="key" aria-label="Key" style="margin-top:4px;">${options}</select>
             <div style="${FIELD_LABEL};margin-top:10px;">Note (optional)</div>
             <input class="ethos-modal-input" name="note" maxlength="200" placeholder="before upgrade…" style="margin-top:4px;">
             <p style="${FIELD_NOTE}">btrfs shares get a read-only subvolume snapshot; other filesystems get a hardlink snapshot that survives deletion (in-place edits are not reverted).</p>`,

@@ -1220,7 +1220,7 @@ function _passwordFieldsHtml() {
                 <h2>${uiIcon('globe', ICON_SIZES.md)} Language</h2>
                 <p class="ui-muted">Choose UI language for this account.</p>
                 <div class="ui-panel-body ui-row">
-                    <select class="ui-select" data-testid="settings-lang-select">
+                    <select class="ui-select" data-testid="settings-lang-select" aria-label="Language">
                         <option value="en">English</option>
                         <option value="pl">Polski</option>
                     </select>
