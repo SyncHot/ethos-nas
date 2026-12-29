@@ -651,7 +651,7 @@ function _getImageIndex(fullPath) {
 
 // ── File format detection (T-ED): shared by double-click dispatch, the
 // context menu and the preview so more formats open/preview/edit consistently.
-export const _IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg']);
+export const _IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.cr2', '.cr3', '.nef', '.arw', '.dng', '.orf', '.rw2']);
 export const _AUDIO_EXTS = new Set(['.mp3', '.ogg', '.oga', '.wav', '.flac', '.aac', '.m4a', '.opus', '.wma']);
 export const _VIDEO_EXTS = new Set(['.mp4', '.mkv', '.mov', '.avi', '.webm', '.flv', '.m4v', '.wmv', '.ts', '.mts']);
 
