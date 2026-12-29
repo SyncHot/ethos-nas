@@ -422,6 +422,10 @@ button, select, input { color: inherit; font: inherit; }
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
+/* issue 747: monospace font for special chars row */
+.term-cgroup .term-key {
+    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
 .term-key:hover { border-color: var(--accent); }
 .term-key:active { background: var(--surface-1); }
 .term-key-mod[aria-pressed="true"],
