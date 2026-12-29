@@ -216,11 +216,13 @@ async function loadUsbTab(isCurrent) {
                     const size = part.size_bytes ? formatBytes(part.size_bytes) : '—';
                     let status;
                     let mountButton = '';
+                    let backupButton = '';
                     if (!part.mountable) {
                         status = `<span class="ui-tag is-warn">${escapeHtml(part.fstype || 'unformatted')}</span>`;
                     } else if (part.mounted) {
                         status = `<span class="ui-tag is-ok">${escapeHtml(part.mountpoint)}</span>`;
                         mountButton = `<button class="ui-btn small" data-class="usb-unmount" data-device="${escapeAttr(part.device)}" data-testid="usb-unmount-${escapeAttr(part.name)}">Unmount</button>`;
+                        backupButton = canManage ? `<button class="ui-btn small primary" data-class="usb-backup" data-device="${escapeAttr(part.device)}" data-testid="usb-backup-${escapeAttr(part.name)}">Backup to USB</button>` : '';
                     } else {
                         status = `<span class="ui-tag is-warn">Not mounted${part.last_mountpoint ? ` (was ${escapeHtml(part.last_mountpoint)})` : ''}</span>`;
                         mountButton = `<button class="ui-btn small primary" data-class="usb-mount" data-device="${escapeAttr(part.device)}" data-folder="${escapeAttr(part.last_mountpoint || part.label || (`usb_${part.name}`))}" data-testid="usb-mount-${escapeAttr(part.name)}">Mount</button>`;
@@ -233,6 +235,7 @@ async function loadUsbTab(isCurrent) {
                         ${part.managed ? '<span class="ui-tag is-ok">Persistent</span>' : ''}
                         <span class="ui-list-row-main">${status}</span>
                         ${canManage ? mountButton : ''}
+                        ${backupButton || ''}
                         ${canManage && part.mountable ? `<button class="ui-btn small" data-class="usb-relabel" data-device="${escapeAttr(part.device)}" data-label="${escapeAttr(part.label || '')}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-relabel-${escapeAttr(part.name)}">Rename</button>` : ''}
                         ${canManage ? `<button class="ui-btn small" data-class="usb-format" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.name)}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-format-${escapeAttr(part.name)}">Format</button>` : ''}
                         ${canManage ? `<button class="ui-btn small danger" data-class="usb-delete" data-device="${escapeAttr(part.device)}" data-testid="usb-delete-${escapeAttr(part.name)}">Delete</button>` : ''}
@@ -302,6 +305,9 @@ function _wireUsbActions(content) {
     });
     content.querySelectorAll('[data-class="usb-unmount"]').forEach((btn) => {
         btn.addEventListener('click', () => usbUnmountAction(btn));
+    });
+    content.querySelectorAll('[data-class="usb-backup"]').forEach((btn) => {
+        btn.addEventListener('click', () => usbBackupAction(btn));
     });
     content.querySelectorAll('[data-class="usb-relabel"]').forEach((btn) => {
         btn.addEventListener('click', () => openRelabelDialog(btn.dataset.device, btn.dataset.label || '', btn.dataset.fstype || ''));
@@ -1131,6 +1137,44 @@ async function usbUnmountAction(btn) {
         btn.innerHTML = previous;
         return;
     }
+    _runSection('usb');
+}
+
+async function usbBackupAction(btn) {
+    const device = btn.dataset.device;
+    const values = await showFormModal({
+        title: 'One-touch backup to USB',
+        confirmLabel: 'Start backup',
+        bodyHtml: `
+            <p style="margin:0 0 14px;font-size:13px;color:var(--text-2);line-height:1.6;">Backup data to ${escapeHtml(device)}? The USB drive must be mounted. The backup will be written to /mnt/.../backup and verified after completion.</p>
+            <div style="${FIELD_LABEL}">Source path</div>
+            <input class="ethos-modal-input" name="source" placeholder="/home or /data" style="margin-top:4px;">
+        `,
+    });
+    if (!values) return;
+    const source = (values.source || '').trim();
+    if (!source) {
+        notify({ kind: 'error', message: 'Source path is required' });
+        return;
+    }
+    const previous = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Starting...';
+    try {
+        const result = await apiRequest('/api/storage/usb/backup', {
+            method: 'POST',
+            body: { device, source },
+        });
+        notify({ kind: 'info', message: `Backup started (op ${result.op_id}) to ${result.mountpoint}` });
+    } catch (err) {
+        logError('Storage: USB backup failed', err?.detail || err?.message);
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Backup failed' });
+        btn.disabled = false;
+        btn.innerHTML = previous;
+        return;
+    }
+    btn.disabled = false;
+    btn.innerHTML = previous;
     _runSection('usb');
 }
 
