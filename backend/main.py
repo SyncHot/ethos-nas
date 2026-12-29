@@ -111,6 +111,7 @@ from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
 from backend.routers.sftp import router as sftp_router
 from backend.routers.watch_rules import router as watch_rules_router
+from backend.routers.snmp import router as snmp_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -945,6 +946,7 @@ app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["SFTP"])
 app.include_router(watch_rules_router, prefix="/api/watch-rules", tags=["Watch Rules"])
+app.include_router(snmp_router, prefix="/api/snmp", tags=["SNMP"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────

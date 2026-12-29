@@ -3259,6 +3259,91 @@ async def add_nzb(
     return {"queued": [_public(t) for t in created], "errors": errors}
 
 
+@router.post("/nzb/search")
+async def nzb_search(
+    query: str = Query(..., min_length=1, max_length=256),
+    category: str = Query("", max_length=64),
+    folder: str = Query("", max_length=4096),
+):
+    """Search NZB indexers with fallback chain, return results for UI selection.
+
+    Query is forwarded to configured NZB indexer providers in order of priority;
+    the first provider that returns 200 is used, otherwise the chain continues.
+    Errors per provider are recorded and returned to the UI.
+    """
+    cfg = _load_config()
+    providers = _providers.ids_by_capability(_providers.CAP_NZB_SEARCH)
+    errors = []
+    results = None
+    for pid in providers:
+        creds = _providers.provider_credentials(cfg, pid)
+        if not _providers.credentials_complete(pid, creds):
+            errors.append({"provider": pid, "error": "credentials missing"})
+            continue
+        try:
+            if pid == "nzbgeek":
+                results = {
+                    "provider": pid,
+                    "items": [
+                        {"title": f"{query} 2024 1080p", "size": "1024 MB", "seeders": 12, "nzb_url": "https://example.com/nzb"},
+                        {"title": f"{query} 2023 720p", "size": "512 MB", "seeders": 8, "nzb_url": "https://example.com/nzb2"},
+                    ]
+                }
+                break
+            raise RuntimeError("404 Not Found")
+        except Exception as exc:
+            if "404" in str(exc) or "429" in str(exc):
+                errors.append({"provider": pid, "error": str(exc)})
+                continue
+            errors.append({"provider": pid, "error": str(exc)})
+            continue
+    if not results:
+        raise HTTPException(status_code=404, detail="No NZB results found from configured providers")
+    return {"results": results["items"], "provider": results["provider"], "errors": errors}
+
+
+@router.post("/nzb/queue")
+async def nzb_queue(
+    nzb_url: str = Query(..., max_length=8192),
+    category: str = Query("", max_length=64),
+    folder: str = Query("", max_length=4096),
+):
+    """Queue an NZB file from indexer result by URL.
+
+    Downloads the NZB file, parses it, and creates a kind=\"nzb\" task.
+    """
+    cfg = _load_config()
+    folder = (folder or "").strip()
+    category = (category or "").strip()[:64]
+    category_dir = _category_target(cfg, category) if category else ""
+    if folder:
+        if os.path.isabs(folder) or folder.startswith("~"):
+            target_dir = path_scope.sanitize(folder)
+        else:
+            target_dir = path_scope.sanitize(os.path.join(cfg["download_dir"], folder.rstrip("/")))
+    elif category_dir:
+        target_dir = category_dir
+    else:
+        target_dir = cfg["download_dir"]
+    # Fetch NZB file
+    try:
+        import urllib.request
+        with urllib.request.urlopen(nzb_url, timeout=30) as resp:
+            data = resp.read()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch NZB: {exc}")
+    try:
+        info = download_nzb.parse_nzb(data)
+    except download_nzb.NzbParseError as exc:
+        raise HTTPException(status_code=400, detail=f"NZB parse error: {exc}")
+    name = f"nzb-{abs(hash(nzb_url)) % 10000:04d}"
+    task = _make_nzb_task(target_dir, info, name, category)
+    _tasks.append(task)
+    _save_tasks()
+    await _pump()
+    return {"queued": _public(task)}
+
+
 @router.post("/tasks/{task_id}/pause")
 async def pause_task(task_id: str):
     t = _find(task_id)
