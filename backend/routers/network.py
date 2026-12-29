@@ -196,6 +196,27 @@ async def stats_history(
     }
 
 
+@router.get("/traffic/devices")
+async def traffic_devices(
+    minutes: int = Query(default=60, ge=1, le=720),
+) -> dict:
+    """Top talkers per device (IP/MAC) aggregated over last `minutes`."""
+    from backend.services import traffic_accounting_service as tas
+
+    return await asyncio.to_thread(tas.get_history, minutes)
+
+
+@router.get("/traffic/shares")
+async def traffic_shares(
+    minutes: int = Query(default=60, ge=1, le=720),
+) -> dict:
+    """Per-share traffic counters (SMB/NFS) aggregated over last `minutes`."""
+    from backend.services import traffic_accounting_service as tas
+
+    data = await asyncio.to_thread(tas.get_history, minutes)
+    return {"shares": data["shares"], "samples_count": data["samples_count"], "now": data["now"]}
+
+
 # ── LAN / Wi-Fi selection (NetworkManager via root helper) ───────────────────
 
 

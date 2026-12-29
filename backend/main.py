@@ -295,6 +295,10 @@ async def lifespan(app: FastAPI):
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
+    # Per-device / per-share traffic accounting sampler
+    from backend.services import traffic_accounting_service as _traffic_accounting
+    _traffic_accounting.start_traffic_accounting_sampler()
+
     # Built-in DDNS updater (#146): keeps a DNS record on the current public IP.
     from backend.services import ddns_service as _ddns_service
 
@@ -467,6 +471,8 @@ async def lifespan(app: FastAPI):
 
     await _shutdown_policy_stop.stop_checker()
     await stop_net_stats_sampler()
+    from backend.services import traffic_accounting_service as _traffic_accounting_stop
+    await _traffic_accounting_stop.stop_traffic_accounting_sampler()
     from backend.services import ddns_service as _ddns_service_stop
 
     await _ddns_service_stop.stop_checker()
