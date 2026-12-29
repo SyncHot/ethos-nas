@@ -611,10 +611,18 @@ def verify(provider: str, creds: dict) -> dict:
 
 
 def account_info(provider: str, creds: dict) -> dict:
-    """Live account summary (tb7.pl only today); {} for other providers."""
+    """Live account summary for debrid providers (tb7.pl and Real/All/TorBox)."""
     if provider == "tb7":
         return tb7.account_info(creds)
-    return {}
+    key = primary_secret(provider, creds)
+    if not key:
+        return {}
+    try:
+        return debrid.account_info(provider, key)
+    except Exception:
+        # Non-fatal: account info is best-effort, do not break the provider catalogue
+        logger.warning("Could not fetch account info for %s", provider, exc_info=True)
+        return {}
 
 
 def cached_account(provider: str, creds: dict) -> dict:

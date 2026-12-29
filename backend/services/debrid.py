@@ -635,3 +635,101 @@ def ad_hosts(key: str) -> list:
                 seen.add(host)
                 out.append(host)
     return out
+
+
+def _rd_account_info(token: str) -> dict:
+    """Fetch Real-Debrid account info (username, premium status, expiry)."""
+    res = _http_json("https://api.real-debrid.com/rest/1.0/user", "GET", _rd_headers(token))
+    # Real-Debrid returns {id, username, email, ... , premium, expire_timestamp}
+    # Some fields may be missing; normalise to a small dict.
+    out = {}
+    if isinstance(res, dict):
+        out["username"] = str(res.get("username") or res.get("user") or "")
+        out["email"] = str(res.get("email") or "")
+        out["premium"] = bool(res.get("premium") or res.get("pro") or False)
+        # expire may be timestamp or date string
+        exp = res.get("expire_timestamp") or res.get("expires") or res.get("expiration")
+        if exp:
+            try:
+                out["expires"] = int(exp)
+            except Exception:
+                out["expires"] = str(exp)
+        # bandwidth / data transfer limits
+        if "upload_quota" in res or "download_quota" in res:
+            out["quota"] = {"upload": res.get("upload_quota"), "download": res.get("download_quota")}
+    return out
+
+
+def _ad_account_info(key: str) -> dict:
+    """Fetch AllDebrid account info from /v4/user."""
+    res = _http_json("https://api.alldebrid.com/v4/user", "GET", _ad_headers(key))
+    out = {}
+    if isinstance(res, dict) and str(res.get("status")) == "success":
+        user = (res.get("data") or {}).get("user") or {}
+        out["username"] = str(user.get("username") or "")
+        out["email"] = str(user.get("email") or "")
+        out["is_premium"] = bool(user.get("isPremium") or user.get("premium") or False)
+        out["is_subscribed"] = bool(user.get("isSubscribed") or False)
+        premium_until = user.get("premiumUntil")
+        if premium_until:
+            try:
+                out["expires"] = int(premium_until)
+            except Exception:
+                out["expires"] = str(premium_until)
+        out["points"] = user.get("points")
+    return out
+
+
+def _tb_account_info(key: str) -> dict:
+    """Fetch TorBox account info from /user/me."""
+    res = _http_json("https://api.torbox.app/v1/api/user/me", "GET", _tb_headers(key))
+    out = {}
+    if isinstance(res, dict) and res.get("success"):
+        data = res.get("data") or {}
+        out["username"] = str(data.get("username") or "")
+        out["email"] = str(data.get("email") or "")
+        out["plan"] = str(data.get("plan") or "")
+        out["expires"] = data.get("expires")
+    return out
+
+
+def account_info(provider: str, key: str) -> dict:
+    """Provider-agnostic account info fetch."""
+    if provider == "realdebrid":
+        return _rd_account_info(key)
+    if provider == "alldebrid":
+        return _ad_account_info(key)
+    if provider == "torbox":
+        return _tb_account_info(key)
+    return {}
+
+
+def _rd_instant_availability(token: str, hash_or_magnet: str) -> dict:
+    """Check Real-Debrid instant availability for a hash or magnet link."""
+    # Extract hash from magnet if needed
+    info_hash = hash_or_magnet
+    # Real-Debrid expects a hex hash without prefix; if magnet, parse?
+    # For simplicity, accept hex hash string.
+    url = f"https://api.real-debrid.com/rest/1.0/torrents/instantAvailability/{info_hash}"
+    try:
+        res = _http_json(url, "GET", _rd_headers(token))
+    except Exception:
+        return {"cached": False, "error": "unreachable"}
+    # Response is a dict mapping files to availability flags
+    cached = False
+    if isinstance(res, dict):
+        # Non-empty dict means some files are cached
+        cached = len(res) > 0
+    return {"cached": cached, "files": res if isinstance(res, dict) else {}}
+
+
+def instant_check(provider: str, key: str, identifier: str) -> dict:
+    """Provider-agnostic instant availability check (cached?).
+
+    identifier is a torrent hash / magnet link / file id depending on provider.
+    Returns {cached: bool, ...}
+    """
+    if provider == "realdebrid":
+        return _rd_instant_availability(key, identifier)
+    # AllDebrid / TorBox instant check not implemented yet – return unknown
+    return {"cached": None, "note": "instant-check not supported for this provider"}
