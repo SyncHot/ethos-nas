@@ -19,5 +19,6 @@
   "app.cron.title": "Cron Jobs",
   "app.search.title": "Universal Search",
   "app.shared-links.title": "Shared Links",
-  "app.sharing.title": "Sharing"
+  "app.sharing.title": "Sharing",
+  "app.podcast.title": "Podcasts"
 }
