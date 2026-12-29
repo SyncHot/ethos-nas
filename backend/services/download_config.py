@@ -46,6 +46,7 @@ DEFAULT_CONFIG = {
     "duplicate_policy": "rename",  # rename | skip | overwrite when the target file exists
     "auto_extract": True,  # unpack completed archives next to the download
     "auto_extract_delete": True,  # remove archive sources after a successful extraction
+    "auto_cleanup_fake_torrent": False,  # remove bogus .torrent files after validation error (default off)
     "watch_folder": "",  # legacy single watch folder — migrated into watch_folders on load
     "watch_enabled": False,  # master switch for the watch-folder scanners
     "watch_folders": [  # watched dirs; entry: {name, folder, destination}
@@ -142,6 +143,7 @@ ENGINE_FIELDS = (
     "debrid",
     "nntp",
     "qb_api_key",
+    "auto_cleanup_fake_torrent",
 )
 USER_FIELDS = (
     "download_dir",
@@ -610,7 +612,7 @@ def _load_config() -> dict:
             merged["retry_delay"] = 60
         if merged.get("duplicate_policy") not in ("rename", "skip", "overwrite"):
             merged["duplicate_policy"] = "rename"
-        for flag in ("auto_extract", "auto_extract_delete"):
+        for flag in ("auto_extract", "auto_extract_delete", "auto_cleanup_fake_torrent"):
             if not isinstance(merged.get(flag), bool):
                 merged[flag] = bool(DEFAULT_CONFIG[flag])
         for key in ("schedule", "speed_limit"):

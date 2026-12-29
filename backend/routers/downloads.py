@@ -293,6 +293,7 @@ class SaveConfigRequest(BaseModel):
     duplicate_policy: str | None = None
     auto_extract: bool | None = None
     auto_extract_delete: bool | None = None
+    auto_cleanup_fake_torrent: bool | None = None
     watch_folders: list | None = None
     watch_enabled: bool | None = None
     schedule: dict | None = None
@@ -1811,6 +1812,19 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     ):
         reason = _validate_torrent_body(state["dest"])
         if reason:
+            # Auto-cleanup fake .torrent files after validation error (#797)
+            if cfg.get("auto_cleanup_fake_torrent") and not task.get("keep_for_diagnostics"):
+                try:
+                    path = state["dest"]
+                    if os.path.exists(path):
+                        os.remove(path)
+                        logger.info("Removed fake torrent file %s after validation error: %s", path, reason)
+                    part = path + ".part"
+                    if os.path.exists(part):
+                        os.remove(part)
+                        logger.info("Removed partial fake torrent file %s after validation error", part)
+                except Exception as exc:
+                    logger.warning("Could not remove fake torrent file %s after validation error: %s", state["dest"], exc)
             raise RuntimeError(reason)
     task["speed"] = 0
     # A completed transfer clears the retry state (#512) — a failure keeps the
@@ -3897,6 +3911,8 @@ async def save_config(request: Request, req: SaveConfigRequest):
     for flag in ("auto_extract", "auto_extract_delete"):
         if isinstance(payload.get(flag), bool):
             cfg[flag] = payload[flag]
+    if is_admin and isinstance(payload.get("auto_cleanup_fake_torrent"), bool):
+        cfg["auto_cleanup_fake_torrent"] = payload["auto_cleanup_fake_torrent"]
     if "watch_folders" in payload:
         raw = payload["watch_folders"]
         if isinstance(raw, list):
