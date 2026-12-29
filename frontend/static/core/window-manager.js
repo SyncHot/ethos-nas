@@ -49,7 +49,7 @@ function _hideSnapPreview() { if (_snapPreview) _snapPreview.classList.remove('a
 
 function _snapTarget(winEl, edge) {
     const TOPBAR_H = 36; // keep in sync with --topbar-h in index.html
-    const vw = window.innerWidth, vh = window.innerHeight - TOPBAR_H, hdrH = 48;
+    const vw = window.innerWidth, vh = window.innerHeight - TOPBAR_H;
     let l = 0, t = TOPBAR_H, w = vw, h = vh;
     switch (edge) {
         case 'top': w = vw; h = Math.floor(vh / 2); break;
@@ -145,7 +145,7 @@ export const MULTI_WINDOW_APPS = new Set(['files', 'editor']); // Files, Code Ed
 export function isMultiWindowApp(appId) { return MULTI_WINDOW_APPS.has(appId); }
 
 function _findOpenWindowByApp(appId) {
-    for (const [k, v] of openWindows.entries()) {
+    for (const [, v] of openWindows.entries()) {
         if (v.appId === appId && v.element && !v.element.classList.contains('closing')) return v;
     }
     return null;
@@ -252,7 +252,6 @@ export function openApp(appId, renderFn) {
     }
     if (titleTextSpan) { titleTextSpan.textContent = displayTitle; }
     // Add data-testid for the window title span when >1 instance is open
-    const winIdSuffix = uniqueId.toString().replace(/[^a-zA-Z0-9]/g, '');
     if (instanceNum > 1 && titleTextSpan) {
         titleTextSpan.setAttribute('data-testid', 'window-title-' + appId + '-' + instanceNum);
     }
@@ -278,15 +277,15 @@ export function openApp(appId, renderFn) {
 
 // T-MW helper: count windows of a given appId currently open
 function _countWindowsByApp(appId) {
-    let n = 0; for (const [k, v] of openWindows.entries()) { if (v.appId === appId) n++; } return n;
+    let n = 0; for (const [, v] of openWindows.entries()) { if (v.appId === appId) n++; } return n;
 }
 
 // T-MW helper: refresh all window title instance numbers when windows are opened/closed
 export function _refreshInstanceNumbers() {
     // Count per appId
-    const counts = {}; for (const [k, v] of openWindows.entries()) { counts[v.appId] = (counts[v.appId] || 0) + 1; }
+    const counts = {}; for (const [, v] of openWindows.entries()) { counts[v.appId] = (counts[v.appId] || 0) + 1; }
     let idx = {}; // reset index per app as we iterate
-    for (const [k, v] of openWindows.entries()) {
+    for (const [, v] of openWindows.entries()) {
         idx[v.appId] = (idx[v.appId] || 0) + 1;
         const n = idx[v.appId];
         if (v._titleText) {
@@ -321,7 +320,7 @@ export function focusWindow(el) {
     el.style.zIndex = maxZ + 1;
     el.classList.add('focused');
     el.style.opacity = '1';
-    for (const [k, v] of openWindows.entries()) { if (v.element === el) v.zIndex = maxZ + 1; }
+    for (const [, v] of openWindows.entries()) { if (v.element === el) v.zIndex = maxZ + 1; }
     // Focus happens on every mousedown, so this must not rebuild the bar: the
     // old code wiped and re-created every taskbar item each time a window was
     // clicked (TODO.md P3-07).
@@ -440,7 +439,7 @@ function _checkCloseGuard(winEl) {
     const entry = openWindows.get(winEl.id);
     if (!entry) return true;
     const guard = _closeGuards.get(entry.appId);
-    if (guard) { try { return guard(winEl) !== false; } catch (e) { return true; } }
+    if (guard) { try { return guard(winEl) !== false; } catch { return true; } }
     return true;
 }
 
@@ -448,7 +447,7 @@ export function closeWindowWin(btn) {
     const winEl = btn.closest('.app-window');
     if (!winEl) return;
     if (!_checkCloseGuard(winEl)) return; // app vetoed the close (e.g. unsaved changes)
-    document.querySelectorAll('img[src^="blob:"]').forEach(img => { try { URL.revokeObjectURL(img.src); } catch (e) {} });
+    document.querySelectorAll('img[src^="blob:"]').forEach(img => { try { URL.revokeObjectURL(img.src); } catch {} });
     winEl.classList.remove('focused', 'opening', 'restoring');
     winEl.classList.add('closing');
     const onEnd = () => {
@@ -801,13 +800,17 @@ export function initTopbarMenu() {
             if (!ok) return;
             try {
                 const res = await apiFetch('/api/system/restart', { method: 'POST' });
-                if (res.ok) showRestartOverlay();
+                // #751: the POST answers before os.execv — _stop_children_before_restart
+                // keeps the OLD server serving for several seconds. Without waitForDown
+                // the first probe hits that old server and reloads mid-restart, leaving a
+                // broken page once the new process comes up underneath it.
+                if (res.ok) showRestartOverlay({ waitForDown: true });
                 else {
                     let detail = '';
-                    try { detail = (await res.json()).detail || ''; } catch (_) {}
+                    try { detail = (await res.json()).detail || ''; } catch {}
                     showUnifiedToast(detail || 'Restart failed', 'error');
                 }
-            } catch (_) {
+            } catch {
                 showUnifiedToast('Could not reach the server', 'error');
             }
         });
@@ -972,7 +975,7 @@ export function showRestartOverlay({ title = 'Restarting EthOS NAS…', waitTime
     // re-exec gap, so only non-5xx responses count as "up".
     async function serverUp() {
         try { const r = await fetch('/api/system/status', { method: 'GET' }); return r.status < 500; }
-        catch (_) { return false; }
+        catch { return false; }
     }
 
     const timer = setInterval(async () => {

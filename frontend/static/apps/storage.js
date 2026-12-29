@@ -465,7 +465,9 @@ async function loadMaintenanceTab(isCurrent) {
         if (!ok) return;
         try {
             await apiRequest('/api/system/restart', { method: 'POST' });
-            showRestartOverlay();
+            // #751: wait for the old server to actually stop before probing — see
+            // window-manager.js topbar handler (os.execv runs after child teardown).
+            showRestartOverlay({ waitForDown: true });
         } catch (err) {
             logError('Storage: restart failed', err?.detail || err?.message);
             showAlert('Restart failed', err?.detail || err?.message || 'Could not reach the server');
