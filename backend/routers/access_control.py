@@ -45,6 +45,13 @@ from backend.services.access_control_service import (
     ufw_set_enabled,
     ufw_set_logging,
     ufw_status,
+    load_firewall_schedules,
+    save_firewall_schedules,
+    is_schedule_active,
+    apply_firewall_schedule,
+    preview_effective_rules,
+    rollback_firewall_schedule,
+    get_service_profile,
 )
 
 logger = logging.getLogger("ethos-nas.routers.access_control")
@@ -493,3 +500,102 @@ async def delete_login_guard_block(ip: str) -> dict:
         raise HTTPException(status_code=404, detail="No active block for this address")
     logger.info("login-guard: manually unblocked %s", ip)
     return {"status": "unblocked", "ip": ip}
+
+
+# ── Firewall schedules ──
+
+class FirewallScheduleCreate(BaseModel):
+    name: str
+    enabled: bool = True
+    type: str = "window"  # window | cron
+    schedule: dict
+    profile: str | None = None
+    rules: list[dict] | None = None
+    model_config = {"extra": "forbid"}
+
+class FirewallScheduleUpdate(BaseModel):
+    name: str | None = None
+    enabled: bool | None = None
+    schedule: dict | None = None
+    profile: str | None = None
+    rules: list[dict] | None = None
+    model_config = {"extra": "forbid"}
+
+@router.get("/firewall/schedules")
+async def list_firewall_schedules():
+    schedules = await asyncio.to_thread(load_firewall_schedules)
+    return {"schedules": schedules}
+
+@router.post("/firewall/schedules")
+async def create_firewall_schedule(body: FirewallScheduleCreate):
+    import uuid
+    schedules = await asyncio.to_thread(load_firewall_schedules)
+    new_sched = {
+        "id": str(uuid.uuid4()),
+        "name": body.name,
+        "enabled": body.enabled,
+        "type": body.type,
+        "schedule": body.schedule,
+        "profile": body.profile,
+        "rules": body.rules or [],
+    }
+    schedules.append(new_sched)
+    await asyncio.to_thread(save_firewall_schedules, schedules)
+    logger.info("firewall schedule created %s", new_sched["id"])
+    return {"status": "created", "schedule": new_sched}
+
+@router.put("/firewall/schedules/{sched_id}")
+async def update_firewall_schedule(sched_id: str, body: FirewallScheduleUpdate):
+    schedules = await asyncio.to_thread(load_firewall_schedules)
+    for s in schedules:
+        if s.get("id") == sched_id:
+            if body.name is not None:
+                s["name"] = body.name
+            if body.enabled is not None:
+                s["enabled"] = body.enabled
+            if body.schedule is not None:
+                s["schedule"] = body.schedule
+            if body.profile is not None:
+                s["profile"] = body.profile
+            if body.rules is not None:
+                s["rules"] = body.rules
+            await asyncio.to_thread(save_firewall_schedules, schedules)
+            logger.info("firewall schedule updated %s", sched_id)
+            return {"status": "updated", "schedule": s}
+    raise HTTPException(status_code=404, detail="Schedule not found")
+
+@router.delete("/firewall/schedules/{sched_id}")
+async def delete_firewall_schedule(sched_id: str):
+    schedules = await asyncio.to_thread(load_firewall_schedules)
+    new_schedules = [s for s in schedules if s.get("id") != sched_id]
+    if len(new_schedules) == len(schedules):
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    await asyncio.to_thread(save_firewall_schedules, new_schedules)
+    logger.info("firewall schedule deleted %s", sched_id)
+    return {"status": "deleted"}
+
+@router.post("/firewall/schedules/apply")
+async def apply_firewall_schedules():
+    schedules = await asyncio.to_thread(load_firewall_schedules)
+    results = []
+    for s in schedules:
+        res = await asyncio.to_thread(apply_firewall_schedule, s, False)
+        results.append({"id": s["id"], **res})
+    return {"applied": results}
+
+@router.get("/firewall/preview")
+async def preview_firewall():
+    preview = await asyncio.to_thread(preview_effective_rules)
+    return preview
+
+@router.get("/firewall/profiles")
+async def list_firewall_profiles():
+    # static profiles
+    from backend.services.access_control_service import _SERVICE_PROFILES
+    return {"profiles": {k: v for k, v in _SERVICE_PROFILES.items()}}
+
+@router.post("/firewall/schedules/{sched_id}/rollback")
+async def rollback_firewall_schedule_endpoint(sched_id: str):
+    res = await asyncio.to_thread(rollback_firewall_schedule, sched_id)
+    logger.info("firewall schedule rollback %s removed %s rules", sched_id, res["removed"])
+    return {"status": "rolled_back", "removed": res["removed"]}
