@@ -304,6 +304,10 @@ async def lifespan(app: FastAPI):
 
     _shutdown_policy.start_checker()
 
+    # Power calendar checker (weekly WoL plans with exceptions, #717)
+    from backend.services import power_schedule_service as _power_schedule
+    _power_schedule.start_calendar_checker()
+
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
@@ -484,6 +488,8 @@ async def lifespan(app: FastAPI):
     from backend.services import shutdown_policy_service as _shutdown_policy_stop
 
     await _shutdown_policy_stop.stop_checker()
+    from backend.services import power_schedule_service as _power_schedule_stop
+    await _power_schedule_stop.stop_calendar_checker()
     await stop_net_stats_sampler()
     from backend.services import traffic_accounting_service as _traffic_accounting_stop
     await _traffic_accounting_stop.stop_traffic_accounting_sampler()
