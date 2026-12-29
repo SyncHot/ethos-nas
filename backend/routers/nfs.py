@@ -47,6 +47,9 @@ class NfsExportCreate(BaseModel):
     path: str
     clients: list[str] = Field(min_length=1, max_length=64)
     enabled: bool = True
+    sec: str = "sys"
+    v4_enabled: bool = False
+    v4_fsid: Optional[str] = None
     model_config = {"extra": "forbid"}
 
 
@@ -55,6 +58,9 @@ class NfsExportUpdate(BaseModel):
 
     clients: Optional[list[str]] = Field(default=None, min_length=1, max_length=64)
     enabled: Optional[bool] = None
+    sec: Optional[str] = None
+    v4_enabled: Optional[bool] = None
+    v4_fsid: Optional[str] = None
     model_config = {"extra": "forbid"}
 
 
@@ -115,7 +121,7 @@ async def api_add_nfs_export(body: NfsExportCreate) -> dict:
     """Add a new NFS export (path is scope-checked, then validated by the service)."""
     path = path_scope.sanitize(body.path)
     try:
-        result = await asyncio.to_thread(add_export, path, body.clients, body.enabled)
+        result = await asyncio.to_thread(add_export, path, body.clients, body.enabled, body.sec, body.v4_enabled, body.v4_fsid)
         emit_event("success", "NFS export added", f"{path} → {', '.join(body.clients)}", source="nfs")
         return result
     except NfsUnavailable as exc:
@@ -142,7 +148,7 @@ async def api_add_nfs_export(body: NfsExportCreate) -> dict:
 async def api_update_nfs_export(export_id: str, body: NfsExportUpdate) -> dict:
     """Update an export's client list and/or enabled flag."""
     try:
-        result = await asyncio.to_thread(update_export, export_id, body.clients, body.enabled)
+        result = await asyncio.to_thread(update_export, export_id, body.clients, body.enabled, body.sec, body.v4_enabled, body.v4_fsid)
         emit_event("info", "NFS export updated", export_id, source="nfs")
         return result
     except NfsUnavailable as exc:
