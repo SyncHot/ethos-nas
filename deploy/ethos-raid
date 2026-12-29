@@ -56,6 +56,7 @@ _ACTIONS = {
     "stop": {"action", "md"},
     "detail": {"action", "md"},
     "add": {"action", "md", "disks"},
+    "remove": {"action", "md", "disks"},
 }
 
 
@@ -149,7 +150,7 @@ def validate_request(request):
         raise HelperError("Invalid request")
     action = request.get("action")
     if not isinstance(action, str) or action not in _ACTIONS:
-        raise HelperError("action must be create, stop, detail or add")
+        raise HelperError("action must be create, stop, detail, add or remove")
     if set(request) != _ACTIONS[action]:
         raise HelperError(f"invalid keys for action {action}")
     md = _validate_md(request["md"])
@@ -162,6 +163,11 @@ def validate_request(request):
             raise HelperError(f"array already exists: {md}")
         return {"action": action, "md": md, "level": level, "disks": disks}
     if action == "add":
+        disks = _validate_add_disks(request["disks"])
+        if not _is_block_device(md):
+            raise HelperError(f"array does not exist: {md}", code=3)
+        return {"action": action, "md": md, "disks": disks}
+    if action == "remove":
         disks = _validate_add_disks(request["disks"])
         if not _is_block_device(md):
             raise HelperError(f"array does not exist: {md}", code=3)
@@ -214,6 +220,10 @@ def handle_request(request):
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     if action == "add":
         args = ["--manage", md, "--add", *req["disks"]]
+        out = _run_mdadm(args)
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    if action == "remove":
+        args = ["--manage", md, "--remove", *req["disks"]]
         out = _run_mdadm(args)
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     out = _run_mdadm(["--detail", md])

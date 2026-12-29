@@ -265,6 +265,19 @@ def add_member(md: str, disks: list[str]) -> dict:
     return result
 
 
+def remove_member(md: str, disks: list[str]) -> dict:
+    """Remove disks from an existing RAID array (faulty member replacement)."""
+    md_path = normalize_md(md)
+    if not isinstance(disks, list) or len(disks) < 1:
+        raise ValueError("disks must be a list of at least 1 device path")
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    result = _run_helper({"action": "remove", "md": md_path, "disks": list(disks)})
+    logger.info("removed disks %s from RAID array %s", ", ".join(disks), md_path)
+    return result
+
+
 # ── mdadm --detail parsing (per-member health, issue #516) ───────────────────
 
 _DETAIL_STATE_RE = re.compile(r"^\s*State\s*:\s*(?P<state>.+?)\s*$", re.MULTILINE)

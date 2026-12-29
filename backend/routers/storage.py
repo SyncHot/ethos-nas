@@ -59,6 +59,22 @@ class RaidStopRequest(BaseModel):
     md: str = Field(min_length=2, max_length=16)
 
 
+class RaidRemoveRequest(BaseModel):
+    """Body of POST /raid/remove — remove a faulty member from an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disk: str = Field(min_length=1, max_length=256)
+
+
+class RaidAddRequest(BaseModel):
+    """Body of POST /raid/add — add a disk to an existing array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(min_length=1)
+
+
 class RaidSpareRequest(BaseModel):
     """Body of POST /raid/spare — assign hot spare disks to an array."""
 
@@ -626,6 +642,30 @@ async def raid_stop(req: RaidStopRequest) -> dict:
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
     return {"ok": True, "md": result.get("md")}
+
+
+@router.post("/raid/remove", dependencies=[Depends(require_admin)])
+async def raid_remove(req: RaidRemoveRequest) -> dict:
+    """Remove a faulty member from a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.remove_member, req.md, [req.disk])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disk": req.disk}
+
+
+@router.post("/raid/add", dependencies=[Depends(require_admin)])
+async def raid_add(req: RaidAddRequest) -> dict:
+    """Add disks to an existing RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.add_member, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disks": req.disks}
 
 
 @router.get("/raid/{md}", dependencies=[Depends(require_admin)])
