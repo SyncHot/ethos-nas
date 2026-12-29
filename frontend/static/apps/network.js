@@ -119,7 +119,6 @@ async function loadInterfaces() {
                 </table></div></div>`
                 : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}
             ${isAdmin() ? _ddnsCard() : ''}
-            ${isAdmin() ? _remoteAccessCard() : ''}
             ${_wolCard()}`);
 
         _wireThroughputWindow(content);
@@ -137,7 +136,6 @@ async function loadInterfaces() {
         }
         loadPeers();
         if (isAdmin()) loadDdns();
-        if (isAdmin()) loadRemoteAccess();
         loadWakeOnLan();
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
