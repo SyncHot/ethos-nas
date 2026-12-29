@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T09:32:11+00:00",
+  "generated_at": "2026-12-29T12:48:45+00:00",
   "latest": {
-    "version": "2.93.9",
-    "git_sha": "9ce0141",
-    "git_sha_full": "9ce01419383f275ccdf599d7901cc64ad4a31703",
-    "build": 1543,
-    "released_at": "2026-12-29T09:32:11+00:00",
-    "notes": "",
-    "artifact": "dist/v2.93.9.tar.gz",
-    "sha256": "6545c7781c600d2ac43cf9749c9d362b1a1f3b3fac9949cc3790a4326d5ff46d",
-    "artifact_size": 14030779
+    "version": "2.93.10",
+    "git_sha": "6be4e9e",
+    "git_sha_full": "6be4e9e8503984966ca18f51e01da7ef1275cec2",
+    "build": 1553,
+    "released_at": "2026-12-29T12:48:45+00:00",
+    "notes": "Podcast app with subscriptions, OPML import/export",
+    "artifact": "dist/v2.93.10.tar.gz",
+    "sha256": "6bf2384cf59fdb8b1c7002cc791d13f807174240a0d49ae136a927ded7595d20",
+    "artifact_size": 14035901
   },
   "releases": [
+    {
+      "version": "2.93.10",
+      "git_sha": "6be4e9e",
+      "git_sha_full": "6be4e9e8503984966ca18f51e01da7ef1275cec2",
+      "build": 1553,
+      "released_at": "2026-12-29T12:48:45+00:00",
+      "notes": "Podcast app with subscriptions, OPML import/export",
+      "artifact": "dist/v2.93.10.tar.gz",
+      "sha256": "6bf2384cf59fdb8b1c7002cc791d13f807174240a0d49ae136a927ded7595d20",
+      "artifact_size": 14035901
+    },
     {
       "version": "2.93.9",
       "git_sha": "9ce0141",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.82.0.tar.gz",
       "sha256": "84e92597a1fdf3691ce8604f5b693ed1061e93254eaba0c65f09a70b253b9529",
       "artifact_size": 13982107
-    },
-    {
-      "version": "2.81.0",
-      "git_sha": "d6e507d",
-      "git_sha_full": "d6e507d86c0815023b761869c8060564de8bcf62",
-      "build": 1455,
-      "released_at": "2026-12-28T10:31:28+00:00",
-      "notes": "Terminal: special-characters row (/ | ~ - _ .) on the mobile key bar with sticky Ctrl/Alt support; Settings: duplicate Sharing section removed",
-      "artifact": "dist/v2.81.0.tar.gz",
-      "sha256": "2d05972e0e2bd6acc99717bf99e83a526990fc024a053176ecef5148d3fd186c",
-      "artifact_size": 13977772
     }
   ]
 }
