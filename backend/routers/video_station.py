@@ -223,9 +223,9 @@ async def transcode(
             # For desktop direct-play preference, try remux if possible
             if video_engine.copy_video_ok(info):
                 mode = "remux"
-        # Override quality preset based on profile
+        # Override quality preset based on profile if no explicit q
         profile_quality = profile.get("quality")
-        if profile_quality in video_engine.QUALITY_PRESETS:
+        if profile_quality in video_engine.QUALITY_PRESETS and not q:
             q = profile_quality
         # Enforce max height via quality preset selection
         max_height = profile.get("max_height")
@@ -286,9 +286,9 @@ async def start_hls(payload: HlsRequest, request: Request = None) -> dict:
     q = payload.q
     if profile:
         profile_quality = profile.get("quality")
-        if profile_quality in video_engine.QUALITY_PRESETS:
+        if profile_quality in video_engine.QUALITY_PRESETS and not q:
             q = profile_quality
-        logger.info("Client profile %s applied for HLS | max_height=%s quality=%s", client_profile_key, profile.get("max_height"), q)
+        logger.info("Client profile %s applied for HLS | max_height=%s quality=%s", client_profile_key, profile.get("max_height"), q or "default")
     try:
         result = await video_hls.start_session(
             owner=user_data.current_username(),
