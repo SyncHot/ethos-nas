@@ -832,6 +832,7 @@ async function _renderDelivery() {
 
     const smtp = cfg.smtp || {};
     const hook = cfg.webhook || {};
+    const ntfy = cfg.ntfy || {};
     const sources = new Set(cfg.sources || []);
     const deliveries = cfg.deliveries || [];
     const hasPassword = Boolean(smtp.password);
@@ -895,6 +896,23 @@ async function _renderDelivery() {
             </div>
         </section>
 
+        <section class="ui-panel" data-testid="delivery-ntfy-panel">
+            <h2>${uiIcon('bell', ICON_SIZES.sm)} ntfy (topic)</h2>
+            <p class="ui-muted">Send alerts to ntfy.sh topics. Token is optional; priority and tags control delivery.</p>
+            <div class="ui-panel-body ui-fields">
+                <label class="ui-check full"><input type="checkbox" id="dlNtfyEnabled"${ntfy.enabled ? ' checked' : ''}> Enable ntfy delivery</label>
+                <div class="ui-field full"><span class="ui-label">Topic</span><input class="ui-input" id="dlNtfyTopic" value="${escapeAttr(ntfy.topic || '')}" placeholder="my-ethos-alerts"></div>
+                <div class="ui-field"><span class="ui-label">Priority (1-5)</span><input class="ui-input" id="dlNtfyPriority" value="${escapeAttr(ntfy.priority || '4')}" placeholder="4"></div>
+                <div class="ui-field"><span class="ui-label">Tags (comma-separated)</span><input class="ui-input" id="dlNtfyTags" value="${escapeAttr(ntfy.tags || '')}" placeholder="#ethos"></div>
+                <div class="ui-field full"><span class="ui-label">Token (optional)</span><input class="ui-input" id="dlNtfyToken" value="${escapeAttr(ntfy.token || '')}" placeholder="Bearer token for private topics" autocomplete="off"></div>
+                <div class="ui-field"><span class="ui-label">Quiet hours start (HH:MM)</span><input class="ui-input" id="dlNtfyQuietStart" value="${escapeAttr(ntfy.quiet_hours_start || '')}" placeholder="22:00"></div>
+                <div class="ui-field"><span class="ui-label">Quiet hours end (HH:MM)</span><input class="ui-input" id="dlNtfyQuietEnd" value="${escapeAttr(ntfy.quiet_hours_end || '')}" placeholder="07:00"></div>
+            </div>
+            <div class="ui-panel-body ui-row">
+                <button class="ui-btn small" data-testid="delivery-test-ntfy" id="dlTestNtfy" type="button">${uiIcon('bell', ICON_SIZES.sm)} Test ntfy</button>
+            </div>
+        </section>
+
         <section class="ui-panel" data-testid="delivery-sources-panel">
             <h2>${uiIcon('check', ICON_SIZES.sm)} Routed events</h2>
             <p class="ui-muted">Which event sources are forwarded to the enabled channels. Everything else stays in-app only.</p>
@@ -931,6 +949,15 @@ async function _renderDelivery() {
                 url: val('dlHookUrl').trim(),
                 style: val('dlHookStyle'),
                 chat_id: val('dlHookChat').trim(),
+            },
+            ntfy: {
+                enabled: checked('dlNtfyEnabled'),
+                topic: val('dlNtfyTopic').trim(),
+                token: val('dlNtfyToken').trim(),
+                priority: val('dlNtfyPriority').trim(),
+                tags: val('dlNtfyTags').trim(),
+                quiet_hours_start: val('dlNtfyQuietStart').trim(),
+                quiet_hours_end: val('dlNtfyQuietEnd').trim(),
             },
             sources: [...box.querySelectorAll('[data-src]')]
                 .filter((b) => b.checked).map((b) => b.dataset.src),
@@ -970,6 +997,7 @@ async function _renderDelivery() {
     box.querySelector('#dlSave')?.addEventListener('click', save);
     box.querySelector('#dlTestSmtp')?.addEventListener('click', () => testChannel('smtp', 'dlTestSmtp'));
     box.querySelector('#dlTestHook')?.addEventListener('click', () => testChannel('webhook', 'dlTestHook'));
+    box.querySelector('#dlTestNtfy')?.addEventListener('click', () => testChannel('ntfy', 'dlTestNtfy'));
 }
 
 async function _setSetting(name, enabled) {

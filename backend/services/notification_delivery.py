@@ -53,7 +53,7 @@ from backend.services import json_store
 logger = logging.getLogger("ethos-nas.services.notification_delivery")
 
 STORE_PATH = settings.DATA_DIR / "notification_delivery.json"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MAX_DELIVERIES = 20  # delivery log cap — newest first
 MAX_SOURCES = 50
@@ -122,6 +122,15 @@ def _default_store() -> dict:
             "style": "telegram",
             "chat_id": "",
         },
+        "ntfy": {
+            "enabled": False,
+            "topic": "",
+            "token": "",
+            "priority": "4",
+            "tags": "",
+            "quiet_hours_start": "",
+            "quiet_hours_end": "",
+        },
         # Sensible defaults; nothing is sent until a channel is enabled.
         "sources": ["backup", "firewall"],
         "deliveries": [],
@@ -132,7 +141,7 @@ def _migrate(from_version: int, to_version: int, data: Any) -> Any:
     if not isinstance(data, dict):
         raise ValueError("notification delivery store is not an object")
     base = _default_store()
-    for section in ("smtp", "webhook"):
+    for section in ("smtp", "webhook", "ntfy"):
         incoming = data.get(section)
         if isinstance(incoming, dict):
             base[section].update({k: v for k, v in incoming.items() if k in base[section]})
@@ -164,6 +173,7 @@ def masked_config() -> dict:
     out = {
         "smtp": dict(cfg.get("smtp") or {}),
         "webhook": dict(cfg.get("webhook") or {}),
+        "ntfy": dict(cfg.get("ntfy") or {}),
         "sources": list(cfg.get("sources") or []),
         "deliveries": list(cfg.get("deliveries") or [])[:MAX_DELIVERIES],
     }
@@ -185,8 +195,9 @@ def save_config(payload: dict) -> dict:
         raise ValueError("payload must be an object")
     incoming_smtp = payload.get("smtp") or {}
     incoming_hook = payload.get("webhook") or {}
-    if not isinstance(incoming_smtp, dict) or not isinstance(incoming_hook, dict):
-        raise ValueError("smtp/webhook sections must be objects")
+    incoming_ntfy = payload.get("ntfy") or {}
+    if not isinstance(incoming_smtp, dict) or not isinstance(incoming_hook, dict) or not isinstance(incoming_ntfy, dict):
+        raise ValueError("smtp/webhook/ntfy sections must be objects")
 
     current = get_config()
     smtp = dict(current["smtp"])
@@ -237,6 +248,17 @@ def save_config(payload: dict) -> dict:
         if style == "telegram" and not webhook["chat_id"]:
             raise ValueError("webhook.chat_id is required for the Telegram style")
 
+    ntfy = dict(current["ntfy"])
+    ntfy["enabled"] = bool(incoming_ntfy.get("enabled"))
+    ntfy["topic"] = _clean_str(incoming_ntfy.get("topic"), 200)
+    ntfy["token"] = _clean_str(incoming_ntfy.get("token"), 500)
+    ntfy["priority"] = _clean_str(incoming_ntfy.get("priority"), 10)
+    ntfy["tags"] = _clean_str(incoming_ntfy.get("tags"), 500)
+    ntfy["quiet_hours_start"] = _clean_str(incoming_ntfy.get("quiet_hours_start"), 5)
+    ntfy["quiet_hours_end"] = _clean_str(incoming_ntfy.get("quiet_hours_end"), 5)
+    if ntfy["enabled"] and not ntfy["topic"]:
+        raise ValueError("ntfy.topic is required when ntfy is enabled")
+
     sources_in = payload.get("sources")
     if not isinstance(sources_in, list):
         raise ValueError("sources must be a list")
@@ -251,14 +273,16 @@ def save_config(payload: dict) -> dict:
     def _mutate(store: dict) -> dict:
         store["smtp"] = smtp
         store["webhook"] = webhook
+        store["ntfy"] = ntfy
         store["sources"] = sources
         return store
 
     _STORE.update(_mutate)
     logger.info(
-        "notification delivery config updated (smtp=%s webhook=%s sources=%d)",
+        "notification delivery config updated (smtp=%s webhook=%s ntfy=%s sources=%d)",
         smtp["enabled"],
         webhook["enabled"],
+        ntfy["enabled"],
         len(sources),
     )
     return masked_config()
@@ -381,6 +405,53 @@ def _webhook_send(cfg: dict, title: str, message: str, event: dict | None = None
     return True, ""
 
 
+def _ntfy_send(cfg: dict, title: str, message: str, event: dict | None = None) -> tuple[bool, str]:
+    topic = str(cfg.get("topic") or "").strip()
+    if not topic:
+        return False, "ntfy topic is not configured"
+    # Quiet hours check
+    start = str(cfg.get("quiet_hours_start") or "").strip()
+    end = str(cfg.get("quiet_hours_end") or "").strip()
+    if start and end:
+        try:
+            now = datetime.now(timezone.utc).strftime("%H:%M")
+            # Simple HH:MM compare; no date roll-over handling for simplicity
+            if start <= end:
+                in_quiet = start <= now < end
+            else:
+                in_quiet = now >= start or now < end
+            if in_quiet:
+                return False, "quiet hours active"
+        except Exception:
+            pass  # ignore quiet hours parsing errors
+
+    url = f"https://ntfy.sh/{topic}"
+    # Prepare headers
+    headers = {}
+    token = str(cfg.get("token") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    priority = str(cfg.get("priority") or "4").strip()
+    if priority:
+        headers["Priority"] = priority
+    tags = str(cfg.get("tags") or "").strip()
+    if tags:
+        headers["Tags"] = tags
+    # ntfy expects plain text or JSON; we send plain text with title in header
+    if title:
+        headers["Title"] = title[:256]
+    body = message.encode("utf-8")
+    req = urlrequest.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urlrequest.urlopen(req, timeout=WEBHOOK_TIMEOUT_S) as resp:
+            status = getattr(resp, "status", 200)
+            if not 200 <= int(status) < 300:
+                return False, f"ntfy returned HTTP {status}"
+    except Exception as exc:  # noqa: BLE001
+        return False, f"{type(exc).__name__}: {exc}"
+    return True, ""
+
+
 def send_test(channel: str) -> dict:
     """Synchronously send a test message on one channel. Returns {ok, error}."""
     cfg = get_config()
@@ -394,6 +465,9 @@ def send_test(channel: str) -> dict:
             cfg["webhook"], "EthOS test notification", "This is a test delivery from EthOS NAS.", None
         )
         _record("webhook", _mask_url(str(cfg["webhook"].get("url") or "")), ok, error)
+    elif channel == "ntfy":
+        ok, error = _ntfy_send(cfg["ntfy"], "EthOS test notification", "This is a test delivery from EthOS NAS — ntfy works.", None)
+        _record("ntfy", str(cfg["ntfy"].get("topic") or "?"), ok, error)
     else:
         return {"ok": False, "error": f"unknown channel {channel!r}"}
     return {"ok": ok, "error": error}
@@ -413,7 +487,7 @@ def dispatch(event: dict) -> None:
     """Queue an event for external delivery when routing matches. Never raises."""
     try:
         cfg = get_config()
-        if not cfg["smtp"]["enabled"] and not cfg["webhook"]["enabled"]:
+        if not cfg["smtp"]["enabled"] and not cfg["webhook"]["enabled"] and not cfg["ntfy"]["enabled"]:
             return
         if not _should_forward(event, cfg):
             return
@@ -463,5 +537,8 @@ def _worker_loop() -> None:
             if cfg["webhook"]["enabled"] and _should_forward(event, cfg):
                 ok, error = _webhook_send(cfg["webhook"], title, message, event)
                 _record("webhook", _mask_url(str(cfg["webhook"].get("url") or "")), ok, error)
+            if cfg["ntfy"]["enabled"] and _should_forward(event, cfg):
+                ok, error = _ntfy_send(cfg["ntfy"], title, message, event)
+                _record("ntfy", str(cfg["ntfy"].get("topic") or "?"), ok, error)
         except Exception:  # noqa: BLE001 — one bad event must not stop the worker
             logger.error("notification delivery worker failed on an event", exc_info=True)
