@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import time
 from datetime import datetime
 from typing import Optional
@@ -26,6 +27,17 @@ from backend.services.backup_proc import OperationHandle, OpCancelled, run, run_
 from backend.services.backup_store import backup_target, now_iso, safe_name
 
 logger = logging.getLogger("ethos-nas.services.backup_engine")
+
+def _apply_immutable(path: str) -> None:
+    """Make a generation directory append-only/immutable via chattr +i."""
+    if not shutil.which("chattr"):
+        logger.warning("chattr not found — cannot enforce immutable on %s", path)
+        return
+    try:
+        subprocess.run(["chattr", "-R", "+i", path], check=True, capture_output=True)
+        logger.info("Backup %s: set immutable on %s", path, path)
+    except subprocess.CalledProcessError as exc:
+        logger.error("Backup: chattr failed for %s: %s", path, exc, exc_info=True)
 
 DEFAULT_EXCLUDES = [
     ".ethos-partial",
@@ -543,9 +555,14 @@ def select_generations(generations: list[dict], retention: dict) -> set[str]:
 
 def _prune(schedule: dict, keep: set[str]) -> list[str]:
     removed = []
+    protect_enabled = bool((schedule.get("options") or {}).get("protect", False))
     for entry in backup_layout.list_generations(schedule):
         name = entry["generation"]
         if name in keep:
+            continue
+        # Skip protected generations
+        if protect_enabled:
+            logger.info("Backup %s: protect enabled — skipping prune of generation %s", schedule.get("id"), name)
             continue
         path = backup_layout.generation_path(schedule, name)
         try:
@@ -774,6 +791,10 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
             final_dir = backup_layout.generation_path(schedule, generation)
             await asyncio.to_thread(os.replace, workspace, final_dir)
             op.generation = generation
+            # Apply immutable flag if protect enabled
+            if bool((schedule.get("options") or {}).get("protect", False)):
+                await asyncio.to_thread(_apply_immutable, final_dir)
+                manifest["protect"] = True
         except BaseException:
             _remove_dir(workspace)
             raise
