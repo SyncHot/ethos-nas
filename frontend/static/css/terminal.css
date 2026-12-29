@@ -2,7 +2,7 @@
    (frontend/static/css/tokens.css). Same structural pattern as notes.css /
    books.css: each standalone PWA owns its sheet; the toast card styles below
    mirror core/notification-center.js output (.notification-*).
-   #742 (2026-12-28, owner): every interactive control shrinks ~60 % — the #270
+   issue 742 (2026-12-28, owner): every interactive control shrinks ~60 % — the issue 270
    44 px WCAG touch targets became compact 18 px controls. */
 
 * { box-sizing: border-box; }
@@ -398,7 +398,7 @@ button, select, input { color: inherit; font: inherit; }
     display: flex;
     gap: 6px;
 }
-/* #598 — hidden key groups (the F-key pages until Fn is armed, and the
+/* issue 598 — hidden key groups (the F-key pages until Fn is armed, and the
    arrow/nav groups while they are): .term-keygroup's display:flex would
    otherwise override the UA [hidden] rule. */
 .term-keybar .term-keygroup[hidden] {
@@ -443,7 +443,7 @@ button, select, input { color: inherit; font: inherit; }
     background: var(--surface-0);
 }
 /* #734 — the editor's own display:flex would otherwise beat the UA [hidden]
-   rule (same pitfall as .term-keygroup in #598): the panel stayed visible on
+   rule (same pitfall as .term-keygroup in issue 598): the panel stayed visible on
    touch devices from page load, "Done" looked dead, and the ~280 px block
    squeezed the terminal pane until output could not be scrolled. */
 .term-keybar-edit[hidden] {
