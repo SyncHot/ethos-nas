@@ -2393,6 +2393,7 @@ async def _rss_loop() -> None:
 @router.get("/tasks")
 async def list_tasks(
     status: str = "",
+    seed_only: bool = Query(False),
     limit: int = Query(0, ge=0, le=5000),
     offset: int = Query(0, ge=0),
 ):
@@ -2401,6 +2402,8 @@ async def list_tasks(
     ordered = sorted(visible, key=lambda x: x.get("created_at", 0), reverse=True)
     if status:
         ordered = [t for t in ordered if t["status"] == status]
+    if seed_only:
+        ordered = [t for t in ordered if int(t.get("_uploaded") or 0) > 0]
     page = ordered[offset : offset + limit] if limit else ordered[offset:]
     # Queue position reflects the real pump order (priority, then FIFO), which is
     # not the list's created_at sort.
