@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, raid_service, snapshot_service, storage_quota
+from backend.services import path_scope, raid_service, snapshot_service, storage_quota, zfs_service
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -57,6 +57,14 @@ class RaidStopRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
     md: str = Field(min_length=2, max_length=16)
+
+
+class RaidSpareRequest(BaseModel):
+    """Body of POST /raid/spare — assign hot spare disks to an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(default_factory=list)
 
 
 def _fmt_bytes(b: int) -> str:
@@ -629,3 +637,23 @@ async def raid_detail(md: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
+
+
+@router.get("/raid/{md}/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_get(md: str) -> dict:
+    """Return assigned hot spare disks for an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.get_spare_assignments, md)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": md, "spares": disks}
+
+
+@router.post("/raid/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_set(req: RaidSpareRequest) -> dict:
+    """Assign hot spare disks to an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.set_spare_assignments, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": req.md, "spares": disks}

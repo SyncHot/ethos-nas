@@ -1416,7 +1416,7 @@ async function loadRaidTab(isCurrent) {
         const data = await apiRequest('/api/smart/raid');
         if (!isCurrent()) return;
         _raidArrays = data.arrays || [];
-        _renderRaidTab(data);
+        await _renderRaidTab(data);
     } catch (err) {
         if (!isCurrent()) return;
         shell.setStatus('');
@@ -1431,7 +1431,7 @@ function _raidMemberTone(role) {
     return '';
 }
 
-function _renderRaidTab(data) {
+async function _renderRaidTab(data) {
     const content = shell.view;
     const arrays = data.arrays || [];
     shell.setStatus('');
@@ -1446,7 +1446,17 @@ function _renderRaidTab(data) {
                 : 'Create a RAID1 mirror from the disks attached to this host.',
         });
     } else {
-        body = arrays.map(_raidArrayCard).join('');
+        // Fetch spare assignments for each array
+        const spareMap = new Map();
+        await Promise.all(arrays.map(async (arr) => {
+            try {
+                const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(arr.name)}/spare`);
+                spareMap.set(arr.name, resp.spares || []);
+            } catch {
+                spareMap.set(arr.name, []);
+            }
+        }));
+        body = arrays.map(arr => _raidArrayCard(arr, spareMap.get(arr.name) || [])).join('');
     }
 
     content.innerHTML = `
@@ -1464,10 +1474,12 @@ function _renderRaidTab(data) {
         if (detailBtn) { raidDetailAction(detailBtn.dataset.raidDetail); return; }
         const stopBtn = event.target.closest('[data-raid-stop]');
         if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); }
+        const spareBtn = event.target.closest('[data-raid-spare]');
+        if (spareBtn) { openRaidSpareDialog(spareBtn.dataset.raidSpare); }
     });
 }
 
-function _raidArrayCard(array) {
+function _raidArrayCard(array, spares = []) {
     const name = array.name || '?';
     const safe = escapeAttr(name);
     let tone = 'is-ok';
@@ -1480,6 +1492,8 @@ function _raidArrayCard(array) {
     }).join(' ');
     const disks = array.total_disks != null
         ? `${array.active_disks ?? '?'}/${array.total_disks} disks` : '';
+    const spareInfo = spares.length ? `<span class="ui-tag is-info" data-testid="storage-raid-spare-${safe}">${spares.length} spare${spares.length > 1 ? 's' : ''}</span>` : '<span class="ui-muted">No spares assigned</span>';
+    const spareList = spares.length ? spares.map(s => `<span class="ui-tag is-warn">${escapeHtml(s)}</span>`).join(' ') : '';
     return `<section class="ui-panel" data-testid="storage-raid-${safe}">
         <div class="ui-toolbar">
             <div>
@@ -1490,8 +1504,14 @@ function _raidArrayCard(array) {
         </div>
         <div class="ui-panel-body">
             <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+            <div class="ui-row" style="margin-top:8px;">
+                <span class="ui-muted">Spares:</span>
+                ${spareInfo}
+            </div>
+            ${spareList ? `<div class="ui-row" style="margin-top:4px;">${spareList}</div>` : ''}
             <div class="ui-row ui-row-actions-end" style="margin-top:10px;">
                 <button class="ui-btn small" data-raid-detail="${safe}" data-testid="storage-raid-detailbtn-${safe}">Member health</button>
+                <button class="ui-btn small" data-raid-spare="${safe}" data-testid="storage-raid-sparebtn-${safe}">Manage spares</button>
                 <button class="ui-btn small danger" data-raid-stop="${safe}" data-testid="storage-raid-stop-${safe}">Stop array</button>
             </div>
             <div data-raid-detail-host="${safe}" data-testid="storage-raid-detail-${safe}" style="display:none;"></div>
@@ -1555,6 +1575,60 @@ async function raidStopAction(md) {
         _runSection('raid');
         return;
     }
+
+async function openRaidSpareDialog(md) {
+    // Load current spares
+    let currentSpares = [];
+    try {
+        const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}/spare`);
+        currentSpares = resp.spares || [];
+    } catch {}
+    let disks = [];
+    try {
+        const data = await apiRequest('/api/storage/disks');
+        disks = data.disks || [];
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || 'Could not load the disk list.' });
+        return;
+    }
+    // Exclude disks already members of any array
+    const memberDevices = new Set();
+    for (const array of _raidArrays) {
+        for (const member of array.members || []) {
+            if (!member.device) continue;
+            memberDevices.add(member.device);
+            const parent = member.device.replace(/p?\d+$/, '');
+            if (parent && parent !== member.device) memberDevices.add(parent);
+        }
+    }
+    const candidates = disks.filter((d) => d.name && !memberDevices.has(d.name));
+    const diskRows = candidates.map((d) => {
+        const checked = currentSpares.includes(d.name) ? 'checked' : '';
+        return `<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;">
+            <input type="checkbox" name="${d.name}" value="${d.name}" ${checked} data-testid="storage-raid-spare-disk-${d.name.replace(/[^a-zA-Z0-9]/g, '_')}">
+            <span>${d.name} — ${d.size_human || formatBytes(d.size_bytes || 0)}${d.model ? ` · ${d.model}` : ''}</span>
+        </label>`;
+    }).join('');
+    const values = await showFormModal({
+        title: `Manage hot spares — ${md}`,
+        confirmLabel: 'Save',
+        bodyHtml: `
+            <p style="${FIELD_LABEL}">Select disks to keep as hot spares for ${md}. Spares are automatically engaged when the array degrades.</p>
+            <div style="max-height:300px;overflow:auto;margin-top:8px;">${diskRows}</div>
+        `,
+    });
+    if (!values) return;
+    const picked = candidates.filter((d) => values[d.name]).map((d) => d.name);
+    try {
+        await apiRequest('/api/storage/raid/spare', { method: 'POST', body: { md, disks: picked } });
+        notify({ kind: 'success', message: `Hot spares for ${md} updated (${picked.length} disk${picked.length===1?'':'s'})` });
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Failed to save spares' });
+        return;
+    }
+    _runSection('raid');
+}
+
     _runSection('raid');
 }
 
@@ -1638,5 +1712,59 @@ async function openRaidCreateDialog() {
         _runSection('raid');
         return;
     }
+
+async function openRaidSpareDialog(md) {
+    // Load current spares
+    let currentSpares = [];
+    try {
+        const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}/spare`);
+        currentSpares = resp.spares || [];
+    } catch {}
+    let disks = [];
+    try {
+        const data = await apiRequest('/api/storage/disks');
+        disks = data.disks || [];
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || 'Could not load the disk list.' });
+        return;
+    }
+    // Exclude disks already members of any array
+    const memberDevices = new Set();
+    for (const array of _raidArrays) {
+        for (const member of array.members || []) {
+            if (!member.device) continue;
+            memberDevices.add(member.device);
+            const parent = member.device.replace(/p?\d+$/, '');
+            if (parent && parent !== member.device) memberDevices.add(parent);
+        }
+    }
+    const candidates = disks.filter((d) => d.name && !memberDevices.has(d.name));
+    const diskRows = candidates.map((d) => {
+        const checked = currentSpares.includes(d.name) ? 'checked' : '';
+        return `<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;">
+            <input type="checkbox" name="${d.name}" value="${d.name}" ${checked} data-testid="storage-raid-spare-disk-${d.name.replace(/[^a-zA-Z0-9]/g, '_')}">
+            <span>${d.name} — ${d.size_human || formatBytes(d.size_bytes || 0)}${d.model ? ` · ${d.model}` : ''}</span>
+        </label>`;
+    }).join('');
+    const values = await showFormModal({
+        title: `Manage hot spares — ${md}`,
+        confirmLabel: 'Save',
+        bodyHtml: `
+            <p style="${FIELD_LABEL}">Select disks to keep as hot spares for ${md}. Spares are automatically engaged when the array degrades.</p>
+            <div style="max-height:300px;overflow:auto;margin-top:8px;">${diskRows}</div>
+        `,
+    });
+    if (!values) return;
+    const picked = candidates.filter((d) => values[d.name]).map((d) => d.name);
+    try {
+        await apiRequest('/api/storage/raid/spare', { method: 'POST', body: { md, disks: picked } });
+        notify({ kind: 'success', message: `Hot spares for ${md} updated (${picked.length} disk${picked.length===1?'':'s'})` });
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Failed to save spares' });
+        return;
+    }
+    _runSection('raid');
+}
+
     _runSection('raid');
 }
