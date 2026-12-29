@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.6] - 2026-12-29
+
+### Changed
+
+- **Terminal PWA: new tabs open straight into a host shell** (#750) — a new tab (and the fallback
+  after closing the last one) now targets `host` (`bash --login` as the service account) instead of
+  the terminal-native login prompt, so commands like `ssh user@host` work immediately with no
+  `login:`/`Password:` step. The in-PTY Linux login stays reachable through the `?target=login` /
+  `?target=user:<name>` URL escape hatch.
+
 ## [2.93.5] - 2026-12-28
 
 ### Changed
