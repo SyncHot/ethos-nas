@@ -12,27 +12,24 @@ from pathlib import Path
 from typing import Any, Dict
 
 from backend.config import settings
-from backend.services.json_store import json_store
-
+from backend.services import json_store
 
 S2S_STORE = "s2s_vpn_pairs.json"
-
 
 def _store_path() -> Path:
     return Path(settings.DATA_DIR) / S2S_STORE
 
+_STORE = json_store.get(_store_path(), lambda: {"pairs": []}, version=1)
 
 def list_pairs() -> list[Dict[str, Any]]:
-    data = json_store.load(_store_path(), default={"pairs": []})
+    data = _STORE.load()
     return data.get("pairs", [])
-
 
 def get_pair(pair_id: str) -> Dict[str, Any] | None:
     for p in list_pairs():
         if p.get("id") == pair_id:
             return p
     return None
-
 
 def create_pair(name: str, remote_host: str, remote_pubkey: str) -> Dict[str, Any]:
     pairs = list_pairs()
@@ -47,19 +44,17 @@ def create_pair(name: str, remote_host: str, remote_pubkey: str) -> Dict[str, An
         "created_at": "2026-12-29T00:00:00Z",
     }
     pairs.append(pair)
-    json_store.save(_store_path(), {"pairs": pairs})
+    _STORE.save({"pairs": pairs})
     return pair
 
-
 def update_pair_status(pair_id: str, status: str) -> bool:
-    data = json_store.load(_store_path(), default={"pairs": []})
+    data = _STORE.load()
     for p in data.get("pairs", []):
         if p.get("id") == pair_id:
             p["status"] = status
-            json_store.save(_store_path(), data)
+            _STORE.save(data)
             return True
     return False
-
 
 def generate_qr_payload(pair: Dict[str, Any]) -> str:
     payload = {
@@ -70,7 +65,6 @@ def generate_qr_payload(pair: Dict[str, Any]) -> str:
         "local_pubkey": pair["local_pubkey"],
     }
     return json.dumps(payload, separators=(",", ":"))
-
 
 def verify_pair(pair_id: str) -> Dict[str, Any]:
     pair = get_pair(pair_id)
