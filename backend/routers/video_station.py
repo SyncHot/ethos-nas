@@ -183,7 +183,7 @@ async def stream(path: str = Query(...)) -> FileResponse:
 
 @router.get("/transcode")
 async def transcode(
-    request: Request,
+    request: Request = None,
     path: str = Query(...),
     t: float = Query(default=0.0, ge=0),
     a: int = Query(default=0, ge=0),
@@ -252,7 +252,7 @@ async def transcode(
 
 
 @router.post("/hls")
-async def start_hls(request: Request, payload: HlsRequest) -> dict:
+async def start_hls(payload: HlsRequest, request: Request = None) -> dict:
     """Start a bounded fMP4 HLS session for non-direct media (mobile-friendly)."""
     abs_path = _sanitize_read(payload.path)
     if not os.path.isfile(abs_path):
