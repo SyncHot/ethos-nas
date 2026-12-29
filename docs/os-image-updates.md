@@ -76,6 +76,24 @@ Settings → System, card **EthOS OS**:
 Notifications: image available (`os-image:<rootfs sha>`), downloaded, staged
 (reboot required), failed. Background check every 24 h, sleeps first.
 
+## Identity surfaces (ticket #730)
+
+The OS build identity from `/etc/ethos-os/build-info.json` is surfaced beyond
+the update card, so apps and operators can see *what OS this server runs*:
+
+- **Settings → About**, card **EthOS OS** (`data-testid="settings-about-os-card"`):
+  version tag, platform (`ethos-os · variant · arch`, A/B layout when present),
+  base suite, build date + commit. On a source checkout (no build-info) the card
+  says so instead of showing an empty version.
+- **`GET /api/system/version`** carries an `os` block:
+  `{product: "EthOS OS", version, variant, arch, layout, base, built_at, build_commit}`
+  (version/details empty on a source checkout).
+- **`GET /api/system/status`** carries a `capabilities` block for core apps and
+  native packages (`ctx.apiFetch`): `{os: "ethos-os", os_version, variant, arch,
+  layout}`. `capabilities.os` always names the EthOS platform; the version
+  details are best-effort from build-info. Guard:
+  `tests/test_os_image_api.py`.
+
 ## Data and rollback safety
 
 - The data partition is not mounted by the helper and is never written.
@@ -109,7 +127,12 @@ read-only until then.
 - `tests/test_os_image_helper.py` — helper contract (signed index, hash, labels,
   active-slot refusal, no reboot) and the manifest rule.
 - `tests/test_os_image_service.py` — index parsing, bounds, download/install
-  guards, stale jobs, download removal.
+  guards, stale jobs, download removal, and the signed **fixture-index check**
+  (local HTTP server + ephemeral Ed25519: `check()` reports the image, a wrong
+  pubkey surfaces an error instead of a false image).
+- `tests/test_os_image_api.py` — endpoint auth/guards plus the #730 identity
+  guards (`capabilities.os` on `/api/system/status`, `os` block on
+  `/api/system/version`).
 - `tests/test_os_image_api.py` — isolated instance: 401/403/200, layout/helper
   reporting, guard responses.
 - `tests/test_security_invariants.py`, `test_app_ui.py`, `test_settings_ui.py`,

@@ -124,6 +124,31 @@ def os_identity() -> dict:
         "variant": _bounded(info.get("variant") or "nas", 32),
         "arch": _bounded(arch, 16),
         "layout": _bounded(layout, 16),
+        # Build details for the identity surfaces (Settings → About card and
+        # GET /api/system/version `os`, ticket #730); empty on a source checkout.
+        "base": _bounded(info.get("base"), 48),
+        "built_at": _bounded(info.get("built_at"), 64),
+        "build_commit": _bounded(info.get("build_commit"), 64),
+    }
+
+
+def host_capabilities() -> dict:
+    """Machine-readable host identity for apps and packages (ticket #730).
+
+    `capabilities.os` names the EthOS platform — always ``"ethos-os"``, because
+    EthOS NAS is the web layer of the EthOS appliance; the version details come
+    from /etc/ethos-os/build-info.json when the host runs an EthOS OS image and
+    are empty on a source checkout. Exposed through GET /api/system/status so
+    core apps and native packages (``ctx.apiFetch``) can gate on it without
+    parsing UI strings.
+    """
+    identity = os_identity()
+    return {
+        "os": "ethos-os",
+        "os_version": identity.get("version") or "",
+        "variant": identity.get("variant") or "",
+        "arch": identity.get("arch") or "",
+        "layout": identity.get("layout") or "",
     }
 
 

@@ -167,6 +167,14 @@ async def get_system_status() -> dict:
         data["gpu"] = await asyncio.to_thread(gpu_host.probe)
     except Exception:  # noqa: BLE001 — a status snapshot must never fail on a probe
         logger.warning("GPU probe failed for the system status", exc_info=True)
+    # Host capability descriptor for apps and packages (#730): the OS platform
+    # and build identity, read from /etc/ethos-os/build-info.json when present.
+    try:
+        from backend.services import os_image_service
+
+        data["capabilities"] = os_image_service.host_capabilities()
+    except Exception:  # noqa: BLE001 — a status snapshot must never fail on a probe
+        logger.warning("Host capabilities probe failed for the system status", exc_info=True)
     return data
 
 
@@ -452,7 +460,17 @@ def _version_info() -> dict:
         fhash = hashlib.sha256((root / "frontend" / "static" / "app.js").read_bytes()).hexdigest()[:12]
     except OSError:
         logger.debug("frontend hash unavailable", exc_info=True)
-    return {"version": APP_VERSION, "git_sha": sha, "backend_built_at": built_at, "frontend_hash": fhash}
+    # OS build identity from /etc/ethos-os/build-info.json (#730): the
+    # Settings → About card surfaces it; fields are empty on a source checkout.
+    from backend.services import os_image_service
+
+    return {
+        "version": APP_VERSION,
+        "git_sha": sha,
+        "backend_built_at": built_at,
+        "frontend_hash": fhash,
+        "os": {"product": "EthOS OS", **os_image_service.os_identity()},
+    }
 
 
 def _doctor_checks() -> dict:

@@ -5,18 +5,25 @@
 """
 
 import asyncio
+import base64
 import datetime
+import http.server
 import json
 import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 DATA_DIR = Path(tempfile.mkdtemp(prefix="ethos-os-image-test-"))
 os.environ["ETHOS_DATA_DIR"] = str(DATA_DIR)
 os.environ.setdefault("ETHOS_JWT_SECRET", "os-image-service-test")
+# The fixture-index check (#730) serves a signed index from 127.0.0.1 over plain
+# HTTP — the same escape hatch tests/test_package_repo.py uses for local repos.
+os.environ.setdefault("ETHOS_PACKAGES_ALLOW_INSECURE", "1")
+os.environ.setdefault("ETHOS_PACKAGES_ALLOW_PRIVATE", "1")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -69,6 +76,65 @@ def _write_state(name: str, payload: dict) -> None:
     (STATE / name).write_text(json.dumps(payload), encoding="utf-8")
 
 
+def _fixture_index_check() -> None:
+    """AC2 (#730): a signed fixture index makes check() report the image.
+
+    Serves the index over 127.0.0.1 with an ephemeral Ed25519 key and points the
+    service at it — the real fetch → verify → parse → state path runs end to end.
+    """
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    private = Ed25519PrivateKey.generate()
+    public_b64 = base64.b64encode(private.public_key().public_bytes_raw()).decode()
+    payload = _payload(_entry("0.2.0"))
+    signature_b64 = base64.b64encode(private.sign(payload)).decode()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 — http.server API
+            body = {"/index.json": payload, "/index.json.sig": signature_b64.encode()}.get(self.path)
+            if body is None:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # noqa: ARG002 — keep the test output clean
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    old_url, old_pub = settings.OS_IMAGE_INDEX_URL, settings.OS_IMAGE_PUBKEY
+    try:
+        settings.OS_IMAGE_INDEX_URL = f"http://127.0.0.1:{port}/index.json"
+        settings.OS_IMAGE_PUBKEY = public_b64
+        os_image_service.os_identity = lambda: dict(IDENTITY)  # 0.1.0 → fixture 0.2.0 is newer
+        result = asyncio.run(os_image_service.check(force=True))
+        check("fixture index: check reports the image",
+              (result.get("latest") or {}).get("version") == "0.2.0", str(result.get("latest")))
+        check("fixture index: update is available", result.get("update_available") is True,
+              str(result.get("update_available")))
+        check("fixture index: no error recorded", result.get("error") == "", str(result.get("error")))
+        check("fixture index: check timestamp set", bool(result.get("checked_at_iso")),
+              str(result.get("checked_at_iso")))
+
+        # A wrong public key must surface an error, never a false image.
+        settings.OS_IMAGE_PUBKEY = base64.b64encode(b"x" * 32).decode()
+        bad = asyncio.run(os_image_service.check(force=True))
+        check("fixture index: bad pubkey surfaces an error", bool(bad.get("error")), str(bad.get("error")))
+        check("fixture index: bad pubkey keeps the cached image",
+              (bad.get("latest") or {}).get("version") == "0.2.0", str(bad.get("latest")))
+    finally:
+        settings.OS_IMAGE_INDEX_URL = old_url
+        settings.OS_IMAGE_PUBKEY = old_pub
+        server.shutdown()
+        server.server_close()
+
+
 def main() -> int:
     settings.OS_IMAGE_ENABLED = True
     settings.OS_IMAGE_HELPER = str(HELPER)
@@ -77,10 +143,10 @@ def main() -> int:
     original_identity = os_image_service.os_identity
 
     print("[index]")
-    parsed = os_image_service.parse_index(_payload(_entry()))
-    check("parses schema 2", parsed and parsed["version"] == "0.2.0", str(parsed))
-    check("keeps the rootfs artifact", parsed["rootfs"]["sha256"] == "a" * 64)
-    check("keeps the layout", parsed["layout"] == "ab1")
+    parsed = os_image_service.parse_index(_payload(_entry())) or {}
+    check("parses schema 2", parsed.get("version") == "0.2.0", str(parsed))
+    check("keeps the rootfs artifact", (parsed.get("rootfs") or {}).get("sha256") == "a" * 64)
+    check("keeps the layout", parsed.get("layout") == "ab1")
     check("marks a newer version", os_image_service.update_available(parsed, IDENTITY) is True)
     check("same version is not newer",
           os_image_service.update_available(parsed, {**IDENTITY, "version": "0.2.0"}) is False)
@@ -96,7 +162,7 @@ def main() -> int:
     broken = _entry()
     broken["rootfs"]["sha256"] = "xyz"
     check("drops an invalid rootfs sha",
-          not os_image_service.parse_index(_payload(broken))["rootfs"])
+          not (os_image_service.parse_index(_payload(broken)) or {}).get("rootfs"))
 
     print("\n[status]")
     os_image_service.os_identity = lambda: dict(IDENTITY)
@@ -165,6 +231,9 @@ def main() -> int:
     removed = asyncio.run(os_image_service.delete_download())
     check("removes the downloaded image", removed["removed"] is True)
     check("file is gone", not (STATE / latest["rootfs"]["image"]).exists())
+
+    print("\n[fixture index check — #730]")
+    _fixture_index_check()
 
     os_image_service.os_identity = original_identity
     failed = [r for r in _results if not r[1]]

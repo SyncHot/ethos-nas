@@ -1580,6 +1580,8 @@ async function renderAbout(isCurrent) {
     if (!isCurrent()) return;
 
     const checks = doctor?.checks || [];
+    const osInfo = version?.os || {};
+    const osKnown = Boolean(osInfo.version);
     const checkRows = checks.length
         ? checks.map((item) => `<tr>
                 <td class="path">${escapeHtml(item.name)}</td>
@@ -1594,8 +1596,29 @@ async function renderAbout(isCurrent) {
             <div><span class="ui-summary-label">Core version</span><span class="ui-summary-value small">${escapeHtml(version?.version || '—')}</span></div>
             <div><span class="ui-summary-label">Git</span><span class="ui-summary-value small">${escapeHtml(version?.git_sha || '—')}</span></div>
             <div><span class="ui-summary-label">Frontend hash</span><span class="ui-summary-value small">${escapeHtml(version?.frontend_hash || '—')}</span></div>
+            <div><span class="ui-summary-label">EthOS OS</span><span class="ui-summary-value small">${osKnown ? escapeHtml(osInfo.version) : '—'}</span></div>
             <div><span class="ui-summary-label">Self-check</span><span class="ui-summary-value small">${doctor ? (doctor.ok ? 'Healthy' : 'Attention') : 'Unavailable'}</span></div>
         </div>
+
+        <section class="ui-panel" data-testid="settings-about-os-card">
+            <div class="ui-toolbar">
+                <div>
+                    <h2>${uiIcon('disk', ICON_SIZES.md)} EthOS OS ${osKnown
+                        ? `<span class="ui-tag" data-testid="settings-about-os-version">${escapeHtml(osInfo.version)}</span>`
+                        : '<span class="ui-tag">unknown</span>'}</h2>
+                    <p class="ui-muted">${osKnown
+                        ? 'Appliance build identity from /etc/ethos-os/build-info.json — the OS this server runs.'
+                        : 'No EthOS OS build info on this host — it runs from a source checkout, not an EthOS OS image.'}</p>
+                </div>
+            </div>
+            <div class="ui-panel-body ui-list">
+                ${osKnown ? `
+                <div class="ui-list-row"><span class="ui-tag is-info">platform</span><span class="ui-list-row-main">ethos-os · ${escapeHtml(osInfo.variant || '?')} · ${escapeHtml(osInfo.arch || '?')}${osInfo.layout === 'ab1' ? ' · A/B layout' : ''}</span></div>
+                <div class="ui-list-row"><span class="ui-tag is-info">base</span><span class="ui-list-row-main">${escapeHtml(osInfo.base || 'unknown')}</span></div>
+                <div class="ui-list-row"><span class="ui-tag is-info">built</span><span class="ui-list-row-main">${escapeHtml(_fmtDate(osInfo.built_at))}${osInfo.build_commit ? ` · ${escapeHtml(osInfo.build_commit)}` : ''}</span></div>
+                ` : `<div class="ui-list-row"><span class="ui-muted">The build details appear once the server runs on an EthOS OS image.</span></div>`}
+            </div>
+        </section>
 
         <section class="ui-panel">
             <div class="ui-toolbar">
@@ -1621,7 +1644,7 @@ async function renderAbout(isCurrent) {
 
     if (!version) degradeSection('Build identity unavailable');
     else if (!doctor) degradeSection('Self-check unavailable');
-    else shell.setStatus(`EthOS ${version.version || ''} · built ${_fmtDate(version.backend_built_at)}`, 'ok');
+    else shell.setStatus(`EthOS ${version.version || ''}${osKnown ? ` · EthOS OS ${osInfo.version}` : ''} · built ${_fmtDate(version.backend_built_at)}`, 'ok');
 }
 
 // ════════════════════════════════════════════════════════════════════════════

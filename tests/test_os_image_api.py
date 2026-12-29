@@ -123,6 +123,24 @@ def main() -> int:
         check("single-slot layout is reported", payload.get("ab_supported") is False)
         check("helper is detected", payload.get("helper") is True)
 
+        # #730 — host capabilities and the OS build identity are visible to apps.
+        status, body = _call(base, "GET", "/api/system/status", user)
+        snap = _json(body)
+        caps = snap.get("capabilities")
+        check("system status carries capabilities (#730)", isinstance(caps, dict), str(sorted(snap)))
+        check("capabilities.os is ethos-os (#730)", (caps or {}).get("os") == "ethos-os", str(caps))
+        check("capabilities carry the OS identity keys (#730)",
+              all(key in (caps or {}) for key in ("os_version", "variant", "arch", "layout")), str(caps))
+
+        status, body = _call(base, "GET", "/api/system/version", user)
+        ver = _json(body)
+        os_block = ver.get("os")
+        check("version carries the os block (#730)", isinstance(os_block, dict), str(sorted(ver)))
+        check("os block names the product (#730)", (os_block or {}).get("product") == "EthOS OS", str(os_block))
+        check("os block has identity keys (#730)",
+              all(key in (os_block or {}) for key in ("version", "variant", "arch", "base", "built_at")),
+              str(sorted(os_block or {})))
+
         for method, path in (("POST", "/api/system/os-image/check"),
                              ("POST", "/api/system/os-image/download"),
                              ("POST", "/api/system/os-image/install"),
