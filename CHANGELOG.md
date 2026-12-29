@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.8] - 2026-12-29
+
+### Added
+
+- **Settings → About: EthOS OS card** (#730) — when the server runs on an EthOS OS image, the About
+  page now shows the appliance OS build (version, platform variant/arch, base image, build date);
+  on a source checkout it explains that no OS build info is available. The same identity is exposed
+  to apps and packages as `capabilities.os` on `/api/system/status`.
+
 ## [2.93.7] - 2026-12-29
 
 ### Fixed
