@@ -1,9 +1,14 @@
 // EthOS NAS — App Drawer (Ubuntu/GNOME "Show Applications" style)
 // Full-screen app grid with search. Click = open app, drag onto the desktop =
-// pin icon, right-click = pin/unpin. The desktop starts empty — the user
-// manages which icons live on it.
+// pin icon, right-click = pin/unpin/favorite/hide. #725: favorites top row,
+// manifest-category sections, drag-reorder via the item handle, hidden apps.
+// The desktop starts empty — the user manages which icons live on it.
 
-import { getVisibleApps, addToDesktop, removeFromDesktop, toggleDesktop } from '../core/desktop-layout.js';
+import {
+    getVisibleApps, addToDesktop, removeFromDesktop,
+    getFavorites, toggleFavorite, getDrawerOrder, setDrawerOrder,
+    getHiddenApps, hideApp, unhideApp,
+} from '../core/desktop-layout.js';
 import { getRegistry, refreshDesktopIcons, setPkgIconData } from '../core/registry.js';
 import { getAppIcon } from '../core/app-icons.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
@@ -16,6 +21,8 @@ let _drawerEl = null;
 let _searchInput = null;
 let _pkgApps = []; // dynamic package apps from Packages, e.g. [{id:'pkg-jellyfin',title,icon}]
 let _ctxMenu = null;
+let _hiddenExpanded = false; // #725: hidden-apps section state (not persisted)
+let _reorderSourceId = '';   // #725: app id currently being drag-reordered
 
 // ── App list ─────────────────────────────────────────────────────────────
 
@@ -41,6 +48,8 @@ export async function refreshDrawerPackages() {
             // stays; the generic fallback renders as a core/icons.js glyph (#229).
             icon: (typeof p.icon === 'string' && p.icon.length <= 2) ? p.icon : '',
             iconUrl: typeof p.icon_url === 'string' ? p.icon_url : '',
+            // #725: manifest category drives the drawer's auto-categories.
+            category: typeof p.category === 'string' ? p.category : '',
             pkg: true,
         }));
         if (_drawerOpen) _renderContent();
@@ -140,6 +149,66 @@ export function closeDrawer() {
     if (_ctxMenu) { _ctxMenu.remove(); _ctxMenu = null; }
     if (_drawerEl) { _drawerEl.classList.remove('open'); _drawerEl.setAttribute('aria-hidden', 'true'); }
 }
+// ── #725: categories, ordering, sections ─────────────────────────────────
+
+// Core apps have no manifest — map them onto the same category vocabulary the
+// package manifests use (`category` field), so both groups render consistently.
+const CORE_APP_CATEGORIES = {
+    overview: 'system', services: 'system', settings: 'system', trash: 'system',
+    cron: 'system', packages: 'system',
+    storage: 'storage', files: 'storage', 'shared-links': 'storage', sharing: 'storage',
+    network: 'network',
+    security: 'security', audit: 'security',
+    processes: 'monitoring', logs: 'monitoring', smart: 'monitoring',
+    terminal: 'tools', search: 'tools',
+};
+const CATEGORY_ORDER = ['system', 'storage', 'network', 'security', 'monitoring',
+                        'media', 'productivity', 'tools', 'automation', 'backup'];
+const CATEGORY_LABELS = {
+    system: 'System', storage: 'Storage', network: 'Network', security: 'Security',
+    monitoring: 'Monitoring', media: 'Media', productivity: 'Productivity',
+    tools: 'Tools', automation: 'Automation', backup: 'Backup',
+};
+
+function _appCategory(app) {
+    if (app.pkg) return (typeof app.category === 'string' && app.category) ? app.category : 'other';
+    return CORE_APP_CATEGORIES[app.id] || 'other';
+}
+
+/** Stable-sort apps by the user's drawer_order; unknown ids keep registry order. */
+function _orderedApps(apps) {
+    const order = getDrawerOrder();
+    if (!order.length) return apps;
+    const idx = new Map();
+    order.forEach((id, i) => idx.set(id, i));
+    return [...apps].sort((a, b) => {
+        const ia = idx.has(a.id) ? idx.get(a.id) : Number.MAX_SAFE_INTEGER;
+        const ib = idx.has(b.id) ? idx.get(b.id) : Number.MAX_SAFE_INTEGER;
+        return ia - ib;
+    });
+}
+
+function _sectionHeader(label, key) {
+    const h = document.createElement('div');
+    h.className = 'drawer-section';
+    h.setAttribute('data-testid', `drawer-section-${key}`);
+    h.textContent = label;
+    return h;
+}
+
+/** Move `sourceId` next to `targetId` in the persisted drawer sequence. */
+function _reorderDrawerApp(sourceId, targetId, before) {
+    const seq = _orderedApps(_getAllApps()).map(a => a.id);
+    const from = seq.indexOf(sourceId);
+    if (from < 0) return;
+    seq.splice(from, 1);
+    let ti = seq.indexOf(targetId);
+    if (ti < 0) ti = seq.length - 1;
+    seq.splice(before ? ti : ti + 1, 0, sourceId);
+    setDrawerOrder(seq);
+    _renderContent(_searchInput ? _searchInput.value : '');
+}
+
 function _renderContent(query) {
     if (!_drawerEl) return;
     const content = _drawerEl.querySelector('#appDrawerContent');
@@ -148,49 +217,142 @@ function _renderContent(query) {
 
     const q = (query || '').trim().toLowerCase();
     const pinned = getVisibleApps();
-    const apps = _getAllApps().filter(a => _matchesQuery(a, q));
+    const favorites = getFavorites();
+    const hidden = getHiddenApps();
+
+    const allApps = _getAllApps();
+    const matches = _orderedApps(allApps.filter(a => !hidden.includes(a.id)))
+        .filter(a => _matchesQuery(a, q));
+    const hiddenMatches = _orderedApps(allApps.filter(a => hidden.includes(a.id)))
+        .filter(a => _matchesQuery(a, q));
 
     content.innerHTML = '';
     const frag = document.createDocumentFragment();
-    for (const app of apps) {
-        frag.appendChild(_createDrawerItem(app, pinned.includes(app.id)));
+
+    if (!q) {
+        // Favorites top row — favorites are excluded from the category sections
+        // so every app appears exactly once (#725).
+        const favApps = matches.filter(a => favorites.includes(a.id));
+        if (favApps.length) {
+            frag.appendChild(_sectionHeader('Favorites', 'favorites'));
+            for (const app of favApps) {
+                frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), true, false));
+            }
+        }
+        const byCat = new Map();
+        for (const app of matches) {
+            if (favorites.includes(app.id)) continue;
+            const cat = _appCategory(app);
+            if (!byCat.has(cat)) byCat.set(cat, []);
+            byCat.get(cat).push(app);
+        }
+        const cats = [...byCat.keys()].sort((a, b) => {
+            const ia = CATEGORY_ORDER.indexOf(a);
+            const ib = CATEGORY_ORDER.indexOf(b);
+            return (ia < 0 ? CATEGORY_ORDER.length : ia) - (ib < 0 ? CATEGORY_ORDER.length : ib);
+        });
+        for (const cat of cats) {
+            frag.appendChild(_sectionHeader(CATEGORY_LABELS[cat] || cat, cat));
+            for (const app of byCat.get(cat)) {
+                frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), false, false));
+            }
+        }
+        // Hidden apps — collapsed section, click the header to expand/restore.
+        if (hiddenMatches.length) {
+            const head = _sectionHeader(`Hidden (${hiddenMatches.length})`, 'hidden');
+            head.classList.add('drawer-section-toggle');
+            head.title = _hiddenExpanded ? 'Collapse hidden apps' : 'Show hidden apps';
+            head.addEventListener('click', () => { _hiddenExpanded = !_hiddenExpanded; _renderContent(query); });
+            frag.appendChild(head);
+            if (_hiddenExpanded) {
+                for (const app of hiddenMatches) {
+                    frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), false, true));
+                }
+            }
+        }
+    } else {
+        // Search: flat results grid (existing UX), favorites keep their star.
+        for (const app of matches) {
+            frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), favorites.includes(app.id), false));
+        }
+        if (hiddenMatches.length && _hiddenExpanded) {
+            for (const app of hiddenMatches) {
+                frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), false, true));
+            }
+        }
     }
+
     content.appendChild(frag);
 
-    if (empty) empty.style.display = apps.length ? 'none' : '';
+    if (empty) empty.style.display = (matches.length || hiddenMatches.length) ? 'none' : '';
 }
 
-function _createDrawerItem(app, isPinned) {
+function _createDrawerItem(app, isPinnedToDesktop, isFav, isHiddenApp) {
     const item = document.createElement('div');
-    item.className = 'drawer-item' + (isPinned ? ' pinned' : '');
+    item.className = 'drawer-item'
+        + (isPinnedToDesktop ? ' pinned' : '')
+        + (isFav ? ' favorite' : '')
+        + (isHiddenApp ? ' hidden-app' : '');
     item.setAttribute('data-testid', `drawer-item-${app.id}`);
-    item.draggable = true;
+    if (isFav) item.setAttribute('data-favorite', '1');
     item.title = app.title;
+    // Drag-to-desktop is the default; the handle (#725) arms in-drawer reorder.
+    item.draggable = true;
 
-    // Drag → drop on desktop pins the icon
+    // Drag → drop on desktop pins the icon; from the handle → reorder in drawer
     item.addEventListener('dragstart', function(e) {
-        e.dataTransfer.setData('text/plain', app.id);
-        e.dataTransfer.effectAllowed = 'copyMove';
+        if (item.dataset.reorder === '1') {
+            e.dataTransfer.setData('application/x-ethos-reorder', app.id);
+            e.dataTransfer.effectAllowed = 'move';
+        } else {
+            e.dataTransfer.setData('text/plain', app.id);
+            e.dataTransfer.effectAllowed = 'copyMove';
+            // Fade the drawer so the desktop (drop target) is visible underneath
+            if (_drawerEl) _drawerEl.classList.add('drag-fade');
+        }
         item.classList.add('dragging');
-        // Fade the drawer so the desktop (drop target) is visible underneath
-        if (_drawerEl) _drawerEl.classList.add('drag-fade');
+    });
+    item.addEventListener('dragover', function(e) {
+        if (!_drawerEl || !_drawerEl.classList.contains('reorder-drag')) return;
+        if (app.id === _reorderSourceId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = item.getBoundingClientRect();
+        const before = e.clientX < rect.left + rect.width / 2;
+        item.classList.toggle('drop-before', before);
+        item.classList.toggle('drop-after', !before);
+    });
+    item.addEventListener('dragleave', function() {
+        item.classList.remove('drop-before', 'drop-after');
+    });
+    item.addEventListener('drop', function(e) {
+        const srcId = e.dataTransfer.getData('application/x-ethos-reorder');
+        if (!srcId || srcId === app.id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = item.getBoundingClientRect();
+        const before = e.clientX < rect.left + rect.width / 2;
+        _reorderDrawerApp(srcId, app.id, before);
     });
     item.addEventListener('dragend', function() {
-        item.classList.remove('dragging');
-        if (_drawerEl) _drawerEl.classList.remove('drag-fade');
+        item.classList.remove('dragging', 'drop-before', 'drop-after');
+        delete item.dataset.reorder;
+        if (_drawerEl) _drawerEl.classList.remove('drag-fade', 'reorder-drag');
+        _reorderSourceId = '';
     });
 
     // Click → open the app
     item.addEventListener('click', function() {
+        delete item.dataset.reorder;
         closeDrawer();
         if (window.openApp) window.openApp(app.id);
     });
 
-    // Right-click → pin/unpin context menu
+    // Right-click → pin/unpin/favorite/hide context menu
     item.addEventListener('contextmenu', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        _showItemCtx(e.clientX, e.clientY, app);
+        _showItemCtx(e.clientX, e.clientY, app, isHiddenApp);
     });
 
     const icon = document.createElement('div');
@@ -213,23 +375,64 @@ function _createDrawerItem(app, isPinned) {
 
     item.appendChild(icon);
     item.appendChild(label);
+
+    // #725: favorite star badge (SVG glyph — no decorative emoji, #234) +
+    // reorder handle (CSS dot grip, visible apps only)
+    if (isFav) {
+        const star = document.createElement('span');
+        star.className = 'drawer-fav-star';
+        star.innerHTML = uiIcon('star', ICON_SIZES.sm);
+        star.title = 'Favorite';
+        item.appendChild(star);
+    }
+    if (!isHiddenApp) {
+        const handle = document.createElement('span');
+        handle.className = 'drawer-reorder-handle';
+        handle.setAttribute('data-testid', `drawer-reorder-handle-${app.id}`);
+        handle.title = 'Drag to reorder';
+        handle.addEventListener('mousedown', function(e) {
+            e.stopPropagation();
+            item.dataset.reorder = '1';
+            _reorderSourceId = app.id;
+            if (_drawerEl) _drawerEl.classList.add('reorder-drag');
+            // A mousedown without a drag must not leave the item armed.
+            const clear = () => {
+                delete item.dataset.reorder;
+                if (_reorderSourceId === app.id) _reorderSourceId = '';
+                if (_drawerEl && !_drawerEl.classList.contains('drag-fade')) {
+                    _drawerEl.classList.remove('reorder-drag');
+                }
+                document.removeEventListener('mouseup', clear);
+            };
+            document.addEventListener('mouseup', clear);
+        });
+        item.appendChild(handle);
+    }
     return item;
 }
 
 // ── Right-click menu on drawer items ─────────────────────────────────────
 
-function _showItemCtx(x, y, app) {
+function _showItemCtx(x, y, app, isHiddenApp) {
     if (_ctxMenu) { _ctxMenu.remove(); _ctxMenu = null; }
     const ctx = document.createElement('div');
     ctx.className = 'drawer-ctx-menu';
     ctx.setAttribute('data-testid', 'drawer-ctx-menu');
     const pinned = getVisibleApps().includes(app.id);
+    const fav = getFavorites().includes(app.id);
 
     const actions = [
         { label: 'Open', icon: 'play', testid: 'drawer-ctx-open', run() { closeDrawer(); if (window.openApp) window.openApp(app.id); } },
         pinned
             ? { label: 'Remove from Desktop', icon: 'monitor', testid: 'drawer-ctx-unpin', run() { removeFromDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } }
             : { label: 'Pin to Desktop', icon: 'pin', testid: 'drawer-ctx-pin', run() { addToDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } },
+        // #725: favorites + hide/restore
+        fav
+            ? { label: 'Remove from Favorites', icon: 'star', testid: 'drawer-ctx-unfav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
+            : { label: 'Add to Favorites', icon: 'star', testid: 'drawer-ctx-fav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
+        isHiddenApp
+            ? { label: 'Restore app', icon: 'undo', testid: 'drawer-ctx-restore', run() { unhideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
+            : { label: 'Hide app', testid: 'drawer-ctx-hide', run() { hideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
     ];
 
     actions.forEach((a, i) => {

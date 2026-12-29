@@ -125,28 +125,42 @@ function _migrateIfNeeded() {
 }
 
 /**
- * Get current layout. Returns { order, visible, positions }.
- * `positions` maps appId → { c, r } grid cell for free desktop placement.
+ * Get current layout. Returns { order, visible, positions, favorites,
+ * drawer_order, hidden }. `positions` maps appId → { c, r } grid cell for free
+ * desktop placement; the #725 fields drive App Drawer organization and default
+ * to [] for stores written before they existed.
  */
 export function getLayout() {
     _migrateLegacyCache();
     _migrateIfNeeded();
     const saved = _load();
     if (saved && saved.order && saved.visible) {
-        return { order: saved.order, visible: saved.visible, positions: saved.positions || {} };
+        return {
+            order: saved.order, visible: saved.visible, positions: saved.positions || {},
+            favorites: Array.isArray(saved.favorites) ? saved.favorites : [],
+            drawer_order: Array.isArray(saved.drawer_order) ? saved.drawer_order : [],
+            hidden: Array.isArray(saved.hidden) ? saved.hidden : [],
+        };
     }
-    return { order: [...DEFAULT_ORDER], visible: [], positions: {} };
+    return { order: [...DEFAULT_ORDER], visible: [], positions: {}, favorites: [], drawer_order: [], hidden: [] };
 }
 
 /**
  * Save layout (local cache + per-user server sync).
  * `positions` is optional so existing callers keep working; it defaults to the
  * positions already stored, so pin/unpin never wipes manual icon placement.
+ * The #725 extras (favorites/drawer_order/hidden) are always preserved —
+ * callers that only manage order/visible/positions must not drop them.
  */
 export function saveLayout(order, visible, positions) {
+    const cur = getLayout();
     const pos = positions || getPositions();
-    _save({ order, visible, positions: pos });
-    _syncToServer({ order, visible, positions: pos });
+    const data = {
+        order, visible, positions: pos,
+        favorites: cur.favorites || [], drawer_order: cur.drawer_order || [], hidden: cur.hidden || [],
+    };
+    _save(data);
+    _syncToServer(data);
 }
 
 /** Manual icon placement: { appId: { c, r } } in grid cells. */
@@ -265,8 +279,15 @@ export async function loadRemoteLayout() {
         const data = await res.json();
         if (data && Array.isArray(data.order) && Array.isArray(data.visible)) {
             const positions = (data.positions && typeof data.positions === 'object') ? data.positions : {};
-            _save({ order: data.order, visible: data.visible, positions });
-            return { order: data.order, visible: data.visible, positions };
+            // #725: the server is the source of truth for the drawer extras too.
+            const full = {
+                order: data.order, visible: data.visible, positions,
+                favorites: Array.isArray(data.favorites) ? data.favorites : [],
+                drawer_order: Array.isArray(data.drawer_order) ? data.drawer_order : [],
+                hidden: Array.isArray(data.hidden) ? data.hidden : [],
+            };
+            _save(full);
+            return full;
         }
     } catch (_) {}
     return null;
@@ -310,3 +331,58 @@ export function isPinned(appId) {
 
 // Backward-compatible alias
 export const isHidden = (appId) => !isPinned(appId);
+
+// ── #725: App Drawer organization — favorites, manual order, hidden apps ───
+// All three persist per user through the same layout store + server sync.
+
+function _commitExtras(partial) {
+    const data = { ...getLayout(), ...partial };
+    _save(data);
+    _syncToServer(data);
+}
+
+/** App IDs marked as favorites (rendered in the drawer's top row). */
+export function getFavorites() {
+    return getLayout().favorites || [];
+}
+
+export function isFavorite(appId) {
+    return getFavorites().includes(appId);
+}
+
+/** Toggle favorite state; returns true when the app ends up favorited. */
+export function toggleFavorite(appId) {
+    const cur = getFavorites();
+    const next = cur.includes(appId) ? cur.filter(id => id !== appId) : [...cur, appId];
+    _commitExtras({ favorites: next });
+    return next.includes(appId);
+}
+
+/** User-chosen drawer sequence; [] means "registry order". */
+export function getDrawerOrder() {
+    return getLayout().drawer_order || [];
+}
+
+/** Persist a new drawer sequence (deduplicated, strings only). */
+export function setDrawerOrder(ids) {
+    const clean = (Array.isArray(ids) ? ids : [])
+        .filter((v, i, a) => typeof v === 'string' && a.indexOf(v) === i);
+    _commitExtras({ drawer_order: clean });
+    return clean;
+}
+
+/** App IDs hidden from the drawer grid (restorable). */
+export function getHiddenApps() {
+    return getLayout().hidden || [];
+}
+
+export function hideApp(appId) {
+    const h = getHiddenApps();
+    if (!h.includes(appId)) _commitExtras({ hidden: [...h, appId] });
+    return getHiddenApps();
+}
+
+export function unhideApp(appId) {
+    _commitExtras({ hidden: getHiddenApps().filter(id => id !== appId) });
+    return getHiddenApps();
+}

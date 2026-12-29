@@ -1135,6 +1135,48 @@
             box-shadow: 0 0 6px rgba(53,132,228,.8);
         }
 
+        /* ── #725: App Drawer organization (sections, favorites, reorder, hidden) ── */
+        .drawer-section {
+            grid-column: 1 / -1; padding: 14px 6px 4px; font-size: 11px; font-weight: 600;
+            letter-spacing: .08em; text-transform: uppercase; color: var(--text-3);
+            border-bottom: 1px solid var(--border); margin-bottom: 2px;
+        }
+        .drawer-section-toggle { cursor: pointer; user-select: none; }
+        .drawer-section-toggle:hover { color: var(--text-2); }
+
+        /* Favorite star badge (top-right of the icon) — SVG glyph, no emoji */
+        .drawer-fav-star {
+            position: absolute; top: 6px; right: 8px; line-height: 0;
+            color: #fbbf24; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4));
+            pointer-events: none;
+        }
+
+        /* Drag-reorder handle — CSS dot grip (no text glyph), visible on hover */
+        .drawer-reorder-handle {
+            position: absolute; top: 7px; left: 9px; width: 10px; height: 14px;
+            color: var(--text-3); cursor: grab; opacity: 0; transition: opacity .12s ease;
+            user-select: none;
+            background-image: radial-gradient(currentColor 1.1px, transparent 1.2px);
+            background-size: 4px 4px; background-position: 1px 1px;
+        }
+        .drawer-item:hover .drawer-reorder-handle { opacity: .75; }
+        .drawer-reorder-handle:hover { opacity: 1; color: var(--text-2); }
+        .app-drawer-panel.reorder-drag .drawer-reorder-handle { opacity: .75; }
+
+        /* Drop insertion indicators during reorder */
+        .drawer-item.drop-before::before, .drawer-item.drop-after::before {
+            content: ''; position: absolute; top: 12%; bottom: 12%; width: 3px;
+            border-radius: 2px; background: var(--accent, #3584e4);
+            box-shadow: 0 0 6px rgba(53,132,228,.8);
+        }
+        .drawer-item.drop-before::before { left: -3px; }
+        .drawer-item.drop-after::before { right: -3px; }
+
+        /* Hidden apps render dimmed inside the expandable section */
+        .drawer-item.hidden-app { opacity: .55; }
+        .drawer-item.hidden-app:hover { opacity: .85; }
+        :root.light .drawer-reorder-handle { color: #64748b; }
+
         /* Right-click menu on drawer items */
         .drawer-ctx-menu {
             position: fixed; z-index: 9999; background: var(--surface-1); border: 1px solid var(--border);

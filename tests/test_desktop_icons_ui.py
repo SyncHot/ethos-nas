@@ -2,7 +2,8 @@
 """Playwright coverage for desktop app icon placement.
 
 Boots an isolated EthOS instance and verifies drawer drops, collision handling,
-desktop-icon movement, and per-user layout persistence.
+desktop-icon movement, per-user layout persistence, and the #725 App Drawer
+organization (manifest categories, favorites, hide/restore, drag-reorder).
 
 Run: .venv/bin/python tests/test_desktop_icons_ui.py
 """
@@ -133,6 +134,29 @@ def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     token = _create_token("admin", "admin", "admin")
+    # #725: seed an installed package with a manifest category so the drawer
+    # auto-categories render it and /desktop-icons exposes `category`.
+    pkg_root = Path(DATA) / "packages"
+    (pkg_root / "apps" / "test-media-pkg").mkdir(parents=True, exist_ok=True)
+    (pkg_root / "installed.json").write_text(
+        json.dumps(
+            {
+                "items": [
+                    {
+                        "id": "test-media-pkg",
+                        "name": "Test Media",
+                        "version": "1.0.0",
+                        "category": "media",
+                        "ui": {"entry": "index.html", "title": "Test Media"},
+                        "runtime": "static",
+                        "source": "local",
+                        "trust": "signed",
+                    }
+                ]
+            }
+        )
+    )
+
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
         cwd=ROOT,
@@ -145,6 +169,63 @@ def main() -> int:
         if not wait_ready(base):
             print((proc.stderr.read() if proc.stderr else "")[-2000:])
             return 1
+
+        # ── #725 API level: category exposure + layout field round-trip ──
+        def api(method: str, path: str, body=None):
+            req = urllib.request.Request(
+                base + path,
+                method=method,
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                data=json.dumps(body).encode() if body is not None else None,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read() or b"null")
+            except urllib.error.HTTPError as exc:
+                return exc.code, None
+
+        status, icons = api("GET", "/api/packages/desktop-icons")
+        seeded = [i for i in (icons or []) if i.get("id") == "test-media-pkg"]
+        check(
+            "desktop-icons exposes the manifest category",
+            bool(seeded) and seeded[0].get("category") == "media",
+            str(icons)[:200],
+        )
+
+        status, _ = api("POST", "/api/packages/desktop/layout", {"order": ["overview"], "visible": []})
+        check("legacy POST without #725 fields is accepted", status == 200, str(status))
+        status, data = api("GET", "/api/packages/desktop/layout")
+        ok = (
+            status == 200
+            and (data or {}).get("favorites") == []
+            and (data or {}).get("drawer_order") == []
+            and (data or {}).get("hidden") == []
+        )
+        check("GET defaults #725 fields to [] for a legacy store", ok, str(data)[:200])
+
+        status, _ = api(
+            "POST",
+            "/api/packages/desktop/layout",
+            {
+                "order": ["overview"],
+                "visible": [],
+                "favorites": ["files"],
+                "drawer_order": ["storage", "overview"],
+                "hidden": ["terminal"],
+            },
+        )
+        check("POST with #725 fields is accepted", status == 200, str(status))
+        status, data = api("GET", "/api/packages/desktop/layout")
+        ok = (
+            status == 200
+            and (data or {}).get("favorites") == ["files"]
+            and (data or {}).get("drawer_order") == ["storage", "overview"]
+            and (data or {}).get("hidden") == ["terminal"]
+        )
+        check("layout round-trips favorites/drawer_order/hidden", ok, str(data)[:200])
+
+        # Reset to a clean drawer state for the UI flow below.
+        api("POST", "/api/packages/desktop/layout", {"order": ["overview"], "visible": []})
 
         try:
             from playwright.sync_api import sync_playwright
@@ -253,6 +334,102 @@ def main() -> int:
                 and box["y"] + box["height"] <= 600.5
             )
             check("desktop context menu stays inside the viewport", inside, str(box))
+
+            # ── #725 UI: categories, favorites, hide/restore, reorder ──
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_timeout(200)
+            page.click("#topbar-app-drawer-btn")
+            page.wait_for_selector('[data-testid="drawer-item-pkg-test-media-pkg"]', timeout=8000)
+            check("installed package shows in the drawer", True)
+            sections = page.evaluate(
+                """() => [...document.querySelectorAll('[data-testid^="drawer-section-"]')]
+                       .map(e => e.getAttribute('data-testid'))"""
+            )
+            check(
+                "drawer renders category sections",
+                "drawer-section-system" in sections and "drawer-section-storage" in sections,
+                str(sections),
+            )
+            check(
+                "package lands under its manifest category (media)", "drawer-section-media" in sections, str(sections)
+            )
+
+            # Favorites via the context menu.
+            page.locator('[data-testid="drawer-item-overview"]').click(button="right")
+            page.wait_for_selector('[data-testid="drawer-ctx-overview-fav"]', timeout=5000)
+            page.click('[data-testid="drawer-ctx-overview-fav"]')
+            page.wait_for_selector('[data-testid="drawer-section-favorites"]', timeout=5000)
+            check("context menu adds the app to Favorites", True)
+            star = page.locator('[data-testid="drawer-item-overview"] .drawer-fav-star')
+            check("favorite item shows a star badge", star.count() >= 1, str(star.count()))
+
+            def layout_field(field: str):
+                return page.evaluate(
+                    """async (field) => {
+                        const r = await fetch('/api/packages/desktop/layout',
+                            {headers: {'Authorization': 'Bearer ' + localStorage.getItem('token')}});
+                        if (!r.ok) return null;
+                        return (await r.json())[field];
+                    }""",
+                    field,
+                )
+
+            fav_ok = False
+            seq = []
+            for _ in range(32):  # server sync is queued — poll up to ~8 s
+                if "overview" in (layout_field("favorites") or []):
+                    fav_ok = True
+                    break
+                page.wait_for_timeout(250)
+            check("favorite persists to the server", fav_ok)
+
+            # Hide / restore.
+            page.locator('[data-testid="drawer-item-services"]').click(button="right")
+            page.wait_for_selector('[data-testid="drawer-ctx-services-hide"]', timeout=5000)
+            page.click('[data-testid="drawer-ctx-services-hide"]')
+            page.wait_for_timeout(400)
+            check(
+                "hide removes the app from the drawer grid",
+                page.locator('[data-testid="drawer-item-services"]').count() == 0,
+            )
+            hidden_head = page.locator('[data-testid="drawer-section-hidden"]')
+            check("hidden section header appears", hidden_head.count() == 1, str(hidden_head.count()))
+            hidden_head.click()
+            page.wait_for_selector('[data-testid="drawer-item-services"]', timeout=5000)
+            check("hidden section expands to reveal the app", True)
+            page.locator('[data-testid="drawer-item-services"]').click(button="right")
+            page.wait_for_selector('[data-testid="drawer-ctx-services-restore"]', timeout=5000)
+            page.click('[data-testid="drawer-ctx-services-restore"]')
+            page.wait_for_timeout(400)
+            check("restore brings the app back", page.locator('[data-testid="drawer-item-services"]').count() >= 1)
+
+            # Reorder via the drag handle (synthetic DnD, same style as the
+            # desktop drop helpers): storage → before overview.
+            page.evaluate(
+                """() => {
+                    const src = document.querySelector('[data-testid="drawer-item-storage"]');
+                    const dst = document.querySelector('[data-testid="drawer-item-overview"]');
+                    if (!src || !dst) throw new Error('drawer items missing');
+                    const handle = src.querySelector('.drawer-reorder-handle');
+                    handle.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}));
+                    const transfer = new DataTransfer();
+                    src.dispatchEvent(new DragEvent('dragstart', {bubbles: true, cancelable: true, dataTransfer: transfer}));
+                    const rect = dst.getBoundingClientRect();
+                    const opts = {bubbles: true, cancelable: true, clientX: rect.left + 2,
+                                  clientY: rect.top + rect.height / 2, dataTransfer: transfer};
+                    dst.dispatchEvent(new DragEvent('dragover', opts));
+                    dst.dispatchEvent(new DragEvent('drop', opts));
+                    src.dispatchEvent(new DragEvent('dragend', {bubbles: true, cancelable: true, dataTransfer: transfer}));
+                }"""
+            )
+            order_ok = False
+            for _ in range(32):
+                seq = layout_field("drawer_order") or []
+                if "storage" in seq and "overview" in seq and seq.index("storage") < seq.index("overview"):
+                    order_ok = True
+                    break
+                page.wait_for_timeout(250)
+            check("handle drag-reorder persists drawer_order", order_ok, str(seq))
 
             check("no page errors", not errors, "; ".join(errors[:3]))
             browser.close()

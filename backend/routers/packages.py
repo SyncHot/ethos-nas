@@ -100,6 +100,11 @@ class LayoutRequest(BaseModel):
     order: list[str] = []
     visible: list[str] = []
     positions: dict[str, dict] = {}
+    # #725: App Drawer organization — per-user favorites, manual drawer order
+    # and hidden apps. Same id validity rules as order/visible.
+    favorites: list[str] = []
+    drawer_order: list[str] = []
+    hidden: list[str] = []
 
 
 class InstallRequest(BaseModel):
@@ -221,6 +226,8 @@ async def desktop_icons() -> list[dict]:
             "name": p.get("name"),
             "icon": p.get("icon") or "📦",
             "icon_url": _public_icon_url(p.get("icon_url")),
+            # #725: manifest category drives App Drawer auto-categories.
+            "category": p.get("category") or "",
         }
         for p in packages_store.load_installed()
         if p.get("id") and p.get("ui")
@@ -696,11 +703,14 @@ async def get_desktop_layout(authorization: str = Header(default="")) -> dict:
         layout = _load_layouts().get(username)
     if layout is None or not isinstance(layout, dict):
         raise HTTPException(404, "No saved desktop layout for this user")
-    migrated = {
-        "order": _filter_layout_ids(layout.get("order") or []),
-        "visible": _filter_layout_ids(layout.get("visible") or []),
-        "positions": _filter_positions(layout.get("positions") or {}),
-    }
+    order = _filter_layout_ids(layout.get("order") or [])
+    visible = _filter_layout_ids(layout.get("visible") or [])
+    positions = _filter_positions(layout.get("positions") or {})
+    # #725 fields default to [] for stores written before they existed.
+    favorites = _filter_layout_ids(layout.get("favorites") or [])
+    drawer_order = _filter_layout_ids(layout.get("drawer_order") or [])
+    hidden = _filter_layout_ids(layout.get("hidden") or [])
+    migrated = {"order": order, "visible": visible, "positions": positions}
     if migrated != {
         "order": layout.get("order"),
         "visible": layout.get("visible"),
@@ -708,10 +718,10 @@ async def get_desktop_layout(authorization: str = Header(default="")) -> dict:
     }:
         with _LAYOUTS_LOCK:
             data = _load_layouts()
-            data[username] = migrated
+            data[username] = {**migrated, "favorites": favorites, "drawer_order": drawer_order, "hidden": hidden}
             _LAYOUT_STORE.save(data)
         logger.info("Desktop layout for %s migrated to package ids", username)
-    return {"username": username, **migrated}
+    return {"username": username, **migrated, "favorites": favorites, "drawer_order": drawer_order, "hidden": hidden}
 
 
 @router.post("/desktop/layout")
@@ -722,11 +732,30 @@ async def save_desktop_layout(req: LayoutRequest, authorization: str = Header(de
     order = _filter_layout_ids(req.order) or list(APP_REGISTRY_KEYS)
     visible = _filter_layout_ids(req.visible)
     positions = _filter_positions(req.positions)
+    favorites = _filter_layout_ids(req.favorites)
+    drawer_order = _filter_layout_ids(req.drawer_order)
+    hidden = _filter_layout_ids(req.hidden)
     with _LAYOUTS_LOCK:
         data = _load_layouts()
-        data[username] = {"order": order, "visible": visible, "positions": positions}
+        data[username] = {
+            "order": order,
+            "visible": visible,
+            "positions": positions,
+            "favorites": favorites,
+            "drawer_order": drawer_order,
+            "hidden": hidden,
+        }
         _LAYOUT_STORE.save(data)
-    return {"status": "ok", "username": username, "order": order, "visible": visible, "positions": positions}
+    return {
+        "status": "ok",
+        "username": username,
+        "order": order,
+        "visible": visible,
+        "positions": positions,
+        "favorites": favorites,
+        "drawer_order": drawer_order,
+        "hidden": hidden,
+    }
 
 
 # ── Per-package endpoints (catch-all — keep LAST) ───────────────────────────
