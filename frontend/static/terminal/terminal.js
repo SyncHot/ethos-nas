@@ -30,6 +30,7 @@ const TABS_KEY = 'ethos-terminal-pwa-tabs';
 const ALERTS_KEY = 'ethos-terminal-pwa-alerts';
 const REPEAT_KEY = 'ethos-terminal-pwa-repeat';   // #598 — hold repeat speed (slow/normal/fast)
 const HAPTICS_KEY = 'ethos-terminal-pwa-haptics'; // #598 — vibration tick on modifier taps (on/off)
+const DOUBLE_TAP_KEY = 'ethos-terminal-pwa-double-tap'; // #736 — double-tap window ms
 const KEYBAR_LAYOUT_KEY = 'ethos-terminal-pwa-keybar-layout'; // #597 — group order/visibility (client-side only)
 const VALID_SID = /^[A-Za-z0-9_-]{8,64}$/;
 // Alerts thresholds offered in the menu; "off" disables command-finished alerts.
@@ -50,6 +51,12 @@ const HAPTICS_OPTIONS = [
     { value: 'off', label: 'Off' },
     { value: 'on', label: 'On' },
 ];
+// #736 — double-tap window for background Tab gesture
+const DOUBLE_TAP_OPTIONS = [
+    { value: '250', label: '250 ms', ms: 250 },
+    { value: '350', label: '350 ms', ms: 350 },
+    { value: '500', label: '500 ms', ms: 500 },
+];
 const $ = (id) => document.getElementById(id);
 const els = {
     login: $('term-login'),
@@ -66,6 +73,7 @@ const els = {
     alerts: $('term-alerts'),
     repeat: $('term-repeat'),
     haptics: $('term-haptics'),
+    doubleTap: $('term-double-tap'),
     theme: $('term-theme'),
     desktop: $('term-desktop-link'),
     logout: $('term-logout'),
@@ -826,6 +834,10 @@ function bindEvents() {
     els.haptics.addEventListener('change', () => {
         try { localStorage.setItem(HAPTICS_KEY, els.haptics.value); } catch { /* ignore */ }
     });
+    // #736 — double-tap window persist
+    els.doubleTap.addEventListener('change', () => {
+        try { localStorage.setItem(DOUBLE_TAP_KEY, els.doubleTap.value); } catch { /* ignore */ }
+    });
 
     window.addEventListener('offline', () => {
         state.offline = true;
@@ -897,6 +909,15 @@ function hapticTick() {
     if (!hapticsEnabled()) return;
     if (typeof navigator.vibrate !== 'function') return;
     try { navigator.vibrate(10); } catch { /* ignore */ }
+}
+
+// #736 — double-tap window read (250/350/500 ms, default 350)
+function doubleTapWindowMs() {
+    try {
+        const v = localStorage.getItem(DOUBLE_TAP_KEY) || '350';
+        const opt = DOUBLE_TAP_OPTIONS.find(o => o.value === v);
+        return opt ? opt.ms : 350;
+    } catch { return 350; }
 }
 
 // #598 — Fn page state: a separate toggle (not a character modifier like
@@ -1380,14 +1401,15 @@ function initKeyBar() {
 
     // #595 — double-tap on the bar background (gaps/padding, never a key) inserts
     // Tab: keys keep their single-tap semantics and the phantom-click guard is
-    // untouched. Two background taps within 350 ms send one raw Tab.
+    // untouched. Two background taps within configurable window send one raw Tab.
     let lastBgTapAt = 0;
     els.keybar.addEventListener('pointerdown', (e) => {
         if (keybarEditing) return;
         if (e.target instanceof Element && e.target.closest('.term-key')) return;
         e.preventDefault(); // no selection/zoom side effects from rapid taps
         const now = performance.now();
-        if (now - lastBgTapAt <= 350) {
+        const windowMs = doubleTapWindowMs();
+        if (now - lastBgTapAt <= windowMs) {
             lastBgTapAt = 0;
             sendKeybarRaw('\t');
         } else {
@@ -1475,6 +1497,14 @@ async function boot() {
         els.haptics.append(node);
     }
     els.haptics.value = localStorage.getItem(HAPTICS_KEY) || 'off';
+    // #736 — double-tap window select
+    for (const option of DOUBLE_TAP_OPTIONS) {
+        const node = document.createElement('option');
+        node.value = option.value;
+        node.textContent = option.label;
+        els.doubleTap.append(node);
+    }
+    els.doubleTap.value = localStorage.getItem(DOUBLE_TAP_KEY) || '350';
 
     if (!authed()) { showLogin(); return; }
     await startMain();
