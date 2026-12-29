@@ -177,6 +177,7 @@ class Settings:
     # directly; production goes through the root-owned argument-free sudo rule.
     USER_ACCOUNTS_HELPER: str = os.getenv("ETHOS_USER_ACCOUNTS_HELPER", "/usr/local/bin/ethos-user-accounts")
     USER_ACCOUNTS_VIA_SUDO: bool = not os.getenv("ETHOS_USER_ACCOUNTS_HELPER")
+    SFTP_HELPER: str = os.getenv("ETHOS_SFTP_HELPER", "/usr/local/bin/ethos-sftp-config")
 
     # Offsite backup replication (services/backup_remote.py). Credentials stay in
     # rclone's own config; the API never reads or returns it.
