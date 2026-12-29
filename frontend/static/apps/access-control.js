@@ -494,6 +494,14 @@ async function loadIntrusions(isCurrent) {
 
         const top = data.by_ip || [];
         const events = data.events || [];
+        // Aggregate per service for analytics
+        const serviceMap = new Map();
+        for (const ev of events) {
+            const svc = ev.service || ev.dport || 'unknown';
+            serviceMap.set(svc, (serviceMap.get(svc) || 0) + 1);
+        }
+        const topServices = [...serviceMap.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+        const serviceRows = topServices.map(([svc,cnt])=>`<span class="ui-tag">${escapeHtml(svc)}: ${cnt}</span>`).join(' ');
         const selectable = top.slice(0, 25).filter((row) => !bannedSet.has(row.ip)).map((row) => row.ip);
         const allSelected = selectable.length > 0 && selectable.every((ip) => selectedIps.has(ip));
 
@@ -532,6 +540,7 @@ async function loadIntrusions(isCurrent) {
                     <button class="ui-btn small" data-action="live" data-testid="sec-intr-live">
                         ${live ? uiIcon('pause', ICON_SIZES.sm) + ' Pause' : uiIcon('play', ICON_SIZES.sm) + ' Live (5s)'}
                     </button>
+                    <button class="ui-btn small" data-action="export-csv" data-testid="sec-intr-export">${uiIcon('download', ICON_SIZES.sm)} Export CSV</button>
                     <select class="ui-select" data-action="hours" data-testid="sec-intr-hours" aria-label="Intrusion time range">
                         ${_hourOptions(intrHours)}
                     </select>
@@ -545,6 +554,7 @@ async function loadIntrusions(isCurrent) {
             ${data.logging_known && !data.logging_enabled
                 ? _ufwLoggingOffCallout({ text: 'UFW packet logging is disabled — blocked packets are not recorded.' })
                 : ''}
+            ${serviceRows ? `<div class="ui-panel"><div class="ui-panel-body"><strong>Top services targeted:</strong> ${serviceRows}</div></div>` : ''}
             ${top.length || events.length ? `
                 ${top.length ? `
                     <div id="sec-intr-selbar" data-testid="sec-intr-selbar" class="ui-callout"
@@ -596,6 +606,8 @@ function _wireIntrusionActions(content, isCurrent) {
                 const btn = content.querySelector('[data-action="live"]');
                 if (btn) btn.innerHTML = `${uiIcon('play', ICON_SIZES.sm)} Live (5s)`;
             }
+        } else if (action === 'export-csv') {
+            _exportIntrusionsCsv();
         } else if (action === 'logging-on') {
             _setLogging(true);
         } else if (action === 'ban') {
@@ -638,6 +650,24 @@ function _wireIntrusionActions(content, isCurrent) {
             _updateSelectionBar(content);
         }
     };
+}
+
+async function _exportIntrusionsCsv() {
+    try {
+        const url = `/api/security/firewall-log/export?hours=${intrHours}&external=${extOnly ? 'true' : 'false'}`;
+        const resp = await fetch(url, { credentials: 'include' });
+        if (!resp.ok) throw new Error(`Export failed: ${resp.status}`);
+        const blob = await resp.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `intrusions_${intrHours}h.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        notify({ kind: 'success', message: 'Intrusion CSV exported' });
+    } catch (err) {
+        logError('Security: export CSV failed', err?.message || String(err));
+        notify({ kind: 'error', message: err?.message || 'Export failed' });
+    }
 }
 
 function _updateSelectionBar(content) {

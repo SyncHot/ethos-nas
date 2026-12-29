@@ -22,7 +22,7 @@ import asyncio
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
@@ -301,6 +301,64 @@ async def firewall_log(
         return await asyncio.to_thread(get_firewall_blocks, hours=hours, limit=limit, external_only=external)
     except Exception as e:
         _raise_http(e)
+
+
+@router.get("/firewall-log/export")
+async def export_firewall_log(
+    hours: int = Query(24, ge=1, le=24 * 30),
+    external: bool = False,
+) -> Response:
+    try:
+        data = await asyncio.to_thread(get_firewall_blocks, hours=hours, limit=10000, external_only=external)
+    except Exception as e:
+        _raise_http(e)
+    lines = ["timestamp,ip,proto,dport,sport,service,iface,dst"]
+    for ev in data.get("events", []):
+        ts = ev.get("ts", "")
+        ip = ev.get("ip", "")
+        proto = ev.get("proto", "")
+        dport = ev.get("dport", "")
+        sport = ev.get("sport", "")
+        service = ev.get("service", "")
+        iface = ev.get("iface", "")
+        dst = ev.get("dst", "")
+        # Escape commas
+        def esc(v): return '"' + str(v).replace('"', '""') + '"' if ',' in str(v) else str(v)
+        lines.append(f"{esc(ts)},{esc(ip)},{esc(proto)},{esc(dport)},{esc(sport)},{esc(service)},{esc(iface)},{esc(dst)}")
+    csv_content = "\n".join(lines)
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=intrusions_{hours}h.csv"},
+    )
+
+
+@router.get("/firewall-log/stats")
+async def firewall_log_stats(
+    hours: int = Query(24, ge=1, le=24 * 30),
+    external: bool = False,
+) -> dict:
+    try:
+        data = await asyncio.to_thread(get_firewall_blocks, hours=hours, limit=0, external_only=external)
+    except Exception as e:
+        _raise_http(e)
+    # Aggregate per service and top attackers
+    from collections import Counter
+    service_counter = Counter()
+    ip_counter = Counter()
+    for ev in data.get("events", []):
+        svc = ev.get("service") or ev.get("dport") or "unknown"
+        service_counter[svc] += 1
+        ip_counter[ev.get("ip")] += 1
+    # Top 10 services
+    top_services = [{"service": s, "count": c} for s, c in service_counter.most_common(10)]
+    top_attackers = [{"ip": ip, "count": c} for ip, c in ip_counter.most_common(10)]
+    return {
+        "total_events": data.get("total_events", 0),
+        "by_service": top_services,
+        "top_attackers": top_attackers,
+        "by_ip": data.get("by_ip", []),
+    }
 
 
 class UfwLoggingBody(BaseModel):
