@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.10] - 2026-12-29
+
+### Added
+
+- **Podcast app with subscriptions, OPML import/export, download status** (#690) — new core Podcast app registered in registry and app-icons, mountShell UI for subscriptions, client-side OPML import/export, download status UI. PR #762 merged.
+
 ## [2.93.9] - 2026-12-29
 
 ### Added
