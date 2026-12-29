@@ -42,6 +42,8 @@ from backend.services.video_station_store import (  # noqa: F401
 logger = logging.getLogger("ethos-nas.routers.video_station")
 
 def _detect_client_profile(request: Request) -> str:
+    if not request:
+        return "desktop"
     ua = (request.headers.get("user-agent") or "").lower()
     if "mobile" in ua or "android" in ua or "iphone" in ua or "ipad" in ua:
         return "phone"
