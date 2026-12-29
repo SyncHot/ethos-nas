@@ -33,6 +33,7 @@ from backend.services import (
 from backend.services import audit_service, path_scope
 from backend.services.backup_models import (
     CancelRequest,
+    CreateEncryptedRemoteRequest,
     RemoteTestRequest,
     RestoreRequest,
     ScheduleCreateRequest,
@@ -424,6 +425,23 @@ async def get_remotes() -> dict:
 @router.post("/remotes/test")
 async def test_remote(body: RemoteTestRequest) -> dict:
     return await backup_remote.test_remote(body.remote)
+
+
+@router.post("/remotes/create-encrypted")
+async def create_encrypted_remote_endpoint(body: CreateEncryptedRemoteRequest) -> dict:
+    try:
+        result = await asyncio.to_thread(
+            backup_remote.create_encrypted_remote,
+            body.base_remote,
+            body.remote_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except backup_remote.RemoteUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"ok": True, "remote": result}
 
 
 @router.get("/destinations/check")
