@@ -55,7 +55,7 @@ from pydantic import BaseModel, Field
 # Shared path sanitizer (File Manager)
 from backend.config import settings  # noqa: F401 — kept for anchor stability
 from backend.routers import gallery_data, gallery_private
-from backend.services import gallery_albums, gallery_auto_albums, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
+from backend.services import gallery_albums, gallery_auto_albums, gallery_import, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
 from backend.services import path_scope
 
 # Index subsystem (#192): per-account library state, SQLite schema + migrations,
@@ -532,3 +532,23 @@ async def gallery_tags(path: str = Query(..., description="Absolute path of the 
     unreachable and nothing valid is cached.
     """
     return await gallery_ml.tag_suggestions(path)
+
+
+class GalleryImportRequest(BaseModel):
+    source_path: str
+    target_folder: str
+
+
+@router.post("/import")
+async def gallery_import_start(body: GalleryImportRequest) -> dict:
+    """Import Google Photos / Immich takeout (zip or folder) into gallery.
+
+    Files are placed under target_folder by EXIF taken date (YYYY/MM/DD).
+    Duplicate files by SHA-256 hash are skipped.
+    """
+    username = user_data.current_username()
+    report = gallery_import.import_takeout(body.source_path, body.target_folder, username)
+    # Trigger rescan so imported files appear in index
+    from backend.services.gallery_index import _run_rescan
+    task_registry.spawn(_run_rescan(), name="gallery-rescan-after-import")
+    return {"ok": True, "report": report}
