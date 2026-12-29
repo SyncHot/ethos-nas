@@ -100,6 +100,7 @@ from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_ro
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
 from backend.routers.remote_access import router as remote_access_router
+from backend.routers.metrics import router as metrics_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -293,6 +294,10 @@ async def lifespan(app: FastAPI):
     # Trim caches, the recycle bin and abandoned uploads (services/retention_service.py)
     start_retention_sweeper()
 
+    # Resource metrics history sampler
+    from backend.services.metrics_history_service import start_metrics_sampler as _start_metrics_sampler
+    _start_metrics_sampler()
+
     # Audit trail retention (#147): drop events older than the policy window.
     try:
         from backend.services import audit_service as _audit_service
@@ -457,6 +462,8 @@ async def lifespan(app: FastAPI):
 
     await _ddns_service_stop.stop_checker()
     await stop_retention_sweeper()
+    from backend.services.metrics_history_service import stop_metrics_sampler as _stop_metrics_sampler
+    await _stop_metrics_sampler()
     await stop_autoban()
     await stop_update_checker()
     await stop_os_update_checker()
@@ -908,6 +915,7 @@ app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
+app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────
