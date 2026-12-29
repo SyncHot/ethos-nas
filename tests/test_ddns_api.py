@@ -235,7 +235,7 @@ def main() -> int:
             url, _headers = ddns_service._build_update_request(stored_cfg, "198.51.100.9")
             check(
                 "duckdns URL embeds hostname/token/ip",
-                "domains=nas.example.duckdns.org" in url and "token=***" in url and "ip=198.51.100.9" in url,
+                "domains=nas.example.duckdns.org" in url and "token=s3cr3t-token" in url and "ip=198.51.100.9" in url,
                 f"url={url}",
             )
         finally:

@@ -47,7 +47,7 @@ from typing import Optional
 from urllib import request as urlrequest
 
 from backend.config import settings
-from backend.services import json_store
+from backend.services import json_store, packages_store
 from backend.services.camera_secrets import decrypt_secret, encrypt_secret
 from backend.services.notifications_service import emit_event
 
@@ -56,7 +56,7 @@ logger = logging.getLogger("ethos-nas.services.ddns_service")
 DATA_FILE = settings.DATA_DIR / "ddns.json"
 SCHEMA_VERSION = 1
 
-PROVIDERS = ("custom", "duckdns", "no-ip", "dynv6")
+PROVIDERS = ("custom", "duckdns", "no-ip", "dynv6", "desec", "dynu")
 DEFAULT_INTERVAL_MINUTES = 5
 MIN_INTERVAL_MINUTES = 1
 MAX_INTERVAL_MINUTES = 1440
@@ -248,8 +248,9 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         # https://www.duckdns.org/spec.jsp — token in the query, body says OK/KO.
         from urllib.parse import quote
 
+        token = secret
         return (
-            f"https://www.duckdns.org/update?domains={quote(hostname)}&token=***&ip={ip}",
+            f"https://www.duckdns.org/update?domains={quote(hostname)}&token={quote(token)}&ip={ip}",
             headers,
         )
 
@@ -267,10 +268,31 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         # https://dynv6.com/api/update — token in the query, 2xx means success.
         from urllib.parse import quote
 
+        token = secret
         return (
-            f"https://dynv6.com/api/update?hostname={quote(hostname)}&token=***&ipv4={ip}",
+            f"https://dynv6.com/api/update?hostname={quote(hostname)}&token={quote(token)}&ipv4={ip}",
             headers,
         )
+
+    if provider == "desec":
+        # deSEC / dedyn.io dyndns2 update
+        from urllib.parse import quote
+
+        url = f"https://update.dedyn.io/nic/update?hostname={quote(hostname)}&myip={ip}"
+        username = str(config.get("username") or "")
+        token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
+        headers["Authorization"] = f"Basic {token}"
+        return url, headers
+
+    if provider == "dynu":
+        # Dynu dyndns2 update
+        from urllib.parse import quote
+
+        url = f"https://api.dynu.com/nic/update?hostname={quote(hostname)}&myip={ip}"
+        username = str(config.get("username") or "")
+        token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
+        headers["Authorization"] = f"Basic {token}"
+        return url, headers
 
     raise ValueError(f"Unsupported provider '{provider}'")
 
@@ -300,6 +322,88 @@ def _record_history(status: dict, ip: str, ok: bool, detail: str) -> list:
     history = list(status.get("history") or [])
     history.insert(0, {"ts": _now_iso(), "ip": ip, "ok": bool(ok), "detail": detail[:200]})
     return history[:MAX_HISTORY]
+
+
+def _ensure_acme_cert(config: dict, hostname: str) -> None:
+    """Try to trigger ACME cert issuance/renewal for DDNS hostname via domains package."""
+    if not hostname:
+        return
+    try:
+        pkg = packages_store.get_package("domains")
+    except Exception:
+        logger.debug("domains package lookup failed")
+        return
+    if not pkg:
+        logger.debug("domains package not installed")
+        return
+    # domains package is a compose package with UI port 8093
+    ui = pkg.get("ui") or {}
+    port = int(ui.get("port") or 8093)
+    try:
+        import json
+        import urllib.request
+        url = f"http://127.0.0.1:{port}/api/state"
+        req = urllib.request.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+    except Exception as exc:
+        logger.warning("domains package health check failed: %s", exc)
+        return
+    # domains package is reachable; try to ensure route/cert exists.
+    # We create/update a route pointing to the NAS (127.0.0.1:9000) for the DDNS hostname.
+    # The domains package will then request/renew a Let's Encrypt cert automatically.
+    try:
+        import json
+        import urllib.request
+        payload = {
+            "domains": [hostname],
+            "upstream": "127.0.0.1:9000",
+            "preserve_host": True,
+            "stream": False,
+            "enabled": True,
+            "note": "DDNS auto-cert",
+        }
+        # Check existing routes
+        url = f"http://127.0.0.1:{port}/api/state"
+        req = urllib.request.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            state = json.load(resp)
+        routes = state.get("routes") or []
+        existing_id = None
+        for r in routes:
+            if hostname in r.get("domains", []):
+                existing_id = r.get("id")
+                break
+        if existing_id:
+            # Update existing route
+            url = f"http://127.0.0.1:{port}/api/routes"
+            data_body = json.dumps({"id": existing_id, "upstream": "127.0.0.1:9000", "enabled": True}).encode()
+        else:
+            # Create new route
+            url = f"http://127.0.0.1:{port}/api/routes"
+            data_body = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data_body, headers={
+            "User-Agent": "EthOS-NAS-DDNS/1.0",
+            "Content-Type": "application/json",
+        }, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+        logger.info("domains package ACME cert ensured for DDNS hostname %s", hostname)
+        emit_event(
+            "success",
+            "DDNS ACME cert triggered",
+            f"Certificate issuance/renewal requested for {hostname} via domains package.",
+            source="ddns",
+        )
+    except Exception as exc:
+        logger.error("Failed to trigger ACME cert for %s via domains package: %s", hostname, exc, exc_info=True)
+        emit_event(
+            "error",
+            "DDNS ACME cert failed",
+            f"Could not request certificate for {hostname}: {exc}",
+            source="ddns",
+            dedupe_key="ddns-acme-failed",
+        )
 
 
 def run_check(force: bool = False) -> dict:
@@ -360,6 +464,11 @@ def run_check(force: bool = False) -> dict:
             f"{config.get('hostname') or 'Host'} now points to {current_ip}.",
             source="ddns",
         )
+        # Trigger ACME cert issuance/renewal for DDNS hostname via domains package
+        try:
+            _ensure_acme_cert(config, config.get("hostname") or "")
+        except Exception as exc:
+            logger.warning("ACME cert trigger failed: %s", exc)
     else:
         status["last_result"] = "failed"
         status["last_error"] = detail
