@@ -1,7 +1,11 @@
 """Tests for metrics history service."""
 import os
+import sys
 import tempfile
 from pathlib import Path
+
+# Ensure backend package is importable when tests are run from a different cwd
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
 
