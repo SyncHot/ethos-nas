@@ -509,3 +509,41 @@ button, select, input { color: inherit; font: inherit; }
     border-color: var(--accent);
     color: var(--on-accent);
 }
+
+/* #745 — comfortable density variant: per-browser persisted via localStorage.
+   Class .term-comfortable is applied to <html> when user selects comfortable size.
+   Controls are enlarged to ≥32 px without horizontal scroll. */
+html.term-comfortable .term-icon-btn {
+    width: 32px; height: 32px; font-size: 16px;
+}
+html.term-comfortable .term-menu button,
+html.term-comfortable .term-menu a {
+    min-height: 32px; padding: 6px 8px; font-size: 14px;
+}
+html.term-comfortable .term-menu-row select {
+    min-height: 32px; padding: 6px 8px; font-size: 14px;
+}
+html.term-comfortable .term-tab-close {
+    width: 32px; height: 32px; font-size: 16px;
+}
+html.term-comfortable .term-tab-add {
+    width: 32px; height: 32px; font-size: 16px;
+}
+html.term-comfortable .term-suggest-chip {
+    min-height: 32px; padding: 6px 8px; font-size: 13px;
+}
+html.term-comfortable #term-login-form input {
+    min-height: 32px; padding: 6px 8px; font-size: 15px;
+}
+html.term-comfortable .term-primary {
+    min-height: 32px; padding: 6px 12px; font-size: 13px;
+}
+html.term-comfortable .term-key {
+    min-width: 32px; height: 32px; font-size: 14px;
+}
+html.term-comfortable .term-menu {
+    min-width: 270px;
+}
+html.term-comfortable .term-top {
+    padding: 10px 14px;
+}
