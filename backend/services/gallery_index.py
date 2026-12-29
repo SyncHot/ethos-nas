@@ -42,7 +42,7 @@ from backend.services import gallery_private, json_store, path_scope, task_regis
 
 logger = logging.getLogger("ethos-nas.services.gallery_index")
 
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"}
 MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 
