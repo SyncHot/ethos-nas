@@ -10,6 +10,10 @@ The API only lists remote names and tests connectivity.
 """
 
 import asyncio
+import base64
+import datetime
+import secrets
+import json
 import logging
 import os
 import shutil
@@ -178,3 +182,58 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         spec["status"] = "warning"
     logger.info("Backup %s: replicated %s to %s", op.schedule_id, os.path.basename(local_dir), latest)
     return spec
+
+
+def create_encrypted_remote(base_remote: str, remote_name: str, password: str = None) -> dict:
+    """Create an rclone crypt remote with generated passphrase and escrow key."""
+    if not REMOTE_RE.match(base_remote or "") or not REMOTE_RE.match(remote_name or ""):
+        raise ValueError("Invalid remote name")
+    binary = rclone_path()
+    if not binary:
+        raise RemoteUnavailable("rclone not installed")
+    # verify base remote exists
+    try:
+        remotes = list_remotes_sync()
+    except RemoteUnavailable as exc:
+        raise RemoteUnavailable(f"Cannot list remotes: {exc}") from exc
+    if base_remote not in {r["name"] for r in remotes}:
+        raise ValueError(f"Base remote {base_remote} not found")
+    if remote_name in {r["name"] for r in remotes}:
+        raise ValueError(f"Remote {remote_name} already exists")
+    # generate passphrase if not supplied
+    if not password:
+        raw = secrets.token_bytes(32)
+        password = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    # create rclone crypt remote
+    salt = secrets.token_hex(16)
+    args = [
+        binary, "config", "create", remote_name, "crypt",
+        "parent", base_remote,
+        "password", password,
+        "salt", salt,
+    ] + _config_args()
+    # run synchronously
+    import subprocess
+    result = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        safe_err = result.stderr.replace(password, "***")
+        logger.error("rclone config create failed for %s: %s", remote_name, safe_err[:300])
+        raise RuntimeError(f"rclone config create failed: {safe_err[:300]}")
+    # escrow key
+    escrow_dir = os.path.join(settings.DATA_DIR, "escrow", "remotes")
+    os.makedirs(escrow_dir, exist_ok=True)
+    escrow_path = os.path.join(escrow_dir, f"{remote_name}.key")
+    metadata = {
+        "remote_name": remote_name,
+        "base_remote": base_remote,
+        "created_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "password": password,
+        "salt": salt,
+    }
+    tmp_path = escrow_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(metadata, f)
+    os.chmod(tmp_path, 0o600)
+    os.replace(tmp_path, escrow_path)
+    logger.info("Created encrypted rclone remote %s over %s (escrow %s)", remote_name, base_remote, escrow_path)
+    return {"remote_name": remote_name, "base_remote": base_remote, "escrow_path": escrow_path, "password_masked": "***"}
