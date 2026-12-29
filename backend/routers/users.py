@@ -39,6 +39,7 @@ class PatchUserRequest(BaseModel):
 
 class PasswordRequest(BaseModel):
     password: str
+    force_change: bool = False
     model_config = {"extra": "forbid"}
 
 
@@ -155,7 +156,16 @@ async def reset_password(
 ) -> dict:
     """Admin password reset (the password is never returned or logged)."""
     try:
-        return user_accounts.set_password(username, req.password, actor=_actor(request))
+        result = user_accounts.set_password(username, req.password, actor=_actor(request))
+        if req.force_change:
+            from backend.services import users_store
+            def _mutate(users):
+                for u in users:
+                    if u.get("username") == username:
+                        u["password_force_change"] = True
+                        return u
+            users_store.update(_mutate)
+        return result
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "password") from None
 
@@ -178,3 +188,21 @@ async def delete_user(
         )
     except Exception as exc:  # noqa: BLE001
         raise _http_error(exc, "delete") from None
+
+
+@router.post("/{username}/unlock")
+async def unlock_account(
+    username: str,
+    request: Request,
+    _admin: dict = Depends(require_admin),
+) -> dict:
+    """Manually unlock a per-account locked user."""
+    from backend.services import password_policy
+    try:
+        ok = password_policy.unlock_account(username, actor=_actor(request))
+        if not ok:
+            raise HTTPException(status_code=404, detail="Account not found")
+        return {"ok": True, "username": username}
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Unlock failed for %s", username, exc_info=True)
+        raise HTTPException(status_code=500, detail="Unlock failed")

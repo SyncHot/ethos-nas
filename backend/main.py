@@ -113,6 +113,7 @@ from backend.routers.migration_assistant import router as migration_assistant_ro
 from backend.routers.sftp import router as sftp_router
 from backend.routers.watch_rules import router as watch_rules_router
 from backend.routers.snmp import router as snmp_router
+from backend.routers.fim import router as fim_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -282,6 +283,10 @@ async def lifespan(app: FastAPI):
     # Start the watch-rules scanner
     from backend.services import watch_rules as _watch_rules
     _watch_rules.start_watch_rules()
+
+    # Start FIM scanner
+    from backend.services import fim_service as _fim_service
+    _fim_service.start_fim()
 
     # Run scheduled backups when their cron expression fires
     start_backup_scheduler()
@@ -954,6 +959,7 @@ app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["SFTP"])
 app.include_router(watch_rules_router, prefix="/api/watch-rules", tags=["Watch Rules"])
+app.include_router(fim_router, prefix="/api/fim", tags=["FIM"])
 app.include_router(snmp_router, prefix="/api/snmp", tags=["SNMP"])
 app.include_router(push_router, tags=["Push"])
 
