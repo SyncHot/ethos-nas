@@ -1235,7 +1235,7 @@ async function loadAccount(isCurrent) {
     const session = _tokenInfo();
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
-            <section class="ui-panel">
+            <section class="ui-panel" data-testid="sec-session-kv">
                 <h2>${uiIcon('lock', ICON_SIZES.md)} Session</h2>
                 <div class="ui-panel-body">
                     ${_secKv([
