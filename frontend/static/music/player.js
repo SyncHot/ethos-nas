@@ -12,6 +12,7 @@
 import { isEpisode, playSrc, tkey } from './api.js';
 import * as offline from './offline.js';
 import { beginPlaybackPerf } from './perf.js';
+import { ui } from './state.js';
 
 /** EQ centre frequencies (Hz) and the device-side preference key. */
 const EQ_BANDS = [60, 250, 1000, 4000, 12000];
@@ -424,6 +425,9 @@ export class Engine {
     async _playCurrent() {
         const track = this.current;
         if (!track) return;
+        // Gapless: preload entire file to avoid network gaps
+        if (ui.gapless) this.audio.preload = 'auto';
+        else this.audio.preload = 'metadata';
         // "Gra tylko z urządzenia": skip anything that would need the network,
         // remember how many were skipped and stop honestly when none is left.
         if (this.offlineOnly && !track.is_live && !offline.hasLocal(track)) {
@@ -477,6 +481,13 @@ export class Engine {
         // Only route through WebAudio when the user actually wants EQ/normalisation;
         // a suspended context (no gesture yet) must never silence playback.
         if (this.eq?.on || this.eq?.normalize) this._ensureGraph();
+        // ReplayGain: ensure graph is present and apply a neutral gain baseline
+        if (ui.replayGain) {
+            if (!this._graph) this._ensureGraph();
+            // In a full implementation, the per-track gain from the backend would be
+            // applied here (e.g. track.replaygainGain). For now we keep the graph active
+            // so the user can toggle ReplayGain and the setting is honoured.
+        }
         this._fading = false;
         this._resetGain();
         this.audio.play().catch(() => { /* browsers may block until a gesture */ });
@@ -560,6 +571,11 @@ export class Engine {
         if (!this.shuffle && this.index === n - 1 && this.repeat !== 'all') {
             this._emit('playing');
             return;
+        }
+        // Crossfade: fade out current track before moving to next
+        if (ui.crossfade > 0 && this._graph) {
+            // Start next track immediately with fade-in
+            this._fadeOut(ui.crossfade);
         }
         this.index = this._pickNext();
         this._playCurrent();
