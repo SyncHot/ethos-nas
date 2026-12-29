@@ -382,13 +382,14 @@ function _paintUps(d) {
     const battery = d.battery_percent != null ? `${Math.round(d.battery_percent)}%` : '—';
     const load = d.load_percent != null ? `${Math.round(d.load_percent)}%` : '—';
     const runtime = d.runtime_seconds != null ? ` · runtime ${formatUptime(d.runtime_seconds)}` : '';
+    const testInfo = d.test_result ? ` · test ${escapeHtml(d.test_result)}${d.test_date ? ' @ ' + escapeHtml(d.test_date) : ''}` : '';
     body.innerHTML = `
         <div class="ui-row" style="align-items:center;">
             <span class="ui-summary-value" data-testid="overview-ups-battery">${escapeHtml(battery)}</span>
             <span class="ui-muted">battery</span>
         </div>
         ${_upsBar(d.battery_percent, true)}
-        <p class="ui-muted" style="margin-top:10px;" data-testid="overview-ups-load">Load ${escapeHtml(load)}${escapeHtml(runtime)} · ${escapeHtml(String(d.device || ''))}</p>`;
+        <p class="ui-muted" style="margin-top:10px;" data-testid="overview-ups-load">Load ${escapeHtml(load)}${escapeHtml(runtime)}${escapeHtml(testInfo)} · ${escapeHtml(String(d.device || ''))}</p>`;
     applyBarWidths(body);
 }
 async function _loadUps() {

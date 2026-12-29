@@ -304,6 +304,10 @@ async def lifespan(app: FastAPI):
 
     _shutdown_policy.start_checker()
 
+    # UPS self-test scheduler (#716)
+    from backend.services import ups_self_test_service as _ups_self_test
+    _ups_self_test.start_checker()
+
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
