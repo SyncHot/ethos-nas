@@ -1,4 +1,5 @@
 (() => {
+  const { mountShell } = window.__ethos_core || { mountShell: (p, c) => {} };
   const API = '/api/endpoint-backup';
   const listEl = document.getElementById('eb-devices');
   const genEl = document.getElementById('eb-gens');
@@ -49,4 +50,5 @@
 
   loadDevices();
   loadGens();
+  mountShell && mountShell(document.body, {title:'Endpoint Backup'});
 })();
