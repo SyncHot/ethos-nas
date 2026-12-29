@@ -899,6 +899,14 @@ async function _openPowerEditor(entry) {
                 <input class="ui-input" type="text" name="schedule" maxlength="5" value="${escapeAttr(entry?.schedule || '')}" placeholder="07:30" aria-label="Scheduled time, optional" data-testid="net-wol-schedule-input">
             </div>
             <div class="ui-field">
+                <label>Weekly plan JSON (optional)</label>
+                <textarea class="ui-input" name="weekly_plan" rows="3" placeholder='[{"day":0,"time":"07:30"}]' aria-label="Weekly plan JSON">${escapeAttr(entry?.weekly_plan ? JSON.stringify(entry.weekly_plan) : '')}</textarea>
+            </div>
+            <div class="ui-field">
+                <label>Exceptions (comma-separated YYYY-MM-DD, optional)</label>
+                <input class="ui-input" type="text" name="exceptions" value="${escapeAttr(entry?.exceptions ? entry.exceptions.join(',') : '')}" placeholder="2026-01-01,2026-12-25" aria-label="Exceptions dates">
+            </div>
+            <div class="ui-field">
                 <label><input type="checkbox" name="enabled" aria-label="Enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
             </div>
             <p class="ui-muted">The schedule is stored for a future trigger; "Send now" always fires immediately. WoL packets are UDP broadcasts, so delivery cannot be confirmed.</p>`,
@@ -918,6 +926,14 @@ async function _openPowerEditor(entry) {
                 enabled: Boolean(values.enabled),
             };
             try {
+                const wpRaw = String(values.weekly_plan ?? '').trim();
+                if (wpRaw) {
+                    body.weekly_plan = JSON.parse(wpRaw);
+                }
+                const excRaw = String(values.exceptions ?? '').trim();
+                if (excRaw) {
+                    body.exceptions = excRaw.split(',').map(s => s.trim()).filter(Boolean);
+                }
                 if (isEdit) {
                     await apiRequest(`/api/power/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body });
                 } else {
