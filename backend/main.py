@@ -110,6 +110,7 @@ from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
 from backend.routers.sftp import router as sftp_router
+from backend.routers.watch_rules import router as watch_rules_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -275,6 +276,10 @@ async def lifespan(app: FastAPI):
 
     # Start the Downloads watch-folder scanner (no-op unless enabled in config)
     start_watch_folder()
+
+    # Start the watch-rules scanner
+    from backend.services import watch_rules as _watch_rules
+    _watch_rules.start_watch_rules()
 
     # Run scheduled backups when their cron expression fires
     start_backup_scheduler()
@@ -462,6 +467,8 @@ async def lifespan(app: FastAPI):
     await _share_snapshots_stop.stop_scheduler()
     await stop_download_engine()
     stop_watch_folder()
+    from backend.services import watch_rules as _watch_rules_stop
+    _watch_rules_stop.stop_watch_rules()
     await stop_health_monitor()
     from backend.services import shutdown_policy_service as _shutdown_policy_stop
 
@@ -934,6 +941,7 @@ app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Rem
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["SFTP"])
+app.include_router(watch_rules_router, prefix="/api/watch-rules", tags=["Watch Rules"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────
