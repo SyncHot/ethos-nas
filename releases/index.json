@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T06:32:00+00:00",
+  "generated_at": "2026-12-29T06:56:25+00:00",
   "latest": {
-    "version": "2.93.7",
-    "git_sha": "c2e35ad",
-    "git_sha_full": "c2e35ad828277614c58435e7fc274d188a1b45e5",
-    "build": 1513,
-    "released_at": "2026-12-29T06:32:00+00:00",
-    "notes": "Restart: the restart overlay waits for the server to stop before reloading (#751)",
-    "artifact": "dist/v2.93.7.tar.gz",
-    "sha256": "c6d85ac28b5de2fd943770ad20ea22c8ff96ea9a29b543d7495ba5bf0c90e7b9",
-    "artifact_size": 14012403
+    "version": "2.93.8",
+    "git_sha": "858a050",
+    "git_sha_full": "858a0507474ee7f283ba839a6b4eaa915a77f1a6",
+    "build": 1517,
+    "released_at": "2026-12-29T06:56:25+00:00",
+    "notes": "Settings→About: EthOS OS build card + capabilities.os for apps (#730)",
+    "artifact": "dist/v2.93.8.tar.gz",
+    "sha256": "4f66f8f9c52a2a23d1c44d4fe6122757649915c2643a41c65992c480ece866bb",
+    "artifact_size": 14015700
   },
   "releases": [
+    {
+      "version": "2.93.8",
+      "git_sha": "858a050",
+      "git_sha_full": "858a0507474ee7f283ba839a6b4eaa915a77f1a6",
+      "build": 1517,
+      "released_at": "2026-12-29T06:56:25+00:00",
+      "notes": "Settings→About: EthOS OS build card + capabilities.os for apps (#730)",
+      "artifact": "dist/v2.93.8.tar.gz",
+      "sha256": "4f66f8f9c52a2a23d1c44d4fe6122757649915c2643a41c65992c480ece866bb",
+      "artifact_size": 14015700
+    },
     {
       "version": "2.93.7",
       "git_sha": "c2e35ad",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.78.1.tar.gz",
       "sha256": "060765aa0d041169dba34a87e4ce11a5bfd354a6d64f1adcb3e2bbfc849693e3",
       "artifact_size": 13967425
-    },
-    {
-      "version": "2.78.0",
-      "git_sha": "9d9d26d",
-      "git_sha_full": "9d9d26d58e5ff89c6d6c5d340e37c08443c859e1",
-      "build": 1436,
-      "released_at": "2026-12-28T06:59:45+00:00",
-      "notes": "Terminal PWA: mobile key bar with sticky Ctrl/Alt, arrow long-press repeat and PgUp/PgDn above the Android keyboard",
-      "artifact": "dist/v2.78.0.tar.gz",
-      "sha256": "ee2c3834bd8052bfe8e2d969cbb7b76bc172235e6c98f8e159712eea2f0133bf",
-      "artifact_size": 13964549
     }
   ]
 }
