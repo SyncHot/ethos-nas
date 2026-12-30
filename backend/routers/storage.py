@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, raid_service, snapshot_service, storage_quota
+from backend.services import path_scope, raid_service, snapshot_service, storage_quota, zfs_service
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -57,6 +57,28 @@ class RaidStopRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
     md: str = Field(min_length=2, max_length=16)
+
+
+class RaidRemoveRequest(BaseModel):
+    """Body of POST /raid/remove — remove a faulty member from an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disk: str = Field(min_length=1, max_length=256)
+
+
+class RaidAddRequest(BaseModel):
+    """Body of POST /raid/add — add a disk to an existing array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(min_length=1)
+class RaidSpareRequest(BaseModel):
+    """Body of POST /raid/spare — assign hot spare disks to an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(default_factory=list)
 
 
 def _fmt_bytes(b: int) -> str:
@@ -230,6 +252,12 @@ class UsbMountRequest(BaseModel):
     folder: Optional[str] = None  # optional mount folder name under /mnt (mount only)
 
 
+class UsbBackupRequest(BaseModel):
+    device: str  # e.g. "/dev/sdb1"
+    source: str  # path to backup from
+    name: Optional[str] = None  # optional job name
+
+
 @router.post("/usb/mount", dependencies=[Depends(require_admin)])
 async def mount_usb_device(req: UsbMountRequest) -> dict:
     """Persistently mount a USB partition (fstab entry with nofail).
@@ -284,6 +312,50 @@ async def unmount_usb_device(req: UsbMountRequest) -> dict:
         msg += f", removed {removed} fstab entr{'y' if removed == 1 else 'ies'}"
     emit_event("success", "USB drive unmounted", f"{msg} — will not auto-mount on reboot", source="storage")
     return result
+
+
+@router.post("/usb/backup", dependencies=[Depends(require_admin)])
+async def backup_to_usb(req: UsbBackupRequest) -> dict:
+    """One-touch backup to a mounted USB partition."""
+    from backend.services import usb_mount_service, backup_jobs, backup_store
+    from backend.services.notifications_service import emit_event
+    from backend.services.path_scope import sanitize
+    try:
+        info = usb_mount_service._resolve_device(req.device)
+    except usb_mount_service.UsbMountError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    mountpoint = info.get("mountpoint")
+    if not mountpoint:
+        raise HTTPException(status_code=400, detail=f"Device {req.device} is not mounted")
+    try:
+        source = sanitize(req.source)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid source path: {exc}")
+    if not os.path.isdir(source):
+        raise HTTPException(status_code=400, detail=f"Source path not found or not a directory: {source}")
+    dest_base = os.path.join(mountpoint, "backup")
+    os.makedirs(dest_base, exist_ok=True)
+    schedule_id = backup_store.new_id()
+    name = req.name or f"USB backup {info['name']}"
+    schedule = {
+        "id": schedule_id,
+        "name": name,
+        "source": source,
+        "destination": dest_base,
+        "type": "folder",
+        "enabled": False,
+        "cron": "@once",
+        "options": {},
+        "retention": {"keep_last": 1, "keep_daily": 0, "keep_weekly": 0, "keep_monthly": 0},
+        "verify_after_run": True,
+        "skip_if_missing": False,
+    }
+    err = backup_store.validate_schedule(schedule)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    op = backup_jobs.submit(schedule, "backup", "manual")
+    emit_event("info", "USB backup started", f"{source} → {dest_base}", source="backup")
+    return {"ok": True, "op_id": op.op_id, "schedule_id": schedule_id, "mountpoint": mountpoint}
 
 
 class UsbFormatRequest(BaseModel):
@@ -620,6 +692,30 @@ async def raid_stop(req: RaidStopRequest) -> dict:
     return {"ok": True, "md": result.get("md")}
 
 
+@router.post("/raid/remove", dependencies=[Depends(require_admin)])
+async def raid_remove(req: RaidRemoveRequest) -> dict:
+    """Remove a faulty member from a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.remove_member, req.md, [req.disk])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disk": req.disk}
+
+
+@router.post("/raid/add", dependencies=[Depends(require_admin)])
+async def raid_add(req: RaidAddRequest) -> dict:
+    """Add disks to an existing RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.add_member, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disks": req.disks}
+
+
 @router.get("/raid/{md}", dependencies=[Depends(require_admin)])
 async def raid_detail(md: str) -> dict:
     """Array detail with per-member health via ``mdadm --detail`` (admin-only)."""
@@ -629,3 +725,42 @@ async def raid_detail(md: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
+
+
+@router.get("/raid/scrub", dependencies=[Depends(require_admin)])
+async def raid_scrub_status() -> dict:
+    """Return last scrub results per array."""
+    results = await asyncio.to_thread(raid_service.get_scrub_results)
+    return {"arrays": results}
+
+
+@router.post("/raid/{md}/scrub", dependencies=[Depends(require_admin)])
+async def raid_scrub_start(md: str) -> dict:
+    """Manually start a scrub for one array."""
+    try:
+        res = await asyncio.to_thread(raid_service.start_scrub, md)
+        return {"ok": True, "md": md, "result": res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+
+
+@router.get("/raid/{md}/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_get(md: str) -> dict:
+    """Return assigned hot spare disks for an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.get_spare_assignments, md)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": md, "spares": disks}
+
+
+@router.post("/raid/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_set(req: RaidSpareRequest) -> dict:
+    """Assign hot spare disks to an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.set_spare_assignments, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": req.md, "spares": disks}

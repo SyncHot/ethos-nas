@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wyślij do NAS</title>
+<link rel="stylesheet" href="/static/css/tokens.css">
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;background:var(--bg);color:var(--fg)}
+.card{max-width:480px;margin:auto;padding:1.5rem;border:1px solid var(--border);border-radius:.75rem;background:var(--card-bg)}
+h1{font-size:1.25rem;margin:0 0 1rem}
+p{margin:.5rem 0;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>Wyślij do NAS</h1>
+<p id="status">Przetwarzanie…</p>
+<p>Wynik: <span id="result"></span></p>
+</div>
+<script>
+const params=new URLSearchParams(location.search);
+document.getElementById('status').textContent='Otrzymano: '+params.toString()||'brak danych';
+</script>
+</body>
+</html>

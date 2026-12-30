@@ -770,7 +770,7 @@ async function enablePush() {
                 applicationServerKey: urlBase64ToUint8Array(keyData.public_key),
             });
         }
-        await send('/push/subscribe', 'POST', { subscription: subscription.toJSON() });
+        await send('/push/subscribe', 'POST', { topic: 'notes', subscription: subscription.toJSON() });
         await refreshPushState();
         toast('Notifications enabled on this device.', 'success');
     } catch (error) {
@@ -783,7 +783,7 @@ async function disablePush() {
     try {
         const subscription = state.push.subscription;
         if (subscription) {
-            await send('/push/unsubscribe', 'POST', { endpoint: subscription.endpoint }).catch(() => {});
+            await send('/push/unsubscribe', 'POST', { topic: 'notes', endpoint: subscription.endpoint }).catch(() => {});
             await subscription.unsubscribe().catch(() => {});
         }
         await refreshPushState();
@@ -1001,7 +1001,7 @@ function bindEvents() {
     els.theme.addEventListener('click', toggleTheme);
     els.logout.addEventListener('click', async () => {
         if (state.push.subscription) {
-            await send('/push/unsubscribe', 'POST', { endpoint: state.push.subscription.endpoint }).catch(() => {});
+            await send('/push/unsubscribe', 'POST', { topic: 'notes', endpoint: state.push.subscription.endpoint }).catch(() => {});
             await state.push.subscription.unsubscribe().catch(() => {});
         }
         localStorage.removeItem('token');

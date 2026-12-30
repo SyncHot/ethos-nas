@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from backend.config import settings
 from backend.services import (
     json_store,
+    password_policy,
     share_links_service,
     sharing_service,
     shares_service,
@@ -230,6 +231,10 @@ def validate_password(password) -> str:
         raise UserPolicyError("Password must not contain ':' or a line break")
     if any(ord(char) < 32 or ord(char) == 127 for char in password):
         raise UserPolicyError("Password must not contain control characters")
+    try:
+        password_policy.validate_strength(password)
+    except ValueError as exc:
+        raise UserPolicyError(str(exc))
     return password
 
 
@@ -365,7 +370,9 @@ def set_password(username: str, password: str, actor: str = "") -> dict:
     name = validate_username(username)
     validate_password(password)
     _registered(name)
+    password_policy.check_history(name, password)
     _call({"action": "set_password", "username": name, "password": password})
+    password_policy.record_password_change(name, password)
     logger.info("Password reset for %s (actor=%s)", name, actor or "system")
     return {"ok": True, "username": name}
 

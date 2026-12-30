@@ -128,6 +128,9 @@ async def _worker_loop() -> None:
                 )
             elif op.kind == "dry-run":
                 result = await backup_engine.run_dry_run(schedule, op)
+            elif op.kind == "drill":
+                from backend.services import backup_drill
+                result = await backup_drill.run_drill(schedule, op)
             else:
                 result = {"status": "failed", "error": f"Unknown operation kind: {op.kind}"}
         except asyncio.CancelledError:

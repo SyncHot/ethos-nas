@@ -41,6 +41,7 @@ from backend.services import (
     music_media_proxy,
     music_optimize,
     music_playlists,
+    music_replaygain,
     music_state_service,
     music_unified,
     path_scope,
@@ -453,3 +454,14 @@ async def chapters(request: Request, url: str = Query(...)):
 async def thumb(url: str = Query(...)):
     """Relay a cover image so the PWA can store it next to the audio Blob."""
     return await music_media_proxy.thumb_response(url, _open_public_media, THUMB_MAX_BYTES)
+
+@router.get("/replaygain/status")
+async def replaygain_status():
+    """Return count and stored ReplayGain values."""
+    return music_replaygain.get_scan_summary()
+
+@router.post("/replaygain/scan")
+async def replaygain_scan():
+    """Trigger a scan of the library for ReplayGain tags."""
+    results = await music_replaygain.scan_library()
+    return {"scanned": len(results), "tracks": results}

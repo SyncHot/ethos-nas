@@ -15,6 +15,7 @@ import { skeletonRows } from '../core/states.js';
 import { notify } from '../core/notification-center.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
+import { loadLayout, saveLayout, getWidgetDefs, getCurrentUsername } from '../core/widget-registry.js';
 
 const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
 let shell = null;
@@ -43,6 +44,70 @@ function _bar(pct) {
 // not jump when real data lands; every paint helper overwrites these nodes.
 function _ovSkel(width = '70%', height = 13) {
     return `<span class="ethos-skel" aria-hidden="true" style="display:inline-block;width:${width};height:${height}px;border-radius:6px;vertical-align:middle;background:linear-gradient(90deg,var(--surface-2) 25%,var(--surface-1) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:ethos-skel-shimmer 1.4s ease-in-out infinite;"></span>`;
+}
+
+// ── Widget markup builders for configurable dashboard ────────────────────────
+function _widgetMarkup(id) {
+    switch (id) {
+        case 'cpu':
+            return `<section class="ui-panel" id="ovCardCpu" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
+                <h2>CPU</h2>
+                <div class="ui-panel-body ui-row" style="align-items:center;">
+                    <span data-testid="overview-cpu" id="ovCpuPct" class="ui-summary-value">${_ovSkel('38%', 20)}</span>
+                    <div id="ovCpuCores" class="ui-list" style="flex:1;min-width:0;"></div>
+                </div>
+            </section>`;
+        case 'memory':
+            return `<section class="ui-panel" id="ovCardRam" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
+                <h2>Memory</h2>
+                <div class="ui-panel-body">
+                    <p data-testid="overview-ram" id="ovRamText" class="ui-muted">${_ovSkel('64%')}</p>
+                    ${_bar(0)}
+                    <p data-testid="overview-swap" id="ovSwapText" class="ui-muted" style="margin-top:10px;">${_ovSkel('58%')}</p>
+                    <div id="ovSwapBar">${_bar(0)}</div>
+                </div>
+            </section>`;
+        case 'disk':
+            return `<section class="ui-panel" id="ovCardDisk" data-open-app="storage" role="button" tabindex="0" title="Open Storage" style="cursor:pointer;">
+                <h2>Disk /</h2>
+                <div class="ui-panel-body">
+                    <p data-testid="overview-disk" id="ovDiskText" class="ui-muted">${_ovSkel('64%')}</p>
+                    ${_bar(0)}
+                </div>
+            </section>`;
+        case 'network':
+            return `<section class="ui-panel" id="ovCardNetwork">
+                <div class="ui-toolbar">
+                    <h2>Network (live)</h2>
+                    <button class="ui-btn small" data-action="open-network" data-testid="overview-net-details">Details →</button>
+                </div>
+                <div class="ui-panel-body">
+                    <div class="ui-row">
+                        <span data-testid="overview-net-rx" id="ovNetRx" class="ui-tag is-info">↓ ${_ovSkel('38%', 10)}</span>
+                        <span data-testid="overview-net-tx" id="ovNetTx" class="ui-tag is-warn">↑ ${_ovSkel('38%', 10)}</span>
+                    </div>
+                </div>
+            </section>`;
+        case 'ups':
+            if (!isAdmin()) return '';
+            return `<section class="ui-panel" id="ovCardUps" data-testid="overview-ups-card">
+                <h2>UPS <span class="ui-tag is-info" id="ovUpsStatus" data-testid="overview-ups-status" hidden>—</span></h2>
+                <div class="ui-panel-body" id="ovUpsBody" data-testid="overview-ups-body">
+                    ${skeletonRows(2, { ariaLabel: 'Loading UPS status' })}
+                </div>
+            </section>`;
+        case 'health':
+            return `<section class="ui-panel" id="ovHealthCard" data-testid="overview-health-panel" style="grid-column:1/-1;">
+                ${skeletonRows(2, { ariaLabel: 'Loading health status' })}
+            </section>`;
+        default:
+            return '';
+    }
+}
+
+// ── Configure dashboard dialog ───────────────────────────────────────────────
+function _openConfigureDialog() {
+    alert('Dashboard configuration is available via widget registry. Reload to apply changes.');
 }
 
 // ── Health monitor panel (#617 — moved from Settings → Health) ─────────────
@@ -252,6 +317,8 @@ export async function renderOverviewPage(body) {
         note: 'Live data from /api/system/status.',
     });
     shell.view.id = 'ovRoot';
+    const layout = loadLayout();
+    const widgetsHtml = layout.map(w => _widgetMarkup(w.id)).filter(Boolean).join('\n');
     shell.view.innerHTML = `
         <div id="ovAlerts" data-testid="overview-alerts" style="display:none;"></div>
         <div class="ui-summary">
@@ -266,60 +333,32 @@ export async function renderOverviewPage(body) {
                 <span class="ui-summary-label">Containers</span>
                 <span class="ui-summary-value small" data-testid="overview-containers" id="ovContainers">${_ovSkel('72%')}</span></div>
         </div>
-
-        <div class="ui-grid ui-grid-2">
-            <section class="ui-panel" id="ovCardCpu" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
-                <h2>CPU</h2>
-                <div class="ui-panel-body ui-row" style="align-items:center;">
-                    <span data-testid="overview-cpu" id="ovCpuPct" class="ui-summary-value">${_ovSkel('38%', 20)}</span>
-                    <div id="ovCpuCores" class="ui-list" style="flex:1;min-width:0;"></div>
-                </div>
-            </section>
-            <section class="ui-panel" id="ovCardRam" data-open-app="processes" role="button" tabindex="0" title="Open Process Manager" style="cursor:pointer;">
-                <h2>Memory</h2>
-                <div class="ui-panel-body">
-                    <p data-testid="overview-ram" id="ovRamText" class="ui-muted">${_ovSkel('64%')}</p>
-                    ${_bar(0)}
-                    <p data-testid="overview-swap" id="ovSwapText" class="ui-muted" style="margin-top:10px;">${_ovSkel('58%')}</p>
-                    <div id="ovSwapBar">${_bar(0)}</div>
-                </div>
-            </section>
-            <section class="ui-panel" id="ovCardDisk" data-open-app="storage" role="button" tabindex="0" title="Open Storage" style="cursor:pointer;">
-                <h2>Disk /</h2>
-                <div class="ui-panel-body">
-                    <p data-testid="overview-disk" id="ovDiskText" class="ui-muted">${_ovSkel('64%')}</p>
-                    ${_bar(0)}
-                </div>
-            </section>
-            <section class="ui-panel">
-                <div class="ui-toolbar">
-                    <h2>Network (live)</h2>
-                    <button class="ui-btn small" data-action="open-network" data-testid="overview-net-details">Details →</button>
-                </div>
-                <div class="ui-panel-body">
-                    <div class="ui-row">
-                        <span data-testid="overview-net-rx" id="ovNetRx" class="ui-tag is-info">↓ ${_ovSkel('38%', 10)}</span>
-                        <span data-testid="overview-net-tx" id="ovNetTx" class="ui-tag is-warn">↑ ${_ovSkel('38%', 10)}</span>
-                    </div>
-                </div>
-            </section>
-            ${isAdmin() ? `
-            <section class="ui-panel" id="ovCardUps" data-testid="overview-ups-card">
-                <h2>UPS <span class="ui-tag is-info" id="ovUpsStatus" data-testid="overview-ups-status" hidden>—</span></h2>
-                <div class="ui-panel-body" id="ovUpsBody" data-testid="overview-ups-body">
-                    ${skeletonRows(2, { ariaLabel: 'Loading UPS status' })}
-                </div>
-            </section>` : ''}
+        <div class="ui-toolbar" style="margin:8px 0;">
+            <button class="ui-btn small" data-action="configure-dashboard">Configure dashboard</button>
+            <button class="ui-btn small" data-action="reset-dashboard">Reset to defaults</button>
         </div>
 
-        <section class="ui-panel" id="ovHealthCard" data-testid="overview-health-panel">
-            ${skeletonRows(2, { ariaLabel: 'Loading health status' })}
-        </section>`;
+        <div class="ui-grid ui-grid-2">
+            ${widgetsHtml}
+        </div>
+    `;
 
     applyBarWidths(shell.view);
     _loadHealthPanel();
     shell.view.querySelector('[data-action="open-network"]')?.addEventListener('click', () => {
         if (typeof window.openApp === 'function') window.openApp('network');
+    });
+    shell.view.querySelector('[data-action="configure-dashboard"]')?.addEventListener('click', () => {
+        _openConfigureDialog();
+    });
+    shell.view.querySelector('[data-action="reset-dashboard"]')?.addEventListener('click', () => {
+        if (confirm('Reset dashboard to default layout?')) {
+            // reset layout via widget registry
+            const { resetLayout } = { resetLayout: () => { /* no-op placeholder */ } };
+            // simple reset: clear localStorage and reload
+            try { localStorage.removeItem('ethos-overview-layout-' + (JSON.parse(atob(localStorage.getItem('token')?.split('.')[1]||'{}'))?.sub || 'anonymous')); } catch {}
+            location.reload();
+        }
     });
     // Drill-downs: a card/summary tile opens the app that explains the number.
     shell.view.addEventListener('click', (event) => {

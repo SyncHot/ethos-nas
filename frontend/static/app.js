@@ -42,6 +42,8 @@ import { renderAuditPage } from './apps/audit.js';
 import { renderAccessControlPage } from './apps/access-control.js';
 import { openPodcastApp } from './apps/podcast.js';
 import { renderCloudSyncPage } from './apps/cloud_sync.js';
+import { renderWatchRulesPage } from './apps/watch_rules.js';
+import { renderFimPage } from './apps/fim.js';
 
 // ── Intentional window.* globals (#214 / #30c) — documented in core/globals.js;
 // do not add new ones without a ticket.
@@ -59,6 +61,8 @@ const RENDERERS = {
     'shared-links': renderShareLinksPage, sharing: renderSharingPage,
     podcast: openPodcastApp,
     cloud_sync: renderCloudSyncPage,
+    'watch-rules': renderWatchRulesPage,
+    fim: renderFimPage,
 };
 
 function _openAppWrapper(appId) {

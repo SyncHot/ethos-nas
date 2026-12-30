@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import Optional
 
 from backend.services import backup_docker, backup_layout, backup_packages, backup_remote
+from backend.services import audit_service
 from backend.services.backup_docker import DockerUnavailable
 from backend.services.backup_proc import OperationHandle, OpCancelled, run, run_streaming
 from backend.services.backup_store import backup_target, now_iso, safe_name
@@ -716,6 +717,8 @@ def _payload_dir(schedule: dict, gen_dir: str) -> str:
         return os.path.join(gen_dir, "data")
     if btype == "packages":
         return os.path.join(gen_dir, "packages")
+    if btype == "vm":
+        return os.path.join(gen_dir, "disks")
     return os.path.join(gen_dir, "projects")
 
 
@@ -763,6 +766,11 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
                 snapshot = await _snapshot_docker(schedule, workspace, previous, op)
             elif schedule.get("type") == "packages":
                 snapshot = await backup_packages.snapshot(schedule, workspace, previous, op)
+            elif schedule.get("type") == "vm":
+                from backend.services import backup_vm
+                snapshot = await backup_vm.snapshot_vm(schedule, workspace, previous, op)
+                # Wrap vm snapshot into generic stats shape
+                snapshot = {"stats": snapshot.get("stats", {}), "vm": snapshot}
             else:
                 snapshot = await _snapshot_folder(schedule, workspace, previous, op)
             op.check()
@@ -1040,6 +1048,7 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
+            audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} to folder {destination} ({bytes_total} bytes)")
             return {
                 "status": "success",
                 "error": "",
@@ -1055,6 +1064,10 @@ async def run_restore(
         elif schedule.get("type") == "packages":
             packages_report = await backup_packages.restore(schedule, gen_dir, manifest, op)
             bytes_total = sum(int(entry.get("data_bytes") or 0) for entry in (manifest.get("packages") or []))
+        elif schedule.get("type") == "vm":
+            from backend.services import backup_vm
+            await backup_vm.restore_vm(schedule, gen_dir, op)
+            bytes_total = 0
         else:
             source = os.path.abspath(schedule["source"])
             os.makedirs(source, exist_ok=True)
@@ -1070,6 +1083,7 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
+        audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} ({bytes_total} bytes)")
         return {
             "status": "success",
             "error": "",

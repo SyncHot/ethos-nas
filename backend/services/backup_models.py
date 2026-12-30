@@ -68,3 +68,9 @@ class SettingsRequest(BaseModel):
     digest_weekday: Optional[int] = None
     digest_hour: Optional[int] = None
     model_config = {"extra": "forbid"}
+
+
+class CreateEncryptedRemoteRequest(BaseModel):
+    base_remote: str
+    remote_name: str
+    model_config = {"extra": "forbid"}

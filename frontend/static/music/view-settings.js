@@ -83,6 +83,24 @@ export function renderSettings() {
             </div>
         </div>
         <div class="mu-settings-card">
+            <h3>Playback</h3>
+            <p>Gapless, ReplayGain and crossfade settings.</p>
+            <div class="mu-toggle-row">
+                <span>ReplayGain</span>
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-replaygain" ${ui.replayGain ? 'checked' : ''} aria-label="ReplayGain on"></label>
+            </div>
+            <div class="mu-toggle-row">
+                <span>Crossfade seconds</span>
+                <label class="mu-hit"><select id="mu-crossfade" class="mu-select" aria-label="Crossfade duration">
+                    ${[0,1,2,3,4,5,6,8,10].map((s) => `<option value="${s}" ${ui.crossfade === s ? 'selected' : ''}>${s}s</option>`).join('')}
+                </select></label>
+            </div>
+            <div class="mu-toggle-row">
+                <span>Gapless</span>
+                <label class="mu-hit mu-hit-check"><input type="checkbox" id="mu-gapless" ${ui.gapless ? 'checked' : ''} aria-label="Gapless playback"></label>
+            </div>
+        </div>
+        <div class="mu-settings-card">
             <h3>Appearance</h3>
             <p>Light, dark or automatic (from the system) theme — shared with the rest of EthOS on this device.</p>
             <button type="button" class="mu-btn small" data-act="toggle-theme">Change theme</button>
@@ -162,6 +180,30 @@ export function renderSettings() {
         eqNorm.addEventListener('change', () => {
             engine.setEq({ normalize: eqNorm.checked });
             toast(eqNorm.checked ? 'Normalisation on' : 'Normalisation off');
+        });
+    }
+    const replayGain = $('mu-replaygain');
+    if (replayGain) {
+        replayGain.addEventListener('change', () => {
+            ui.replayGain = replayGain.checked;
+            try { localStorage.setItem('ethos.music.replayGain', ui.replayGain ? '1' : '0'); } catch {}
+            toast(ui.replayGain ? 'ReplayGain on' : 'ReplayGain off');
+        });
+    }
+    const crossfade = $('mu-crossfade');
+    if (crossfade) {
+        crossfade.addEventListener('change', () => {
+            ui.crossfade = Number(crossfade.value);
+            try { localStorage.setItem('ethos.music.crossfade', String(ui.crossfade)); } catch {}
+            toast(`Crossfade ${ui.crossfade}s`);
+        });
+    }
+    const gapless = $('mu-gapless');
+    if (gapless) {
+        gapless.addEventListener('change', () => {
+            ui.gapless = gapless.checked;
+            try { localStorage.setItem('ethos.music.gapless', ui.gapless ? '1' : '0'); } catch {}
+            toast(ui.gapless ? 'Gapless on' : 'Gapless off');
         });
     }
     hydrateVerifyLine().catch(() => {});

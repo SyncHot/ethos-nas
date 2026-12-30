@@ -46,6 +46,7 @@ DEFAULT_CONFIG = {
     "duplicate_policy": "rename",  # rename | skip | overwrite when the target file exists
     "auto_extract": True,  # unpack completed archives next to the download
     "auto_extract_delete": True,  # remove archive sources after a successful extraction
+    "auto_cleanup_fake_torrent": False,  # remove bogus .torrent files after validation error (default off)
     "watch_folder": "",  # legacy single watch folder — migrated into watch_folders on load
     "watch_enabled": False,  # master switch for the watch-folder scanners
     "watch_folders": [  # watched dirs; entry: {name, folder, destination}
@@ -72,6 +73,15 @@ DEFAULT_CONFIG = {
         "torbox_api_key": "",
         "tb7_username": "",
         "tb7_password": "",
+        "nzbgeek_api_key": "",
+        "nzbgeek_rate_limit": "",
+        "dognzb_api_key": "",
+        "dognzb_rate_limit": "",
+        "usenet_crawler_api_key": "",
+        "usenet_crawler_rate_limit": "",
+        "nzb_custom_api_key": "",
+        "nzb_custom_base_url": "",
+        "nzb_custom_rate_limit": "",
     },
     "nntp": {
         "servers": [],
@@ -142,6 +152,7 @@ ENGINE_FIELDS = (
     "debrid",
     "nntp",
     "qb_api_key",
+    "auto_cleanup_fake_torrent",
 )
 USER_FIELDS = (
     "download_dir",
@@ -443,6 +454,16 @@ def norm_rss_feeds(raw) -> list:
             interval = max(5, min(1440, int(item.get("interval_minutes") or 15)))
         except (TypeError, ValueError):
             interval = 15
+        try:
+            cooldown = max(0, min(1440, int(item.get("cooldown_minutes") or 0)))
+        except (TypeError, ValueError):
+            cooldown = 0
+        quality_profile = item.get("quality_profile") or []
+        if isinstance(quality_profile, list):
+            quality_profile = [str(q).strip().lower() for q in quality_profile if str(q).strip()]
+        else:
+            quality_profile = []
+        episode_regex = str(item.get("episode_regex") or "").strip()[:512]
         out.append(
             {
                 "id": feed_id,
@@ -453,6 +474,9 @@ def norm_rss_feeds(raw) -> list:
                 "category": str(item.get("category") or "").strip()[:64],
                 "destination": str(item.get("destination") or "").strip()[:4096],
                 "interval_minutes": interval,
+                "cooldown_minutes": cooldown,
+                "quality_profile": quality_profile,
+                "episode_regex": episode_regex,
             }
         )
         if len(out) >= 20:
@@ -610,7 +634,7 @@ def _load_config() -> dict:
             merged["retry_delay"] = 60
         if merged.get("duplicate_policy") not in ("rename", "skip", "overwrite"):
             merged["duplicate_policy"] = "rename"
-        for flag in ("auto_extract", "auto_extract_delete"):
+        for flag in ("auto_extract", "auto_extract_delete", "auto_cleanup_fake_torrent"):
             if not isinstance(merged.get(flag), bool):
                 merged[flag] = bool(DEFAULT_CONFIG[flag])
         for key in ("schedule", "speed_limit"):
