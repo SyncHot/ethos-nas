@@ -128,8 +128,8 @@ def test_delivery(payload: dict, request: Request) -> dict:
     """Send one synchronous test message; the result lands in the delivery log."""
     _require_admin(request)
     channel = str((payload or {}).get("channel") or "")
-    if channel not in ("smtp", "webhook"):
-        raise HTTPException(status_code=400, detail="channel must be 'smtp' or 'webhook'")
+    if channel not in ("smtp", "webhook", "ntfy"):
+        raise HTTPException(status_code=400, detail="channel must be 'smtp', 'webhook' or 'ntfy'")
     return notification_delivery.send_test(channel)
 
 
