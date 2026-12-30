@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T05:21:27+00:00",
+  "generated_at": "2026-12-30T06:07:42+00:00",
   "latest": {
-    "version": "2.93.15",
-    "git_sha": "42db39f",
-    "git_sha_full": "42db39fe17f5f0b5b5484887582ee4701bbd4f4f",
-    "build": 1775,
-    "released_at": "2026-12-30T05:21:27+00:00",
+    "version": "2.93.16",
+    "git_sha": "af23a5b",
+    "git_sha_full": "af23a5b1ff39e94757ed4a6c72fbb826206b8323",
+    "build": 1778,
+    "released_at": "2026-12-30T06:07:42+00:00",
     "notes": "",
-    "artifact": "dist/v2.93.15.tar.gz",
-    "sha256": "1961d69cebdb62e6e71d3817d06add42283de1f028dc7e5a4dee518368dd0e4a",
-    "artifact_size": 14776968
+    "artifact": "dist/v2.93.16.tar.gz",
+    "sha256": "9b4dfd2b6900721d083aa068a797c17ac5e2b4d7d4ef0aa13fa855ec1c55cc93",
+    "artifact_size": 14777396
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "af23a5b",
+      "git_sha_full": "af23a5b1ff39e94757ed4a6c72fbb826206b8323",
+      "build": 1778,
+      "released_at": "2026-12-30T06:07:42+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "9b4dfd2b6900721d083aa068a797c17ac5e2b4d7d4ef0aa13fa855ec1c55cc93",
+      "artifact_size": 14777396
+    },
     {
       "version": "2.93.15",
       "git_sha": "42db39f",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.92.0.tar.gz",
       "sha256": "798f9e0f9c39516062e81855ee1462136eef0e60bf2326af03efbecf3cad5968",
       "artifact_size": 13999570
-    },
-    {
-      "version": "2.91.0",
-      "git_sha": "7bb5492",
-      "git_sha_full": "7bb54929e3c7e0fbad32d4c1fff2d35c7eda0d50",
-      "build": 1485,
-      "released_at": "2026-12-28T11:29:16+00:00",
-      "notes": "Network app: DDNS + Wake-on-LAN cards moved from Settings (#621)",
-      "artifact": "dist/v2.91.0.tar.gz",
-      "sha256": "abc00a4d954f183030ddb97a8d358d16f9f2ce38307e5ecda05fff00c9244d8f",
-      "artifact_size": 13995654
     }
   ]
 }

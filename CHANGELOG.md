@@ -21,6 +21,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 - **Rollback Fleet dashboard** — removed the Fleet dashboard feature introduced in v2.93.10 build 1560 that caused production instability on nas.myserver.pl. The revert restores the pre-fleet code base, ensuring stable operation. Release published with QA VM gate enforced.
 
+## [2.93.16] - 2026-12-30
+
+### Fixed
+
+- **Frontend apiDelete fix** — replace missing apiGet/apiPost/apiPatch/apiDelete with apiRequest in fim.js and watch_rules.js (#870), fixing Uncaught SyntaxError that broke dashboard icon loading.
+
 ## [Unreleased]
 
 ## [2.93.13] - 2026-12-30
