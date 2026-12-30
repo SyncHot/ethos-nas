@@ -109,6 +109,7 @@ from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
+from backend.routers.certificates import router as certificates_router
 from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
@@ -964,6 +965,7 @@ app.include_router(s2s_vpn_router, prefix="", tags=["S2S VPN"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
+app.include_router(certificates_router, prefix="/api/certificates", tags=["Certificates"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
