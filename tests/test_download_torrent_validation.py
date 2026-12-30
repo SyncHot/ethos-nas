@@ -152,14 +152,15 @@ class WorkerWiringStaticTests(unittest.TestCase):
             stream_to_file(self.url, state, 0, stop, on_open=on_open)
             self.assertTrue(looks_like_torrent(captured.get("content_type",""), captured.get("content_disposition",""), "movie.torrent"))
             reason = validate_torrent_body(dest)
-            self.assertEqual(reason, "download.error.torrent.html_instead_of_torrent")
+            self.assertIsNotNone(reason)
+            self.assertIn("HTML instead of a .torrent file", reason)
             # Simulate router raise
             with self.assertRaises(RuntimeError) as ctx:
                 if looks_like_torrent(captured.get("content_type",""), captured.get("content_disposition",""), "movie.torrent"):
                     r = validate_torrent_body(dest)
                     if r:
                         raise RuntimeError(r)
-            self.assertEqual(str(ctx.exception), "download.error.torrent.html_instead_of_torrent")
+            self.assertIn("HTML instead of a .torrent file", str(ctx.exception))
         finally:
             try:
                 if os.path.exists(dest):
