@@ -103,6 +103,7 @@ from backend.routers.s2s_vpn import router as s2s_vpn_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
 from backend.routers.disk_power import router as disk_power_router
+from backend.routers.security_advisor import router as security_advisor_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
@@ -906,6 +907,7 @@ app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
 app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
+app.include_router(security_advisor_router, prefix="/api/security/advisor", tags=["Security Advisor"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extract"])
