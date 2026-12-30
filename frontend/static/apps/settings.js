@@ -1709,10 +1709,10 @@ async function renderAbout(isCurrent) {
             <div><span class="ui-summary-label">Self-check</span><span class="ui-summary-value small">${doctor ? (doctor.ok ? 'Healthy' : 'Attention') : 'Unavailable'}</span></div>
         </div>
 
-        <section class="ui-panel" data-testid="settings-about-os-card">
+        <section class="ui-panel" data-testid="settings-about-os-card" role="region" aria-labelledby="settings-about-os-title">
             <div class="ui-toolbar">
                 <div>
-                    <h2>${uiIcon('disk', ICON_SIZES.md)} EthOS OS ${osKnown
+                    <h2 id="settings-about-os-title">${uiIcon('disk', ICON_SIZES.md)} EthOS OS ${osKnown
                         ? `<span class="ui-tag" data-testid="settings-about-os-version">${escapeHtml(osInfo.version)}</span>`
                         : '<span class="ui-tag">unknown</span>'}</h2>
                     <p class="ui-muted">${osKnown
