@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T03:54:58+00:00",
+  "generated_at": "2026-12-30T04:06:44+00:00",
   "latest": {
     "version": "2.93.13",
-    "git_sha": "d77b20e3",
-    "git_sha_full": "d77b20e331f74579b3cfa8da497d7a000ac8808e",
-    "build": 1765,
-    "released_at": "2026-12-30T03:54:58+00:00",
-    "notes": "Notifications: ntfy channel with routing, quiet hours and UI",
+    "git_sha": "ee8314c5",
+    "git_sha_full": "ee8314c5d8721e3e9f8d4600d38341ac33100fb3",
+    "build": 1771,
+    "released_at": "2026-12-30T04:06:44+00:00",
+    "notes": "",
     "artifact": "dist/v2.93.13.tar.gz",
-    "sha256": "53e694b7288588945ed1f85e2f0319305503dfabf3aa1c95639461ee0ac0601d",
-    "artifact_size": 14774579
+    "sha256": "4aa9dacd25fc14ed3ca2c4c9b0efdc2a6622780116b84792e2e8555881784cfe",
+    "artifact_size": 14778758
   },
   "releases": [
+    {
+      "version": "2.93.13",
+      "git_sha": "ee8314c5",
+      "git_sha_full": "ee8314c5d8721e3e9f8d4600d38341ac33100fb3",
+      "build": 1771,
+      "released_at": "2026-12-30T04:06:44+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.13.tar.gz",
+      "sha256": "4aa9dacd25fc14ed3ca2c4c9b0efdc2a6622780116b84792e2e8555881784cfe",
+      "artifact_size": 14778758
+    },
     {
       "version": "2.93.13",
       "git_sha": "d77b20e3",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.89.0.tar.gz",
       "sha256": "a79571f074b55d51c910c37c6182ea4551644d150efaba0963e4ad1adb879113",
       "artifact_size": 13991111
-    },
-    {
-      "version": "2.88.0",
-      "git_sha": "67abff9",
-      "git_sha_full": "67abff93da89195ab4d444173f7ba9429c519be9",
-      "build": 1476,
-      "released_at": "2026-12-28T11:16:24+00:00",
-      "notes": "Storage app Maintenance tab (#618): caches, retention and danger zone moved from Settings",
-      "artifact": "dist/v2.88.0.tar.gz",
-      "sha256": "615f5aaf6b2a4ae517dfe9c1b51da79b7f6b77f81f685782699d4035cba3aeb6",
-      "artifact_size": 13990391
     }
   ]
 }
