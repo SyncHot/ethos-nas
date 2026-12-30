@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T12:40:29+00:00",
+  "generated_at": "2026-12-30T12:47:23+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "338310f0",
-    "git_sha_full": "338310f04a280c52433f1a02ba7abbf214758d2e",
-    "build": 1801,
-    "released_at": "2026-12-30T12:40:29+00:00",
-    "notes": "Auto-release for ticket #21921",
+    "git_sha": "472d1ee5",
+    "git_sha_full": "472d1ee51e6114f8e6b5a6ff5e9294cfe129886a",
+    "build": 1804,
+    "released_at": "2026-12-30T12:47:23+00:00",
+    "notes": "Auto-release for ticket #80880",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "b361928d9ac7920c606e9e8731941813bc62bb3113e294fc793b24f5343148e1",
-    "artifact_size": 14784306
+    "sha256": "66fb634712a28251f06b9c264a1ab3e54bff6c9d947ee77a4764bb5d0ca0f143",
+    "artifact_size": 14784823
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "472d1ee5",
+      "git_sha_full": "472d1ee51e6114f8e6b5a6ff5e9294cfe129886a",
+      "build": 1804,
+      "released_at": "2026-12-30T12:47:23+00:00",
+      "notes": "Auto-release for ticket #80880",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "66fb634712a28251f06b9c264a1ab3e54bff6c9d947ee77a4764bb5d0ca0f143",
+      "artifact_size": 14784823
+    },
     {
       "version": "2.93.16",
       "git_sha": "338310f0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.6.tar.gz",
       "sha256": "e041955b1dd1dfe58c7660f5718cbb35410d376e9a756ecbed718dbad25c9991",
       "artifact_size": 14009486
-    },
-    {
-      "version": "2.93.5",
-      "git_sha": "ad4a8b9",
-      "git_sha_full": "ad4a8b9fd5ed1d64d8074dcf86e80b74100431b3",
-      "build": 1505,
-      "released_at": "2026-12-28T19:43:22+00:00",
-      "notes": "Terminal PWA: buttons and controls render ~60% smaller (compact 18 px targets)",
-      "artifact": "dist/v2.93.5.tar.gz",
-      "sha256": "0547e77bcb4a69fb2f23e5a452d736a06628786e9563f7f0aaee35b21f6dcdbd",
-      "artifact_size": 14009054
     }
   ]
 }
