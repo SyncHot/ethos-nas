@@ -5,7 +5,7 @@ from typing import Any
 
 from backend.config import settings
 from backend.services import security_advisor_service
-from backend.services.auth_service import require_admin
+from backend.routers.auth import require_admin
 
 router = APIRouter()
 
