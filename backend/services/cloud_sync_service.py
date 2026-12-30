@@ -30,7 +30,7 @@ def _config_args() -> list[str]:
 async def list_remotes() -> list[dict]:
     binary = rclone_path()
     if not binary:
-        raise RuntimeError("rclone not installed")
+        return []
     import subprocess
 
     result = await asyncio.to_thread(
