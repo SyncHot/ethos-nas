@@ -40,6 +40,7 @@ from backend.routers.terminal import router as terminal_router
 from backend.routers.auth import router as auth_router
 from backend.routers.users import router as users_router
 from backend.routers.groups import router as groups_router
+from backend.routers.webauthn import router as webauthn_router
 from backend.routers.setup import router as setup_router
 from backend.routers.backup import router as backup_router
 from backend.routers.endpoint_backup import router as endpoint_backup_router
@@ -102,11 +103,13 @@ from backend.routers.s2s_vpn import router as s2s_vpn_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
 from backend.routers.disk_power import router as disk_power_router
+from backend.routers.security_advisor import router as security_advisor_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
+from backend.routers.certificates import router as certificates_router
 from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
@@ -308,6 +311,10 @@ async def lifespan(app: FastAPI):
     from backend.services import ups_self_test_service as _ups_self_test
     _ups_self_test.start_checker()
 
+    # Power calendar checker (weekly WoL plans with exceptions, #717)
+    from backend.services import power_schedule_service as _power_schedule
+    _power_schedule.start_calendar_checker()
+
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
 
@@ -488,6 +495,8 @@ async def lifespan(app: FastAPI):
     from backend.services import shutdown_policy_service as _shutdown_policy_stop
 
     await _shutdown_policy_stop.stop_checker()
+    from backend.services import power_schedule_service as _power_schedule_stop
+    await _power_schedule_stop.stop_calendar_checker()
     await stop_net_stats_sampler()
     from backend.services import traffic_accounting_service as _traffic_accounting_stop
     await _traffic_accounting_stop.stop_traffic_accounting_sampler()
@@ -903,6 +912,7 @@ app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
 app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
+app.include_router(security_advisor_router, prefix="/api/security/advisor", tags=["Security Advisor"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extract"])
@@ -915,6 +925,7 @@ app.include_router(files_versions_router, prefix="/api/files", tags=["Files Vers
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
 app.include_router(files_upload_router, prefix="/api/files", tags=["Files Upload"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(webauthn_router, prefix="/api/auth/webauthn", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
@@ -958,6 +969,7 @@ app.include_router(s2s_vpn_router, prefix="", tags=["S2S VPN"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
+app.include_router(certificates_router, prefix="/api/certificates", tags=["Certificates"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])

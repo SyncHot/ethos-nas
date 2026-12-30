@@ -55,6 +55,9 @@ _ACTIONS = {
     "create": {"action", "md", "level", "disks"},
     "stop": {"action", "md"},
     "detail": {"action", "md"},
+    "add": {"action", "md", "disks"},
+    "remove": {"action", "md", "disks"},
+
 }
 
 
@@ -123,13 +126,33 @@ def _validate_disks(value):
     return disks
 
 
+def _validate_add_disks(value):
+    if not isinstance(value, list) or len(value) < 1:
+        raise HelperError("disks must be a list of at least 1 device path")
+    seen = set()
+    disks = []
+    for disk in value:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise HelperError(f"invalid disk device path: {disk!r}")
+        if disk in seen:
+            raise HelperError(f"duplicate disk: {disk}")
+        seen.add(disk)
+        if not _is_block_device(disk):
+            raise HelperError(f"not a block device: {disk}")
+        if os.path.basename(disk) in _active_array_members():
+            raise HelperError(f"disk already belongs to an active array: {disk}")
+        disks.append(disk)
+    return disks
+
+
 def validate_request(request):
     """Strict per-action key set + value validation. Returns normalized dict."""
     if not isinstance(request, dict):
         raise HelperError("Invalid request")
     action = request.get("action")
     if not isinstance(action, str) or action not in _ACTIONS:
-        raise HelperError("action must be create, stop or detail")
+        raise HelperError("action must be create, stop, detail, add or remove")
+        raise HelperError("action must be create, stop, detail or add")
     if set(request) != _ACTIONS[action]:
         raise HelperError(f"invalid keys for action {action}")
     md = _validate_md(request["md"])
@@ -141,6 +164,17 @@ def validate_request(request):
         if _is_block_device(md):
             raise HelperError(f"array already exists: {md}")
         return {"action": action, "md": md, "level": level, "disks": disks}
+    if action == "add":
+        disks = _validate_add_disks(request["disks"])
+        if not _is_block_device(md):
+            raise HelperError(f"array does not exist: {md}", code=3)
+        return {"action": action, "md": md, "disks": disks}
+    if action == "remove":
+        disks = _validate_add_disks(request["disks"])
+        if not _is_block_device(md):
+            raise HelperError(f"array does not exist: {md}", code=3)
+        return {"action": action, "md": md, "disks": disks}
+
     # stop/detail operate on an existing array only.
     if not _is_block_device(md):
         raise HelperError(f"array does not exist: {md}", code=3)
@@ -186,6 +220,14 @@ def handle_request(request):
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     if action == "stop":
         out = _run_mdadm(["--stop", md])
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    if action == "add":
+        args = ["--manage", md, "--add", *req["disks"]]
+        out = _run_mdadm(args)
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    if action == "remove":
+        args = ["--manage", md, "--remove", *req["disks"]]
+        out = _run_mdadm(args)
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     out = _run_mdadm(["--detail", md])
     return {"ok": True, "action": action, "md": md, "detail": out}

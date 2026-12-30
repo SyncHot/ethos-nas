@@ -26,9 +26,13 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from backend.config import settings
+from backend.services import json_store
+
 logger = logging.getLogger("ethos-nas.services.raid_service")
 
 MDSTAT_PATH = Path("/proc/mdstat")
+_SPARE_STORE_PATH = Path(settings.DATA_DIR) / "raid_spare.json"
 
 # Root helper installed by setup_scripts/setup_service.sh (issue #515). The
 # sudoers rule is argument-free — the helper reads one strict JSON request on
@@ -248,6 +252,32 @@ def stop_array(md: str) -> dict:
     return result
 
 
+def add_member(md: str, disks: list[str]) -> dict:
+    """Add disks to an existing RAID array (hot spare engagement)."""
+    md_path = normalize_md(md)
+    if not isinstance(disks, list) or len(disks) < 1:
+        raise ValueError("disks must be a list of at least 1 device path")
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    result = _run_helper({"action": "add", "md": md_path, "disks": list(disks)})
+    logger.info("added disks %s to RAID array %s", ", ".join(disks), md_path)
+    return result
+
+
+def remove_member(md: str, disks: list[str]) -> dict:
+    """Remove disks from an existing RAID array (faulty member replacement)."""
+    md_path = normalize_md(md)
+    if not isinstance(disks, list) or len(disks) < 1:
+        raise ValueError("disks must be a list of at least 1 device path")
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    result = _run_helper({"action": "remove", "md": md_path, "disks": list(disks)})
+    logger.info("removed disks %s from RAID array %s", ", ".join(disks), md_path)
+    return result
+
+
 # ── mdadm --detail parsing (per-member health, issue #516) ───────────────────
 
 _DETAIL_STATE_RE = re.compile(r"^\s*State\s*:\s*(?P<state>.+?)\s*$", re.MULTILINE)
@@ -318,6 +348,29 @@ def array_detail(md: str) -> dict:
     return {"md": md_path, **detail}
 
 
+def _spare_store() -> json_store.JSONStore:
+    return json_store.get(_SPARE_STORE_PATH, dict, version=1)
+
+
+def get_spare_assignments(md: str) -> list[str]:
+    md_path = normalize_md(md)
+    store = _spare_store()
+    data = store.load()
+    return data.get(md_path, [])
+
+
+def set_spare_assignments(md: str, disks: list[str]) -> list[str]:
+    md_path = normalize_md(md)
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    store = _spare_store()
+    data = store.load()
+    data[md_path] = list(disks)
+    store.save(data)
+    return data[md_path]
+
+
 def check_degradation(mdstat_path: Path = MDSTAT_PATH) -> list[str]:
     """Notify about degraded arrays — one ``emit_event`` per array (deduped).
 
@@ -349,6 +402,32 @@ def check_degradation(mdstat_path: Path = MDSTAT_PATH) -> list[str]:
                 source="storage",
                 dedupe_key=f"raid-degraded:{name}",
             )
+            # Auto-rebuild using assigned hot spares
+            try:
+                spares = get_spare_assignments(name)
+                if spares:
+                    # Try first spare that is not already a member
+                    member_devices = {m["device"] for m in array.get("members", [])}
+                    candidate = None
+                    for s in spares:
+                        if s.split("/")[-1] not in member_devices:
+                            candidate = s
+                            break
+                    if candidate:
+                        try:
+                            add_member(name, [candidate])
+                            emit_event(
+                                "success",
+                                "Hot spare engaged",
+                                f"Spare {candidate} added to /dev/{name} — rebuild started",
+                                source="storage",
+                                dedupe_key=f"raid-spare-engaged:{name}:{candidate}",
+                            )
+                            logger.info("Hot spare %s engaged for array %s", candidate, name)
+                        except Exception as exc:
+                            logger.error("Failed to engage hot spare for %s: %s", name, exc, exc_info=True)
+            except Exception as exc:
+                logger.error("Hot spare auto-rebuild check failed for %s: %s", name, exc, exc_info=True)
         logger.warning("degraded RAID arrays reported: %s", ", ".join(names))
         return names
     except Exception:  # noqa: BLE001 — notification path must never break reads

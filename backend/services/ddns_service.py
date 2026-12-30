@@ -47,7 +47,7 @@ from typing import Optional
 from urllib import request as urlrequest
 
 from backend.config import settings
-from backend.services import json_store
+from backend.services import json_store, packages_store
 from backend.services.camera_secrets import decrypt_secret, encrypt_secret
 from backend.services.notifications_service import emit_event
 
@@ -56,7 +56,7 @@ logger = logging.getLogger("ethos-nas.services.ddns_service")
 DATA_FILE = settings.DATA_DIR / "ddns.json"
 SCHEMA_VERSION = 1
 
-PROVIDERS = ("custom", "duckdns", "no-ip", "dynv6")
+PROVIDERS = ("custom", "duckdns", "no-ip", "dynv6", "desec", "dynu")
 DEFAULT_INTERVAL_MINUTES = 5
 MIN_INTERVAL_MINUTES = 1
 MAX_INTERVAL_MINUTES = 1440
@@ -66,6 +66,11 @@ HTTP_TIMEOUT_S = 10
 IP_ECHO_URLS = (
     "https://api.ipify.org?format=text",
     "https://checkip.amazonaws.com",
+    "https://ifconfig.me/ip",
+)
+IPV6_ECHO_URLS = (
+    "https://api6.ipify.org",
+    "https://ipv6.checkip.amazonaws.com",
     "https://ifconfig.me/ip",
 )
 
@@ -97,6 +102,7 @@ def _default_store() -> dict:
         "config": _default_config(),
         "status": {
             "last_ip": "",
+            "last_ipv6": "",
             "last_check_at": None,
             "last_update_at": None,
             "last_result": "",
@@ -229,7 +235,23 @@ def fetch_public_ip() -> str:
     return ""
 
 
-def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
+def fetch_public_ipv6() -> str:
+    """Return the current public IPv6 address, or '' when every echo service fails."""
+    for url in IPV6_ECHO_URLS:
+        try:
+            req = urlrequest.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+            with urlrequest.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+                body = resp.read(64).decode("utf-8", errors="replace")
+            ip = _valid_ip(body)
+            if ip and ":" in ip:
+                return ip
+            logger.warning("DDNS IPv6 echo %s returned an invalid value", url)
+        except Exception as exc:  # noqa: BLE001 — try the next echo service
+            logger.warning("DDNS IPv6 echo %s failed: %s", url, type(exc).__name__)
+    return ""
+
+
+def _build_update_request(config: dict, ip: str, ip_v6: str | None = None) -> tuple[str, dict]:
     """Return (url, extra headers) for the provider update. Raises ValueError."""
     provider = config["provider"]
     hostname = config["hostname"]
@@ -238,6 +260,8 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
 
     if provider == "custom":
         url = str(config.get("update_url") or "").replace("{ip}", ip).replace("{host}", hostname)
+        if ip_v6:
+            url = url.replace("{ipv6}", ip_v6)
         username = str(config.get("username") or "")
         if username or secret:
             token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
@@ -248,16 +272,22 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         # https://www.duckdns.org/spec.jsp — token in the query, body says OK/KO.
         from urllib.parse import quote
 
-        return (
-            f"https://www.duckdns.org/update?domains={quote(hostname)}&token=***&ip={ip}",
-            headers,
-        )
+        token = secret
+        url = f"https://www.duckdns.org/update?domains={quote(hostname)}&token={quote(token)}&ip={ip}"
+        if ip_v6:
+            url += f"&ipv6={ip_v6}"
+        return (url, headers)
 
     if provider == "no-ip":
         # https://dynupdate.no-ip.com — HTTP Basic auth, body says good/nochg/KO…
         from urllib.parse import quote
 
-        url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}"
+        # No-IP supports dual-stack via comma-separated myip or myipv6
+        if ip_v6:
+            # send both IPv4 and IPv6 in myip param
+            url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}&myip={ip},{ip_v6}"
+        else:
+            url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}&myip={ip}"
         username = str(config.get("username") or "")
         token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
         headers["Authorization"] = f"Basic {token}"
@@ -267,10 +297,31 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         # https://dynv6.com/api/update — token in the query, 2xx means success.
         from urllib.parse import quote
 
-        return (
-            f"https://dynv6.com/api/update?hostname={quote(hostname)}&token=***&ipv4={ip}",
-            headers,
-        )
+        token = secret
+        url = f"https://dynv6.com/api/update?hostname={quote(hostname)}&token={quote(token)}&ipv4={ip}"
+        if ip_v6:
+            url += f"&ipv6={ip_v6}"
+        return (url, headers)
+
+    if provider == "desec":
+        # deSEC / dedyn.io dyndns2 update
+        from urllib.parse import quote
+
+        url = f"https://update.dedyn.io/nic/update?hostname={quote(hostname)}&myip={ip}"
+        username = str(config.get("username") or "")
+        token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
+        headers["Authorization"] = f"Basic {token}"
+        return url, headers
+
+    if provider == "dynu":
+        # Dynu dyndns2 update
+        from urllib.parse import quote
+
+        url = f"https://api.dynu.com/nic/update?hostname={quote(hostname)}&myip={ip}"
+        username = str(config.get("username") or "")
+        token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
+        headers["Authorization"] = f"Basic {token}"
+        return url, headers
 
     raise ValueError(f"Unsupported provider '{provider}'")
 
@@ -302,6 +353,88 @@ def _record_history(status: dict, ip: str, ok: bool, detail: str) -> list:
     return history[:MAX_HISTORY]
 
 
+def _ensure_acme_cert(config: dict, hostname: str) -> None:
+    """Try to trigger ACME cert issuance/renewal for DDNS hostname via domains package."""
+    if not hostname:
+        return
+    try:
+        pkg = packages_store.get_package("domains")
+    except Exception:
+        logger.debug("domains package lookup failed")
+        return
+    if not pkg:
+        logger.debug("domains package not installed")
+        return
+    # domains package is a compose package with UI port 8093
+    ui = pkg.get("ui") or {}
+    port = int(ui.get("port") or 8093)
+    try:
+        import json
+        import urllib.request
+        url = f"http://127.0.0.1:{port}/api/state"
+        req = urllib.request.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+    except Exception as exc:
+        logger.warning("domains package health check failed: %s", exc)
+        return
+    # domains package is reachable; try to ensure route/cert exists.
+    # We create/update a route pointing to the NAS (127.0.0.1:9000) for the DDNS hostname.
+    # The domains package will then request/renew a Let's Encrypt cert automatically.
+    try:
+        import json
+        import urllib.request
+        payload = {
+            "domains": [hostname],
+            "upstream": "127.0.0.1:9000",
+            "preserve_host": True,
+            "stream": False,
+            "enabled": True,
+            "note": "DDNS auto-cert",
+        }
+        # Check existing routes
+        url = f"http://127.0.0.1:{port}/api/state"
+        req = urllib.request.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            state = json.load(resp)
+        routes = state.get("routes") or []
+        existing_id = None
+        for r in routes:
+            if hostname in r.get("domains", []):
+                existing_id = r.get("id")
+                break
+        if existing_id:
+            # Update existing route
+            url = f"http://127.0.0.1:{port}/api/routes"
+            data_body = json.dumps({"id": existing_id, "upstream": "127.0.0.1:9000", "enabled": True}).encode()
+        else:
+            # Create new route
+            url = f"http://127.0.0.1:{port}/api/routes"
+            data_body = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data_body, headers={
+            "User-Agent": "EthOS-NAS-DDNS/1.0",
+            "Content-Type": "application/json",
+        }, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+        logger.info("domains package ACME cert ensured for DDNS hostname %s", hostname)
+        emit_event(
+            "success",
+            "DDNS ACME cert triggered",
+            f"Certificate issuance/renewal requested for {hostname} via domains package.",
+            source="ddns",
+        )
+    except Exception as exc:
+        logger.error("Failed to trigger ACME cert for %s via domains package: %s", hostname, exc, exc_info=True)
+        emit_event(
+            "error",
+            "DDNS ACME cert failed",
+            f"Could not request certificate for {hostname}: {exc}",
+            source="ddns",
+            dedupe_key="ddns-acme-failed",
+        )
+
+
 def run_check(force: bool = False) -> dict:
     """One check cycle: detect the public IP and update the record when it
     changed (or when ``force``). Safe to call from any thread."""
@@ -312,6 +445,7 @@ def run_check(force: bool = False) -> dict:
 
     status = data.setdefault("status", dict(_default_store()["status"]))
     current_ip = fetch_public_ip()
+    current_ipv6 = fetch_public_ipv6()
     if not current_ip:
         status["last_check_at"] = _now_iso()
         status["last_result"] = "failed"
@@ -329,16 +463,18 @@ def run_check(force: bool = False) -> dict:
         return {"skipped": False, "updated": False, "ok": False, "detail": status["last_error"]}
 
     previous_ip = str(status.get("last_ip") or "")
+    previous_ipv6 = str(status.get("last_ipv6") or "")
     status["last_check_at"] = _now_iso()
 
-    if previous_ip == current_ip and not force:
+    ip_changed = previous_ip != current_ip or previous_ipv6 != current_ipv6 or force
+    if not ip_changed:
         status["last_result"] = "unchanged"
         status["last_error"] = ""
         _STORE.save(data)
         return {"skipped": False, "updated": False, "ok": True, "detail": f"IP unchanged ({current_ip})"}
 
     try:
-        url, headers = _build_update_request(config, current_ip)
+        url, headers = _build_update_request(config, current_ip, current_ipv6 or None)
     except ValueError as exc:
         status["last_result"] = "failed"
         status["last_error"] = str(exc)
@@ -350,16 +486,23 @@ def run_check(force: bool = False) -> dict:
     ok, detail = _send_update(url, headers)
     if ok:
         status["last_ip"] = current_ip
+        if current_ipv6:
+            status["last_ipv6"] = current_ipv6
         status["last_update_at"] = _now_iso()
         status["last_result"] = "updated"
         status["last_error"] = ""
-        logger.info("DDNS record updated for %s → %s", config.get("hostname") or "?", current_ip)
+        logger.info("DDNS record updated for %s → %s%s", config.get("hostname") or "?", current_ip, f", IPv6 {current_ipv6}" if current_ipv6 else "")
         emit_event(
             "success",
             "DDNS record updated",
-            f"{config.get('hostname') or 'Host'} now points to {current_ip}.",
+            f"{config.get('hostname') or 'Host'} now points to {current_ip}{', IPv6 '+current_ipv6 if current_ipv6 else ''}.",
             source="ddns",
         )
+        # Trigger ACME cert issuance/renewal for DDNS hostname via domains package
+        try:
+            _ensure_acme_cert(config, config.get("hostname") or "")
+        except Exception as exc:
+            logger.warning("ACME cert trigger failed: %s", exc)
     else:
         status["last_result"] = "failed"
         status["last_error"] = detail

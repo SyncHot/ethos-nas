@@ -4263,7 +4263,7 @@ async def debrid_instant_check(payload: InstantCheckRequest):
             from backend.services import debrid_analytics
             debrid_analytics.record(payload.task_id, provider, payload.identifier, cached)
         except Exception:
-            pass
+            logger.debug("debrid analytics record failed", exc_info=True)
     return {"provider": provider, "identifier": payload.identifier, "cached": res.get("cached"), "details": res}
 
 

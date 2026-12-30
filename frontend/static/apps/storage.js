@@ -1463,7 +1463,9 @@ async function loadRaidTab(isCurrent) {
         ]);
         if (!isCurrent()) return;
         _raidArrays = data.arrays || [];
-        _renderRaidTab(data, scrubData.arrays || {});
+        await _renderRaidTab(data);
+
+await _renderRaidTab(data, scrubData.arrays || {});
     } catch (err) {
         if (!isCurrent()) return;
         shell.setStatus('');
@@ -1478,7 +1480,9 @@ function _raidMemberTone(role) {
     return '';
 }
 
-function _renderRaidTab(data, scrubMap = {}) {
+async function _renderRaidTab(data) {
+
+async function _renderRaidTab(data, scrubMap = {}) {
     const content = shell.view;
     const arrays = data.arrays || [];
     shell.setStatus('');
@@ -1493,7 +1497,20 @@ function _renderRaidTab(data, scrubMap = {}) {
                 : 'Create a RAID1 mirror from the disks attached to this host.',
         });
     } else {
-        body = arrays.map((a) => _raidArrayCard(a, scrubMap[a.name])).join('');
+        // Fetch spare assignments for each array
+        const spareMap = new Map();
+        await Promise.all(arrays.map(async (arr) => {
+            try {
+                const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(arr.name)}/spare`);
+                spareMap.set(arr.name, resp.spares || []);
+            } catch {
+                spareMap.set(arr.name, []);
+            }
+        }));
+        body = arrays.map(arr => _raidArrayCard(arr, spareMap.get(arr.name) || [])).join('');
+
+body = arrays.map((a) => _raidArrayCard(a, scrubMap[a.name], spareMap.get(a.name) || [])).join('');
+    }
     }
 
     content.innerHTML = `
@@ -1510,13 +1527,22 @@ function _renderRaidTab(data, scrubMap = {}) {
         const detailBtn = event.target.closest('[data-raid-detail]');
         if (detailBtn) { raidDetailAction(detailBtn.dataset.raidDetail); return; }
         const stopBtn = event.target.closest('[data-raid-stop]');
-        if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); return; }
+        if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); }
+        const spareBtn = event.target.closest('[data-raid-spare]');
+        if (spareBtn) { openRaidSpareDialog(spareBtn.dataset.raidSpare); }
+        const replaceBtn = event.target.closest('[data-raid-replace]');
+        if (replaceBtn) { openRaidReplaceWizard(replaceBtn.dataset.raidReplace); }
+
+if (stopBtn) { raidStopAction(stopBtn.dataset.raidStop); return; }
         const scrubBtn = event.target.closest('[data-raid-scrub]');
         if (scrubBtn) { raidScrubAction(scrubBtn.dataset.raidScrub); }
+        const spareBtn = event.target.closest('[data-raid-spare]');
+        if (spareBtn) { openRaidSpareDialog(spareBtn.dataset.raidSpare); }
     });
-}
 
-function _raidArrayCard(array, scrubInfo) {
+function _raidArrayCard(array, spares = []) {
+
+function _raidArrayCard(array, scrubInfo, spares = []) {
     const name = array.name || '?';
     const safe = escapeAttr(name);
     let tone = 'is-ok';
@@ -1529,11 +1555,17 @@ function _raidArrayCard(array, scrubInfo) {
     }).join(' ');
     const disks = array.total_disks != null
         ? `${array.active_disks ?? '?'}/${array.total_disks} disks` : '';
-    const scrubStatus = scrubInfo?.status || 'idle';
+    const spareInfo = spares.length ? `<span class="ui-tag is-info" data-testid="storage-raid-spare-${safe}">${spares.length} spare${spares.length > 1 ? 's' : ''}</span>` : '<span class="ui-muted">No spares assigned</span>';
+    const spareList = spares.length ? spares.map(s => `<span class="ui-tag is-warn">${escapeHtml(s)}</span>`).join(' ') : '';
+    const replaceBtn = array.degraded ? `<button class="ui-btn small primary" data-raid-replace="${safe}" data-testid="storage-raid-replace-${safe}">Replace disk</button>` : '';
+
+const scrubStatus = scrubInfo?.status || 'idle';
     const mismatch = scrubInfo?.mismatch_count ?? 0;
     const lastScrub = scrubInfo?.last_scrub ? new Date(scrubInfo.last_scrub).toLocaleString() : '—';
     const scrubTone = mismatch > 0 ? 'is-bad' : scrubStatus === 'running' ? 'is-warn' : 'is-ok';
     const scrubLabel = scrubStatus === 'running' ? 'Scrubbing…' : mismatch > 0 ? `Mismatches: ${mismatch}` : 'Scrub OK';
+    const spareInfo = spares.length ? `<span class="ui-tag is-info" data-testid="storage-raid-spare-${safe}">${spares.length} spare${spares.length > 1 ? 's' : ''}</span>` : '<span class="ui-muted">No spares assigned</span>';
+    const spareList = spares.length ? spares.map(s => `<span class="ui-tag is-warn">${escapeHtml(s)}</span>`).join(' ') : '';
     return `<section class="ui-panel" data-testid="storage-raid-${safe}">
         <div class="ui-toolbar">
             <div>
@@ -1548,16 +1580,24 @@ function _raidArrayCard(array, scrubInfo) {
                 <span class="ui-tag ${scrubTone}" data-testid="storage-raid-scrub-${safe}">${scrubLabel}</span>
                 <span class="ui-muted" style="font-size:12px;">Last scrub: ${escapeHtml(lastScrub)}</span>
             </div>
+            <div class="ui-row" style="margin-top:8px;">
+                <span class="ui-muted">Spares:</span>
+                ${spareInfo}
+            </div>
+            ${spareList ? `<div class="ui-row" style="margin-top:4px;">${spareList}</div>` : ''}
             <div class="ui-row ui-row-actions-end" style="margin-top:10px;">
+                ${replaceBtn}
+                ${replaceBtn}
                 <button class="ui-btn small" data-raid-detail="${safe}" data-testid="storage-raid-detailbtn-${safe}">Member health</button>
-                <button class="ui-btn small" data-raid-scrub="${safe}" data-testid="storage-raid-scrubbtn-${safe}">Start scrub</button>
+
+<button class="ui-btn small" data-raid-scrub="${safe}" data-testid="storage-raid-scrubbtn-${safe}">Start scrub</button>
+                <button class="ui-btn small" data-raid-spare="${safe}" data-testid="storage-raid-sparebtn-${safe}">Manage spares</button>
                 <button class="ui-btn small danger" data-raid-stop="${safe}" data-testid="storage-raid-stop-${safe}">Stop array</button>
             </div>
             <div data-raid-detail-host="${safe}" data-testid="storage-raid-detail-${safe}" style="display:none;"></div>
         </div>
     </section>`;
 }
-
 async function raidDetailAction(md) {
     const host = shell.view.querySelector(`[data-raid-detail-host="${CSS.escape(md)}"]`);
     if (!host) return;
@@ -1614,6 +1654,60 @@ async function raidStopAction(md) {
         _runSection('raid');
         return;
     }
+
+async function openRaidSpareDialog(md) {
+    // Load current spares
+    let currentSpares = [];
+    try {
+        const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}/spare`);
+        currentSpares = resp.spares || [];
+    } catch {}
+    let disks = [];
+    try {
+        const data = await apiRequest('/api/storage/disks');
+        disks = data.disks || [];
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || 'Could not load the disk list.' });
+        return;
+    }
+    // Exclude disks already members of any array
+    const memberDevices = new Set();
+    for (const array of _raidArrays) {
+        for (const member of array.members || []) {
+            if (!member.device) continue;
+            memberDevices.add(member.device);
+            const parent = member.device.replace(/p?\d+$/, '');
+            if (parent && parent !== member.device) memberDevices.add(parent);
+        }
+    }
+    const candidates = disks.filter((d) => d.name && !memberDevices.has(d.name));
+    const diskRows = candidates.map((d) => {
+        const checked = currentSpares.includes(d.name) ? 'checked' : '';
+        return `<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;">
+            <input type="checkbox" name="${d.name}" value="${d.name}" ${checked} data-testid="storage-raid-spare-disk-${d.name.replace(/[^a-zA-Z0-9]/g, '_')}">
+            <span>${d.name} — ${d.size_human || formatBytes(d.size_bytes || 0)}${d.model ? ` · ${d.model}` : ''}</span>
+        </label>`;
+    }).join('');
+    const values = await showFormModal({
+        title: `Manage hot spares — ${md}`,
+        confirmLabel: 'Save',
+        bodyHtml: `
+            <p style="${FIELD_LABEL}">Select disks to keep as hot spares for ${md}. Spares are automatically engaged when the array degrades.</p>
+            <div style="max-height:300px;overflow:auto;margin-top:8px;">${diskRows}</div>
+        `,
+    });
+    if (!values) return;
+    const picked = candidates.filter((d) => values[d.name]).map((d) => d.name);
+    try {
+        await apiRequest('/api/storage/raid/spare', { method: 'POST', body: { md, disks: picked } });
+        notify({ kind: 'success', message: `Hot spares for ${md} updated (${picked.length} disk${picked.length===1?'':'s'})` });
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Failed to save spares' });
+        return;
+    }
+    _runSection('raid');
+}
+
     _runSection('raid');
 }
 
@@ -1724,5 +1818,114 @@ async function openRaidCreateDialog() {
         _runSection('raid');
         return;
     }
+
+async function openRaidSpareDialog(md) {
+    // Load current spares
+    let currentSpares = [];
+    try {
+        const resp = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}/spare`);
+        currentSpares = resp.spares || [];
+    } catch {}
+    let disks = [];
+    try {
+        const data = await apiRequest('/api/storage/disks');
+        disks = data.disks || [];
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || 'Could not load the disk list.' });
+        return;
+    }
+    // Exclude disks already members of any array
+    const memberDevices = new Set();
+    for (const array of _raidArrays) {
+        for (const member of array.members || []) {
+            if (!member.device) continue;
+            memberDevices.add(member.device);
+            const parent = member.device.replace(/p?\d+$/, '');
+            if (parent && parent !== member.device) memberDevices.add(parent);
+        }
+    }
+    const candidates = disks.filter((d) => d.name && !memberDevices.has(d.name));
+    const diskRows = candidates.map((d) => {
+        const checked = currentSpares.includes(d.name) ? 'checked' : '';
+        return `<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px;">
+            <input type="checkbox" name="${d.name}" value="${d.name}" ${checked} data-testid="storage-raid-spare-disk-${d.name.replace(/[^a-zA-Z0-9]/g, '_')}">
+            <span>${d.name} — ${d.size_human || formatBytes(d.size_bytes || 0)}${d.model ? ` · ${d.model}` : ''}</span>
+        </label>`;
+    }).join('');
+    const values = await showFormModal({
+        title: `Manage hot spares — ${md}`,
+        confirmLabel: 'Save',
+        bodyHtml: `
+            <p style="${FIELD_LABEL}">Select disks to keep as hot spares for ${md}. Spares are automatically engaged when the array degrades.</p>
+            <div style="max-height:300px;overflow:auto;margin-top:8px;">${diskRows}</div>
+        `,
+    });
+    if (!values) return;
+    const picked = candidates.filter((d) => values[d.name]).map((d) => d.name);
+    try {
+        await apiRequest('/api/storage/raid/spare', { method: 'POST', body: { md, disks: picked } });
+        notify({ kind: 'success', message: `Hot spares for ${md} updated (${picked.length} disk${picked.length===1?'':'s'})` });
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Failed to save spares' });
+        return;
+    }
+
+_runSection('raid');
+}
+
     _runSection('raid');
+}
+
+    _runSection('raid');
+}
+
+async function openRaidReplaceWizard(md) {
+    // Simple wizard: select faulty disk to remove and replacement disk to add
+    try {
+        const data = await apiRequest(`/api/storage/raid/${encodeURIComponent(md)}`);
+        const members = data.members || [];
+        const faulty = members.filter(m => m.role === 'faulty' || m.role === 'removed');
+        if (!faulty.length) {
+            notify({ kind: 'error', message: 'No faulty member found for ' + md });
+            return;
+        }
+        // Load disks
+        const disksData = await apiRequest('/api/storage/disks');
+        const disks = disksData.disks || [];
+        const memberDevices = new Set(members.map(m => m.device));
+        const candidates = disks.filter(d => d.name && !memberDevices.has(d.name));
+        const diskOptions = candidates.map(d => `<option value="${d.name}">${d.name} — ${d.size_human || ''}</option>`).join('');
+        const faultyOptions = faulty.map(f => `<option value="${f.device}">${f.device} (${f.role})</option>`).join('');
+        const values = await showFormModal({
+            title: `Replace disk — ${md}`,
+            confirmLabel: 'Replace',
+            bodyHtml: `
+                <p style="margin:0 0 12px;">Select faulty disk to remove and replacement disk to add.</p>
+                <label>Faulty disk</label>
+                <select class="ethos-modal-input" name="faulty">${faultyOptions}</select>
+                <div style="margin-top:10px;"><label>Replacement disk</label>
+                <select class="ethos-modal-input" name="newdisk">${diskOptions}</select></div>
+            `
+        });
+        if (!values) return;
+        // Step 1: remove faulty
+        const task = startTask({ appId: 'storage', title: `Replacing disk in ${md}`, detail: 'Removing faulty member…' });
+        try {
+            await apiRequest('/api/storage/raid/remove', { method: 'POST', body: { md, disk: values.faulty } });
+            notify({ kind: 'success', message: `Removed ${values.faulty} from ${md}` });
+            task.update({ detail: 'Adding replacement disk…' });
+            await apiRequest('/api/storage/raid', { method: 'POST', body: { md: md, disks: [values.newdisk] } }); // actually add member
+            // Use add member endpoint
+            await apiRequest('/api/storage/raid/add', { method: 'POST', body: { md, disks: [values.newdisk] } });
+            task.finish('done', { detail: 'Rebuild started' });
+            notify({ kind: 'success', message: `Replacement disk ${values.newdisk} added — rebuild started` });
+        } catch (err) {
+            task.finish('failed', { detail: err?.detail || err?.message });
+            notify({ kind: 'error', message: err?.detail || err?.message || 'Replace failed' });
+            return;
+        }
+        _runSection('raid');
+    } catch (err) {
+        notify({ kind: 'error', message: err?.detail || err?.message || 'Could not start wizard' });
+    }
 }

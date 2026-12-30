@@ -1171,11 +1171,17 @@
         }
         .drawer-item.drop-before::before { left: -3px; }
         .drawer-item.drop-after::before { right: -3px; }
+        :root.light .drawer-item.drop-before::before,
+        :root.light .drawer-item.drop-after::before {
+            background: #1e40af;
+            box-shadow: 0 0 8px rgba(30,64,175,.6);
+        }
 
         /* Hidden apps render dimmed inside the expandable section */
         .drawer-item.hidden-app { opacity: .55; }
         .drawer-item.hidden-app:hover { opacity: .85; }
-        :root.light .drawer-reorder-handle { color: #64748b; }
+        :root.light .drawer-reorder-handle { color: #64748b; opacity: .45; }
+        :root.light .drawer-item:hover .drawer-reorder-handle { opacity: .85; }
 
         /* Right-click menu on drawer items */
         .drawer-ctx-menu {

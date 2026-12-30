@@ -704,13 +704,16 @@ function _card(pkg) {
     const action = _pkgActions(pkg);
     const caps = _capabilityBadges(pkg);
     const meta = `${pkg.source_name || pkg.source || ''}${pkg.author ? ` · ${pkg.author}` : ''}`;
+    const channelBadge = pkg.channel && pkg.channel !== 'stable'
+        ? `<span class="ui-tag is-warn" title="Release channel">${escapeHtml(pkg.channel)}</span>`
+        : '';
     return `
         <article data-card-id="${escapeAttr(pkg.id)}" data-testid="pkg-card-${escapeAttr(pkg.id)}" class="ui-panel ui-card pkg-card">
             <div class="pkg-card-head">
                 <div class="ui-card-icon">${_icon(pkg, 28)}</div>
                 <div class="pkg-card-title">
                     <h2>${escapeHtml(pkg.name)}</h2>
-                    <p class="ui-muted">v${escapeHtml(pkg.version)} · ${escapeHtml(pkg.category || 'other')}</p>
+                    <p class="ui-muted">v${escapeHtml(pkg.version)} · ${escapeHtml(pkg.category || 'other')}${channelBadge ? ' · ' + channelBadge : ''}</p>
                     <div class="pkg-card-caps">${caps}</div>
                 </div>
                 ${_trustBadge(pkg)}
@@ -918,6 +921,7 @@ function _renderInstalled(content) {
     content.querySelectorAll('[data-open-ui]').forEach((btn) => btn.addEventListener('click', () => _openUi(btn.dataset.openUi)));
     content.querySelectorAll('[data-open-logs]').forEach((btn) => btn.addEventListener('click', () => openLogs({ app: `pkg:${btn.dataset.openLogs}` })));
     content.querySelectorAll('[data-settings]').forEach((btn) => btn.addEventListener('click', () => _editSettings(btn.dataset.settings)));
+    content.querySelectorAll('[data-resources]').forEach((btn) => btn.addEventListener('click', () => _showResources(btn.dataset.resources)));
     void _renderOrphanData(content);
 }
 
@@ -1141,13 +1145,15 @@ function _installedRow(pkg) {
         ? `<button class="ui-btn small" data-open-logs="${escapeAttr(pkg.id)}" data-testid="pkg-logs-${escapeAttr(pkg.id)}" title="Open the unified Logs app filtered to this package">Logs</button>` : '';
     const settingsBtn = _pkg.isAdmin && _hasSettings(pkg)
         ? `<button class="ui-btn small" data-settings="${escapeAttr(pkg.id)}" data-testid="pkg-settings-${escapeAttr(pkg.id)}"${disabled}>Settings</button>` : '';
+    const resourcesBtn = _pkg.isAdmin
+        ? `<button class="ui-btn small" data-resources="${escapeAttr(pkg.id)}" data-testid="pkg-resources-${escapeAttr(pkg.id)}" title="Show resource usage">Resources</button>` : '';
     return `
         <tr data-testid="pkg-row-${escapeAttr(pkg.id)}">
             <td><div>${_icon(pkg, 20)} ${escapeHtml(pkg.name)}</div><div class="path">${escapeHtml(pkg.id)}</div></td>
             <td class="path">${escapeHtml(pkg.version)}</td>
             <td data-testid="pkg-status-${escapeAttr(pkg.id)}">${_statusBadge(status)}${_healthBadge(health)}</td>
             <td>${escapeHtml(pkg.source_name || pkg.source || 'local')}</td>
-            <td class="actions"><div class="ui-row" style="justify-content:flex-end;">${busyLabel}${openUi}${openLogsBtn}${settingsBtn}${update}${actions}</div></td>
+            <td class="actions"><div class="ui-row" style="justify-content:flex-end;">${busyLabel}${openUi}${openLogsBtn}${resourcesBtn}${settingsBtn}${update}${actions}</div></td>
         </tr>`;
 }
 
@@ -1203,7 +1209,7 @@ async function _openDetail(pkgId, preset = null) {
         ${detail.changelog ? `<p style="font-size:12px;color:var(--text-2);white-space:pre-wrap;">${escapeHtml(detail.changelog)}</p>` : ''}
         <div style="font-size:12px;color:var(--text-3);">Source: ${escapeHtml(detail.source_name || detail.source || '')}${detail.key_id ? ` · key ${escapeHtml(detail.key_id)}` : ''}</div>
         ${detail.homepage ? `<div class="ui-panel-body"><a href="${escapeAttr(detail.homepage)}" target="_blank" rel="noopener" style="color:var(--ui-accent);">Homepage</a></div>` : ''}
-        ${(detail.requires || []).length ? `<div style="font-size:12px;margin-top:6px;">Requires: ${detail.requires.map(escapeHtml).join(', ')}</div>` : ''}
+        ${(detail.requires || []).length ? `<div style="font-size:12px;margin-top:6px;">Requires: ${detail.requires.map(escapeHtml).join(', ')}<br><button class="ui-btn small" data-testid="pkg-dep-graph-${escapeAttr(detail.id)}" style="margin-top:4px;">${uiIcon('network', ICON_SIZES.sm)} Show dependency graph</button></div>` : ''}
         ${_systemRequires(detail).length ? `<div style="font-size:12px;margin-top:6px;">System requirements: ${_systemRequires(detail).map((item) => escapeHtml(_systemLabel(item))).join(', ')}${_systemRequires(detail).includes('docker') ? ' — Docker is installed automatically when missing.' : ''}</div>` : ''}
         ${_systemWarning(detail)}
         ${_uiExposure(detail)}
@@ -1228,6 +1234,8 @@ async function _openDetail(pkgId, preset = null) {
             if (logsBtn) logsBtn.addEventListener('click', () => openLogs({ app: `pkg:${detail.id}` }));
             const repairBtn = modalBody?.querySelector('[data-testid="pkg-detail-repair-ports"]');
             if (repairBtn) repairBtn.addEventListener('click', () => _repairPorts(detail.id));
+            const depBtn = modalBody?.querySelector(`[data-testid="pkg-dep-graph-${escapeAttr(detail.id)}"]`);
+            if (depBtn) depBtn.addEventListener('click', () => _showDependencyGraph(detail));
             _wireDataDirPicker(modalBody);
         },
         onSubmit: canUpdate || canInstall || canUninstall
@@ -1374,9 +1382,41 @@ async function _update(pkgId) {
  */
 async function _updateAll() {
     if (!_pkg.isAdmin || _pkg.job || _pkg.updateAll) return;
-    const pending = _pkg.updates.map((p) => ({ id: p.id, name: p.name || p.id }));
-    if (!pending.length) return;
-    const names = pending.map((p) => p.name).join(', ');
+    const pendingMap = new Map(_pkg.updates.map(p => [p.id, { id: p.id, name: p.name || p.id, requires: p.requires || [] }])); 
+    const pendingIds = Array.from(pendingMap.keys());
+    if (!pendingIds.length) return;
+    // Topological sort: dependencies first
+    const sorted = [];
+    const visited = new Set();
+    const temp = new Set();
+    const catalogById = new Map(_pkg.catalog.map(p => [p.id, p]));
+    function visit(id) {
+        if (visited.has(id)) return;
+        if (temp.has(id)) return; // cycle guard
+        temp.add(id);
+        const pkg = pendingMap.get(id);
+        if (pkg && pkg.requires) {
+            for (const dep of pkg.requires) {
+                if (pendingMap.has(dep)) {
+                    visit(dep);
+                } else if (catalogById.has(dep)) {
+                    // dependency not pending, ensure it's in graph for ordering
+                    const depPkg = catalogById.get(dep);
+                    if (depPkg.requires) {
+                        // recurse only for pending deps to avoid infinite walk
+                    }
+                }
+            }
+        }
+        temp.delete(id);
+        visited.add(id);
+        sorted.push(pkg);
+    }
+    for (const id of pendingIds) {
+        visit(id);
+    }
+    const pending = sorted.length ? sorted : _pkg.updates.map(p => ({ id: p.id, name: p.name || p.id }));
+    const names = pending.map(p => p.name).join(', ');
     const okay = await showConfirm(
         'Update all packages',
         `${pending.length === 1 ? 'One package' : `${pending.length} packages`} will be updated one at a time`
@@ -1895,4 +1935,54 @@ export { _watchJob as _pkgWatchJob };
 export function _pkgAction(pkgId, action, btn) {
     if (btn) btn.disabled = true;
     _action(pkgId, action).finally(() => { if (btn) btn.disabled = false; });
+}
+
+async function _showResources(pkgId) {
+    const pkg = _pkg.installed.find(p => p.id === pkgId);
+    if (!pkg) return;
+    try {
+        const preview = await apiJsonFetch(`/api/packages/${encodeURIComponent(pkgId)}/uninstall-preview`);
+        const dataSize = preview?.data?.size_bytes || 0;
+        const dataPath = preview?.data?.path || '';
+        const status = await apiJsonFetch(`/api/packages/${encodeURIComponent(pkgId)}/status`).catch(() => ({}));
+        const containers = status?.containers || [];
+        let cpuTotal = 0;
+        let memTotal = 0;
+        containers.forEach(c => {
+            const stats = c?.stats || {};
+            cpuTotal += Number(stats?.cpu_percent || 0);
+            memTotal += Number(stats?.memory_usage || 0);
+        });
+        const cpuText = cpuTotal ? `${cpuTotal.toFixed(1)}%` : '—';
+        const memText = memTotal ? `${(memTotal/1024/1024).toFixed(1)} MiB` : '—';
+        const diskText = `${(dataSize/1024/1024).toFixed(1)} MiB`;
+        const body = `
+            <div style="font-size:13px;line-height:1.55;">
+                <p><strong>Package:</strong> ${escapeHtml(pkg.name)} <span class="ui-muted">(${escapeHtml(pkg.id)})</span></p>
+                <p><strong>Version:</strong> ${escapeHtml(pkg.version)}</p>
+                <p><strong>Disk usage (data):</strong> ${diskText} <span class="ui-muted">· ${escapeHtml(dataPath)}</span></p>
+                <p><strong>CPU usage:</strong> ${cpuText}</p>
+                <p><strong>Memory usage:</strong> ${memText}</p>
+                <p class="ui-muted" style="font-size:12px;margin-top:8px;">Values are live from Docker compose stats and package data directory size.</p>
+            </div>`;
+        await showFormModal({ title: `Resources — ${pkg.name}`, width: '520px', confirmLabel: 'Close', bodyHtml: body });
+    } catch (err) {
+        addNotification(err.detail || err.message, 'error');
+    }
+}
+
+async function _showDependencyGraph(detail) {
+    const requires = detail.requires || [];
+    const systemRequires = detail.system_requires || [];
+    const body = `
+        <div style="font-size:13px;line-height:1.55;">
+            <p><strong>${escapeHtml(detail.name)}</strong> <span class="ui-muted">v${escapeHtml(detail.version)}</span></p>
+            <p class="ui-muted" style="font-size:12px;">Package dependencies and system requirements.</p>
+            <div style="margin-top:10px;font-family:monospace;font-size:12px;">
+                <div>${escapeHtml(detail.id)}</div>
+                ${requires.map(r => `<div style="margin-left:16px;">↳ ${escapeHtml(r)}</div>`).join('')}
+            </div>
+            ${systemRequires.length ? `<div style="margin-top:12px;font-size:12px;"><strong>System requires:</strong> ${systemRequires.map(s => escapeHtml(s)).join(', ')}</div>` : ''}
+        </div>`;
+    await showFormModal({ title: `Dependencies — ${detail.name}`, width: '520px', confirmLabel: 'Close', bodyHtml: body });
 }
