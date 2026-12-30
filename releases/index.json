@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T12:29:27+00:00",
+  "generated_at": "2026-12-30T12:40:29+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "4ea0816e",
-    "git_sha_full": "4ea0816eec9752e4d83b59fdd5da5bd5bc80d0e5",
-    "build": 1799,
-    "released_at": "2026-12-30T12:29:27+00:00",
-    "notes": "Auto-release for ticket #21920",
+    "git_sha": "338310f0",
+    "git_sha_full": "338310f04a280c52433f1a02ba7abbf214758d2e",
+    "build": 1801,
+    "released_at": "2026-12-30T12:40:29+00:00",
+    "notes": "Auto-release for ticket #21921",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "c4d6bc33172b487dbd5c99e8d4f862ffcd799edb0b5029f9b29f02ec76085778",
-    "artifact_size": 14783405
+    "sha256": "b361928d9ac7920c606e9e8731941813bc62bb3113e294fc793b24f5343148e1",
+    "artifact_size": 14784306
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "338310f0",
+      "git_sha_full": "338310f04a280c52433f1a02ba7abbf214758d2e",
+      "build": 1801,
+      "released_at": "2026-12-30T12:40:29+00:00",
+      "notes": "Auto-release for ticket #21921",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "b361928d9ac7920c606e9e8731941813bc62bb3113e294fc793b24f5343148e1",
+      "artifact_size": 14784306
+    },
     {
       "version": "2.93.16",
       "git_sha": "4ea0816e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.5.tar.gz",
       "sha256": "0547e77bcb4a69fb2f23e5a452d736a06628786e9563f7f0aaee35b21f6dcdbd",
       "artifact_size": 14009054
-    },
-    {
-      "version": "2.93.4",
-      "git_sha": "446edec",
-      "git_sha_full": "446edec856ed1c99ac81702de287f95a55ae1a8d",
-      "build": 1502,
-      "released_at": "2026-12-28T19:11:24+00:00",
-      "notes": "Terminal (mobile): switching tabs stops a held keybar key — the repeat stream no longer follows into the new session",
-      "artifact": "dist/v2.93.4.tar.gz",
-      "sha256": "175ac0d05f2dbcd7414800ae28c0c41b089688dd1da6a8b9beb4466342731eeb",
-      "artifact_size": 14008538
     }
   ]
 }
