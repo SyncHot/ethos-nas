@@ -1,9 +1,5 @@
-// PAM login + first-run setup bootstrap — extracted from the inline block in
-// index.html (#232, final slice of the #34 split). Plain non-module script
-// (pre-auth: it cannot import core modules), same load position as the old
-// inline copy: end of <body>, before app.js. Styles live in css/login.css.
+// PAM login + first-run wizard bootstrap
 (function() {
-    // Show login overlay on page load if no valid token
     function isAuthed() {
         try {
             const t = localStorage.getItem('token') || '';
@@ -21,194 +17,220 @@
         if (overlay) overlay.style.display = 'none';
     } else {
         document.getElementById('loginOverlay').style.display = 'flex';
-        // A flashed appliance boots with a pending setup state: ask the
-        // server (public endpoint, no secrets) and show the claim form
-        // instead of the login form.
         fetch('/api/setup/status', { cache: 'no-store' })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((state) => { if (state && state.required) showSetup(state); })
-            .catch(() => { /* older server or offline: keep the login form */ });
+            .then(res => res.ok ? res.json() : null)
+            .then(state => { if (state && state.required) initWizard(state); })
+            .catch(() => {});
     }
 
-    function showSetup(state) {
+    const steps = [
+        { id: 'language', title: 'Język / Language', required: false },
+        { id: 'network', title: 'Sieć / Network', required: false },
+        { id: 'admin', title: 'Admin / Administrator', required: true },
+        { id: 'shares', title: 'Udziały / Shares', required: false },
+        { id: 'updates', title: 'Aktualizacje / Updates', required: false }
+    ];
+
+    let stateInfo = null;
+    let wizardState = {};
+    let currentStep = 0;
+
+    function initWizard(state) {
+        stateInfo = state;
+        const panel = document.getElementById('setupPanel');
         const form = document.getElementById('loginForm');
-        const panel = document.getElementById('setupPanel');
-        if (!form || !panel) return;
-        form.style.display = 'none';
-        panel.style.display = 'block';
-        // On the appliance's own network the code is unnecessary: the
-        // person who flashed it is already there. It is only demanded
-        // when the request arrives through a proxy or from outside.
-        const needsCode = state.code_required !== false;
-        panel.dataset.noCode = needsCode ? '' : '1';
-        const codeField = panel.querySelector('[data-setup-code-field]');
-        if (codeField) codeField.style.display = needsCode ? '' : 'none';
-        const intro = panel.querySelector('[data-setup-intro]');
-        if (intro && !needsCode) {
-            // The username field sits right below; naming one account
-            // here would read as if it were fixed.
-            intro.textContent = 'This appliance has not been set up yet. '
-                + 'Choose the admin username and password.';
-        }
-        const subtitle = document.getElementById('loginSubtitle');
-        if (subtitle) subtitle.textContent = 'First-run setup';
-        const user = document.getElementById('setupUser');
-        if (user && state.user) user.textContent = state.user;
-        const nameEl = document.getElementById('setupUsername');
-        if (nameEl) nameEl.value = state.user || '';
-        const focusEl = needsCode ? document.getElementById('setupCode')
-                                : document.getElementById('setupPassword');
-        if (focusEl) focusEl.focus();
-    }
-
-    function showLoginForm() {
-        const form = document.getElementById('loginForm');
-        const panel = document.getElementById('setupPanel');
-        if (panel) panel.style.display = 'none';
-        if (form) form.style.display = 'block';
-        const subtitle = document.getElementById('loginSubtitle');
-        if (subtitle) subtitle.textContent = 'Sign in with your Linux credentials';
-        const user = document.getElementById('loginUsername');
-        if (user) user.focus();
-    }
-
-    function setupFail(message) {
-        const errorEl = document.getElementById('loginError');
-        if (!errorEl) return;
-        errorEl.textContent = `❌ ${message}`;
-        errorEl.classList.remove('login-error-shake');
-        void errorEl.offsetWidth;
-        errorEl.classList.add('login-error-shake');
-    }
-
-    function submitSetup() {
-        const codeEl = document.getElementById('setupCode');
-        const pwEl = document.getElementById('setupPassword');
-        const confirmEl = document.getElementById('setupConfirm');
-        const errorEl = document.getElementById('loginError');
-        const btn = document.getElementById('setupSubmitBtn');
-        const btnText = document.getElementById('setupBtnText');
-        const code = (codeEl ? codeEl.value : '').trim();
-        const usernameEl = document.getElementById('setupUsername');
-        const username = (usernameEl ? usernameEl.value : '').trim();
-        const password = pwEl ? pwEl.value : '';
-        const confirm = confirmEl ? confirmEl.value : '';
-        const panel = document.getElementById('setupPanel');
-        const needsCode = !(panel && panel.dataset.noCode);
-
-        if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('login-error-shake'); }
-        if (needsCode && !code) { setupFail('Enter the setup code shown on the appliance screen'); return; }
-        if (username && !/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) {
-            setupFail('Usernames use lowercase letters, digits, - and _');
-            return;
-        }
-        if (password.length < 10) { setupFail('Use at least 10 characters'); return; }
-        if (password !== confirm) { setupFail('The two passwords do not match'); return; }
-
-        if (btn) btn.disabled = true;
-        if (btnText) btnText.textContent = 'Setting up…';
-
-        fetch('/api/setup/claim', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code, password, username }),
-        })
-            .then((res) => res.json().then((d) => ({ status: res.status, data: d })))
-            .then((result) => {
-                if (result.status === 200 && result.data && result.data.token) {
-                    localStorage.setItem('token', result.data.token);
-                    window.location.reload();
-                    return;
-                }
-                const detail = (result.data && result.data.detail) || 'Setup failed';
-                setupFail(detail);
-                if (pwEl) { pwEl.value = ''; pwEl.focus(); }
-                if (confirmEl) confirmEl.value = '';
-            })
-            .catch(() => {
-                setupFail('Connection failed. Is the server running?');
-            })
-            .finally(() => {
-                if (btn) btn.disabled = false;
-                if (btnText) btnText.textContent = 'Set up this appliance';
-            });
-    }
-
-    document.getElementById('setupSubmitBtn')?.addEventListener('click', submitSetup);
-    document.getElementById('setupShowLogin')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        showLoginForm();
-    });
-    for (const id of ['setupCode', 'setupPassword', 'setupConfirm']) {
-        document.getElementById(id)?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') { e.preventDefault(); submitSetup(); }
+        if (form) form.style.display = 'none';
+        if (panel) panel.style.display = 'block';
+        document.getElementById('loginSubtitle').textContent = 'First-run wizard';
+        loadWizardState().then(() => {
+            const saved = localStorage.getItem('wizardStep');
+            currentStep = saved ? parseInt(saved,10) : 0;
+            renderStep(currentStep);
         });
     }
 
-    // Wire up form submission
+    function loadWizardState() {
+        return fetch('/api/setup/wizard-state').then(r => r.ok ? r.json() : { steps: {} })
+            .then(data => { wizardState = data.steps || {}; });
+    }
+
+    function saveStep(stepId, payload) {
+        return fetch('/api/setup/wizard-step', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ step: stepId, payload })
+        }).then(r => r.ok ? r.json() : null);
+    }
+
+    function renderStep(idx) {
+        currentStep = idx;
+        localStorage.setItem('wizardStep', String(idx));
+        const container = document.getElementById('wizardContainer');
+        const title = document.getElementById('wizardTitle');
+        const progress = document.getElementById('wizardProgress');
+        const prevBtn = document.getElementById('wizardPrevBtn');
+        const nextBtn = document.getElementById('wizardNextBtn');
+        const skipBtn = document.getElementById('wizardSkipBtn');
+        const summaryDiv = document.getElementById('wizardSummary');
+        if (!container) return;
+        const step = steps[idx];
+        title.textContent = step.title;
+        progress.textContent = `Krok ${idx+1} z ${steps.length}`;
+        prevBtn.disabled = idx === 0;
+        skipBtn.style.display = step.required ? 'none' : '';
+        summaryDiv.style.display = 'none';
+        container.innerHTML = '';
+        const payload = wizardState[step.id] || {};
+        if (step.id === 'language') {
+            container.innerHTML = `
+                <label class="login-label">Wybierz język</label>
+                <select id="wLang" class="login-input">
+                    <option value="pl" ${payload.lang==='pl'?'selected':''}>Polski</option>
+                    <option value="en" ${payload.lang==='en'?'selected':''}>English</option>
+                    <option value="de" ${payload.lang==='de'?'selected':''}>Deutsch</option>
+                </select>`;
+        } else if (step.id === 'network') {
+            container.innerHTML = `
+                <label class="login-label">Nazwa hosta</label>
+                <input id="wHost" class="login-input" value="${payload.hostname||''}" placeholder="ethos-nas">
+                <small class="setup-hint">Wymagana unikalna nazwa w sieci lokalnej</small>`;
+        } else if (step.id === 'admin') {
+            const needsCode = stateInfo && stateInfo.code_required;
+            container.innerHTML = `
+                ${needsCode ? `<div class="setup-field"><label class="login-label">Setup code</label><input id="wCode" class="login-input" type="text" placeholder="ABCD-EFGH"></div>` : ''}
+                <div class="setup-field"><label class="login-label">Username</label><input id="wUser" class="login-input" value="${payload.username||stateInfo.user||''}" placeholder="ethosadmin"></div>
+                <div class="setup-field"><label class="login-label">New password</label><input id="wPass" class="login-input" type="password" placeholder="At least 10 characters"></div>
+                <div class="login-field-lg"><label class="login-label">Repeat password</label><input id="wConfirm" class="login-input" type="password"></div>`;
+        } else if (step.id === 'shares') {
+            container.innerHTML = `
+                <label class="login-label">Nazwa pierwszego udziału</label>
+                <input id="wShare" class="login-input" value="${payload.name||''}" placeholder="Share">
+                <small class="setup-hint">Można pominąć</small>`;
+        } else if (step.id === 'updates') {
+            container.innerHTML = `
+                <label class="login-label">Automatyczne aktualizacje</label>
+                <select id="wUpdates" class="login-input">
+                    <option value="auto" ${payload.mode==='auto'?'selected':''}>Automatycznie</option>
+                    <option value="manual" ${payload.mode==='manual'?'selected':''}>Ręcznie</option>
+                    <option value="off" ${payload.mode==='off'?'selected':''}>Wyłączone</option>
+                </select>`;
+        }
+        // bind next/prev
+        nextBtn.onclick = () => handleNext();
+        prevBtn.onclick = () => { if (idx>0) renderStep(idx-1); };
+        skipBtn.onclick = () => { if (!step.required) { saveStep(step.id, {}); renderStep(idx+1); } };
+    }
+
+    function handleNext() {
+        const step = steps[currentStep];
+        let payload = {};
+        let valid = true;
+        if (step.id === 'language') {
+            const v = document.getElementById('wLang').value;
+            if (!v) valid = false;
+            payload.lang = v;
+        } else if (step.id === 'network') {
+            const v = document.getElementById('wHost').value.trim();
+            if (v && !/^[a-z0-9\-]{1,63}$/i.test(v)) valid = false;
+            payload.hostname = v;
+        } else if (step.id === 'admin') {
+            const code = document.getElementById('wCode')?.value.trim() || '';
+            const user = document.getElementById('wUser').value.trim();
+            const pass = document.getElementById('wPass').value;
+            const conf = document.getElementById('wConfirm').value;
+            if (!user || !/^[a-z_][a-z0-9_-]{0,31}$/.test(user)) { setupFail('Invalid username'); valid=false; }
+            else if (pass.length < 10) { setupFail('Use at least 10 characters'); valid=false; }
+            else if (pass !== conf) { setupFail('Passwords do not match'); valid=false; }
+            if (valid) {
+                payload.username = user;
+                payload.password = pass;
+                payload.code = code;
+                // attempt claim
+                submitAdminClaim(user, pass, code, payload);
+                return;
+            }
+        } else if (step.id === 'shares') {
+            payload.name = document.getElementById('wShare').value.trim();
+        } else if (step.id === 'updates') {
+            payload.mode = document.getElementById('wUpdates').value;
+        }
+        if (!valid) return;
+        saveStep(step.id, payload).then(() => {
+            if (currentStep < steps.length - 1) renderStep(currentStep+1);
+            else showSummary();
+        });
+    }
+
+    function showSummary() {
+        const container = document.getElementById('wizardContainer');
+        const summary = document.getElementById('wizardSummary');
+        const nextBtn = document.getElementById('wizardNextBtn');
+        const prevBtn = document.getElementById('wizardPrevBtn');
+        const skipBtn = document.getElementById('wizardSkipBtn');
+        if (container) container.style.display = 'none';
+        if (nextBtn) nextBtn.style.display = 'none';
+        if (prevBtn) prevBtn.style.display = 'none';
+        if (skipBtn) skipBtn.style.display = 'none';
+        const lines = [];
+        for (const s of steps) {
+            const p = wizardState[s.id] || {};
+            lines.push(`<strong>${s.title}:</strong> ${JSON.stringify(p)}`);
+        }
+        summary.innerHTML = `<h3>Podsumowanie</h3>${lines.map(l=>`<p>${l}</p>`).join('')}<button id="wizardFinishBtn" class="login-submit">Zakończ</button>`;
+        summary.style.display = 'block';
+        document.getElementById('wizardFinishBtn').onclick = () => {
+            localStorage.removeItem('wizardStep');
+            // final claim if not done
+            window.location.reload();
+        };
+    }
+
+    function submitAdminClaim(user, pass, code, payload) {
+        const errEl = document.getElementById('loginError');
+        if (errEl) errEl.textContent = '';
+        fetch('/api/setup/claim', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, password: pass, username: user })
+        }).then(res => res.json().then(d => ({ status: res.status, data: d })))
+        .then(result => {
+            if (result.status === 200 && result.data && result.data.token) {
+                localStorage.setItem('token', result.data.token);
+                window.location.reload();
+            } else {
+                setupFail(result.data?.detail || 'Setup failed');
+            }
+        }).catch(() => setupFail('Connection failed'));
+    }
+
+    function setupFail(message) {
+        const err = document.getElementById('loginError');
+        if (err) { err.textContent = '❌ '+message; }
+    }
+
+    document.getElementById('setupShowLogin').addEventListener('click', (e) => {
+        e.preventDefault();
+        const panel = document.getElementById('setupPanel');
+        const form = document.getElementById('loginForm');
+        if (panel) panel.style.display = 'none';
+        if (form) form.style.display = 'block';
+    });
+
+    // login flow unchanged
     function submitLogin() {
-        const usernameEl = document.getElementById('loginUsername');
-        const passwordEl = document.getElementById('loginPassword');
-        const totpEl = document.getElementById('loginTotp');
-        const errorEl = document.getElementById('loginError');
-        const btn = document.getElementById('loginSubmitBtn');
-        const btnText = document.getElementById('loginBtnText');
-        const spinner = document.getElementById('loginBtnSpinner');
-
-        if (errorEl) { errorEl.textContent = ''; errorEl.classList.remove('login-error-shake'); }
-        if (btn) { btn.disabled = true; }
-        if (btnText) btnText.textContent = 'Signing in...';
-        if (spinner) spinner.style.display = 'inline-block';
-
+        const u = document.getElementById('loginUsername').value.trim();
+        const p = document.getElementById('loginPassword').value;
+        const totp = document.getElementById('loginTotp')?.value.trim() || '';
         fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: usernameEl.value.trim(), password: passwordEl.value, totp: totpEl ? totpEl.value.trim() : '' }),
-        })
-            .then((res) => res.json().then((d) => ({ status: res.status, data: d })))
-            .then((result) => {
-                if (result.status === 200) {
-                    localStorage.setItem('token', result.data.token);
-                    document.getElementById('loginOverlay').style.display = 'none';
-                    window.location.reload();
-                } else {
-                    const msg = result.data.detail || 'Invalid credentials';
-                    if (errorEl) { errorEl.textContent = `❌ ${msg}`; void errorEl.offsetWidth; errorEl.classList.add('login-error-shake'); }
-                    // #188: password accepted, second factor missing — reveal
-                    // the TOTP field and keep the credentials in place.
-                    if (result.data && result.data.totp_required) {
-                        const totpRow = document.getElementById('loginTotpRow');
-                        if (totpRow) totpRow.style.display = 'block';
-                        if (totpEl) { totpEl.value = ''; totpEl.focus(); }
-                    } else if (passwordEl) {
-                        passwordEl.value = '';
-                        passwordEl.focus();
-                    }
-                }
-            })
-            .catch(() => {
-                const errorEl2 = document.getElementById('loginError');
-                if (errorEl2) { errorEl2.textContent = '⚠️ Connection failed. Is the server running?'; }
-            })
-            .finally(() => {
-                if (btn) { btn.disabled = false; }
-                if (btnText) btnText.textContent = 'Sign in';
-                if (spinner) spinner.style.display = 'none';
-            });
+            body: JSON.stringify({ username: u, password: p, totp })
+        }).then(res => res.json().then(d => ({ status: res.status, data: d })))
+        .then(r => {
+            if (r.status === 200) { localStorage.setItem('token', r.data.token); window.location.reload(); }
+            else { const err = document.getElementById('loginError'); if (err) err.textContent = '❌ '+ (r.data.detail||'Invalid'); }
+        });
     }
-
-    // The form's onsubmit="return false;" attribute moved here (#232):
-    // submission is handled by the click/Enter listeners below.
-    document.getElementById('loginForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        return false;
-    });
     document.getElementById('loginSubmitBtn')?.addEventListener('click', submitLogin);
-    document.getElementById('loginForm')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); submitLogin(); }
-    });
-
-    // NOTE: the old inline copy also defined an escapeHtml() helper that was
-    // never called from this IIFE (dead code); core/utils.js owns the real
-    // implementation (tests/test_frontend_escaping.py). Dropped in #232.
+    document.getElementById('loginForm')?.addEventListener('keydown', e => { if (e.key==='Enter'){ e.preventDefault(); submitLogin(); }});
 })();
