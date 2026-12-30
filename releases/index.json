@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T06:07:42+00:00",
+  "generated_at": "2026-12-30T10:15:09+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "af23a5b",
-    "git_sha_full": "af23a5b1ff39e94757ed4a6c72fbb826206b8323",
-    "build": 1778,
-    "released_at": "2026-12-30T06:07:42+00:00",
-    "notes": "",
+    "git_sha": "5f46855a",
+    "git_sha_full": "5f46855a02f6360bf575392348bc5223b13e1ac1",
+    "build": 1790,
+    "released_at": "2026-12-30T10:15:09+00:00",
+    "notes": "Auto-release for ticket #73639",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "9b4dfd2b6900721d083aa068a797c17ac5e2b4d7d4ef0aa13fa855ec1c55cc93",
-    "artifact_size": 14777396
+    "sha256": "2b730f00f25deb84e9131f5264ba25dd01dba5177deee2f494cd4adc23e2706e",
+    "artifact_size": 14780298
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "5f46855a",
+      "git_sha_full": "5f46855a02f6360bf575392348bc5223b13e1ac1",
+      "build": 1790,
+      "released_at": "2026-12-30T10:15:09+00:00",
+      "notes": "Auto-release for ticket #73639",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "2b730f00f25deb84e9131f5264ba25dd01dba5177deee2f494cd4adc23e2706e",
+      "artifact_size": 14780298
+    },
     {
       "version": "2.93.16",
       "git_sha": "af23a5b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.0.tar.gz",
       "sha256": "02ff906c093e503e0e243b02cb3fcc15cbfd96b26904b48fb2ea73bdf62106d5",
       "artifact_size": 14000775
-    },
-    {
-      "version": "2.92.0",
-      "git_sha": "a383acc",
-      "git_sha_full": "a383accfa44e7727ef043e0c2115809bfe96fe81",
-      "build": 1488,
-      "released_at": "2026-12-28T11:39:05+00:00",
-      "notes": "Notification Center: off-device delivery settings (SMTP/webhook/routing) moved from Settings (#622)",
-      "artifact": "dist/v2.92.0.tar.gz",
-      "sha256": "798f9e0f9c39516062e81855ee1462136eef0e60bf2326af03efbecf3cad5968",
-      "artifact_size": 13999570
     }
   ]
 }
