@@ -782,8 +782,8 @@ async function _openOsImageSettingsModal() {
         <label>Public key (Ed25519 base64)
             <input type="text" name="os-image-pubkey" data-testid="os-image-pubkey" value="${escapeAttr(currentPubkey)}" ${envOverridden ? 'disabled' : ''} placeholder="...==">
         </label>
-        <div class="ui-muted" style="margin-top:8px">Source: ${escapeHtml(urlSource)} / ${escapeHtml(pubkeySource)}</div>
-        ${note ? `<div class="ui-muted" style="color:var(--color-warn)">${escapeHtml(note)}</div>` : ''}
+        <div class="ui-muted">Source: ${escapeHtml(urlSource)} / ${escapeHtml(pubkeySource)}</div>
+        ${note ? `<div class="ui-muted ui-warn">${escapeHtml(note)}</div>` : ''}
     `;
     const values = await showFormModal('EthOS OS image settings', formHtml, {
         confirmLabel: 'Save',

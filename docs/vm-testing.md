@@ -133,7 +133,9 @@ probe shows the server cannot see local fixture paths, the test switches to `tes
 guest-side paths go to the API. Target resolution: `ETHOS_TEST_FIXTURE_SSH="user@host[:port]"`
 explicit, else derived from `ETHOS_TEST_BASE` hostname + `ETHOS_TEST_SSH_PORT` (default 18191) +
 `ETHOS_TEST_USER`. Auth: password via `SSHPASS` env into `sshpass -e` (never on a command line);
-requires `sshpass` on the test host. Guest scripts run under `umask 000` so the `ethos-nas` service
+requires `sshpass` on the test host. On qwen4 `sshpass` lives in `~/.local/bin`; `scripts/qa-vm-run.sh`
+prepends `$HOME/.local/bin` to PATH (issue #733) so non-interactive sessions resolve it without
+manual exports. Guest scripts run under `umask 000` so the `ethos-nas` service
 user can operate on fixtures created by `qa` (see the UMask caveat below).
 
 ### ethos-packages gate — `--repo ethos-packages` (issue #373)

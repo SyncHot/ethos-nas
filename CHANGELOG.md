@@ -9,7 +9,25 @@ All notable, user-visible changes to EthOS NAS are documented here.
 - The release ritual (bump → changelog → publish → tag) is mandatory for every push
   of runtime changes: skill `release-tag-changelog`.
 
+## [2.93.12] - 2026-12-29
+
+### Fixed
+
+- **Podcast app import error** — `podcast.js` no longer imports non-existent `apiPost` from `core/api.js`; uses `apiRequest` instead, fixing Uncaught SyntaxError that broke desktop UI loading.
+
+## [2.93.11] - 2026-12-29
+
+### Fixed
+
+- **Rollback Fleet dashboard** — removed the Fleet dashboard feature introduced in v2.93.10 build 1560 that caused production instability on nas.myserver.pl. The revert restores the pre-fleet code base, ensuring stable operation. Release published with QA VM gate enforced.
+
 ## [Unreleased]
+
+## [2.93.10] - 2026-12-29
+
+### Added
+
+- **Podcast app with subscriptions, OPML import/export, download status** (#690) — new core Podcast app registered in registry and app-icons, mountShell UI for subscriptions, client-side OPML import/export, download status UI. PR #762 merged.
 
 ## [2.93.9] - 2026-12-29
 

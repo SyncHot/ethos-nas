@@ -68,6 +68,7 @@ _probe_duration = media_cache.probe_duration
 
 # Supported Pillow image types (excludes SVG which needs separate handling)
 _PIL_OPENABLE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+_RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2"}
 
 
 # ── Image Thumbnail ───────────────────────────────────────────────────────────
@@ -99,6 +100,11 @@ async def thumbnail(
         raise HTTPException(status_code=404, detail="File not found")
 
     ext = Path(abs_path).suffix.lower()
+    if ext in _RAW_EXTS:
+        # RAW preview not yet generated — serve a placeholder thumbnail
+        # to avoid empty tiles in the gallery grid.
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 100 100"><rect width="100" height="100" fill="#334155"/><text x="50" y="55" font-size="14" text-anchor="middle" fill="#cbd5e1">RAW</text></svg>'
+        return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=600"})
     if ext not in _PIL_OPENABLE:
         # For non-Pillow formats (SVG etc.) serve original as fallback
         return FileResponse(abs_path)

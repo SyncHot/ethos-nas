@@ -27,6 +27,7 @@ from backend.models import FilePathRequest, TrashRestoreRequest
 from backend.routers.files import _permission_denied  # shared 403 explainer (routers→routers is allowed)
 from backend.services import path_scope, task_registry, trash_service
 from backend.services.files_service import broadcast_mutation
+from backend.services.share_recycle import move_to_share_recycle as share_move
 from backend.services.thumbnails import _VIDEO_EXTS
 
 logger = logging.getLogger("ethos-nas.routers.files_trash")
@@ -89,22 +90,34 @@ async def move_to_trash(body: FilePathRequest, request: Request) -> dict:
     if abs_path == trash_abs or trash_abs.startswith(abs_path + os.sep):
         raise HTTPException(status_code=400, detail="Cannot move the trash (or a parent of it) into itself")
     owner, _is_admin = _trash_actor(request)
-    try:
-        result = await asyncio.to_thread(trash_service.move_to_trash, abs_path, owner)
-    except PermissionError as exc:
-        raise _permission_denied(exc, abs_path) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OSError as e:
-        logger.error("Move to trash failed for %s: %s", abs_path, e)
-        raise HTTPException(status_code=500, detail=f"Move to trash failed: {e}") from e
+    # Prefer per-share recycle for paths inside Samba shares
+    from backend.services.share_recycle import _find_share_for_path
+    share_name = _find_share_for_path(abs_path)
+    if share_name:
+        try:
+            result = await asyncio.to_thread(share_move, abs_path, share_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except OSError as e:
+            logger.error("Move to share recycle failed for %s: %s", abs_path, e)
+            raise HTTPException(status_code=500, detail=f"Move to recycle failed: {e}") from e
+    else:
+        try:
+            result = await asyncio.to_thread(trash_service.move_to_trash, abs_path, owner)
+        except PermissionError as exc:
+            raise _permission_denied(exc, abs_path) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except OSError as e:
+            logger.error("Move to trash failed for %s: %s", abs_path, e)
+            raise HTTPException(status_code=500, detail=f"Move to trash failed: {e}") from e
     # delete_soft → other windows optimistically remove the item from view.
     broadcast_mutation(
         "delete_soft",
         os.path.dirname(abs_path),
         [{"name": os.path.basename(abs_path)}],
     )
-    return {"ok": True, "trashed_as": result["name"], "owner": result["owner"]}
+    return {"ok": True, "trashed_as": result["name"], "owner": result.get("owner", owner)}
 
 
 @router.get("/trash")

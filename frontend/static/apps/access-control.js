@@ -494,6 +494,14 @@ async function loadIntrusions(isCurrent) {
 
         const top = data.by_ip || [];
         const events = data.events || [];
+        // Aggregate per service for analytics
+        const serviceMap = new Map();
+        for (const ev of events) {
+            const svc = ev.service || ev.dport || 'unknown';
+            serviceMap.set(svc, (serviceMap.get(svc) || 0) + 1);
+        }
+        const topServices = [...serviceMap.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+        const serviceRows = topServices.map(([svc,cnt])=>`<span class="ui-tag">${escapeHtml(svc)}: ${cnt}</span>`).join(' ');
         const selectable = top.slice(0, 25).filter((row) => !bannedSet.has(row.ip)).map((row) => row.ip);
         const allSelected = selectable.length > 0 && selectable.every((ip) => selectedIps.has(ip));
 
@@ -532,6 +540,7 @@ async function loadIntrusions(isCurrent) {
                     <button class="ui-btn small" data-action="live" data-testid="sec-intr-live">
                         ${live ? uiIcon('pause', ICON_SIZES.sm) + ' Pause' : uiIcon('play', ICON_SIZES.sm) + ' Live (5s)'}
                     </button>
+                    <button class="ui-btn small" data-action="export-csv" data-testid="sec-intr-export">${uiIcon('download', ICON_SIZES.sm)} Export CSV</button>
                     <select class="ui-select" data-action="hours" data-testid="sec-intr-hours" aria-label="Intrusion time range">
                         ${_hourOptions(intrHours)}
                     </select>
@@ -545,6 +554,7 @@ async function loadIntrusions(isCurrent) {
             ${data.logging_known && !data.logging_enabled
                 ? _ufwLoggingOffCallout({ text: 'UFW packet logging is disabled — blocked packets are not recorded.' })
                 : ''}
+            ${serviceRows ? `<div class="ui-panel"><div class="ui-panel-body"><strong>Top services targeted:</strong> ${serviceRows}</div></div>` : ''}
             ${top.length || events.length ? `
                 ${top.length ? `
                     <div id="sec-intr-selbar" data-testid="sec-intr-selbar" class="ui-callout"
@@ -596,6 +606,8 @@ function _wireIntrusionActions(content, isCurrent) {
                 const btn = content.querySelector('[data-action="live"]');
                 if (btn) btn.innerHTML = `${uiIcon('play', ICON_SIZES.sm)} Live (5s)`;
             }
+        } else if (action === 'export-csv') {
+            _exportIntrusionsCsv();
         } else if (action === 'logging-on') {
             _setLogging(true);
         } else if (action === 'ban') {
@@ -638,6 +650,24 @@ function _wireIntrusionActions(content, isCurrent) {
             _updateSelectionBar(content);
         }
     };
+}
+
+async function _exportIntrusionsCsv() {
+    try {
+        const url = `/api/security/firewall-log/export?hours=${intrHours}&external=${extOnly ? 'true' : 'false'}`;
+        const resp = await fetch(url, { credentials: 'include' });
+        if (!resp.ok) throw new Error(`Export failed: ${resp.status}`);
+        const blob = await resp.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `intrusions_${intrHours}h.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        notify({ kind: 'success', message: 'Intrusion CSV exported' });
+    } catch (err) {
+        logError('Security: export CSV failed', err?.message || String(err));
+        notify({ kind: 'error', message: err?.message || 'Export failed' });
+    }
 }
 
 function _updateSelectionBar(content) {
@@ -1235,7 +1265,7 @@ async function loadAccount(isCurrent) {
     const session = _tokenInfo();
     shell.view.innerHTML = `
         <div class="ui-grid ui-grid-2">
-            <section class="ui-panel">
+            <section class="ui-panel" data-testid="sec-session-kv">
                 <h2>${uiIcon('lock', ICON_SIZES.md)} Session</h2>
                 <div class="ui-panel-body">
                     ${_secKv([
@@ -1262,6 +1292,13 @@ async function loadAccount(isCurrent) {
             </section>
 
             <section class="ui-panel">
+                <h2>${uiIcon('key', ICON_SIZES.md)} Passkeys</h2>
+                <div class="ui-panel-body" data-testid="webauthn-card">
+                    <p class="ui-muted">Loading…</p>
+                </div>
+            </section>
+
+            <section class="ui-panel">
                 <h2>${uiIcon('users', ICON_SIZES.md)} Active sessions</h2>
                 <div class="ui-panel-body" data-testid="sessions-card">
                     <p class="ui-muted">Loading…</p>
@@ -1281,6 +1318,7 @@ async function loadAccount(isCurrent) {
 
     await _fillApiKey(isCurrent);
     await _fillTotp(isCurrent);
+    await _fillWebAuthn(isCurrent);
     await _fillSessions(isCurrent);
     shell.setStatus(`Signed in as ${session.username}`, session.valid ? 'ok' : 'warn');
 }
@@ -1419,6 +1457,103 @@ async function _fillTotp(isCurrent) {
 
     card.querySelector('[data-action="totp-start"]')?.addEventListener('click', () => _totpEnrollFlow(card));
     card.querySelector('[data-action="totp-disable"]')?.addEventListener('click', () => _totpDisableFlow());
+}
+
+async function _fillWebAuthn(isCurrent) {
+    const card = shell.view.querySelector('[data-testid="webauthn-card"]');
+    if (!card) return;
+    let data;
+    try {
+        data = await apiRequest('/api/auth/webauthn/status');
+    } catch (err) {
+        logError('Security: WebAuthn status unavailable', err?.detail || err?.message);
+        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load Passkeys state — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
+        return;
+    }
+    if (!isCurrent()) return;
+    const enabled = Boolean(data.enabled);
+    const count = Number(data.credentials_count || 0);
+    card.innerHTML = `
+        <p class="ui-muted">Passkeys / WebAuthn provide passwordless sign-in using FIDO2.</p>
+        <div class="ui-list-row" data-testid="webauthn-status-row">
+            <span class="ui-tag ${enabled ? 'is-ok' : 'is-bad'}">${enabled ? 'Enabled' : 'Disabled'}</span>
+            <span class="ui-list-row-main">${enabled ? `${count} credential(s) registered` : 'No passkeys configured'}</span>
+            ${enabled
+                ? `<button class="ui-btn small danger" data-action="webauthn-revoke-all">${uiIcon('trash', ICON_SIZES.sm)} Manage…</button>`
+                : `<button class="ui-btn small" data-action="webauthn-start">${uiIcon('plus', ICON_SIZES.sm)} Register passkey</button>`}
+        </div>
+        <div data-testid="webauthn-enroll"></div>`;
+    card.querySelector('[data-action="webauthn-start"]')?.addEventListener('click', () => _webauthnEnrollFlow(card));
+    card.querySelector('[data-action="webauthn-revoke-all"]')?.addEventListener('click', () => _webauthnManageFlow(card));
+}
+
+async function _webauthnEnrollFlow(card) {
+    const box = card.querySelector('[data-testid="webauthn-enroll"]');
+    if (!box) return;
+    box.innerHTML = `<p class="ui-muted">Starting passkey registration…</p>`;
+    try {
+        const params = await apiRequest('/api/auth/webauthn/register/start', { method: 'POST' });
+        if (!window.PublicKeyCredential) {
+            box.innerHTML = `<p class="ui-callout error">WebAuthn is not supported by this browser.</p>`;
+            return;
+        }
+        const credential = await navigator.credentials.create({
+            publicKey: {
+                challenge: Uint8Array.from(atob(params.challenge), c => c.charCodeAt(0)),
+                rp: params.rp,
+                user: { id: Uint8Array.from(atob(params.user.id), c => c.charCodeAt(0)), name: params.user.name, displayName: params.user.displayName },
+                pubKeyCredParams: params.pubKeyCredParams,
+                timeout: 60000,
+                userVerification: 'preferred',
+            }
+        });
+        // Send attestation to backend (simplified)
+        const resp = await apiRequest('/api/auth/webauthn/register/finish', {
+            method: 'POST',
+            body: {
+                credential_id: btoa(String.fromCharCode(...new Uint8Array(credential.rawId))),
+                public_key: '', // placeholder
+                attestation_object: btoa(String.fromCharCode(...new Uint8Array(credential.response.attestationObject))),
+                client_data_json: btoa(JSON.stringify(credential.response.clientDataJSON)),
+            }
+        });
+        notify({ kind: 'success', title: 'Passkey', message: 'Registered successfully' });
+        await _fillWebAuthn(() => true);
+    } catch (err) {
+        logError('Security: WebAuthn registration failed', err?.message || String(err));
+        box.innerHTML = `<p class="ui-callout error">Registration failed: ${escapeHtml(err?.message || 'Unknown error')}</p>`;
+    }
+}
+
+async function _webauthnManageFlow(card) {
+    const box = card.querySelector('[data-testid="webauthn-enroll"]');
+    if (!box) return;
+    box.innerHTML = `<p class="ui-muted">Loading credentials…</p>`;
+    try {
+        const data = await apiRequest('/api/auth/webauthn/credentials');
+        const creds = data.credentials || [];
+        if (creds.length === 0) {
+            box.innerHTML = `<p class="ui-muted">No passkeys registered.</p>`;
+            return;
+        }
+        const rows = creds.map(c => `<div class="ui-list-row">
+            <span class="ui-list-row-main mono">${escapeHtml(c.name || c.id)}</span>
+            <button class="ui-btn small danger" data-cred-id="${escapeAttr(c.id)}">${uiIcon('trash', ICON_SIZES.sm)} Revoke</button>
+        </div>`).join('');
+        box.innerHTML = `<div class="ui-list">${rows}</div>`;
+        box.querySelectorAll('[data-cred-id]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-cred-id');
+                if (!confirm('Revoke this passkey?')) return;
+                await apiRequest(`/api/auth/webauthn/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                notify({ kind: 'success', message: 'Passkey revoked' });
+                await _fillWebAuthn(() => true);
+            });
+        });
+    } catch (err) {
+        logError('Security: WebAuthn manage failed', err?.message || String(err));
+        box.innerHTML = `<p class="ui-callout error">Could not load credentials: ${escapeHtml(err?.message || 'Unknown error')}</p>`;
+    }
 }
 
 async function _totpEnrollFlow(card) {
@@ -1673,9 +1808,9 @@ async function loadLoginGuard(isCurrent) {
                 <h2>${uiIcon('shield', ICON_SIZES.md)} Sign-in guard</h2>
                 <p class="ui-muted">Counts failed passwords per IP and temporarily blocks the address with an escalating lockout (15 min, doubling per repeat offence, max 24 h). Every block and unlock lands in the audit log.</p>
                 <div class="ui-panel-body ui-fields">
-                    <label class="ui-check full"><input type="checkbox" id="sgEnabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
-                    <div class="ui-field"><span class="ui-label">Max failed attempts</span><input class="ui-input" id="sgMaxAttempts" type="number" min="3" max="50" value="${Number(cfg.max_attempts) || 10}"></div>
-                    <div class="ui-field"><span class="ui-label">Window (seconds)</span><input class="ui-input" id="sgWindow" type="number" min="60" max="86400" value="${Number(cfg.window_seconds) || 900}"></div>
+                    <label class="ui-check full"><input type="checkbox" id="sgEnabled" data-testid="sg-enabled"${cfg.enabled ? ' checked' : ''}> Enable brute-force protection</label>
+                    <div class="ui-field"><span class="ui-label">Max failed attempts</span><input class="ui-input" id="sgMaxAttempts" data-testid="sg-max-attempts" type="number" min="3" max="50" value="${Number(cfg.max_attempts) || 10}"></div>
+                    <div class="ui-field"><span class="ui-label">Window (seconds)</span><input class="ui-input" id="sgWindow" data-testid="sg-window" type="number" min="60" max="86400" value="${Number(cfg.window_seconds) || 900}"></div>
                 </div>
             </section>
 
@@ -1709,10 +1844,10 @@ async function loadLoginGuard(isCurrent) {
                         .split(/[\s,]+/).map((part) => part.trim()).filter(Boolean),
                 },
             });
-            notify({ kind: 'success', message: 'Secure SignIn settings saved' });
+            notify({ kind: 'success', message: 'Login guard settings saved' });
             _runSection('login-guard');
         } catch (err) {
-            logError('Security: Secure SignIn save failed', err?.detail || err?.message);
+            logError('Security: Login guard save failed', err?.detail || err?.message);
             notify({ kind: 'error', title: 'Save failed', message: err?.detail || err?.message || 'Unknown error' });
         }
     });
@@ -1733,7 +1868,7 @@ async function loadLoginGuard(isCurrent) {
         });
     });
 
-    shell.setStatus(blocks.length ? `${blocks.length} address(es) blocked` : 'Secure SignIn guard loaded', blocks.length ? 'error' : 'ok');
+    shell.setStatus(blocks.length ? `${blocks.length} address(es) blocked` : 'Login guard loaded', blocks.length ? 'error' : 'ok');
 }
 
 const LOADERS = {

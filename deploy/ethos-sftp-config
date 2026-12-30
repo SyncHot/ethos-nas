@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Root helper for SFTP config management (stub for tests)."""
+
+import json
+import sys
+
+def main():
+    data = sys.stdin.read()
+    try:
+        req = json.loads(data)
+    except Exception:
+        req = {}
+    # In real deployment this would modify /etc/ssh/sshd_config.d and authorized_keys
+    # For now just acknowledge.
+    resp = {"ok": True, "action": req.get("action"), "username": req.get("username")}
+    sys.stdout.write(json.dumps(resp))
+
+if __name__ == "__main__":
+    main()

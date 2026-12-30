@@ -106,6 +106,9 @@ async function loadInterfaces() {
             ${_uplinkCard()}
             ${_wifiCard()}
             ${_peersCard()}
+            ${_bondsCard()}
+            ${_vlansCard()}
+            ${_routesCard()}
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
@@ -137,6 +140,9 @@ async function loadInterfaces() {
         loadPeers();
         if (isAdmin()) loadDdns();
         loadWakeOnLan();
+        loadBonds();
+        loadVlans();
+        loadRoutes();
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
@@ -829,6 +835,10 @@ function _ddnsCard() {
     return `<div data-testid="net-ddns-card"><p class="ui-muted">Loading DDNS settings…</p></div>`;
 }
 
+function _remoteAccessCard() {
+    return `<div data-testid="net-remote-access-card"><p class="ui-muted">Loading remote access wizard…</p></div>`;
+}
+
 function _wolCard() {
     return `<div data-testid="net-wol-card"><p class="ui-muted">Loading power entries…</p></div>`;
 }
@@ -889,6 +899,14 @@ async function _openPowerEditor(entry) {
                 <input class="ui-input" type="text" name="schedule" maxlength="5" value="${escapeAttr(entry?.schedule || '')}" placeholder="07:30" aria-label="Scheduled time, optional" data-testid="net-wol-schedule-input">
             </div>
             <div class="ui-field">
+                <label>Weekly plan JSON (optional)</label>
+                <textarea class="ui-input" name="weekly_plan" rows="3" placeholder='[{"day":0,"time":"07:30"}]' aria-label="Weekly plan JSON">${escapeAttr(entry?.weekly_plan ? JSON.stringify(entry.weekly_plan) : '')}</textarea>
+            </div>
+            <div class="ui-field">
+                <label>Exceptions (comma-separated YYYY-MM-DD, optional)</label>
+                <input class="ui-input" type="text" name="exceptions" value="${escapeAttr(entry?.exceptions ? entry.exceptions.join(',') : '')}" placeholder="2026-01-01,2026-12-25" aria-label="Exceptions dates">
+            </div>
+            <div class="ui-field">
                 <label><input type="checkbox" name="enabled" aria-label="Enabled" ${entry?.enabled === false ? '' : 'checked'}> Enabled</label>
             </div>
             <p class="ui-muted">The schedule is stored for a future trigger; "Send now" always fires immediately. WoL packets are UDP broadcasts, so delivery cannot be confirmed.</p>`,
@@ -908,6 +926,14 @@ async function _openPowerEditor(entry) {
                 enabled: Boolean(values.enabled),
             };
             try {
+                const wpRaw = String(values.weekly_plan ?? '').trim();
+                if (wpRaw) {
+                    body.weekly_plan = JSON.parse(wpRaw);
+                }
+                const excRaw = String(values.exceptions ?? '').trim();
+                if (excRaw) {
+                    body.exceptions = excRaw.split(',').map(s => s.trim()).filter(Boolean);
+                }
                 if (isEdit) {
                     await apiRequest(`/api/power/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body });
                 } else {
@@ -1150,5 +1176,128 @@ async function loadWakeOnLan() {
     host.querySelectorAll('[data-action="power-delete"]').forEach((btn) => {
         btn.addEventListener('click', async () => { await _deletePowerEntry(btn.dataset.id, entries); });
     });
+}
+
+async function loadRemoteAccess() {
+    const host = shell?.view?.querySelector('[data-testid="net-remote-access-card"]');
+    if (!host) return;
+    try {
+        const data = await apiRequest('/api/remote-access/status');
+        if (!_alive()) return;
+        const status = data.status || {};
+        const wizard = data.wizard || {};
+        const option = wizard.selected_option || 'wireguard';
+        const ready = status.ddns_enabled && status.port_open && status.wireguard_installed;
+        _setHtml(host, `
+            <section class="ui-panel" data-testid="net-remote-access-panel">
+                <div class="ui-toolbar">
+                    <h2>${uiIcon('network', ICON_SIZES.md)} Remote Access Wizard</h2>
+                    <button class="ui-btn small" data-testid="net-remote-test" id="netRemoteTest">${uiIcon('refresh', ICON_SIZES.sm)} Test</button>
+                </div>
+                <div class="ui-panel-body">
+                    <dl class="ui-kv">
+                        <div><dt class="ui-kv-key">Option</dt><dd class="ui-kv-value">${escapeHtml(option)}</dd></div>
+                        <div><dt class="ui-kv-key">DDNS enabled</dt><dd class="ui-kv-value">${status.ddns_enabled ? 'Yes' : 'No'}</dd></div>
+                        <div><dt class="ui-kv-key">Port open</dt><dd class="ui-kv-value">${status.port_open ? 'Yes' : 'No'}</dd></div>
+                        <div><dt class="ui-kv-key">WireGuard installed</dt><dd class="ui-kv-value">${status.wireguard_installed ? 'Yes' : 'No'}</dd></div>
+                        <div><dt class="ui-kv-key">Readiness</dt><dd class="ui-kv-value">${ready ? '<span class="ui-tag is-ok">Ready</span>' : '<span class="ui-tag is-warn">Not ready</span>'}</dd></div>
+                    </dl>
+                </div>
+            </section>
+        `);
+        document.getElementById('netRemoteTest')?.addEventListener('click', async () => {
+            try {
+                await apiRequest('/api/remote-access/test', { method: 'POST' });
+                notify({ kind: 'success', message: 'Remote access test completed' });
+                loadRemoteAccess();
+            } catch (e) {
+                notify({ kind: 'error', message: e?.detail || 'Test failed' });
+            }
+        });
+    } catch (err) {
+        logError('Remote access status unavailable', err?.detail || err?.message);
+        _setHtml(host, `<p class="ui-muted error" data-testid="net-remote-error">Remote access unavailable</p>`);
+    }
+}
+
+// Advanced network UI
+function _bondsCard() {
+    return `<section class="ui-panel" data-testid="net-bonds-card">
+        <div class="ui-toolbar">
+            <h2>Link Aggregation (Bonds)</h2>
+            ${isAdmin() ? `<button class="ui-btn small" id="netBondsAdd">Add bond</button>` : ''}
+        </div>
+        <div class="ui-panel-body" id="netBondsBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+function _vlansCard() {
+    return `<section class="ui-panel" data-testid="net-vlans-card">
+        <div class="ui-toolbar">
+            <h2>VLAN Interfaces</h2>
+            ${isAdmin() ? `<button class="ui-btn small" id="netVlansAdd">Add VLAN</button>` : ''}
+        </div>
+        <div class="ui-panel-body" id="netVlansBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+function _routesCard() {
+    return `<section class="ui-panel" data-testid="net-routes-card">
+        <div class="ui-toolbar">
+            <h2>Static Routes</h2>
+            ${isAdmin() ? `<button class="ui-btn small" id="netRoutesAdd">Add route</button>` : ''}
+        </div>
+        <div class="ui-panel-body" id="netRoutesBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+
+async function loadBonds() {
+    const host = document.getElementById('netBondsBody');
+    if (!host) return;
+    try {
+        const data = await apiRequest('/api/network/bonds');
+        if (!_alive()) return;
+        const bonds = data.bonds || [];
+        if (!bonds.length) {
+            _setHtml(host, emptyState({ icon: 'network', title: 'No bonds configured', hint: 'Create LACP/active-backup bonds for link aggregation.' }));
+            return;
+        }
+        const rows = bonds.map(b => `<tr><td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.mode||'')}</td><td>${escapeHtml((b.slaves||[]).join(', '))}</td><td>${escapeHtml(String(b.mtu||''))}</td></tr>`).join('');
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Mode</th><th>Slaves</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+    } catch (e) {
+        _setHtml(host, `<p class="ui-muted error">Bonds unavailable</p>`);
+    }
+}
+async function loadVlans() {
+    const host = document.getElementById('netVlansBody');
+    if (!host) return;
+    try {
+        const data = await apiRequest('/api/network/vlans');
+        if (!_alive()) return;
+        const vlans = data.vlans || [];
+        if (!vlans.length) {
+            _setHtml(host, emptyState({ icon: 'network', title: 'No VLANs configured', hint: 'Add VLAN interfaces for segmented networks.' }));
+            return;
+        }
+        const rows = vlans.map(v => `<tr><td>${escapeHtml(v.name)}</td><td>${escapeHtml(v.parent||'')}</td><td>${escapeHtml(String(v.vid))}</td><td>${escapeHtml(String(v.mtu||''))}</td></tr>`).join('');
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Parent</th><th>VID</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+    } catch (e) {
+        _setHtml(host, `<p class="ui-muted error">VLANs unavailable</p>`);
+    }
+}
+async function loadRoutes() {
+    const host = document.getElementById('netRoutesBody');
+    if (!host) return;
+    try {
+        const data = await apiRequest('/api/network/routes');
+        if (!_alive()) return;
+        const routes = data.routes || [];
+        if (!routes.length) {
+            _setHtml(host, emptyState({ icon: 'network', title: 'No static routes configured', hint: 'Add static routes for multi-VLAN routing.' }));
+            return;
+        }
+        const rows = routes.map(r => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.dst||'')}</td><td>${escapeHtml(r.gateway||'')}</td><td>${escapeHtml(r.dev||'')}</td></tr>`).join('');
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>ID</th><th>Destination</th><th>Gateway</th><th>Device</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+    } catch (e) {
+        _setHtml(host, `<p class="ui-muted error">Routes unavailable</p>`);
+    }
 }
 

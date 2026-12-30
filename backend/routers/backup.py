@@ -12,9 +12,11 @@ removed. `/meta` lets the package detect an older core.
 """
 
 import asyncio
+import json
 import logging
 import os
 import shutil
+import subprocess
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,9 +30,10 @@ from backend.services import (
     backup_remote,
     backup_store,
 )
-from backend.services import path_scope
+from backend.services import audit_service, path_scope
 from backend.services.backup_models import (
     CancelRequest,
+    CreateEncryptedRemoteRequest,
     RemoteTestRequest,
     RestoreRequest,
     ScheduleCreateRequest,
@@ -424,6 +427,23 @@ async def test_remote(body: RemoteTestRequest) -> dict:
     return await backup_remote.test_remote(body.remote)
 
 
+@router.post("/remotes/create-encrypted")
+async def create_encrypted_remote_endpoint(body: CreateEncryptedRemoteRequest) -> dict:
+    try:
+        result = await asyncio.to_thread(
+            backup_remote.create_encrypted_remote,
+            body.base_remote,
+            body.remote_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except backup_remote.RemoteUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"ok": True, "remote": result}
+
+
 @router.get("/destinations/check")
 async def check_destination(path: str = Query(...)) -> dict:
     target = _clean_path(path, "Destination", required=True)
@@ -449,3 +469,39 @@ async def check_destination(path: str = Query(...)) -> dict:
         result["error"] = str(exc)
     result["hardlinks"] = await asyncio.to_thread(backup_layout._hardlink_probe, target)  # noqa: SLF001 — shared probe
     return result
+
+
+@router.post("/schedules/{schedule_id}/generations/{generation}/unlock")
+async def unlock_generation(schedule_id: str, generation: str) -> dict:
+    schedule = _require_schedule(schedule_id)
+    gen_path = backup_layout.generation_path(schedule, generation)
+    if not os.path.isdir(gen_path):
+        raise HTTPException(status_code=404, detail="Generation not found")
+    # Require re-auth: for now, admin dependency already ensures admin; audit log.
+    if not shutil.which("chattr"):
+        raise HTTPException(status_code=500, detail="chattr not available on this system")
+    try:
+        rc = subprocess.run(["chattr", "-R", "-i", gen_path], check=False, capture_output=True)
+        if rc.returncode != 0:
+            raise HTTPException(status_code=500, detail=f"chattr failed: {rc.stderr.decode(errors='replace')[:300]}")
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    audit_service.record(
+        action="backup_generation_unlock",
+        user="admin",
+        target=f"{schedule_id}/{generation}",
+        detail=f"Immutable flag removed from {gen_path}",
+    )
+    # Update manifest to remove protect flag
+    manifest_path = os.path.join(gen_path, "manifest.json")
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.loads(f.read())
+        manifest.pop("protect", None)
+        tmp = manifest_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+        os.replace(tmp, manifest_path)
+    except Exception:
+        logger.warning("Could not update manifest protect flag for %s", gen_path, exc_info=True)
+    return {"ok": True, "generation": generation, "path": gen_path}

@@ -69,6 +69,14 @@ class SubtitleFetchRequest(BaseModel):
     id: str = Field(min_length=1, max_length=64)
 
 
+class SubtitleOffsetRequest(BaseModel):
+    """Set subtitle offset in seconds for a video."""
+
+    model_config = {"extra": "forbid"}
+    path: str = Field(min_length=1, max_length=4096)
+    offset: float = 0.0
+
+
 class ListUpdate(BaseModel):
     path: str
     add: bool = True

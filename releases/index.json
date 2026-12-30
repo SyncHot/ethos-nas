@@ -1,18 +1,84 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T09:32:11+00:00",
+  "generated_at": "2026-12-29T20:36:24+00:00",
   "latest": {
-    "version": "2.93.9",
-    "git_sha": "9ce0141",
-    "git_sha_full": "9ce01419383f275ccdf599d7901cc64ad4a31703",
-    "build": 1543,
-    "released_at": "2026-12-29T09:32:11+00:00",
-    "notes": "",
-    "artifact": "dist/v2.93.9.tar.gz",
-    "sha256": "6545c7781c600d2ac43cf9749c9d362b1a1f3b3fac9949cc3790a4326d5ff46d",
-    "artifact_size": 14030779
+    "version": "2.93.12",
+    "git_sha": "d56bf3b",
+    "git_sha_full": "d56bf3b4c3e5479dcc57746cd47dee596f7b0366",
+    "build": 1661,
+    "released_at": "2026-12-29T20:36:24+00:00",
+    "notes": "feat(gallery): Google Photos/Immich importer with dedup (#686)",
+    "artifact": "dist/v2.93.12.tar.gz",
+    "sha256": "c6c642fada5a5a8b3764a4ab239864b3138da89de9670d2a02f68a66178d7dec",
+    "artifact_size": 14695917
   },
   "releases": [
+    {
+      "version": "2.93.12",
+      "git_sha": "d56bf3b",
+      "git_sha_full": "d56bf3b4c3e5479dcc57746cd47dee596f7b0366",
+      "build": 1661,
+      "released_at": "2026-12-29T20:36:24+00:00",
+      "notes": "feat(gallery): Google Photos/Immich importer with dedup (#686)",
+      "artifact": "dist/v2.93.12.tar.gz",
+      "sha256": "c6c642fada5a5a8b3764a4ab239864b3138da89de9670d2a02f68a66178d7dec",
+      "artifact_size": 14695917
+    },
+    {
+      "version": "2.93.12",
+      "git_sha": "929717a",
+      "git_sha_full": "929717a2c2b3035932805844a7cbf0bfebfb727e",
+      "build": 1580,
+      "released_at": "2026-12-29T16:16:26+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.12.tar.gz",
+      "sha256": "0c3be955eab067722a7027e4d31be8f921e5a82abad3564ee737f7170504d5fd",
+      "artifact_size": 14045997
+    },
+    {
+      "version": "2.93.12",
+      "git_sha": "5c1e90c",
+      "git_sha_full": "5c1e90cc1bd668775457dd6152d527bd2e08e081",
+      "build": 1576,
+      "released_at": "2026-12-29T15:28:55+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.12.tar.gz",
+      "sha256": "84338b6631fc0c04a1ff561c46b2a3d5603cd9e45cb3869457cf38f4c2e00d1d",
+      "artifact_size": 14044192
+    },
+    {
+      "version": "2.93.11",
+      "git_sha": "0be6cce",
+      "git_sha_full": "0be6cce41dff9a9dcb711f2ce2dfe885aac522e0",
+      "build": 1567,
+      "released_at": "2026-12-29T14:09:39+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.11.tar.gz",
+      "sha256": "df5a9c0b7208e33a0d42a0fdf2d5119604ef0d917a6fa237fc2795ccaaf8ef84",
+      "artifact_size": 14041694
+    },
+    {
+      "version": "2.93.10",
+      "git_sha": "04cd3d2",
+      "git_sha_full": "04cd3d279ebfc16415d58e92e17827e2e7673930",
+      "build": 1560,
+      "released_at": "2026-12-29T13:39:33+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.10.tar.gz",
+      "sha256": "80b0e4ce3a0a050ea3eb4cc42cb3e7e2f0f0e297193b6b4365fa4d46d6a3a6a8",
+      "artifact_size": 14044354
+    },
+    {
+      "version": "2.93.10",
+      "git_sha": "6be4e9e",
+      "git_sha_full": "6be4e9e8503984966ca18f51e01da7ef1275cec2",
+      "build": 1553,
+      "released_at": "2026-12-29T12:48:45+00:00",
+      "notes": "Podcast app with subscriptions, OPML import/export",
+      "artifact": "dist/v2.93.10.tar.gz",
+      "sha256": "6bf2384cf59fdb8b1c7002cc791d13f807174240a0d49ae136a927ded7595d20",
+      "artifact_size": 14035901
+    },
     {
       "version": "2.93.9",
       "git_sha": "9ce0141",
@@ -221,72 +287,6 @@
       "artifact": "dist/v2.87.0.tar.gz",
       "sha256": "cd6ba3ea29de3ff3441747a01291748c2cd47d4396cd8c249978fd9560388f0e",
       "artifact_size": 13988667
-    },
-    {
-      "version": "2.86.0",
-      "git_sha": "21fe844",
-      "git_sha_full": "21fe84416bd899a93a060f80f0caf55d5b3502c4",
-      "build": 1470,
-      "released_at": "2026-12-28T11:03:50+00:00",
-      "notes": "Security app Login guard tab (#629): sign-in guard moved from Settings — umbrella #616 complete",
-      "artifact": "dist/v2.86.0.tar.gz",
-      "sha256": "9748a18e9104a0ecffabffc3bb9bb217c0a0ae7c76073212bf12cce957d9a23c",
-      "artifact_size": 13987282
-    },
-    {
-      "version": "2.85.0",
-      "git_sha": "6fad213",
-      "git_sha_full": "6fad21392bcb1e6910800f22ccde11691e0eff48",
-      "build": 1467,
-      "released_at": "2026-12-28T11:01:28+00:00",
-      "notes": "Security app Account tab (#628): sessions, API keys, 2FA moved from Settings",
-      "artifact": "dist/v2.85.0.tar.gz",
-      "sha256": "40b43c28dbd515b989f28e5745dec3a970d463f8fedb503013b93c95f0e2bc17",
-      "artifact_size": 13986661
-    },
-    {
-      "version": "2.84.0",
-      "git_sha": "569b81e",
-      "git_sha_full": "569b81ed89444f748f6d316268b82d63269d66eb",
-      "build": 1464,
-      "released_at": "2026-12-28T10:51:49+00:00",
-      "notes": "Settings cleanup (#615): Tasks section removed — one home is the Cron Jobs app",
-      "artifact": "dist/v2.84.0.tar.gz",
-      "sha256": "bf9f8668f8aecddad8f4ab23dd8cba517d553e02f39be4b6a3a440fc3c12b3c6",
-      "artifact_size": 13984984
-    },
-    {
-      "version": "2.83.0",
-      "git_sha": "885259f",
-      "git_sha_full": "885259f93f9081df19eefe5375bb91a6a903fc81",
-      "build": 1461,
-      "released_at": "2026-12-28T10:46:02+00:00",
-      "notes": "Terminal PWA gesture layer (#595): arrow steering drag + double-tap Tab",
-      "artifact": "dist/v2.83.0.tar.gz",
-      "sha256": "ef95f68764ec00ca3861d680d23b38c87a84b829f1155785f62cc00728d625ce",
-      "artifact_size": 13985458
-    },
-    {
-      "version": "2.82.0",
-      "git_sha": "5bfb550",
-      "git_sha_full": "5bfb550846c9bf96ac0b48de5d09d4f11d769a1b",
-      "build": 1458,
-      "released_at": "2026-12-28T10:37:46+00:00",
-      "notes": "Terminal: customizable key bar — reorder/hide key groups from the menu, persisted client-side with safe defaults (#597)",
-      "artifact": "dist/v2.82.0.tar.gz",
-      "sha256": "84e92597a1fdf3691ce8604f5b693ed1061e93254eaba0c65f09a70b253b9529",
-      "artifact_size": 13982107
-    },
-    {
-      "version": "2.81.0",
-      "git_sha": "d6e507d",
-      "git_sha_full": "d6e507d86c0815023b761869c8060564de8bcf62",
-      "build": 1455,
-      "released_at": "2026-12-28T10:31:28+00:00",
-      "notes": "Terminal: special-characters row (/ | ~ - _ .) on the mobile key bar with sticky Ctrl/Alt support; Settings: duplicate Sharing section removed",
-      "artifact": "dist/v2.81.0.tar.gz",
-      "sha256": "2d05972e0e2bd6acc99717bf99e83a526990fc024a053176ecef5148d3fd186c",
-      "artifact_size": 13977772
     }
   ]
 }
