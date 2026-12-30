@@ -482,20 +482,25 @@ def get_raid_status(mdstat_path: Path = MDSTAT_PATH) -> dict:
         "total": len(arrays),
     }
 
+
 # ── RAID scrub / consistency check ─────────────────────────────────────────
 # Monthly read-only check (md/sync_action = check) + mismatch alerting.
 # Store per-array last scrub result in DATA_DIR/raid_scrub.json.
 from backend.config import settings
-from backend.services import json_store
 
 _SCRUB_STORE_PATH = settings.DATA_DIR / "raid_scrub.json"
+
+
 def _scrub_default():
     return {"version": 1, "arrays": {}}
+
+
 _scrub_store = json_store.get(_SCRUB_STORE_PATH, _scrub_default, version=1)
 
 
 def _now_iso() -> str:
     import datetime
+
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
@@ -504,6 +509,7 @@ def _scrub_mutate(md: str, **fields):
         arrays = data.setdefault("arrays", {})
         entry = arrays.setdefault(md, {"last_scrub": None, "mismatch_count": 0, "status": "idle"})
         entry.update(fields)
+
     _scrub_store.update(_mutate)
 
 
@@ -557,6 +563,7 @@ def poll_scrub(md: str) -> dict:
         )
         if mismatch > 0:
             from backend.services.notifications_service import emit_event
+
             emit_event(
                 "warning",
                 f"RAID {md} scrub found {mismatch} mismatches",

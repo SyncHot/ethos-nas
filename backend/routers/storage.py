@@ -700,6 +700,7 @@ async def create_zfs_dataset(req: ZfsDatasetCreateRequest) -> dict:
     except zfs_service.ZfsError as exc:
         raise _zfs_http_error(exc) from None
     from backend.services.notifications_service import emit_event
+
     emit_event("success", "ZFS dataset created", f"{req.name}", source="storage")
     return result
 
@@ -712,6 +713,7 @@ async def destroy_zfs_dataset(req: ZfsDatasetDestroyRequest) -> dict:
     except zfs_service.ZfsError as exc:
         raise _zfs_http_error(exc) from None
     from backend.services.notifications_service import emit_event
+
     emit_event("success", "ZFS dataset destroyed", f"{req.name}", source="storage")
     return result
 
@@ -726,7 +728,13 @@ async def zfs_send_snapshot(req: ZfsSendRequest) -> dict:
     except zfs_service.ZfsError as exc:
         raise _zfs_http_error(exc) from None
     from backend.services.notifications_service import emit_event
-    emit_event("success", "ZFS send completed", f"{req.dataset}@{req.snapshot} → {req.target_host}:{req.target_dataset}", source="storage")
+
+    emit_event(
+        "success",
+        "ZFS send completed",
+        f"{req.dataset}@{req.snapshot} → {req.target_host}:{req.target_dataset}",
+        source="storage",
+    )
     return result
 
 
@@ -734,12 +742,11 @@ async def zfs_send_snapshot(req: ZfsSendRequest) -> dict:
 async def zfs_recv_snapshot(req: ZfsRecvRequest) -> dict:
     """Receive a ZFS snapshot from a remote host via SSH (admin-only)."""
     try:
-        result = await asyncio.to_thread(
-            zfs_service.recv_snapshot, req.dataset, req.snapshot, req.source_host
-        )
+        result = await asyncio.to_thread(zfs_service.recv_snapshot, req.dataset, req.snapshot, req.source_host)
     except zfs_service.ZfsError as exc:
         raise _zfs_http_error(exc) from None
     from backend.services.notifications_service import emit_event
+
     emit_event("success", "ZFS recv completed", f"{req.source_host}:{req.dataset}@{req.snapshot}", source="storage")
     return result
 
