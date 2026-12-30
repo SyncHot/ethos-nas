@@ -214,6 +214,59 @@ def _run_mdadm(args):
     return proc.stdout
 
 
+def _run_cmd(args):
+    """Run a generic command with argument list only; return stdout."""
+    cmd = args[0]
+    if shutil.which(cmd) is None:
+        # Command not available — skip resize silently
+        return ""
+    try:
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=_MDADM_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        _log_failure(f"{cmd} timed out (args={' '.join(args)})")
+        return ""
+    except OSError as exc:
+        _log_failure(f"could not run {cmd}: {exc}")
+        return ""
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        _log_failure(f"{cmd} failed ({proc.returncode}): {detail} (args={' '.join(args)})")
+        return ""
+    return proc.stdout
+
+
+def _resize_filesystem(md_path):
+    """Resize filesystem on md device after grow, if mounted."""
+    try:
+        with open("/proc/mounts", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                dev, mnt, fstype = parts[0], parts[1], parts[2]
+                if dev == md_path:
+                    # Resize based on filesystem type
+                    if fstype in ("ext2", "ext3", "ext4"):
+                        if shutil.which("resize2fs"):
+                            _run_cmd(["resize2fs", dev])
+                    elif fstype == "xfs":
+                        if shutil.which("xfs_growfs"):
+                            _run_cmd(["xfs_growfs", mnt])
+                    elif fstype == "btrfs":
+                        if shutil.which("btrfs"):
+                            _run_cmd(["btrfs", "filesystem", "resize", "max", mnt])
+                    # Only resize first matching mount
+                    break
+    except OSError:
+        # /proc/mounts unreadable — skip resize
+        pass
+
+
 def handle_request(request):
     req = validate_request(request)
     action, md = req["action"], req["md"]
@@ -239,6 +292,12 @@ def handle_request(request):
             f"--raid-devices={req['raid_devices']}",
         ]
         out = _run_mdadm(args)
+        # Resize filesystem after successful grow
+        try:
+            _resize_filesystem(md)
+        except Exception:
+            # Never fail the grow operation because resize failed
+            _log_failure(f"filesystem resize after grow failed for {md}")
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     if action == "add":
         args = ["--manage", md, "--add", *req["disks"]]

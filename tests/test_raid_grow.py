@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """RAID grow service smoke test (#654)."""
+
 from __future__ import annotations
 import os
 import sys
@@ -12,6 +13,7 @@ os.environ.setdefault("ETHOS_DATA_DIR", "/tmp/ethos-raid-grow-test")
 os.environ.setdefault("ETHOS_JWT_SECRET", "test")
 
 from backend.services.raid_service import normalize_md, grow_raid, RaidHelperError
+
 
 def main():
     # Test normalize_md
@@ -35,6 +37,7 @@ def main():
 
     print("PASS")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
