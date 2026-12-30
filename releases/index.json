@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T20:36:24+00:00",
+  "generated_at": "2026-12-30T03:54:58+00:00",
   "latest": {
-    "version": "2.93.12",
-    "git_sha": "d56bf3b",
-    "git_sha_full": "d56bf3b4c3e5479dcc57746cd47dee596f7b0366",
-    "build": 1661,
-    "released_at": "2026-12-29T20:36:24+00:00",
-    "notes": "feat(gallery): Google Photos/Immich importer with dedup (#686)",
-    "artifact": "dist/v2.93.12.tar.gz",
-    "sha256": "c6c642fada5a5a8b3764a4ab239864b3138da89de9670d2a02f68a66178d7dec",
-    "artifact_size": 14695917
+    "version": "2.93.13",
+    "git_sha": "d77b20e3",
+    "git_sha_full": "d77b20e331f74579b3cfa8da497d7a000ac8808e",
+    "build": 1765,
+    "released_at": "2026-12-30T03:54:58+00:00",
+    "notes": "Notifications: ntfy channel with routing, quiet hours and UI",
+    "artifact": "dist/v2.93.13.tar.gz",
+    "sha256": "53e694b7288588945ed1f85e2f0319305503dfabf3aa1c95639461ee0ac0601d",
+    "artifact_size": 14774579
   },
   "releases": [
+    {
+      "version": "2.93.13",
+      "git_sha": "d77b20e3",
+      "git_sha_full": "d77b20e331f74579b3cfa8da497d7a000ac8808e",
+      "build": 1765,
+      "released_at": "2026-12-30T03:54:58+00:00",
+      "notes": "Notifications: ntfy channel with routing, quiet hours and UI",
+      "artifact": "dist/v2.93.13.tar.gz",
+      "sha256": "53e694b7288588945ed1f85e2f0319305503dfabf3aa1c95639461ee0ac0601d",
+      "artifact_size": 14774579
+    },
     {
       "version": "2.93.12",
       "git_sha": "d56bf3b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.88.0.tar.gz",
       "sha256": "615f5aaf6b2a4ae517dfe9c1b51da79b7f6b77f81f685782699d4035cba3aeb6",
       "artifact_size": 13990391
-    },
-    {
-      "version": "2.87.0",
-      "git_sha": "7301d8f",
-      "git_sha_full": "7301d8f63cbf26b201e7199979e351edb2711ad9",
-      "build": 1473,
-      "released_at": "2026-12-28T11:11:27+00:00",
-      "notes": "Overview app Health monitor panel (#617): health + thresholds moved from Settings",
-      "artifact": "dist/v2.87.0.tar.gz",
-      "sha256": "cd6ba3ea29de3ff3441747a01291748c2cd47d4396cd8c249978fd9560388f0e",
-      "artifact_size": 13988667
     }
   ]
 }
