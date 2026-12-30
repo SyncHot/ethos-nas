@@ -1189,7 +1189,14 @@ async function loadRemoteAccess() {
         const status = data.status || {};
         const wizard = data.wizard || {};
         const option = wizard.selected_option || 'wireguard';
-        const ready = status.ddns_enabled && status.port_open && status.wireguard_installed;
+        let ready;
+        if (option === 'wireguard') {
+            ready = status.ddns_enabled && status.port_open && status.wireguard_installed;
+        } else if (option === 'tailscale') {
+            ready = !!status.tailscale_installed;
+        } else {
+            ready = false;
+        }
         _setHtml(host, `
             <section class="ui-panel" data-testid="net-remote-access-panel">
                 <div class="ui-toolbar">
@@ -1198,10 +1205,11 @@ async function loadRemoteAccess() {
                 </div>
                 <div class="ui-panel-body">
                     <dl class="ui-kv">
-                        <div><dt class="ui-kv-key">Option</dt><dd class="ui-kv-value">${escapeHtml(option)}</dd></div>
+                        <div><dt class="ui-kv-key">Option</dt><dd class="ui-kv-value"><select id="netRemoteOption" class="ui-select">${['wireguard','tailscale','relay'].map(o=>`<option value="${o}" ${o===option?'selected':''}>${escapeHtml(o)}</option>`).join('')}</select></dd></div>
                         <div><dt class="ui-kv-key">DDNS enabled</dt><dd class="ui-kv-value">${status.ddns_enabled ? 'Yes' : 'No'}</dd></div>
                         <div><dt class="ui-kv-key">Port open</dt><dd class="ui-kv-value">${status.port_open ? 'Yes' : 'No'}</dd></div>
                         <div><dt class="ui-kv-key">WireGuard installed</dt><dd class="ui-kv-value">${status.wireguard_installed ? 'Yes' : 'No'}</dd></div>
+                        <div><dt class="ui-kv-key">Tailscale installed</dt><dd class="ui-kv-value">${status.tailscale_installed ? 'Yes' : 'No'}</dd></div>
                         <div><dt class="ui-kv-key">Readiness</dt><dd class="ui-kv-value">${ready ? '<span class="ui-tag is-ok">Ready</span>' : '<span class="ui-tag is-warn">Not ready</span>'}</dd></div>
                     </dl>
                 </div>
@@ -1214,6 +1222,16 @@ async function loadRemoteAccess() {
                 loadRemoteAccess();
             } catch (e) {
                 notify({ kind: 'error', message: e?.detail || 'Test failed' });
+            }
+        });
+        document.getElementById('netRemoteOption')?.addEventListener('change', async (ev) => {
+            const newOption = ev.target.value;
+            try {
+                await apiRequest('/api/remote-access/wizard/option', { method: 'POST', body: JSON.stringify({ option: newOption }) });
+                notify({ kind: 'success', message: `Remote access option set to ${newOption}` });
+                loadRemoteAccess();
+            } catch (e) {
+                notify({ kind: 'error', message: e?.detail || 'Failed to set option' });
             }
         });
     } catch (err) {
