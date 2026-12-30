@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, raid_service, snapshot_service, storage_quota, zfs_service
+from backend.services import path_scope, raid_service, snapshot_service, storage_quota, zfs_service, btrfs_maintenance
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -73,6 +73,15 @@ class RaidAddRequest(BaseModel):
     model_config = {"extra": "forbid"}
     md: str = Field(min_length=2, max_length=16)
     disks: list[str] = Field(min_length=1)
+
+
+class RaidGrowRequest(BaseModel):
+    """Body of POST /raid/grow — grow/reshape a RAID array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    level: int = Field(ge=1)
+    raid_devices: int = Field(ge=1)
 
 
 class RaidSpareRequest(BaseModel):
@@ -835,6 +844,18 @@ async def raid_add(req: RaidAddRequest) -> dict:
     return {"ok": True, "md": req.md, "disks": req.disks}
 
 
+@router.post("/raid/grow", dependencies=[Depends(require_admin)])
+async def raid_grow(req: RaidGrowRequest) -> dict:
+    """Grow/reshape a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.grow_raid, req.md, req.level, req.raid_devices)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "level": req.level, "raid_devices": req.raid_devices}
+
+
 @router.get("/raid/{md}", dependencies=[Depends(require_admin)])
 async def raid_detail(md: str) -> dict:
     """Array detail with per-member health via ``mdadm --detail`` (admin-only)."""
@@ -883,3 +904,65 @@ async def raid_spare_set(req: RaidSpareRequest) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"md": req.md, "spares": disks}
+
+
+@router.get("/btrfs/pools", dependencies=[Depends(require_admin)])
+async def btrfs_pools() -> dict:
+    """List btrfs pools with usage and maintenance status."""
+    pools = await asyncio.to_thread(btrfs_maintenance.list_pools)
+    return {"pools": pools}
+
+
+@router.get("/btrfs/maintenance/schedule", dependencies=[Depends(require_admin)])
+async def btrfs_schedule_get() -> dict:
+    """Get btrfs maintenance schedule."""
+    sched = await asyncio.to_thread(btrfs_maintenance.get_schedule)
+    return {"schedule": sched}
+
+
+class BtrfsScheduleRequest(BaseModel):
+    enabled: bool
+    cron: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/btrfs/maintenance/schedule", dependencies=[Depends(require_admin)])
+async def btrfs_schedule_set(req: BtrfsScheduleRequest) -> dict:
+    """Update btrfs maintenance schedule."""
+    sched = await asyncio.to_thread(btrfs_maintenance.set_schedule, req.enabled, req.cron)
+    return {"schedule": sched}
+
+
+@router.post("/btrfs/pools/{pool_id}/scrub", dependencies=[Depends(require_admin)])
+async def btrfs_scrub_start(pool_id: str) -> dict:
+    """Start btrfs scrub for a pool."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.start_scrub, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
+
+
+@router.post("/btrfs/pools/{pool_id}/scrub/poll", dependencies=[Depends(require_admin)])
+async def btrfs_scrub_poll(pool_id: str) -> dict:
+    """Poll btrfs scrub status."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.poll_scrub, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
+
+
+@router.post("/btrfs/pools/{pool_id}/balance", dependencies=[Depends(require_admin)])
+async def btrfs_balance_start(pool_id: str) -> dict:
+    """Start btrfs balance for a pool."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.start_balance, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None

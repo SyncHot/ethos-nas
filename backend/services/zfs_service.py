@@ -180,7 +180,8 @@ def send_snapshot(dataset: str, snap: str, target_host: str, target_dataset: str
         proc_send = subprocess.Popen(send_cmd, stdout=subprocess.PIPE)
         proc_recv = subprocess.Popen(["ssh", target_host] + ["zfs", "recv", "-F", target_dataset],
                                      stdin=proc_send.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        proc_send.stdout.close()
+        if proc_send.stdout:
+            proc_send.stdout.close()
         out, err = proc_recv.communicate(timeout=600)
     except Exception as exc:
         logger.error("zfs send/recv failed for %s to %s", src, target_host, exc_info=True)
@@ -199,7 +200,8 @@ def recv_snapshot(dataset: str, snap: str, source_host: str) -> Dict:
     try:
         proc_send = subprocess.Popen(ssh_cmd, stdout=subprocess.PIPE)
         proc_recv = subprocess.Popen(recv_cmd, stdin=proc_send.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        proc_send.stdout.close()
+        if proc_send.stdout:
+            proc_send.stdout.close()
         out, err = proc_recv.communicate(timeout=600)
     except Exception as exc:
         logger.error("zfs recv from %s failed for %s", source_host, src, exc_info=True)
