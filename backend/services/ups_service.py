@@ -137,6 +137,8 @@ def _probe_uncached() -> dict:
         "battery_percent": _number(variables.get("battery.charge") or variables.get("battery.percent")),
         "load_percent": _number(variables.get("ups.load")),
         "runtime_seconds": _number(variables.get("battery.runtime")),
+        "test_result": variables.get("ups.test.result"),
+        "test_date": variables.get("ups.test.date"),
     }
 
 

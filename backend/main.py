@@ -307,6 +307,10 @@ async def lifespan(app: FastAPI):
 
     _shutdown_policy.start_checker()
 
+    # UPS self-test scheduler (#716)
+    from backend.services import ups_self_test_service as _ups_self_test
+    _ups_self_test.start_checker()
+
     # Power calendar checker (weekly WoL plans with exceptions, #717)
     from backend.services import power_schedule_service as _power_schedule
     _power_schedule.start_calendar_checker()

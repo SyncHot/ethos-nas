@@ -196,6 +196,24 @@ async def get_ups_status() -> dict:
         return {"available": False, "reason": "probe-failed"}
 
 
+class _UpsSelfTestScheduleRequest(BaseModel):
+    enabled: bool = False
+    interval_days: int = 7
+
+@router.get("/ups/self-test-schedule", dependencies=[Depends(require_admin)])
+async def get_ups_self_test_schedule() -> dict:
+    from backend.services import ups_self_test_service
+    return ups_self_test_service.get_schedule()
+
+@router.put("/ups/self-test-schedule", dependencies=[Depends(require_admin)])
+async def put_ups_self_test_schedule(req: _UpsSelfTestScheduleRequest) -> dict:
+    from backend.services import ups_self_test_service
+    try:
+        return ups_self_test_service.update_schedule(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 # ── Low-power auto-shutdown policy (#181) ────────────────────────────────────
 
 
