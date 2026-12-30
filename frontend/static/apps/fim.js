@@ -1,7 +1,7 @@
 // FIM UI – Security → File Integrity Monitoring
-import { mountShell } from './core/ui-shell.js';
-import { apiGet, apiPost, apiPatch, apiDelete } from './core/api.js';
-import { notify } from './core/notification-center.js';
+import { mountShell } from '../core/ui-shell.js';
+import { apiGet, apiPost, apiPatch, apiDelete } from '../core/api.js';
+import { notify } from '../core/notification-center.js';
 
 function render() {
   return `

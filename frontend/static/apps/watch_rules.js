@@ -1,6 +1,6 @@
 // Watch Rules UI
-import { mountShell } from './core/ui-shell.js';
-import { apiGet, apiPost, apiPatch, apiDelete } from './core/api.js';
+import { mountShell } from '../core/ui-shell.js';
+import { apiGet, apiPost, apiPatch, apiDelete } from '../core/api.js';
 
 function render() {
   return `
