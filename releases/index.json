@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T17:11:31+00:00",
+  "generated_at": "2026-12-30T18:43:27+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "278143cd",
-    "git_sha_full": "278143cd17406287e7c5fb21eb76e3debce9a9cc",
-    "build": 1815,
-    "released_at": "2026-12-30T17:11:31+00:00",
-    "notes": "Auto-release for ticket #97096",
+    "git_sha": "6345228a",
+    "git_sha_full": "6345228a5f1282ea56dd0f68204f7211e6ba200d",
+    "build": 1820,
+    "released_at": "2026-12-30T18:43:27+00:00",
+    "notes": "Auto-release for ticket #96840",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "f189f3fc19b9374007669c9a5c3f39ed017b77d75924669e34149c00bd55296d",
-    "artifact_size": 14786009
+    "sha256": "1e2c690a1f593f98ae81c5606d27a37168230d06da2f34aecf1c9544d474192b",
+    "artifact_size": 14786183
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "6345228a",
+      "git_sha_full": "6345228a5f1282ea56dd0f68204f7211e6ba200d",
+      "build": 1820,
+      "released_at": "2026-12-30T18:43:27+00:00",
+      "notes": "Auto-release for ticket #96840",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "1e2c690a1f593f98ae81c5606d27a37168230d06da2f34aecf1c9544d474192b",
+      "artifact_size": 14786183
+    },
     {
       "version": "2.93.16",
       "git_sha": "278143cd",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.9.tar.gz",
       "sha256": "85161d2651df27f98ff95bf88777adfd1d40c37539dbcc95c30f6748ead1ed93",
       "artifact_size": 14022385
-    },
-    {
-      "version": "2.93.8",
-      "git_sha": "858a050",
-      "git_sha_full": "858a0507474ee7f283ba839a6b4eaa915a77f1a6",
-      "build": 1517,
-      "released_at": "2026-12-29T06:56:25+00:00",
-      "notes": "Settings→About: EthOS OS build card + capabilities.os for apps (#730)",
-      "artifact": "dist/v2.93.8.tar.gz",
-      "sha256": "4f66f8f9c52a2a23d1c44d4fe6122757649915c2643a41c65992c480ece866bb",
-      "artifact_size": 14015700
     }
   ]
 }
