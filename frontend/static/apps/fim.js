@@ -1,6 +1,6 @@
 // FIM UI – Security → File Integrity Monitoring
 import { mountShell } from '../core/ui-shell.js';
-import { apiGet, apiPost, apiPatch, apiDelete } from '../core/api.js';
+import { apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 
 function render() {
@@ -19,7 +19,7 @@ function render() {
 }
 
 async function loadRules() {
-  const rules = await apiGet('/api/fim/rules');
+  const rules = await apiRequest('/api/fim/rules');
   const el = document.getElementById('rules-list');
   if (!el) return;
   if (!rules || rules.length === 0) {
@@ -43,7 +43,7 @@ async function loadRules() {
 }
 
 async function loadHistory() {
-  const hist = await apiGet('/api/fim/history?limit=100');
+  const hist = await apiRequest('/api/fim/history?limit=100');
   const el = document.getElementById('history-list');
   if (!el) return;
   if (!hist || hist.length === 0) {
@@ -72,30 +72,30 @@ function init() {
       if (!name) return;
       const path = prompt('Path to monitor');
       if (!path) return;
-      await apiPost('/api/fim/rules', { name, path });
+      await apiRequest('/api/fim/rules', {method:'POST', body:{ name, path }});
       notify({ kind: 'info', title: 'FIM rule created', message: name });
       loadRules();
     } else if (action === 'scan') {
-      const res = await apiPost('/api/fim/scan', {});
+      const res = await apiRequest('/api/fim/scan', {method:'POST', body:{}});
       notify({ kind: 'info', title: 'FIM scan', message: `${res.alerts} alerts` });
       loadHistory();
     } else if (action === 'baseline') {
       const id = btn.getAttribute('data-id');
-      await apiPost(`/api/fim/rules/${id}/baseline`, {});
+      await apiRequest(`/api/fim/rules/${id}/baseline`, {method:'POST', body:{}});
       notify({ kind: 'info', title: 'Baseline', message: 'Baseline computed' });
       loadRules();
     } else if (action === 'toggle-worm') {
       const id = btn.getAttribute('data-id');
-      const r = (await apiGet('/api/fim/rules')).find(x => x.id === id);
+      const r = (await apiRequest('/api/fim/rules')).find(x => x.id === id);
       if (!r) return;
       const url = r.worm_enabled ? `/api/fim/rules/${id}/worm/disable` : `/api/fim/rules/${id}/worm/enable`;
-      await apiPost(url, {});
+      await apiRequest(url, {method:'POST', body:{}});
       notify({ kind: 'info', title: 'WORM', message: r.worm_enabled ? 'disabled' : 'enabled' });
       loadRules();
     } else if (action === 'delete') {
       const id = btn.getAttribute('data-id');
       if (confirm('Delete rule?')) {
-        await apiDelete(`/api/fim/rules/${id}`);
+        await apiRequest(`/api/fim/rules/${id}`, {method:'DELETE'});
         loadRules();
       }
     }
