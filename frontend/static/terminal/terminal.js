@@ -1519,8 +1519,14 @@ function initKeyBar() {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && keybarEditing) {
             e.stopPropagation();
+            e.preventDefault();
             keybarEditing = false;
             if (els.keybarEdit) els.keybarEdit.hidden = true;
+            // restore menu visibility so the customize button can receive focus
+            if (els.menu) {
+                els.menu.hidden = false;
+                if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'true');
+            }
             els.keybarCustomize?.focus();
         }
     });
