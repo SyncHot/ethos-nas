@@ -493,15 +493,10 @@ async def unlock_generation(schedule_id: str, generation: str) -> dict:
         detail=f"Immutable flag removed from {gen_path}",
     )
     # Update manifest to remove protect flag
-    manifest_path = os.path.join(gen_path, "manifest.json")
     try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest = json.loads(f.read())
+        manifest = backup_layout.read_manifest(gen_path)
         manifest.pop("protect", None)
-        tmp = manifest_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
-        os.replace(tmp, manifest_path)
+        backup_layout.write_manifest(gen_path, manifest)
     except Exception:
         logger.warning("Could not update manifest protect flag for %s", gen_path, exc_info=True)
     return {"ok": True, "generation": generation, "path": gen_path}
