@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import autoban_service, login_guard
+from backend.services import autoban_service, login_guard, geoip_service
 from backend.services.access_control_service import (
     DEFAULT_DOCKER_PORTS,
     MAX_DOCKER_PORTS,
@@ -657,3 +657,59 @@ async def rollback_firewall_schedule_endpoint(sched_id: str):
     res = await asyncio.to_thread(rollback_firewall_schedule, sched_id)
     logger.info("firewall schedule rollback %s removed %s rules", sched_id, res["removed"])
     return {"status": "rolled_back", "removed": res["removed"]}
+
+
+# ── GeoIP ──
+
+class GeoIPPolicyBody(BaseModel):
+    blocked: dict[str, list[str]] = Field(default_factory=dict)
+    model_config = {"extra": "forbid"}
+
+class GeoIPEnableBody(BaseModel):
+    enabled: bool
+    model_config = {"extra": "forbid"}
+
+@router.get("/geoip/status")
+async def geoip_status() -> dict:
+    try:
+        return await asyncio.to_thread(geoip_service.status)
+    except Exception as e:
+        _raise_http(e)
+
+@router.get("/geoip/metrics")
+async def geoip_metrics(hours: int = 24) -> dict:
+    try:
+        return await asyncio.to_thread(geoip_service.get_metrics, hours=hours)
+    except Exception as e:
+        _raise_http(e)
+
+@router.put("/geoip/policy")
+async def geoip_policy(body: GeoIPPolicyBody) -> dict:
+    try:
+        cfg = await asyncio.to_thread(geoip_service.save_policy, body.blocked)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        _raise_http(e)
+    logger.info("geoip: policy updated (%d ports)", len(cfg.get("blocked", {})))
+    return {"status": "saved", "config": cfg}
+
+@router.post("/geoip/enable")
+async def geoip_enable(body: GeoIPEnableBody) -> dict:
+    try:
+        cfg = await asyncio.to_thread(geoip_service._load_config)
+        cfg["enabled"] = body.enabled
+        await asyncio.to_thread(geoip_service._save_config, cfg)
+    except Exception as e:
+        _raise_http(e)
+    logger.info("geoip: enabled=%s", body.enabled)
+    return {"status": "updated", "enabled": body.enabled}
+
+@router.post("/geoip/update")
+async def geoip_update() -> dict:
+    try:
+        result = await asyncio.to_thread(geoip_service.update_db)
+    except Exception as e:
+        _raise_http(e)
+    logger.info("geoip: DB updated")
+    return result
