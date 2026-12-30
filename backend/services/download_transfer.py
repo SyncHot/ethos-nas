@@ -157,7 +157,11 @@ def validate_torrent_body(path: str) -> str | None:
     with a 200 instead of the file; a body that does not even start with the
     bencode dictionary marker ``d`` is rejected without parsing. Files larger
     than the cap cannot be torrent metadata and are rejected up front.
+
+    I/O is limited to the first N bytes plus a minimal parse buffer to avoid
+    reading huge fake torrents.
     """
+    _TORRENT_PARSE_LIMIT = 4 * 1024 * 1024  # read at most 4 MiB for validation
     try:
         size = os.path.getsize(path)
     except OSError as exc:
@@ -169,22 +173,50 @@ def validate_torrent_body(path: str) -> str | None:
                 f"({size} bytes) — the server did not deliver torrent metadata")
     try:
         with open(path, "rb") as fh:
-            data = fh.read()
+            # Read the first few KiB to check the bencode marker without loading the whole file.
+            first_chunk = fh.read(8192)
+            if not first_chunk:
+                return "cannot read the downloaded file for validation (empty read)"
+            data = bytearray(first_chunk)
+            # Quick marker check – works on the first chunk only.
+            if bytes(data).lstrip()[:1] != b"d":
+                snippet = bytes(data)[:80].decode("utf-8", "replace").strip().replace("\n", " ")
+                return ("the server returned HTML instead of a .torrent file — the site "
+                        f'probably requires login (body starts with "{snippet}")')
+            # Incrementally feed the parser until it succeeds or we hit the parse limit.
+            # This keeps I/O bounded for huge fake files while preserving validation accuracy.
+            from backend.services.bencode import parse_torrent
+            chunk_size = 64 * 1024
+            max_read = min(size, _TORRENT_PARSE_LIMIT)
+            # Already consumed 8192 bytes; continue from current file offset.
+            while len(data) < max_read:
+                try:
+                    parse_torrent(bytes(data))
+                    return None
+                except ValueError as exc:
+                    msg = str(exc).lower()
+                    if "truncated" in msg or "unexpected end" in msg:
+                        # Need more bytes to finish parsing – read next chunk.
+                        chunk = fh.read(chunk_size)
+                        if not chunk:
+                            break
+                        data.extend(chunk)
+                        continue
+                    # Real bencode error – do not read further.
+                    return f"the downloaded file is not a valid .torrent ({exc})"
+                except Exception:
+                    # Parser rejected the bytes – not a torrent.
+                    return "the downloaded file is not a valid .torrent (the parser rejected it)"
+            # Final attempt with the data we have (up to the parse limit).
+            try:
+                parse_torrent(bytes(data))
+                return None
+            except ValueError as exc:
+                return f"the downloaded file is not a valid .torrent ({exc})"
+            except Exception:
+                return "the downloaded file is not a valid .torrent (the parser rejected it)"
     except OSError as exc:
         return f"cannot read the downloaded file for validation ({exc})"
-    if data.lstrip()[:1] != b"d":
-        snippet = data[:80].decode("utf-8", "replace").strip().replace("\n", " ")
-        return ("the server returned HTML instead of a .torrent file — the site "
-                f'probably requires login (body starts with "{snippet}")')
-    try:
-        from backend.services.bencode import parse_torrent
-        parse_torrent(data)
-    except ValueError as exc:
-        return f"the downloaded file is not a valid .torrent ({exc})"
-    except Exception:  # noqa: BLE001 — any parser failure means "not a torrent"
-        return "the downloaded file is not a valid .torrent (the parser rejected it)"
-    return None
-
 
 class RateLimiter:
     """Token-bucket style minimum spacing between chunk writes (thread-safe)."""
