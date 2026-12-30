@@ -196,6 +196,27 @@ async def stats_history(
     }
 
 
+@router.get("/traffic/devices")
+async def traffic_devices(
+    minutes: int = Query(default=60, ge=1, le=720),
+) -> dict:
+    """Top talkers per device (IP/MAC) aggregated over last `minutes`."""
+    from backend.services import traffic_accounting_service as tas
+
+    return await asyncio.to_thread(tas.get_history, minutes)
+
+
+@router.get("/traffic/shares")
+async def traffic_shares(
+    minutes: int = Query(default=60, ge=1, le=720),
+) -> dict:
+    """Per-share traffic counters (SMB/NFS) aggregated over last `minutes`."""
+    from backend.services import traffic_accounting_service as tas
+
+    data = await asyncio.to_thread(tas.get_history, minutes)
+    return {"shares": data["shares"], "samples_count": data["samples_count"], "now": data["now"]}
+
+
 # ── LAN / Wi-Fi selection (NetworkManager via root helper) ───────────────────
 
 
@@ -284,3 +305,90 @@ async def set_uplink(body: UplinkBody) -> dict:
         _raise_network_error(exc)
     except Exception:  # noqa: BLE001
         _raise_network_error(netmgr.NetworkBadGateway("Could not change the preferred uplink"))
+
+
+class BondCreateBody(BaseModel):
+    name: str
+    mode: str
+    slaves: list[str]
+    mtu: int | None = None
+    model_config = {"extra": "forbid"}
+
+class VlanCreateBody(BaseModel):
+    name: str
+    parent: str
+    vid: int
+    mtu: int | None = None
+    model_config = {"extra": "forbid"}
+
+class RouteCreateBody(BaseModel):
+    route_id: str
+    dst: str
+    gateway: str
+    dev: str
+    model_config = {"extra": "forbid"}
+
+
+from backend.services import network_advanced_service as adv
+
+@router.get("/bonds")
+async def get_bonds() -> dict:
+    return {"bonds": await asyncio.to_thread(adv.list_bonds)}
+
+@router.post("/bonds", dependencies=[Depends(require_admin)])
+async def create_bond(body: BondCreateBody) -> dict:
+    try:
+        res = await asyncio.to_thread(adv.create_bond, body.name, body.mode, body.slaves, body.mtu)
+        return {"ok": True, "bond": res}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@router.delete("/bonds/{name}", dependencies=[Depends(require_admin)])
+async def delete_bond(name: str) -> dict:
+    try:
+        await asyncio.to_thread(adv.delete_bond, name)
+        return {"ok": True}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/vlans")
+async def get_vlans() -> dict:
+    return {"vlans": await asyncio.to_thread(adv.list_vlans)}
+
+@router.post("/vlans", dependencies=[Depends(require_admin)])
+async def create_vlan(body: VlanCreateBody) -> dict:
+    try:
+        res = await asyncio.to_thread(adv.create_vlan, body.name, body.parent, body.vid, body.mtu)
+        return {"ok": True, "vlan": res}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@router.delete("/vlans/{name}", dependencies=[Depends(require_admin)])
+async def delete_vlan(name: str) -> dict:
+    try:
+        await asyncio.to_thread(adv.delete_vlan, name)
+        return {"ok": True}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/routes")
+async def get_routes() -> dict:
+    return {"routes": await asyncio.to_thread(adv.list_routes)}
+
+@router.post("/routes", dependencies=[Depends(require_admin)])
+async def add_route(body: RouteCreateBody) -> dict:
+    try:
+        res = await asyncio.to_thread(adv.add_route, body.route_id, body.dst, body.gateway, body.dev)
+        return {"ok": True, "route": res}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@router.delete("/routes/{route_id}", dependencies=[Depends(require_admin)])
+async def delete_route(route_id: str) -> dict:
+    try:
+        await asyncio.to_thread(adv.delete_route, route_id)
+        return {"ok": True}
+    except adv.AdvancedNetworkError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

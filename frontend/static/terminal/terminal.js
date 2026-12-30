@@ -1124,6 +1124,11 @@ function enterKeybarEdit() {
     if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'false');
     if (els.keybarEdit) els.keybarEdit.hidden = false;
     renderKeybarEditPanel();
+    // focus first control for a11y
+    setTimeout(() => {
+        const firstBtn = els.keybarEdit?.querySelector('button');
+        firstBtn?.focus();
+    }, 0);
 }
 
 function exitKeybarEdit() {
@@ -1509,6 +1514,16 @@ function initKeyBar() {
         renderKeybarEditPanel();
     });
     els.keybarDone?.addEventListener('click', exitKeybarEdit);
+
+    // Escape closes the editor (a11y)
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && keybarEditing) {
+            e.stopPropagation();
+            keybarEditing = false;
+            if (els.keybarEdit) els.keybarEdit.hidden = true;
+            els.keybarCustomize?.focus();
+        }
+    });
 
     // A held key must not keep repeating after the app loses focus.
     window.addEventListener('blur', () => {

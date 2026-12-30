@@ -298,3 +298,36 @@ def check_login_factor(username: str, code: str) -> tuple[bool, str]:
             return True, "recovery"
 
     return False, "invalid"
+
+
+def rotate_recovery_codes(username: str) -> Optional[list[str]]:
+    """Generate fresh recovery codes, replace stored hashes, and return plaintext codes.
+
+    Logs an audit entry. Returns None if user has no enabled TOTP.
+    """
+    result = {}
+
+    def _mutate(users: list[dict]) -> None:
+        user = next((u for u in users if u.get("username") == username), None)
+        if user is None:
+            return
+        cfg = _cfg(user)
+        if not cfg.get("enabled") or not cfg.get("secret"):
+            return
+        plaintext, hashes = generate_recovery_codes()
+        cfg["recovery"] = hashes
+        cfg["created_at"] = _now()
+        result["recovery_codes"] = plaintext
+
+    users_store.update(_mutate)
+    if not result:
+        logger.warning("TOTP recovery rotation refused for %s: no enabled TOTP", username)
+        return None
+    logger.info("Rotated TOTP recovery codes for user %s", username)
+    # audit log
+    try:
+        from backend.services import audit_service
+        audit_service.record("totp_recovery_rotate", user=username, target="totp", detail="rotated")
+    except Exception:
+        logger.debug("Audit record for recovery rotation failed", exc_info=True)
+    return result["recovery_codes"]

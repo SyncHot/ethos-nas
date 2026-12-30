@@ -44,11 +44,30 @@ BLOCK_END = "# ETHOS-NFS:END"
 # export lines, options separators or shell metacharacters into /etc/exports.
 _CLIENT_RE = re.compile(r"^@?[A-Za-z0-9*?.:_/-]{1,255}(?:\([A-Za-z0-9_,=\-]{1,255}\))?$")
 
+
+def _migrate_nfs_exports(data):
+    if not isinstance(data, dict):
+        return {"exports": []}
+    exports = data.get("exports")
+    if not isinstance(exports, list):
+        exports = []
+    migrated = []
+    for exp in exports:
+        if not isinstance(exp, dict):
+            continue
+        new_exp = dict(exp)
+        new_exp.setdefault("sec", "sys")
+        new_exp.setdefault("v4_enabled", False)
+        new_exp.setdefault("v4_fsid", None)
+        migrated.append(new_exp)
+    data["exports"] = migrated
+    return data
 _STORE = json_store.get(
     settings.DATA_DIR / "nfs_exports.json",
     lambda: {"exports": []},
-    version=1,
+    version=2,
     mode=0o660,
+    migrate=_migrate_nfs_exports,
 )
 
 
@@ -167,8 +186,35 @@ def _render_block(exports: list[dict]) -> str:
     for export in exports:
         if not export.get("enabled", True):
             continue
-        clients = " ".join(export.get("clients") or [])
-        lines.append(f"{export['path']} {clients}".rstrip())
+        path = export["path"]
+        clients_raw = export.get("clients") or []
+        sec = export.get("sec", "sys")
+        v4_enabled = export.get("v4_enabled", False)
+        merged_clients = []
+        for client_spec in clients_raw:
+            if '(' in client_spec and client_spec.endswith(')'):
+                idx = client_spec.index('(')
+                host = client_spec[:idx]
+                existing_opts = client_spec[idx+1:-1]
+            else:
+                host = client_spec
+                existing_opts = ""
+            if not re.match(r"^[@A-Za-z0-9*?.:_/-]+$", host):
+                merged_clients.append(client_spec)
+                continue
+            opts_list = existing_opts.split(",") if existing_opts else []
+            sec_opt = f"sec={sec}"
+            if sec != "sys" and sec_opt not in opts_list:
+                opts_list.append(sec_opt)
+            if v4_enabled:
+                fsid_val = export.get("v4_fsid") or "0"
+                for extra in [f"fsid={fsid_val}", "nohide"]:
+                    if extra not in opts_list:
+                        opts_list.append(extra)
+            merged = f"{host}({','.join(o for o in opts_list if o)})" if opts_list else host
+            merged_clients.append(merged)
+        line = f"{path} {' '.join(merged_clients)}".rstrip()
+        lines.append(line)
     lines.append(BLOCK_END)
     return "\n".join(lines)
 
@@ -288,7 +334,7 @@ def _apply_change(mutator) -> dict:
     return {"exports": updated}
 
 
-def add_export(path: str, clients: list[str], enabled: bool = True) -> dict:
+def add_export(path: str, clients: list[str], enabled: bool = True, sec: str = "sys", v4_enabled: bool = False, v4_fsid: str | None = None) -> dict:
     """Add a new EthOS-managed NFS export."""
     path = _validate_export_path(path)
     clients = _validate_clients(clients)
@@ -302,6 +348,9 @@ def add_export(path: str, clients: list[str], enabled: bool = True) -> dict:
                 "path": path,
                 "clients": clients,
                 "enabled": bool(enabled),
+                "sec": sec,
+                "v4_enabled": bool(v4_enabled),
+                "v4_fsid": v4_fsid,
             }
         )
         return exports
@@ -310,7 +359,7 @@ def add_export(path: str, clients: list[str], enabled: bool = True) -> dict:
     return {"path": path, "status": "added"}
 
 
-def update_export(export_id: str, clients: Optional[list[str]] = None, enabled: Optional[bool] = None) -> dict:
+def update_export(export_id: str, clients: Optional[list[str]] = None, enabled: Optional[bool] = None, sec: Optional[str] = None, v4_enabled: Optional[bool] = None, v4_fsid: Optional[str] = None) -> dict:
     """Update an existing export's client list and/or enabled flag."""
     if clients is not None:
         clients = _validate_clients(clients)
@@ -322,6 +371,12 @@ def update_export(export_id: str, clients: Optional[list[str]] = None, enabled: 
                     item["clients"] = clients
                 if enabled is not None:
                     item["enabled"] = bool(enabled)
+                if sec is not None:
+                    item["sec"] = sec
+                if v4_enabled is not None:
+                    item["v4_enabled"] = bool(v4_enabled)
+                if v4_fsid is not None:
+                    item["v4_fsid"] = v4_fsid
                 return exports
         raise ValueError(f"NFS export '{export_id}' not found")
 

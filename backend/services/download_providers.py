@@ -35,6 +35,7 @@ logger = logging.getLogger("ethos-nas.services.download_providers")
 
 CAP_TORRENTS = "torrents"
 CAP_LINK_UNLOCK = "link_unlock"
+CAP_NZB_SEARCH = "nzb_search"
 
 HOSTER_MATCH_NONE = "none"
 HOSTER_MATCH_ANY = "any"
@@ -122,6 +123,55 @@ _PROVIDERS = (
         capabilities=frozenset({CAP_LINK_UNLOCK}),
         hoster_match=HOSTER_MATCH_LIST,
         description="Polish multihoster: premium links for the hosters it lists (10 GB/24 h).",
+    ),
+    ProviderSpec(
+        id="nzbgeek",
+        label="NZBGeek",
+        kind="nzb_indexer",
+        homepage="https://nzbgeek.com",
+        credentials=(
+            CredentialField("nzbgeek_api_key", "API key", secret=True, kind="password"),
+            CredentialField("nzbgeek_rate_limit", "Rate limit (req/min)", secret=False, kind="text", placeholder="60"),
+        ),
+        capabilities=frozenset({CAP_NZB_SEARCH}),
+        description="Usenet indexer search for NZB files.",
+    ),
+    ProviderSpec(
+        id="dognzb",
+        label="DogNZB",
+        kind="nzb_indexer",
+        homepage="https://dognzb.com",
+        credentials=(
+            CredentialField("dognzb_api_key", "API key", secret=True, kind="password"),
+            CredentialField("dognzb_rate_limit", "Rate limit (req/min)", secret=False, kind="text", placeholder="60"),
+        ),
+        capabilities=frozenset({CAP_NZB_SEARCH}),
+        description="Usenet indexer search for NZB files.",
+    ),
+    ProviderSpec(
+        id="usenet_crawler",
+        label="Usenet Crawler",
+        kind="nzb_indexer",
+        homepage="",
+        credentials=(
+            CredentialField("usenet_crawler_api_key", "API key", secret=True, kind="password"),
+            CredentialField("usenet_crawler_rate_limit", "Rate limit (req/min)", secret=False, kind="text", placeholder="30"),
+        ),
+        capabilities=frozenset({CAP_NZB_SEARCH}),
+        description="Custom Usenet crawler indexer.",
+    ),
+    ProviderSpec(
+        id="nzb_custom",
+        label="Custom NZB Indexer",
+        kind="nzb_indexer",
+        homepage="",
+        credentials=(
+            CredentialField("nzb_custom_api_key", "API key", secret=True, kind="password"),
+            CredentialField("nzb_custom_base_url", "Base URL", secret=False, kind="text", placeholder="https://"),
+            CredentialField("nzb_custom_rate_limit", "Rate limit (req/min)", secret=False, kind="text", placeholder="60"),
+        ),
+        capabilities=frozenset({CAP_NZB_SEARCH}),
+        description="Custom NZB indexer with own API endpoint.",
     ),
 )
 
@@ -611,10 +661,18 @@ def verify(provider: str, creds: dict) -> dict:
 
 
 def account_info(provider: str, creds: dict) -> dict:
-    """Live account summary (tb7.pl only today); {} for other providers."""
+    """Live account summary for debrid providers (tb7.pl and Real/All/TorBox)."""
     if provider == "tb7":
         return tb7.account_info(creds)
-    return {}
+    key = primary_secret(provider, creds)
+    if not key:
+        return {}
+    try:
+        return debrid.account_info(provider, key)
+    except Exception:
+        # Non-fatal: account info is best-effort, do not break the provider catalogue
+        logger.warning("Could not fetch account info for %s", provider, exc_info=True)
+        return {}
 
 
 def cached_account(provider: str, creds: dict) -> dict:

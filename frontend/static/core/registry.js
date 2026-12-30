@@ -33,6 +33,8 @@ const APP_REGISTRY = {
     'shared-links': { id: 'shared-links', title: t('app.shared-links.title'), icon: 'link' },
     sharing:     { id: 'sharing',  title: t('app.sharing.title'), icon: 'share' },
     podcast:     { id: 'podcast', title: t('app.podcast.title'), icon: 'mic' },
+    cloud_sync:  { id: 'cloud_sync', title: t('app.cloud_sync.title'), icon: 'cloud' },
+    fim:         { id: 'fim', title: 'File Integrity Monitor', icon: 'shield' },
 };
 
 export function getRegistry() {

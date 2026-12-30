@@ -608,6 +608,9 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
     _reject_scripts(manifest)
     runtime = _validate_runtime(manifest)
 
+    if runtime == "venv" and (manifest.get("compose") or manifest.get("compose_url")):
+        raise PackageError("runtime 'venv' cannot also declare compose", 400)
+
     compose = _validate_compose(manifest)
     legacy_compose = manifest.get("compose_url")
     require_https(legacy_compose, "compose_url")
@@ -708,7 +711,7 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
         # The core process reaches a venv package over loopback only. The port is
         # declared under `python` (an engine package has no UI at all); `ui` is
         # optional and only adds a window/desktop entry.
-        if compose:
+        if compose or legacy_compose:
             raise PackageError("runtime 'venv' cannot also declare compose", 400)
     if runtime == "files" and compose:
         raise PackageError("runtime 'files' cannot declare compose; use runtime 'compose'", 400)

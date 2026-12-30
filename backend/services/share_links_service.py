@@ -144,9 +144,14 @@ def link_status(link: dict) -> str:
     exp = _parse_iso(link.get("expires_at"))
     if exp and datetime.now(timezone.utc) >= exp:
         return "expired"
-    max_dl = link.get("max_downloads")
-    if isinstance(max_dl, int) and max_dl > 0 and link.get("downloads", 0) >= max_dl:
-        return "limit_reached"
+    if link.get("kind") == "upload":
+        max_b = link.get("max_total_bytes")
+        if isinstance(max_b, int) and max_b > 0 and link.get("used_bytes", 0) >= max_b:
+            return "limit_reached"
+    else:
+        max_dl = link.get("max_downloads")
+        if isinstance(max_dl, int) and max_dl > 0 and link.get("downloads", 0) >= max_dl:
+            return "limit_reached"
     return "active"
 
 
@@ -380,6 +385,89 @@ def create_album_link(
     return dict(link)
 
 
+def create_upload_link(
+    target_path: str,
+    name: str | None = None,
+    expires_in_days: int | float | None = None,
+    max_total_bytes: int | float | None = None,
+    owner: str = "",
+    owner_role: str = "user",
+    password: str | None = None,
+) -> dict:
+    """Create an anonymous upload-only link (file request portal).
+
+    The link points to a target directory where anonymous uploads are stored.
+    Per-link quota (max_total_bytes) and expiry are enforced. Owner is notified
+    on each upload and when the quota is filled.
+    """
+    abs_path = _resolve_path(target_path)
+    if not os.path.isdir(abs_path):
+        raise ValueError(f"Target path is not a directory: {abs_path}")
+
+    # Validate expiry
+    if expires_in_days is not None:
+        try:
+            days = float(expires_in_days)
+        except (TypeError, ValueError):
+            raise ValueError("expires_in_days must be a number")
+        if days <= 0:
+            raise ValueError("expires_in_days must be > 0")
+        expires_at = (
+            (datetime.now(timezone.utc) + timedelta(days=days))
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
+        )
+    else:
+        expires_at = None
+
+    # Validate quota
+    if max_total_bytes is not None:
+        try:
+            quota = int(max_total_bytes)
+        except (TypeError, ValueError):
+            raise ValueError("max_total_bytes must be an integer")
+        if quota <= 0:
+            raise ValueError("max_total_bytes must be > 0 or omitted")
+    else:
+        quota = None
+
+    pw_clean = _validate_password(password)
+    pw_rec = hash_password(pw_clean) if pw_clean is not None else None
+
+    label = (name or "").strip() or os.path.basename(abs_path.rstrip("/")) or abs_path
+    if len(label) > 200:
+        label = label[:200]
+
+    link = {
+        "id": uuid.uuid4().hex,
+        "kind": "upload",
+        "target_path": abs_path,
+        "name": label,
+        "token": secrets.token_urlsafe(16),
+        "created_at": _now_iso(),
+        "expires_at": expires_at,
+        "max_total_bytes": quota,
+        "used_bytes": 0,
+        "owner": owner,
+        "owner_role": owner_role,
+    }
+    if pw_rec:
+        link["pw"] = pw_rec
+
+    with _LOCK:
+        store = _load()
+        store["links"].append(link)
+        _save(store)
+    logger.info(
+        "Upload share link created for %s (expires=%s quota=%s protected=%s)",
+        abs_path,
+        expires_at,
+        quota,
+        bool(pw_rec),
+    )
+    return dict(link)
+
+
 def purge_expired() -> int:
     """Remove expired links (past `expires_at`) from the store; returns count removed.
 
@@ -458,3 +546,18 @@ def record_download(link_id: str) -> None:
                     return
     except Exception as exc:  # noqa: BLE001 — counter must never break a download
         logger.warning("Could not record download for link %s: %s", link_id, exc)
+
+
+def record_upload(link_id: str, size: int) -> None:
+    """Increment the used_bytes counter for an upload link (best-effort; never raises)."""
+    try:
+        with _LOCK:
+            store = _load()
+            for link in store["links"]:
+                if link.get("id") == link_id:
+                    used = int(link.get("used_bytes", 0)) + int(size)
+                    link["used_bytes"] = used
+                    _save(store)
+                    return
+    except Exception as exc:  # noqa: BLE001 — counter must never break an upload
+        logger.warning("Could not record upload for link %s: %s", link_id, exc)

@@ -461,3 +461,115 @@ def get_raid_status(mdstat_path: Path = MDSTAT_PATH) -> dict:
         "arrays": arrays,
         "total": len(arrays),
     }
+
+# ── RAID scrub / consistency check ─────────────────────────────────────────
+# Monthly read-only check (md/sync_action = check) + mismatch alerting.
+# Store per-array last scrub result in DATA_DIR/raid_scrub.json.
+from backend.config import settings
+from backend.services import json_store
+
+_SCRUB_STORE_PATH = settings.DATA_DIR / "raid_scrub.json"
+def _scrub_default():
+    return {"version": 1, "arrays": {}}
+_scrub_store = json_store.get(_SCRUB_STORE_PATH, _scrub_default, version=1)
+
+
+def _now_iso() -> str:
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _scrub_mutate(md: str, **fields):
+    def _mutate(data: dict):
+        arrays = data.setdefault("arrays", {})
+        entry = arrays.setdefault(md, {"last_scrub": None, "mismatch_count": 0, "status": "idle"})
+        entry.update(fields)
+    _scrub_store.update(_mutate)
+
+
+def get_scrub_results() -> dict:
+    """Return stored scrub results per array."""
+    data = _scrub_store.load()
+    return data.get("arrays", {})
+
+
+def start_scrub(md: str) -> dict:
+    """Start a read-only consistency check (scrub) for an array.
+
+    Writes ``check`` to ``/sys/block/<md>/md/sync_action`` via the root helper.
+    Updates store status to ``running`` and records start time.
+    """
+    md_path = normalize_md(md)
+    _scrub_mutate(md, status="running", last_scrub_start=_now_iso())
+    try:
+        result = _run_helper({"action": "scrub", "md": md_path})
+    except RaidHelperError:
+        _scrub_mutate(md, status="error")
+        raise
+    # Helper returns current status; store it for quick UI lookup.
+    if "mismatch_count" in result:
+        _scrub_mutate(md, mismatch_count=int(result.get("mismatch_count", 0)), status="running")
+    return result
+
+
+def poll_scrub(md: str) -> dict:
+    """Poll scrub progress and update stored mismatch count.
+
+    Reads ``md/sync_action`` and ``md/mismatch_cnt`` via helper. When the
+    action returns to ``idle`` the scrub is finished and the result is
+    persisted, with a notification if mismatches were found.
+    """
+    md_path = normalize_md(md)
+    try:
+        status = _run_helper({"action": "scrub_status", "md": md_path})
+    except RaidHelperError:
+        _scrub_mutate(md, status="error")
+        raise
+    mismatch = int(status.get("mismatch_count", 0))
+    action = status.get("sync_action", "idle")
+    if action == "idle":
+        # Scrub finished
+        _scrub_mutate(
+            md,
+            status="idle",
+            mismatch_count=mismatch,
+            last_scrub=_now_iso(),
+        )
+        if mismatch > 0:
+            from backend.services.notifications_service import emit_event
+            emit_event(
+                "warning",
+                f"RAID {md} scrub found {mismatch} mismatches",
+                f"Array {md_path} consistency check completed with {mismatch} mismatches/bad blocks.",
+                source="storage",
+                dedupe_key=f"raid-scrub-mismatch:{md}",
+            )
+            logger.warning("RAID scrub %s finished with %d mismatches", md_path, mismatch)
+        else:
+            logger.info("RAID scrub %s finished clean", md_path)
+    else:
+        # Still running
+        _scrub_mutate(md, status="running", mismatch_count=mismatch)
+    return {"md": md_path, "mismatch_count": mismatch, "sync_action": action, "status": status.get("status")}
+
+
+def scrub_all_arrays() -> dict:
+    """Run a monthly scrub for every active array.
+
+    Called by the cron job. Returns a summary per array.
+    """
+    arrays = get_raid_status().get("arrays", [])
+    summary = {}
+    for arr in arrays:
+        name = arr.get("name")
+        if not name:
+            continue
+        try:
+            start_scrub(name)
+            # In a real deployment we would poll until finished; for the
+            # monthly cron we start it and let a separate poller update results.
+            summary[name] = {"started": True, "status": "running"}
+        except Exception as exc:
+            logger.error("Failed to start scrub for %s: %s", name, exc, exc_info=True)
+            summary[name] = {"started": False, "error": str(exc)}
+    return summary

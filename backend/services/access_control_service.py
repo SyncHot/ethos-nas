@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -1289,3 +1290,199 @@ def unban_ip(ip: str) -> int:
     else:
         logger.warning("unban %s: stopped after 100 deletions — check UFW rules manually", ip)
     return removed
+
+
+# ── Firewall schedules & service profiles ──
+
+SCHEDULE_STORE_NAME = "security_firewall_schedules.json"
+SCHEDULE_COMMENT_PREFIX = "ethos-sched-"
+
+_SERVICE_PROFILES = {
+    "wireguard": [
+        {"action": "allow", "protocol": "udp", "port": "51820", "source": "", "comment": "service-wireguard"},
+    ],
+    "vmm-console": [
+        {"action": "allow", "protocol": "tcp", "port": "5900", "source": "", "comment": "service-vmm-console"},
+    ],
+    "mail": [
+        {"action": "allow", "protocol": "tcp", "port": "25", "source": "", "comment": "service-mail-smtp"},
+        {"action": "allow", "protocol": "tcp", "port": "587", "source": "", "comment": "service-mail-smtps"},
+        {"action": "allow", "protocol": "tcp", "port": "993", "source": "", "comment": "service-mail-imaps"},
+    ],
+}
+
+_schedule_store = None
+
+def _schedule_store_obj():
+    global _schedule_store
+    if _schedule_store is None:
+        _schedule_store = json_store.get(
+            settings.DATA_DIR / SCHEDULE_STORE_NAME,
+            lambda: {"schedules": []},
+            version=1,
+        )
+    return _schedule_store
+
+def load_firewall_schedules():
+    store = _schedule_store_obj()
+    data = store.load()
+    return data.get("schedules", []) if isinstance(data, dict) else []
+
+def save_firewall_schedules(schedules):
+    store = _schedule_store_obj()
+    store.save({"schedules": schedules})
+
+def _parse_window_schedule(sched):
+    enabled = bool(sched.get("enabled", True))
+    if not enabled:
+        return None
+    start = sched.get("start")
+    end = sched.get("end")
+    if not start or not end:
+        return None
+    try:
+        sh, sm = map(int, start.split(":"))
+        eh, em = map(int, end.split(":"))
+    except Exception:
+        return None
+    return datetime.strptime(f"{sh:02d}:{sm:02d}", "%H:%M").time(), datetime.strptime(f"{eh:02d}:{em:02d}", "%H:%M").time()
+
+def _is_window_active(start_t, end_t, now):
+    cur = now.time()
+    if start_t <= end_t:
+        return start_t <= cur < end_t
+    # overnight
+    return cur >= start_t or cur < end_t
+
+def _cron_matches(expr, now):
+    # Minimal cron matcher for minute hour day month dow
+    try:
+        from backend.services.cron_schedule import parse as cron_parse
+        spec = cron_parse(expr)
+        # check if now matches spec
+        from backend.services.cron_schedule import _matches
+        return _matches(spec, now)
+    except Exception:
+        return False
+
+def is_schedule_active(sched, now=None):
+    if now is None:
+        now = datetime.now()
+    if not sched.get("enabled", True):
+        return False
+    s_type = sched.get("type", "window")
+    if s_type == "window":
+        window = _parse_window_schedule(sched.get("schedule", {}))
+        if not window:
+            return False
+        start_t, end_t = window
+        return _is_window_active(start_t, end_t, now)
+    if s_type == "cron":
+        expr = sched.get("schedule", {}).get("cron")
+        if not expr:
+            return False
+        return _cron_matches(expr, now)
+    return False
+
+def get_service_profile(name):
+    return list(_SERVICE_PROFILES.get(name, []))
+
+def _schedule_rule_comment(sched_id):
+    return f"{SCHEDULE_COMMENT_PREFIX}{sched_id}"
+
+def apply_firewall_schedule(sched, preview=False):
+    # Build rules from profile or inline rules
+    profile_name = sched.get("profile")
+    inline_rules = sched.get("rules", [])
+    if profile_name:
+        rules = get_service_profile(profile_name)
+    else:
+        rules = inline_rules
+    if not rules:
+        return {"changed": [], "removed": []}
+    comment = _schedule_rule_comment(sched["id"])
+    # Ensure rules exist when active, remove when inactive
+    active = is_schedule_active(sched)
+    changed = []
+    removed = []
+    # snapshot for rollback
+    snapshot = []
+    try:
+        current_rules = ufw_status()["rules"]
+    except Exception:
+        current_rules = []
+    existing_nums = [r["num"] for r in current_rules if r.get("comment") == comment]
+    snapshot.extend(existing_nums)
+    if active:
+        for rule_def in rules:
+            # check if already present
+            sig = (
+                rule_def.get("to", ""),
+                rule_def.get("action", "allow"),
+                rule_def.get("direction", ""),
+                rule_def.get("from", ""),
+                False,
+                comment,
+            )
+            # simplified existence check via comment
+            present = any(r.get("comment") == comment and r.get("to") == rule_def.get("port", "") for r in current_rules)
+            if not present:
+                if not preview:
+                    num = ufw_add_rule(
+                        action=rule_def.get("action", "allow"),
+                        protocol=rule_def.get("protocol", "tcp"),
+                        port=rule_def.get("port", ""),
+                        source=rule_def.get("source", ""),
+                        comment=comment,
+                    )
+                    changed.append(num)
+                else:
+                    changed.append({"would_add": rule_def})
+    else:
+        # remove scheduled rules
+        for r in current_rules:
+            if r.get("comment") == comment:
+                if not preview:
+                    ufw_delete_rule(r["num"])
+                    removed.append(r["num"])
+                else:
+                    removed.append({"would_remove": r["num"]})
+    return {"changed": changed, "removed": removed, "snapshot": snapshot, "active": active}
+
+def preview_effective_rules():
+    try:
+        current = ufw_status()["rules"]
+    except Exception:
+        current = []
+    schedules = load_firewall_schedules()
+    effective = [r for r in current]
+    for sched in schedules:
+        if is_schedule_active(sched):
+            profile_name = sched.get("profile")
+            rules = get_service_profile(profile_name) if profile_name else sched.get("rules", [])
+            for rd in rules:
+                effective.append({
+                    "num": None,
+                    "to": rd.get("port", ""),
+                    "action": rd.get("action", "allow"),
+                    "direction": "",
+                    "from": rd.get("source", ""),
+                    "ipv6": False,
+                    "comment": _schedule_rule_comment(sched["id"]),
+                    "schedule_id": sched["id"],
+                })
+    return {"current": current, "effective": effective, "schedules_active": [s["id"] for s in schedules if is_schedule_active(s)]}
+
+def rollback_firewall_schedule(sched_id):
+    # Simple rollback: remove all rules with schedule comment
+    try:
+        current_rules = ufw_status()["rules"]
+    except Exception:
+        current_rules = []
+    comment = _schedule_rule_comment(sched_id)
+    removed = 0
+    for r in current_rules:
+        if r.get("comment") == comment:
+            ufw_delete_rule(r["num"])
+            removed += 1
+    return {"removed": removed}

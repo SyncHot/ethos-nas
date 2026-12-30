@@ -57,6 +57,7 @@ _ACTIONS = {
     "detail": {"action", "md"},
     "add": {"action", "md", "disks"},
     "remove": {"action", "md", "disks"},
+
 }
 
 
@@ -151,6 +152,7 @@ def validate_request(request):
     action = request.get("action")
     if not isinstance(action, str) or action not in _ACTIONS:
         raise HelperError("action must be create, stop, detail, add or remove")
+        raise HelperError("action must be create, stop, detail or add")
     if set(request) != _ACTIONS[action]:
         raise HelperError(f"invalid keys for action {action}")
     md = _validate_md(request["md"])
@@ -172,6 +174,7 @@ def validate_request(request):
         if not _is_block_device(md):
             raise HelperError(f"array does not exist: {md}", code=3)
         return {"action": action, "md": md, "disks": disks}
+
     # stop/detail operate on an existing array only.
     if not _is_block_device(md):
         raise HelperError(f"array does not exist: {md}", code=3)

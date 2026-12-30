@@ -126,7 +126,9 @@ async def scan(
                         new_keys.append(seen_key)
                         pattern = feed.get("pattern") or ""
                         exclude = feed.get("exclude") or ""
-                        if not rss_service.matches(item, pattern, exclude):
+                        episode_regex = feed.get("episode_regex") or ""
+                        quality_profile = feed.get("quality_profile") or []
+                        if not rss_service.matches_v2(item, pattern, exclude, episode_regex, quality_profile):
                             continue
                         url = item.get("magnet") or item.get("link") or ""
                         if not url:

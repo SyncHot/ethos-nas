@@ -232,6 +232,49 @@ def _probe_smart(dev: str) -> dict:
         return {"device": dev, "ok": False, "error": str(exc)[:120]}
 
 
+def _run_smart_self_test(dev: str, mode: str = "long") -> tuple[bool, str]:
+    """Run ``smartctl -t <mode> <dev>`` to start a self-test. Returns (ok, output)."""
+    try:
+        proc = subprocess.run(
+            ["smartctl", "-t", mode, dev],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        ok = proc.returncode == 0
+        out = (proc.stdout or proc.stderr or "").strip()[:300]
+        return ok, out
+    except Exception as exc:  # noqa: BLE001
+        return False, str(exc)[:120]
+
+
+def _parse_self_test_log(dev: str) -> dict:
+    """Parse ``smartctl -l selftest`` output for recent test result."""
+    try:
+        proc = subprocess.run(
+            ["smartctl", "-l", "selftest", dev],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            return {"ok": False, "error": "smartctl selftest log unavailable"}
+        out = proc.stdout or ""
+        # Look for last test result line like "Completed: ... (X minutes)"
+        # and status like "PASSED" / "FAILED"
+        result = {"ok": True, "raw": out[:500]}
+        # crude detection
+        if "PASSED" in out.upper():
+            result["status"] = "PASSED"
+        elif "FAILED" in out.upper():
+            result["status"] = "FAILED"
+        else:
+            result["status"] = "UNKNOWN"
+        return result
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:120]}
+
+
 def _collect_smart() -> list[dict]:
     """SMART status for every whole disk backing a current mount.
 
@@ -523,6 +566,7 @@ TEMP_HYSTERESIS_C = 5.0
 
 # SMART probing: per-device timeout + attributes surfaced alongside pass/fail.
 SMART_TIMEOUT_S = 10
+_SMART_TEST_INTERVAL_DAYS = 7
 _KEY_SMART_ATTRS = (
     "Reallocated_Sector_Ct",
     "Current_Pending_Sector",
@@ -872,7 +916,7 @@ def run_check() -> dict:
             dev = s["device"]
             seen_smart.add(dev)
             attrs = {k: v for k, v in (s.get("attributes") or {}).items() if isinstance(v, (int, float))}
-            rec = hist_devs.get(dev)
+            rec = hist_devs.get(dev) or {}
             prev_attrs = rec.get("attrs") if isinstance(rec, dict) else None
             if isinstance(prev_attrs, dict):
                 for attr in _TREND_ALERT_ATTRS:
@@ -885,11 +929,34 @@ def run_check() -> dict:
                         )
                         if emit_event("error", title, msg, source="health"):
                             emitted.append(title)
+            # ── Planned SMART self-test scheduling ───────────────────────
+            last_test_raw = rec.get("last_test") if isinstance(rec, dict) else None
+            last_test_dt = _parse_iso(last_test_raw) if isinstance(last_test_raw, str) else None
+            need_test = last_test_dt is None or (now - last_test_dt) >= timedelta(days=_SMART_TEST_INTERVAL_DAYS)
+            if need_test:
+                ok_test, out_test = _run_smart_self_test(dev, mode="long")
+                if ok_test:
+                    title_test = f"SMART long self-test started on {dev}"
+                    msg_test = f"Weekly self-test scheduled and started. Output: {out_test[:200]}"
+                    if emit_event("info", title_test, msg_test, source="health"):
+                        emitted.append(title_test)
+                    rec["last_test"] = now.isoformat(timespec="seconds")
+                else:
+                    # Do not spam; log quietly
+                    logger.warning("SMART self-test start failed for %s: %s", dev, out_test)
+            # Check recent self-test result for failure
+            log_info = _parse_self_test_log(dev)
+            if log_info.get("ok") and log_info.get("status") == "FAILED":
+                title_fail = f"SMART self-test FAILED on {dev}"
+                msg_fail = f"Drive self-test log reports FAILED. Last run details: {log_info.get('raw','')[:200]}"
+                if emit_event("error", title_fail, msg_fail, source="health"):
+                    emitted.append(title_fail)
             hist_devs[dev] = {
                 "last_seen": now.isoformat(timespec="seconds"),
                 "attrs": attrs,
                 "prev_attrs": prev_attrs,
                 "samples": _next_samples(rec, now, attrs, s.get("temperature")),
+                "last_test": rec.get("last_test") if isinstance(rec, dict) else None,
             }
         # Prune devices unseen for a long time (unplugged / replaced disk).
         cutoff = now - timedelta(days=_SMART_HISTORY_STALE_DAYS)
