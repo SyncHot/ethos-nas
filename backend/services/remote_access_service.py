@@ -17,7 +17,7 @@ from backend.services import json_store
 from backend.services.ddns_service import get_status as ddns_get_status, public_config as ddns_public_config
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.remote_access")
+logger = logging.getLogger("ethos-nas.services.remote_access_service")
 DATA_FILE = settings.DATA_DIR / "remote_access.json"
 SCHEMA_VERSION = 1
 

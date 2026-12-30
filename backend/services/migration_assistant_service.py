@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List
 
-logger = logging.getLogger("ethos-nas.services.migration_assistant")
+logger = logging.getLogger("ethos-nas.services.migration_assistant_service")
 
 DEFAULT_FIXTURE = Path("/home/marcin/ethos-nas-repo/tests/fixtures/synology_export.json")
 

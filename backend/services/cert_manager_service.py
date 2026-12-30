@@ -22,7 +22,7 @@ from cryptography.x509.oid import NameOID
 from backend.config import settings
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.cert_manager")
+logger = logging.getLogger("ethos-nas.services.cert_manager_service")
 
 _DATA_FILE = settings.DATA_DIR / "certificates.json"
 _CERT_DIR = settings.DATA_DIR / "certs"
@@ -66,10 +66,11 @@ def _parse_pem_cert(pem_path: Path) -> Dict[str, Any]:
     cert = x509.load_pem_x509_certificate(data)
     names = []
     try:
-        for san in cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value:
+        for san in cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value:  # type: ignore[attr-defined]
             if isinstance(san, x509.DNSName):
                 names.append(san.value)
     except Exception:
+        # harmless: SAN extension may be missing
         pass
     if not names:
         try:
@@ -207,6 +208,11 @@ def get_binding(service: str) -> Optional[Dict[str, Any]]:
     if not cert_id:
         return None
     return get_cert(cert_id)
+
+
+def get_bindings() -> Dict[str, Any]:
+    store = _load()
+    return dict(store.get("bindings", {}))
 
 
 def check_expiring(threshold_days: int = 30) -> List[Dict[str, Any]]:

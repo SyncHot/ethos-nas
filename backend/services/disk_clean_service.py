@@ -385,7 +385,7 @@ def _find_duplicates(
         if len(paths) > 500:
             # Sample to keep manageable
             paths = paths[:500]
-        hash_by_file: dict[str, list[str]] = {}
+        hash_by_file: dict[str, list[dict]] = {}
         for p in paths:
             # Cancel check
             if cancel is not None and cancel.is_set():
@@ -1163,6 +1163,7 @@ async def resolve_duplicates(paths: list[str], action: str, keep_path: str | Non
             try:
                 freed += os.stat(canonical).st_size
             except OSError:
+                # harmless: canonical may have been removed
                 pass
         record_history("dedup_hardlink", items=len(successes), failed=len(errors), freed_bytes=freed, scope="duplicates")
         invalidate_suggestions()

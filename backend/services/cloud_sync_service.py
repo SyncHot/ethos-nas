@@ -14,7 +14,7 @@ from backend.services import json_store
 from backend.services.backup_proc import OperationHandle, run
 from backend.services.cloud_sync_store import add_history, load_history, patch_schedule, now_iso
 
-logger = logging.getLogger("ethos-nas.services.cloud_sync")
+logger = logging.getLogger("ethos-nas.services.cloud_sync_service")
 
 def rclone_path() -> Optional[str]:
     return shutil.which("rclone")
@@ -62,21 +62,21 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
 
     if not source or not remote or not remote_path:
         detail = "Schedule incomplete"
-        patch_schedule(schedule_id, {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": schedule_id, "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
+        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
         return {"status": "failed", "detail": detail}
 
     if not os.path.isdir(source):
         detail = f"Source missing: {source}"
-        patch_schedule(schedule_id, {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": schedule_id, "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
+        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
         return {"status": "failed", "detail": detail}
 
     binary = rclone_path()
     if not binary:
         detail = "rclone not installed"
-        patch_schedule(schedule_id, {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": schedule_id, "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
+        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
         return {"status": "failed", "detail": detail}
 
     remote_dest = f"{remote}:{remote_path}"
@@ -134,8 +134,8 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
         overall_status = "failed"
         overall_detail = str(exc)[-300:]
 
-    patch_schedule(schedule_id, {"last_run_at": now_iso(), "last_status": overall_status, "last_error": overall_detail})
-    add_history({"schedule_id": schedule_id, "run_at": now_iso(), "status": overall_status, "direction": direction, "error": overall_detail, "verify": verify_detail})
+    patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": overall_status, "last_error": overall_detail})
+    add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": overall_status, "direction": direction, "error": overall_detail, "verify": verify_detail})
 
     logger.info("Cloud sync %s finished with %s", name, overall_status)
     return {"status": overall_status, "detail": overall_detail, "verify": verify_detail}

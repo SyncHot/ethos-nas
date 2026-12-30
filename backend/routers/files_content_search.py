@@ -10,7 +10,7 @@ import logging
 import os
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.services import path_scope, content_index_service
+from backend.services import path_scope, content_index_service, task_registry
 
 logger = logging.getLogger("ethos-nas.routers.files_content_search")
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
@@ -46,8 +46,8 @@ async def content_search(
     # For simplicity, run quick reindex in thread
     try:
         # reindex changed files (non-blocking)
-        asyncio.create_task(asyncio.to_thread(content_index_service.reindex_changed, safe_roots))
+        task_registry.spawn(asyncio.to_thread(content_index_service.reindex_changed, safe_roots))
     except Exception:
-        pass
+        logger.error("Failed to spawn reindex task", exc_info=True)
     results = await asyncio.to_thread(content_index_service.search_content, term, safe_roots, limit)
     return {"query": q, "roots": safe_roots, "total": len(results), "results": results}

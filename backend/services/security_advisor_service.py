@@ -24,7 +24,7 @@ from backend.services.access_control_service import ufw_status, ufw_set_enabled,
 from backend.services.autoban_service import current_config as autoban_current_config, save_config as autoban_save_config
 from backend.services.shares_service import get_shares
 
-logger = logging.getLogger("ethos-nas.services.security_advisor")
+logger = logging.getLogger("ethos-nas.services.security_advisor_service")
 
 _DATA_FILE = settings.DATA_DIR / "security_advisor.json"
 _SCHEMA_VERSION = 1

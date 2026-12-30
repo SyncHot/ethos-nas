@@ -20,7 +20,7 @@ from typing import Iterable, List, Tuple
 from backend.config import settings
 from backend.services import path_scope
 
-logger = logging.getLogger("ethos-nas.services.content_index")
+logger = logging.getLogger("ethos-nas.services.content_index_service")
 DB_PATH = os.path.join(settings.DATA_DIR, "content_index.db")
 EXTENSIONS = {".txt", ".md", ".markdown", ".doc", ".docx", ".pdf"}
 SUPPORTED_EXTS = {".txt", ".md", ".markdown", ".docx"}

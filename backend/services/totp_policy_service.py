@@ -26,7 +26,7 @@ from typing import Optional
 from backend.config import settings
 from backend.services import json_store, users_store
 
-logger = logging.getLogger("ethos-nas.services.totp_policy")
+logger = logging.getLogger("ethos-nas.services.totp_policy_service")
 
 POLICY_PATH = settings.DATA_DIR / "2fa_policy.json"
 _POLICY_STORE = json_store.get(POLICY_PATH, dict, version=1)
@@ -164,6 +164,7 @@ def should_remind(username: str) -> bool:
             if (now - last_dt).days < 1:
                 return False
         except Exception:
+            # harmless: malformed timestamp, treat as needing reminder
             pass
     return True
 

@@ -452,7 +452,7 @@ async def _calendar_tick() -> None:
         if ev["should_fire"]:
             # Fire WoL
             ok, detail = send_wol(entry)
-            record_send_result(entry.get("id"), ok, detail)
+            record_send_result(str(entry.get("id") or ""), ok, detail)
             # Audit log
             logger.info("Power calendar fired entry %s at %s — %s", entry.get("id"), now.isoformat(), detail)
             # Emit notification
@@ -491,5 +491,6 @@ async def stop_calendar_checker() -> None:
         try:
             await _calendar_task
         except asyncio.CancelledError:
+            # harmless: task was cancelled intentionally
             pass
         _calendar_task = None

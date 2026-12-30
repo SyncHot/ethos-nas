@@ -45,6 +45,7 @@ def _unescape_mounts_field(value: str) -> str:
                 i += 4
                 continue
             except ValueError:
+                # harmless: invalid octal escape, keep raw char
                 pass
         out.extend(ch.encode("utf-8", "replace"))
         i += 1

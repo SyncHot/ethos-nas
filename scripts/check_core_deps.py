@@ -69,7 +69,8 @@ def check_imports(path: Path) -> tuple[list[str], list[str]]:
             root = _root_module(name)
             if root not in FORBIDDEN:
                 continue
-            line = f"{relative}:{node.lineno}: imports {name!r} ({FORBIDDEN[root]})"
+            lineno = getattr(node, "lineno", 0)
+            line = f"{relative}:{lineno}: imports {name!r} ({FORBIDDEN[root]})"
             if (relative, root) in PENDING:
                 pending.append(line)
             else:

@@ -13,7 +13,7 @@ from typing import List, Dict, Any
 from backend.config import settings
 from backend.services import json_store
 
-logger = logging.getLogger("ethos-nas.services.sync_client")
+logger = logging.getLogger("ethos-nas.services.sync_client_service")
 STORE_FILE = "sync_client.json"
 VERSION = 1
 

@@ -38,8 +38,8 @@ def _latest_generation(schedule: dict) -> Optional[str]:
     if not gens:
         return None
     # pick newest by name (timestamp)
-    gens_sorted = sorted(gens, key=lambda g: g or "", reverse=True)
-    return gens_sorted[0] if gens_sorted else None
+    gens_sorted = sorted(gens, key=lambda g: str(g.get("generation", "")) or "", reverse=True)
+    return gens_sorted[0].get("generation") if gens_sorted else None
 
 def _sample_files(gen_dir: str, max_files: int = 20) -> list[tuple[str, str]]:
     """Return list of (relative_path, sha256) for up to max_files."""

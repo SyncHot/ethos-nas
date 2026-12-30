@@ -41,6 +41,7 @@ def _load_rejects(username: str) -> Set[str]:
         if isinstance(data, list):
             return set(str(x) for x in data)
     except Exception:
+        # harmless: rejects file may be corrupt or unreadable
         pass
     return set()
 

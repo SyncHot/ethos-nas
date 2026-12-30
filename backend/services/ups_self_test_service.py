@@ -138,5 +138,6 @@ async def stop_checker() -> None:
         try:
             await _task
         except asyncio.CancelledError:
+            # harmless: task cancelled intentionally
             pass
         _task = None

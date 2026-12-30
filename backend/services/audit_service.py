@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from backend.config import settings
-from backend.services import json_store
+from backend.services import json_store, task_registry
 
 logger = logging.getLogger("ethos-nas.services.audit_service")
 
@@ -130,7 +130,7 @@ async def _forward_event(event: dict, cfg: dict) -> None:
         # Webhook forwarding
         webhook_url = cfg.get("webhook_url")
         if webhook_url:
-            import aiohttp
+            import aiohttp  # type: ignore
             headers = cfg.get("webhook_headers", {})
             timeout = aiohttp.ClientTimeout(total=5)
             async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -171,8 +171,7 @@ def _append(events: list[dict]) -> None:
             for ev in events:
                 # schedule forwarding
                 try:
-                    import asyncio
-                    asyncio.create_task(_forward_event(ev, cfg))
+                    task_registry.spawn(_forward_event(ev, cfg))
                 except Exception:
                     logger.error("Forwarding task creation failed", exc_info=True)
     except Exception:  # noqa: BLE001 — auditing must never break the caller

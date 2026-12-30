@@ -14,7 +14,7 @@ from typing import Optional
 
 from backend.services import notifications_service
 
-logger = logging.getLogger("ethos-nas.services.antivirus")
+logger = logging.getLogger("ethos-nas.services.antivirus_service")
 AV_HOST = "127.0.0.1"
 AV_PORT = 8092
 AV_BASE = f"http://{AV_HOST}:{AV_PORT}"
@@ -62,7 +62,7 @@ async def trigger_scan(path: str, size_bytes: int = 0) -> Optional[str]:
         return None
     if not await is_av_available():
         logger.warning("AV on-access degraded: service unavailable for %s", path)
-        await notifications_service.emit_event(
+        notifications_service.emit_event(
             kind="av_degraded",
             title="Antivirus unavailable",
             message=f"On-access scan skipped for {path}: antivirus service not reachable.",
@@ -101,7 +101,7 @@ async def handle_scan_outcome(job_id: str, path: str, username: str):
         try:
             os.remove(path)
             logger.warning("AV on-access blocked infected file %s", path)
-            await notifications_service.emit_event(
+            notifications_service.emit_event(
                 kind="av_block",
                 title="Infected file blocked",
                 message=f"File {path} was removed after antivirus detection.",

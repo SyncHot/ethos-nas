@@ -30,7 +30,7 @@ RECYCLE_DIR_NAME = ".recycle"
 META_SUFFIX = ".meta.json"
 STORE_NAME = "share_recycle.json"
 
-def _store() -> json_store.JsonStore:
+def _store() -> Any:
     return json_store.get(settings.DATA_DIR / STORE_NAME, dict, version=1)
 
 def _now_iso() -> str:
@@ -149,6 +149,7 @@ def resolve_item(share_name: str, name: str) -> tuple[Path, Path, dict]:
         try:
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
         except Exception:
+            # harmless: meta file may be corrupt or empty
             pass
     return src, meta_file, meta
 

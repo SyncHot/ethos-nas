@@ -23,7 +23,7 @@ from backend.config import settings
 from backend.services import json_store, path_scope
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.fim")
+logger = logging.getLogger("ethos-nas.services.fim_service")
 
 DATA_DIR = settings.DATA_DIR
 RULES_FILE = DATA_DIR / "fim_rules.json"
@@ -156,7 +156,7 @@ def _scan_rule(rule: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not path.exists():
         return []
     baseline = _load_baseline()
-    rule_baseline = baseline.get(rule.get("id"), {})
+    rule_baseline = baseline.get(str(rule.get("id") or ""), {})
     stored_hashes = rule_baseline.get("hashes", {})
     drifts = []
     for root, dirs, files in os.walk(path):

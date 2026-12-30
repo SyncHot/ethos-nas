@@ -32,10 +32,10 @@ REPORT_DIR = Path(settings.DATA_DIR) / "reports"
 try:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
 except Exception:
+    # harmless: mkdir may fail if dir exists or permission issue
     pass
 
 _STORE_PATH = REPORT_DIR / "index.json"
-_store = json_store.get(_STORE_PATH, dict, version=1)
 
 
 def _reports_dir() -> Path:
@@ -237,7 +237,7 @@ def generate_report(report_id: str | None = None) -> Dict[str, Any]:
             title="Monthly Health Report",
             message=f"Health report {report_id} generated",
             source="health_report",
-            action=f"/api/health/report/{report_id}/html",
+            action={"label": "View report", "href": f"/api/health/report/{report_id}/html"},
         )
         # Also dispatch via external channels if configured
         notification_delivery.dispatch({

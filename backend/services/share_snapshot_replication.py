@@ -100,6 +100,7 @@ def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str,
         try:
             os.remove(key_path)
         except OSError:
+            # harmless: key file may already be gone
             pass
 
 def replicate_snapshot(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
