@@ -55,6 +55,7 @@ const GLYPHS = {
     // Shared Links — chain link
     'shared-links': '<path d="M10.5 13.5a4.5 4.5 0 0 0 6.8.5l2.2-2.2a4.5 4.5 0 0 0-6.4-6.4l-1.3 1.3"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.8-.5l-2.2 2.2a4.5 4.5 0 0 0 6.4 6.4l1.3 1.3"/>',
     podcast: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/><path d="M9 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/><path d="M17 9a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>',
+    fim: '<path d="M12 3l7.5 3v5.6c0 4.6-3.2 8.1-7.5 9.9-4.3-1.8-7.5-5.3-7.5-9.9V6L12 3Z"/><path d="M9 13l2 2 4-4"/>',
 };
 
 // Cohesive muted palette — every tile uses the same 135deg angle and a
@@ -83,6 +84,7 @@ export const APP_ICON_GRADIENTS = {
     sharing:    'linear-gradient(135deg,#2dd4bf,#0f766e)',
     'shared-links': 'linear-gradient(135deg,#60a5fa,#4338ca)',
     podcast:    'linear-gradient(135deg,#a855f7,#7c3aed)',
+    fim:       'linear-gradient(135deg,#f43f5e,#b91c3c)',
 };
 
 export const FALLBACK_GRADIENT = 'linear-gradient(135deg,#64748b,#475569)';
