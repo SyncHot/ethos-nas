@@ -78,27 +78,26 @@ class ValidateTorrentBodyTests(unittest.TestCase):
         self._write(b"<!DOCTYPE html>\n<html><head><title>pornolab.net</title></head>")
         reason = validate_torrent_body(self.path) or ""
         self.assertTrue(reason, "expected a rejection reason")
-        self.assertIn("HTML", reason)
-        self.assertIn("login", reason)
+        self.assertEqual(reason, "download.error.torrent.html_instead_of_torrent")
 
     def test_empty_body_rejected(self):
         self._write(b"")
         reason = validate_torrent_body(self.path) or ""
         self.assertTrue(reason, "expected a rejection reason")
-        self.assertIn("empty", reason)
+        self.assertEqual(reason, "download.error.torrent.empty")
 
     def test_corrupt_bencode_rejected(self):
         # Starts with the dict marker 'd' but is not parseable.
         self._write(b"d4:infogarbage-not-bencode")
         reason = validate_torrent_body(self.path) or ""
         self.assertTrue(reason, "expected a rejection reason")
-        self.assertIn("not a valid .torrent", reason)
+        self.assertEqual(reason, "download.error.torrent.invalid")
 
     def test_missing_file_rejected(self):
         os.unlink(self.path)
         reason = validate_torrent_body(self.path) or ""
         self.assertTrue(reason, "expected a rejection reason")
-        self.assertIn("cannot read", reason)
+        self.assertEqual(reason, "download.error.torrent.cannot_read")
 
 
 class WorkerWiringStaticTests(unittest.TestCase):
@@ -153,14 +152,14 @@ class WorkerWiringStaticTests(unittest.TestCase):
             self.assertTrue(looks_like_torrent(captured.get("content_type",""), captured.get("content_disposition",""), "movie.torrent"))
             reason = validate_torrent_body(dest)
             self.assertIsNotNone(reason)
-            self.assertIn("HTML instead of a .torrent file", reason)
+            self.assertEqual(reason, "download.error.torrent.html_instead_of_torrent")
             # Simulate router raise
             with self.assertRaises(RuntimeError) as ctx:
                 if looks_like_torrent(captured.get("content_type",""), captured.get("content_disposition",""), "movie.torrent"):
                     r = validate_torrent_body(dest)
                     if r:
                         raise RuntimeError(r)
-            self.assertIn("HTML instead of a .torrent file", str(ctx.exception))
+            self.assertEqual(str(ctx.exception), "download.error.torrent.html_instead_of_torrent")
         finally:
             try:
                 if os.path.exists(dest):

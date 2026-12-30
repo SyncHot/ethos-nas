@@ -161,28 +161,26 @@ def validate_torrent_body(path: str) -> str | None:
     try:
         size = os.path.getsize(path)
     except OSError as exc:
-        return f"cannot read the downloaded file for validation ({exc})"
+        return "download.error.torrent.cannot_read"
     if size == 0:
-        return "the server returned an empty body — no .torrent file was delivered"
+        return "download.error.torrent.empty"
     if size > _TORRENT_VALIDATION_MAX_BYTES:
-        return ("the downloaded file is too large to be a .torrent "
-                f"({size} bytes) — the server did not deliver torrent metadata")
+        return "download.error.torrent.too_large"
     try:
         with open(path, "rb") as fh:
             data = fh.read()
     except OSError as exc:
-        return f"cannot read the downloaded file for validation ({exc})"
+        return "download.error.torrent.cannot_read"
     if data.lstrip()[:1] != b"d":
         snippet = data[:80].decode("utf-8", "replace").strip().replace("\n", " ")
-        return ("the server returned HTML instead of a .torrent file — the site "
-                f'probably requires login (body starts with "{snippet}")')
+        return "download.error.torrent.html_instead_of_torrent"
     try:
         from backend.services.bencode import parse_torrent
         parse_torrent(data)
     except ValueError as exc:
-        return f"the downloaded file is not a valid .torrent ({exc})"
+        return "download.error.torrent.invalid"
     except Exception:  # noqa: BLE001 — any parser failure means "not a torrent"
-        return "the downloaded file is not a valid .torrent (the parser rejected it)"
+        return "download.error.torrent.parser_rejected"
     return None
 
 
