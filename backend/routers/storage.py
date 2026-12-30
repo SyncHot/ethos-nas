@@ -844,6 +844,18 @@ async def raid_add(req: RaidAddRequest) -> dict:
     return {"ok": True, "md": req.md, "disks": req.disks}
 
 
+@router.post("/raid/grow", dependencies=[Depends(require_admin)])
+async def raid_grow(req: RaidGrowRequest) -> dict:
+    """Grow/reshape a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.grow_raid, req.md, req.level, req.raid_devices)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "level": req.level, "raid_devices": req.raid_devices}
+
+
 @router.get("/raid/{md}", dependencies=[Depends(require_admin)])
 async def raid_detail(md: str) -> dict:
     """Array detail with per-member health via ``mdadm --detail`` (admin-only)."""

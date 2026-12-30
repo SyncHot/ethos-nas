@@ -1898,3 +1898,48 @@ async function openRaidCreateDialog() {
     }
     _runSection('raid');
 }
+
+async function openRaidGrowDialog(md) {
+    const values = await showFormModal({
+        title: `Grow RAID array ${md}`,
+        danger: true,
+        confirmLabel: 'Grow',
+        bodyHtml: `
+            <p style="${FIELD_DANGER}">${uiIcon('alert', ICON_SIZES.lg)} Growing a RAID array is destructive and may take hours. Data will be reshaped in-place; do not power off the host.</p>
+            <div style="${FIELD_LABEL}">Target level (1=RAID1, 5=RAID5, 6=RAID6)</div>
+            <input type="number" name="level" value="5" min="1" max="6" data-testid="storage-raid-grow-level" style="width:100%;margin-bottom:12px;">
+            <div style="${FIELD_LABEL}">Target raid devices count</div>
+            <input type="number" name="raid_devices" value="3" min="1" max="15" data-testid="storage-raid-grow-devices" style="width:100%;margin-bottom:12px;">
+            <p style="${FIELD_NOTE}">The array will be reshaped via mdadm --grow. Ensure disks have been added first and the filesystem is unmounted or supports online grow.</p>
+        `,
+        validate: (v) => {
+            const level = Number(v.level);
+            const raid_devices = Number(v.raid_devices);
+            if (![1,5,6].includes(level)) return 'Level must be 1, 5 or 6.';
+            if (!Number.isInteger(raid_devices) || raid_devices < 1) return 'Raid devices must be an integer >= 1.';
+            return null;
+        },
+    });
+    if (!values) return;
+    const level = Number(values.level);
+    const raid_devices = Number(values.raid_devices);
+    const task = startTask({
+        appId: 'storage',
+        title: `Growing RAID ${md}`,
+        detail: `mdadm --grow to level ${level} with ${raid_devices} devices…`,
+        testIdPrefix: 'raid-op',
+    });
+    try {
+        await apiRequest('/api/storage/raid/grow', { method: 'POST', body: { md, level, raid_devices } });
+        task.finish('done', { detail: `Grew ${md}` });
+        notify({ kind: 'success', message: `RAID array ${md} grew to level ${level} with ${raid_devices} devices` });
+    } catch (err) {
+        const msg = err?.detail || err?.message || 'Unknown error';
+        task.finish('failed', { detail: msg });
+        logError(`Storage: RAID grow ${md} failed`, msg);
+        notify({ kind: 'error', message: msg });
+        _runSection('raid');
+        return;
+    }
+    _runSection('raid');
+}

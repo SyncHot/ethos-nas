@@ -49,7 +49,7 @@ _DISK_RE = re.compile(
     r"^/dev/(?:sd[a-z][0-9]*|hd[a-z][0-9]*|vd[a-z][0-9]*"
     r"|nvme[0-9]+n[0-9]+(?:p[0-9]+)?|mmcblk[0-9]+(?:p[0-9]+)?)$"
 )
-_LEVELS = {1}  # RAID1 only — see module docstring.
+_LEVELS = {1, 5, 6}  # RAID1, RAID5, RAID6 — migration supported
 
 _ACTIONS = {
     "create": {"action", "md", "level", "disks"},
@@ -57,6 +57,7 @@ _ACTIONS = {
     "detail": {"action", "md"},
     "add": {"action", "md", "disks"},
     "remove": {"action", "md", "disks"},
+    "grow": {"action", "md", "level", "raid_devices"},
 
 }
 
@@ -151,8 +152,7 @@ def validate_request(request):
         raise HelperError("Invalid request")
     action = request.get("action")
     if not isinstance(action, str) or action not in _ACTIONS:
-        raise HelperError("action must be create, stop, detail, add or remove")
-        raise HelperError("action must be create, stop, detail or add")
+        raise HelperError("action must be create, stop, detail, add, remove or grow")
     if set(request) != _ACTIONS[action]:
         raise HelperError(f"invalid keys for action {action}")
     md = _validate_md(request["md"])
@@ -164,6 +164,16 @@ def validate_request(request):
         if _is_block_device(md):
             raise HelperError(f"array already exists: {md}")
         return {"action": action, "md": md, "level": level, "disks": disks}
+    if action == "grow":
+        level = request.get("level")
+        raid_devices = request.get("raid_devices")
+        if not isinstance(level, int) or level not in _LEVELS:
+            raise HelperError(f"level must be one of {_LEVELS}")
+        if not isinstance(raid_devices, int) or raid_devices < 1:
+            raise HelperError("raid_devices must be >= 1")
+        if not _is_block_device(md):
+            raise HelperError(f"array does not exist: {md}", code=3)
+        return {"action": action, "md": md, "level": level, "raid_devices": raid_devices}
     if action == "add":
         disks = _validate_add_disks(request["disks"])
         if not _is_block_device(md):
@@ -220,6 +230,15 @@ def handle_request(request):
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     if action == "stop":
         out = _run_mdadm(["--stop", md])
+        return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
+    if action == "grow":
+        args = [
+            "--grow",
+            md,
+            f"--level={req['level']}",
+            f"--raid-devices={req['raid_devices']}",
+        ]
+        out = _run_mdadm(args)
         return {"ok": True, "action": action, "md": md, "output": out.strip()[-400:]}
     if action == "add":
         args = ["--manage", md, "--add", *req["disks"]]

@@ -286,6 +286,18 @@ def remove_member(md: str, disks: list[str]) -> dict:
     return result
 
 
+def grow_raid(md: str, level: int, raid_devices: int) -> dict:
+    """Grow/reshape a RAID array through the root helper."""
+    md_path = normalize_md(md)
+    if not isinstance(level, int) or level < 1:
+        raise ValueError("level must be an integer >= 1")
+    if not isinstance(raid_devices, int) or raid_devices < 1:
+        raise ValueError("raid_devices must be an integer >= 1")
+    result = _run_helper({"action": "grow", "md": md_path, "level": level, "raid_devices": raid_devices})
+    logger.info("grew RAID array %s to level %s with %s devices", md_path, level, raid_devices)
+    return result
+
+
 # ── mdadm --detail parsing (per-member health, issue #516) ───────────────────
 
 _DETAIL_STATE_RE = re.compile(r"^\s*State\s*:\s*(?P<state>.+?)\s*$", re.MULTILINE)
