@@ -27,14 +27,18 @@ logger = logging.getLogger("ethos-nas.services.share_snapshot_replication")
 
 _STORE_PATH = settings.DATA_DIR / "share_snapshot_replication.json"
 
+
 def _default_state() -> dict:
     return {"peers": [], "jobs": []}
+
 
 def _store():
     return json_store.get(_STORE_PATH, _default_state, version=1)
 
+
 def list_peers() -> list[dict]:
     return _store().load().get("peers", [])
+
 
 def add_peer(name: str, host: str, port: int, user: str, ssh_key: str, actor: str = "") -> dict:
     peers = _store().load().get("peers", [])
@@ -50,13 +54,16 @@ def add_peer(name: str, host: str, port: int, user: str, ssh_key: str, actor: st
         "actor": actor,
     }
     peers.append(peer)
+
     def _mutate(data: dict) -> dict:
         data.setdefault("peers", []).append(peer)
         return peer
+
     _store().update(_mutate)
     audit_service.record("snapshot_replication.peer.add", user=actor, target=peer_id)
     emit_event("snapshot_replication", f"Peer added: {name}", source="snapshot-replication")
     return peer
+
 
 def delete_peer(peer_id: str, actor: str = "") -> dict:
     data = _store().load()
@@ -68,12 +75,14 @@ def delete_peer(peer_id: str, actor: str = "") -> dict:
     audit_service.record("snapshot_replication.peer.delete", user=actor, target=peer_id)
     return {"ok": True}
 
+
 def _get_peer(peer_id: str) -> dict:
     peers = _store().load().get("peers", [])
     for p in peers:
         if p.get("id") == peer_id:
             return p
     raise KeyError(f"Peer not found: {peer_id}")
+
 
 def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str, str]:
     host = peer["host"]
@@ -88,7 +97,10 @@ def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str,
     os.chmod(key_path, 0o600)
     remote = f"{user}@{host}:{dest_path}"
     cmd = [
-        "rsync", "-aH", "--delete", "-e",
+        "rsync",
+        "-aH",
+        "--delete",
+        "-e",
         f"ssh -i {key_path} -p {port} -o StrictHostKeyChecking=accept-new -o BatchMode=yes",
         src_path + "/",
         remote,
@@ -100,7 +112,9 @@ def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str,
         try:
             os.remove(key_path)
         except OSError:
+            # harmless: key file may already be gone
             pass
+
 
 def replicate_snapshot(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
     snapshots = share_snapshots._store().load().get("snapshots", [])
@@ -121,7 +135,9 @@ def replicate_snapshot(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
         rc, out, err = _run_ssh_rsync(snap_path, dest_path, peer)
     except Exception as exc:
         logger.error("Replication failed for %s to peer %s", snapshot_id, peer_id, exc_info=True)
-        emit_event("snapshot_replication", f"Replication failed for {snapshot_id}", str(exc), source="snapshot-replication")
+        emit_event(
+            "snapshot_replication", f"Replication failed for {snapshot_id}", str(exc), source="snapshot-replication"
+        )
         raise share_snapshots.SnapshotError(f"Replication failed: {exc}", 500)
     if rc != 0:
         msg = err.strip()[:300] if err else "rsync error"
@@ -139,16 +155,22 @@ def replicate_snapshot(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
         "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "actor": actor,
     }
+
     def _mutate(data: dict) -> dict:
         data.setdefault("jobs", []).append(job)
         return job
+
     _store().update(_mutate)
     audit_service.record("snapshot_replication.replicate", user=actor, target=f"{snapshot_id}->{peer_id}")
-    emit_event("snapshot_replication", f"Snapshot {snapshot_id} replicated to {peer['name']}", source="snapshot-replication")
+    emit_event(
+        "snapshot_replication", f"Snapshot {snapshot_id} replicated to {peer['name']}", source="snapshot-replication"
+    )
     return {"ok": True, "job": job}
+
 
 def list_jobs() -> list[dict]:
     return _store().load().get("jobs", [])
+
 
 async def replicate_snapshot_async(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
     return await asyncio.to_thread(replicate_snapshot, snapshot_id, peer_id, actor)

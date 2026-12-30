@@ -10,7 +10,10 @@ DELETE /api/auth/webauthn/credentials/{id}
 GET  /api/auth/webauthn/status
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, Header, Request
+
+logger = logging.getLogger("ethos-nas.routers.webauthn")
 from pydantic import BaseModel
 
 from backend.services import webauthn_service, audit_service

@@ -71,14 +71,14 @@ async def snapshot_vm(schedule: dict, workspace: str, previous: Optional[dict], 
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_file = dest_dir / f"{safe_name(vm_id)}.qcow2"
     # Copy via rsync for hardlink support
-    rc, text = await run(["rsync", "-aH", "--numeric-ids", str(disk_path), str(dest_file)], op=op, capture=True)
+    rc, out, err = await run(["rsync", "-aH", "--numeric-ids", str(disk_path), str(dest_file)], op=op, capture=True)
     if rc != 0:
         # try restart before raising
         try:
             await start_vm(vm_id, op)
         except Exception:
-            pass
-        raise RuntimeError(f"VM disk copy failed for {vm_id}: {text.decode(errors='replace')[-300:]}")
+            logger.error("Could not restart VM %s after failed backup copy", vm_id, exc_info=True)
+        raise RuntimeError(f"VM disk copy failed for {vm_id}: {out.decode(errors='replace')[-300:]}")
 
     size = dest_file.stat().st_size
     # Restart
@@ -109,10 +109,10 @@ async def restore_vm(schedule: dict, gen_dir: str, op: OperationHandle) -> dict:
     await stop_vm(vm_id, op)
     await asyncio.sleep(1)
     # Copy back
-    rc, text = await run(["rsync", "-aH", "--numeric-ids", str(disk_src), str(disk_dst)], op=op, capture=True)
+    rc, out, err = await run(["rsync", "-aH", "--numeric-ids", str(disk_src), str(disk_dst)], op=op, capture=True)
     if rc != 0:
         await start_vm(vm_id, op)
-        raise RuntimeError(f"VM disk restore failed for {vm_id}: {text.decode(errors='replace')[-300:]}")
+        raise RuntimeError(f"VM disk restore failed for {vm_id}: {out.decode(errors='replace')[-300:]}")
     # Register disk back in VMM – for now we assume the VM record points to the same path.
     await start_vm(vm_id, op)
     return {"vm_id": vm_id, "restored": True}

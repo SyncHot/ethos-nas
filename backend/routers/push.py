@@ -9,7 +9,10 @@ All endpoints require JWT except /api/push/key which is public.
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional
+
+logger = logging.getLogger("ethos-nas.routers.push")
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel

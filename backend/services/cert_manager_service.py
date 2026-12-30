@@ -22,7 +22,7 @@ from cryptography.x509.oid import NameOID
 from backend.config import settings
 from backend.services.notifications_service import emit_event
 
-logger = logging.getLogger("ethos-nas.services.cert_manager")
+logger = logging.getLogger("ethos-nas.services.cert_manager_service")
 
 _DATA_FILE = settings.DATA_DIR / "certificates.json"
 _CERT_DIR = settings.DATA_DIR / "certs"
@@ -66,10 +66,11 @@ def _parse_pem_cert(pem_path: Path) -> Dict[str, Any]:
     cert = x509.load_pem_x509_certificate(data)
     names = []
     try:
-        for san in cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value:
+        for san in cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value:  # type: ignore[attr-defined]
             if isinstance(san, x509.DNSName):
                 names.append(san.value)
     except Exception:
+        # harmless: SAN extension may be missing
         pass
     if not names:
         try:
@@ -175,9 +176,12 @@ def request_acme(domain: str, service: str = "core-ui") -> Dict[str, Any]:
     store.setdefault("bindings", {})[service] = cert_id
     _save(store)
 
-    emit_event(kind="certificate_issued", title="Certificate issued",
-               message=f"ACME certificate for {domain} ({service}) issued, expires in {days_left} days.",
-               source="cert_manager")
+    emit_event(
+        kind="certificate_issued",
+        title="Certificate issued",
+        message=f"ACME certificate for {domain} ({service}) issued, expires in {days_left} days.",
+        source="cert_manager",
+    )
     logger.info("ACME cert issued for %s/%s id=%s", service, domain, cert_id)
     return entry
 
@@ -194,9 +198,12 @@ def bind_cert(service: str, cert_id: str) -> bool:
     store.setdefault("bindings", {})[service] = cert_id
     cert["service"] = service
     _save(store)
-    emit_event(kind="certificate_bound", title="Certificate bound",
-               message=f"Certificate {cert_id} bound to service {service}.",
-               source="cert_manager")
+    emit_event(
+        kind="certificate_bound",
+        title="Certificate bound",
+        message=f"Certificate {cert_id} bound to service {service}.",
+        source="cert_manager",
+    )
     logger.info("Bound cert %s to service %s", cert_id, service)
     return True
 
@@ -209,6 +216,11 @@ def get_binding(service: str) -> Optional[Dict[str, Any]]:
     return get_cert(cert_id)
 
 
+def get_bindings() -> Dict[str, Any]:
+    store = _load()
+    return dict(store.get("bindings", {}))
+
+
 def check_expiring(threshold_days: int = 30) -> List[Dict[str, Any]]:
     store = _load()
     now = int(time.time())
@@ -218,7 +230,10 @@ def check_expiring(threshold_days: int = 30) -> List[Dict[str, Any]]:
         c["days_left"] = days_left
         if days_left <= threshold_days:
             expiring.append(c)
-            emit_event(kind="certificate_expiring", title="Certificate expiring soon",
-                       message=f"Certificate for {c.get('domain','')} expires in {days_left} days.",
-                       source="cert_manager")
+            emit_event(
+                kind="certificate_expiring",
+                title="Certificate expiring soon",
+                message=f"Certificate for {c.get('domain', '')} expires in {days_left} days.",
+                source="cert_manager",
+            )
     return expiring

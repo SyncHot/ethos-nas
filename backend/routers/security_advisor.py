@@ -1,6 +1,9 @@
 """EthOS NAS — Security Advisor API."""
 
+import logging
 from fastapi import APIRouter, HTTPException, Depends
+
+logger = logging.getLogger("ethos-nas.routers.security_advisor")
 from typing import Any
 
 from backend.config import settings

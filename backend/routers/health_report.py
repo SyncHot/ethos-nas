@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException
+
+logger = logging.getLogger("ethos-nas.routers.health_report")
 from fastapi.responses import FileResponse
 
 from backend.services import health_report_service as hrs

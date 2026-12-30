@@ -1,8 +1,11 @@
 """Endpoint backup API router."""
 
 import asyncio
+import logging
 import os
 from fastapi import APIRouter, Depends, HTTPException
+
+logger = logging.getLogger("ethos-nas.routers.endpoint_backup")
 
 from backend.routers.auth import require_admin
 from backend.services.backup_proc import OperationHandle

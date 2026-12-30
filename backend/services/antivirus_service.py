@@ -14,13 +14,14 @@ from typing import Optional
 
 from backend.services import notifications_service
 
-logger = logging.getLogger("ethos-nas.services.antivirus")
+logger = logging.getLogger("ethos-nas.services.antivirus_service")
 AV_HOST = "127.0.0.1"
 AV_PORT = 8092
 AV_BASE = f"http://{AV_HOST}:{AV_PORT}"
 AV_TIMEOUT = 5.0
 MAX_SCAN_SIZE_MB = 100  # perf guard
 SCAN_QUEUE = asyncio.Queue()
+
 
 def _http_get(url: str) -> tuple[int, dict]:
     req = urllib.request.Request(url, method="GET")
@@ -33,6 +34,7 @@ def _http_get(url: str) -> tuple[int, dict]:
         return e.code, {}
     except Exception:
         return 0, {}
+
 
 def _http_post(url: str, payload: dict) -> tuple[int, dict]:
     data = json.dumps(payload).encode("utf-8")
@@ -52,9 +54,11 @@ def _http_post(url: str, payload: dict) -> tuple[int, dict]:
     except Exception:
         return 0, {}
 
+
 async def is_av_available() -> bool:
     status, _ = await asyncio.to_thread(_http_get, f"{AV_BASE}/api/health")
     return status in (200, 503)
+
 
 async def trigger_scan(path: str, size_bytes: int = 0) -> Optional[str]:
     if size_bytes > 0 and size_bytes > MAX_SCAN_SIZE_MB * 1024 * 1024:
@@ -62,7 +66,7 @@ async def trigger_scan(path: str, size_bytes: int = 0) -> Optional[str]:
         return None
     if not await is_av_available():
         logger.warning("AV on-access degraded: service unavailable for %s", path)
-        await notifications_service.emit_event(
+        notifications_service.emit_event(
             kind="av_degraded",
             title="Antivirus unavailable",
             message=f"On-access scan skipped for {path}: antivirus service not reachable.",
@@ -78,6 +82,7 @@ async def trigger_scan(path: str, size_bytes: int = 0) -> Optional[str]:
     logger.warning("AV on-access trigger failed for %s: status %s", path, status)
     return None
 
+
 async def poll_scan_result(job_id: str, timeout: float = 30.0):
     deadline = asyncio.get_event_loop().time() + timeout
     while True:
@@ -91,6 +96,7 @@ async def poll_scan_result(job_id: str, timeout: float = 30.0):
             return data
         await asyncio.sleep(1.0)
 
+
 async def handle_scan_outcome(job_id: str, path: str, username: str):
     result = await poll_scan_result(job_id, timeout=30.0)
     if not result:
@@ -98,10 +104,11 @@ async def handle_scan_outcome(job_id: str, path: str, username: str):
     infected = result.get("result", {}).get("infected", [])
     if infected:
         import os
+
         try:
             os.remove(path)
             logger.warning("AV on-access blocked infected file %s", path)
-            await notifications_service.emit_event(
+            notifications_service.emit_event(
                 kind="av_block",
                 title="Infected file blocked",
                 message=f"File {path} was removed after antivirus detection.",
@@ -112,6 +119,7 @@ async def handle_scan_outcome(job_id: str, path: str, username: str):
             logger.warning("AV on-access file already gone %s", path)
         except Exception as exc:
             logger.error("AV on-access removal failed for %s: %s", path, exc)
+
 
 def get_queue_metrics():
     return {"queued": SCAN_QUEUE.qsize()}
