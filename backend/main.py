@@ -40,6 +40,7 @@ from backend.routers.terminal import router as terminal_router
 from backend.routers.auth import router as auth_router
 from backend.routers.users import router as users_router
 from backend.routers.groups import router as groups_router
+from backend.routers.webauthn import router as webauthn_router
 from backend.routers.setup import router as setup_router
 from backend.routers.backup import router as backup_router
 from backend.routers.endpoint_backup import router as endpoint_backup_router
@@ -917,6 +918,7 @@ app.include_router(files_versions_router, prefix="/api/files", tags=["Files Vers
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
 app.include_router(files_upload_router, prefix="/api/files", tags=["Files Upload"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(webauthn_router, prefix="/api/auth/webauthn", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
