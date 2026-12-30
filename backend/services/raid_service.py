@@ -60,6 +60,7 @@ _MEMBER_RE = re.compile(
 _BLOCKS_RE = re.compile(r"^(?P<blocks>\d+)\s+blocks\b")
 _DISK_COUNT_RE = re.compile(r"\[(?P<active>\d+)/(?P<total>\d+)\]")
 _STATUS_FLAGS_RE = re.compile(r"\[(?P<flags>[U_ ]+)\]\s*$")
+_SYNC_RE = re.compile(r"(?P<action>recover|resync|reshape|check)\s*=\s*(?P<percent>[\d\.]+)%")
 
 _ROLE_BY_FLAG = {"S": "spare", "F": "faulty", "W": "write-mostly", "_": "removed"}
 
@@ -126,6 +127,8 @@ def parse_mdstat(text: str) -> list[dict]:
                 "total_disks": None,
                 "status_flags": "",
                 "members": [],
+                "sync_percent": None,
+                "sync_action": None,
             }
             arrays.append(current)
             for token in members:
@@ -139,18 +142,23 @@ def parse_mdstat(text: str) -> list[dict]:
             continue
         stripped = line.strip()
         blocks_match = _BLOCKS_RE.match(stripped)
-        if not blocks_match:
-            continue
-        blocks = int(blocks_match.group("blocks"))
-        current["blocks"] = blocks
-        current["size_bytes"] = blocks * 1024  # mdstat blocks are 1 KiB
-        counts = _DISK_COUNT_RE.search(stripped)
-        if counts:
-            current["active_disks"] = int(counts.group("active"))
-            current["total_disks"] = int(counts.group("total"))
-        flags = _STATUS_FLAGS_RE.search(stripped)
-        if flags:
-            current["status_flags"] = flags.group("flags").strip()
+        if blocks_match:
+            blocks = int(blocks_match.group("blocks"))
+            current["blocks"] = blocks
+            current["size_bytes"] = blocks * 1024  # mdstat blocks are 1 KiB
+            counts = _DISK_COUNT_RE.search(stripped)
+            if counts:
+                current["active_disks"] = int(counts.group("active"))
+                current["total_disks"] = int(counts.group("total"))
+            flags = _STATUS_FLAGS_RE.search(stripped)
+            if flags:
+                current["status_flags"] = flags.group("flags").strip()
+        else:
+            # Try to parse sync/recover/reshape progress from mdstat continuation lines
+            sync_match = _SYNC_RE.search(stripped)
+            if sync_match:
+                current["sync_percent"] = float(sync_match.group("percent"))
+                current["sync_action"] = sync_match.group("action")
 
     for array in arrays:
         array["degraded"] = _is_degraded(array)
@@ -348,7 +356,7 @@ def array_detail(md: str) -> dict:
     return {"md": md_path, **detail}
 
 
-def _spare_store() -> json_store.JSONStore:
+def _spare_store():
     return json_store.get(_SPARE_STORE_PATH, dict, version=1)
 
 

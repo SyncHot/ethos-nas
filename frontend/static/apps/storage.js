@@ -19,6 +19,7 @@ const SECTIONS = [
     { id: 'shares', label: 'Shares', title: 'Shared Folders', subtitle: 'Per-folder usage and quota limits (admin).', testId: 'storage-tab-shares' },
     { id: 'usb', label: 'USB', title: 'USB Storage', subtitle: 'Removable drives, partitions and mount state.', testId: 'storage-tab-usb' },
     { id: 'snapshots', label: 'Snapshots', title: 'Snapshots (btrfs/zfs)', subtitle: 'Browse, restore and roll back filesystem snapshots.', testId: 'storage-tab-snapshots' },
+    { id: 'zfs', label: 'ZFS', title: 'ZFS Management', subtitle: 'Datasets, pools, replication and statistics (admin).', testId: 'storage-tab-zfs' },
     { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
     { id: 'maintenance', label: 'Maintenance', title: 'Caches & Cleanup', subtitle: 'Cache areas, recycle-bin retention and the danger zone.', testId: 'storage-tab-maintenance' },
 ];
@@ -496,6 +497,7 @@ const LOADERS = {
     shares: loadSharesTab,
     usb: loadUsbTab,
     snapshots: loadSnapshotsTab,
+    zfs: loadZfsTab,
     users: loadUsersTab,
     maintenance: loadMaintenanceTab,
 };
@@ -1206,6 +1208,141 @@ async function loadSnapshotsTab(isCurrent) {
     }
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// ZFS Management (#656)
+// ════════════════════════════════════════════════════════════════════════════
+
+async function loadZfsTab(isCurrent) {
+    const content = shell.view;
+    if (!isAdmin()) {
+        content.innerHTML = errorState({ detail: 'Admin access required — ZFS management is admin only.' });
+        shell.setStatus('');
+        return;
+    }
+    content.innerHTML = skeletonRows(4);
+    shell.setStatus('Loading ZFS…');
+    try {
+        const poolsData = await apiRequest('/api/storage/zfs/pools');
+        if (!isCurrent()) return;
+        const pools = poolsData.pools || [];
+        if (!pools.length) {
+            content.innerHTML = emptyState({
+                icon: 'disk',
+                title: 'No ZFS pools detected',
+                hint: 'Create a pool with zpool create or import an existing one.',
+            });
+            shell.setStatus('');
+            return;
+        }
+        const poolOptions = pools.map(p => `<option value="${escapeAttr(p.name)}">${escapeHtml(p.name)} — ${escapeHtml(p.health)}</option>`).join('');
+        content.innerHTML = `
+            <div class="ui-panel" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <label for="zfs-pool-select" style="font-size:12px;color:var(--text-2);">Pool</label>
+                <select id="zfs-pool-select" class="ethos-modal-input" aria-label="Pool" data-testid="zfs-pool-select" style="min-width:240px;">${poolOptions}</select>
+                <button class="ui-btn small" data-class="zfs-refresh" data-testid="zfs-refresh">Refresh</button>
+            </div>
+            <div id="zfs-pools-list" data-testid="zfs-pools-list"></div>
+            <div id="zfs-datasets-list" data-testid="zfs-datasets-list" style="margin-top:16px;"></div>
+        `;
+        const select = content.querySelector('#zfs-pool-select');
+        const poolsListEl = content.querySelector('#zfs-pools-list');
+        const datasetsListEl = content.querySelector('#zfs-datasets-list');
+        const loadPools = async () => {
+            if (!poolsListEl) return;
+            poolsListEl.innerHTML = skeletonRows(3);
+            try {
+                const statsData = await apiRequest(`/api/storage/zfs/pool/${encodeURIComponent(select.value)}/stats`);
+                const stats = statsData.stats || {};
+                poolsListEl.innerHTML = `<div class="ui-panel"><h3>Pool ${escapeHtml(select.value)} stats</h3><dl class="ui-kv">
+                    <div><dt>Health</dt><dd>${escapeHtml(pools.find(p=>p.name===select.value)?.health||'—')}</dd></div>
+                    <div><dt>Size</dt><dd>${escapeHtml(pools.find(p=>p.name===select.value)?.size||'—')}</dd></div>
+                    <div><dt>Allocated</dt><dd>${escapeHtml(pools.find(p=>p.name===select.value)?.alloc||'—')}</dd></div>
+                    <div><dt>Free</dt><dd>${escapeHtml(pools.find(p=>p.name===select.value)?.free||'—')}</dd></div>
+                    <div><dt>Compression</dt><dd>${escapeHtml(stats.compression||'—')}</dd></div>
+                    <div><dt>Dedup</dt><dd>${escapeHtml(stats.dedup||'—')}</dd></div>
+                    <div><dt>Autoexpand</dt><dd>${escapeHtml(stats.autoexpand||'—')}</dd></div>
+                </dl></div>`;
+            } catch (e) {
+                poolsListEl.innerHTML = errorState({ detail: e?.detail || 'Failed to load pool stats' });
+            }
+        };
+        const loadDatasets = async () => {
+            if (!datasetsListEl) return;
+            datasetsListEl.innerHTML = skeletonRows(3);
+            try {
+                const dsData = await apiRequest(`/api/storage/zfs/datasets?${new URLSearchParams({ pool: select.value })}`);
+                const datasets = dsData.datasets || [];
+                if (!datasets.length) {
+                    datasetsListEl.innerHTML = emptyState({ icon: 'folder', title: 'No datasets', hint: 'Create a dataset with the button below.' });
+                    return;
+                }
+                const rows = datasets.map(ds => `
+                    <tr data-testid="zfs-dataset-row-${escapeAttr(ds.name)}">
+                        <td>${escapeHtml(ds.name)}</td>
+                        <td>${escapeHtml(ds.type||'—')}</td>
+                        <td>${escapeHtml(ds.mountpoint||'—')}</td>
+                        <td>${escapeHtml(ds.used||'—')}</td>
+                        <td>${escapeHtml(ds.compressratio||'—')}</td>
+                        <td>${escapeHtml(ds.dedupratio||'—')}</td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <button class="ui-btn small" data-class="zfs-destroy" data-name="${escapeAttr(ds.name)}" data-testid="zfs-destroy-${escapeAttr(ds.name)}">Destroy</button>
+                        </td>
+                    </tr>`).join('');
+                datasetsListEl.innerHTML = `<div class="ui-panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3>Datasets</h3><button class="ui-btn small" data-class="zfs-create" data-testid="zfs-create">Create dataset</button></div><div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Type</th><th>Mountpoint</th><th>Used</th><th>Compress</th><th>Dedup</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+                datasetsListEl.querySelectorAll('[data-class="zfs-destroy"]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const name = btn.dataset.name;
+                        showConfirm({
+                            title: 'Destroy dataset',
+                            message: `Are you sure you want to destroy ${name}? This cannot be undone.`,
+                            confirmText: 'Destroy',
+                            onConfirm: async () => {
+                                try {
+                                    await apiRequest('/api/storage/zfs/datasets/destroy', { method: 'POST', body: JSON.stringify({ name, recursive: true }) });
+                                    notify({ kind: 'success', title: 'Dataset destroyed', message: name });
+                                    loadDatasets();
+                                } catch (e) {
+                                    showAlert({ title: 'Error', message: e?.detail || 'Failed to destroy dataset' });
+                                }
+                            }
+                        });
+                    });
+                });
+                datasetsListEl.querySelector('[data-class="zfs-create"]')?.addEventListener('click', () => {
+                    showFormModal({
+                        title: 'Create ZFS dataset',
+                        fields: [
+                            { name: 'name', label: 'Dataset name (pool/dataset)', type: 'text', required: true },
+                            { name: 'mountpoint', label: 'Mountpoint (optional)', type: 'text' }
+                        ],
+                        onSubmit: async (values) => {
+                            try {
+                                await apiRequest('/api/storage/zfs/datasets/create', { method: 'POST', body: JSON.stringify(values) });
+                                notify({ kind: 'success', title: 'Dataset created', message: values.name });
+                                loadDatasets();
+                            } catch (e) {
+                                showAlert({ title: 'Error', message: e?.detail || 'Failed to create dataset' });
+                            }
+                        }
+                    });
+                });
+            } catch (e) {
+                datasetsListEl.innerHTML = errorState({ detail: e?.detail || 'Failed to load datasets' });
+            }
+        };
+        select.addEventListener('change', () => { loadPools(); loadDatasets(); });
+        content.querySelector('[data-class="zfs-refresh"]')?.addEventListener('click', () => { loadPools(); loadDatasets(); });
+        await loadPools();
+        await loadDatasets();
+        shell.setStatus('');
+    } catch (err) {
+        if (!isCurrent()) return;
+        content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Failed to load ZFS' });
+        wireStateActions(content, { retry: () => _runSection('zfs') });
+        shell.setStatus('');
+    }
+}
+
 function _renderSnapshotList(listEl, snapshots, mountpoint) {
     if (!snapshots.length) {
         listEl.innerHTML = emptyState({ icon: 'camera', title: 'No snapshots on this volume', hint: 'Create one with your snapshot tool (snapper/timeshift/zfs auto-snap) — it will show up here.' });
@@ -1506,6 +1643,9 @@ function _raidArrayCard(array, scrubInfo, spares = []) {
     const scrubLabel = scrubStatus === 'running' ? 'Scrubbing…' : mismatch > 0 ? `Mismatches: ${mismatch}` : 'Scrub OK';
     const spareInfo = spares.length ? `<span class="ui-tag is-info" data-testid="storage-raid-spare-${safe}">${spares.length} spare${spares.length > 1 ? 's' : ''}</span>` : '<span class="ui-muted">No spares assigned</span>';
     const spareList = spares.length ? spares.map(s => `<span class="ui-tag is-warn">${escapeHtml(s)}</span>`).join(' ') : '';
+    const syncPercent = array.sync_percent != null ? `${array.sync_percent}%` : null;
+    const syncAction = array.sync_action ? `${array.sync_action}` : null;
+    const syncRow = syncPercent ? `<div class="ui-row" style="margin-top:6px;"><span class="ui-muted">Sync:</span> <span class="ui-tag is-warn" data-testid="storage-raid-sync-${safe}">${syncAction ? escapeHtml(syncAction) + ' ' : ''}${escapeHtml(syncPercent)}</span></div>` : '';
     return `<section class="ui-panel" data-testid="storage-raid-${safe}">
         <div class="ui-toolbar">
             <div>
@@ -1516,6 +1656,7 @@ function _raidArrayCard(array, scrubInfo, spares = []) {
         </div>
         <div class="ui-panel-body">
             <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+            ${syncRow}
             <div class="ui-row" style="margin-top:6px;">
                 <span class="ui-tag ${scrubTone}" data-testid="storage-raid-scrub-${safe}">${scrubLabel}</span>
                 <span class="ui-muted" style="font-size:12px;">Last scrub: ${escapeHtml(lastScrub)}</span>
