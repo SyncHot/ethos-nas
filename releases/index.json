@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T15:12:09+00:00",
+  "generated_at": "2026-12-30T17:11:31+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "50b395ee",
-    "git_sha_full": "50b395eebe40ef8e4fc1f7a2955ef41ff67f35cf",
-    "build": 1811,
-    "released_at": "2026-12-30T15:12:09+00:00",
-    "notes": "Auto-release for ticket #92490",
+    "git_sha": "278143cd",
+    "git_sha_full": "278143cd17406287e7c5fb21eb76e3debce9a9cc",
+    "build": 1815,
+    "released_at": "2026-12-30T17:11:31+00:00",
+    "notes": "Auto-release for ticket #97096",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "fe66f891129aa6162cec5158017c03502d701c258e98e43ef061eea3602a88ff",
-    "artifact_size": 14785306
+    "sha256": "f189f3fc19b9374007669c9a5c3f39ed017b77d75924669e34149c00bd55296d",
+    "artifact_size": 14786009
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "278143cd",
+      "git_sha_full": "278143cd17406287e7c5fb21eb76e3debce9a9cc",
+      "build": 1815,
+      "released_at": "2026-12-30T17:11:31+00:00",
+      "notes": "Auto-release for ticket #97096",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "f189f3fc19b9374007669c9a5c3f39ed017b77d75924669e34149c00bd55296d",
+      "artifact_size": 14786009
+    },
     {
       "version": "2.93.16",
       "git_sha": "50b395ee",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.8.tar.gz",
       "sha256": "4f66f8f9c52a2a23d1c44d4fe6122757649915c2643a41c65992c480ece866bb",
       "artifact_size": 14015700
-    },
-    {
-      "version": "2.93.7",
-      "git_sha": "c2e35ad",
-      "git_sha_full": "c2e35ad828277614c58435e7fc274d188a1b45e5",
-      "build": 1513,
-      "released_at": "2026-12-29T06:32:00+00:00",
-      "notes": "Restart: the restart overlay waits for the server to stop before reloading (#751)",
-      "artifact": "dist/v2.93.7.tar.gz",
-      "sha256": "c6d85ac28b5de2fd943770ad20ea22c8ff96ea9a29b543d7495ba5bf0c90e7b9",
-      "artifact_size": 14012403
     }
   ]
 }
