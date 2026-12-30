@@ -87,7 +87,7 @@ def main() -> int:
         m = re.search(r"`([a-z0-9][a-z0-9-]*)`", cell)
         if not m:
             continue
-        if "(global skill)" in cell:
+        if "global skill" in cell.lower():
             global_listed.add(m.group(1))
         else:
             repo_listed.add(m.group(1))
