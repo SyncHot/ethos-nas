@@ -120,6 +120,10 @@ here as an exact backtick path. **CI fails on drift in either direction.**
 - `/api/gallery/sharpness-scan` — POST
 - `/api/gallery/tags` — GET
 - `/api/gallery/trash` — POST
+- `/api/gallery/import` — POST
+- `/api/gallery/auto-albums` — GET
+- `/api/gallery/auto-albums/refresh` — POST
+- `/api/gallery/auto-albums/reject` — POST
 
 Parity decision: the whole `/api/gallery` domain is Photos-app (web) only —
 the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
@@ -169,6 +173,8 @@ the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
 - `/api/music/state` — GET,PUT
 - `/api/music/stream` — GET
 - `/api/music/thumb` — GET
+- `/api/music/replaygain/scan` — POST
+- `/api/music/replaygain/status` — GET
 
 ### /api/sync
 
@@ -178,6 +184,13 @@ the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
 - `/api/sync/rename` — POST
 - `/api/sync/stat` — GET
 - `/api/sync/upload` — POST
+- `/api/sync/client/jobs` — POST
+- `/api/sync/client/pair` — POST
+- `/api/sync/client/pairing` — GET
+- `/api/sync/client/pause` — POST
+- `/api/sync/client/selective` — POST
+- `/api/sync/client/selective/{job_id}` — GET
+- `/api/sync/client/status` — GET
 
 ### /api/videos
 
@@ -207,6 +220,7 @@ the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
 - `/api/videos/stream` — GET
 - `/api/videos/subtitles` — GET
 - `/api/videos/subtitles/fetch` — POST
+- `/api/videos/subtitles/offset` — GET,POST
 - `/api/videos/subtitles/search` — GET
 - `/api/videos/thumbnail` — GET
 - `/api/videos/tmdb/image` — GET
