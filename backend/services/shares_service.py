@@ -162,6 +162,10 @@ def get_shares() -> list[dict]:
             "writable": not _share_is_read_only(config, section),
             "create_mask": config.get(section, "create mask", fallback=""),
             "directory_mask": config.get(section, "directory mask", fallback=""),
+            "signing": config.get(section, "server signing", fallback="no").lower() == "yes",
+            "encryption": config.get(section, "smb encrypt", fallback="no").lower() == "yes",
+            "multichannel": config.get(section, "multichannel support", fallback="no").lower() == "yes",
+            "fruit": config.get(section, "vfs objects", fallback="").split() and "fruit" in config.get(section, "vfs objects", fallback="").lower(),
         }
         shares.append(share)
     shares.sort(key=lambda s: s["name"])
@@ -349,6 +353,10 @@ def add_share(
     directory_mask: str = "0755",
     read_users: Optional[list[str]] = None,
     write_users: Optional[list[str]] = None,
+    signing: bool = False,
+    encryption: bool = False,
+    multichannel: bool = False,
+    fruit: bool = False,
 ) -> dict:
     """Add a new Samba share.
 
@@ -402,12 +410,18 @@ def add_share(
     }
     if parsed_valid_users:
         config[name]["valid users"] = " ".join(parsed_valid_users)
+    if signing:
+        config[name]["server signing"] = "yes"
+    if encryption:
+        config[name]["smb encrypt"] = "yes"
+    if multichannel:
+        config[name]["multichannel support"] = "yes"
+    if fruit:
+        _apply_fruit_options(config, name)
 
     _apply_user_acl(config, name, read_users, write_users)
 
     _apply_guest_write_fix(config, name)
-
-    _apply_fruit_options(config, name)
 
     _apply_config(config)
     return {"name": name, "path": path, "status": "added"}
@@ -425,6 +439,10 @@ def update_share(
     directory_mask: Optional[str] = None,
     read_users: Optional[list[str]] = None,
     write_users: Optional[list[str]] = None,
+    signing: Optional[bool] = None,
+    encryption: Optional[bool] = None,
+    multichannel: Optional[bool] = None,
+    fruit: Optional[bool] = None,
 ) -> dict:
     """Update an existing Samba share.
 
@@ -475,6 +493,28 @@ def update_share(
         config[name]["create mask"] = _validate_mask(create_mask, "Create mask")
     if directory_mask is not None:
         config[name]["directory mask"] = _validate_mask(directory_mask, "Directory mask")
+    if signing is not None:
+        if signing:
+            config[name]["server signing"] = "yes"
+        else:
+            config[name].pop("server signing", None)
+    if encryption is not None:
+        if encryption:
+            config[name]["smb encrypt"] = "yes"
+        else:
+            config[name].pop("smb encrypt", None)
+    if multichannel is not None:
+        if multichannel:
+            config[name]["multichannel support"] = "yes"
+        else:
+            config[name].pop("multichannel support", None)
+    if fruit is not None:
+        if fruit:
+            _apply_fruit_options(config, name)
+        else:
+            # Remove fruit options if disabled
+            for opt in ["vfs objects", "fruit:time machine", "fruit:metadata", "fruit:resource", "fruit:locking", "fruit:zeroconf", "afp read only", "fruit:time machine volume size"]:
+                config[name].pop(opt, None)
 
     read_users = _validate_acl_list(read_users)
     write_users = _validate_acl_list(write_users)
@@ -497,8 +537,6 @@ def update_share(
     # Self-heal: re-apply force user/group to the (possibly new) path owner so
     # public writable shares keep working after edits.
     _apply_guest_write_fix(config, name)
-
-    _apply_fruit_options(config, name)
 
     _apply_config(config)
     return {"name": name, "status": "updated"}
@@ -570,6 +608,8 @@ def _serialize_config(config: configparser.ConfigParser) -> str:
         config["global"]["security"] = "user"
     if "map to guest" not in config["global"]:
         config["global"]["map to guest"] = "bad user"
+    if "min protocol" not in config["global"]:
+        config["global"]["min protocol"] = "SMB2_10"
 
     import io
 
@@ -633,6 +673,8 @@ def _write_config(config: configparser.ConfigParser) -> None:
         config["global"]["security"] = "user"
     if "map to guest" not in config["global"]:
         config["global"]["map to guest"] = "bad user"
+    if "min protocol" not in config["global"]:
+        config["global"]["min protocol"] = "SMB2_10"
     _write_smb_content(_serialize_config(config))
 
 

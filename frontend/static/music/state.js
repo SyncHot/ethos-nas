@@ -80,6 +80,9 @@ export const ui = {
     markerA: null,          // A–B loop start (seconds)
     eqPreset: 'flat',
     plQuery: '',
+    replayGain: false,
+    crossfade: 0,
+    gapless: false,
 };
 
 export function apiPost(path, body) {
@@ -336,6 +339,16 @@ export async function persistPlaylists() {
 export async function startApp({ offlineOnly = false } = {}) {
     showApp();
     applyTheme();
+    // Load playback preferences
+    try {
+        ui.replayGain = localStorage.getItem('ethos.music.replayGain') === '1';
+    } catch {}
+    try {
+        ui.crossfade = Number(localStorage.getItem('ethos.music.crossfade')) || 0;
+    } catch {}
+    try {
+        ui.gapless = localStorage.getItem('ethos.music.gapless') === '1';
+    } catch {}
     setNetState(navigator.onLine === false ? 'offline' : 'online');
     await offline.initOffline((payload) => {
         updateDownloadsMenu();

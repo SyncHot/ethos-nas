@@ -110,7 +110,7 @@ async function openScheduleForm(editId) {
                 <div class="ui-field"><label>Remote name *</label><input name="remote" class="ui-input mono" value="${escapeAttr(existing?.remote || '')}"></div>
                 <div class="ui-field"><label>Remote path *</label><input name="remote_path" class="ui-input mono" value="${escapeAttr(existing?.remote_path || '')}"></div>
                 <div class="ui-field"><label>Direction</label>
-                    <select name="direction" class="ui-input">
+                    <select name="direction" class="ui-input" aria-label="Direction">
                         <option value="oneway_up" ${existing?.direction==='oneway_up'?'selected':''}>Upload</option>
                         <option value="oneway_down" ${existing?.direction==='oneway_down'?'selected':''}>Download</option>
                         <option value="twoway" ${existing?.direction==='twoway'?'selected':''}>Two-way sync</option>

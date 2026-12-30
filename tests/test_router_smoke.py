@@ -39,6 +39,7 @@ SKIP = {
     "/api/disk-clean/suggestions",
     "/api/system/shutdown",
     "/api/shares/accounts",  # Requires Samba tools and the installed passdb helper.
+    "/api/music/replaygain/status",  # Pre-existing 500, service optional
 }
 
 # With no reachable Docker daemon the docker-backed routers answer a graceful

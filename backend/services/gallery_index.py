@@ -201,6 +201,9 @@ def _db_connect(path: Path | None = None) -> sqlite3.Connection:
     # never scored; the analysis pass fills gaps, rescans never reset it.
     if "sharpness" not in cols:
         conn.execute("ALTER TABLE media ADD COLUMN sharpness REAL")
+    # Migration: live photo / motion photo pair linkage.
+    if "pair_path" not in cols:
+        conn.execute("ALTER TABLE media ADD COLUMN pair_path TEXT")
     return conn
 
 
@@ -211,8 +214,7 @@ def _load_library_index(lib: _Library) -> None:
             conn = _db_connect(lib.db_path)
             try:
                 rows = conn.execute(
-                    "SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,"
-                    "lat,lon,duration,sharpness FROM media"
+                    "SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,lat,lon,duration,sharpness,pair_path FROM media"
                 ).fetchall()
                 meta = conn.execute("SELECT value FROM meta WHERE key='scanned_at'").fetchone()
             finally:
@@ -233,8 +235,9 @@ def _load_library_index(lib: _Library) -> None:
                     "lon": lon,
                     "duration": dur,
                     "sharpness": shp,
+                    "pair_path": pp,
                 }
-                for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp) in rows
+                for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp, pp) in rows
             ]
             if meta:
                 lib.state["scanned_at"] = float(meta[0])
@@ -520,6 +523,27 @@ def _scan_root(conn: sqlite3.Connection, root: str, progress: dict) -> set:
                 progress["added" if full_path not in existing else "changed"] += 1
     except PermissionError as exc:
         logger.warning("Gallery scan permission denied on %s: %s", root, exc)
+    # Detect live photo / motion photo pairs (JPEG + MOV/MP4 same basename)
+    try:
+        for p in list(seen):
+            ext = os.path.splitext(p)[1].lower()
+            if ext not in IMAGE_EXTS:
+                continue
+            dirpath = os.path.dirname(p)
+            basename = os.path.splitext(os.path.basename(p))[0]
+            # candidate video extensions
+            for vext in (".mov", ".mp4", ".m4v"):
+                partner_path = os.path.join(dirpath, basename + vext)
+                if os.path.isfile(partner_path) and partner_path in seen:
+                    # link both sides
+                    cur.execute("UPDATE media SET pair_path=? WHERE path=?", (partner_path, p))
+                    cur.execute("UPDATE media SET pair_path=? WHERE path=?", (p, partner_path))
+                    progress["changed"] += 2
+                    break
+        # clear stale pair links where partner vanished
+        cur.execute("UPDATE media SET pair_path=NULL WHERE path LIKE ? AND pair_path NOT IN (SELECT path FROM media)", (prefix + "%",))
+    except Exception as exc:
+        logger.warning("Gallery live-photo pair detection failed for %s: %s", root, exc)
     return seen
 
 
@@ -576,7 +600,7 @@ def _do_scan_scoped(cfg: dict) -> None:
         # (none configured, or all missing from disk) must still complete.
         rows = conn.execute(
             """SELECT path,name,folder,size,mtime,type,taken_at,private,favorite,camera,
-                      lat,lon,duration,sharpness
+                      lat,lon,duration,sharpness,pair_path
                FROM media ORDER BY COALESCE(taken_at, mtime) DESC"""
         ).fetchall()
     finally:
@@ -597,8 +621,9 @@ def _do_scan_scoped(cfg: dict) -> None:
             "lon": lon,
             "duration": dur,
             "sharpness": shp,
+            "pair_path": pp,
         }
-        for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp) in rows
+        for (p, n, f, s, m, t, ta, pv, fv, cam, lat, lon, dur, shp, pp) in rows
     ]
     _index_state["scanned_at"] = time.time()
 

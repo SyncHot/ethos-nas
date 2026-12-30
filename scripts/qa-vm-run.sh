@@ -40,6 +40,10 @@
 # are never echoed or put in argv.
 set -euo pipefail
 
+# Prepend user-local bin to PATH so sshpass installed in ~/.local/bin is found
+# in non-interactive sessions on qwen4 (issue #733).
+export PATH="$HOME/.local/bin:$PATH"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 

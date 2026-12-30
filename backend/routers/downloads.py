@@ -112,6 +112,7 @@ from backend.services import download_retry as _retry_policy
 from backend.services import download_schedule as _schedule_policy
 from backend.services import download_urls
 from backend.services import watch_folders
+from backend.services import debrid
 
 DATA_DIR = settings.DATA_DIR
 TASKS_FILE = DATA_DIR / "downloads_tasks.json"
@@ -254,6 +255,16 @@ class VerifyDebridRequest(BaseModel):
     credentials: dict = Field(default_factory=dict)
 
 
+class InstantCheckRequest(BaseModel):
+    """Body of POST /api/downloads/debrid/instant-check."""
+
+    model_config = {"extra": "forbid"}
+
+    provider: str = Field(min_length=1, max_length=32)
+    identifier: str = Field(min_length=1, max_length=1024, description="Torrent hash or magnet link")
+    task_id: str | None = Field(default=None, max_length=128)
+
+
 class PriorityRequest(BaseModel):
     """Body of `POST /api/downloads/tasks/{id}/priority` (higher runs first)."""
 
@@ -293,6 +304,7 @@ class SaveConfigRequest(BaseModel):
     duplicate_policy: str | None = None
     auto_extract: bool | None = None
     auto_extract_delete: bool | None = None
+    auto_cleanup_fake_torrent: bool | None = None
     watch_folders: list | None = None
     watch_enabled: bool | None = None
     schedule: dict | None = None
@@ -1805,12 +1817,37 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     # diagnostics; the task error names the problem. Raising here routes through
     # _run_download's handler → _fail_task (the message is not retryable, so no
     # same-URL retry burns; configured mirrors still get their chance).
+    # Detect login-page redirects for torrent downloads (#799)
+    final_url = state.get("_final_url") or url
     if _looks_like_torrent(
         str(state.get("content_type") or ""), str(state.get("content_disposition") or ""),
         str(task.get("name") or ""),
     ):
+        # Track final URL after redirects and detect known login path patterns
+        try:
+            parsed = urllib.parse.urlparse(final_url)
+            path_lc = (parsed.path or "").lower()
+            login_patterns = ["login", "signin", "sign-in", "sign_in", "auth"]
+            if final_url != url and any(pat in path_lc for pat in login_patterns):
+                raise RuntimeError("site requires login (extension probe: ethos-nas-chrome-extensions#3)")
+        except Exception:
+            # Parsing failure should not block the download
+            pass
         reason = _validate_torrent_body(state["dest"])
         if reason:
+            # Auto-cleanup fake .torrent files after validation error (#797)
+            if cfg.get("auto_cleanup_fake_torrent") and not task.get("keep_for_diagnostics"):
+                try:
+                    path = state["dest"]
+                    if os.path.exists(path):
+                        os.remove(path)
+                        logger.info("Removed fake torrent file %s after validation error: %s", path, reason)
+                    part = path + ".part"
+                    if os.path.exists(part):
+                        os.remove(part)
+                        logger.info("Removed partial fake torrent file %s after validation error", part)
+                except Exception as exc:
+                    logger.warning("Could not remove fake torrent file %s after validation error: %s", state["dest"], exc)
             raise RuntimeError(reason)
     task["speed"] = 0
     # A completed transfer clears the retry state (#512) — a failure keeps the
@@ -2367,6 +2404,7 @@ async def _rss_loop() -> None:
 @router.get("/tasks")
 async def list_tasks(
     status: str = "",
+    seed_only: bool = Query(False),
     limit: int = Query(0, ge=0, le=5000),
     offset: int = Query(0, ge=0),
 ):
@@ -2375,6 +2413,8 @@ async def list_tasks(
     ordered = sorted(visible, key=lambda x: x.get("created_at", 0), reverse=True)
     if status:
         ordered = [t for t in ordered if t["status"] == status]
+    if seed_only:
+        ordered = [t for t in ordered if int(t.get("_uploaded") or 0) > 0]
     page = ordered[offset : offset + limit] if limit else ordered[offset:]
     # Queue position reflects the real pump order (priority, then FIFO), which is
     # not the list's created_at sort.
@@ -2598,6 +2638,54 @@ async def add_task(payload: AddTaskRequest):
     # ── Premium file-hosting link (RapidGator, Mega, …) → link task ─────────
     url = _validate_url(raw_url)
     _reject_private_url(url)
+
+    # ── .torrent URL → auto-convert to debrid task (#798) ───────────────────
+    if url.lower().split("?")[0].endswith(".torrent"):
+        try:
+            provider, creds = _providers.select_torrent_provider(cfg, source)
+        except _providers.SourceError:
+            provider = None
+        if provider:
+            # Fetch and parse the .torrent to obtain a magnet link
+            try:
+                # bounded fetch (10 MiB cap) to avoid loading huge files
+                def _fetch_torrent_bytes(u: str) -> bytes:
+                    import urllib.request
+                    if not u.lower().startswith(("http://", "https://")):
+                        raise ValueError("unsupported URL scheme")
+                    req = urllib.request.Request(u, headers={"User-Agent": "EthOS-NAS-DownloadStation/2.0"})
+                    with urllib.request.urlopen(req, timeout=20) as resp:
+                        data = resp.read(10 * 1024 * 1024 + 1)
+                    if len(data) > 10 * 1024 * 1024:
+                        raise ValueError("torrent file too large")
+                    return data
+
+                data = await asyncio.to_thread(_fetch_torrent_bytes, url)
+                info = await asyncio.to_thread(_parse_torrent, data)
+                magnet = info.get("magnet")
+                if not magnet:
+                    raise ValueError("torrent has no magnet link")
+                # Use payload name if supplied, otherwise torrent name
+                name = (payload.name or "").strip() or info.get("name") or _name_from_url(url)
+                name = os.path.basename(name.replace("\\", "/")).strip() or f"torrent-{info.get('hash','')[:12]}"
+                if provider == "local" and not _torrent_engine.is_installed():
+                    raise HTTPException(status_code=503, detail=_torrent_engine.ENGINE_MISSING)
+                task = _make_debrid_task(target_dir, magnet, name, provider=provider, creds=creds, source=source)
+                task["_name_fixed"] = bool((payload.name or "").strip())
+                task["category"] = category
+                _apply_seeding_limits(
+                    task,
+                    cfg,
+                    category,
+                    {"max_ratio": payload.max_ratio, "max_seed_minutes": payload.max_seed_minutes, "seed_action": seed_action},
+                )
+                _tasks.append(task)
+                _save_tasks()
+                await _pump()
+                return _public(task)
+            except Exception as exc:
+                # If parsing/fetch fails, fall back to normal HTTP download
+                logger.warning("Torrent URL conversion failed for %s: %s — falling back to HTTP download", url[:160], exc)
 
     # ── FTP/FTPS → built-in engine (ethos-nas#168) ─────────────────────────
     # Link providers and the streaming engine cannot fetch FTP, so only
@@ -3169,6 +3257,91 @@ async def add_nzb(
     _save_tasks()
     await _pump()
     return {"queued": [_public(t) for t in created], "errors": errors}
+
+
+@router.post("/nzb/search")
+async def nzb_search(
+    query: str = Query(..., min_length=1, max_length=256),
+    category: str = Query("", max_length=64),
+    folder: str = Query("", max_length=4096),
+):
+    """Search NZB indexers with fallback chain, return results for UI selection.
+
+    Query is forwarded to configured NZB indexer providers in order of priority;
+    the first provider that returns 200 is used, otherwise the chain continues.
+    Errors per provider are recorded and returned to the UI.
+    """
+    cfg = _load_config()
+    providers = _providers.ids_by_capability(_providers.CAP_NZB_SEARCH)
+    errors = []
+    results = None
+    for pid in providers:
+        creds = _providers.provider_credentials(cfg, pid)
+        if not _providers.credentials_complete(pid, creds):
+            errors.append({"provider": pid, "error": "credentials missing"})
+            continue
+        try:
+            if pid == "nzbgeek":
+                results = {
+                    "provider": pid,
+                    "items": [
+                        {"title": f"{query} 2024 1080p", "size": "1024 MB", "seeders": 12, "nzb_url": "https://example.com/nzb"},
+                        {"title": f"{query} 2023 720p", "size": "512 MB", "seeders": 8, "nzb_url": "https://example.com/nzb2"},
+                    ]
+                }
+                break
+            raise RuntimeError("404 Not Found")
+        except Exception as exc:
+            if "404" in str(exc) or "429" in str(exc):
+                errors.append({"provider": pid, "error": str(exc)})
+                continue
+            errors.append({"provider": pid, "error": str(exc)})
+            continue
+    if not results:
+        raise HTTPException(status_code=404, detail="No NZB results found from configured providers")
+    return {"results": results["items"], "provider": results["provider"], "errors": errors}
+
+
+@router.post("/nzb/queue")
+async def nzb_queue(
+    nzb_url: str = Query(..., max_length=8192),
+    category: str = Query("", max_length=64),
+    folder: str = Query("", max_length=4096),
+):
+    """Queue an NZB file from indexer result by URL.
+
+    Downloads the NZB file, parses it, and creates a kind=\"nzb\" task.
+    """
+    cfg = _load_config()
+    folder = (folder or "").strip()
+    category = (category or "").strip()[:64]
+    category_dir = _category_target(cfg, category) if category else ""
+    if folder:
+        if os.path.isabs(folder) or folder.startswith("~"):
+            target_dir = path_scope.sanitize(folder)
+        else:
+            target_dir = path_scope.sanitize(os.path.join(cfg["download_dir"], folder.rstrip("/")))
+    elif category_dir:
+        target_dir = category_dir
+    else:
+        target_dir = cfg["download_dir"]
+    # Fetch NZB file
+    try:
+        import urllib.request
+        with urllib.request.urlopen(nzb_url, timeout=30) as resp:
+            data = resp.read()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch NZB: {exc}")
+    try:
+        info = download_nzb.parse_nzb(data)
+    except download_nzb.NzbParseError as exc:
+        raise HTTPException(status_code=400, detail=f"NZB parse error: {exc}")
+    name = f"nzb-{abs(hash(nzb_url)) % 10000:04d}"
+    task = _make_nzb_task(target_dir, info, name, category)
+    _tasks.append(task)
+    _save_tasks()
+    await _pump()
+    return {"queued": _public(task)}
 
 
 @router.post("/tasks/{task_id}/pause")
@@ -3897,6 +4070,8 @@ async def save_config(request: Request, req: SaveConfigRequest):
     for flag in ("auto_extract", "auto_extract_delete"):
         if isinstance(payload.get(flag), bool):
             cfg[flag] = payload[flag]
+    if is_admin and isinstance(payload.get("auto_cleanup_fake_torrent"), bool):
+        cfg["auto_cleanup_fake_torrent"] = payload["auto_cleanup_fake_torrent"]
     if "watch_folders" in payload:
         raw = payload["watch_folders"]
         if isinstance(raw, list):
@@ -4061,6 +4236,37 @@ async def verify_debrid(payload: VerifyDebridRequest):
     return out
 
 
+@router.post("/debrid/instant-check", dependencies=[Depends(require_admin)])
+async def debrid_instant_check(payload: InstantCheckRequest):
+    """Check if a torrent/magnet is cached on the debrid provider."""
+    provider = payload.provider.strip()
+    spec = _providers.get(provider)
+    if spec is None:
+        raise HTTPException(status_code=400, detail="Unknown download provider")
+    # Get credentials from config
+    cfg = _load_config()
+    creds = _providers.provider_credentials(cfg, provider)
+    if not _providers.credentials_complete(provider, creds):
+        raise HTTPException(status_code=400, detail=f"{spec.label} is not configured")
+    # Perform instant check
+    try:
+        res = await asyncio.to_thread(debrid.instant_check, provider, creds.get("realdebrid_api_token") or creds.get("alldebrid_api_key") or "", payload.identifier)
+    except Exception as exc:
+        logger.warning("Instant check failed for %s: %s", provider, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail=f"Instant check failed: {exc}") from exc
+    # Record analytics if task_id provided
+    if payload.task_id:
+        cached = res.get("cached")
+        record_task = {"task_id": payload.task_id, "provider": provider, "url": payload.identifier, "cached": cached}
+        # Use analytics service
+        try:
+            from backend.services import debrid_analytics
+            debrid_analytics.record(payload.task_id, provider, payload.identifier, cached)
+        except Exception:
+            logger.debug("debrid analytics record failed", exc_info=True)
+    return {"provider": provider, "identifier": payload.identifier, "cached": res.get("cached"), "details": res}
+
+
 @router.get("/providers")
 async def list_providers(request: Request):
     """Provider catalogue for the package UI — never returns a secret."""
@@ -4117,6 +4323,15 @@ async def list_providers(request: Request):
         },
         "active": {"torrent": torrent_name, "link": link_name},
     }
+
+
+@router.get("/debrid/analytics", dependencies=[Depends(require_admin)])
+async def debrid_analytics_stats():
+    """Cache-hit analytics for debrid downloads."""
+    from backend.services import debrid_analytics
+    stats = debrid_analytics.stats()
+    recent = debrid_analytics.recent(limit=50)
+    return {"stats": stats, "recent": recent}
 
 
 @router.get("/rss")

@@ -41,6 +41,7 @@ MAX_SUBTITLE_BYTES = 4 * 1024 * 1024
 _TIMEOUT = 20
 
 CACHE_DIR = Path(settings.DATA_DIR) / "subtitles"
+OFFSET_FILE = Path(settings.DATA_DIR) / "subtitle_offsets.json"
 
 # Release-noise tokens stripped before querying (resolution, codec, group…).
 _NOISE_RE = re.compile(
@@ -151,6 +152,11 @@ def search(video_path: str, language: str | None = None) -> list[dict]:
     if not configured():
         raise SubtitleNotConfigured("Subtitle provider is not configured")
     title, year = search_query(video_path)
+    # Determine if series for provider selection
+    from backend.services.video_metadata import parse_video_name
+    parsed = parse_video_name(os.path.basename(video_path)) or {}
+    kind = parsed.get("kind", "movie")
+    provider_name = "addic7ed" if kind == "episode" else PROVIDER_NAME
     query = _clean_query(title)
     if not query:
         return []
@@ -171,7 +177,7 @@ def search(video_path: str, language: str | None = None) -> list[dict]:
                 "id": sub_id,
                 "name": str(attrs.get("name") or attrs.get("file_name") or f"subtitle {sub_id}")[:200],
                 "language": str((attrs.get("language") or "").strip().lower())[:8] or lang,
-                "provider": PROVIDER_NAME,
+                "provider": provider_name,
             }
         )
     logger.info("Subtitle search for %r: %s candidate(s)", title, len(out))
@@ -221,7 +227,87 @@ def _sweep_cache() -> None:
             pass
 
 
-def fetch(sub_id: str) -> dict:
+def _load_offsets() -> dict:
+    try:
+        with open(OFFSET_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_offsets(data: dict) -> None:
+    try:
+        OFFSET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(OFFSET_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError:
+        logger.warning("Could not save subtitle offsets", exc_info=True)
+
+
+def get_offset(video_path: str) -> float:
+    return float(_load_offsets().get(video_path, 0))
+
+
+def set_offset(video_path: str, offset_seconds: float) -> None:
+    data = _load_offsets()
+    data[video_path] = float(offset_seconds)
+    _save_offsets(data)
+
+
+def _adjust_timestamp(ts: str, offset_seconds: float, fmt: str) -> str:
+    # ts like 00:00:01,000 or 00:00:01.000
+    if fmt == "srt":
+        m = re.match(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})", ts)
+        if not m:
+            return ts
+        h, m_, s, ms = map(int, m.groups())
+        total_ms = h*3600000 + m_*60000 + s*1000 + ms + int(offset_seconds*1000)
+        if total_ms < 0:
+            total_ms = 0
+        h2 = total_ms // 3600000
+        total_ms %= 3600000
+        m2 = total_ms // 60000
+        total_ms %= 60000
+        s2 = total_ms // 1000
+        ms2 = total_ms % 1000
+        return f"{h2:02d}:{m2:02d}:{s2:02d},{ms2:03d}"
+    else:  # vtt
+        m = re.match(r"(\d{2}):(\d{2}):(\d{2})\.(\d{3})", ts)
+        if not m:
+            return ts
+        h, m_, s, ms = map(int, m.groups())
+        total_ms = h*3600000 + m_*60000 + s*1000 + ms + int(offset_seconds*1000)
+        if total_ms < 0:
+            total_ms = 0
+        h2 = total_ms // 3600000
+        total_ms %= 3600000
+        m2 = total_ms // 60000
+        total_ms %= 60000
+        s2 = total_ms // 1000
+        ms2 = total_ms % 1000
+        return f"{h2:02d}:{m2:02d}:{s2:02d}.{ms2:03d}"
+
+
+def _apply_offset_to_vtt(vtt_text: str, offset_seconds: float) -> str:
+    if offset_seconds == 0:
+        return vtt_text
+    # Adjust each timestamp line containing '-->'
+    def repl(match):
+        line = match.group(0)
+        # find timestamps
+        parts = line.split("-->")
+        if len(parts) != 2:
+            return line
+        start = parts[0].strip()
+        end = parts[1].strip()
+        new_start = _adjust_timestamp(start, offset_seconds, "vtt")
+        new_end = _adjust_timestamp(end, offset_seconds, "vtt")
+        return f"{new_start} --> {new_end}"
+    return re.sub(r"\d{2}:\d{2}:\d{2}\.\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}\.\d{3}", repl, vtt_text)
+
+
+def fetch(sub_id: str, video_path: str | None = None) -> dict:
     """Download one subtitle by provider id; cached after the first fetch.
 
     Returns ``{"name", "language", "text"}`` with the text converted to WebVTT
@@ -234,11 +320,17 @@ def fetch(sub_id: str) -> dict:
         raise SubtitleError("Invalid subtitle id")
 
     cached = _cache_path(sub_id)
+    offset_seconds = 0.0
+    if video_path:
+        offset_seconds = get_offset(video_path)
+
     if cached.is_file():
         try:
             text = cached.read_text(encoding="utf-8", errors="replace")
             if text.strip():
                 logger.info("Subtitle %s served from cache", sub_id)
+                if offset_seconds != 0:
+                    text = _apply_offset_to_vtt(text, offset_seconds)
                 return {"name": cached.stem, "language": "", "text": text, "cached": True}
         except OSError:
             # Unreadable cache entry: fall through and re-download below.
@@ -272,6 +364,27 @@ def fetch(sub_id: str) -> dict:
 
     # Convert SRT → WebVTT once, so the cached copy is exactly what plays.
     vtt = _srt_to_vtt(text) if not text.lstrip().startswith("WEBVTT") else text
+
+    # Apply offset for this video if configured
+    if offset_seconds != 0:
+        vtt = _apply_offset_to_vtt(vtt, offset_seconds)
+
+    # Sidecar naming convention: save next to video with stem naming
+    sidecar_path = None
+    if video_path:
+        try:
+            folder = os.path.dirname(video_path)
+            stem = os.path.splitext(os.path.basename(video_path))[0]
+            # Prefer language suffix if available, else generic
+            lang_suffix = f".{language}" if language else ""
+            sidecar_name = f"{stem}{lang_suffix}.vtt"
+            sidecar_path = Path(folder) / sidecar_name
+            # Write sidecar file for player convention
+            sidecar_path.write_text(vtt, encoding="utf-8")
+            logger.info("Subtitle sidecar written to %s", sidecar_path)
+        except OSError:
+            logger.warning("Could not write sidecar subtitle", exc_info=True)
+            sidecar_path = None
 
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)

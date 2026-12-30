@@ -158,11 +158,11 @@ def test_api():
         "config_path": "/etc/exports",
     }
 
-    def _add(path, clients, enabled=True):
+    def _add(path, clients, enabled=True, sec="sys", v4_enabled=False, v4_fsid=None):
         calls.append(("add", path, tuple(clients), enabled))
         return {"path": path, "status": "added"}
 
-    def _update(export_id, clients=None, enabled=None):
+    def _update(export_id, clients=None, enabled=None, sec=None, v4_enabled=None, v4_fsid=None):
         calls.append(("update", export_id, clients, enabled))
         return {"id": export_id, "status": "updated"}
 

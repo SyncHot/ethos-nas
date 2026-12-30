@@ -60,6 +60,13 @@ DEFAULT_CONFIG = {
         # path: copy the file when the phone can play it, otherwise a small fast
         # encode (see video_engine.resolve_quality).
         "download_quality": "auto",
+        # Per-client transcode profiles (devices + hw encode detection)
+        "client_profiles": {
+            "phone": {"max_height": 720, "quality": "fast", "direct_play": False},
+            "desktop": {"max_height": 0, "quality": "balanced", "direct_play": True},
+            "tv": {"max_height": 1080, "quality": "balanced", "direct_play": False},
+            "browser": {"max_height": 1080, "quality": "balanced", "direct_play": False},
+        },
     },
     # Metadata (Phase 6/9) — display-only metadata + locally cached artwork.
     # The section keeps its historical `tmdb` name for API compatibility, but
@@ -109,6 +116,32 @@ def sanitize_options(options: dict) -> dict:
                 base[k] = v.strip().lower()[:8]
             elif k in ("auto_subtitles", "autoplay_next", "hardware_decode"):
                 base[k] = bool(v)
+            elif k == "client_profiles" and isinstance(v, dict):
+                # Merge per-client profiles shallowly, validate structure
+                merged = dict(base.get("client_profiles", {}))
+                for name, prof in v.items():
+                    if not isinstance(prof, dict):
+                        continue
+                    mh = prof.get("max_height")
+                    q = prof.get("quality")
+                    dp = prof.get("direct_play")
+                    if mh is not None:
+                        try:
+                            mh = int(mh)
+                            if mh < 0:
+                                mh = 0
+                        except Exception:
+                            mh = None
+                    if q and q in QUALITY_PRESETS:
+                        q = q
+                    else:
+                        q = None
+                    merged[name] = {
+                        "max_height": mh if mh is not None else merged.get(name, {}).get("max_height", 0),
+                        "quality": q if q else merged.get(name, {}).get("quality", "balanced"),
+                        "direct_play": bool(dp) if dp is not None else merged.get(name, {}).get("direct_play", False),
+                    }
+                base[k] = merged
     return base
 
 

@@ -88,7 +88,7 @@ def main() -> int:
         {
             "action": "create",
             "username": "newuser",
-            "password": "correct horse 42",
+            "password": "StrongPass1!Long",
         }
     )
     commands = [args for args, _ in calls]
@@ -96,7 +96,7 @@ def main() -> int:
         "creates a Linux account with a private group and bash shell",
         ["useradd", "-m", "-U", "-s", "/bin/bash", "newuser"] in commands,
     )
-    check("sets the password through chpasswd on stdin", (["chpasswd"], "newuser:correct horse 42\n") in calls)
+    check("sets the password through chpasswd on stdin", (["chpasswd"], "newuser:StrongPass1!Long\n") in calls)
     check(
         "does not expire a freshly chosen password",
         any(args[:2] == ["chage", "-d"] and args[-1] == "newuser" for args, _ in calls),
@@ -116,17 +116,17 @@ def main() -> int:
 
     calls.clear()
     try:
-        helper.handle_request({"action": "create", "username": "alice", "password": "correct horse 42"})
+        helper.handle_request({"action": "create", "username": "alice", "password": "StrongPass1!Long"})
         rejected = False
     except helper.HelperError:
         rejected = True
     check("refuses an existing Linux account", rejected and not calls)
 
     for request, label in (
-        ({"action": "create", "username": "root", "password": "correct horse 42"}, "reserved name"),
-        ({"action": "create", "username": "Alice", "password": "correct horse 42"}, "uppercase name"),
-        ({"action": "create", "username": "bad-", "password": "correct horse 42"}, "trailing dash"),
-        ({"action": "create", "username": "../root", "password": "correct horse 42"}, "path traversal"),
+        ({"action": "create", "username": "root", "password": "StrongPass1!Long"}, "reserved name"),
+        ({"action": "create", "username": "Alice", "password": "StrongPass1!Long"}, "uppercase name"),
+        ({"action": "create", "username": "bad-", "password": "StrongPass1!Long"}, "trailing dash"),
+        ({"action": "create", "username": "../root", "password": "StrongPass1!Long"}, "path traversal"),
         ({"action": "create", "username": "okname", "password": "short"}, "short password"),
         ({"action": "create", "username": "okname", "password": "onlyletters"}, "single character class"),
         ({"action": "create", "username": "okname", "password": "has:colon 123"}, "colon in password"),
@@ -157,7 +157,7 @@ def main() -> int:
 
     calls.clear()
     try:
-        helper.handle_request({"action": "set_password", "username": "root", "password": "correct horse 42"})
+        helper.handle_request({"action": "set_password", "username": "root", "password": "StrongPass1!Long"})
         rejected = False
     except helper.HelperError:
         rejected = True
@@ -250,7 +250,7 @@ def main() -> int:
     # ── request shape ───────────────────────────────────────────────────
     calls.clear()
     for request in (
-        {"action": "create", "username": "okname", "password": "correct horse 42", "role": "admin"},
+        {"action": "create", "username": "okname", "password": "StrongPass1!Long", "role": "admin"},
         {"action": "set_password", "username": "bob"},
         {"action": "delete", "username": "bob"},
         {"action": "create_group", "name": "okgroup", "gid": 2000},

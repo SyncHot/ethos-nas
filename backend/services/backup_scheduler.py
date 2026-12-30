@@ -67,6 +67,7 @@ async def _tick() -> None:
 
     _first_tick = False
     await asyncio.to_thread(_maybe_send_digest, now)
+    await asyncio.to_thread(_maybe_run_drills, now)
 
 
 def _missed_since(schedule: dict, now: datetime) -> bool:
@@ -153,6 +154,41 @@ def _recent(value, cutoff: datetime) -> bool:
     if when.tzinfo is None:
         when = when.astimezone()
     return when >= cutoff
+
+
+def _maybe_run_drills(now: datetime) -> None:
+    # run drills on the 1st of each month at 02:00 local time
+    if now.day != 1 or now.hour < 2:
+        return
+    today = now.strftime("%Y-%m-%d")
+    settings = backup_store.get_settings()
+    if settings.get("last_drill_date") == today:
+        return
+    schedules = backup_store.load_schedules()
+    for schedule in schedules:
+        if schedule.get("enabled") is False:
+            continue
+        schedule_id = str(schedule.get("id") or "")
+        if not schedule_id:
+            continue
+        # skip if drill already run this month
+        last_drill = schedule.get("last_drill_at")
+        if last_drill and last_drill.startswith(now.strftime("%Y-%m")):
+            continue
+        if backup_jobs.duplicate(schedule_id, "drill"):
+            logger.info("Drill for %s already running/queued", schedule.get("name"))
+            continue
+        try:
+            backup_jobs.submit(schedule, "drill", "schedule")
+            logger.info("Drill scheduled for %r", schedule.get("name"))
+            backup_store.patch_schedule(schedule_id, {"last_drill_at": today})
+        except Exception:
+            logger.warning("Could not schedule drill for %s", schedule.get("name"), exc_info=True)
+    try:
+        backup_store.save_settings({"last_drill_date": today})
+        logger.info("Monthly drills triggered for %d schedules", len(schedules))
+    except Exception:
+        logger.error("Could not persist last_drill_date", exc_info=True)
 
 
 async def _loop() -> None:

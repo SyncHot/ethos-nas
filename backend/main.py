@@ -40,6 +40,7 @@ from backend.routers.terminal import router as terminal_router
 from backend.routers.auth import router as auth_router
 from backend.routers.users import router as users_router
 from backend.routers.groups import router as groups_router
+from backend.routers.webauthn import router as webauthn_router
 from backend.routers.setup import router as setup_router
 from backend.routers.backup import router as backup_router
 from backend.routers.endpoint_backup import router as endpoint_backup_router
@@ -98,16 +99,24 @@ from backend.routers.surveillance import router as surveillance_router
 from backend.routers.surveillance_ws import router as surveillance_ws_router
 from backend.routers.share_links import router as share_links_router
 from backend.routers.sharing import router as sharing_router
+from backend.routers.s2s_vpn import router as s2s_vpn_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
+from backend.routers.disk_power import router as disk_power_router
+from backend.routers.security_advisor import router as security_advisor_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
+from backend.routers.certificates import router as certificates_router
 from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
+from backend.routers.sftp import router as sftp_router
+from backend.routers.watch_rules import router as watch_rules_router
+from backend.routers.snmp import router as snmp_router
+from backend.routers.fim import router as fim_router
 from backend.services.qb_compat import router as qb_compat_router, v2_router as qb_compat_v2_router
 from backend.services.health_monitor_service import (
     start_health_monitor,
@@ -274,6 +283,14 @@ async def lifespan(app: FastAPI):
     # Start the Downloads watch-folder scanner (no-op unless enabled in config)
     start_watch_folder()
 
+    # Start the watch-rules scanner
+    from backend.services import watch_rules as _watch_rules
+    _watch_rules.start_watch_rules()
+
+    # Start FIM scanner
+    from backend.services import fim_service as _fim_service
+    _fim_service.start_fim()
+
     # Run scheduled backups when their cron expression fires
     start_backup_scheduler()
 
@@ -290,8 +307,16 @@ async def lifespan(app: FastAPI):
 
     _shutdown_policy.start_checker()
 
+    # Power calendar checker (weekly WoL plans with exceptions, #717)
+    from backend.services import power_schedule_service as _power_schedule
+    _power_schedule.start_calendar_checker()
+
     # Record total RX/TX counters for the Network app's throughput history
     start_net_stats_sampler()
+
+    # Per-device / per-share traffic accounting sampler
+    from backend.services import traffic_accounting_service as _traffic_accounting
+    _traffic_accounting.start_traffic_accounting_sampler()
 
     # Built-in DDNS updater (#146): keeps a DNS record on the current public IP.
     from backend.services import ddns_service as _ddns_service
@@ -460,11 +485,17 @@ async def lifespan(app: FastAPI):
     await _share_snapshots_stop.stop_scheduler()
     await stop_download_engine()
     stop_watch_folder()
+    from backend.services import watch_rules as _watch_rules_stop
+    _watch_rules_stop.stop_watch_rules()
     await stop_health_monitor()
     from backend.services import shutdown_policy_service as _shutdown_policy_stop
 
     await _shutdown_policy_stop.stop_checker()
+    from backend.services import power_schedule_service as _power_schedule_stop
+    await _power_schedule_stop.stop_calendar_checker()
     await stop_net_stats_sampler()
+    from backend.services import traffic_accounting_service as _traffic_accounting_stop
+    await _traffic_accounting_stop.stop_traffic_accounting_sampler()
     from backend.services import ddns_service as _ddns_service_stop
 
     await _ddns_service_stop.stop_checker()
@@ -615,6 +646,9 @@ async def auth_middleware(request: Request, call_next):
         "/terminal",
         "/terminal/",
         "/manifest-terminal.webmanifest",
+        # Share target PWA
+        "/share",
+        "/share/",
     }
     if path in public_paths:
         return await call_next(request)
@@ -868,11 +902,13 @@ app.include_router(processes_router, prefix="/api/processes", tags=["Processes"]
 app.include_router(logs_router, prefix="/api/logs", tags=["Logs"])
 app.include_router(audit_router, prefix="/api/audit", tags=["Audit"])
 app.include_router(power_router, prefix="/api/power", tags=["Power"])
+app.include_router(disk_power_router, prefix="/api/storage/disks/power", tags=["Storage"])
 app.include_router(docker_router, prefix="/api", tags=["Docker"])
 app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
 app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
+app.include_router(security_advisor_router, prefix="/api/security/advisor", tags=["Security Advisor"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extract"])
@@ -885,6 +921,7 @@ app.include_router(files_versions_router, prefix="/api/files", tags=["Files Vers
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
 app.include_router(files_upload_router, prefix="/api/files", tags=["Files Upload"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(webauthn_router, prefix="/api/auth/webauthn", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
@@ -924,12 +961,18 @@ app.include_router(health_router, prefix="/api/health", tags=["Health"])
 app.include_router(surveillance_router, prefix="/api/surveillance", tags=["Cameras"])
 app.include_router(share_links_router, prefix="/api/share-links", tags=["Share Links"])
 app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
+app.include_router(s2s_vpn_router, prefix="", tags=["S2S VPN"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
+app.include_router(certificates_router, prefix="/api/certificates", tags=["Certificates"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
+app.include_router(sftp_router, prefix="/api/sftp", tags=["SFTP"])
+app.include_router(watch_rules_router, prefix="/api/watch-rules", tags=["Watch Rules"])
+app.include_router(fim_router, prefix="/api/fim", tags=["FIM"])
+app.include_router(snmp_router, prefix="/api/snmp", tags=["SNMP"])
 app.include_router(push_router, tags=["Push"])
 
 # ── WebSocket routes (mounted directly — no prefix conflict with HTTP) ────────
@@ -959,6 +1002,84 @@ if (FRONTEND_DIR / "assets").exists():
 async def serve_index() -> FileResponse:
     """Serve the SPA shell."""
     return FileResponse(str(FRONTEND_DIR / "index.html"))
+
+
+@app.get("/share", include_in_schema=False)
+async def serve_share() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "share.html"), media_type="text/html")
+
+
+@app.post("/share", include_in_schema=False)
+async def share_target_post(request: Request) -> dict:
+    from fastapi import HTTPException
+    import os
+    from backend.routers.auth import _verify_token
+    token = await _get_token(request)
+    payload = _verify_token(token or "")
+    if not payload:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    username = payload.get("username", "")
+    form = await request.form()
+    title = form.get("title")
+    text = form.get("text")
+    url = form.get("url")
+    files = form.getlist("files")
+    saved = []
+    from pathlib import Path
+    import uuid
+    base_dir = Path("/home") / username / "Downloads"
+    if not base_dir.is_dir():
+        base_dir = Path("/tmp")
+    base_dir.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        if f.filename:
+            dest = base_dir / f.filename
+            if dest.exists():
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"
+            with open(dest, "wb") as out:
+                out.write(await f.read())
+            saved.append(str(dest))
+    download_added = False
+    if url:
+        # Simple direct download for URLs (text/URL share)
+        try:
+            import urllib.request
+            import asyncio
+            # Derive filename from URL
+            parsed = urllib.parse.urlparse(url)
+            fname = os.path.basename(parsed.path) or "shared_file"
+            fname = fname.split("?")[0]
+            if not fname:
+                fname = f"shared_{uuid.uuid4().hex[:8]}"
+            dest = base_dir / fname
+            # Avoid overwrite
+            if dest.exists():
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
+            # Download in thread to avoid blocking
+            def _download():
+                urllib.request.urlretrieve(url, dest)
+                return str(dest)
+            saved_file = await asyncio.to_thread(_download)
+            saved.append(saved_file)
+            download_added = True
+        except Exception as exc:
+            # Log error for diagnostics
+            import logging
+            logging.getLogger("ethos-nas.routers.share").error("URL download failed %s: %s", url, exc)
+            download_added = False
+    # Save text/title as .txt if present
+    if text or title:
+        try:
+            content = (title or "") + "\n" + (text or "")
+            txt_name = f"shared_{uuid.uuid4().hex[:8]}.txt"
+            txt_path = base_dir / txt_name
+            with open(txt_path, "w", encoding="utf-8") as tf:
+                tf.write(content)
+            saved.append(str(txt_path))
+        except Exception as exc:
+            import logging
+            logging.getLogger("ethos-nas.routers.share").error("Text save failed: %s", exc)
+    return {"status": "ok", "files_saved": saved, "download_added": download_added, "title": title, "text": text, "url": url}
 
 
 # PWA plumbing (TODO.md P3-14). Both files must live at the origin root: a
