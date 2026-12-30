@@ -674,8 +674,12 @@ async def raid_create(req: RaidCreateRequest) -> dict:
     try:
         result = await asyncio.to_thread(raid_service.create_raid1, req.md, req.disks)
     except ValueError as exc:
+        from backend.services.notifications_service import emit_event
+        emit_event("error", "RAID create failed", f"{req.md}: {exc}", source="storage")
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
+        from backend.services.notifications_service import emit_event
+        emit_event("error", "RAID create failed", f"{req.md}: {exc}", source="storage")
         raise _raid_http_error(exc) from None
     return {"ok": True, "md": result.get("md"), "disks": req.disks}
 

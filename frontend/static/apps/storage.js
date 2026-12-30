@@ -1506,6 +1506,9 @@ function _raidArrayCard(array, scrubInfo, spares = []) {
     const scrubLabel = scrubStatus === 'running' ? 'Scrubbing…' : mismatch > 0 ? `Mismatches: ${mismatch}` : 'Scrub OK';
     const spareInfo = spares.length ? `<span class="ui-tag is-info" data-testid="storage-raid-spare-${safe}">${spares.length} spare${spares.length > 1 ? 's' : ''}</span>` : '<span class="ui-muted">No spares assigned</span>';
     const spareList = spares.length ? spares.map(s => `<span class="ui-tag is-warn">${escapeHtml(s)}</span>`).join(' ') : '';
+    const syncPercent = array.sync_percent != null ? `${array.sync_percent}%` : null;
+    const syncAction = array.sync_action ? `${array.sync_action}` : null;
+    const syncRow = syncPercent ? `<div class="ui-row" style="margin-top:6px;"><span class="ui-muted">Sync:</span> <span class="ui-tag is-warn" data-testid="storage-raid-sync-${safe}">${syncAction ? escapeHtml(syncAction) + ' ' : ''}${escapeHtml(syncPercent)}</span></div>` : '';
     return `<section class="ui-panel" data-testid="storage-raid-${safe}">
         <div class="ui-toolbar">
             <div>
@@ -1516,6 +1519,7 @@ function _raidArrayCard(array, scrubInfo, spares = []) {
         </div>
         <div class="ui-panel-body">
             <div class="ui-row">${members || '<span class="ui-muted">No members reported</span>'}</div>
+            ${syncRow}
             <div class="ui-row" style="margin-top:6px;">
                 <span class="ui-tag ${scrubTone}" data-testid="storage-raid-scrub-${safe}">${scrubLabel}</span>
                 <span class="ui-muted" style="font-size:12px;">Last scrub: ${escapeHtml(lastScrub)}</span>
