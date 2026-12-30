@@ -950,7 +950,8 @@ export function showRestartOverlay({ title = 'Restarting EthOS NAS…', waitTime
     overlay.id = 'restartOverlay';
     overlay.setAttribute('role','dialog');
     overlay.setAttribute('aria-modal','true');
-    overlay.setAttribute('aria-label', title);
+    overlay.setAttribute('aria-labelledby', 'restartOverlayTitle');
+    overlay.setAttribute('aria-describedby', 'restartOverlayHint');
     overlay.style.cssText = 'position:fixed;inset:0;z-index:10001;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);animation:fadeIn .2s ease-out;';
     overlay.innerHTML = `
         <div tabindex="-1" style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 48px;border-radius:18px;background:var(--surface-0);border:1px solid var(--border);box-shadow:0 24px 64px rgba(0,0,0,.5);min-width:320px;">
