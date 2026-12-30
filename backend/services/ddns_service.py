@@ -68,6 +68,11 @@ IP_ECHO_URLS = (
     "https://checkip.amazonaws.com",
     "https://ifconfig.me/ip",
 )
+IPV6_ECHO_URLS = (
+    "https://api6.ipify.org",
+    "https://ipv6.checkip.amazonaws.com",
+    "https://ifconfig.me/ip",
+)
 
 MAX_HISTORY = 20  # update history cap — newest first
 _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$")
@@ -97,6 +102,7 @@ def _default_store() -> dict:
         "config": _default_config(),
         "status": {
             "last_ip": "",
+            "last_ipv6": "",
             "last_check_at": None,
             "last_update_at": None,
             "last_result": "",
@@ -229,7 +235,23 @@ def fetch_public_ip() -> str:
     return ""
 
 
-def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
+def fetch_public_ipv6() -> str:
+    """Return the current public IPv6 address, or '' when every echo service fails."""
+    for url in IPV6_ECHO_URLS:
+        try:
+            req = urlrequest.Request(url, headers={"User-Agent": "EthOS-NAS-DDNS/1.0"})
+            with urlrequest.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+                body = resp.read(64).decode("utf-8", errors="replace")
+            ip = _valid_ip(body)
+            if ip and ":" in ip:
+                return ip
+            logger.warning("DDNS IPv6 echo %s returned an invalid value", url)
+        except Exception as exc:  # noqa: BLE001 — try the next echo service
+            logger.warning("DDNS IPv6 echo %s failed: %s", url, type(exc).__name__)
+    return ""
+
+
+def _build_update_request(config: dict, ip: str, ip_v6: str | None = None) -> tuple[str, dict]:
     """Return (url, extra headers) for the provider update. Raises ValueError."""
     provider = config["provider"]
     hostname = config["hostname"]
@@ -238,6 +260,8 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
 
     if provider == "custom":
         url = str(config.get("update_url") or "").replace("{ip}", ip).replace("{host}", hostname)
+        if ip_v6:
+            url = url.replace("{ipv6}", ip_v6)
         username = str(config.get("username") or "")
         if username or secret:
             token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
@@ -249,16 +273,21 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         from urllib.parse import quote
 
         token = secret
-        return (
-            f"https://www.duckdns.org/update?domains={quote(hostname)}&token={quote(token)}&ip={ip}",
-            headers,
-        )
+        url = f"https://www.duckdns.org/update?domains={quote(hostname)}&token={quote(token)}&ip={ip}"
+        if ip_v6:
+            url += f"&ipv6={ip_v6}"
+        return (url, headers)
 
     if provider == "no-ip":
         # https://dynupdate.no-ip.com — HTTP Basic auth, body says good/nochg/KO…
         from urllib.parse import quote
 
-        url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}"
+        # No-IP supports dual-stack via comma-separated myip or myipv6
+        if ip_v6:
+            # send both IPv4 and IPv6 in myip param
+            url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}&myip={ip},{ip_v6}"
+        else:
+            url = f"https://dynupdate.no-ip.com/nic/update?hostname={quote(hostname)}&myip={ip}"
         username = str(config.get("username") or "")
         token = base64.b64encode(f"{username}:{secret}".encode("utf-8")).decode("ascii")
         headers["Authorization"] = f"Basic {token}"
@@ -269,10 +298,10 @@ def _build_update_request(config: dict, ip: str) -> tuple[str, dict]:
         from urllib.parse import quote
 
         token = secret
-        return (
-            f"https://dynv6.com/api/update?hostname={quote(hostname)}&token={quote(token)}&ipv4={ip}",
-            headers,
-        )
+        url = f"https://dynv6.com/api/update?hostname={quote(hostname)}&token={quote(token)}&ipv4={ip}"
+        if ip_v6:
+            url += f"&ipv6={ip_v6}"
+        return (url, headers)
 
     if provider == "desec":
         # deSEC / dedyn.io dyndns2 update
@@ -416,6 +445,7 @@ def run_check(force: bool = False) -> dict:
 
     status = data.setdefault("status", dict(_default_store()["status"]))
     current_ip = fetch_public_ip()
+    current_ipv6 = fetch_public_ipv6()
     if not current_ip:
         status["last_check_at"] = _now_iso()
         status["last_result"] = "failed"
@@ -433,16 +463,18 @@ def run_check(force: bool = False) -> dict:
         return {"skipped": False, "updated": False, "ok": False, "detail": status["last_error"]}
 
     previous_ip = str(status.get("last_ip") or "")
+    previous_ipv6 = str(status.get("last_ipv6") or "")
     status["last_check_at"] = _now_iso()
 
-    if previous_ip == current_ip and not force:
+    ip_changed = previous_ip != current_ip or previous_ipv6 != current_ipv6 or force
+    if not ip_changed:
         status["last_result"] = "unchanged"
         status["last_error"] = ""
         _STORE.save(data)
         return {"skipped": False, "updated": False, "ok": True, "detail": f"IP unchanged ({current_ip})"}
 
     try:
-        url, headers = _build_update_request(config, current_ip)
+        url, headers = _build_update_request(config, current_ip, current_ipv6 or None)
     except ValueError as exc:
         status["last_result"] = "failed"
         status["last_error"] = str(exc)
@@ -454,14 +486,16 @@ def run_check(force: bool = False) -> dict:
     ok, detail = _send_update(url, headers)
     if ok:
         status["last_ip"] = current_ip
+        if current_ipv6:
+            status["last_ipv6"] = current_ipv6
         status["last_update_at"] = _now_iso()
         status["last_result"] = "updated"
         status["last_error"] = ""
-        logger.info("DDNS record updated for %s → %s", config.get("hostname") or "?", current_ip)
+        logger.info("DDNS record updated for %s → %s%s", config.get("hostname") or "?", current_ip, f", IPv6 {current_ipv6}" if current_ipv6 else "")
         emit_event(
             "success",
             "DDNS record updated",
-            f"{config.get('hostname') or 'Host'} now points to {current_ip}.",
+            f"{config.get('hostname') or 'Host'} now points to {current_ip}{', IPv6 '+current_ipv6 if current_ipv6 else ''}.",
             source="ddns",
         )
         # Trigger ACME cert issuance/renewal for DDNS hostname via domains package
