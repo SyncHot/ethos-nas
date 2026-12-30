@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 
 from backend.services import health_report_service as hrs
 
-router = APIRouter(prefix="/api/health/report", tags=["health-report"])
+router = APIRouter(prefix="/report", tags=["health-report"])
 
 
 @router.get("")
