@@ -23,6 +23,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.93.13] - 2026-12-30
+
+### Added
+
+- **Notifications: ntfy channel with routing, quiet hours and UI** — ntfy alert delivery with topic-based routing, quiet hours, token support, and UI panel with test button. PR #850 merged.
+
 ## [2.93.10] - 2026-12-29
 
 ### Added
