@@ -851,6 +851,8 @@ const DDNS_PROVIDERS = [
     { id: 'duckdns', label: 'DuckDNS (token)' },
     { id: 'no-ip', label: 'No-IP (user + password)' },
     { id: 'dynv6', label: 'Dynv6 (token)' },
+    { id: 'desec', label: 'deSEC / dedyn.io (user + password)' },
+    { id: 'dynu', label: 'Dynu (user + password)' },
 ];
 
 function _powerEntryRow(entry, isAdmin) {
