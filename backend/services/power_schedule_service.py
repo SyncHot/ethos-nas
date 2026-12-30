@@ -22,6 +22,7 @@ import logging
 import re
 import socket
 import uuid
+import asyncio
 from datetime import datetime, timezone, date
 
 from backend.config import settings
@@ -372,10 +373,6 @@ def send_now(entry_id: str) -> tuple[bool, str] | None:
 
 
 # ── Calendar scheduler ────────────────────────────────────────────────────────
-
-import asyncio
-import time
-from datetime import datetime, timezone
 
 _CHECK_INTERVAL_SECONDS = 60.0
 _calendar_task = None
