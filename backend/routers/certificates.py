@@ -12,7 +12,7 @@ Endpoints:
 import logging
 import time
 from pathlib import Path
-from typing import Any, List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
