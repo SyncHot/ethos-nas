@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T11:06:02+00:00",
+  "generated_at": "2026-12-30T12:29:27+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "94e7826b",
-    "git_sha_full": "94e7826b3cde69bada68b14bfed0ce98e7de02c3",
-    "build": 1795,
-    "released_at": "2026-12-30T11:06:02+00:00",
-    "notes": "Auto-release for ticket #74118",
+    "git_sha": "4ea0816e",
+    "git_sha_full": "4ea0816eec9752e4d83b59fdd5da5bd5bc80d0e5",
+    "build": 1799,
+    "released_at": "2026-12-30T12:29:27+00:00",
+    "notes": "Auto-release for ticket #21920",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "5064e18788bae22a3c7b232919c84e645cebe8d830ca0276cc2286fcf3c18a92",
-    "artifact_size": 14780123
+    "sha256": "c4d6bc33172b487dbd5c99e8d4f862ffcd799edb0b5029f9b29f02ec76085778",
+    "artifact_size": 14783405
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "4ea0816e",
+      "git_sha_full": "4ea0816eec9752e4d83b59fdd5da5bd5bc80d0e5",
+      "build": 1799,
+      "released_at": "2026-12-30T12:29:27+00:00",
+      "notes": "Auto-release for ticket #21920",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "c4d6bc33172b487dbd5c99e8d4f862ffcd799edb0b5029f9b29f02ec76085778",
+      "artifact_size": 14783405
+    },
     {
       "version": "2.93.16",
       "git_sha": "94e7826b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.4.tar.gz",
       "sha256": "175ac0d05f2dbcd7414800ae28c0c41b089688dd1da6a8b9beb4466342731eeb",
       "artifact_size": 14008538
-    },
-    {
-      "version": "2.93.3",
-      "git_sha": "edeaadf",
-      "git_sha_full": "edeaadf21893cc7d7b1145629c8aa9967e80b1cd",
-      "build": 1500,
-      "released_at": "2026-12-28T18:41:30+00:00",
-      "notes": "Terminal (mobile): key-bar layout editor no longer sticks open — Done closes it and the terminal pane keeps its height",
-      "artifact": "dist/v2.93.3.tar.gz",
-      "sha256": "83f70947f0bd1a815473ec3f8f5cd977ff2389e870f56e739e16e7cee285075c",
-      "artifact_size": 14007894
     }
   ]
 }
