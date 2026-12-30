@@ -24,15 +24,24 @@ from backend.services import audit_service
 logger = logging.getLogger("ethos-nas.services.btrfs_maintenance")
 
 _STORE_PATH = settings.DATA_DIR / "btrfs_maintenance.json"
+
+
 def _default_store():
-    return {"version": 1, "pools": {}, "schedule": {"enabled": False, "cron": "0 3 * * 0", "last_run": None, "next_run": None}}
+    return {
+        "version": 1,
+        "pools": {},
+        "schedule": {"enabled": False, "cron": "0 3 * * 0", "last_run": None, "next_run": None},
+    }
+
 
 _store = json_store.get(_STORE_PATH, _default_store, version=1)
 
 MOUNTS_PATH = "/proc/mounts"
 
+
 def _run(cmd: List[str], timeout: int = 60) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
 
 def _unescape_mounts_field(value: str) -> str:
     out = bytearray()
@@ -41,7 +50,7 @@ def _unescape_mounts_field(value: str) -> str:
         ch = value[i]
         if ch == "\\" and i + 4 <= len(value):
             try:
-                out.append(int(value[i + 1:i + 4], 8))
+                out.append(int(value[i + 1 : i + 4], 8))
                 i += 4
                 continue
             except ValueError:
@@ -50,6 +59,7 @@ def _unescape_mounts_field(value: str) -> str:
         out.extend(ch.encode("utf-8", "replace"))
         i += 1
     return out.decode("utf-8", "replace")
+
 
 def _list_btrfs_mounts() -> List[Dict]:
     pools = []
@@ -71,8 +81,10 @@ def _list_btrfs_mounts() -> List[Dict]:
         logger.error("Cannot read %s", MOUNTS_PATH, exc_info=True)
     return pools
 
+
 def _pool_id_from_mount(mountpoint: str) -> str:
     return mountpoint.replace("/", "_").strip("_") or "root"
+
 
 def list_pools() -> List[Dict]:
     """Discover btrfs pools and return usage info."""
@@ -111,27 +123,33 @@ def list_pools() -> List[Dict]:
         # Load stored maintenance info
         store_data = _store.load()
         pool_entry = store_data.get("pools", {}).get(pool_id, {})
-        result.append({
-            "id": pool_id,
-            "mountpoint": mountpoint,
-            "device": device,
-            "usage": usage,
-            "last_scrub": pool_entry.get("last_scrub"),
-            "next_scrub": pool_entry.get("next_scrub"),
-            "scrub_errors": pool_entry.get("scrub_errors", 0),
-            "balance_last": pool_entry.get("balance_last"),
-        })
+        result.append(
+            {
+                "id": pool_id,
+                "mountpoint": mountpoint,
+                "device": device,
+                "usage": usage,
+                "last_scrub": pool_entry.get("last_scrub"),
+                "next_scrub": pool_entry.get("next_scrub"),
+                "scrub_errors": pool_entry.get("scrub_errors", 0),
+                "balance_last": pool_entry.get("balance_last"),
+            }
+        )
     return result
+
 
 def _now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
 
 def _mutate_pool(pool_id: str, **fields):
     def _mut(data: dict):
         pools = data.setdefault("pools", {})
         entry = pools.setdefault(pool_id, {})
         entry.update(fields)
+
     _store.update(_mut)
+
 
 def start_scrub(pool_id: str) -> Dict:
     """Start btrfs scrub for a pool (by mountpoint)."""
@@ -164,6 +182,7 @@ def start_scrub(pool_id: str) -> Dict:
     emit_event("storage", "Btrfs scrub started", f"Scrub started for pool {mountpoint}", source="storage")
     return {"pool_id": pool_id, "mountpoint": mountpoint, "status": "started"}
 
+
 def poll_scrub(pool_id: str) -> Dict:
     """Poll scrub status and update store."""
     pools = list_pools()
@@ -194,7 +213,13 @@ def poll_scrub(pool_id: str) -> Dict:
     if status == "idle":
         _mutate_pool(pool_id, status="idle", last_scrub=_now_iso(), scrub_errors=errors)
         if errors > 0:
-            emit_event("warning", "Btrfs scrub found errors", f"Pool {mountpoint} scrub completed with {errors} errors", source="storage", dedupe_key=f"btrfs-scrub-error:{pool_id}")
+            emit_event(
+                "warning",
+                "Btrfs scrub found errors",
+                f"Pool {mountpoint} scrub completed with {errors} errors",
+                source="storage",
+                dedupe_key=f"btrfs-scrub-error:{pool_id}",
+            )
             audit_service.record("btrfs.scrub.error", target=mountpoint, detail=f"errors={errors}")
             logger.warning("btrfs scrub for %s finished with %d errors", mountpoint, errors)
         else:
@@ -202,6 +227,7 @@ def poll_scrub(pool_id: str) -> Dict:
     else:
         _mutate_pool(pool_id, status="running", scrub_errors=errors)
     return {"pool_id": pool_id, "status": status, "errors": errors, "output": output}
+
 
 def start_balance(pool_id: str) -> Dict:
     """Start btrfs balance for a multi-device pool."""
@@ -239,9 +265,11 @@ def start_balance(pool_id: str) -> Dict:
     emit_event("storage", "Btrfs balance started", f"Balance started for pool {mountpoint}", source="storage")
     return {"pool_id": pool_id, "mountpoint": mountpoint, "status": "started"}
 
+
 def get_schedule() -> Dict:
     data = _store.load()
     return data.get("schedule", {})
+
 
 def set_schedule(enabled: bool, cron: str) -> Dict:
     def _mut(data: dict):
@@ -249,9 +277,11 @@ def set_schedule(enabled: bool, cron: str) -> Dict:
         sched["enabled"] = enabled
         sched["cron"] = cron
         sched["updated_at"] = _now_iso()
+
     _store.update(_mut)
     logger.info("btrfs maintenance schedule updated: enabled=%s cron=%s", enabled, cron)
     return get_schedule()
+
 
 def scrub_all_pools() -> Dict:
     """Run scrub for all pools (called by cron)."""
@@ -267,9 +297,11 @@ def scrub_all_pools() -> Dict:
         except Exception as exc:
             logger.error("Failed to scrub pool %s: %s", pid, exc, exc_info=True)
             summary[pid] = {"status": "error", "error": str(exc)}
+
     # Update schedule last_run
     def _mut(data: dict):
         sched = data.setdefault("schedule", {})
         sched["last_run"] = _now_iso()
+
     _store.update(_mut)
     return summary

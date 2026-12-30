@@ -95,9 +95,7 @@ def check_requirements() -> tuple[list[str], list[str]]:
         if name in PENDING_REQUIREMENTS:
             pending.append(line_ref)
         else:
-            problems.append(
-                f"{line_ref} — install it from the package wheelhouse, not into the core venv"
-            )
+            problems.append(f"{line_ref} — install it from the package wheelhouse, not into the core venv")
     return problems, pending
 
 

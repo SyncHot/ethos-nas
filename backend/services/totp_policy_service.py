@@ -119,6 +119,7 @@ def set_grace_deadline(username: str, days: Optional[int] = None) -> None:
     policy = load_policy()
     days = days if days is not None else int(policy.get("grace_period_days") or 7)
     until = datetime.now(timezone.utc) + timedelta(days=days)
+
     def _mutate(users: list[dict]) -> None:
         u = next((x for x in users if x.get("username") == username), None)
         if not u:
@@ -126,6 +127,7 @@ def set_grace_deadline(username: str, days: Optional[int] = None) -> None:
         state = _get_policy_state(u)
         state["grace_until"] = until.isoformat().replace("+00:00", "Z")
         u["totp_policy"] = state
+
     users_store.update(_mutate)
     logger.info("Set TOTP grace deadline for %s to %s", username, until.isoformat())
 
@@ -138,6 +140,7 @@ def clear_grace(username: str) -> None:
         state = _get_policy_state(u)
         state.pop("grace_until", None)
         u["totp_policy"] = state
+
     users_store.update(_mutate)
 
 
@@ -177,6 +180,7 @@ def record_reminder(username: str) -> None:
         state = _get_policy_state(u)
         state["last_reminder"] = _now_iso()
         u["totp_policy"] = state
+
     users_store.update(_mutate)
 
 

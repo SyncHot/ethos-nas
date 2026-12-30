@@ -40,12 +40,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS content_fts USING fts5(
 );
 """
 
+
 def _db() -> sqlite3.Connection:
     os.makedirs(settings.DATA_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
     return conn
+
 
 def init_db() -> None:
     conn = _db()
@@ -54,6 +56,7 @@ def init_db() -> None:
         conn.commit()
     finally:
         conn.close()
+
 
 def _extract_text(path: str) -> str:
     ext = os.path.splitext(path)[1].lower()
@@ -83,9 +86,12 @@ def _extract_text(path: str) -> str:
         logger.debug("Could not read %s: %s", path, exc)
     return ""
 
+
 def _has_tesseract() -> bool:
     import shutil
+
     return shutil.which("tesseract") is not None
+
 
 def index_path(root: str, limit: int = 10000) -> int:
     """Walk root, index files with supported extensions. Returns count indexed."""
@@ -95,7 +101,7 @@ def index_path(root: str, limit: int = 10000) -> int:
     try:
         for dirpath, dirnames, filenames in os.walk(root):
             # prune heavy dirs
-            dirnames[:] = [d for d in dirnames if d not in {".git","node_modules","__pycache__",".venv"}]
+            dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", "__pycache__", ".venv"}]
             for name in filenames:
                 ext = os.path.splitext(name)[1].lower()
                 if ext not in SUPPORTED_EXTS:
@@ -119,8 +125,7 @@ def index_path(root: str, limit: int = 10000) -> int:
                         continue  # no change
                 else:
                     cur = conn.execute(
-                        "INSERT INTO files(path, mtime, size, root) VALUES(?,?,?,?)",
-                        (full, mtime, size, root)
+                        "INSERT INTO files(path, mtime, size, root) VALUES(?,?,?,?)", (full, mtime, size, root)
                     )
                     file_id = cur.lastrowid
                 # extract text
@@ -131,15 +136,12 @@ def index_path(root: str, limit: int = 10000) -> int:
                     conn.execute("UPDATE files SET mtime=?, size=? WHERE id=?", (mtime, size, file_id))
                     continue
                 # store/update fts entry
-                conn.execute(
-                    "DELETE FROM content_fts WHERE file_id=?",
-                    (file_id,)
-                )
+                conn.execute("DELETE FROM content_fts WHERE file_id=?", (file_id,))
                 # snippet: first 200 chars around first match later
                 snippet = text[:400].replace("\n", " ")
                 conn.execute(
                     "INSERT INTO content_fts(rowid, file_id, snippet, content) VALUES(?,?,?,?)",
-                    (file_id, file_id, snippet, text)
+                    (file_id, file_id, snippet, text),
                 )
                 # update mtime/size
                 conn.execute("UPDATE files SET mtime=?, size=? WHERE id=?", (mtime, size, file_id))
@@ -153,6 +155,7 @@ def index_path(root: str, limit: int = 10000) -> int:
         conn.close()
     logger.info("Indexed %d files under %s", indexed, root)
     return indexed
+
 
 def search_content(query: str, roots: List[str], limit: int = 500) -> List[dict]:
     if not query.strip():
@@ -196,12 +199,14 @@ def search_content(query: str, roots: List[str], limit: int = 500) -> List[dict]
                 start = max(0, idx - 80)
                 end = min(len(snippet), idx + len(query) + 120)
                 snippet = "..." + snippet[start:end] + "..."
-            results.append({
-                "path": path,
-                "mtime": mtime,
-                "size": size,
-                "snippet": snippet,
-            })
+            results.append(
+                {
+                    "path": path,
+                    "mtime": mtime,
+                    "size": size,
+                    "snippet": snippet,
+                }
+            )
     except sqlite3.OperationalError as exc:
         logger.warning("FTS search failed (%s), falling back to linear scan", exc)
         # Fallback: linear scan of files
@@ -210,12 +215,13 @@ def search_content(query: str, roots: List[str], limit: int = 500) -> List[dict]
         conn.close()
     return results
 
+
 def _linear_scan(query: str, roots: List[str], limit: int) -> List[dict]:
     out = []
     qlower = query.lower()
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in {".git","node_modules","__pycache__",".venv"}]
+            dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", "__pycache__", ".venv"}]
             for name in filenames:
                 ext = os.path.splitext(name)[1].lower()
                 if ext not in SUPPORTED_EXTS:
@@ -231,16 +237,19 @@ def _linear_scan(query: str, roots: List[str], limit: int) -> List[dict]:
                     idx = text.lower().find(qlower)
                     start = max(0, idx - 80)
                     end = min(len(text), idx + len(query) + 120)
-                    snippet = "..." + text[start:end].replace("\n"," ") + "..."
-                    out.append({
-                        "path": full,
-                        "mtime": st.st_mtime,
-                        "size": st.st_size,
-                        "snippet": snippet,
-                    })
+                    snippet = "..." + text[start:end].replace("\n", " ") + "..."
+                    out.append(
+                        {
+                            "path": full,
+                            "mtime": st.st_mtime,
+                            "size": st.st_size,
+                            "snippet": snippet,
+                        }
+                    )
                     if len(out) >= limit:
                         return out
     return out
+
 
 def reindex_changed(roots: List[str]) -> int:
     total = 0

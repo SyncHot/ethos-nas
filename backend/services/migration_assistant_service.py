@@ -27,14 +27,16 @@ def map_shares(export: Dict[str, Any]) -> List[Dict[str, Any]]:
     shares = export.get("shares", [])
     mapped = []
     for s in shares:
-        mapped.append({
-            "source_name": s.get("name"),
-            "source_path": s.get("path"),
-            "target_path": f"/mnt/migrated/{s.get('name')}",
-            "size": s.get("size", 0),
-            "hash": s.get("hash", ""),
-            "read_only": s.get("read_only", False),
-        })
+        mapped.append(
+            {
+                "source_name": s.get("name"),
+                "source_path": s.get("path"),
+                "target_path": f"/mnt/migrated/{s.get('name')}",
+                "size": s.get("size", 0),
+                "hash": s.get("hash", ""),
+                "read_only": s.get("read_only", False),
+            }
+        )
     return mapped
 
 
@@ -42,12 +44,14 @@ def map_users(export: Dict[str, Any]) -> List[Dict[str, Any]]:
     users = export.get("users", [])
     mapped = []
     for u in users:
-        mapped.append({
-            "source_username": u.get("username"),
-            "target_username": u.get("username"),
-            "uid": u.get("uid"),
-            "gid": u.get("gid"),
-        })
+        mapped.append(
+            {
+                "source_username": u.get("username"),
+                "target_username": u.get("username"),
+                "uid": u.get("uid"),
+                "gid": u.get("gid"),
+            }
+        )
     return mapped
 
 
@@ -76,12 +80,14 @@ def verify_shares(export_path: str | Path | None = None) -> Dict[str, Any]:
         h = s.get("hash", "")
         # Simulated verification: size >0 and hash present
         passed = size >= 0 and bool(h)
-        details.append({
-            "name": s.get("name"),
-            "size": size,
-            "hash": h,
-            "passed": passed,
-        })
+        details.append(
+            {
+                "name": s.get("name"),
+                "size": size,
+                "hash": h,
+                "passed": passed,
+            }
+        )
         if not passed:
             ok = False
     return {"verified": ok, "details": details}

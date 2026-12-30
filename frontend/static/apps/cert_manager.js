@@ -1,6 +1,7 @@
 /* Cert Manager UI – minimal implementation for unified certificate manager */
 
 import { mountShell } from '/static/core/ui-shell.js';
+import { poll } from '/static/core/poller.js';
 
 const state = {
     certs: [],
@@ -75,5 +76,5 @@ function render() {
 export async function mount(host, ctx) {
     host.id = 'cert-host';
     await loadCerts();
-    setInterval(loadCerts, 15000);
+    poll(loadCerts, 15000);
 }

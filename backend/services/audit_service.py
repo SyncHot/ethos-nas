@@ -65,15 +65,19 @@ _CONFIG_DEFAULT = {
 }
 _CONFIG_STORE = json_store.get(CONFIG_FILE, lambda: _CONFIG_DEFAULT.copy(), version=1)
 
+
 def get_config() -> dict:
     return _CONFIG_STORE.load().copy()
 
+
 def set_config(cfg: dict) -> None:
     try:
+
         def _mutate(store: dict) -> dict:
             store.clear()
             store.update(cfg)
             return store
+
         _CONFIG_STORE.update(_mutate)
     except Exception:
         logger.error("Could not persist audit config", exc_info=True)
@@ -96,12 +100,14 @@ def _compute_hash(event: dict, prev_hash: str) -> str:
     h = hashlib.sha256((prev_hash + payload).encode()).hexdigest()
     return h
 
+
 async def _forward_event(event: dict, cfg: dict) -> None:
     try:
         # Syslog RFC5424 forwarding
         syslog_host = cfg.get("syslog_host")
         if syslog_host:
             import socket
+
             transport = cfg.get("syslog_transport", "udp").lower()
             port = int(cfg.get("syslog_port", 514))
             # Build RFC5424 message
@@ -131,12 +137,14 @@ async def _forward_event(event: dict, cfg: dict) -> None:
         webhook_url = cfg.get("webhook_url")
         if webhook_url:
             import aiohttp  # type: ignore
+
             headers = cfg.get("webhook_headers", {})
             timeout = aiohttp.ClientTimeout(total=5)
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 await session.post(webhook_url, json=event, headers=headers)
     except Exception:
         logger.error("Audit forwarding failed for event %s", event.get("id"), exc_info=True)
+
 
 def _append(events: list[dict]) -> None:
     """Append events and trim to the cap. Never raises."""
@@ -146,6 +154,7 @@ def _append(events: list[dict]) -> None:
     hash_chain = cfg.get("hash_chain_enabled", False)
     forwarding = cfg.get("forwarding_enabled", False)
     try:
+
         def _mutate(store: dict) -> int:
             items = store.setdefault("events", [])
             # Apply hash chain if enabled
@@ -232,7 +241,9 @@ def list_events(
     return {"events": page, "total": total, "limit": limit, "offset": offset}
 
 
-def export_events(*, user: str | None = None, action: str | None = None, q: str | None = None, limit: int = 0) -> list[dict]:
+def export_events(
+    *, user: str | None = None, action: str | None = None, q: str | None = None, limit: int = 0
+) -> list[dict]:
     """Return filtered events for export (CSV/JSON)."""
     data = list_events(user=user, action=action, q=q, limit=limit, offset=0)
     return data["events"]
@@ -242,21 +253,24 @@ def export_csv(*, user: str | None = None, action: str | None = None, q: str | N
     events = export_events(user=user, action=action, q=q, limit=limit)
     import csv
     from io import StringIO
+
     buf = StringIO()
     writer = csv.writer(buf)
     writer.writerow(["id", "ts", "user", "action", "target", "detail", "ip", "hash", "prev_hash"])
     for e in events:
-        writer.writerow([
-            e.get("id", ""),
-            e.get("ts", ""),
-            e.get("user", ""),
-            e.get("action", ""),
-            e.get("target", ""),
-            e.get("detail", ""),
-            e.get("ip", ""),
-            e.get("hash", ""),
-            e.get("prev_hash", ""),
-        ])
+        writer.writerow(
+            [
+                e.get("id", ""),
+                e.get("ts", ""),
+                e.get("user", ""),
+                e.get("action", ""),
+                e.get("target", ""),
+                e.get("detail", ""),
+                e.get("ip", ""),
+                e.get("hash", ""),
+                e.get("prev_hash", ""),
+            ]
+        )
     return buf.getvalue()
 
 

@@ -7,7 +7,10 @@ REST:
 """
 
 import asyncio
+import logging
 from fastapi import APIRouter, Query
+
+logger = logging.getLogger("ethos-nas.routers.metrics")
 
 from backend.routers.auth import require_admin
 from backend.services import metrics_history_service as mhs

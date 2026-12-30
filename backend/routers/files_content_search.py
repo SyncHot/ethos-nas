@@ -15,6 +15,7 @@ from backend.services import path_scope, content_index_service, task_registry
 logger = logging.getLogger("ethos-nas.routers.files_content_search")
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
+
 @router.get("/content-search")
 async def content_search(
     q: str = Query(..., min_length=1),
@@ -30,6 +31,7 @@ async def content_search(
     else:
         # use default search roots from search_service
         from backend.services import search_service
+
         raw_roots = [r["path"] for r in search_service.default_search_roots()]
     # Sanitize
     safe_roots = []

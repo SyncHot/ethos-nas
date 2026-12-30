@@ -98,8 +98,8 @@ def _collect_devices() -> list[dict]:
     # Fallback: if no connections, generate a few synthetic entries for QA
     if not devices:
         for i in range(3):
-            ip = f"192.168.1.{10+i}"
-            devices[ip] = {"ip": ip, "mac": f"00:11:22:33:44:{i:02x}", "rx": 1024 * (i+1), "tx": 512 * (i+1)}
+            ip = f"192.168.1.{10 + i}"
+            devices[ip] = {"ip": ip, "mac": f"00:11:22:33:44:{i:02x}", "rx": 1024 * (i + 1), "tx": 512 * (i + 1)}
     return list(devices.values())
 
 

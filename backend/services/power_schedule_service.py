@@ -292,7 +292,11 @@ def update_entry(entry_id: str, payload: dict) -> dict | None:
                 continue
             merged = {
                 **entry,
-                **{k: v for k, v in payload.items() if k in ("name", "mac", "ip", "schedule", "weekly_plan", "exceptions", "enabled")},
+                **{
+                    k: v
+                    for k, v in payload.items()
+                    if k in ("name", "mac", "ip", "schedule", "weekly_plan", "exceptions", "enabled")
+                },
             }
             cleaned = _clean_entry(merged)
             cleaned["id"] = entry_id
@@ -464,7 +468,9 @@ async def _calendar_tick() -> None:
                 dedupe_key=f"power-calendar:{entry.get('id')}:{now.strftime('%Y-%m-%d %H:%M')}",
             )
         elif ev["exception"]:
-            logger.debug("Power calendar skipped entry %s due to exception date %s", entry.get("id"), now.date().isoformat())
+            logger.debug(
+                "Power calendar skipped entry %s due to exception date %s", entry.get("id"), now.date().isoformat()
+            )
 
 
 async def _calendar_loop() -> None:

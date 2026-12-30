@@ -1,3 +1,4 @@
+import { logError } from '../core/logger.js';
 const { mountShell } = window.Core.uiShell;
 
 export function mount(host, ctx) {
@@ -29,6 +30,7 @@ export function mount(host, ctx) {
     } catch (e) {
       out.textContent = 'Error: ' + e.message;
       ctx.notifications.toast('Import failed', 'error');
+      logError('gallery_import failed', e);
     }
   });
 }

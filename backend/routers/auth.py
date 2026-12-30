@@ -349,8 +349,11 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # Per-account lockout (#711)
     locked, remaining = password_policy.is_locked(req.username)
     if locked:
-        logger.warning("Login refused for %s: account locked (%d s remaining)", req.username, remaining)
-        raise HTTPException(status_code=429, detail=f"Account temporarily locked — try again in {max(1, remaining // 60)} minutes")
+        logger.warning("Login refused for %s: account locked (%d s remaining)", req.username, remaining or 0)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Account temporarily locked — try again in {max(1, (remaining or 0) // 60)} minutes",
+        )
 
     # Seed admin from system on first boot (users.json absent)
     seed_admin_from_system()
@@ -388,14 +391,18 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # Password expiration (#711)
     if password_policy.is_expired(req.username):
         logger.warning("Login refused for %s: password expired", req.username)
-        audit_service.record("login_failed", user=req.username, target="session", detail="password_expired", ip=client_ip)
+        audit_service.record(
+            "login_failed", user=req.username, target="session", detail="password_expired", ip=client_ip
+        )
         raise HTTPException(status_code=403, detail="Password expired — please change it")
 
     # Password force change (#711)
     user_record = users_store.find_username(req.username)
     if user_record and user_record.get("password_force_change"):
         logger.warning("Login refused for %s: password force change required", req.username)
-        audit_service.record("login_failed", user=req.username, target="session", detail="password_force_change", ip=client_ip)
+        audit_service.record(
+            "login_failed", user=req.username, target="session", detail="password_force_change", ip=client_ip
+        )
         raise HTTPException(status_code=403, detail="Password change required — please update your password")
 
     # TOTP policy enforcement (#707): mandatory 2FA per role/group with grace period
@@ -406,7 +413,9 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
             allowed, reason = totp_policy_service.enforce_login(req.username)
             if reason == "required":
                 logger.warning("Login blocked for %s: TOTP required by policy and grace expired", req.username)
-                audit_service.record("login_failed", user=req.username, target="session", detail="totp_policy_required", ip=client_ip)
+                audit_service.record(
+                    "login_failed", user=req.username, target="session", detail="totp_policy_required", ip=client_ip
+                )
                 raise HTTPException(status_code=401, detail="Two-factor authentication required for this account")
             # grace active: allow login without TOTP, but remind if close to expiry
             if totp_policy_service.should_remind(req.username):
@@ -414,8 +423,15 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
                 logger.info("TOTP grace reminder for %s", req.username)
                 # emit notification (best effort)
                 try:
-                    from backend.services import notification_service
-                    notification_service.emit_event("totp_grace_reminder", title="2FA required", message=f"Enable TOTP for account {req.username} before grace expires", source="auth", users=[req.username])
+                    from backend.services import notifications_service
+
+                    notifications_service.emit_event(
+                        "totp_grace_reminder",
+                        title="2FA required",
+                        message=f"Enable TOTP for account {req.username} before grace expires",
+                        source="auth",
+                        users=[req.username],
+                    )
                 except Exception:
                     logger.debug("Could not emit TOTP grace reminder", exc_info=True)
             # skip TOTP code check during grace
@@ -627,12 +643,14 @@ async def change_password(req: _PasswordChangeRequest, request: Request) -> dict
     # A password change revokes every previously issued token (audit S8): the
     # caller must log in again with the new credentials.
     users_store.bump_token_epoch(username)
+
     # Clear force-change flag if set
     def _clear_force(users):
         for u in users:
             if u.get("username") == username:
                 u.pop("password_force_change", None)
                 return u
+
     users_store.update(_clear_force)
     logger.info("User %s changed their password", username)
     return dict(result, ok=True)
@@ -803,7 +821,9 @@ class _TotpRotateRequest(BaseModel):
 
 
 @router.post("/totp/rotate-recovery")
-async def totp_rotate_recovery(req: _TotpRotateRequest, request: Request, authorization: str = Header(default="")) -> dict:
+async def totp_rotate_recovery(
+    req: _TotpRotateRequest, request: Request, authorization: str = Header(default="")
+) -> dict:
     """Rotate recovery codes after re-verifying password.
 
     Returns fresh plaintext recovery codes exactly once.

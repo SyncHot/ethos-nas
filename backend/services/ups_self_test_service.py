@@ -59,10 +59,12 @@ def update_schedule(payload: dict) -> dict:
     interval = int(payload.get("interval_days", 7))
     if interval < 1 or interval > 365:
         raise ValueError("interval_days must be between 1 and 365")
+
     def _mutate(store: dict) -> dict:
         store["enabled"] = enabled
         store["interval_days"] = interval
         return store
+
     _STORE.update(_mutate)
     logger.info("UPS self-test schedule updated: enabled=%s interval=%sd", enabled, interval)
     return get_schedule()
@@ -96,7 +98,9 @@ async def _tick() -> None:
         test_date = ups.get("test_date") or "—"
         logger.info(
             "UPS self-test schedule triggered (interval=%sd). Current test result: %s, date: %s",
-            cfg.get("interval_days"), test_result, test_date
+            cfg.get("interval_days"),
+            test_result,
+            test_date,
         )
         emit_event(
             "info",
@@ -105,10 +109,12 @@ async def _tick() -> None:
             source="ups-self-test",
             dedupe_key="ups-self-test-schedule",
         )
+
         # Update last_run
         def _mutate(store: dict) -> dict:
             store["last_run"] = _now_iso()
             return store
+
         _STORE.update(_mutate)
 
 

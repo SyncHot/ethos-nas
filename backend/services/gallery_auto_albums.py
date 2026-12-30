@@ -80,6 +80,7 @@ def _visible_members(members: List[str]) -> List[str]:
             continue
         try:
             from backend.services.path_scope import sanitize
+
             sanitize(p)
         except Exception:
             continue

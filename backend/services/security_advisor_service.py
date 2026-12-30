@@ -21,7 +21,10 @@ from backend.services import json_store
 from backend.services import audit_service
 from backend.services import login_guard
 from backend.services.access_control_service import ufw_status, ufw_set_enabled, ufw_set_logging, docker_allow_ports
-from backend.services.autoban_service import current_config as autoban_current_config, save_config as autoban_save_config
+from backend.services.autoban_service import (
+    current_config as autoban_current_config,
+    save_config as autoban_save_config,
+)
 from backend.services.shares_service import get_shares
 
 logger = logging.getLogger("ethos-nas.services.security_advisor_service")
@@ -325,7 +328,9 @@ def get_checks() -> Dict[str, Any]:
     if not data.get("checks"):
         data = run_scan()
     total_weight = sum(d["weight"] for d in CHECK_DEFS)
-    passed_weight = sum(data["checks"][d["id"]]["weight"] for d in CHECK_DEFS if data["checks"].get(d["id"], {}).get("passed"))
+    passed_weight = sum(
+        data["checks"][d["id"]]["weight"] for d in CHECK_DEFS if data["checks"].get(d["id"], {}).get("passed")
+    )
     score = round(passed_weight / total_weight * 100) if total_weight else 0
     return {
         "last_scan": data.get("last_scan"),
@@ -373,6 +378,7 @@ def apply_fix(check_id: str) -> Dict[str, Any]:
         # Reset to defaults (limited)
         try:
             from backend.services.access_control_service import set_docker_allow_ports
+
             set_docker_allow_ports([22, 445, 9000])
             return {"ok": True, "message": "Docker ports limited to defaults"}
         except Exception as e:

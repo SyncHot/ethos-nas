@@ -66,7 +66,7 @@ def _collect_system_status() -> Dict[str, Any]:
     return {
         "timestamp": _now_iso(),
         "memory_percent": round(mem.percent, 1) if mem else None,
-        "memory_used_gb": round(mem.used / (1024 ** 3), 2) if mem else None,
+        "memory_used_gb": round(mem.used / (1024**3), 2) if mem else None,
         "swap_percent": round(swap.percent, 1) if swap else None,
         "load_avg_1m": round(load[0], 2) if load else None,
         "load_avg_5m": round(load[1], 2) if load else None,
@@ -79,6 +79,7 @@ def _collect_backup_summary() -> Dict[str, Any]:
     # Lightweight summary from backup_store if available
     try:
         from backend.services import backup_store
+
         schedules = backup_store.load_schedules()
         total = len(schedules)
         enabled = sum(1 for s in schedules if s.get("enabled"))
@@ -97,6 +98,7 @@ def _collect_backup_summary() -> Dict[str, Any]:
 def _collect_audit_summary() -> Dict[str, Any]:
     try:
         from backend.services import audit_service
+
         # Count events in last 30 days
         # audit_service has no direct count API; we scan the store
         store_path = Path(settings.DATA_DIR) / "audit.json"
@@ -136,15 +138,15 @@ def _render_html(data: Dict[str, Any], report_id: str) -> str:
 <html><head><meta charset="utf-8"><title>Health Report {report_id}</title></head>
 <body>
 <h1>Monthly Health Report — {report_id}</h1>
-<p>Generated at {data['generated_at']}</p>
+<p>Generated at {data["generated_at"]}</p>
 <h2>Disks</h2>
 <table border="1"><thead><tr><th>Mount</th><th>Device</th><th>Used %</th></tr></thead><tbody>{rows}</tbody></table>
 <h2>System</h2>
-<pre>{json.dumps(data['system'], indent=2)}</pre>
+<pre>{json.dumps(data["system"], indent=2)}</pre>
 <h2>Backup</h2>
-<pre>{json.dumps(data['backup'], indent=2)}</pre>
+<pre>{json.dumps(data["backup"], indent=2)}</pre>
 <h2>Audit</h2>
-<pre>{json.dumps(data['audit'], indent=2)}</pre>
+<pre>{json.dumps(data["audit"], indent=2)}</pre>
 </body></html>"""
     return html
 
@@ -213,14 +215,16 @@ def generate_report(report_id: str | None = None) -> Dict[str, Any]:
     store = _store()
     index = store.load() or {"reports": []}
     reports = index.get("reports", [])
-    reports.append({
-        "id": report_id,
-        "generated_at": data["generated_at"],
-        "json": str(json_path),
-        "html": str(html_path),
-        "csv": str(csv_path),
-        "pdf": str(pdf_path),
-    })
+    reports.append(
+        {
+            "id": report_id,
+            "generated_at": data["generated_at"],
+            "json": str(json_path),
+            "html": str(html_path),
+            "csv": str(csv_path),
+            "pdf": str(pdf_path),
+        }
+    )
     # keep latest 24 entries
     reports = reports[-24:]
     store.save({"reports": reports})
@@ -230,8 +234,10 @@ def generate_report(report_id: str | None = None) -> Dict[str, Any]:
     # Dispatch notification via notification_delivery
     try:
         from backend.services import notification_delivery
+
         # Emit event to notification center
         from backend.services.notifications_service import emit_event
+
         emit_event(
             kind="info",
             title="Monthly Health Report",
@@ -240,12 +246,14 @@ def generate_report(report_id: str | None = None) -> Dict[str, Any]:
             action={"label": "View report", "href": f"/api/health/report/{report_id}/html"},
         )
         # Also dispatch via external channels if configured
-        notification_delivery.dispatch({
-            "kind": "info",
-            "title": "Monthly Health Report",
-            "message": f"Health report {report_id} is available",
-            "source": "health_report",
-        })
+        notification_delivery.dispatch(
+            {
+                "kind": "info",
+                "title": "Monthly Health Report",
+                "message": f"Health report {report_id} is available",
+                "source": "health_report",
+            }
+        )
     except Exception as exc:
         logger.debug("notification dispatch failed: %s", exc)
 

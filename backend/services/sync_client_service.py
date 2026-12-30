@@ -63,7 +63,7 @@ def get_job(job_id: str) -> Dict[str, Any] | None:
 def create_job(name: str, source_path: str, target_path: str) -> Dict[str, Any]:
     state = get_state()
     jobs = state.get("jobs", [])
-    job_id = f"job-{len(jobs)+1}"
+    job_id = f"job-{len(jobs) + 1}"
     job = {
         "id": job_id,
         "name": name,

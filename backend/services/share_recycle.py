@@ -30,14 +30,18 @@ RECYCLE_DIR_NAME = ".recycle"
 META_SUFFIX = ".meta.json"
 STORE_NAME = "share_recycle.json"
 
+
 def _store() -> Any:
     return json_store.get(settings.DATA_DIR / STORE_NAME, dict, version=1)
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+
 def _recycle_path_for_share(share_path: str) -> Path:
     return Path(share_path) / RECYCLE_DIR_NAME
+
 
 def _find_share_for_path(path: str) -> str | None:
     """Return share name if path is inside a registered Samba share."""
@@ -56,6 +60,7 @@ def _find_share_for_path(path: str) -> str | None:
             return s["name"]
     return None
 
+
 def _share_path_by_name(name: str) -> str | None:
     try:
         shares = shares_service.get_shares()
@@ -66,6 +71,7 @@ def _share_path_by_name(name: str) -> str | None:
             return s["path"]
     return None
 
+
 def _ensure_recycle_dir(share_path: str) -> Path:
     recycle = _recycle_path_for_share(share_path)
     recycle.mkdir(parents=True, exist_ok=True)
@@ -75,16 +81,20 @@ def _ensure_recycle_dir(share_path: str) -> Path:
         _write_json_atomic(marker, {"share_path": share_path, "kind": "share_recycle"})
     return recycle
 
+
 def _meta_path(item: Path) -> Path:
     return item.parent / f"{item.name}{META_SUFFIX}"
+
 
 def _valid_item_name(name: str) -> str:
     if not name or "/" in name or "\\" in name or name in (".", "..", RECYCLE_DIR_NAME):
         raise ValueError("Invalid recycle item name")
     return name
 
+
 def _name_taken(recycle_dir: Path, name: str) -> bool:
     return (recycle_dir / name).exists() or (recycle_dir / f"{name}{META_SUFFIX}").exists()
+
 
 def reserve_dest(src: str, share_name: str) -> tuple[Path, dict]:
     share_path = _share_path_by_name(share_name)
@@ -108,12 +118,14 @@ def reserve_dest(src: str, share_name: str) -> tuple[Path, dict]:
     }
     return dest, meta
 
+
 def finalize_move(dest: Path, meta: dict) -> dict:
     try:
         _write_json_atomic(_meta_path(dest), meta)
     except OSError as exc:
         logger.error("Share recycle: could not write metadata for %s: %s", dest, exc)
     return {"name": dest.name, "share_name": meta["share_name"], "original_path": meta["original_path"]}
+
 
 def move_to_share_recycle(src: str, share_name: str | None = None) -> dict:
     if not share_name:
@@ -126,6 +138,7 @@ def move_to_share_recycle(src: str, share_name: str | None = None) -> dict:
     except Exception as exc:
         # cleanup partial
         import contextlib
+
         with contextlib.suppress(OSError):
             if dest.is_dir():
                 shutil.rmtree(dest)
@@ -133,6 +146,7 @@ def move_to_share_recycle(src: str, share_name: str | None = None) -> dict:
                 dest.unlink(missing_ok=True)
         raise
     return finalize_move(dest, meta)
+
 
 def resolve_item(share_name: str, name: str) -> tuple[Path, Path, dict]:
     share_path = _share_path_by_name(share_name)
@@ -153,6 +167,7 @@ def resolve_item(share_name: str, name: str) -> tuple[Path, Path, dict]:
             pass
     return src, meta_file, meta
 
+
 def list_items(share_name: str) -> dict:
     share_path = _share_path_by_name(share_name)
     if not share_path:
@@ -171,15 +186,18 @@ def list_items(share_name: str) -> dict:
                 meta = json.loads(meta_file.read_text(encoding="utf-8"))
             except Exception:
                 meta = {}
-        items.append({
-            "name": entry.name,
-            "original_path": meta.get("original_path", ""),
-            "is_dir": bool(meta.get("is_dir", entry.is_dir())),
-            "deleted_at": meta.get("deleted_at", ""),
-            "size": meta.get("size", _item_size(entry)),
-        })
+        items.append(
+            {
+                "name": entry.name,
+                "original_path": meta.get("original_path", ""),
+                "is_dir": bool(meta.get("is_dir", entry.is_dir())),
+                "deleted_at": meta.get("deleted_at", ""),
+                "size": meta.get("size", _item_size(entry)),
+            }
+        )
     items.sort(key=lambda it: (it["deleted_at"], it["name"]), reverse=True)
     return {"items": items, "total": len(items)}
+
 
 def empty(share_name: str) -> tuple[int, int]:
     share_path = _share_path_by_name(share_name)
@@ -204,6 +222,7 @@ def empty(share_name: str) -> tuple[int, int]:
             failed += 1
     return count, failed
 
+
 def delete_item(share_name: str, name: str) -> str:
     src, meta_file, _ = resolve_item(share_name, name)
     if src.is_dir() and not src.is_symlink():
@@ -212,6 +231,7 @@ def delete_item(share_name: str, name: str) -> str:
         src.unlink(missing_ok=True)
     meta_file.unlink(missing_ok=True)
     return name
+
 
 def restore_from_recycle(share_name: str, name: str) -> dict:
     src, meta_file, meta = resolve_item(share_name, name)
@@ -230,6 +250,7 @@ def restore_from_recycle(share_name: str, name: str) -> dict:
         raise
     meta_file.unlink(missing_ok=True)
     return {"ok": True, "restored_to": str(dest_path)}
+
 
 def sweep_retention(share_name: str, max_age_seconds: float) -> dict:
     share_path = _share_path_by_name(share_name)
@@ -261,6 +282,7 @@ def sweep_retention(share_name: str, max_age_seconds: float) -> dict:
         except OSError as exc:
             logger.warning("Share recycle retention failed %s: %s", entry, exc)
     return {"removed": removed, "freed_bytes": freed}
+
 
 def usage(share_name: str) -> dict:
     share_path = _share_path_by_name(share_name)

@@ -3,7 +3,10 @@
 Provides endpoints for pairing two EthOS NAS devices via WireGuard site-to-site.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException
+
+logger = logging.getLogger("ethos-nas.routers.s2s_vpn")
 from pydantic import BaseModel
 
 from backend.services.s2s_vpn_service import (

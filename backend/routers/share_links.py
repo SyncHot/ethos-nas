@@ -434,6 +434,7 @@ async def public_upload(token: str, request: Request, file: UploadFile):
     # Unique destination
     from backend.services.files_service import unique_dest, ensure_free_space, InsufficientSpaceError
     import asyncio
+
     # Create temp file
     dest_dir = target_dir
     # Use unique_dest to avoid collisions
@@ -924,7 +925,7 @@ def _multi_page_html(link: dict) -> str:
                 "dl": f"{base}/download?file={fn}",
             }
         )
-    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/") 
+    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     title = html.escape(link.get("name") or "Shared photos")
     zipbtn = f'<a class="zipbtn" href="{base}/zip">⬇ Download all (.zip)</a>' if items else ""
     return _MULTI_PAGE.format(title=title, zipbtn=zipbtn, items=payload)

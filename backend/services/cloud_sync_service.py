@@ -2,6 +2,7 @@
 
 Provides sync execution with direction handling, schedule tracking, history, and credential masking.
 """
+
 import asyncio
 import logging
 import os
@@ -16,22 +17,29 @@ from backend.services.cloud_sync_store import add_history, load_history, patch_s
 
 logger = logging.getLogger("ethos-nas.services.cloud_sync_service")
 
+
 def rclone_path() -> Optional[str]:
     return shutil.which("rclone")
+
 
 def _config_args() -> list[str]:
     path = getattr(settings, "RCLONE_CONFIG", "") or ""
     return ["--config", path] if path else []
+
 
 async def list_remotes() -> list[dict]:
     binary = rclone_path()
     if not binary:
         raise RuntimeError("rclone not installed")
     import subprocess
+
     result = await asyncio.to_thread(
         subprocess.run,
         [binary, "listremotes", "--long", *_config_args()],
-        capture_output=True, text=True, timeout=20, check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
     )
     remotes = []
     for line in (result.stdout or "").splitlines():
@@ -43,6 +51,7 @@ async def list_remotes() -> list[dict]:
         remotes.append({"name": name, "type": parts[1] if len(parts) > 1 else ""})
     return remotes
 
+
 async def test_remote(name: str) -> dict:
     binary = rclone_path()
     if not binary:
@@ -50,6 +59,7 @@ async def test_remote(name: str) -> dict:
     rc, out, err = await run([binary, "lsd", f"{name}:", "--max-depth", "1", *_config_args()])
     detail = err.decode(errors="replace").strip()[-300:]
     return {"ok": rc == 0, "detail": detail or "Remote reachable"}
+
 
 async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
     schedule_id = schedule.get("id")
@@ -62,25 +72,66 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
 
     if not source or not remote or not remote_path:
         detail = "Schedule incomplete"
-        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(
+            str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail}
+        )
+        add_history(
+            {
+                "schedule_id": str(schedule_id or ""),
+                "run_at": now_iso(),
+                "status": "failed",
+                "direction": direction,
+                "error": detail,
+            }
+        )
         return {"status": "failed", "detail": detail}
 
     if not os.path.isdir(source):
         detail = f"Source missing: {source}"
-        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(
+            str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail}
+        )
+        add_history(
+            {
+                "schedule_id": str(schedule_id or ""),
+                "run_at": now_iso(),
+                "status": "failed",
+                "direction": direction,
+                "error": detail,
+            }
+        )
         return {"status": "failed", "detail": detail}
 
     binary = rclone_path()
     if not binary:
         detail = "rclone not installed"
-        patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail})
-        add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": "failed", "direction": direction, "error": detail})
+        patch_schedule(
+            str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": "failed", "last_error": detail}
+        )
+        add_history(
+            {
+                "schedule_id": str(schedule_id or ""),
+                "run_at": now_iso(),
+                "status": "failed",
+                "direction": direction,
+                "error": detail,
+            }
+        )
         return {"status": "failed", "detail": detail}
 
     remote_dest = f"{remote}:{remote_path}"
-    args_base = [binary, "sync", source, remote_dest, "--create-empty-src-dirs", "--transfers", "4", "--checkers", "8", *_config_args()]
+    args_base = [
+        binary,
+        "sync",
+        source,
+        remote_dest,
+        "--create-empty-src-dirs",
+        "--transfers",
+        "4",
+        "--checkers",
+        "8",
+        *_config_args(),
+    ]
     if bwlimit:
         args_base += ["--bwlimit", bwlimit]
 
@@ -91,7 +142,18 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
     try:
         if direction == "oneway_down":
             # download remote to local
-            args = [binary, "sync", remote_dest, source, "--create-empty-src-dirs", "--transfers", "4", "--checkers", "8", *_config_args()]
+            args = [
+                binary,
+                "sync",
+                remote_dest,
+                source,
+                "--create-empty-src-dirs",
+                "--transfers",
+                "4",
+                "--checkers",
+                "8",
+                *_config_args(),
+            ]
             if bwlimit:
                 args += ["--bwlimit", bwlimit]
             op.check()
@@ -110,7 +172,18 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
                 overall_status = "success"
                 # for twoway, also download changes
                 if direction == "twoway":
-                    args_down = [binary, "sync", remote_dest, source, "--create-empty-src-dirs", "--transfers", "4", "--checkers", "8", *_config_args()]
+                    args_down = [
+                        binary,
+                        "sync",
+                        remote_dest,
+                        source,
+                        "--create-empty-src-dirs",
+                        "--transfers",
+                        "4",
+                        "--checkers",
+                        "8",
+                        *_config_args(),
+                    ]
                     if bwlimit:
                         args_down += ["--bwlimit", bwlimit]
                     op.check()
@@ -134,8 +207,19 @@ async def sync_schedule(schedule: dict, op: OperationHandle) -> dict:
         overall_status = "failed"
         overall_detail = str(exc)[-300:]
 
-    patch_schedule(str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": overall_status, "last_error": overall_detail})
-    add_history({"schedule_id": str(schedule_id or ""), "run_at": now_iso(), "status": overall_status, "direction": direction, "error": overall_detail, "verify": verify_detail})
+    patch_schedule(
+        str(schedule_id or ""), {"last_run_at": now_iso(), "last_status": overall_status, "last_error": overall_detail}
+    )
+    add_history(
+        {
+            "schedule_id": str(schedule_id or ""),
+            "run_at": now_iso(),
+            "status": overall_status,
+            "direction": direction,
+            "error": overall_detail,
+            "verify": verify_detail,
+        }
+    )
 
     logger.info("Cloud sync %s finished with %s", name, overall_status)
     return {"status": overall_status, "detail": overall_detail, "verify": verify_detail}
