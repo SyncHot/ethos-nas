@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T04:29:51+00:00",
+  "generated_at": "2026-12-30T05:21:27+00:00",
   "latest": {
-    "version": "2.93.14",
-    "git_sha": "3625ac4",
-    "git_sha_full": "3625ac4e7b787e72b00db8fd2bbea95d10533daf",
-    "build": 1773,
-    "released_at": "2026-12-30T04:29:51+00:00",
+    "version": "2.93.15",
+    "git_sha": "42db39f",
+    "git_sha_full": "42db39fe17f5f0b5b5484887582ee4701bbd4f4f",
+    "build": 1775,
+    "released_at": "2026-12-30T05:21:27+00:00",
     "notes": "",
-    "artifact": "dist/v2.93.14.tar.gz",
-    "sha256": "31794a5a04137ef98625aa61970792d34ca3c01d1ef290f52f1e4468b95c3fc7",
-    "artifact_size": 14778304
+    "artifact": "dist/v2.93.15.tar.gz",
+    "sha256": "1961d69cebdb62e6e71d3817d06add42283de1f028dc7e5a4dee518368dd0e4a",
+    "artifact_size": 14776968
   },
   "releases": [
+    {
+      "version": "2.93.15",
+      "git_sha": "42db39f",
+      "git_sha_full": "42db39fe17f5f0b5b5484887582ee4701bbd4f4f",
+      "build": 1775,
+      "released_at": "2026-12-30T05:21:27+00:00",
+      "notes": "",
+      "artifact": "dist/v2.93.15.tar.gz",
+      "sha256": "1961d69cebdb62e6e71d3817d06add42283de1f028dc7e5a4dee518368dd0e4a",
+      "artifact_size": 14776968
+    },
     {
       "version": "2.93.14",
       "git_sha": "3625ac4",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.91.0.tar.gz",
       "sha256": "abc00a4d954f183030ddb97a8d358d16f9f2ce38307e5ecda05fff00c9244d8f",
       "artifact_size": 13995654
-    },
-    {
-      "version": "2.90.0",
-      "git_sha": "120bd76",
-      "git_sha_full": "120bd76136be5fd1bba6576f89cbf16914724e28",
-      "build": 1482,
-      "released_at": "2026-12-28T11:22:59+00:00",
-      "notes": "Packages app Settings tab (#620): default data folder config moved from Settings",
-      "artifact": "dist/v2.90.0.tar.gz",
-      "sha256": "f9f94caf0571df7368beb83c3db5c6f36cf784c29b6eb4b54b3ba79501d6432d",
-      "artifact_size": 13992370
     }
   ]
 }
