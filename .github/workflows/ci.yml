@@ -8,6 +8,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      ETHOS_TEST_PASSWORD: test
     steps:
       - uses: actions/checkout@v4
 
