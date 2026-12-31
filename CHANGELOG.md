@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.98.0] - 2026-12-31
+
+### Changed
+
+- feat(sftp): add key rotation UI for #676
+- chore(#673): commit leftover ticket changes
+- feat(drive): add real behavioral tests for #673
+
 ## [2.97.9] - 2026-12-31
 
 ### Changed
