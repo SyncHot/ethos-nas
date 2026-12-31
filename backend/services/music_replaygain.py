@@ -13,23 +13,32 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from backend.config import settings
 from backend.services import json_store
 from backend.services.music_library import music_dir
 
 logger = logging.getLogger("ethos-nas.services.music_replaygain")
 STORE_KEY = "music_replaygain"
 
-def _store() -> Any:
-    return json_store.get(STORE_KEY, default={})
+
+def _store() -> json_store.Store:
+    return json_store.get(Path(settings.DATA_DIR) / f"{STORE_KEY}.json", dict)
+
+
+def _load_data() -> dict[str, Any]:
+    data = _store().load()
+    return data if isinstance(data, dict) else {}
+
 
 def load_gain(track_id: str) -> Optional[float]:
-    data = _store()
-    return data.get(track_id)
+    value = _load_data().get(track_id)
+    return float(value) if isinstance(value, (int, float)) else None
+
 
 def save_gain(track_id: str, gain_db: float) -> None:
-    data = _store()
+    data = _load_data()
     data[track_id] = gain_db
-    json_store.save(STORE_KEY, data)
+    _store().save(data)
 
 async def _ffprobe_gain(file_path: Path) -> Optional[float]:
     """Return ReplayGain gain in dB for a file using ffprobe, or None."""
@@ -89,7 +98,7 @@ async def scan_library() -> Dict[str, Any]:
     return results
 
 def get_scan_summary() -> Dict[str, Any]:
-    data = _store()
+    data = _load_data()
     return {
         "count": len(data),
         "tracks": data,
