@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.100.0] - 2026-12-31
+
+### Changed
+
+- chore(#690): commit leftover ticket changes
+- feat(podcast): replace placeholder test with real behavioral test (#690)
+- chore(#690): commit leftover ticket changes
+- feat(podcast): add behavioral test for episode view/download/OPML (#690)
+- feat(podcast): add episode list view with download/stream and status UI (#690)
+- chore(#706): commit leftover ticket changes
+- feat(cert): add behavioral pytest tests for unified certificate manager (#706)
+
 ## [2.99.0] - 2026-12-31
 
 ### Changed
