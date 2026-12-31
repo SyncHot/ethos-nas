@@ -10,6 +10,7 @@ when push permission is missing.  Actual HTTP POST to the push endpoint is
 delegated to the package runtime for now (no pywebpush dependency in core).
 
 """
+
 from __future__ import annotations
 
 import base64
@@ -35,6 +36,7 @@ _lock = threading.RLock()
 try:
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives import serialization
+
     _CRYPTO_AVAILABLE = True
 except Exception:  # pragma: no cover
     _CRYPTO_AVAILABLE = False
@@ -124,12 +126,14 @@ def subscribe(user_id: str, topic: str, subscription: Dict[str, Any]) -> Dict[st
         if any(s.get("endpoint") == endpoint for s in subs):
             return {"ok": True, "subscriptions": subs}
         # trim
-        subs = subs[:MAX_SUBS_PER_USER_PER_TOPIC - 1]
-        subs.append({
-            "endpoint": endpoint,
-            "keys": subscription.get("keys", {}),
-            "created_at": _now_iso(),
-        })
+        subs = subs[: MAX_SUBS_PER_USER_PER_TOPIC - 1]
+        subs.append(
+            {
+                "endpoint": endpoint,
+                "keys": subscription.get("keys", {}),
+                "created_at": _now_iso(),
+            }
+        )
         user_topics[topic] = subs
         store.save(data)
     logger.info("push subscribe user=%s topic=%s endpoint=%s", user_id, topic, endpoint)
