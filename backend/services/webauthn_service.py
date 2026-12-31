@@ -128,7 +128,7 @@ def finish_registration(username: str, credential_id: str, public_key_b64: str, 
         cfg = _cfg(user)
         # In a real implementation, verify attestation_object and client_data here.
         # For parity, we accept the payload and store the credential.
-        creds = cfg.get("credentials") or []
+        creds = cfg.get("credentials")
         if not isinstance(creds, list):
             creds = []
             cfg["credentials"] = creds
@@ -214,7 +214,7 @@ def revoke_credential(username: str, credential_id: str) -> bool:
         if user is None:
             return
         cfg = _cfg(user)
-        creds = cfg.get("credentials") or []
+        creds = cfg.get("credentials")
         if not isinstance(creds, list):
             return
         for c in list(creds):
