@@ -187,7 +187,7 @@ def main() -> int:
     check("policy require rejected for non-admin", res.status_code == 403)
 
     failed = [n for n, ok, _ in results if not ok]
-    print(f"\n{len(results)-len(failed)}/{len(results)} checks passed")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 1 if failed else 0
 
 
