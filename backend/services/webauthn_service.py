@@ -117,7 +117,9 @@ def begin_registration(username: str) -> Optional[dict]:
     }
 
 
-def finish_registration(username: str, credential_id: str, public_key_b64: str, attestation_object_b64: str, client_data_json_b64: str) -> bool:
+def finish_registration(
+    username: str, credential_id: str, public_key_b64: str, attestation_object_b64: str, client_data_json_b64: str
+) -> bool:
     """Store a new credential after the client completes registration."""
     ok = {"saved": False}
 
@@ -132,13 +134,15 @@ def finish_registration(username: str, credential_id: str, public_key_b64: str, 
         if not isinstance(creds, list):
             creds = []
             cfg["credentials"] = creds
-        creds.append({
-            "id": credential_id,
-            "public_key": public_key_b64,
-            "sign_count": 0,
-            "created_at": _now(),
-            "name": f"Passkey {len(creds)+1}",
-        })
+        creds.append(
+            {
+                "id": credential_id,
+                "public_key": public_key_b64,
+                "sign_count": 0,
+                "created_at": _now(),
+                "name": f"Passkey {len(creds) + 1}",
+            }
+        )
         cfg.pop("pending_challenge", None)
         ok["saved"] = True
 
@@ -176,7 +180,9 @@ def begin_authentication(username: str) -> Optional[dict]:
     return {"challenge": result["challenge"], "rpId": "myserver.pl"}
 
 
-def finish_authentication(username: str, credential_id: str, authenticator_data_b64: str, signature_b64: str, client_data_json_b64: str) -> tuple[bool, str]:
+def finish_authentication(
+    username: str, credential_id: str, authenticator_data_b64: str, signature_b64: str, client_data_json_b64: str
+) -> tuple[bool, str]:
     """Verify a WebAuthn assertion. Simplified verification."""
     users = users_store.load_cached()
     user = next((u for u in users if u.get("username") == username), None)
@@ -238,7 +244,15 @@ def list_credentials(username: str) -> list[dict]:
         return []
     cfg = _cfg(user)
     creds = cfg.get("credentials") or []
-    return [{"id": c.get("id"), "name": c.get("name"), "created_at": c.get("created_at"), "sign_count": c.get("sign_count", 0)} for c in creds]
+    return [
+        {
+            "id": c.get("id"),
+            "name": c.get("name"),
+            "created_at": c.get("created_at"),
+            "sign_count": c.get("sign_count", 0),
+        }
+        for c in creds
+    ]
 
 
 def set_policy_require(username: str, require: bool) -> bool:
