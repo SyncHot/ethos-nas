@@ -171,20 +171,23 @@ def _normalize_manifest(pkg_dir: Path, manifest: dict, base_url: str) -> tuple[d
         })
         size += absolute.stat().st_size
 
-    normalized = {
-        **{k: v for k, v in manifest.items() if k not in ("compose", "files", "scripts", "compose_url", "python")},
-        "schema": 2,
-        "compose": compose,
-        "files": files,
-    }
+    normalized = {k: v for k, v in manifest.items()
+                  if k not in ("compose", "files", "scripts", "compose_url", "python")}
     normalized.pop("scripts", None)
     # Every compose package needs the engine. Keep the index honest so cards can
-    # badge it and the core preflight has an id to probe.
-    if compose:
-        requires = normalized.get("system_requires")
-        requires = [str(item) for item in requires] if isinstance(requires, list) else []
-        if "docker" not in requires:
-            normalized["system_requires"] = ["docker", *requires]
+    # badge it and the core preflight has an id to probe. The key keeps its
+    # input position when it already exists (no churn on existing manifests) and
+    # lands before schema/compose/files otherwise, so re-normalizing a fresh
+    # manifest is byte-for-byte identical (`ethos-pack auto` relies on that).
+    existing_requires = normalized.get("system_requires")
+    requires = [str(item) for item in existing_requires] if isinstance(existing_requires, list) else []
+    if compose and "docker" not in requires:
+        requires = ["docker", *requires]
+    if requires or existing_requires is not None:
+        normalized["system_requires"] = requires
+    normalized["schema"] = 2
+    normalized["compose"] = compose
+    normalized["files"] = files
 
     python = manifest.get("python")
     if python is not None:
@@ -319,15 +322,22 @@ def cmd_build(args) -> int:
         })
 
     published = _read_json(index_path) if index_path.exists() else {}
-    index = {
-        "schema": 2,
-        "name": published.get("name") or repo.name,
-        "publisher": published.get("publisher") or {},
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "packages": entries,
-    }
+    unchanged = published.get("schema") == 2 and published.get("packages") == entries
+    if unchanged:
+        # Keep the published file byte-for-byte (including generated_at) so a
+        # no-op rebuild is not a diff — `ethos-pack auto` relies on that to
+        # report "catalog unchanged" instead of committing a timestamp bump.
+        index = published
+    else:
+        index = {
+            "schema": 2,
+            "name": published.get("name") or repo.name,
+            "publisher": published.get("publisher") or {},
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "packages": entries,
+        }
     _write_json(index_path, index)
-    print(f"built {index_path} with {len(entries)} package(s)")
+    print(f"built {index_path} with {len(entries)} package(s)" + (" (unchanged)" if unchanged else ""))
     print("next: ethos-pack sign --repo", repo, "--key repo.key")
     return 0
 
@@ -1016,6 +1026,149 @@ def cmd_verify(args) -> int:
     return 0
 
 
+# ── auto: the catalog release ritual ─────────────────────────────────────────
+
+DEFAULT_BASE_URL = "https://raw.githubusercontent.com/SyncHot/ethos-packages/main"
+DEFAULT_KEY = Path.home() / ".ethos-pack" / "ethos-packages" / "repo.key"
+DEFAULT_GITHUB_URL = "git@github.com:SyncHot/ethos-packages.git"
+
+
+def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=180)
+    if check and proc.returncode != 0:
+        raise SystemExit(f"ERROR: git {' '.join(args)} failed: {proc.stderr.strip()}")
+    return proc
+
+
+def _package_versions(index: dict) -> dict:
+    return {str(p.get("id")): str(p.get("version") or "") for p in index.get("packages") or []}
+
+
+def _semver(value: str):
+    match = SEMVER_RE.match(str(value).strip())
+    return tuple(int(x) for x in match.groups()) if match else None
+
+
+def changed_packages_since_last_catalog(repo: Path) -> list:
+    """Package directories touched since the commit that last built index.json."""
+    last = _git(repo, "log", "-1", "--format=%H", "--", "index.json", check=False).stdout.strip()
+    spec = f"{last}..HEAD" if last else "HEAD"
+    files = _git(repo, "diff", "--name-only", spec, check=False).stdout.splitlines()
+    return sorted({f.split("/", 1)[0] for f in files
+                   if "/" in f and (repo / f.split("/", 1)[0] / "manifest.json").is_file()})
+
+
+def unbumped_packages(repo: Path, published: dict, packages: list) -> list:
+    """(package, published_version, current_version) for packages whose files changed
+    without a strictly newer manifest version — those updates stay invisible."""
+    out = []
+    for pkg in packages:
+        manifest = repo / pkg / "manifest.json"
+        if not manifest.is_file():
+            continue
+        try:
+            current = str(_read_json(manifest).get("version") or "")
+        except Exception:
+            continue
+        old = published.get(pkg, "")
+        if not old:  # brand-new package
+            continue
+        cur_semver, old_semver = _semver(current), _semver(old)
+        if cur_semver and old_semver and cur_semver > old_semver:
+            continue
+        out.append((pkg, old, current))
+    return out
+
+
+def catalog_plan(repo: Path, published: dict) -> dict:
+    """Pure-ish decision helpers for `auto`: changed packages and unbumped ones."""
+    changed = changed_packages_since_last_catalog(repo)
+    return {"changed": changed, "unbumped": unbumped_packages(repo, published, changed)}
+
+
+def cmd_auto(args: argparse.Namespace) -> int:
+    """Build -> readme -> lint -> sign -> verify -> commit -> push both remotes.
+
+    The signed index on GitHub is the distribution channel clients read
+    (`backend/config.py: PACKAGE_INDEX_URL`), so the catalog is only published
+    after verification, and only when it actually changed.
+    """
+    repo = Path(args.repo).expanduser().resolve()
+    if not (repo / ".git").exists():
+        raise SystemExit(f"ERROR: {repo} is not a git repository")
+    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if branch != "main":
+        raise SystemExit(f"ERROR: refusing to publish the catalog from branch {branch!r} (expected main)")
+    key = Path(args.key).expanduser()
+    if _git(repo, "status", "--porcelain", "--untracked-files=no").stdout.strip() and not args.dry_run:
+        raise SystemExit("ERROR: tracked files are modified — commit or stash first")
+    _git(repo, "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main", check=False)
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    origin = _git(repo, "rev-parse", "--verify", "--quiet", "origin/main", check=False).stdout.strip()
+    if origin and origin != head and not args.dry_run:
+        raise SystemExit("ERROR: HEAD is not origin/main — push first "
+                         f"(origin/main={origin[:7]}, HEAD={head[:7]})")
+    published_show = _git(repo, "show", f"{origin or 'HEAD'}:index.json", check=False).stdout
+    published = _package_versions(json.loads(published_show) if published_show.strip() else {})
+    plan = catalog_plan(repo, published)
+    for pkg, old, cur in plan["unbumped"]:
+        print(f"warning: {pkg} files changed without a version bump ({old} -> {cur}) — "
+              "Package Center would not offer an update", file=sys.stderr)
+    if args.dry_run:
+        print(f"dry-run: would run build (base-url {args.base_url}) -> readme -> lint -> sign -> verify")
+        print(f"  changed packages since the last catalog build: "
+              f"{', '.join(plan['changed']) or 'none'}")
+        print("  steps: commit 'chore(catalog): rebuild index and README' -> push origin main + github main")
+        return 0
+    if not key.is_file():
+        raise SystemExit(f"ERROR: signing key {key} not found")
+    script = str(Path(__file__).resolve())
+    steps = [
+        ("build", ["build", "--repo", str(repo), "--base-url", args.base_url]),
+        ("readme", ["readme", "--repo", str(repo)]),
+        ("lint", ["lint", "--repo", str(repo)]),
+        ("sign", ["sign", "--repo", str(repo), "--key", str(key)]),
+        ("verify", ["verify", "--repo", str(repo), "--pub", str(repo / "repo.pub")]),
+    ]
+    for name, argv in steps:
+        proc = subprocess.run([sys.executable, script, *argv], capture_output=True, text=True, timeout=600)
+        if proc.stdout.strip():
+            print(proc.stdout.strip())
+        if proc.returncode != 0:
+            if proc.stderr.strip():
+                print(proc.stderr.strip(), file=sys.stderr)
+            raise SystemExit(f"ERROR: ethos-pack {name} failed (rc {proc.returncode}) — catalog not committed")
+    _git(repo, "add", "-A", "--", "index.json", "index.json.sig", "README.md")
+    _git(repo, "add", "-u")  # normalized manifests
+    if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
+        print("catalog unchanged — nothing to publish")
+        return 0
+    new_versions = _package_versions(_read_json(repo / "index.json"))
+    changed = [(pkg, published.get(pkg, ""), new_versions.get(pkg, ""))
+               for pkg in sorted(set(published) | set(new_versions))
+               if published.get(pkg) != new_versions.get(pkg)]
+    message = "chore(catalog): rebuild index and README"
+    if args.ticket:
+        message += f" for ticket #{args.ticket}"
+    _git(repo, "commit", "-m", message)
+    if args.no_push:
+        print(f"committed: {message} (--no-push)")
+        return 0
+    _git(repo, "push", "origin", "main")
+    remotes = _git(repo, "remote", check=False).stdout.split()
+    if "github" in remotes:
+        _git(repo, "push", "github", "main")
+        target = "github"
+    else:
+        _git(repo, "push", args.github_url, "HEAD:refs/heads/main")
+        target = args.github_url
+    print(f"published catalog: {_git(repo, 'rev-parse', '--short', 'HEAD').stdout.strip()} "
+          f"to origin/main + {target}")
+    for pkg, old, new in changed:
+        print(f"  {pkg}: {old or '(new)'} -> {new or '(gone)'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build/sign EthOS package repositories.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1086,6 +1239,19 @@ def main() -> int:
     readme = sub.add_parser("readme")
     readme.add_argument("--repo", required=True)
     readme.set_defaults(func=cmd_readme)
+
+    auto = sub.add_parser("auto",
+                          help="build, sign, verify, commit and push the catalog")
+    auto.add_argument("--repo", required=True)
+    auto.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    auto.add_argument("--key", default=str(DEFAULT_KEY))
+    auto.add_argument("--ticket", type=int, default=0,
+                      help="ticket number recorded in the catalog commit message")
+    auto.add_argument("--github-url", default=DEFAULT_GITHUB_URL,
+                      help="mirror URL used when no `github` remote is configured")
+    auto.add_argument("--dry-run", action="store_true")
+    auto.add_argument("--no-push", action="store_true")
+    auto.set_defaults(func=cmd_auto)
 
     args = parser.parse_args()
     return args.func(args)

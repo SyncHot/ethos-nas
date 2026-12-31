@@ -9,6 +9,50 @@ All notable, user-visible changes to EthOS NAS are documented here.
 - The release ritual (bump → changelog → publish → tag) is mandatory for every push
   of runtime changes: skill `release-tag-changelog`.
 
+## [Unreleased]
+
+## [2.95.0] - 2026-12-31
+
+### Changed
+
+- fix(types): clear two baseline pyright errors and lower the ratchet baseline (epic #901)
+- feat(pack): ethos-pack auto — one-command catalog publish + orchestrator sweep (#906)
+- ci(release): skip the GitHub tag push when the tag is already mirrored (#903)
+
+## [2.94.1] - 2026-12-31
+
+### Changed
+
+- fix(release): read commit_sha/status from the Forgejo run detail in ci_status (#903)
+- docs(changelog): drop the duplicate [Unreleased] heading left by the first auto release (#903)
+- fix(release): auto release refuses shallow clones and duplicate [Unreleased] headings (#903)
+
+## [2.94.0] - 2026-12-31
+
+### Changed
+
+- Automated release ritual: `scripts/ethos-release auto` bumps `APP_VERSION`,
+  promotes the CHANGELOG section, publishes the signed index and tags the code sha
+  in one command; `release.yml` now refuses a tag that is not the published
+  release in the signed index (#903)
+
+## [2.93.17] - 2026-12-31
+
+### Changed
+
+- **CI: pyright is a regression gate** — the type-check step no longer hides errors behind
+  `continue-on-error`: `scripts/pyright_gate.py` fails the build when the error count grows above
+  a per-area baseline (`pyright-baseline.json`: backend 56, scripts 2, tests 250) and burn-down
+  tickets lower it (#892, epic #901).
+
+### Fixed
+
+- **CI: stale runner git-cache locks** — the Forgejo runner container clears leftover
+  `shallow.lock` files before starting and shuts down gracefully, so cloned repos no longer fail
+  with `Unable to create '.../shallow.lock': File exists`.
+- **CI: GitHub mirror** — master commits are pushed to `github.com/SyncHot/ethos-nas` only after
+  the fast suite passes; release tags go through the release workflow.
+
 ## [2.93.12] - 2026-12-29
 
 ### Fixed
@@ -21,7 +65,21 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 - **Rollback Fleet dashboard** — removed the Fleet dashboard feature introduced in v2.93.10 build 1560 that caused production instability on nas.myserver.pl. The revert restores the pre-fleet code base, ensuring stable operation. Release published with QA VM gate enforced.
 
-## [Unreleased]
+## [2.93.16] - 2026-12-30
+
+### Added
+
+- **RSS v2 filters: quality profile + episode matching** — episode regex extraction, quality tag extraction, config normalization with quality_profile/episode_regex/cooldown_minutes, and matches_v2 filtering. (#830)
+
+### Fixed
+
+- **Frontend apiDelete fix** — replace missing apiGet/apiPost/apiPatch/apiDelete with apiRequest in fim.js and watch_rules.js (#870), fixing Uncaught SyntaxError that broke dashboard icon loading.
+
+## [2.93.13] - 2026-12-30
+
+### Added
+
+- **Notifications: ntfy channel with routing, quiet hours and UI** — ntfy alert delivery with topic-based routing, quiet hours, token support, and UI panel with test button. PR #850 merged.
 
 ## [2.93.10] - 2026-12-29
 

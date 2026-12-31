@@ -21,7 +21,6 @@ import {
     fmOpenTrash as _fmOpenTrash, fmEmptyTrash as _fmEmptyTrash,
     fmTrashPaths as _fmTrashPaths, fmCloseVideoPlayer as _fmCloseVideoPlayer,
 } from './apps/files.js';
-
 // ── Apps ───────────────────────────────────────────────────────────────────────
 import { renderProcessesPage } from './apps/processes.js';
 import { renderLogsPage } from './apps/logs.js';
@@ -44,14 +43,12 @@ import { openPodcastApp } from './apps/podcast.js';
 import { renderCloudSyncPage } from './apps/cloud_sync.js';
 import { renderWatchRulesPage } from './apps/watch_rules.js';
 import { renderFimPage } from './apps/fim.js';
-
 // ── Intentional window.* globals (#214 / #30c) — documented in core/globals.js;
 // do not add new ones without a ticket.
 window.addNotification = addNotification;   // ethos-photos calls it directly
 window.showPrompt = showPrompt;             // driven by tests / manual refresh
 window.showModalConfirm = showModalConfirm; // window-manager.js restart flows + tests
 window.pollUnreadCount = pollUnreadCount;   // exposed for tests / manual refresh
-
 const RENDERERS = {
     storage: renderStoragePage, overview: renderOverviewPage,
     files: initFileManager, terminal: renderTerminalPage, network: renderNetworkPage, settings: renderSettingsPage,
@@ -64,7 +61,6 @@ const RENDERERS = {
     'watch-rules': renderWatchRulesPage,
     fim: renderFimPage,
 };
-
 function _openAppWrapper(appId) {
     const fn = RENDERERS[appId];
     if (fn) { _openApp(appId, fn); }

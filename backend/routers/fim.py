@@ -12,7 +12,11 @@ POST /api/fim/rules/{id}/worm/disable
 GET  /api/fim/history
 """
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
+
+logger = logging.getLogger("ethos-nas.routers.fim")
 from pydantic import BaseModel
 from typing import List, Optional
 

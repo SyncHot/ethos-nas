@@ -21,5 +21,11 @@
   "app.shared-links.title": "Shared Links",
   "app.sharing.title": "Sharing",
   "app.podcast.title": "Podcasts",
-  "app.cloud_sync.title": "Cloud Sync"
+  "app.cloud_sync.title": "Cloud Sync",
+  "download.error.torrent.html_instead_of_torrent": "The server returned HTML instead of a .torrent file — the site probably requires login",
+  "download.error.torrent.empty": "The server returned an empty body — no .torrent file was delivered",
+  "download.error.torrent.too_large": "The downloaded file is too large to be a .torrent — the server did not deliver torrent metadata",
+  "download.error.torrent.cannot_read": "Cannot read the downloaded file for validation",
+  "download.error.torrent.invalid": "The downloaded file is not a valid .torrent",
+  "download.error.torrent.parser_rejected": "The downloaded file is not a valid .torrent (the parser rejected it)"
 }

@@ -22,6 +22,7 @@ import logging
 import re
 import socket
 import uuid
+import asyncio
 from datetime import datetime, timezone, date
 
 from backend.config import settings
@@ -291,7 +292,11 @@ def update_entry(entry_id: str, payload: dict) -> dict | None:
                 continue
             merged = {
                 **entry,
-                **{k: v for k, v in payload.items() if k in ("name", "mac", "ip", "schedule", "weekly_plan", "exceptions", "enabled")},
+                **{
+                    k: v
+                    for k, v in payload.items()
+                    if k in ("name", "mac", "ip", "schedule", "weekly_plan", "exceptions", "enabled")
+                },
             }
             cleaned = _clean_entry(merged)
             cleaned["id"] = entry_id
@@ -373,10 +378,6 @@ def send_now(entry_id: str) -> tuple[bool, str] | None:
 
 # ── Calendar scheduler ────────────────────────────────────────────────────────
 
-import asyncio
-import time
-from datetime import datetime, timezone
-
 _CHECK_INTERVAL_SECONDS = 60.0
 _calendar_task = None
 _last_checked_day = None
@@ -455,7 +456,7 @@ async def _calendar_tick() -> None:
         if ev["should_fire"]:
             # Fire WoL
             ok, detail = send_wol(entry)
-            record_send_result(entry.get("id"), ok, detail)
+            record_send_result(str(entry.get("id") or ""), ok, detail)
             # Audit log
             logger.info("Power calendar fired entry %s at %s — %s", entry.get("id"), now.isoformat(), detail)
             # Emit notification
@@ -467,7 +468,9 @@ async def _calendar_tick() -> None:
                 dedupe_key=f"power-calendar:{entry.get('id')}:{now.strftime('%Y-%m-%d %H:%M')}",
             )
         elif ev["exception"]:
-            logger.debug("Power calendar skipped entry %s due to exception date %s", entry.get("id"), now.date().isoformat())
+            logger.debug(
+                "Power calendar skipped entry %s due to exception date %s", entry.get("id"), now.date().isoformat()
+            )
 
 
 async def _calendar_loop() -> None:
@@ -494,5 +497,6 @@ async def stop_calendar_checker() -> None:
         try:
             await _calendar_task
         except asyncio.CancelledError:
+            # harmless: task was cancelled intentionally
             pass
         _calendar_task = None

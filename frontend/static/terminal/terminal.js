@@ -350,6 +350,15 @@ function openNewTab() {
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
+// #740 — strip tmux alternate-screen / application-cursor sequences to keep
+// xterm.js in the normal buffer (scrollback enabled) and prevent wheel → arrow
+// conversion that triggers bash history recall on touch devices.
+const ALT_SCREEN_RE = /\x1b\[\?1049[hl]/g;
+const APP_CURSOR_RE = /\x1b\[\?1h|\x1b=/g;
+function filterTmuxControl(str) {
+    return str.replace(ALT_SCREEN_RE, '').replace(APP_CURSOR_RE, '');
+}
+
 function termTheme() {
     const cs = getComputedStyle(document.documentElement);
     const v = (name) => cs.getPropertyValue(name).trim();
@@ -489,18 +498,19 @@ function connectTab(tab) {
         `/ws/terminal/${encodeURIComponent(tab.target)}?sid=${tab.sid}`,
         (data) => {
             if (!tab.term) return;
+            let text;
             if (typeof data === 'string') {
-                tab.term.write(data);
-                tab.watcher.feed(data);
-                tab.osc52Tap.feed(data);
+                text = filterTmuxControl(data);
             } else if (data instanceof ArrayBuffer) {
                 const bytes = new Uint8Array(data);
-                tab.term.write(bytes);
-                // stream:true keeps multi-byte characters intact across chunks.
-                const text = decoder.decode(bytes, { stream: true });
-                tab.watcher.feed(text);
-                tab.osc52Tap.feed(text);
+                text = decoder.decode(bytes, { stream: true });
+                text = filterTmuxControl(text);
+            } else {
+                return;
             }
+            tab.term.write(text);
+            tab.watcher.feed(text);
+            tab.osc52Tap.feed(text);
         },
         {
             appId: 'terminal-pwa',
@@ -1124,6 +1134,11 @@ function enterKeybarEdit() {
     if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'false');
     if (els.keybarEdit) els.keybarEdit.hidden = false;
     renderKeybarEditPanel();
+    // focus first control for a11y
+    setTimeout(() => {
+        const firstBtn = els.keybarEdit?.querySelector('button');
+        firstBtn?.focus();
+    }, 0);
 }
 
 function exitKeybarEdit() {
@@ -1509,6 +1524,22 @@ function initKeyBar() {
         renderKeybarEditPanel();
     });
     els.keybarDone?.addEventListener('click', exitKeybarEdit);
+
+    // Escape closes the editor (a11y)
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && keybarEditing) {
+            e.stopPropagation();
+            e.preventDefault();
+            keybarEditing = false;
+            if (els.keybarEdit) els.keybarEdit.hidden = true;
+            // restore menu visibility so the customize button can receive focus
+            if (els.menu) {
+                els.menu.hidden = false;
+                if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'true');
+            }
+            els.keybarCustomize?.focus();
+        }
+    });
 
     // A held key must not keep repeating after the app loses focus.
     window.addEventListener('blur', () => {

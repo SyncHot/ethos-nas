@@ -26,9 +26,13 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from backend.config import settings
+from backend.services import json_store
+
 logger = logging.getLogger("ethos-nas.services.raid_service")
 
 MDSTAT_PATH = Path("/proc/mdstat")
+_SPARE_STORE_PATH = Path(settings.DATA_DIR) / "raid_spare.json"
 
 # Root helper installed by setup_scripts/setup_service.sh (issue #515). The
 # sudoers rule is argument-free — the helper reads one strict JSON request on
@@ -56,6 +60,7 @@ _MEMBER_RE = re.compile(
 _BLOCKS_RE = re.compile(r"^(?P<blocks>\d+)\s+blocks\b")
 _DISK_COUNT_RE = re.compile(r"\[(?P<active>\d+)/(?P<total>\d+)\]")
 _STATUS_FLAGS_RE = re.compile(r"\[(?P<flags>[U_ ]+)\]\s*$")
+_SYNC_RE = re.compile(r"(?P<action>recover|resync|reshape|check)\s*=\s*(?P<percent>[\d\.]+)%")
 
 _ROLE_BY_FLAG = {"S": "spare", "F": "faulty", "W": "write-mostly", "_": "removed"}
 
@@ -122,6 +127,8 @@ def parse_mdstat(text: str) -> list[dict]:
                 "total_disks": None,
                 "status_flags": "",
                 "members": [],
+                "sync_percent": None,
+                "sync_action": None,
             }
             arrays.append(current)
             for token in members:
@@ -135,18 +142,23 @@ def parse_mdstat(text: str) -> list[dict]:
             continue
         stripped = line.strip()
         blocks_match = _BLOCKS_RE.match(stripped)
-        if not blocks_match:
-            continue
-        blocks = int(blocks_match.group("blocks"))
-        current["blocks"] = blocks
-        current["size_bytes"] = blocks * 1024  # mdstat blocks are 1 KiB
-        counts = _DISK_COUNT_RE.search(stripped)
-        if counts:
-            current["active_disks"] = int(counts.group("active"))
-            current["total_disks"] = int(counts.group("total"))
-        flags = _STATUS_FLAGS_RE.search(stripped)
-        if flags:
-            current["status_flags"] = flags.group("flags").strip()
+        if blocks_match:
+            blocks = int(blocks_match.group("blocks"))
+            current["blocks"] = blocks
+            current["size_bytes"] = blocks * 1024  # mdstat blocks are 1 KiB
+            counts = _DISK_COUNT_RE.search(stripped)
+            if counts:
+                current["active_disks"] = int(counts.group("active"))
+                current["total_disks"] = int(counts.group("total"))
+            flags = _STATUS_FLAGS_RE.search(stripped)
+            if flags:
+                current["status_flags"] = flags.group("flags").strip()
+        else:
+            # Try to parse sync/recover/reshape progress from mdstat continuation lines
+            sync_match = _SYNC_RE.search(stripped)
+            if sync_match:
+                current["sync_percent"] = float(sync_match.group("percent"))
+                current["sync_action"] = sync_match.group("action")
 
     for array in arrays:
         array["degraded"] = _is_degraded(array)
@@ -248,6 +260,44 @@ def stop_array(md: str) -> dict:
     return result
 
 
+def add_member(md: str, disks: list[str]) -> dict:
+    """Add disks to an existing RAID array (hot spare engagement)."""
+    md_path = normalize_md(md)
+    if not isinstance(disks, list) or len(disks) < 1:
+        raise ValueError("disks must be a list of at least 1 device path")
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    result = _run_helper({"action": "add", "md": md_path, "disks": list(disks)})
+    logger.info("added disks %s to RAID array %s", ", ".join(disks), md_path)
+    return result
+
+
+def remove_member(md: str, disks: list[str]) -> dict:
+    """Remove disks from an existing RAID array (faulty member replacement)."""
+    md_path = normalize_md(md)
+    if not isinstance(disks, list) or len(disks) < 1:
+        raise ValueError("disks must be a list of at least 1 device path")
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    result = _run_helper({"action": "remove", "md": md_path, "disks": list(disks)})
+    logger.info("removed disks %s from RAID array %s", ", ".join(disks), md_path)
+    return result
+
+
+def grow_raid(md: str, level: int, raid_devices: int) -> dict:
+    """Grow/reshape a RAID array through the root helper."""
+    md_path = normalize_md(md)
+    if not isinstance(level, int) or level < 1:
+        raise ValueError("level must be an integer >= 1")
+    if not isinstance(raid_devices, int) or raid_devices < 1:
+        raise ValueError("raid_devices must be an integer >= 1")
+    result = _run_helper({"action": "grow", "md": md_path, "level": level, "raid_devices": raid_devices})
+    logger.info("grew RAID array %s to level %s with %s devices", md_path, level, raid_devices)
+    return result
+
+
 # ── mdadm --detail parsing (per-member health, issue #516) ───────────────────
 
 _DETAIL_STATE_RE = re.compile(r"^\s*State\s*:\s*(?P<state>.+?)\s*$", re.MULTILINE)
@@ -318,6 +368,29 @@ def array_detail(md: str) -> dict:
     return {"md": md_path, **detail}
 
 
+def _spare_store():
+    return json_store.get(_SPARE_STORE_PATH, dict, version=1)
+
+
+def get_spare_assignments(md: str) -> list[str]:
+    md_path = normalize_md(md)
+    store = _spare_store()
+    data = store.load()
+    return data.get(md_path, [])
+
+
+def set_spare_assignments(md: str, disks: list[str]) -> list[str]:
+    md_path = normalize_md(md)
+    for disk in disks:
+        if not isinstance(disk, str) or not _DISK_RE.match(disk):
+            raise ValueError(f"invalid disk device path: {disk!r}")
+    store = _spare_store()
+    data = store.load()
+    data[md_path] = list(disks)
+    store.save(data)
+    return data[md_path]
+
+
 def check_degradation(mdstat_path: Path = MDSTAT_PATH) -> list[str]:
     """Notify about degraded arrays — one ``emit_event`` per array (deduped).
 
@@ -349,6 +422,32 @@ def check_degradation(mdstat_path: Path = MDSTAT_PATH) -> list[str]:
                 source="storage",
                 dedupe_key=f"raid-degraded:{name}",
             )
+            # Auto-rebuild using assigned hot spares
+            try:
+                spares = get_spare_assignments(name)
+                if spares:
+                    # Try first spare that is not already a member
+                    member_devices = {m["device"] for m in array.get("members", [])}
+                    candidate = None
+                    for s in spares:
+                        if s.split("/")[-1] not in member_devices:
+                            candidate = s
+                            break
+                    if candidate:
+                        try:
+                            add_member(name, [candidate])
+                            emit_event(
+                                "success",
+                                "Hot spare engaged",
+                                f"Spare {candidate} added to /dev/{name} — rebuild started",
+                                source="storage",
+                                dedupe_key=f"raid-spare-engaged:{name}:{candidate}",
+                            )
+                            logger.info("Hot spare %s engaged for array %s", candidate, name)
+                        except Exception as exc:
+                            logger.error("Failed to engage hot spare for %s: %s", name, exc, exc_info=True)
+            except Exception as exc:
+                logger.error("Hot spare auto-rebuild check failed for %s: %s", name, exc, exc_info=True)
         logger.warning("degraded RAID arrays reported: %s", ", ".join(names))
         return names
     except Exception:  # noqa: BLE001 — notification path must never break reads
@@ -383,20 +482,25 @@ def get_raid_status(mdstat_path: Path = MDSTAT_PATH) -> dict:
         "total": len(arrays),
     }
 
+
 # ── RAID scrub / consistency check ─────────────────────────────────────────
 # Monthly read-only check (md/sync_action = check) + mismatch alerting.
 # Store per-array last scrub result in DATA_DIR/raid_scrub.json.
 from backend.config import settings
-from backend.services import json_store
 
 _SCRUB_STORE_PATH = settings.DATA_DIR / "raid_scrub.json"
+
+
 def _scrub_default():
     return {"version": 1, "arrays": {}}
+
+
 _scrub_store = json_store.get(_SCRUB_STORE_PATH, _scrub_default, version=1)
 
 
 def _now_iso() -> str:
     import datetime
+
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
@@ -405,6 +509,7 @@ def _scrub_mutate(md: str, **fields):
         arrays = data.setdefault("arrays", {})
         entry = arrays.setdefault(md, {"last_scrub": None, "mismatch_count": 0, "status": "idle"})
         entry.update(fields)
+
     _scrub_store.update(_mutate)
 
 
@@ -458,6 +563,7 @@ def poll_scrub(md: str) -> dict:
         )
         if mismatch > 0:
             from backend.services.notifications_service import emit_event
+
             emit_event(
                 "warning",
                 f"RAID {md} scrub found {mismatch} mismatches",

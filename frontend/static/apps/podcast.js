@@ -1,3 +1,4 @@
+import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 import { apiFetch, apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
@@ -15,6 +16,7 @@ async function loadState() {
         state.subscribed = res.podcasts?.subscribed || [];
     } catch (e) {
         notify({ kind: 'error', title: 'Podcasts', message: 'Failed to load subscriptions' });
+        logError('podcast loadState failed', e);
     }
     state.loading = false;
 }
@@ -36,6 +38,7 @@ async function refreshPodcast(pod) {
         render();
     } catch (e) {
         notify({ kind: 'error', title: 'Podcasts', message: `Failed to refresh ${pod.title}` });
+        logError(`podcast refresh failed for ${pod.title}`, e);
     }
 }
 
@@ -116,6 +119,7 @@ function parseOpml(xmlText) {
         notify({ kind: 'info', title: 'Podcasts', message: `Imported ${added} feeds` });
     } catch (e) {
         notify({ kind: 'error', title: 'Podcasts', message: 'Invalid OPML' });
+        logError('podcast OPML import failed', e);
     }
 }
 
@@ -125,6 +129,7 @@ async function subscribePodcast({ title, rss_url }) {
         await loadState();
     } catch (e) {
         notify({ kind: 'error', title: 'Podcasts', message: 'Subscribe failed' });
+        logError('podcast subscribe failed', e);
     }
 }
 

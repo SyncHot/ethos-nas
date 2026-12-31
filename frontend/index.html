@@ -254,31 +254,17 @@
                  unclaimed (backend/routers/setup.py); the code is printed on the
                  appliance's own screen so a random browser cannot claim it. -->
             <div id="setupPanel" class="setup-panel" data-testid="setup-panel">
-                <p class="setup-intro" data-setup-intro>
-                    This appliance has not been set up yet. Enter the
-                    <strong>setup code</strong> shown on its screen, then choose the
-                    password for <strong id="setupUser">the admin account</strong>.
-                </p>
-                <div class="setup-field" data-setup-code-field>
-                    <label class="login-label" for="setupCode">Setup code</label>
-                    <input id="setupCode" class="login-input setup-code-input" data-testid="setup-code" type="text" autocomplete="one-time-code" spellcheck="false" placeholder="ABCD-EFGH" autofocus />
+                <div id="wizardHeader">
+                    <h2 id="wizardTitle">First-run setup</h2>
+                    <div id="wizardProgress"></div>
                 </div>
-                <div class="setup-field">
-                    <label class="login-label" for="setupUsername">Username</label>
-                    <input id="setupUsername" class="login-input" data-testid="setup-username" type="text" autocomplete="username" spellcheck="false" placeholder="ethosadmin" />
-                    <small class="setup-hint">Lowercase letters, digits, <code>-</code> and <code>_</code>. Leave it to keep the name above.</small>
+                <div id="wizardContainer"></div>
+                <div id="wizardNav" class="wizard-nav">
+                    <button id="wizardPrevBtn" class="login-submit wizard-btn" type="button" disabled>Back</button>
+                    <button id="wizardNextBtn" class="login-submit wizard-btn" type="button">Next</button>
+                    <button id="wizardSkipBtn" class="login-link wizard-skip" type="button">Skip</button>
                 </div>
-                <div class="setup-field">
-                    <label class="login-label" for="setupPassword">New password</label>
-                    <input id="setupPassword" class="login-input" data-testid="setup-password" type="password" autocomplete="new-password" placeholder="At least 10 characters" />
-                </div>
-                <div class="login-field-lg">
-                    <label class="login-label" for="setupConfirm">Repeat password</label>
-                    <input id="setupConfirm" class="login-input" data-testid="setup-confirm" type="password" autocomplete="new-password" placeholder="Same password again" />
-                </div>
-                <button id="setupSubmitBtn" class="login-submit" data-testid="setup-submit" type="button">
-                    <span id="setupBtnText">Set up this appliance</span>
-                </button>
+                <div id="wizardSummary" class="wizard-summary" style="display:none"></div>
                 <div class="setup-login-footer">
                     <a href="#" id="setupShowLogin" class="setup-login-link">Already set up? Sign in</a>
                 </div>

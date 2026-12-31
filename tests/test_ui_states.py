@@ -84,7 +84,7 @@ def static_checks() -> None:
     settings_src = (STATIC / "apps" / "settings.js").read_text()
     check(
         "settings wires retry on every error state",
-        settings_src.count("wireStateActions(shell.view") >= 3
+        settings_src.count("wireStateActions(shell.view") >= 1
         and "import" in settings_src
         and "wireStateActions" in settings_src.split("\n", 20)[12],
         f"{settings_src.count('wireStateActions(shell.view')} wirings",

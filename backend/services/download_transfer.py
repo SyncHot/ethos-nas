@@ -158,65 +158,50 @@ def validate_torrent_body(path: str) -> str | None:
     bencode dictionary marker ``d`` is rejected without parsing. Files larger
     than the cap cannot be torrent metadata and are rejected up front.
 
-    I/O is limited to the first N bytes plus a minimal parse buffer to avoid
-    reading huge fake torrents.
+    I/O is incremental (#801): only the first 8 KiB are read for the marker
+    check, then the buffer grows geometrically and is parsed as it goes, so an
+    HTML/large fake body is rejected without reading the whole file while a
+    valid torrent up to ``_TORRENT_VALIDATION_MAX_BYTES`` still validates.
     """
-    _TORRENT_PARSE_LIMIT = 4 * 1024 * 1024  # read at most 4 MiB for validation
     try:
         size = os.path.getsize(path)
     except OSError as exc:
-        return f"cannot read the downloaded file for validation ({exc})"
+        return "download.error.torrent.cannot_read"
     if size == 0:
-        return "the server returned an empty body — no .torrent file was delivered"
+        return "download.error.torrent.empty"
     if size > _TORRENT_VALIDATION_MAX_BYTES:
-        return ("the downloaded file is too large to be a .torrent "
-                f"({size} bytes) — the server did not deliver torrent metadata")
+        return "download.error.torrent.too_large"
     try:
         with open(path, "rb") as fh:
-            # Read the first few KiB to check the bencode marker without loading the whole file.
             first_chunk = fh.read(8192)
             if not first_chunk:
-                return "cannot read the downloaded file for validation (empty read)"
+                return "download.error.torrent.cannot_read"
             data = bytearray(first_chunk)
-            # Quick marker check – works on the first chunk only.
-            if bytes(data).lstrip()[:1] != b"d":
-                snippet = bytes(data)[:80].decode("utf-8", "replace").strip().replace("\n", " ")
-                return ("the server returned HTML instead of a .torrent file — the site "
-                        f'probably requires login (body starts with "{snippet}")')
-            # Incrementally feed the parser until it succeeds or we hit the parse limit.
-            # This keeps I/O bounded for huge fake files while preserving validation accuracy.
+            if data.lstrip()[:1] != b"d":
+                return "download.error.torrent.html_instead_of_torrent"
             from backend.services.bencode import parse_torrent
-            chunk_size = 64 * 1024
-            max_read = min(size, _TORRENT_PARSE_LIMIT)
-            # Already consumed 8192 bytes; continue from current file offset.
-            while len(data) < max_read:
+
+            next_read = 64 * 1024
+            while True:
                 try:
                     parse_torrent(bytes(data))
                     return None
                 except ValueError as exc:
                     msg = str(exc).lower()
-                    if "truncated" in msg or "unexpected end" in msg:
-                        # Need more bytes to finish parsing – read next chunk.
-                        chunk = fh.read(chunk_size)
-                        if not chunk:
-                            break
-                        data.extend(chunk)
-                        continue
-                    # Real bencode error – do not read further.
-                    return f"the downloaded file is not a valid .torrent ({exc})"
-                except Exception:
-                    # Parser rejected the bytes – not a torrent.
-                    return "the downloaded file is not a valid .torrent (the parser rejected it)"
-            # Final attempt with the data we have (up to the parse limit).
-            try:
-                parse_torrent(bytes(data))
-                return None
-            except ValueError as exc:
-                return f"the downloaded file is not a valid .torrent ({exc})"
-            except Exception:
-                return "the downloaded file is not a valid .torrent (the parser rejected it)"
+                    if "truncated" not in msg and "unexpected end" not in msg:
+                        return "download.error.torrent.invalid"
+                    if len(data) >= size:
+                        return "download.error.torrent.invalid"
+                    chunk = fh.read(min(next_read, size - len(data)))
+                    if not chunk:
+                        return "download.error.torrent.invalid"
+                    data.extend(chunk)
+                    next_read = min(next_read * 2, 4 * 1024 * 1024)
+                except Exception:  # noqa: BLE001 — any parser failure means "not a torrent"
+                    return "download.error.torrent.parser_rejected"
     except OSError as exc:
-        return f"cannot read the downloaded file for validation ({exc})"
+        return "download.error.torrent.cannot_read"
+
 
 class RateLimiter:
     """Token-bucket style minimum spacing between chunk writes (thread-safe)."""

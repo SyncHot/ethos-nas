@@ -1292,6 +1292,13 @@ async function loadAccount(isCurrent) {
             </section>
 
             <section class="ui-panel">
+                <h2>${uiIcon('key', ICON_SIZES.md)} Passkeys</h2>
+                <div class="ui-panel-body" data-testid="webauthn-card">
+                    <p class="ui-muted">Loading…</p>
+                </div>
+            </section>
+
+            <section class="ui-panel">
                 <h2>${uiIcon('users', ICON_SIZES.md)} Active sessions</h2>
                 <div class="ui-panel-body" data-testid="sessions-card">
                     <p class="ui-muted">Loading…</p>
@@ -1311,6 +1318,7 @@ async function loadAccount(isCurrent) {
 
     await _fillApiKey(isCurrent);
     await _fillTotp(isCurrent);
+    await _fillWebAuthn(isCurrent);
     await _fillSessions(isCurrent);
     shell.setStatus(`Signed in as ${session.username}`, session.valid ? 'ok' : 'warn');
 }
@@ -1449,6 +1457,103 @@ async function _fillTotp(isCurrent) {
 
     card.querySelector('[data-action="totp-start"]')?.addEventListener('click', () => _totpEnrollFlow(card));
     card.querySelector('[data-action="totp-disable"]')?.addEventListener('click', () => _totpDisableFlow());
+}
+
+async function _fillWebAuthn(isCurrent) {
+    const card = shell.view.querySelector('[data-testid="webauthn-card"]');
+    if (!card) return;
+    let data;
+    try {
+        data = await apiRequest('/api/auth/webauthn/status');
+    } catch (err) {
+        logError('Security: WebAuthn status unavailable', err?.detail || err?.message);
+        if (isCurrent()) card.innerHTML = `<p class="ui-muted">Could not load Passkeys state — ${escapeHtml(err?.detail || err?.message || 'unknown error')}</p>`;
+        return;
+    }
+    if (!isCurrent()) return;
+    const enabled = Boolean(data.enabled);
+    const count = Number(data.credentials_count || 0);
+    card.innerHTML = `
+        <p class="ui-muted">Passkeys / WebAuthn provide passwordless sign-in using FIDO2.</p>
+        <div class="ui-list-row" data-testid="webauthn-status-row">
+            <span class="ui-tag ${enabled ? 'is-ok' : 'is-bad'}">${enabled ? 'Enabled' : 'Disabled'}</span>
+            <span class="ui-list-row-main">${enabled ? `${count} credential(s) registered` : 'No passkeys configured'}</span>
+            ${enabled
+                ? `<button class="ui-btn small danger" data-action="webauthn-revoke-all">${uiIcon('trash', ICON_SIZES.sm)} Manage…</button>`
+                : `<button class="ui-btn small" data-action="webauthn-start">${uiIcon('plus', ICON_SIZES.sm)} Register passkey</button>`}
+        </div>
+        <div data-testid="webauthn-enroll"></div>`;
+    card.querySelector('[data-action="webauthn-start"]')?.addEventListener('click', () => _webauthnEnrollFlow(card));
+    card.querySelector('[data-action="webauthn-revoke-all"]')?.addEventListener('click', () => _webauthnManageFlow(card));
+}
+
+async function _webauthnEnrollFlow(card) {
+    const box = card.querySelector('[data-testid="webauthn-enroll"]');
+    if (!box) return;
+    box.innerHTML = `<p class="ui-muted">Starting passkey registration…</p>`;
+    try {
+        const params = await apiRequest('/api/auth/webauthn/register/start', { method: 'POST' });
+        if (!window.PublicKeyCredential) {
+            box.innerHTML = `<p class="ui-callout error">WebAuthn is not supported by this browser.</p>`;
+            return;
+        }
+        const credential = await navigator.credentials.create({
+            publicKey: {
+                challenge: Uint8Array.from(atob(params.challenge), c => c.charCodeAt(0)),
+                rp: params.rp,
+                user: { id: Uint8Array.from(atob(params.user.id), c => c.charCodeAt(0)), name: params.user.name, displayName: params.user.displayName },
+                pubKeyCredParams: params.pubKeyCredParams,
+                timeout: 60000,
+                userVerification: 'preferred',
+            }
+        });
+        // Send attestation to backend (simplified)
+        const resp = await apiRequest('/api/auth/webauthn/register/finish', {
+            method: 'POST',
+            body: {
+                credential_id: btoa(String.fromCharCode(...new Uint8Array(credential.rawId))),
+                public_key: '', // placeholder
+                attestation_object: btoa(String.fromCharCode(...new Uint8Array(credential.response.attestationObject))),
+                client_data_json: btoa(JSON.stringify(credential.response.clientDataJSON)),
+            }
+        });
+        notify({ kind: 'success', title: 'Passkey', message: 'Registered successfully' });
+        await _fillWebAuthn(() => true);
+    } catch (err) {
+        logError('Security: WebAuthn registration failed', err?.message || String(err));
+        box.innerHTML = `<p class="ui-callout error">Registration failed: ${escapeHtml(err?.message || 'Unknown error')}</p>`;
+    }
+}
+
+async function _webauthnManageFlow(card) {
+    const box = card.querySelector('[data-testid="webauthn-enroll"]');
+    if (!box) return;
+    box.innerHTML = `<p class="ui-muted">Loading credentials…</p>`;
+    try {
+        const data = await apiRequest('/api/auth/webauthn/credentials');
+        const creds = data.credentials || [];
+        if (creds.length === 0) {
+            box.innerHTML = `<p class="ui-muted">No passkeys registered.</p>`;
+            return;
+        }
+        const rows = creds.map(c => `<div class="ui-list-row">
+            <span class="ui-list-row-main mono">${escapeHtml(c.name || c.id)}</span>
+            <button class="ui-btn small danger" data-cred-id="${escapeAttr(c.id)}">${uiIcon('trash', ICON_SIZES.sm)} Revoke</button>
+        </div>`).join('');
+        box.innerHTML = `<div class="ui-list">${rows}</div>`;
+        box.querySelectorAll('[data-cred-id]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-cred-id');
+                if (!confirm('Revoke this passkey?')) return;
+                await apiRequest(`/api/auth/webauthn/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                notify({ kind: 'success', message: 'Passkey revoked' });
+                await _fillWebAuthn(() => true);
+            });
+        });
+    } catch (err) {
+        logError('Security: WebAuthn manage failed', err?.message || String(err));
+        box.innerHTML = `<p class="ui-callout error">Could not load credentials: ${escapeHtml(err?.message || 'Unknown error')}</p>`;
+    }
 }
 
 async function _totpEnrollFlow(card) {

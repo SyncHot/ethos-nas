@@ -1,8 +1,11 @@
 """Endpoint Backup store: devices, schedules, history."""
 
+import logging
 import time
 import uuid
 from typing import Optional
+
+logger = logging.getLogger("ethos-nas.services.endpoint_backup_store")
 
 from backend.config import settings
 from backend.services import json_store

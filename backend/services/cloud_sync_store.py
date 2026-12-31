@@ -45,7 +45,8 @@ def norm_schedule(raw: dict) -> dict:
     out["source"] = os.path.abspath(str(out.get("source") or ""))
     out["remote"] = str(out.get("remote") or "").strip()[:120]
     out["remote_path"] = str(out.get("remote_path") or "").strip().strip("/")
-    out["direction"] = norm_direction(out.get("direction"))
+    direction = out.get("direction")
+    out["direction"] = norm_direction(direction if isinstance(direction, str) else "oneway_up")
     out["bwlimit"] = str(out.get("bwlimit") or "").strip()[:20]
     out.setdefault("created_at", now_iso())
     return out

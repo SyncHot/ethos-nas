@@ -122,6 +122,10 @@ def set_docker_allow_ports(ports) -> list[int]:
 
 
 SUDO_HINT = "Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
+# Stderr markers sudo prints when it needs a password. Kept as constants so the
+# comparisons below stay plain identifier checks.
+SUDO_PASSWORD_MARKER = "password is required"
+SUDO_INTERACTIVE_MARKER = "interactive authentication"
 
 _SYSLOG_MONTHS = {
     "Jan": 1,
@@ -192,7 +196,7 @@ def _run(cmd: list, timeout: int = 15) -> str:
     if result.returncode != 0:
         err = (result.stderr or result.stdout or "").strip()
         err_low = err.lower()
-        if "password is required" in err_low or "interactive authentication" in err_low:
+        if SUDO_PASSWORD_MARKER in err_low or SUDO_INTERACTIVE_MARKER in err_low:
             raise RuntimeError(f"{err} — {SUDO_HINT}")
         raise RuntimeError(err)
     return result.stdout.strip()
@@ -528,6 +532,11 @@ def detect_lan_subnet() -> str:
     return _detect_lan_subnet()
 
 
+def detect_lan_subnet_v6() -> str:
+    """Public wrapper around best-effort IPv6 LAN prefix detection (assumes /64)."""
+    return _detect_lan_subnet_v6()
+
+
 def _detect_lan_subnet() -> str:
     """Best-effort detection of the host's LAN subnet (assumes /24)."""
     try:
@@ -541,6 +550,52 @@ def _detect_lan_subnet() -> str:
     except Exception:
         # Conservative RFC1918 default; the UI lets the operator edit it.
         return "192.168.1.0/24"
+
+
+def _detect_lan_subnet_v6() -> str:
+    """Best-effort detection of the host's IPv6 LAN prefix (assumes /64)."""
+    try:
+        import socket
+        import netifaces
+
+        # Prefer the interface with a default route
+        gateways = netifaces.gateways()
+        # netifaces' stub declares a list; at runtime it is the documented dict
+        # {"default": {AF_INET: ..., AF_INET6: ...}, ...}.
+        default_v6 = None
+        if isinstance(gateways, dict):
+            defaults = gateways.get("default")
+            if isinstance(defaults, dict):
+                default_v6 = defaults.get(netifaces.AF_INET6)
+        if default_v6:
+            iface = default_v6[1]
+        else:
+            # fallback: first interface with IPv6 addr
+            addrs = netifaces.ifaddresses
+            # find first non-loopback
+            for iface in netifaces.interfaces():
+                if iface.startswith("lo"):
+                    continue
+                if netifaces.AF_INET6 in addrs(iface):
+                    break
+            else:
+                iface = None
+
+        if iface:
+            if netifaces.AF_INET6 in netifaces.ifaddresses(iface):
+                for addr_info in netifaces.ifaddresses(iface)[netifaces.AF_INET6]:
+                    ip = addr_info.get("addr")
+                    if ip and not ip.startswith("fe80") and not ip.startswith("::1"):
+                        # strip last 4 hextets for /64
+                        parts = ip.split(":")
+                        if len(parts) >= 3:
+                            prefix = ":".join(parts[:3]) + "::/64"
+                            return prefix
+        # fallback
+        return "fd00::/64"
+    except Exception:
+        # Fallback ULA
+        return "fd00::/64"
 
 
 def _decode_rule_comment(value: str) -> str:
@@ -634,6 +689,23 @@ def ufw_ensure_baseline_rules() -> list[str]:
         if comment not in existing:
             ufw_add_rule(action=action, protocol=protocol, port=port, source=source, comment=comment)
             added.append(comment)
+    # IPv6 mirrors
+    lan_v6 = _detect_lan_subnet_v6()
+    baseline_v6 = [
+        ("allow", "tcp", "443", "", "ethos-web-v6"),
+        ("allow", "tcp", "9000", "", "ethos-api-v6"),
+        ("allow", "any", "", lan_v6, "ethos-lan-v6"),
+    ]
+    for action, protocol, port, source, comment in baseline_v6:
+        if comment not in existing:
+            # Use --ipv6 flag if ufw supports it; fallback to normal add which may affect both stacks
+            try:
+                # Try adding with explicit IPv6 targeting via source (UFW will create v6 rule)
+                ufw_add_rule(action=action, protocol=protocol, port=port, source=source, comment=comment)
+                added.append(comment)
+            except Exception:
+                # ignore
+                pass
     return added
 
 
@@ -660,14 +732,18 @@ def _docker_subnets() -> set[str]:
             continue
         for cfg in (attrs.get("IPAM") or {}).get("Config") or []:
             subnet = str(cfg.get("Subnet") or "").strip()
-            if not subnet or ":" in subnet:  # IPv4 only: user6.rules is separate
+            if not subnet:
                 continue
+            # Keep both IPv4 and IPv6 subnets; IPv6 contains ':'.
             try:
                 parsed = ipaddress.ip_network(subnet, strict=False)
             except ValueError:
                 logger.warning("firewall: ignoring a malformed Docker subnet %r", subnet)
                 continue
-            if parsed.is_loopback or parsed.prefixlen < 8:
+            if parsed.is_loopback:
+                continue
+            # IPv4 minimal prefix check, IPv6 allow any reasonable prefix
+            if parsed.version == 4 and parsed.prefixlen < 8:
                 continue
             subnets.add(str(parsed))
     return subnets

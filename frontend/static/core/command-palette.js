@@ -17,15 +17,12 @@ import { getActions } from './action-registry.js';
 // palette never imports the whole Settings module; the guard test asserts the
 // ids still exist.
 const SETTINGS_SECTIONS = [
-    ['overview', 'Health', 'Health checks and system alerts'],
-    ['updates', 'Updates', 'Core releases and the phone apps'],
-    ['system', 'System', 'Ubuntu release, package updates, reboot'],
-    ['maintenance', 'Maintenance', 'Caches, health thresholds, danger zone'],
+    ['system', 'System & updates', 'EthOS core releases, phone apps, OS images and package updates'],
+    ['power', 'Power', 'Auto-shutdown policy for UPS thresholds'],
     ['users', 'Users', 'Accounts, roles and passwords'],
-    ['sharing', 'Sharing', 'Resources you share'],
-    ['security', 'Security', 'Session, API key and hardening'],
+    ['groups', 'Linux Groups', 'Group membership for accounts. Changes land in /etc/group immediately'],
     ['appearance', 'Appearance', 'Desktop wallpaper'],
-    ['about', 'About', 'Build identity and self-check'],
+    ['about', 'About', 'Build identity and environment self-check'],
 ];
 
 const MAX_RENDERED = 40;
@@ -131,14 +128,6 @@ function _buildCommands() {
         run: () => {
             try { window.refreshDesktopIcons?.(); } catch {}
         },
-    });
-    commands.push({
-        id: 'action:settings-overview',
-        keywords: 'settings overview health',
-        title: 'Settings → Overview',
-        subtitle: 'Health checks and system alerts',
-        icon: _iconTile('settings', 'wrench'),
-        run: () => openAppAt('settings', 'overview'),
     });
     for (const [section, label, hint] of SETTINGS_SECTIONS) {
         commands.push({

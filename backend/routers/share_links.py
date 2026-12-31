@@ -428,11 +428,13 @@ async def public_upload(token: str, request: Request, file: UploadFile):
     except HTTPException:
         raise HTTPException(status_code=410, detail="Upload target is no longer accessible")
     # Prepare destination
-    filename = os.path.basename(file.filename.replace("\\", "/").strip()) or "upload"
+    raw_name = file.filename or ""
+    filename = os.path.basename(raw_name.replace("\\", "/").strip()) or "upload"
     filename = filename[:200]
     # Unique destination
     from backend.services.files_service import unique_dest, ensure_free_space, InsufficientSpaceError
     import asyncio
+
     # Create temp file
     dest_dir = target_dir
     # Use unique_dest to avoid collisions
@@ -487,7 +489,7 @@ async def public_upload(token: str, request: Request, file: UploadFile):
                 users=[owner],
             )
     except Exception:
-        pass
+        logger.error("Failed to emit upload notification for link %s", link.get("id"), exc_info=True)
     # Check if quota now filled
     try:
         current = svc.get_link(link["id"])
@@ -500,7 +502,7 @@ async def public_upload(token: str, request: Request, file: UploadFile):
                 users=[owner] if owner else None,
             )
     except Exception:
-        pass
+        logger.error("Failed to check upload quota for link %s", link.get("id"), exc_info=True)
     return {"ok": True, "path": dest_path, "size": size, "filename": os.path.basename(dest_path)}
 
 
@@ -923,7 +925,7 @@ def _multi_page_html(link: dict) -> str:
                 "dl": f"{base}/download?file={fn}",
             }
         )
-    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/") 
+    payload = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     title = html.escape(link.get("name") or "Shared photos")
     zipbtn = f'<a class="zipbtn" href="{base}/zip">⬇ Download all (.zip)</a>' if items else ""
     return _MULTI_PAGE.format(title=title, zipbtn=zipbtn, items=payload)
