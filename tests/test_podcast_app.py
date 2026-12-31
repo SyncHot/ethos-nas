@@ -36,13 +36,15 @@ def _b64(data: bytes) -> str:
 def _mint_jwt() -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     payload = _b64(
-        json.dumps({
-            "sub": "1",
-            "username": "admin",
-            "role": "admin",
-            "exp": int(time.time()) + 3600,
-            "iat": int(time.time()),
-        }).encode()
+        json.dumps(
+            {
+                "sub": "1",
+                "username": "admin",
+                "role": "admin",
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
     )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
@@ -92,11 +94,16 @@ def main() -> int:
     env["ETHOS_DATA_DIR"] = data_dir
     env["ETHOS_JWT_SECRET"] = SECRET
     cmd = [
-        sys.executable, "-m", "uvicorn",
+        sys.executable,
+        "-m",
+        "uvicorn",
         "backend.main:app",
-        "--host", "127.0.0.1",
-        "--port", str(port),
-        "--log-level", "error",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--log-level",
+        "error",
     ]
     proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -145,6 +152,7 @@ def main() -> int:
         except Exception:
             proc.kill()
         import shutil
+
         shutil.rmtree(data_dir, ignore_errors=True)
 
 
