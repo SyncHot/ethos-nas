@@ -122,7 +122,6 @@ async function loadInterfaces() {
                 </table></div></div>`
                 : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}
             ${isAdmin() ? _ddnsCard() : ''}
-            ${isAdmin() ? _remoteAccessCard() : ''}
             ${_wolCard()}`);
 
         _wireThroughputWindow(content);
@@ -140,7 +139,6 @@ async function loadInterfaces() {
         }
         loadPeers();
         if (isAdmin()) loadDdns();
-        if (isAdmin()) loadRemoteAccess();
         loadWakeOnLan();
         loadBonds();
         loadVlans();
@@ -837,9 +835,6 @@ function _ddnsCard() {
     return `<div data-testid="net-ddns-card"><p class="ui-muted">Loading DDNS settings…</p></div>`;
 }
 
-function _remoteAccessCard() {
-    return `<div data-testid="net-remote-access-card"><p class="ui-muted">Loading remote access wizard…</p></div>`;
-}
 
 function _wolCard() {
     return `<div data-testid="net-wol-card"><p class="ui-muted">Loading power entries…</p></div>`;
@@ -1182,47 +1177,6 @@ async function loadWakeOnLan() {
     });
 }
 
-async function loadRemoteAccess() {
-    const host = shell?.view?.querySelector('[data-testid="net-remote-access-card"]');
-    if (!host) return;
-    try {
-        const data = await apiRequest('/api/remote-access/status');
-        if (!_alive()) return;
-        const status = data.status || {};
-        const wizard = data.wizard || {};
-        const option = wizard.selected_option || 'wireguard';
-        const ready = status.ddns_enabled && status.port_open && status.wireguard_installed;
-        _setHtml(host, `
-            <section class="ui-panel" data-testid="net-remote-access-panel">
-                <div class="ui-toolbar">
-                    <h2>${uiIcon('network', ICON_SIZES.md)} Remote Access Wizard</h2>
-                    <button class="ui-btn small" data-testid="net-remote-test" id="netRemoteTest">${uiIcon('refresh', ICON_SIZES.sm)} Test</button>
-                </div>
-                <div class="ui-panel-body">
-                    <dl class="ui-kv">
-                        <div><dt class="ui-kv-key">Option</dt><dd class="ui-kv-value">${escapeHtml(option)}</dd></div>
-                        <div><dt class="ui-kv-key">DDNS enabled</dt><dd class="ui-kv-value">${status.ddns_enabled ? 'Yes' : 'No'}</dd></div>
-                        <div><dt class="ui-kv-key">Port open</dt><dd class="ui-kv-value">${status.port_open ? 'Yes' : 'No'}</dd></div>
-                        <div><dt class="ui-kv-key">WireGuard installed</dt><dd class="ui-kv-value">${status.wireguard_installed ? 'Yes' : 'No'}</dd></div>
-                        <div><dt class="ui-kv-key">Readiness</dt><dd class="ui-kv-value">${ready ? '<span class="ui-tag is-ok">Ready</span>' : '<span class="ui-tag is-warn">Not ready</span>'}</dd></div>
-                    </dl>
-                </div>
-            </section>
-        `);
-        document.getElementById('netRemoteTest')?.addEventListener('click', async () => {
-            try {
-                await apiRequest('/api/remote-access/test', { method: 'POST' });
-                notify({ kind: 'success', message: 'Remote access test completed' });
-                loadRemoteAccess();
-            } catch (e) {
-                notify({ kind: 'error', message: e?.detail || 'Test failed' });
-            }
-        });
-    } catch (err) {
-        logError('Remote access status unavailable', err?.detail || err?.message);
-        _setHtml(host, `<p class="ui-muted error" data-testid="net-remote-error">Remote access unavailable</p>`);
-    }
-}
 
 // Advanced network UI
 function _bondsCard() {
@@ -1267,6 +1221,7 @@ async function loadBonds() {
         const rows = bonds.map(b => `<tr><td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.mode||'')}</td><td>${escapeHtml((b.slaves||[]).join(', '))}</td><td>${escapeHtml(String(b.mtu||''))}</td></tr>`).join('');
         _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Mode</th><th>Slaves</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
     } catch (e) {
+        logError('Network: bonds unavailable', e?.detail || e?.message);
         _setHtml(host, `<p class="ui-muted error">Bonds unavailable</p>`);
     }
 }
@@ -1284,6 +1239,7 @@ async function loadVlans() {
         const rows = vlans.map(v => `<tr><td>${escapeHtml(v.name)}</td><td>${escapeHtml(v.parent||'')}</td><td>${escapeHtml(String(v.vid))}</td><td>${escapeHtml(String(v.mtu||''))}</td></tr>`).join('');
         _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Parent</th><th>VID</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
     } catch (e) {
+        logError('Network: VLANs unavailable', e?.detail || e?.message);
         _setHtml(host, `<p class="ui-muted error">VLANs unavailable</p>`);
     }
 }
@@ -1301,6 +1257,7 @@ async function loadRoutes() {
         const rows = routes.map(r => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.dst||'')}</td><td>${escapeHtml(r.gateway||'')}</td><td>${escapeHtml(r.dev||'')}</td></tr>`).join('');
         _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>ID</th><th>Destination</th><th>Gateway</th><th>Device</th></tr></thead><tbody>${rows}</tbody></table></div>`);
     } catch (e) {
+        logError('Network: routes unavailable', e?.detail || e?.message);
         _setHtml(host, `<p class="ui-muted error">Routes unavailable</p>`);
     }
 }
