@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.2] - 2026-12-31
+
+### Changed
+
+- fix(storage): give RAID replace selects accessible names (#661 regression)
+
 ## [2.97.1] - 2026-12-31
 
 ### Fixed
