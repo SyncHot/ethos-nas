@@ -124,7 +124,7 @@ class ShareCreate(BaseModel):
     signing: bool = False
     encryption: bool = False
     multichannel: bool = False
-    fruit: bool = False
+    fruit: bool = True
     model_config = {"extra": "forbid"}
 
 

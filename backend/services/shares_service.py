@@ -361,7 +361,7 @@ def add_share(
     signing: bool = False,
     encryption: bool = False,
     multichannel: bool = False,
-    fruit: bool = False,
+    fruit: bool = True,
 ) -> dict:
     """Add a new Samba share.
 
