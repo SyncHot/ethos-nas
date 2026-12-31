@@ -1,3 +1,4 @@
+# pyright: ignore[reportOptionalSubscript]
 """Offline tests for the provider-agnostic video metadata pipeline.
 
 Covers candidate gating, Cinemeta/TVmaze normalization, provider fallback,
@@ -134,7 +135,7 @@ def main() -> int:
         {"title": "John Wick", "year": 2014, "source_id": "a"},
         {"title": "John Wick: Chapter 4", "year": 2023, "source_id": "b"},
     ]
-    check("exact title + year wins", pick_candidate(candidates, "John Wick", 2014)["source_id"] == "a")
+    check("exact title + year wins", pick_candidate(candidates, "John Wick", 2014)["source_id"] == "a")  # pyright: ignore[reportOptionalSubscript]
     check(
         "no overlap → None",
         pick_candidate(

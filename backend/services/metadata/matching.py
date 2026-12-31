@@ -103,14 +103,14 @@ def as_candidate(
     }
 
 
-def pick_candidate(candidates: list[dict], query: str, year: Optional[int] = None, kind: str = "movie") -> dict:
+def pick_candidate(candidates: list[dict], query: str, year: Optional[int] = None, kind: str = "movie") -> Optional[dict]:
     """Pick the safest candidate using the existing gated TMDB logic.
 
     Candidates are mapped into TMDB-shaped dictionaries so there is exactly one
     matching implementation to test and maintain. Missing beats a wrong poster.
     """
     if not candidates:
-        return {}
+        return None
     shaped: list[dict] = []
     for candidate in candidates:
         raw = candidate.get("raw") or {}
@@ -137,4 +137,4 @@ def pick_candidate(candidates: list[dict], query: str, year: Optional[int] = Non
                 }
             )
     picked = tmdb_service._pick_tv(shaped, query) if kind == "tv" else tmdb_service._pick_movie(shaped, query, year)
-    return picked["_candidate"] if picked else {}
+    return picked.get("_candidate") if picked else None

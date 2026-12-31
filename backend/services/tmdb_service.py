@@ -373,7 +373,7 @@ def _pick_tv(results: list, q: str) -> Optional[dict]:
         return best
     if len(results) == 1:
         return results[0]
-    return {}
+    return None
 
 
 def search_movie(api_key: str, title: str, year: int | None = None, language: str | None = None) -> dict | None:

@@ -162,7 +162,7 @@ async def video_thumbnail(
     path: str = Query(...),
     size: int = Query(320, ge=64, le=640),
     face: int = Query(1, ge=0, le=1),
-) -> FileResponse | VideoThumbResponse:
+):
     """Serve a cached video frame; enqueue extraction on a miss.
 
     One master frame per file is extracted by a bounded, niced background
