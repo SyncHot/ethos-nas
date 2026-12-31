@@ -41,6 +41,8 @@ jobs:
           apt-get update -qq
           # ffmpeg mirrors the GitHub runner; the video tests use it when present.
           apt-get install -y -qq --no-install-recommends nodejs ffmpeg
+          # Clean stale git cache locks before actions/checkout fetches
+          rm -f /data/.cache/act/*/shallow.lock || true
 
       - name: Clean git cache lock
         run: rm -f /data/.cache/act/*/shallow.lock || true
@@ -141,6 +143,8 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends git ca-certificates nodejs
+          # Clean stale git cache locks before actions/checkout fetches
+          rm -f /data/.cache/act/*/shallow.lock || true
 
       - name: Clean git cache lock
         run: rm -f /data/.cache/act/*/shallow.lock || true
