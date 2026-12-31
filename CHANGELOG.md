@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.94.0] - 2026-12-31
+
+### Changed
+
+- feat(release): scripts/ethos-release auto — one-command release ritual + tag/index guard (#903)
+
+## [Unreleased]
+
 ## [2.93.17] - 2026-12-31
 
 ### Changed
