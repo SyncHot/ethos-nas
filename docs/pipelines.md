@@ -114,6 +114,7 @@ jobs:
           python -m compileall -q backend
           python -c "import backend.main; print('import OK')"
           ruff check backend tests
+          python scripts/pyright_gate.py
           python scripts/check_boundaries.py
           python scripts/check_logging.py
       - name: JavaScript syntax
@@ -148,6 +149,14 @@ jobs:
           GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
         run: git push "https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git" "HEAD:refs/heads/master"
 ```
+
+`scripts/pyright_gate.py` is the pyright gate (#489, epic #901) — the step is no longer
+informational: pyright runs against the CI interpreter (`--pythonpath`, so a stale
+`.venv/pyvenv.cfg` cannot hide third-party imports), the errors are counted per area
+(`backend`, `scripts`, `tests`) and compared with `pyright-baseline.json` (308 at adoption).
+Any area growing above the baseline fails the job; burn-down tickets lower the numbers in the
+same commit they fix the errors (`--update`); at baseline 0 the step is fully blocking.
+`tests/test_pyright_gate.py` guards the mechanism (no `continue-on-error`).
 
 Tag release (`.forgejo/workflows/release.yml`): `on: push: tags: ['v*']` → same static gate →
 verify `v$(APP_VERSION from backend/config.py)` equals the tag and that `CHANGELOG.md` contains the
