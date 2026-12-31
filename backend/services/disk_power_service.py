@@ -168,7 +168,9 @@ def _parse_time(t: str | None) -> time | None:
         return None
 
 
-def is_quiet_now(entry: dict, now: datetime | None = None) -> bool:
+def is_quiet_now(entry: dict | None, now: datetime | None = None) -> bool:
+    if not entry:
+        return False
     now = now or datetime.now(timezone.utc)
     start = _parse_time(entry.get("quiet_start"))
     end = _parse_time(entry.get("quiet_end"))
@@ -181,7 +183,9 @@ def is_quiet_now(entry: dict, now: datetime | None = None) -> bool:
     return local >= start or local <= end
 
 
-def should_spindown(entry: dict, idle_minutes: int, now: datetime | None = None) -> bool:
+def should_spindown(entry: dict | None, idle_minutes: int, now: datetime | None = None) -> bool:
+    if not entry:
+        return False
     if not entry.get("enabled"):
         return False
     if is_quiet_now(entry, now):

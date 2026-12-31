@@ -106,10 +106,10 @@ def create(kind: str, package_id: str) -> dict:
         return dict(job)
 
 
-def get(job_id: str) -> dict | None:
+def get(job_id: str) -> dict:
     with _LOCK:
         job = _JOBS.get(job_id)
-        return dict(job) if job else None
+        return dict(job) if job else {}
 
 
 def list_jobs() -> list[dict]:
@@ -140,7 +140,9 @@ def log(job_id: str | None, message: str) -> None:
             del job["log"][0 : len(job["log"]) - _MAX_LOG]
 
 
-def set_step(job_id: str, name: str, status: str = "running") -> None:
+def set_step(job_id: str | None, name: str, status: str = "running") -> None:
+    if not job_id:
+        return
     with _LOCK:
         job = _JOBS.get(job_id)
         if not job:

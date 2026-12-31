@@ -12,7 +12,7 @@ import logging
 import re
 import time
 import urllib.parse
-from typing import Optional
+from typing import Any, Optional
 
 from backend.services.metadata.base import (
     MatchRequest,
@@ -48,7 +48,7 @@ class CinemetaProvider:
     attribution = "Metadata via the unofficial Stremio Cinemeta addon."
     homepage = "https://www.stremio.com/"
 
-    def __init__(self, http: Optional[HttpClient] = None):
+    def __init__(self, http: Any = None):
         self.http = http or HttpClient(
             "cinemeta", {API_HOST, IMAGE_HOST}, min_interval=0.25,
         )

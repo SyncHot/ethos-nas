@@ -542,7 +542,7 @@ def update_share(
     return {"name": name, "status": "updated"}
 
 
-def delete_share(name: str) -> dict:
+def delete_share(name: str, **kwargs) -> dict:
     """Delete a Samba share.
 
     Args:

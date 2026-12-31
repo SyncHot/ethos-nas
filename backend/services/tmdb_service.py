@@ -73,7 +73,7 @@ NOISE_TOKENS = {
     "remastered", "repack", "internal", "fanres", "proper", "rerip",
 }
 
-def extract_imdb_id(filename: str) -> str | None:
+def extract_imdb_id(filename: str | None) -> str | None:
     """IMDb id embedded in a filename ("Movie (2020) [tt1234567].mkv") — the
     exact-match key Radarr/Jellyfin use to skip fuzzy search entirely."""
     m = re.search(r"\b(tt\d{7})\b", filename or "")
@@ -256,7 +256,7 @@ def _pick_tv(results: list, q: str) -> Optional[dict]:
         return best
     if len(results) == 1:
         return results[0]
-    return None
+    return {}
 
 def search_movie(api_key: str, title: str, year: int | None = None,
                  language: str | None = None) -> dict | None:

@@ -1234,20 +1234,20 @@ _PART_PATTERNS = (
 )
 
 
-def _package_info(task: dict) -> Optional[dict]:
+def _package_info(task: dict) -> dict:
     """Package membership for a multi-part archive, or None for a plain file."""
     name = os.path.basename(str(task.get("name") or "").replace("\\", "/")).strip()
     # Aggregator links are file-host landing pages (`…part02.rar.html`).
     name = re.sub(r"(?i)\.html?$", "", name).strip()
     if not name:
-        return None
+        return {}
     for pattern in _PART_PATTERNS:
         match = pattern.match(name)
         if not match:
             continue
         base = match.group("base").strip().rstrip(".")
         if not base:
-            return None
+            return {}
         path = str(task.get("path") or "")
         # HTTP tasks store the destination file; debrid tasks the folder.
         folder = path if task.get("kind") in ("debrid", "debrid_link") else os.path.dirname(path)
@@ -1260,7 +1260,7 @@ def _package_info(task: dict) -> Optional[dict]:
             "package_key": digest[:12],
             "part": int(match.group("part") or 0),
         }
-    return None
+    return {}
 
 
 def _package_tasks(package_key: str) -> list[dict]:

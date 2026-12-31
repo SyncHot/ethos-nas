@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / "deploy" / "ethos-os-image"
@@ -72,7 +73,7 @@ def main() -> int:
     code = _embedded(helper)
     check("helper embeds one python program", bool(code))
     prelude = code.split("\nraise SystemExit(main())")[0]
-    ns = {"__name__": "os_image_test"}
+    ns: dict[str, Any] = {"__name__": "os_image_test"}
     sys.argv = ["ethos-os-image", str(ROOT), "ethos-nas", tempfile.mkdtemp(prefix="osimg-"),
                 "https://example.invalid/index.json", "/tmp/key.pem", "/usr/local/sbin/ethos-slot"]
     try:

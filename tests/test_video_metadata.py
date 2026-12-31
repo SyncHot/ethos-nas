@@ -243,7 +243,7 @@ def main() -> int:
     migrated = matches.get("/videos/Old.mkv", {})
     check("legacy cache migrated", migrated.get("source") == "tmdb" and migrated.get("title") == "Old")
     check("new cache file written", service.MATCHES_FILE.is_file())
-    videos = [{"path": "/videos/Old.mkv"}]
+    videos: list[dict] = [{"path": "/videos/Old.mkv"}]
     service.attach(videos)
     check("metadata attached", videos[0].get("tmdb", {}).get("source") == "tmdb")
     check("negative cache key stable",

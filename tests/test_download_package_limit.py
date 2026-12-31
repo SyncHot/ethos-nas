@@ -27,7 +27,7 @@ from backend.services import download_config, download_transfer  # noqa: E402
 FAILURES = []
 
 
-def check(name: str, ok: bool, detail: str = "") -> None:
+def check(name: str, ok: object, detail: str = "") -> None:
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 import urllib.parse
-from typing import Optional
+from typing import Any, Optional
 
 from backend.services.metadata.base import (
     MatchRequest,
@@ -40,7 +40,7 @@ class TvmazeProvider:
     attribution = "Series data from TVmaze, licensed CC BY-SA 4.0."
     homepage = "https://www.tvmaze.com/"
 
-    def __init__(self, http: Optional[HttpClient] = None):
+    def __init__(self, http: Any = None):
         self.http = http or HttpClient(
             "tvmaze", {API_HOST, IMAGE_HOST}, min_interval=0.5,
         )

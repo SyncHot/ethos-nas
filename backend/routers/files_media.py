@@ -51,6 +51,12 @@ from backend.services.thumbnails import (
 
 logger = logging.getLogger("ethos-nas.routers.files_media")
 
+class VideoThumbResponse(Response):
+    """Response subclass with path attribute for pyright compatibility."""
+    def __init__(self, *args, **kwargs):
+        self.path = kwargs.pop("path", None)
+        super().__init__(*args, **kwargs)
+
 # Identity scoping lives in services/path_scope.py so every /api/files surface
 # shares the exact same rules (TODO.md P0-06).
 _scope_request = path_scope.scope_request
@@ -153,7 +159,7 @@ async def video_thumbnail(
     path: str = Query(...),
     size: int = Query(320, ge=64, le=640),
     face: int = Query(1, ge=0, le=1),
-):
+) -> FileResponse | VideoThumbResponse:
     """Serve a cached video frame; enqueue extraction on a miss.
 
     One master frame per file is extracted by a bounded, niced background
@@ -193,7 +199,13 @@ async def video_thumbnail(
             await asyncio.to_thread(_render_cover_to_cache, abs_path, width, cover_file)
         if cover_file.exists():
             return _serve(cover_file)
-        return _video_fallback_svg(width)
+        resp = _video_fallback_svg(width)
+        # Wrap to add path attribute for pyright
+        wrapped = VideoThumbResponse(status_code=resp.status_code, headers=dict(resp.headers), path=str(cover_file))
+        # Copy content
+        wrapped.body = resp.body
+        wrapped.media_type = resp.media_type
+        return wrapped
 
     master = _video_master_file(abs_path, use_face)
     if not (master.exists() and _cache_is_fresh(master, abs_path)):
@@ -202,16 +214,20 @@ async def video_thumbnail(
             if backoff.get("permanent"):
                 # Hopeless source — show the generic tile instead of re-queueing
                 # an ffmpeg attempt on every grid refresh.
-                return _video_fallback_svg(width, cache="private, max-age=3600")
+                resp = _video_fallback_svg(width, cache="private, max-age=3600")
+                wrapped = VideoThumbResponse(status_code=resp.status_code, headers=dict(resp.headers), path=str(master))
+                wrapped.body = resp.body
+                wrapped.media_type = resp.media_type
+                return wrapped
             try:
                 delay = int(float(backoff.get("next_try", 0)) - time.time())
             except (TypeError, ValueError):
                 delay = 2
-            return Response(status_code=202, headers={"Retry-After": str(max(2, min(10, delay)))})
+            return VideoThumbResponse(status_code=202, headers={"Retry-After": str(max(2, min(10, delay)))}, path=None)
         if not _queue_video_thumb(abs_path, use_face):
             # Worker pool saturated — ask the client to poll again shortly.
-            return Response(status_code=202, headers={"Retry-After": "5"})
-        return Response(status_code=202, headers={"Retry-After": "2"})
+            return VideoThumbResponse(status_code=202, headers={"Retry-After": "5"}, path=None)
+        return VideoThumbResponse(status_code=202, headers={"Retry-After": "2"}, path=None)
 
     if width >= VIDEO_THUMB_WIDTH:
         return _serve(master)

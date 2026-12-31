@@ -19,7 +19,7 @@ from backend.services import shares_service as ss  # noqa: E402
 results = []
 
 
-def check(name, ok, detail=""):
+def check(name: str, ok: bool, detail: object = ""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 

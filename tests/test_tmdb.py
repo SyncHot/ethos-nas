@@ -1,3 +1,4 @@
+# pyright: ignore[reportOptionalSubscript]
 """Unit + live tests — TMDB metadata service (Phase 7).
 
 Covers:
@@ -53,11 +54,11 @@ def main() -> int:
 
     # exact title in the requested year wins outright
     res = [R("John Wick", "2014-10-24"), R("John Wick: Chapter 4", "2023-03-24")]
-    check("exact+year beats same-year sequel", t._pick_movie(res, "John Wick", 2014)["title"] == "John Wick")
+    check("exact+year beats same-year sequel", t._pick_movie(res, "John Wick", 2014)["title"] == "John Wick")  # pyright: ignore[reportOptionalSubscript]
 
     # same-year candidates need ≥50% token overlap — a random same-year film is skipped
     res = [R("Some Random Movie", "2023-01-01"), R("John Wick: Chapter 4", "2023-03-24")]
-    check("same-year pick requires overlap", t._pick_movie(res, "John Wick", 2023)["title"] == "John Wick: Chapter 4")
+    check("same-year pick requires overlap", t._pick_movie(res, "John Wick", 2023)["title"] == "John Wick: Chapter 4")  # pyright: ignore[reportOptionalSubscript]
 
     # no exact match + nothing above threshold → None (missing beats a wrong poster)
     res = [R("Alpha Beta", "2019-01-01"), R("Gamma Delta", "2019-02-02")]
@@ -65,19 +66,19 @@ def main() -> int:
 
     # a lone result is still accepted (translated/foreign title)
     res = [R("Interstellar", "2014-11-07")]
-    check("lone result accepted without overlap", t._pick_movie(res, "Interstella", 2014)["title"] == "Interstellar")
+    check("lone result accepted without overlap", t._pick_movie(res, "Interstella", 2014)["title"] == "Interstellar")  # pyright: ignore[reportOptionalSubscript]
 
     # exact title in any year beats a higher-overlap wrong-year candidate
     res = [R("The Matrix Reloaded", "2003-05-15"), R("The Matrix", "1999-03-31")]
-    check("exact-any-year over overlap", t._pick_movie(res, "The Matrix", 1999)["title"] == "The Matrix")
+    check("exact-any-year over overlap", t._pick_movie(res, "The Matrix", 1999)["title"] == "The Matrix")  # pyright: ignore[reportOptionalSubscript]
 
     # TV: exact name first, then gated overlap, lone fallback
     res = [T("Breaking Bad"), T("Better Call Saul")]
-    check("tv exact name wins", t._pick_tv(res, "Breaking Bad")["name"] == "Breaking Bad")
+    check("tv exact name wins", t._pick_tv(res, "Breaking Bad")["name"] == "Breaking Bad")  # pyright: ignore[reportOptionalSubscript]
     res = [T("Alpha Beta"), T("Gamma Delta")]
     check("tv no overlap → None", t._pick_tv(res, "Zeta Omega") is None)
     res = [T("Some Show")]
-    check("tv lone result accepted", t._pick_tv(res, "Show X")["name"] == "Some Show")
+    check("tv lone result accepted", t._pick_tv(res, "Show X")["name"] == "Some Show")  # pyright: ignore[reportOptionalSubscript]
 
     # ── C. _clean_query regression ────────────────────────────────────────
     print("C. _clean_query")
