@@ -74,6 +74,18 @@ class ValidateTorrentBodyTests(unittest.TestCase):
         self._write(_valid_torrent_bytes())
         self.assertIsNone(validate_torrent_body(self.path))
 
+    def test_valid_torrent_larger_than_first_chunk_returns_none(self):
+        from backend.services.bencode import bencode_any
+        data = b"d4:info" + bencode_any({b"name": b"big.bin", b"length": 1, b"comment": b"x" * 9000}) + b"e"
+        self._write(data)
+        self.assertIsNone(validate_torrent_body(self.path))
+
+    def test_valid_torrent_larger_than_four_mib_returns_none(self):
+        from backend.services.bencode import bencode_any
+        data = b"d4:info" + bencode_any({b"name": b"big.bin", b"length": 1, b"comment": b"x" * (5 * 1024 * 1024)}) + b"e"
+        self._write(data)
+        self.assertIsNone(validate_torrent_body(self.path))
+
     def test_html_login_page_rejected_with_readable_reason(self):
         self._write(b"<!DOCTYPE html>\n<html><head><title>pornolab.net</title></head>")
         reason = validate_torrent_body(self.path) or ""
