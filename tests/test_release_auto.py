@@ -108,6 +108,9 @@ def main() -> int:
     synthesized = rel.changelog_with_release(empty, "2.93.17", "2026-12-31", ["fix(a): b"])
     check("## [2.93.17] - 2026-12-31" in synthesized, "empty [Unreleased] must still produce the release section")
     check("- fix(a): b" in synthesized, "synthesized section must list the commit bullets")
+    check(synthesized.count("## [Unreleased]") == 1,
+          "an empty [Unreleased] must be reused, never duplicated (v2.94.0 regression)")
+    check(synthesized.count("## [2.93.17]") == 1, "synthesized section must appear exactly once")
 
     bare = "# Changelog\n\nIntro line.\n\n## [2.93.16] - 2026-12-30\n"
     inserted = rel.changelog_with_release(bare, "2.93.17", "2026-12-31", ["fix(a): b"])
@@ -120,6 +123,14 @@ def main() -> int:
           "release.yml must keep the tag-vs-signed-index guard step")
     check(".latest.git_sha_full" in workflow and "releases/index.json" in workflow,
           "release.yml guard must compare the tag sha with the index's git_sha_full")
+
+    # The publish guard must reject a shallow clone / a build count that goes backwards
+    # (the v2.94.0 incident: an orchestrator clone shipped build 29 under version 2.94.0).
+    script_text = SCRIPT.read_text(encoding="utf-8")
+    check("--is-shallow-repository" in script_text,
+          "scripts/ethos-release must refuse a shallow clone (bogus build number)")
+    check("is not greater than the highest published build" in script_text,
+          "publish must refuse a build number that does not exceed the published maximum")
 
     if failures:
         print(f"\n{len(failures)} check(s) failed:")

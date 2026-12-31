@@ -196,7 +196,15 @@ def cmd_publish(args: argparse.Namespace) -> int:
     version = (args.version or _config_literal("APP_VERSION")).strip()
     sha = _git("rev-parse", "--short", "HEAD")
     full_sha = _git("rev-parse", "HEAD")
+    if _git("rev-parse", "--is-shallow-repository") == "true":
+        raise SystemExit("ERROR: shallow clone — `git rev-list --count` would publish a bogus "
+                         "build number; run `git fetch --unshallow` first (#903)")
     build = int(_git("rev-list", "--count", "HEAD") or 0)
+    prev_build = max((int(r.get("build") or 0) for r in _load_existing()
+                      if isinstance(r, dict) and r.get("git_sha") != sha), default=0)
+    if build <= prev_build:
+        raise SystemExit(f"ERROR: build {build} is not greater than the highest published build "
+                         f"{prev_build} — refusing to publish from an incomplete/rewritten history")
     dirty = bool(_git("status", "--porcelain"))
     if dirty:
         print("warning: working tree is dirty — the index will point at the last commit",
@@ -283,21 +291,27 @@ def bump_level(subjects: list[str]) -> str:
 def changelog_with_release(text: str, version: str, date: str, bullets: list[str]) -> str:
     """Promote a non-empty [Unreleased] section to [version] - date, keeping an empty
     [Unreleased] above it; synthesize the section from `bullets` when there is
-    nothing to promote."""
+    nothing to promote. Never emits a second [Unreleased] heading."""
     lines = text.splitlines(keepends=True)
+    head = f"## [{version}] - {date}\n"
+
+    def synthesized() -> list[str]:
+        section = [head + "\n"]
+        if bullets:
+            section += ["### Changed\n\n", *(f"- {b}\n" for b in bullets), "\n"]
+        return section
+
     index = next((i for i, line in enumerate(lines) if line.startswith("## [Unreleased]")), None)
     if index is not None:
         end = next((i for i in range(index + 1, len(lines)) if lines[i].startswith("## [")), len(lines))
         body = "".join(lines[index + 1:end])
         if "- " in body:
-            block = ["## [Unreleased]\n\n", f"## [{version}] - {date}\n", body]
+            block = ["## [Unreleased]\n\n", head, body]
             return "".join(lines[:index] + block + lines[end:])
-    section = [f"## [{version}] - {date}\n\n"]
-    if bullets:
-        section += ["### Changed\n\n", *(f"- {b}\n" for b in bullets), "\n"]
-    block = ["## [Unreleased]\n\n", *section]
+        # Empty [Unreleased]: reuse it as the fresh placeholder, add the section below.
+        return "".join(lines[:index] + ["## [Unreleased]\n\n", *synthesized()] + lines[end:])
     first = next((i for i, line in enumerate(lines) if line.startswith("## [")), len(lines))
-    return "".join(lines[:first] + block + lines[first:])
+    return "".join(lines[:first] + ["## [Unreleased]\n\n", *synthesized()] + lines[first:])
 
 
 def release_plan(files: list[str], subjects: list[str], current_version: str,
@@ -364,8 +378,11 @@ def _push_both(revspec: str) -> None:
 
 def cmd_auto(args: argparse.Namespace) -> int:
     """The whole release ritual: bump -> CHANGELOG -> push -> publish -> index -> tag."""
-    if _git("status", "--porcelain") and not args.dry_run:
-        raise SystemExit("ERROR: working tree is not clean — commit or stash first")
+    if _git("rev-parse", "--is-shallow-repository") == "true":
+        raise SystemExit("ERROR: this clone is shallow — run `git fetch --unshallow` first "
+                         "(build numbers and diffs would be wrong, #903)")
+    if _git("status", "--porcelain", "--untracked-files=no") and not args.dry_run:
+        raise SystemExit("ERROR: tracked files are modified — commit or stash first")
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     if branch not in ("master", "main"):
         raise SystemExit(f"ERROR: refusing to release from branch {branch!r} (expected master)")
