@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T14:39:54+00:00",
+  "generated_at": "2026-12-31T14:55:50+00:00",
   "latest": {
-    "version": "2.97.0",
-    "git_sha": "1f31e10e",
-    "git_sha_full": "1f31e10e0cc0baf6a0f07a78a9cd583a3b264389",
-    "build": 1883,
-    "released_at": "2026-12-31T14:39:54+00:00",
-    "notes": "v2.97.0: feat(storage): add Disk Power UI for spin-down settings #659; chore(#656): commit leftover ticket changes; fix(zfs): correct pool stats parser and update tests (#656)",
-    "artifact": "dist/v2.97.0.tar.gz",
-    "sha256": "5b5dae2b91b8b434eaa1352821ecac9e361a56c77384345abd1effa74f3e4966",
-    "artifact_size": 14815926
+    "version": "2.97.1",
+    "git_sha": "8caeaba",
+    "git_sha_full": "8caeabadb24cbcde3fdcc1f4a8c90985b1bfdf7e",
+    "build": 1885,
+    "released_at": "2026-12-31T14:55:50+00:00",
+    "notes": "System: OS package updates and Repair packages no longer fail with Read-only file system",
+    "artifact": "dist/v2.97.1.tar.gz",
+    "sha256": "2f4f71c5cbbb4cc9a17a11dec203c1911fafe0bc27eea2da64bd1022c5a7fe4f",
+    "artifact_size": 14816291
   },
   "releases": [
+    {
+      "version": "2.97.1",
+      "git_sha": "8caeaba",
+      "git_sha_full": "8caeabadb24cbcde3fdcc1f4a8c90985b1bfdf7e",
+      "build": 1885,
+      "released_at": "2026-12-31T14:55:50+00:00",
+      "notes": "System: OS package updates and Repair packages no longer fail with Read-only file system",
+      "artifact": "dist/v2.97.1.tar.gz",
+      "sha256": "2f4f71c5cbbb4cc9a17a11dec203c1911fafe0bc27eea2da64bd1022c5a7fe4f",
+      "artifact_size": 14816291
+    },
     {
       "version": "2.97.0",
       "git_sha": "1f31e10e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.15.tar.gz",
       "sha256": "1961d69cebdb62e6e71d3817d06add42283de1f028dc7e5a4dee518368dd0e4a",
       "artifact_size": 14776968
-    },
-    {
-      "version": "2.93.14",
-      "git_sha": "3625ac4",
-      "git_sha_full": "3625ac4e7b787e72b00db8fd2bbea95d10533daf",
-      "build": 1773,
-      "released_at": "2026-12-30T04:29:51+00:00",
-      "notes": "",
-      "artifact": "dist/v2.93.14.tar.gz",
-      "sha256": "31794a5a04137ef98625aa61970792d34ca3c01d1ef290f52f1e4468b95c3fc7",
-      "artifact_size": 14778304
     }
   ]
 }
