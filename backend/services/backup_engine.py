@@ -29,6 +29,7 @@ from backend.services.backup_store import backup_target, now_iso, safe_name
 
 logger = logging.getLogger("ethos-nas.services.backup_engine")
 
+
 def _apply_immutable(path: str) -> None:
     """Make a generation directory append-only/immutable via chattr +i."""
     if not shutil.which("chattr"):
@@ -39,6 +40,7 @@ def _apply_immutable(path: str) -> None:
         logger.info("Backup %s: set immutable on %s", path, path)
     except subprocess.CalledProcessError as exc:
         logger.error("Backup: chattr failed for %s: %s", path, exc, exc_info=True)
+
 
 DEFAULT_EXCLUDES = [
     ".ethos-partial",
@@ -787,6 +789,7 @@ async def run_backup(schedule: dict, op: OperationHandle) -> dict:
                 snapshot = await backup_packages.snapshot(schedule, workspace, previous, op)
             elif schedule.get("type") == "vm":
                 from backend.services import backup_vm
+
                 snapshot = await backup_vm.snapshot_vm(schedule, workspace, previous, op)
                 # Wrap vm snapshot into generic stats shape
                 snapshot = {"stats": snapshot.get("stats", {}), "vm": snapshot}
@@ -1067,7 +1070,12 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
-            audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} to folder {destination} ({bytes_total} bytes)")
+            audit_service.record(
+                action="backup_restore",
+                user="admin",
+                target=f"{schedule.get('id')}/{entry['generation']}",
+                detail=f"Restored generation {entry['generation']} to folder {destination} ({bytes_total} bytes)",
+            )
             return {
                 "status": "success",
                 "error": "",
@@ -1085,6 +1093,7 @@ async def run_restore(
             bytes_total = sum(int(entry.get("data_bytes") or 0) for entry in (manifest.get("packages") or []))
         elif schedule.get("type") == "vm":
             from backend.services import backup_vm
+
             await backup_vm.restore_vm(schedule, gen_dir, op)
             bytes_total = 0
         else:
@@ -1102,7 +1111,12 @@ async def run_restore(
             if rc != 0:
                 raise BackupError(_rsync_failure(schedule, rc, text, label="restore"))
             bytes_total = _parse_stats(text).get("size_bytes", 0)
-        audit_service.record(action="backup_restore", user="admin", target=f"{schedule.get('id')}/{entry['generation']}", detail=f"Restored generation {entry['generation']} ({bytes_total} bytes)")
+        audit_service.record(
+            action="backup_restore",
+            user="admin",
+            target=f"{schedule.get('id')}/{entry['generation']}",
+            detail=f"Restored generation {entry['generation']} ({bytes_total} bytes)",
+        )
         return {
             "status": "success",
             "error": "",
