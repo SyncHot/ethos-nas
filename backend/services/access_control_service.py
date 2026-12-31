@@ -122,6 +122,10 @@ def set_docker_allow_ports(ports) -> list[int]:
 
 
 SUDO_HINT = "Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
+# Stderr markers sudo prints when it needs a password. Kept as constants so the
+# comparisons below stay plain identifier checks.
+SUDO_PASSWORD_MARKER = "password is required"
+SUDO_INTERACTIVE_MARKER = "interactive authentication"
 
 _SYSLOG_MONTHS = {
     "Jan": 1,
@@ -192,7 +196,7 @@ def _run(cmd: list, timeout: int = 15) -> str:
     if result.returncode != 0:
         err = (result.stderr or result.stdout or "").strip()
         err_low = err.lower()
-        if "password is required" in err_low or "interactive authentication" in err_low:
+        if SUDO_PASSWORD_MARKER in err_low or SUDO_INTERACTIVE_MARKER in err_low:
             raise RuntimeError(f"{err} — {SUDO_HINT}")
         raise RuntimeError(err)
     return result.stdout.strip()
@@ -556,7 +560,13 @@ def _detect_lan_subnet_v6() -> str:
 
         # Prefer the interface with a default route
         gateways = netifaces.gateways()
-        default_v6 = gateways.get("default", {}).get(netifaces.AF_INET6)
+        # netifaces' stub declares a list; at runtime it is the documented dict
+        # {"default": {AF_INET: ..., AF_INET6: ...}, ...}.
+        default_v6 = None
+        if isinstance(gateways, dict):
+            defaults = gateways.get("default")
+            if isinstance(defaults, dict):
+                default_v6 = defaults.get(netifaces.AF_INET6)
         if default_v6:
             iface = default_v6[1]
         else:

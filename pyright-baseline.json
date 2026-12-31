@@ -1,12 +1,12 @@
 {
   "_comment": "Baseline for scripts/pyright_gate.py (epic #901). Per-area error counts measured with .venv/bin/pyright --pythonpath .venv/bin/python. Lower a number in the same commit that fixes the errors (scripts/pyright_gate.py --update); never raise it to make CI pass.",
   "errors": {
-    "backend": 56,
+    "backend": 54,
     "other": 0,
     "scripts": 2,
     "tests": 250
   },
   "measured": "2026-12-31",
-  "note": "measured on 0337c6b with requirements.txt + requirements-dev.txt",
-  "total": 308
+  "note": "",
+  "total": 306
 }
