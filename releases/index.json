@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T16:59:25+00:00",
+  "generated_at": "2026-12-31T18:08:02+00:00",
   "latest": {
-    "version": "2.97.7",
-    "git_sha": "bf61d9ee",
-    "git_sha_full": "bf61d9ee5958eb9ac214b1633970ba5507d5ce25",
-    "build": 1908,
-    "released_at": "2026-12-31T16:59:25+00:00",
-    "notes": "v2.97.7: chore(#900): commit leftover ticket changes; fix(tests): pyright type fixes for 27 test files (issue #900)",
-    "artifact": "dist/v2.97.7.tar.gz",
-    "sha256": "0d2b7861fbc731402bf14737612e2af4dd7c68b897b0f27fe8abc56d61852751",
-    "artifact_size": 14817923
+    "version": "2.97.8",
+    "git_sha": "117fa84d",
+    "git_sha_full": "117fa84d1743e464d5b7ed546e70aa70ca2b2c8d",
+    "build": 1916,
+    "released_at": "2026-12-31T18:08:02+00:00",
+    "notes": "v2.97.8: chore(#899): commit leftover ticket changes; fix(tests): pyright type fixes for 10 test files (issue #899) — revert backend breaking changes, keep pyright ignores; chore(#899): commit leftover ticket changes",
+    "artifact": "dist/v2.97.8.tar.gz",
+    "sha256": "babff5c1f453718114f676332bf93a7f84185d431cb175882cfd94cf48b10967",
+    "artifact_size": 14819160
   },
   "releases": [
+    {
+      "version": "2.97.8",
+      "git_sha": "117fa84d",
+      "git_sha_full": "117fa84d1743e464d5b7ed546e70aa70ca2b2c8d",
+      "build": 1916,
+      "released_at": "2026-12-31T18:08:02+00:00",
+      "notes": "v2.97.8: chore(#899): commit leftover ticket changes; fix(tests): pyright type fixes for 10 test files (issue #899) — revert backend breaking changes, keep pyright ignores; chore(#899): commit leftover ticket changes",
+      "artifact": "dist/v2.97.8.tar.gz",
+      "sha256": "babff5c1f453718114f676332bf93a7f84185d431cb175882cfd94cf48b10967",
+      "artifact_size": 14819160
+    },
     {
       "version": "2.97.7",
       "git_sha": "bf61d9ee",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "b361928d9ac7920c606e9e8731941813bc62bb3113e294fc793b24f5343148e1",
       "artifact_size": 14784306
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "4ea0816e",
-      "git_sha_full": "4ea0816eec9752e4d83b59fdd5da5bd5bc80d0e5",
-      "build": 1799,
-      "released_at": "2026-12-30T12:29:27+00:00",
-      "notes": "Auto-release for ticket #21920",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "c4d6bc33172b487dbd5c99e8d4f862ffcd799edb0b5029f9b29f02ec76085778",
-      "artifact_size": 14783405
     }
   ]
 }
