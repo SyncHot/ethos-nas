@@ -123,7 +123,7 @@ def main():
     check("tampered manifest fails signature verification", tamper_ok)
 
     failed = [n for n, ok, _ in _results if not ok]
-    print(f"\n{len(_results)-len(failed)}/{len(_results)} checks passed")
+    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     return 1 if failed else 0
 
 
