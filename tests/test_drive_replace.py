@@ -21,30 +21,30 @@ md0 : active raid1 sda2[0] sdb2[1](F)
     arrays = parse_mdstat(mdstat)
     assert len(arrays) == 1
     arr = arrays[0]
-    assert arr['name'] == 'md0'
-    assert arr['degraded'] is True
-    assert arr['active_disks'] == 2
-    assert arr['total_disks'] == 2
+    assert arr["name"] == "md0"
+    assert arr["degraded"] is True
+    assert arr["active_disks"] == 2
+    assert arr["total_disks"] == 2
 
 
 def test_is_degraded_flag():
     arr = {
-        'state': 'active',
-        'members': [{'role': 'faulty'}],
-        'status_flags': 'UU',
-        'active_disks': 2,
-        'total_disks': 2,
+        "state": "active",
+        "members": [{"role": "faulty"}],
+        "status_flags": "UU",
+        "active_disks": 2,
+        "total_disks": 2,
     }
     assert _is_degraded(arr) is True
 
 
 def test_is_degraded_status_flags():
     arr = {
-        'state': 'active',
-        'members': [{'role': 'active'}],
-        'status_flags': 'U_',
-        'active_disks': 1,
-        'total_disks': 2,
+        "state": "active",
+        "members": [{"role": "active"}],
+        "status_flags": "U_",
+        "active_disks": 1,
+        "total_disks": 2,
     }
     assert _is_degraded(arr) is True
 
@@ -64,6 +64,7 @@ def test_remove_member_invokes_helper():
         return FakeProc()
 
     import subprocess as _sp
+
     real_run = _sp.run
     rs.subprocess.run = fake_run
     try:
@@ -90,6 +91,7 @@ def test_add_member_invokes_helper():
         return FakeProc()
 
     import subprocess as _sp
+
     real_run = _sp.run
     rs.subprocess.run = fake_run
     try:
