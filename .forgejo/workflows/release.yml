@@ -1,9 +1,17 @@
-# Forgejo Actions release for ethos-nas: a vX.Y.Z tag runs the same gate as
-# `ci`, verifies the tag against APP_VERSION and CHANGELOG.md, then pushes the
-# tag to GitHub and creates the GitHub release with the changelog section.
+# Forgejo Actions release for ethos-nas: a vX.Y.Z tag runs the static gate,
+# verifies the tag against APP_VERSION and CHANGELOG.md, checks that the tag
+# commit is present in the signed releases/index.json, then pushes the tag to
+# GitHub and creates the GitHub release with the changelog section.
 #
-# The signed releases/index.json is still produced locally (scripts/ethos-release)
-# — CI only verifies what the tag points at (docs/pipelines.md).
+# The full fast suite is intentionally not re-run here: the exact code SHA was
+# gated by PR CI before the fast-forward merge, and the release commit only
+# bumps APP_VERSION / CHANGELOG.md / releases/index.json. This avoids doubling
+# single-runner occupancy per ticket and racing older tag releases against
+# newer index entries.
+#
+# The signed releases/index.json is still produced locally
+# (scripts/ethos-release) — CI only verifies what the tag points at
+# (docs/pipelines.md).
 name: release
 
 on:
@@ -51,11 +59,6 @@ jobs:
           done < <(find frontend/static -name '*.js' -not -path '*/vendor/*')
           exit $fail
 
-      - name: Fast test suite
-        env:
-          ETHOS_TEST_PASSWORD: ${{ secrets.ETHOS_TEST_PASSWORD }}
-        run: su -p runner -c './scripts/ci_fast.sh'
-
   release:
     needs: [check]
     runs-on: docker
@@ -85,25 +88,35 @@ jobs:
           echo "release $TAG verified against APP_VERSION and CHANGELOG.md"
 
       - name: Verify the tag is the published signed release
-        # #903: a tag must not reach GitHub unless the signed index on master
-        # points at exactly this commit — otherwise the tag describes a release
-        # the appliance can never see (releases/index.json is what it reads).
+        # #903/#915: a tag must not reach GitHub unless the signed index on
+        # master contains a matching entry for this release — otherwise the tag
+        # describes a release the appliance can never see. Check the matching
+        # entry (historical tags stay valid when a newer release is already on
+        # master), not only `.latest`.
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
           git fetch -q origin '+refs/heads/master:refs/remotes/origin/master'
           IDX="$(git show origin/master:releases/index.json)"
-          IDX_TAG="v$(jq -r '.latest.version' <<<"$IDX")"
-          IDX_SHA="$(jq -r '.latest.git_sha_full' <<<"$IDX")"
+          ENTRY="$(jq -c --arg v "$VER" \
+            '[.releases[]? | select(.version == $v)][0] // empty' \
+            <<<"$IDX")"
+          if [ -z "$ENTRY" ]; then
+            echo "ERROR: signed index has no entry for $TAG"
+            exit 1
+          fi
+          IDX_TAG="v$(jq -r '.version' <<<"$ENTRY")"
+          IDX_SHA="$(jq -r '.git_sha_full' <<<"$ENTRY")"
           HEAD_SHA="$(git rev-parse HEAD)"
-          echo "tag $TAG -> $HEAD_SHA; published latest $IDX_TAG -> $IDX_SHA"
+          echo "tag $TAG -> $HEAD_SHA; published $IDX_TAG -> $IDX_SHA"
           test "$IDX_TAG" = "$TAG" || {
-            echo "ERROR: tag $TAG != published index version $IDX_TAG"; exit 1;
+            echo "ERROR: tag $TAG != index entry $IDX_TAG"; exit 1;
           }
           test "$IDX_SHA" = "$HEAD_SHA" || {
             echo "ERROR: tag $HEAD_SHA != published sha $IDX_SHA"; exit 1;
           }
-          echo "tag $TAG matches the signed release index on master"
+          echo "tag $TAG matches its signed release entry in releases/index.json"
 
       - name: Push the tag to GitHub
         env:
