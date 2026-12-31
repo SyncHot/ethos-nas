@@ -47,8 +47,10 @@ def _pyright_bin() -> tuple[list[str], str]:
     pythonpath = str(venv_py) if venv_py.exists() else sys.executable
     if venv_pyright.exists():
         return [str(venv_pyright)], pythonpath
-    return ([str(Path(pythonpath).parent / "pyright")]
-            if (Path(pythonpath).parent / "pyright").exists() else ["pyright"], pythonpath)
+    return (
+        [str(Path(pythonpath).parent / "pyright")] if (Path(pythonpath).parent / "pyright").exists() else ["pyright"],
+        pythonpath,
+    )
 
 
 def _area(rel_posix: str) -> str:
@@ -134,8 +136,7 @@ def compare(cur: dict, base: dict) -> tuple[list[tuple[str, int, int, int]], lis
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pyright regression gate (#901)")
-    parser.add_argument("--update", action="store_true",
-                        help="rewrite pyright-baseline.json from this run")
+    parser.add_argument("--update", action="store_true", help="rewrite pyright-baseline.json from this run")
     parser.add_argument("--json", action="store_true", help="print the summary as JSON")
     parser.add_argument("--note", default="", help="note stored with --update")
     args = parser.parse_args()
@@ -145,9 +146,11 @@ def main() -> int:
     if args.json:
         print(json.dumps(cur, indent=2))
     else:
-        print(f"pyright: {cur['total']} errors, {cur['warnings']} warnings, "
-              f"{cur['files_analyzed']} files analyzed "
-              f"({cur['files_with_errors']} files with errors)")
+        print(
+            f"pyright: {cur['total']} errors, {cur['warnings']} warnings, "
+            f"{cur['files_analyzed']} files analyzed "
+            f"({cur['files_with_errors']} files with errors)"
+        )
         if cur["top_rules"]:
             print("top rules: " + ", ".join(f"{rule}={n}" for rule, n in cur["top_rules"]))
 
@@ -171,8 +174,7 @@ def main() -> int:
 
     if regressions:
         sys.stderr.write(
-            "pyright_gate: FAIL — type errors grew above the baseline (#901): "
-            + "; ".join(regressions) + "\n"
+            "pyright_gate: FAIL — type errors grew above the baseline (#901): " + "; ".join(regressions) + "\n"
             "Fix the new errors, or if a fix lowered another area's count lower its "
             "number in pyright-baseline.json in the same commit.\n"
         )
@@ -180,8 +182,9 @@ def main() -> int:
     if cur["total"] == 0:
         print("pyright_gate: OK — baseline is 0, this gate is now fully blocking")
     else:
-        print(f"pyright_gate: OK — {cur['total']} errors left to burn down "
-              f"(see epic #901), regression budget respected")
+        print(
+            f"pyright_gate: OK — {cur['total']} errors left to burn down (see epic #901), regression budget respected"
+        )
     return 0
 
 

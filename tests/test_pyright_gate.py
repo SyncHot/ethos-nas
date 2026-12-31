@@ -76,8 +76,7 @@ def main() -> int:
             failures.append(f"pyright-baseline.json lacks areas: {', '.join(missing)}")
         elif base.get("total") != sum(int(v) for v in areas.values()):
             failures.append(
-                f"pyright-baseline.json total={base.get('total')} != sum(areas)="
-                f"{sum(int(v) for v in areas.values())}"
+                f"pyright-baseline.json total={base.get('total')} != sum(areas)={sum(int(v) for v in areas.values())}"
             )
 
     for wf in WORKFLOWS:
@@ -112,15 +111,11 @@ def main() -> int:
             failures.append(f"summarize() mis-counts areas: {cur['areas']} total={cur['total']}")
 
         # Regression inside one area is caught even when the total is flat.
-        rows, regressions = gate.compare(
-            cur, {"errors": {"backend": 2, "scripts": 0, "tests": 0}, "total": 2}
-        )
+        rows, regressions = gate.compare(cur, {"errors": {"backend": 2, "scripts": 0, "tests": 0}, "total": 2})
         if len(regressions) != 1 or not regressions[0].startswith("tests +1"):
             failures.append(f"compare() missed the tests regression: {regressions}")
         # Coming in under the baseline everywhere is not a failure.
-        _rows, regressions = gate.compare(
-            cur, {"errors": {"backend": 5, "scripts": 0, "tests": 5}, "total": 10}
-        )
+        _rows, regressions = gate.compare(cur, {"errors": {"backend": 5, "scripts": 0, "tests": 5}, "total": 10})
         if regressions:
             failures.append(f"compare() flagged an improvement: {regressions}")
 
