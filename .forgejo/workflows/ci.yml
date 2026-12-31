@@ -47,6 +47,9 @@ jobs:
       - name: Clean git cache lock
         run: rm -f /data/.cache/act/*/shallow.lock || true
 
+      - name: Wait for lock release
+        run: sleep 5
+
       - uses: actions/checkout@v4
 
       - name: Install dependencies
@@ -148,6 +151,9 @@ jobs:
 
       - name: Clean git cache lock
         run: rm -f /data/.cache/act/*/shallow.lock || true
+
+      - name: Wait for lock release
+        run: sleep 5
 
       - uses: actions/checkout@v4
         with:
