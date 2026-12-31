@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.6] - 2026-12-31
+
+### Changed
+
+- fix(services): pyright type fixes for USB/Docker/image/shares (issue #894)
+
 ## [2.97.5] - 2026-12-31
 
 ### Changed
