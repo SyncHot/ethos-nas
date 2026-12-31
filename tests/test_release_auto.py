@@ -121,8 +121,11 @@ def main() -> int:
     workflow = (ROOT / ".forgejo" / "workflows" / "release.yml").read_text(encoding="utf-8")
     check("Verify the tag is the published signed release" in workflow,
           "release.yml must keep the tag-vs-signed-index guard step")
-    check(".latest.git_sha_full" in workflow and "releases/index.json" in workflow,
-          "release.yml guard must compare the tag sha with the index's git_sha_full")
+    check(".releases[]" in workflow and ".git_sha_full" in workflow
+          and "releases/index.json" in workflow,
+          "release.yml guard must compare the tag sha with the matching index entry's git_sha_full")
+    check(".latest.git_sha_full" not in workflow,
+          "release.yml guard must not require the tag to be the latest release (historical tags)")
 
     # The publish guard must reject a shallow clone / a build count that goes backwards
     # (the v2.94.0 incident: an orchestrator clone shipped build 29 under version 2.94.0).

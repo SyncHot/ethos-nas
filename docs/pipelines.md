@@ -158,9 +158,12 @@ Any area growing above the baseline fails the job; burn-down tickets lower the n
 same commit they fix the errors (`--update`); at baseline 0 the step is fully blocking.
 `tests/test_pyright_gate.py` guards the mechanism (no `continue-on-error`).
 
-Tag release (`.forgejo/workflows/release.yml`): `on: push: tags: ['v*']` → same static gate →
-verify `v$(APP_VERSION from backend/config.py)` equals the tag and that `CHANGELOG.md` contains the
-version → `git push <github> "refs/tags/$TAG"` → `gh release create "$TAG" --title "$TAG"
+Tag release (`.forgejo/workflows/release.yml`): `on: push: tags: ['v*']` → static gate + JS
+syntax check (the full fast suite already ran on the exact code SHA in PR CI before the
+fast-forward merge; the release commit only bumps `APP_VERSION`/`CHANGELOG.md`/signed index) →
+verify `v$(APP_VERSION from backend/config.py)` equals the tag, `CHANGELOG.md` contains the
+version, and `releases/index.json` has a matching `releases[]` entry whose `git_sha_full` equals
+the tag commit (historical tags stay valid when a newer release is already on `master`) → `git push <github> "refs/tags/$TAG"` → `gh release create "$TAG" --title "$TAG"
 --notes-file <changelog section>` (pin the `gh` version; install in the job or download the release
 tarball). Playwright stays out of the gate — nightly/manual via `run_tests.py` on the workstation.
 
