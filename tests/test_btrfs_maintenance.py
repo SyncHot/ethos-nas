@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Btrfs maintenance service tests (#655)."""
+
 from __future__ import annotations
 import os
 import sys
@@ -14,6 +15,7 @@ os.environ.setdefault("ETHOS_DATA_DIR", "/tmp/ethos-btrfs-test")
 os.environ.setdefault("ETHOS_JWT_SECRET", "test")
 
 from backend.services import btrfs_maintenance
+
 
 def test_schedule_persistence():
     # Ensure schedule store works end-to-end
@@ -31,6 +33,7 @@ def test_schedule_persistence():
     assert sched2["cron"] == "0 4 * * 1"
     print("schedule persistence PASS")
 
+
 def test_list_pools_structure():
     # Mock mount discovery and btrfs usage
     fake_mounts = [{"mountpoint": "/mnt/data", "device": "/dev/sda1"}]
@@ -38,7 +41,9 @@ def test_list_pools_structure():
         # Mock subprocess run for btrfs filesystem usage
         mock_proc = MagicMock()
         mock_proc.returncode = 0
-        mock_proc.stdout = "Device size:        1000000000\nUsed:               500000000\nFree:               500000000\n"
+        mock_proc.stdout = (
+            "Device size:        1000000000\nUsed:               500000000\nFree:               500000000\n"
+        )
         with patch("backend.services.btrfs_maintenance._run", return_value=mock_proc):
             pools = btrfs_maintenance.list_pools()
             assert isinstance(pools, list)
@@ -50,6 +55,7 @@ def test_list_pools_structure():
             assert p["usage"]["used"] == 500000000
             assert p["usage"]["free"] == 500000000
             print("list_pools structure PASS")
+
 
 def test_scrub_all_pools_flow():
     # Verify scrub_all_pools updates schedule last_run and handles pools
@@ -70,6 +76,7 @@ def test_scrub_all_pools_flow():
                 assert sched.get("last_run") is not None
                 print("scrub_all_pools flow PASS")
 
+
 def main():
     test_schedule_persistence()
     test_list_pools_structure()
@@ -83,6 +90,7 @@ def main():
     assert isinstance(sched, dict)
     print("PASS")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
