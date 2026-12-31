@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.95.1] - 2026-12-31
+
+### Fixed
+
+- Terminal: tmux alternate-screen sequences are stripped and pane history is injected on attach so scrollback works on touch and desktop (#740, 3010c7b)
+- Downloads: torrent validation checks the first block and parses incrementally, keeping valid large torrents accepted while avoiding reading huge fake files (#801, 2feecc5)
+- Terminal PWA: scrub-anchor arrow tests now match real escape sequences (#738, 8ee1f81)
+
 ## [2.95.0] - 2026-12-31
 
 ### Changed
