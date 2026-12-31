@@ -171,7 +171,17 @@ tarball). Playwright stays out of the gate — nightly/manual via `run_tests.py`
 `python -m unittest discover -s ethos-velvet/tests -v`,
 `python .github/scripts/validate_repo.py`, then `node --input-type=module --check` for
 `*/frontend/*.js`. Publish job mirrors `main` to GitHub **after** the gate — this is what makes
-`raw.githubusercontent.com` valid-by-construction. CDN lag ~5 min is expected.
+`raw.githubusercontent.com` valid-by-construction. CDN lag ~5 min is expected. The publish step is
+idempotent: it skips when GitHub `main` already contains the commit (`git ls-remote` / ancestor
+check) and only pushes when GitHub is behind.
+
+The signed catalog itself is produced on the host, because the signing key stays offline:
+`ethos-pack auto --repo ~/ethos-packages --ticket <N>` runs `build → readme → lint → sign →
+verify`, commits `chore(catalog): rebuild index and README for ticket #N` and pushes `main` to
+`origin` **and** the GitHub mirror (clients read
+`https://raw.githubusercontent.com/SyncHot/ethos-packages/main/index.json`). The Forgejo
+orchestrator runs it after every merged package ticket and retries it each cycle until it lands
+(`sweep_auto_release`). A no-op run prints `catalog unchanged` and does not touch `generated_at`.
 
 ### ethos-os-release
 
@@ -263,7 +273,7 @@ skipped and GitHub keeps the previous commit.
 | Repo | Files |
 |---|---|
 | ethos-nas | `.forgejo/workflows/ci.yml` (gate + mirror), `.forgejo/workflows/release.yml` (tag → GitHub release), `.github/workflows/ci.yml` now calls `scripts/ci_fast.sh` |
-| ethos-packages | `.forgejo/workflows/validate.yml` (validate + mirror `main`) |
+| ethos-packages | `.forgejo/workflows/validate.yml` (validate + idempotent mirror `main`); host-side `scripts/ethos-pack auto` rebuilds/signs/pushes the catalog (#906) |
 | ethos-os-release | `.forgejo/workflows/checks.yml` (guards + mirror) |
 | nas-site | `.forgejo/workflows/ci.yml` (guards + renderer + migrations + mirror) |
 | ethos-nas-chrome-extensions | `.forgejo/workflows/test.yml`, `.forgejo/workflows/release-tag.yml` |
