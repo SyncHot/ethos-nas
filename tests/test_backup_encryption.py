@@ -11,10 +11,12 @@ import tempfile
 from unittest.mock import patch, MagicMock
 
 _DATA = tempfile.mkdtemp(prefix="ethos-backup-encryption-")
-os.environ.update({
-    "ETHOS_DATA_DIR": _DATA,
-    "ETHOS_JWT_SECRET": "backup-encryption-test",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": _DATA,
+        "ETHOS_JWT_SECRET": "backup-encryption-test",
+    }
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -23,11 +25,13 @@ from backend.services.backup_remote import create_encrypted_remote
 
 FAILURES = []
 
+
 def check(name, ok, detail=""):
     status = "PASS" if ok else "FAIL"
     print(f"  [{status}] {name}" + (f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)
+
 
 def main():
     # Successful creation
@@ -80,7 +84,10 @@ def main():
 
     # Test duplicate remote
     with patch("backend.services.backup_remote.rclone_path", return_value="/usr/bin/rclone"):
-        with patch("backend.services.backup_remote.list_remotes_sync", return_value=[{"name": "my-s3", "type": "s3"}, {"name": "my-crypt", "type": "crypt"}]):
+        with patch(
+            "backend.services.backup_remote.list_remotes_sync",
+            return_value=[{"name": "my-s3", "type": "s3"}, {"name": "my-crypt", "type": "crypt"}],
+        ):
             try:
                 create_encrypted_remote("my-s3", "my-crypt")
                 check("duplicate remote raises ValueError", False, "no exception")
@@ -109,6 +116,7 @@ def main():
     else:
         print("\nAll checks passed")
         sys.exit(0)
+
 
 if __name__ == "__main__":
     sys.exit(main())
