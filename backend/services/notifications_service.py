@@ -313,7 +313,21 @@ def emit_event(
         return event
     except Exception as exc:  # noqa: BLE001 — never break the reporting subsystem
         logger.warning("notifications emit failed: %s", exc, exc_info=True)
-        return {"id": "evt_failed", "kind": safe_kind, "title": safe_title, "message": safe_message, "source": safe_source, "created_at": created_iso, "users": safe_users, "read": False, "read_by": [], "action": safe_action, "dedupe_key": key, "count": 1}
+        # Return a minimal dummy event to keep callers type-safe; the real event was not persisted.
+        return {
+            "id": f"evt_{uuid.uuid4().hex[:12]}",
+            "kind": kind if kind in VALID_KINDS else "info",
+            "title": str(title).strip()[:MAX_TITLE] or "Notification",
+            "message": str(message).strip()[:MAX_MESSAGE],
+            "source": _clean_source(source),
+            "created_at": _now().isoformat(timespec="seconds"),
+            "users": _clean_users(users),
+            "read": False,
+            "read_by": [],
+            "action": _clean_action(action),
+            "dedupe_key": str(dedupe_key or "").strip()[:120] or None,
+            "count": 1,
+        }
 
 
 def list_events(limit: int = 100, kind: str | None = None, user: str = "") -> tuple[list[dict], int]:
