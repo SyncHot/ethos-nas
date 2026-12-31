@@ -194,6 +194,7 @@ def main() -> int:
             ("POST", "/api/system/update/check", None, 403),
             ("POST", "/api/system/update", None, 403),
             ("POST", "/api/system/os-update/check", None, 403),
+            ("POST", "/api/system/os-update/repair", None, 403),
             ("POST", "/api/system/os-update", None, 403),
             ("POST", "/api/system/os-image/check", None, 403),
             ("POST", "/api/system/os-image/download", None, 403),

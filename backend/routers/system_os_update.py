@@ -3,6 +3,7 @@
 `GET  /api/system/os-update`         — cached package/check status (any user)
 `GET  /api/system/os-update/status`  — helper progress/result (any user)
 `POST /api/system/os-update/check`   — refresh the apt lists (admin)
+`POST /api/system/os-update/repair`  — safe dpkg/apt package repair (admin)
 `POST /api/system/os-update`         — start `ethos-os-update apply` (admin)
 
 The backend never runs apt itself; both mutating calls go through the
@@ -39,6 +40,16 @@ async def os_update_check() -> dict:
     logger.info("OS package update check requested")
     try:
         return await os_update_service.check(force=True)
+    except os_update_service.OsUpdateError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+
+
+@router.post("/repair", dependencies=[Depends(require_admin)])
+async def os_update_repair() -> dict:
+    """Start the safe apt/dpkg package repair helper."""
+    logger.info("OS package state repair requested")
+    try:
+        return await os_update_service.request_repair()
     except os_update_service.OsUpdateError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
 

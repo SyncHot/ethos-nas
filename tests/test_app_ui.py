@@ -95,6 +95,8 @@ SETTINGS_TESTIDS = (
     "settings-os-image-reboot",
     "settings-os-status",
     "settings-os-check",
+    "settings-os-repair",
+    "settings-os-repair-note",
     "settings-os-apply",
     "settings-os-table",
     "settings-os-reboot",

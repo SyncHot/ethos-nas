@@ -2,17 +2,20 @@
 # ethos-os-update — privileged helper for Ubuntu OS package updates.
 #
 # Installed by setup_scripts/setup_service.sh as /usr/local/bin/ethos-os-update
-# and reachable through two ARGUMENT-EXACT sudoers rules:
+# and reachable through three ARGUMENT-EXACT sudoers rules:
 #
 #   ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update check
 #   ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update apply
+#   ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update repair
 #
 # Contract:
-#   * exactly one argument: check | apply — nothing else is ever accepted
+#   * exactly one argument: check | apply | repair — nothing else is ever accepted
 #   * no package names, versions, URLs or commands come from the web UI; apt
 #     installs exactly what its own configured sources resolve
 #   * `check` only refreshes the package lists and writes a JSON snapshot
 #   * `apply` installs the available upgrades and writes progress/result JSON
+#   * `repair` finishes unfinished dpkg/apt dependency state without ever
+#     removing packages, then refreshes the update list
 #
 # Everything here runs as root, so the state directory and the fixed JSON keys
 # are the only interface the service sees. Spec: docs/os-updates.md.
@@ -28,11 +31,11 @@ if [ "$(id -u)" -ne 0 ]; then
     die "must run as root (via sudo)"
 fi
 if [ "$#" -ne 1 ]; then
-    die "usage: ${0##*/} <check|apply>" 2
+    die "usage: ${0##*/} <check|apply|repair>" 2
 fi
 ACTION="$1"
 case "${ACTION}" in
-    check|apply) ;;
+    check|apply|repair) ;;
     *) die "unknown action: ${ACTION}" 2 ;;
 esac
 
@@ -48,10 +51,11 @@ command -v apt-get >/dev/null 2>&1 || die "apt-get not found (Ubuntu/Debian only
 # `apply` can outlive the service it belongs to: a package upgrade may restart
 # ethos-nas (or a dependency of it). Re-exec once in a transient systemd scope
 # owned by PID 1, exactly like deploy/ethos-update does for its own restart.
-if [ "${ACTION}" = "apply" ] && [ -z "${ETHOS_OS_UPDATE_SCOPED:-}" ] \
+if { [ "${ACTION}" = "apply" ] || [ "${ACTION}" = "repair" ]; } \
+        && [ -z "${ETHOS_OS_UPDATE_SCOPED:-}" ] \
         && [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
     exec systemd-run --scope --collect --quiet --unit="ethos-os-update-$$" \
-        --setenv=ETHOS_OS_UPDATE_SCOPED=1 -- "$0" apply
+        --setenv=ETHOS_OS_UPDATE_SCOPED=1 -- "$0" "${ACTION}"
 fi
 
 STATE_DIR="${DATA_DIR}/os-update"
@@ -209,10 +213,15 @@ def write_job(status: str, step: str, percent: int, detail: str = "",
     })
 
 
-def write_result(status: str, detail: str, upgraded: int) -> None:
+def write_result(status: str, detail: str, upgraded: int, *,
+                 action: str = "apply", repaired: bool = False,
+                 refreshed: bool = False) -> None:
     data = {
         "status": status,
         "step": "done",
+        "action": action,
+        "repaired": bool(repaired),
+        "refreshed": bool(refreshed),
         "detail": clean(detail),
         "upgraded": int(upgraded),
         "reboot_required": reboot_required(),
@@ -222,10 +231,98 @@ def write_result(status: str, detail: str, upgraded: int) -> None:
     write_json(JOB, {**data, "percent": 100, "pid": os.getpid()})
 
 
+def write_apt_log(header: str, text: str) -> None:
+    payload = header + text
+    data = payload.encode("utf-8", "replace")[:MAX_LOG_BYTES]
+    with open(APT_LOG, "w", encoding="utf-8", errors="replace") as fh:
+        os.chmod(APT_LOG, 0o644)
+        fh.write(data.decode("utf-8", "replace"))
+        fh.flush()
+
+
+def last_output_line(text: str, fallback: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (lines[-1] if lines else fallback)[:FIELD_MAX]
+
+
 def do_check() -> int:
     packages, total, security, kept = scan_packages(refresh_lists=True)
     write_check(packages, total, security, kept)
     log(f"check: {total} update(s), {security} security, {kept} kept back")
+    return 0
+
+
+def do_repair() -> int:
+    write_job("running", "repair", 0, "checking disk space")
+    free = shutil.disk_usage("/").free
+    if free < MIN_FREE_BYTES:
+        write_result("failed", f"only {free // (1024 * 1024)} MiB free on / — need 512 MiB",
+                     0, action="repair")
+        return 6
+
+    output: list[str] = []
+    write_job("running", "repair", 10, "configuring unfinished packages")
+    configure = run_apt(
+        ["dpkg", "--force-confdef", "--force-confold", "--configure", "-a"], 300)
+    output.append(f"$ dpkg --configure -a\n{configure.stdout}{configure.stderr}")
+    if configure.returncode != 0:
+        log(f"dpkg --configure -a exited with {configure.returncode}; trying apt repair")
+
+    write_job("running", "repair", 30, "checking dependency repair")
+    sim = run_apt(["apt-get", "-s", "--no-remove", "-f", "install", *APT_OPTS], 180)
+    output.append(f"$ apt-get -s --no-remove -f install\n{sim.stdout}{sim.stderr}")
+    if sim.returncode != 0:
+        write_apt_log("# repair preflight\n", "\n".join(output))
+        detail = last_output_line(sim.stdout + sim.stderr,
+                                  f"apt-get repair simulation exited with {sim.returncode}")
+        write_result("failed", detail, 0, action="repair")
+        return 4
+
+    removals = []
+    for line in sim.stdout.splitlines():
+        if line.startswith("Remv "):
+            parts = line.split()
+            if len(parts) > 1:
+                removals.append(clean(parts[1]))
+    if removals:
+        write_apt_log("# repair preflight refused removals\n", "\n".join(output))
+        names = ", ".join(removals[:10])
+        more = f" (+{len(removals) - 10} more)" if len(removals) > 10 else ""
+        write_result(
+            "failed",
+            f"repair needs removal of {len(removals)} package(s): {names}{more}; "
+            "manual administrator review required",
+            0,
+            action="repair",
+        )
+        return 7
+
+    write_job("running", "repair", 45, "repairing package dependencies")
+    fix = run_apt([
+        "apt-get", "-y", "--no-remove", "-f", "install",
+        "-o", "Dpkg::Options::=--force-confdef",
+        "-o", "Dpkg::Options::=--force-confold",
+        *APT_OPTS,
+    ], 600)
+    output.append(f"$ apt-get -y --no-remove -f install\n{fix.stdout}{fix.stderr}")
+    write_apt_log(f"# {now_iso()} apt-get repair\n", "\n".join(output))
+    if fix.returncode != 0:
+        detail = last_output_line(fix.stdout + fix.stderr,
+                                  f"apt-get repair exited with {fix.returncode}")
+        write_result("failed", detail, 0, action="repair")
+        return 4
+
+    write_job("running", "repair", 80, "refreshing the update list")
+    try:
+        packages, total, security, kept = scan_packages(refresh_lists=True)
+    except SystemExit:
+        write_result("ok", "package state repaired; refresh the update list",
+                     0, action="repair", repaired=True, refreshed=False)
+        return 0
+    write_check(packages, total, security, kept)
+    write_result("ok", f"package state repaired — {total} update(s) available",
+                 0, action="repair", repaired=True, refreshed=True)
+    log(f"repair: clean package state, {total} update(s) available")
     return 0
 
 
@@ -304,14 +401,20 @@ def do_apply() -> int:
 
 
 try:
-    raise SystemExit(do_check() if ACTION == "check" else do_apply())
+    if ACTION == "check":
+        code = do_check()
+    elif ACTION == "repair":
+        code = do_repair()
+    else:
+        code = do_apply()
+    raise SystemExit(code)
 except SystemExit:
     raise
 except Exception as exc:  # never leave a `running` job behind on a crash
     log(f"unexpected failure: {exc}")
-    if ACTION == "apply":
+    if ACTION in ("apply", "repair"):
         try:
-            write_result("failed", f"{type(exc).__name__}: {exc}", 0)
+            write_result("failed", f"{type(exc).__name__}: {exc}", 0, action=ACTION)
         except Exception:
             log("could not write result.json")
     raise SystemExit(1) from None

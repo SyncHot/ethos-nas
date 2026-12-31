@@ -65,6 +65,42 @@ BAD = HELPERS / "ethos-os-update-bad"
 BAD.write_text("#!/bin/sh\necho 'apt-get update failed: no network' >&2\nexit 4\n", encoding="utf-8")
 BAD.chmod(0o755)
 
+AUTO_CALLS = DATA_DIR / "auto-calls.log"
+BROKEN_HELPER = """#!/usr/bin/env python3
+import json, os, sys, time
+
+with open(__CALLS__, "a", encoding="utf-8") as fh:
+    fh.write(sys.argv[1] + "\\n")
+if sys.argv[1] == "check":
+    sys.stderr.write("E: Unmet dependencies. Try 'apt --fix-broken install' with no packages (or specify a solution).\\n")
+    raise SystemExit(4)
+state = os.path.join(os.environ["ETHOS_DATA_DIR"], "os-update")
+os.makedirs(state, exist_ok=True)
+payload = {
+    "checked_at": "2026-11-22T10:00:00+00:00",
+    "checked_at_epoch": int(time.time()),
+    "count": 2, "security_count": 1, "kept_back": 0,
+    "packages": [
+        {"name": "libc6", "from": "1.0", "to": "1.1", "origin": "resolute-security", "security": True},
+        {"name": "vim", "from": "9.0", "to": "9.1", "origin": "resolute-updates", "security": False},
+    ],
+}
+with open(os.path.join(state, "check.json"), "w", encoding="utf-8") as fh:
+    json.dump(payload, fh)
+result = {
+    "status": "ok", "step": "done", "action": "repair", "repaired": True,
+    "refreshed": True, "detail": "package state repaired", "upgraded": 0,
+    "reboot_required": False, "at": "2026-11-22T10:06:00+00:00",
+}
+with open(os.path.join(state, "result.json"), "w", encoding="utf-8") as fh:
+    json.dump(result, fh)
+with open(os.path.join(state, "job.json"), "w", encoding="utf-8") as fh:
+    json.dump({**result, "percent": 100, "pid": os.getpid()}, fh)
+"""
+BROKEN = HELPERS / "ethos-os-update-broken"
+BROKEN.write_text(BROKEN_HELPER.replace("__CALLS__", repr(str(AUTO_CALLS))), encoding="utf-8")
+BROKEN.chmod(0o755)
+
 
 def check(name: str, ok: bool, detail: str = "") -> bool:
     _results.append((name, bool(ok), detail))
@@ -108,6 +144,11 @@ def main() -> int:
     check("identity has a kernel", bool(initial["os"]["kernel"]))
     check("no cached result yet", initial["update_count"] == 0 and initial["checked_at"] is None)
     check("no error yet", initial["error"] == "")
+    check("status exposes repair_needed false", initial["repair_needed"] is False)
+    check("repairable error marker detected",
+          os_update_service.needs_repair("E: Unmet dependencies. Try 'apt --fix-broken install'"))
+    check("network error is not repairable",
+          os_update_service.needs_repair("apt-get update failed: no network") is False)
 
     print("\n[apply guard: no check]")
     _expect_error("refuses apply without a cached check", os_update_service.request_apply(),
@@ -135,6 +176,15 @@ def main() -> int:
         {"name": "libc6", "to": "1.1"}, {"name": "vim", "to": "9.1"}])
     check("fingerprint ignores order", left == right and len(left) == 12, f"{left} {right}")
     check("empty list has no fingerprint", os_update_service._fingerprint([]) == "")
+
+    print("\n[repair request]")
+    started_repair = asyncio.run(os_update_service.request_repair())
+    check("repair reports repairing", started_repair.get("status") == "repairing",
+          str(started_repair))
+    deadline = time.time() + 5
+    while "repair" not in _calls() and time.time() < deadline:
+        time.sleep(0.05)
+    check("repair spawns the allowlisted action", "repair" in _calls(), str(_calls()))
 
     print("\n[apply]")
     started = asyncio.run(os_update_service.request_apply())
@@ -206,6 +256,8 @@ def main() -> int:
                   409, "setup_scripts")
     _expect_error("apply refuses without the helper", os_update_service.request_apply(),
                   409, "setup_scripts")
+    _expect_error("repair refuses without the helper", os_update_service.request_repair(),
+                  409, "setup_scripts")
 
     print("\n[helper failure]")
     settings.OS_UPDATE_HELPER = str(BAD)
@@ -213,6 +265,19 @@ def main() -> int:
     check("apt failure is surfaced", "apt-get update failed" in failed["error"], failed["error"])
     check("previous package list is preserved", failed["update_count"] == 2,
           str(failed["update_count"]))
+
+    print("\n[auto repair]")
+    settings.OS_UPDATE_HELPER = str(BROKEN)
+    before = len(AUTO_CALLS.read_text(encoding="utf-8").split()) if AUTO_CALLS.exists() else 0
+    repaired = asyncio.run(os_update_service.check(force=True))
+    calls = AUTO_CALLS.read_text(encoding="utf-8").split()[before:]
+    check("repairable check failure triggers repair then refresh",
+          calls == ["check", "repair"], str(calls))
+    check("repair clears the cached check error", repaired["error"] == "", repaired["error"])
+    check("repair refreshes the package list", repaired["update_count"] == 2,
+          str(repaired["update_count"]))
+    check("repaired result is reported",
+          (os_update_service.apply_status().get("result") or {}).get("repaired") is True)
 
     print("\n[up-to-date guard]")
     settings.OS_UPDATE_HELPER = str(GOOD)
@@ -229,6 +294,7 @@ def main() -> int:
         disabled = asyncio.run(os_update_service.check(force=True))
         check("disabled check reports the kill switch", "disabled" in disabled["error"].lower())
         _expect_error("disabled apply is refused", os_update_service.request_apply(), 409, "disabled")
+        _expect_error("disabled repair is refused", os_update_service.request_repair(), 409, "disabled")
     finally:
         settings.OS_UPDATE_ENABLED = True
 

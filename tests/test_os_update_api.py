@@ -102,6 +102,14 @@ elif action == "apply":
         json.dump(job, fh)
     with open(os.path.join(state, "result.json"), "w", encoding="utf-8") as fh:
         json.dump(result, fh)
+elif action == "repair":
+    result = {"status": "ok", "step": "done", "action": "repair", "repaired": True,
+              "refreshed": True, "upgraded": 0, "reboot_required": False,
+              "detail": "package state repaired", "at": "2026-11-22T10:00:30+00:00"}
+    with open(os.path.join(state, "job.json"), "w", encoding="utf-8") as fh:
+        json.dump({**result, "percent": 100, "pid": os.getpid()}, fh)
+    with open(os.path.join(state, "result.json"), "w", encoding="utf-8") as fh:
+        json.dump(result, fh)
 """
 
 
@@ -111,6 +119,8 @@ def main() -> int:
           '@router.post("/check", dependencies=[Depends(require_admin)])' in source)
     check("apply endpoint is admin-only",
           '@router.post("", dependencies=[Depends(require_admin)])' in source)
+    check("repair endpoint is admin-only",
+          '@router.post("/repair", dependencies=[Depends(require_admin)])' in source)
     check("status endpoints exist",
           '@router.get("")' in source and '@router.get("/status")' in source)
 
@@ -151,7 +161,8 @@ def main() -> int:
         payload = _json(body)
         check("user can read the status", status == 200, str(status))
         for key in ("enabled", "helper", "os", "auto_upgrades", "update_count",
-                    "security_count", "packages", "reboot_required", "error"):
+                    "security_count", "packages", "reboot_required", "error",
+                    "repair_needed"):
             check(f"status has {key}", key in payload, str(sorted(payload)))
         check("helper is detected", payload.get("helper") is True)
         check("os identity is present", bool((payload.get("os") or {}).get("kernel")))
@@ -160,6 +171,8 @@ def main() -> int:
         check("user cannot run a check (403)", status == 403, str(status))
         status, _ = _call(base, "POST", "/api/system/os-update", user)
         check("user cannot apply updates (403)", status == 403, str(status))
+        status, _ = _call(base, "POST", "/api/system/os-update/repair", user)
+        check("user cannot repair packages (403)", status == 403, str(status))
 
         status, body = _call(base, "POST", "/api/system/os-update/check", admin)
         checked = _json(body)
@@ -174,6 +187,24 @@ def main() -> int:
         check("cached status survives the request", status == 200 and cached.get("update_count") == 2,
               str(cached.get("update_count")))
 
+        status, body = _call(base, "POST", "/api/system/os-update/repair", admin)
+        repair_started = _json(body)
+        check("admin repair returns 200", status == 200, str(status))
+        check("repair reports repairing", repair_started.get("status") == "repairing",
+              str(repair_started))
+        repair_result = {}
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            status, body = _call(base, "GET", "/api/system/os-update/status", admin)
+            state = _json(body)
+            if (state.get("result") or {}).get("action") == "repair":
+                repair_result = state
+                break
+            time.sleep(0.2)
+        check("repair result is reported",
+              (repair_result.get("result") or {}).get("repaired") is True,
+              str(repair_result.get("result")))
+
         status, body = _call(base, "POST", "/api/system/os-update", admin)
         started = _json(body)
         check("admin apply returns 200", status == 200, str(status))
@@ -184,7 +215,8 @@ def main() -> int:
         while time.time() < deadline:
             status, body = _call(base, "GET", "/api/system/os-update/status", admin)
             state = _json(body)
-            if (state.get("result") or {}).get("status"):
+            outcome = state.get("result") or {}
+            if outcome.get("status") and outcome.get("action") != "repair":
                 result = state
                 break
             time.sleep(0.2)

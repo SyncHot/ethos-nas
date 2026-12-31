@@ -509,6 +509,7 @@ async function _renderSystemBody(isCurrent) {
     const count = Number(data?.update_count) || 0;
     const security = Number(data?.security_count) || 0;
     const checked = data?.checked_at_iso ? `last checked ${_relTime(data.checked_at_iso)}` : 'never checked';
+    const repairNeeded = data?.repair_needed === true;
     let statusText = 'Loading update status…';
     let tone = '';
     if (!data) {
@@ -518,6 +519,9 @@ async function _renderSystemBody(isCurrent) {
         statusText = 'OS update checks are disabled on this server (ETHOS_OS_UPDATE_ENABLED=0).';
     } else if (!data.helper) {
         statusText = 'The privileged helper is not installed. Run “sudo bash setup_scripts/setup_service.sh” once on the server.';
+        tone = 'warn';
+    } else if (data.error && repairNeeded) {
+        statusText = `Ubuntu package state needs repair${data.attempted_at_iso ? ` — failed ${_relTime(data.attempted_at_iso)}` : ''}. Click Repair packages; nothing is removed.`;
         tone = 'warn';
     } else if (data.error) {
         statusText = `Check failed — ${data.error}${data.attempted_at_iso ? ` (${_relTime(data.attempted_at_iso)})` : ''}`;
@@ -636,6 +640,7 @@ async function _renderSystemBody(isCurrent) {
                 <div class="ui-row">
                     ${isAdmin
                         ? `<button class="ui-btn small" data-action="os-check" data-testid="settings-os-check">${uiIcon('refresh', ICON_SIZES.sm)} Check for updates</button>
+                           ${repairNeeded ? `<button class="ui-btn small" data-action="os-repair" data-testid="settings-os-repair">${uiIcon('wrench', ICON_SIZES.sm)} Repair packages</button>` : ''}
                            <button class="ui-btn small primary" data-action="os-apply" data-testid="settings-os-apply" ${canApply ? '' : 'hidden'}>${uiIcon('download', ICON_SIZES.sm)} Install updates</button>`
                         : '<span class="ui-tag">Admin required</span>'}
                 </div>
@@ -643,6 +648,9 @@ async function _renderSystemBody(isCurrent) {
             <div class="ui-panel-body ui-list">
                 <div class="ui-list-row"><span class="ui-tag is-info">kernel</span><span class="ui-list-row-main">${escapeHtml(os.kernel || 'unknown')}${os.ethos_os ? ` · EthOS OS ${escapeHtml(os.ethos_os)}` : ''}</span></div>
                 <div class="ui-list-row"><span class="ui-tag is-info">auto</span><span class="ui-list-row-main">${autoTag} unattended-upgrades installs security packages in the background when enabled — this page installs everything that is left</span></div>
+                ${repairNeeded
+                    ? `<div class="ui-list-row" data-testid="settings-os-repair-note"><span class="ui-tag is-warn">repair</span><span class="ui-list-row-main">Ubuntu left unfinished package dependencies. Repair finishes dpkg configuration and installs missing dependencies with --no-remove — if apt would need to remove a package it stops and shows the list instead.</span></div>`
+                    : ''}
                 ${keptBack > 0
                     ? `<div class="ui-list-row"><span class="ui-tag is-warn">held</span><span class="ui-list-row-main">${keptBack} package(s) kept back by apt (phased updates or dependency changes)</span></div>`
                     : ''}
@@ -694,6 +702,7 @@ async function _renderSystemBody(isCurrent) {
         renderSection('system');
     });
 
+    shell.view.querySelector('[data-action="os-repair"]')?.addEventListener('click', () => { _repairOsPackages(); });
     shell.view.querySelector('[data-action="os-apply"]')?.addEventListener('click', () => { _applyOsUpdate(count, security); });
     shell.view.querySelector('[data-action="os-reboot"]')?.addEventListener('click', () => { _rebootServer(); });
 
@@ -733,8 +742,9 @@ async function _renderSystemBody(isCurrent) {
     if (imageInstall.running) _watchOsImageInstall();
 
     if (applyState?.running) {
+        const mode = applyState?.job?.step === 'repair' ? 'repair' : 'apply';
         logInfo('Settings: reattaching to a running OS update', applyState?.job?.step || 'running');
-        _watchOsUpdate();
+        _watchOsUpdate(mode);
     }
 
     const systemText = data ? `${count} package update(s) · ${auto} auto updates` : 'OS update status unavailable';
@@ -899,6 +909,25 @@ function _watchOsImageInstall() {
     watch.timer = setTimeout(tick, 1000);
 }
 
+async function _repairOsPackages() {
+    const ok = await showConfirm(
+        'Repair Ubuntu packages',
+        'Finish unfinished package configuration and repair missing dependencies?\n\n'
+        + 'Nothing is removed: if apt would need to remove a package, repair stops and reports the list instead.',
+    );
+    if (!ok) return;
+
+    try {
+        await apiRequest('/api/system/os-update/repair', { method: 'POST' });
+    } catch (err) {
+        logError('Settings: OS package repair could not start', err?.detail || err?.message);
+        showAlert('Could not start package repair', err?.detail || err?.message || 'Unknown error');
+        return;
+    }
+
+    _watchOsUpdate('repair');
+}
+
 async function _applyOsUpdate(count, security) {
     const ok = await showConfirm(
         'Install Ubuntu updates',
@@ -919,10 +948,10 @@ async function _applyOsUpdate(count, security) {
     _watchOsUpdate();
 }
 
-function _watchOsUpdate() {
+function _watchOsUpdate(mode = 'apply') {
     const watch = _beginWatch('os-update', () => startTask({
         appId: 'system',
-        title: 'Updating Ubuntu',
+        title: mode === 'repair' ? 'Repairing Ubuntu packages' : 'Updating Ubuntu',
         detail: 'starting the helper…',
         percent: null,
         testIdPrefix: 'os-update',
@@ -952,16 +981,25 @@ function _watchOsUpdate() {
             return;
         }
         const result = state?.result || {};
+        const isRepair = mode === 'repair' || result.action === 'repair' || job.action === 'repair';
         if (result.status === 'ok') {
             _endWatch('os-update', watch);
-            task.finish('done', { percent: 100, detail: result.detail || 'updates installed' });
-            notify({
-                kind: result.reboot_required ? 'warning' : 'success',
-                title: result.reboot_required ? 'Reboot required' : 'Ubuntu updated',
-                message: result.reboot_required
-                    ? 'Updates need a restart — open Settings → System.'
-                    : (result.detail || 'All updates installed'),
-            });
+            task.finish('done', { percent: 100, detail: result.detail || (isRepair ? 'package state repaired' : 'updates installed') });
+            if (isRepair) {
+                notify({
+                    kind: 'success',
+                    title: 'Ubuntu package state repaired',
+                    message: result.detail || 'Package dependencies are clean again.',
+                });
+            } else {
+                notify({
+                    kind: result.reboot_required ? 'warning' : 'success',
+                    title: result.reboot_required ? 'Reboot required' : 'Ubuntu updated',
+                    message: result.reboot_required
+                        ? 'Updates need a restart — open Settings → System.'
+                        : (result.detail || 'All updates installed'),
+                });
+            }
             _refreshSystemIfVisible();
         } else if (result.status === 'up_to_date') {
             _endWatch('os-update', watch);
@@ -969,8 +1007,9 @@ function _watchOsUpdate() {
             _refreshSystemIfVisible();
         } else if (result.status === 'failed') {
             _endWatch('os-update', watch);
-            task.finish('failed', { percent: 100, detail: result.detail || 'update failed' });
-            showAlert('Ubuntu update failed', result.detail || 'The helper reported a failure.');
+            task.finish('failed', { percent: 100, detail: result.detail || (isRepair ? 'repair failed' : 'update failed') });
+            showAlert(isRepair ? 'Ubuntu package repair failed' : 'Ubuntu update failed',
+                result.detail || 'The helper reported a failure.');
             _refreshSystemIfVisible();
         } else {
             watch.timer = setTimeout(tick, 2000);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static contract for the privileged OS package update helper.
 
-`deploy/ethos-os-update` runs as root through two argument-exact sudoers rules,
+`deploy/ethos-os-update` runs as root through three argument-exact sudoers rules,
 so its safety properties must never regress. This test reads files only (no
 execution, no root):
 
@@ -45,7 +45,8 @@ def main() -> int:
     check("strict shell mode", "set -euo pipefail" in helper)
     check("refuses non-root", 'id -u' in helper and "must run as root" in helper)
     check("exactly one argument", '[ "$#" -ne 1 ]' in helper)
-    check("action allowlist check|apply", "check|apply)" in helper and "unknown action" in helper)
+    check("action allowlist check|apply|repair",
+          "check|apply|repair)" in helper and "unknown action" in helper)
     check("no eval", not re.search(r"\beval\b", helper))
     check("root-owned config file", 'CONF="/etc/ethos-nas/os-update.conf"' in helper)
     check("single instance via flock", "flock -n 9" in helper)
@@ -60,6 +61,12 @@ def main() -> int:
     check("no purge", re.search(r"\bpurge\b", helper) is None)
     check("noninteractive apt", "DEBIAN_FRONTEND=noninteractive" in helper)
     check("kernel updates via --with-new-pkgs", "--with-new-pkgs" in helper)
+    check("repair configures unfinished dpkg state",
+          '"dpkg", "--force-confdef", "--force-confold", "--configure", "-a"' in helper)
+    check("repair never removes packages",
+          "--no-remove" in helper and "startswith(\"Remv \")" in helper)
+    check("repair aborts when apt proposes removals",
+          "if removals:" in helper and "action=\"repair\"" in helper)
     check("config prompts never block",
           "--force-confdef" in helper and "--force-confold" in helper)
     check("waits for the dpkg/apt lock", "DPkg::Lock::Timeout=600" in helper)
@@ -93,6 +100,8 @@ def main() -> int:
           'RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} check")' in installer)
     check("ships the apply rule",
           'RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} apply")' in installer)
+    check("ships the repair rule",
+          'RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} repair")' in installer)
     check("no wildcard rule", "${OS_UPDATE_HELPER_BIN} *" not in installer
           and "${OS_UPDATE_HELPER_BIN}*" not in installer)
     check("writes the root-owned conf",

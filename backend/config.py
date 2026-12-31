@@ -256,7 +256,7 @@ class Settings:
     # ── OS package updates (services/os_update_service.py, docs/os-updates.md) ─
     # Ubuntu apt upgrades of the *current release only*: no release upgrade, no
     # snap. The backend never runs apt itself — it calls the root-owned helper
-    # `ethos-os-update check|apply`, which accepts no other arguments.
+    # `ethos-os-update check|apply|repair`, which accepts no other arguments.
     OS_UPDATE_ENABLED: bool = os.getenv("ETHOS_OS_UPDATE_ENABLED", "true").lower() in ("1", "true", "yes", "on")
     OS_UPDATE_HELPER: str = os.getenv("ETHOS_OS_UPDATE_HELPER", "/usr/local/bin/ethos-os-update")
     # Tests point OS_UPDATE_HELPER at a fixture script and run it directly.
@@ -264,6 +264,7 @@ class Settings:
     OS_UPDATE_TTL_SECONDS: int = _env_int("ETHOS_OS_UPDATE_TTL_SECONDS", 3600, minimum=1)
     OS_UPDATE_CHECK_HOURS: float = _env_float("ETHOS_OS_UPDATE_CHECK_HOURS", 24.0, minimum=0.1)
     OS_UPDATE_CHECK_TIMEOUT: int = _env_int("ETHOS_OS_UPDATE_CHECK_TIMEOUT", 180, minimum=1)
+    OS_UPDATE_REPAIR_TIMEOUT: int = _env_int("ETHOS_OS_UPDATE_REPAIR_TIMEOUT", 600, minimum=1)
 
     # ── OS image (A/B) updates (services/os_image_service.py) ───────────────
     # Signed ethos-os-release index with a slot-agnostic rootfs artifact. The

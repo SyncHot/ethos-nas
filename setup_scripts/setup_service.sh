@@ -119,7 +119,7 @@ SET_PASSWORD_HELPER_BIN="/usr/local/bin/ethos-set-password"
 UPDATE_HELPER_BIN="/usr/local/bin/ethos-update"
 UPDATE_CONF="/etc/ethos-nas/update.conf"
 UPDATE_PUBKEY_PEM="/etc/ethos-nas/update-pubkey.pem"
-# OS package update helper (deploy/ethos-os-update). Two argument-exact sudoers
+# OS package update helper (deploy/ethos-os-update). Three argument-exact sudoers
 # rules; the helper never accepts package names, versions or URLs from the UI.
 OS_UPDATE_HELPER_BIN="/usr/local/bin/ethos-os-update"
 OS_UPDATE_CONF="/etc/ethos-nas/os-update.conf"
@@ -338,6 +338,7 @@ RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${UPDATE_HELPER_BIN}")
 # name, version or URL.
 RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} check")
 RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} apply")
+RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${OS_UPDATE_HELPER_BIN} repair")
 if [ -n "${UFW_BIN}" ]; then
     RULES+=("${TARGET_USER} ALL=(root) NOPASSWD: ${UFW_BIN}")
 fi

@@ -29,6 +29,7 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-update",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update check",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update apply",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update repair",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-image apply",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-set-password",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-user-accounts",
@@ -41,6 +42,8 @@ EXPECTED_RULES = [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove archive-tools",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install nfs-kernel-server",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove nfs-kernel-server",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install openssh-client",
+    "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove openssh-client",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps install rclone",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-system-deps remove rclone",
 ]

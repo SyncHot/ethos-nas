@@ -36,9 +36,9 @@ Everything lives under `<DATA_DIR>/os-update/`:
 | File | Writer | Shape |
 |---|---|---|
 | `check.json` | helper (`check`) | `{checked_at, checked_at_epoch, count, security_count, kept_back, packages[]}` |
-| `job.json` | helper (`apply`) | `{status, step, percent, detail, upgraded, reboot_required, pid, at}` |
-| `result.json` | helper (`apply`) | `{status, step, detail, upgraded, reboot_required, at}` |
-| `apt.log` | helper (`apply`) | raw apt output, truncated at 2 MiB |
+| `job.json` | helper (`apply`/`repair`) | `{status, step, percent, detail, upgraded, action, repaired, refreshed, reboot_required, pid, at}` |
+| `result.json` | helper (`apply`/`repair`) | `{status, step, action, repaired, refreshed, detail, upgraded, reboot_required, at}` |
+| `apt.log` | helper (`apply`/`repair`) | raw apt/dpkg output, truncated at 2 MiB |
 | `state.json` | backend (`json_store`, v1) | last error, attempt/check timestamps, package fingerprint, last reported result |
 
 `packages[]` entries are `{name, from, to, origin, security}`. The helper caps the
@@ -55,17 +55,18 @@ immediately shows only the packages apt kept back.
 ## Root helper — `deploy/ethos-os-update`
 
 Installed as `/usr/local/bin/ethos-os-update` by
-`setup_scripts/setup_service.sh`, reachable through **two argument-exact sudoers
+`setup_scripts/setup_service.sh`, reachable through **three argument-exact sudoers
 rules**:
 
 ```
 ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update check
 ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update apply
+ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update repair
 ```
 
 Contract:
 
-- exactly one argument, `check` or `apply`; anything else exits 2,
+- exactly one argument, `check`, `apply` or `repair`; anything else exits 2,
 - conf `/etc/ethos-nas/os-update.conf` (`DATA_DIR`, `SERVICE_USER`) is root-owned;
   the web UI cannot redirect anything,
 - `check`: `apt-get update -qq` then `apt-get -s --with-new-pkgs upgrade`; parses
@@ -84,7 +85,19 @@ Contract:
     rewrites `job.json` at most once a second,
   - writes `result.json` (`ok` / `failed` / `up_to_date`) plus the live
     `/run/reboot-required` state,
-- exit codes: `0` ok, `2` usage, `3` busy, `4` apt failure, `6` no disk space.
+- `repair` (safe auto-heal for unfinished/interrupted dpkg/apt state):
+  - re-execs through the same transient systemd scope and holds the same lock,
+  - refuses below 512 MiB free on `/`,
+  - runs `dpkg --configure -a` with `--force-confdef --force-confold`,
+  - preflights `apt-get -s --no-remove -f install`: if apt proposes any `Remv`
+    line, it **aborts** and reports the package list instead of removing
+    anything,
+  - runs `apt-get -y --no-remove -f install` with the noninteractive dpkg
+    options and the same lock timeout,
+  - refreshes `check.json` and writes `result.json` with `action: "repair"`,
+    `repaired: true` and `refreshed: true` (or `false` when the refresh failed),
+- exit codes: `0` ok, `2` usage, `3` busy, `4` apt failure, `6` no disk space,
+  `7` repair refused because apt would remove packages.
 
 `--with-new-pkgs` is what makes kernel updates work without `dist-upgrade`: new
 binary packages are installed, but nothing is removed.
@@ -95,7 +108,8 @@ binary packages are installed, but nothing is removed.
 |---|---|---|---|
 | GET | `/api/system/os-update` | any JWT | cached result + live `reboot_required`; **always 200** (a missing helper is data, not an error) |
 | GET | `/api/system/os-update/status` | any JWT | `job`/`result`/`running`/`stale` for polling |
-| POST | `/api/system/os-update/check` | admin | runs the helper `check`; 409 when the helper is missing or busy |
+| POST | `/api/system/os-update/check` | admin | runs the helper `check`; a repairable dpkg/apt error triggers one safe `repair` and retries; 409 when the helper is missing or busy |
+| POST | `/api/system/os-update/repair` | admin | spawns the helper `repair` detached; 409 when the helper is missing or a job runs |
 | POST | `/api/system/os-update` | admin | spawns the helper `apply` detached; 409 without a cached non-empty check, or while a job runs |
 
 `GET /api/system/os-update` response:
@@ -119,9 +133,17 @@ binary packages are installed, but nothing is removed.
   "reboot_required": false,
   "reboot_packages": [],
   "error": "",
+  "repair_needed": false,
   "check_hours": 24
 }
 ```
+
+`repair_needed` is true when the cached error matches a known unfinished
+package-state marker (`Unmet dependencies`, `dpkg was interrupted`,
+`dpkg --configure -a`, `fix-broken`, `dependency problems prevent
+configuration`, `packages need to be reinstalled`). A check that fails with one
+of these automatically runs one safe `repair` (no removals) and retries the
+snapshot before surfacing an error.
 
 `apply_status()` treats a `running` job as **stale** when the recorded `pid` is
 gone (helper crash, host reboot) or the job is older than two hours; it then
@@ -134,7 +156,10 @@ A new eighth rail section:
 
 - identity card: `PRETTY_NAME`, kernel, EthOS OS version when present, whether
   `unattended-upgrades` is enabled, pending/security counts, cached error, and the
-  admin-only **Check for updates** / **Install updates** buttons,
+  admin-only **Check for updates** / **Repair packages** / **Install updates**
+  buttons; for a repairable error the raw apt message is replaced by a friendly
+  repair hint and the repair button runs `POST /api/system/os-update/repair`
+  through the same progress task,
 - package table (`Package · Installed · Available · Origin`, security tag,
   first 40 rows + “and N more”),
 - **Reboot required** card with a danger **Restart now** button → existing
@@ -168,6 +193,8 @@ event:
 - `Ubuntu updates available` — `dedupe_key=os-update:<fingerprint>`, action opens
   Settings,
 - `Ubuntu updated` / `Ubuntu update failed` after an apply,
+- `Ubuntu package state repaired` / `Ubuntu package repair failed` after a
+  repair (a successful repair clears the cached check error),
 - `Reboot required` — `dedupe_key=os-update-reboot:<boot_id>` (one per boot).
 
 ## Config
@@ -179,10 +206,11 @@ event:
 | `ETHOS_OS_UPDATE_TTL_SECONDS` | `3600` | cached check freshness |
 | `ETHOS_OS_UPDATE_CHECK_HOURS` | `24` | background cadence (sleeps first) |
 | `ETHOS_OS_UPDATE_CHECK_TIMEOUT` | `180` | timeout for the helper `check` |
+| `ETHOS_OS_UPDATE_REPAIR_TIMEOUT` | `600` | timeout for the safe `repair` triggered by a failing check |
 
 ## Installing on an existing server
 
-The helper and its two sudoers rules are written by
+The helper and its three sudoers rules are written by
 `setup_scripts/setup_service.sh`. A server updated from an older release must run
 it **once**:
 
@@ -203,8 +231,9 @@ helper like this one no longer requires a manual setup run
 
 ## Status
 
-- [x] `deploy/ethos-os-update` (check/apply, scoped, locked, bounded)
-- [x] Installer: helper, root-owned conf, two argument-exact sudoers rules
+- [x] `deploy/ethos-os-update` (check/apply/repair, scoped, locked, bounded)
+- [x] Installer: helper, root-owned conf, three argument-exact sudoers rules
+- [x] Safe package repair (`--no-remove`, refuses removals, one-click UI + auto-heal on check)
 - [x] Core updater refreshes the installed OS helper
 - [x] `services/os_update_service.py` (cache, TTL, guards, stale-pid, events)
 - [x] `/api/system/os-update` (+ `/check`, `/status`), admin on mutations

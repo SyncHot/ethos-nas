@@ -1,16 +1,19 @@
 """EthOS NAS — Ubuntu OS package updates (apt).
 
 The backend never runs apt. It asks the root-owned helper
-`/usr/local/bin/ethos-os-update` for exactly two actions:
+`/usr/local/bin/ethos-os-update` for exactly three actions:
 
-    check  — refresh the apt lists and write <DATA_DIR>/os-update/check.json
-    apply  — install every available upgrade (no removals, no autoremove)
+    check   — refresh the apt lists and write <DATA_DIR>/os-update/check.json
+    apply   — install every available upgrade (no removals, no autoremove)
+    repair  — finish unfinished dpkg/apt dependency state without removals,
+              then refresh check.json
 
 The helper accepts no package names, versions or URLs from the web UI, runs
 apt with `--with-new-pkgs` (kernel updates arrive that way, nothing is
 removed), and writes progress to job.json/result.json so a service restart
-does not lose the outcome. Reboot handling is explicit: the UI only shows a
-button, nothing restarts on its own.
+does not lose the outcome. A check that fails because of unfinished dpkg/apt
+state automatically runs one safe repair and retries the snapshot. Reboot
+handling is explicit: the UI only shows a button, nothing restarts on its own.
 
 Scope is the *current* Ubuntu release: `do-release-upgrade` and snap refreshes
 are deliberately out of scope. `unattended-upgrades` (plain Ubuntu installs)
@@ -50,6 +53,18 @@ _MAX_PACKAGES = 500
 _FIELD_MAX = 200
 _MAX_STATE_BYTES = 2_000_000  # check.json is tiny in practice
 _HUNG_JOB_SECONDS = 2 * 3600
+
+# apt/dpkg errors that the safe `repair` action can usually fix without
+# removing packages: interrupted dpkg, unmet dependencies left behind by an
+# interrupted unattended upgrade, broken package state.
+_REPAIRABLE_MARKERS = (
+    "unmet dependencies",
+    "dpkg was interrupted",
+    "dpkg --configure -a",
+    "fix-broken",
+    "dependency problems prevent configuration",
+    "packages need to be reinstalled",
+)
 
 
 class OsUpdateError(RuntimeError):
@@ -223,6 +238,12 @@ def _fingerprint(packages: Any) -> str:
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12] if lines else ""
 
 
+def needs_repair(error: Any) -> bool:
+    """Whether an apt/dpkg failure is a known unfinished-package-state error."""
+    text = str(error or "").lower()
+    return bool(text) and any(marker in text for marker in _REPAIRABLE_MARKERS)
+
+
 def status() -> dict:
     """Cached helper output + live reboot/auto-upgrade state (no privileged call)."""
     check = _read_json(_state_dir() / "check.json")
@@ -248,6 +269,7 @@ def status() -> dict:
         "reboot_required": reboot["required"],
         "reboot_packages": reboot["packages"],
         "error": _bounded(state.get("error"), 500),
+        "repair_needed": needs_repair(state.get("error")),
         "check_hours": settings.OS_UPDATE_CHECK_HOURS,
     }
 
@@ -280,6 +302,21 @@ def _run_check() -> subprocess.CompletedProcess:
     except subprocess.TimeoutExpired:
         raise OsUpdateError(
             f"Update check timed out after {settings.OS_UPDATE_CHECK_TIMEOUT}s", 504) from None
+    except OSError as exc:
+        raise OsUpdateError(f"Cannot run {settings.OS_UPDATE_HELPER}: {exc}", 502) from None
+
+
+def _run_repair() -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(
+            _helper_argv("repair"),
+            capture_output=True, text=True,
+            timeout=settings.OS_UPDATE_REPAIR_TIMEOUT,
+            cwd="/",
+        )
+    except subprocess.TimeoutExpired:
+        raise OsUpdateError(
+            f"Package repair timed out after {settings.OS_UPDATE_REPAIR_TIMEOUT}s", 504) from None
     except OSError as exc:
         raise OsUpdateError(f"Cannot run {settings.OS_UPDATE_HELPER}: {exc}", 502) from None
 
@@ -327,7 +364,27 @@ async def check(force: bool = False) -> dict:
             logger.warning("OS update check failed: %s", detail)
             if code == 409:
                 raise OsUpdateError(detail, 409)
-            return status()
+            if needs_repair(detail):
+                logger.warning("Known unfinished package state; attempting safe repair")
+                try:
+                    repaired = await asyncio.to_thread(_run_repair)
+                except OsUpdateError as exc:
+                    _record_error(f"{detail} — repair failed: {exc}", attempted)
+                    return status()
+                if repaired.returncode != 0:
+                    repair_detail, repair_code = _helper_error(repaired)
+                    if repair_code == 409:
+                        raise OsUpdateError(repair_detail, 409)
+                    _record_error(
+                        f"{detail} — repair failed: {repair_detail}", attempted)
+                    return status()
+                logger.info("Safe OS package repair completed")
+                try:
+                    apply_status()  # report/record the repair result
+                except Exception:
+                    logger.error("Could not report the OS repair result", exc_info=True)
+            else:
+                return status()
 
         check_data = _read_json(_state_dir() / "check.json")
         packages = check_data.get("packages")
@@ -397,11 +454,19 @@ def _report_result(result: dict) -> None:
         return
     outcome = _bounded(result.get("status"), 32)
     upgraded = max(0, _int(result.get("upgraded"), 0))
+    action = _bounded(result.get("action"), 16) or "apply"
+    is_repair = action == "repair"
     if outcome == "ok":
-        emit_event("success", "Ubuntu updated", f"{upgraded} package(s) upgraded",
-                   source="os-updates", dedupe_key=f"os-update-result:{stamp}")
+        if is_repair:
+            emit_event("success", "Ubuntu package state repaired",
+                       _bounded(result.get("detail"), 300),
+                       source="os-updates", dedupe_key=f"os-update-result:{stamp}")
+        else:
+            emit_event("success", "Ubuntu updated", f"{upgraded} package(s) upgraded",
+                       source="os-updates", dedupe_key=f"os-update-result:{stamp}")
     elif outcome == "failed":
-        emit_event("error", "Ubuntu update failed", _bounded(result.get("detail"), 300),
+        title = "Ubuntu package repair failed" if is_repair else "Ubuntu update failed"
+        emit_event("error", title, _bounded(result.get("detail"), 300),
                    source="os-updates", dedupe_key=f"os-update-result:{stamp}")
     if result.get("reboot_required"):
         emit_event(
@@ -413,7 +478,10 @@ def _report_result(result: dict) -> None:
             dedupe_key=f"os-update-reboot:{_boot_id()}",
             action={"label": "Open Settings", "appId": "settings"},
         )
-    _save_state({**state, "last_result_at": stamp, "last_result": outcome})
+    updated_state = {**state, "last_result_at": stamp, "last_result": outcome}
+    if is_repair and outcome == "ok":
+        updated_state["error"] = ""
+    _save_state(updated_state)
 
 
 def apply_status() -> dict:
@@ -456,9 +524,9 @@ def reconcile_result() -> None:
         logger.error("OS update result reconcile failed", exc_info=True)
 
 
-def _spawn_helper() -> None:
+def _spawn_helper(action: str = "apply") -> None:
     subprocess.Popen(
-        _helper_argv("apply"),
+        _helper_argv(action),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -485,7 +553,7 @@ async def request_apply() -> dict:
         raise OsUpdateError("An OS update is already running", 409)
 
     try:
-        await asyncio.to_thread(_spawn_helper)
+        await asyncio.to_thread(_spawn_helper, "apply")
     except OSError as exc:
         raise OsUpdateError(f"Cannot start the helper: {exc}", 500) from None
 
@@ -496,6 +564,26 @@ async def request_apply() -> dict:
         "count": _int(current.get("update_count")),
         "security_count": _int(current.get("security_count")),
     }
+
+
+async def request_repair() -> dict:
+    """Ask the root helper to finish unfinished apt/dpkg state safely."""
+    if not settings.OS_UPDATE_ENABLED:
+        raise OsUpdateError("OS updates are disabled (ETHOS_OS_UPDATE_ENABLED=0)", 409)
+    if not helper_available():
+        raise OsUpdateError(
+            f"OS update helper not installed ({settings.OS_UPDATE_HELPER}). "
+            "Run: sudo bash setup_scripts/setup_service.sh", 409)
+    if apply_status().get("running"):
+        raise OsUpdateError("An OS update operation is already running", 409)
+
+    try:
+        await asyncio.to_thread(_spawn_helper, "repair")
+    except OSError as exc:
+        raise OsUpdateError(f"Cannot start the helper: {exc}", 500) from None
+
+    logger.info("OS package state repair requested")
+    return {"status": "repairing"}
 
 
 # ── Background checker ──────────────────────────────────────────────────────
