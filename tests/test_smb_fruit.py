@@ -123,6 +123,7 @@ def test_add_share_with_fruit_false_does_not_add_options(tmp_smb_conf):
 
 def test_add_share_default_fruit_is_enabled():
     import inspect
+
     sig = inspect.signature(ss.add_share)
     default = sig.parameters["fruit"].default
     # Default must be True for Time Machine support per share
