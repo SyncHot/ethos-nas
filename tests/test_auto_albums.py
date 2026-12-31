@@ -6,7 +6,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-sys.path.insert(0, '.')
+sys.path.insert(0, ".")
 
 # Isolate state before imports
 if not os.environ.get("ETHOS_DATA_DIR"):
