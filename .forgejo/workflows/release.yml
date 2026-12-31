@@ -84,6 +84,27 @@ jobs:
           test -s /tmp/notes.md || { echo "empty changelog section for $VER"; exit 1; }
           echo "release $TAG verified against APP_VERSION and CHANGELOG.md"
 
+      - name: Verify the tag is the published signed release
+        # #903: a tag must not reach GitHub unless the signed index on master
+        # points at exactly this commit — otherwise the tag describes a release
+        # the appliance can never see (releases/index.json is what it reads).
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          git fetch -q origin '+refs/heads/master:refs/remotes/origin/master'
+          IDX="$(git show origin/master:releases/index.json)"
+          IDX_TAG="v$(jq -r '.latest.version' <<<"$IDX")"
+          IDX_SHA="$(jq -r '.latest.git_sha_full' <<<"$IDX")"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          echo "tag $TAG -> $HEAD_SHA; published latest $IDX_TAG -> $IDX_SHA"
+          test "$IDX_TAG" = "$TAG" || {
+            echo "ERROR: tag $TAG != published index version $IDX_TAG"; exit 1;
+          }
+          test "$IDX_SHA" = "$HEAD_SHA" || {
+            echo "ERROR: tag $HEAD_SHA != published sha $IDX_SHA"; exit 1;
+          }
+          echo "tag $TAG matches the signed release index on master"
+
       - name: Push the tag to GitHub
         env:
           GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
