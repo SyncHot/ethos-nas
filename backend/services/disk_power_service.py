@@ -98,6 +98,7 @@ def get_setting(entry_id: str) -> dict | None:
 
 def create_setting(payload: dict) -> dict:
     entry = _clean_entry(payload)
+
     def _mutate(store: dict) -> dict:
         entries = store.setdefault("entries", [])
         if len(entries) >= MAX_ENTRIES:
@@ -107,6 +108,7 @@ def create_setting(payload: dict) -> dict:
             raise ValueError(f"Settings already exist for disk {entry['disk_id']}")
         entries.append(entry)
         return entry
+
     try:
         return _STORE.update(_mutate)
     except ValueError:
@@ -118,6 +120,7 @@ def create_setting(payload: dict) -> dict:
 
 def update_setting(entry_id: str, payload: dict) -> dict | None:
     updated = None
+
     def _mutate(store: dict) -> None:
         nonlocal updated
         for idx, e in enumerate(store.get("entries", [])):
@@ -131,6 +134,7 @@ def update_setting(entry_id: str, payload: dict) -> dict | None:
             updated = cleaned
             return
         raise ValueError(f"Unknown disk power entry: {entry_id}")
+
     try:
         _STORE.update(_mutate)
     except ValueError:
@@ -143,6 +147,7 @@ def update_setting(entry_id: str, payload: dict) -> dict | None:
 
 def delete_setting(entry_id: str) -> bool:
     removed = False
+
     def _mutate(store: dict) -> bool:
         nonlocal removed
         entries = store.get("entries", [])
@@ -150,6 +155,7 @@ def delete_setting(entry_id: str) -> bool:
         removed = len(kept) != len(entries)
         store["entries"] = kept
         return removed
+
     try:
         _STORE.update(_mutate)
     except Exception:

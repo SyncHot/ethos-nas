@@ -136,7 +136,7 @@ def _run_smb_command(args: list[str]) -> subprocess.CompletedProcess:
 
 def _load_config() -> configparser.ConfigParser:
     """Load smb.conf safely."""
-    config = configparser.ConfigParser(interpolation=None, delimiters=('=',))
+    config = configparser.ConfigParser(interpolation=None, delimiters=("=",))
     if os.path.exists(SMB_CONF):
         config.read(SMB_CONF)
     return config
@@ -165,7 +165,8 @@ def get_shares() -> list[dict]:
             "signing": config.get(section, "server signing", fallback="no").lower() == "yes",
             "encryption": config.get(section, "smb encrypt", fallback="no").lower() == "yes",
             "multichannel": config.get(section, "multichannel support", fallback="no").lower() == "yes",
-            "fruit": config.get(section, "vfs objects", fallback="").split() and "fruit" in config.get(section, "vfs objects", fallback="").lower(),
+            "fruit": config.get(section, "vfs objects", fallback="").split()
+            and "fruit" in config.get(section, "vfs objects", fallback="").lower(),
         }
         shares.append(share)
     shares.sort(key=lambda s: s["name"])
@@ -311,9 +312,13 @@ def set_samba_password(username: str, password: str) -> dict:
     """Create or update a Samba password for an existing non-system account."""
     require_samba()
     _validate_samba_username(username)
-    response = _run_samba_accounts({
-        "action": "set_password", "username": username, "password": password,
-    })
+    response = _run_samba_accounts(
+        {
+            "action": "set_password",
+            "username": username,
+            "password": password,
+        }
+    )
     return {"username": response.get("username", username), "status": "updated"}
 
 
@@ -380,9 +385,7 @@ def add_share(
     if not name or not path:
         raise ValueError("Share name and path are required")
     if not _SHARE_NAME_RE.match(name):
-        raise ValueError(
-            "Invalid share name — use letters, digits, '_', '-' or '.' (max 64 chars)"
-        )
+        raise ValueError("Invalid share name — use letters, digits, '_', '-' or '.' (max 64 chars)")
     _validate_share_directory(path)
     create_mask = _validate_mask(create_mask, "Create mask")
     directory_mask = _validate_mask(directory_mask, "Directory mask")
@@ -513,7 +516,16 @@ def update_share(
             _apply_fruit_options(config, name)
         else:
             # Remove fruit options if disabled
-            for opt in ["vfs objects", "fruit:time machine", "fruit:metadata", "fruit:resource", "fruit:locking", "fruit:zeroconf", "afp read only", "fruit:time machine volume size"]:
+            for opt in [
+                "vfs objects",
+                "fruit:time machine",
+                "fruit:metadata",
+                "fruit:resource",
+                "fruit:locking",
+                "fruit:zeroconf",
+                "afp read only",
+                "fruit:time machine volume size",
+            ]:
                 config[name].pop(opt, None)
 
     read_users = _validate_acl_list(read_users)
@@ -580,7 +592,9 @@ def _validate_smb_content(content: str) -> None:
         tmp.close()
         result = subprocess.run(
             ["testparm", "-s", tmp.name],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()
@@ -649,8 +663,7 @@ def _write_smb_content(content: str) -> None:
         if result.returncode != 0:
             logger.error("sudo tee failed to write %s: %s", SMB_CONF, result.stderr)
             raise PermissionError(
-                f"Cannot write {SMB_CONF}. Run setup_scripts/setup_service.sh as root "
-                "to install the NOPASSWD rules."
+                f"Cannot write {SMB_CONF}. Run setup_scripts/setup_service.sh as root to install the NOPASSWD rules."
             )
         logger.info("Samba config written to %s via sudo tee", SMB_CONF)
     except FileNotFoundError:
@@ -711,9 +724,7 @@ def _apply_config(config: configparser.ConfigParser) -> None:
         _restore_previous()
     except Exception:
         logger.error("Failed to restore previous Samba config", exc_info=True)
-        raise RuntimeError(
-            "Samba config reload failed and the previous config could not be restored"
-        ) from None
+        raise RuntimeError("Samba config reload failed and the previous config could not be restored") from None
 
     # File restored; try to reload so the service picks the old config back up.
     try:
@@ -736,7 +747,10 @@ def _reload_samba() -> None:
     """
     try:
         result = subprocess.run(
-            ["testparm", "-s", SMB_CONF], capture_output=True, text=True, timeout=10,
+            ["testparm", "-s", SMB_CONF],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         logger.error("Could not validate Samba config before reload", exc_info=True)
@@ -749,17 +763,11 @@ def _reload_samba() -> None:
         ("samba", "/usr/lib/systemd/system/samba.service", "/lib/systemd/system/samba.service"),
         ("smbd", "/usr/lib/systemd/system/smbd.service", "/lib/systemd/system/smbd.service"),
     )
-    candidates = [
-        unit for unit, *paths in service_files if any(os.path.exists(path) for path in paths)
-    ]
+    candidates = [unit for unit, *paths in service_files if any(os.path.exists(path) for path in paths)]
     # sudoers pins an absolute systemctl path computed at install time
     # (setup_scripts/setup_service.sh); a bare `systemctl` resolved via PATH may not
     # match that rule, so try the known absolute paths alongside the bare name.
-    systemctl_bins = [
-        path
-        for path in ("/usr/bin/systemctl", "/usr/local/sbin/systemctl")
-        if os.path.exists(path)
-    ]
+    systemctl_bins = [path for path in ("/usr/bin/systemctl", "/usr/local/sbin/systemctl") if os.path.exists(path)]
     if "systemctl" not in systemctl_bins:
         systemctl_bins.append("systemctl")
 
@@ -790,7 +798,10 @@ def get_status() -> dict:
     for unit in units:
         try:
             state = subprocess.run(
-                ["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5,
+                ["systemctl", "is-active", unit],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if state.stdout.strip() == "active":
                 active = True
@@ -799,7 +810,10 @@ def get_status() -> dict:
             logger.warning("Could not read Samba active state (unit=%s)", unit, exc_info=True)
         try:
             state = subprocess.run(
-                ["systemctl", "is-enabled", unit], capture_output=True, text=True, timeout=5,
+                ["systemctl", "is-enabled", unit],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             enabled = enabled or state.stdout.strip() == "enabled"
         except (FileNotFoundError, subprocess.TimeoutExpired):

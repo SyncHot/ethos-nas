@@ -51,11 +51,14 @@ from backend.services.thumbnails import (
 
 logger = logging.getLogger("ethos-nas.routers.files_media")
 
+
 class VideoThumbResponse(Response):
     """Response subclass with path attribute for pyright compatibility."""
+
     def __init__(self, *args, **kwargs):
         self.path = kwargs.pop("path", None)
         super().__init__(*args, **kwargs)
+
 
 # Identity scoping lives in services/path_scope.py so every /api/files surface
 # shares the exact same rules (TODO.md P0-06).

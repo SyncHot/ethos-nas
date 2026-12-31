@@ -104,9 +104,15 @@ class FakeProvider:
         return self._match
 
     def test(self, api_key=""):
-        return {"id": self.id, "label": self.label, "ok": self._error is None,
-                "message": "", "requires_key": self.requires_key,
-                "configured": True, "latency_ms": 1}
+        return {
+            "id": self.id,
+            "label": self.label,
+            "ok": self._error is None,
+            "message": "",
+            "requires_key": self.requires_key,
+            "configured": True,
+            "latency_ms": 1,
+        }
 
 
 def reset_cache() -> None:
@@ -129,55 +135,78 @@ def main() -> int:
         {"title": "John Wick: Chapter 4", "year": 2023, "source_id": "b"},
     ]
     check("exact title + year wins", pick_candidate(candidates, "John Wick", 2014)["source_id"] == "a")
-    check("no overlap → None", pick_candidate(
-        [{"title": "Alpha Beta", "year": 2020}, {"title": "Gamma Delta", "year": 2020}],
-        "Zeta Omega", 2020) is None)
-    check("lone result accepted", pick_candidate([{"title": "Interstellar", "year": 2014}],
-                                                 "Interstella", 2014) is not None)
+    check(
+        "no overlap → None",
+        pick_candidate(
+            [{"title": "Alpha Beta", "year": 2020}, {"title": "Gamma Delta", "year": 2020}], "Zeta Omega", 2020
+        )
+        is None,
+    )
+    check(
+        "lone result accepted",
+        pick_candidate([{"title": "Interstellar", "year": 2014}], "Interstella", 2014) is not None,
+    )
 
     # ── B. Cinemeta normalization ───────────────────────────────────────
     print("B. Cinemeta")
-    fake = FakeHttp({
-        "catalog/movie/top/": fixture("cinemeta_search_movie.json"),
-        "meta/movie/tt0816692": fixture("cinemeta_meta_movie.json"),
-        "catalog/series/top/": fixture("cinemeta_search_series.json"),
-        "meta/series/tt11280740": fixture("cinemeta_meta_series.json"),
-        "manifest.json": {},
-    })
+    fake = FakeHttp(
+        {
+            "catalog/movie/top/": fixture("cinemeta_search_movie.json"),
+            "meta/movie/tt0816692": fixture("cinemeta_meta_movie.json"),
+            "catalog/series/top/": fixture("cinemeta_search_series.json"),
+            "meta/series/tt11280740": fixture("cinemeta_meta_series.json"),
+            "manifest.json": {},
+        }
+    )
     cinemeta = CinemetaProvider(http=fake)
     art = TMP / "art"
     movie = cinemeta.fetch(MatchRequest("movie", "Interstellar", 2014, image_dir=art))
     check("movie matched", bool(movie and movie.title == "Interstellar"))
-    check("movie fields", bool(movie and movie.year == 2014 and movie.rating == 8.7
-                               and movie.runtime == 169 and movie.genres == ["Adventure", "Sci-Fi"]
-                               and len(movie.cast) == 5))
+    check(
+        "movie fields",
+        bool(
+            movie
+            and movie.year == 2014
+            and movie.rating == 8.7
+            and movie.runtime == 169
+            and movie.genres == ["Adventure", "Sci-Fi"]
+            and len(movie.cast) == 5
+        ),
+    )
     check("movie artwork cached", bool(movie and movie.poster_file and movie.backdrop_file))
     check("movie source", bool(movie and movie.source == "cinemeta" and movie.source_label))
     series = cinemeta.fetch(MatchRequest("tv", "Severance", image_dir=art))
     check("series matched", bool(series and series.title == "Severance" and series.kind == "tv"))
-    check("series fields", bool(series and series.year == 2022 and series.rating == 8.6
-                               and series.runtime == 49 and len(series.cast) >= 3))
+    check(
+        "series fields",
+        bool(
+            series and series.year == 2022 and series.rating == 8.6 and series.runtime == 49 and len(series.cast) >= 3
+        ),
+    )
     fake_imdb = FakeHttp({"meta/movie/tt0816692": fixture("cinemeta_meta_movie.json")})
     exact = CinemetaProvider(http=fake_imdb).fetch(
         MatchRequest("movie", "ignored", imdb_id="tt0816692"),
     )
-    check("IMDb lookup skips search", bool(exact and exact.title == "Interstellar"
-                                           and len(fake_imdb.calls) == 1))
+    check("IMDb lookup skips search", bool(exact and exact.title == "Interstellar" and len(fake_imdb.calls) == 1))
     check("health test", cinemeta.test().get("ok") is True)
 
     # ── C. TVmaze normalization ─────────────────────────────────────────
     print("C. TVmaze")
-    tv_fake = FakeHttp({
-        "search/shows?q=Severance": fixture("tvmaze_search.json"),
-        "/shows/44933?embed=cast": fixture("tvmaze_show_cast.json"),
-        "lookup/shows?imdb=tt11280740": fixture("tvmaze_show_cast.json"),
-        "/shows/1": {"id": 1, "name": "Under the Dome"},
-    })
+    tv_fake = FakeHttp(
+        {
+            "search/shows?q=Severance": fixture("tvmaze_search.json"),
+            "/shows/44933?embed=cast": fixture("tvmaze_show_cast.json"),
+            "lookup/shows?imdb=tt11280740": fixture("tvmaze_show_cast.json"),
+            "/shows/1": {"id": 1, "name": "Under the Dome"},
+        }
+    )
     tvmaze = TvmazeProvider(http=tv_fake)
     show = tvmaze.fetch(MatchRequest("tv", "Severance", image_dir=art))
     check("show matched", bool(show and show.title == "Severance" and show.year == 2022))
-    check("show fields", bool(show and show.rating == 7.7 and show.runtime == 49
-                              and len(show.cast) == 5 and "<p>" not in show.overview))
+    check(
+        "show fields",
+        bool(show and show.rating == 7.7 and show.runtime == 49 and len(show.cast) == 5 and "<p>" not in show.overview),
+    )
     check("show artwork cached", bool(show and show.poster_file))
     lookup = tvmaze.fetch(MatchRequest("tv", "ignored", imdb_id="tt11280740"))
     check("IMDb lookup works", bool(lookup and lookup.title == "Severance"))
@@ -204,8 +233,7 @@ def main() -> int:
         result = service.resolve({"provider": "auto", "api_key": "key"}, req)
         check("TMDB preferred with key", result.match is tmdb_match)
         service._PROVIDERS["cinemeta"] = FakeProvider("cinemeta", error=ProviderError("down"))
-        result = service.resolve({"provider": "keyless", "api_key": ""},
-                                 MatchRequest("tv", "Severance"))
+        result = service.resolve({"provider": "keyless", "api_key": ""}, MatchRequest("tv", "Severance"))
         check("Cinemeta failure falls back to TVmaze", result.match is tvmaze_match)
         try:
             service.resolve({"provider": "tmdb", "api_key": ""}, req)
@@ -223,8 +251,7 @@ def main() -> int:
     cfg = service.sanitize_config({"provider": "keyless"}, prev)
     check("provider patch keeps key", cfg["api_key"] == "stored" and cfg["provider"] == "keyless")
     check("clear_key removes key", service.sanitize_config({"clear_key": True}, prev)["api_key"] == "")
-    check("invalid provider keeps previous",
-          service.sanitize_config({"provider": "nope"}, prev)["provider"] == "auto")
+    check("invalid provider keeps previous", service.sanitize_config({"provider": "nope"}, prev)["provider"] == "auto")
     masked = service.mask_config({"api_key": "abcdef", "provider": "auto"})
     check("key masked", masked["api_key_set"] and masked["api_key_masked"] == "…cdef")
     check("auto+key mode", masked["source_mode"] == "tmdb")
@@ -234,10 +261,16 @@ def main() -> int:
     # ── F. cache migration + attach ─────────────────────────────────────
     print("F. cache")
     reset_cache()
-    legacy = {"/videos/Old.mkv": {
-        "kind": "movie", "tmdb_id": 123, "title": "Old", "year": 2000,
-        "genres": ["Drama"], "matched_at": time.time(),
-    }}
+    legacy = {
+        "/videos/Old.mkv": {
+            "kind": "movie",
+            "tmdb_id": 123,
+            "title": "Old",
+            "year": 2000,
+            "genres": ["Drama"],
+            "matched_at": time.time(),
+        }
+    }
     service.LEGACY_MATCHES_FILE.write_text(json.dumps(legacy), encoding="utf-8")
     matches = service.load_matches()
     migrated = matches.get("/videos/Old.mkv", {})
@@ -246,9 +279,11 @@ def main() -> int:
     videos: list[dict] = [{"path": "/videos/Old.mkv"}]
     service.attach(videos)
     check("metadata attached", videos[0].get("tmdb", {}).get("source") == "tmdb")
-    check("negative cache key stable",
-          service.miss_key("auto", "", ("movie", "X", 2020, None))
-          == service.miss_key("auto", "", ("movie", "x", 2020, None)))
+    check(
+        "negative cache key stable",
+        service.miss_key("auto", "", ("movie", "X", 2020, None))
+        == service.miss_key("auto", "", ("movie", "x", 2020, None)),
+    )
     misses = {service.miss_key("auto", "", ("movie", "X", 2020, None)): {"at": time.time()}}
     check("fresh miss detected", service.is_miss(misses, service.miss_key("auto", "", ("movie", "X", 2020, None))))
     check("old miss expires", not service.is_miss(misses, "unknown"))
@@ -258,24 +293,24 @@ def main() -> int:
     reset_cache()
     episode = parse_video_name("Severance.S01E02.1080p.mkv", folder="Severance")
     videos = [
-        {"path": "/videos/Severance/Severance.S01E01.1080p.mkv",
-         **parse_video_name("Severance.S01E01.1080p.mkv", folder="Severance")},
+        {
+            "path": "/videos/Severance/Severance.S01E01.1080p.mkv",
+            **parse_video_name("Severance.S01E01.1080p.mkv", folder="Severance"),
+        },
         {"path": "/videos/Severance/Severance.S01E02.1080p.mkv", **episode},
-        {"path": "/videos/Interstellar.2014.1080p.mkv",
-         **parse_video_name("Interstellar.2014.1080p.mkv", folder="videos")},
+        {
+            "path": "/videos/Interstellar.2014.1080p.mkv",
+            **parse_video_name("Interstellar.2014.1080p.mkv", folder="videos"),
+        },
     ]
     groups = service.build_groups(videos)
-    check("season grouped by show", len(groups) == 2
-          and max(len(group) for group in groups) == 2)
+    check("season grouped by show", len(groups) == 2 and max(len(group) for group in groups) == 2)
     original = dict(service._PROVIDERS)
     try:
-        hit = MetadataMatch(kind="tv", source="cinemeta", title="Severance",
-                            genres=["Drama"], poster_file="fake.jpg")
+        hit = MetadataMatch(kind="tv", source="cinemeta", title="Severance", genres=["Drama"], poster_file="fake.jpg")
         service._PROVIDERS["cinemeta"] = FakeProvider("cinemeta", match=hit)
-        stats = service.refresh(groups, {"provider": "keyless", "api_key": "",
-                                         "language": "pl-PL"}, force=True)
-        check("refresh matched groups", stats["titles_matched"] == 2 and stats["files_matched"] == 3,
-              str(stats))
+        stats = service.refresh(groups, {"provider": "keyless", "api_key": "", "language": "pl-PL"}, force=True)
+        check("refresh matched groups", stats["titles_matched"] == 2 and stats["files_matched"] == 3, str(stats))
         check("refresh source counters", stats["by_source"].get("cinemeta") == 2, str(stats))
         check("cache persisted", len(service.load_matches()) == 3)
         stats = service.refresh(groups, {"provider": "keyless", "api_key": ""}, force=False)
@@ -300,9 +335,7 @@ def main() -> int:
     check("sweep keeps referenced", referenced.is_file())
     check("sweep removes orphan", not orphan.exists())
     client = HttpClient("test", {"example.com"})
-    for label, url in (
-        ("https allowed", "https://example.com/a.json"),
-    ):
+    for label, url in (("https allowed", "https://example.com/a.json"),):
         try:
             client.check_url(url)
             check(label, True)

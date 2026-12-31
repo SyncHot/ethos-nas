@@ -44,28 +44,29 @@ def main() -> int:
     check("helper is executable", os.access(HELPER, os.X_OK))
     check("strict shell mode", "set -euo pipefail" in helper)
     check("refuses non-root", '"$(id -u)" -eq 0' in helper and "must run as root" in helper)
-    check("only the apply action is accepted",
-          '[ "$#" -eq 1 ] && [ "$1" = "apply" ]' in helper)
+    check("only the apply action is accepted", '[ "$#" -eq 1 ] && [ "$1" = "apply" ]' in helper)
     check("requires the slot tool (A/B only)", "ethos-slot" in helper)
     check("single instance via flock", "flock -n 9" in helper)
     check("runs in a systemd scope", "systemd-run --scope" in helper and "ETHOS_OS_IMAGE_SCOPED" in helper)
-    check("verifies the signed index itself",
-          '"openssl", "pkeyutl", "-verify"' in helper and 'INDEX_URL + ".sig"' in helper)
-    check("requires schema 2 + layout ab1",
-          'data.get("schema") != 2' in helper and 'entry.get("layout") != "ab1"' in helper)
+    check(
+        "verifies the signed index itself",
+        '"openssl", "pkeyutl", "-verify"' in helper and 'INDEX_URL + ".sig"' in helper,
+    )
+    check(
+        "requires schema 2 + layout ab1",
+        'data.get("schema") != 2' in helper and 'entry.get("layout") != "ab1"' in helper,
+    )
     check("verifies the image sha256", "sha256_file(source) != rootfs[" in helper)
-    check("never writes the active slot",
-          'active_slot = active.stdout.strip()' in helper
-          and 'slot = "b" if active_slot == "a" else "a"' in helper)
-    check("resolves the target by label only",
-          '/dev/disk/by-label/' in helper and "ETHOS-ROOT-" in helper)
+    check(
+        "never writes the active slot",
+        "active_slot = active.stdout.strip()" in helper and 'slot = "b" if active_slot == "a" else "a"' in helper,
+    )
+    check("resolves the target by label only", "/dev/disk/by-label/" in helper and "ETHOS-ROOT-" in helper)
     check("refuses non-block devices", "stat.S_ISBLK" in helper)
-    check("verifies the written slot read-only",
-          '["mount", "-o", "ro"' in helper and "build-info.json" in helper)
+    check("verifies the written slot read-only", '["mount", "-o", "ro"' in helper and "build-info.json" in helper)
     check("never reboots", "systemctl reboot" not in helper)
     check("no shell execution of request values", "shell=True" not in helper)
-    check("request path stays inside the image dir",
-          'os.path.dirname(source) != os.path.realpath(IMAGE_DIR)' in helper)
+    check("request path stays inside the image dir", "os.path.dirname(source) != os.path.realpath(IMAGE_DIR)" in helper)
     check("caps the image size", "MAX_IMAGE" in helper)
     check("requires the A/B layout marker", 'layout != "ab1"' in helper)
 
@@ -74,8 +75,15 @@ def main() -> int:
     check("helper embeds one python program", bool(code))
     prelude = code.split("\nraise SystemExit(main())")[0]
     ns: dict[str, Any] = {"__name__": "os_image_test"}
-    sys.argv = ["ethos-os-image", str(ROOT), "ethos-nas", tempfile.mkdtemp(prefix="osimg-"),
-                "https://example.invalid/index.json", "/tmp/key.pem", "/usr/local/sbin/ethos-slot"]
+    sys.argv = [
+        "ethos-os-image",
+        str(ROOT),
+        "ethos-nas",
+        tempfile.mkdtemp(prefix="osimg-"),
+        "https://example.invalid/index.json",
+        "/tmp/key.pem",
+        "/usr/local/sbin/ethos-slot",
+    ]
     try:
         exec(compile(prelude, "ethos-os-image", "exec"), ns)
         check("embedded python parses", True)
@@ -89,14 +97,16 @@ def main() -> int:
         target = Path(tempfile.mkdtemp(prefix="osimg-sha-")) / "image"
         target.write_bytes(payload)
         import hashlib
-        check("sha256_file matches hashlib",
-              ns["sha256_file"](str(target)) == hashlib.sha256(payload).hexdigest())
+
+        check("sha256_file matches hashlib", ns["sha256_file"](str(target)) == hashlib.sha256(payload).hexdigest())
         if shutil.which("xz"):
             archive = target.with_suffix(".xz")
             subprocess.run(["xz", "-k", "-f", str(target)], check=True)
-            check("xz_uncompressed reads the real size",
-                  ns["xz_uncompressed"](str(archive)) == len(payload),
-                  str(ns["xz_uncompressed"](str(archive))))
+            check(
+                "xz_uncompressed reads the real size",
+                ns["xz_uncompressed"](str(archive)) == len(payload),
+                str(ns["xz_uncompressed"](str(archive))),
+            )
         else:
             print("  skip xz_uncompressed (xz not installed)")
         identity = ns["os_identity"]()
@@ -105,9 +115,10 @@ def main() -> int:
     print("\n[provisioning]")
     names = {item.get("name") for item in manifest.get("helpers") or []}
     check("manifest installs the image helper", "ethos-os-image" in names)
-    check("manifest grants exactly one image rule",
-          sum(1 for rule in manifest.get("sudoers") or []
-              if "/usr/local/bin/ethos-os-image" in rule) == 1)
+    check(
+        "manifest grants exactly one image rule",
+        sum(1 for rule in manifest.get("sudoers") or [] if "/usr/local/bin/ethos-os-image" in rule) == 1,
+    )
 
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

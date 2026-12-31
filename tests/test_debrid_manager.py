@@ -3,15 +3,16 @@
 import pytest
 from pathlib import Path
 
+
 def _imports():
     from backend.services import debrid_analytics, debrid
     from backend.services.download_providers import account_info, verify
+
     return debrid_analytics, debrid, account_info, verify
 
 
 @pytest.mark.skipif(
-    __import__("importlib.util").util.find_spec("backend") is None,
-    reason="backend package not available"
+    __import__("importlib.util").util.find_spec("backend") is None, reason="backend package not available"
 )
 def test_debrid_analytics_record_and_stats():
     debrid_analytics, _, _, _ = _imports()
@@ -29,8 +30,7 @@ def test_debrid_analytics_record_and_stats():
 
 
 @pytest.mark.skipif(
-    __import__("importlib.util").util.find_spec("backend") is None,
-    reason="backend package not available"
+    __import__("importlib.util").util.find_spec("backend") is None, reason="backend package not available"
 )
 def test_account_info_stub():
     _, debrid, account_info, _ = _imports()
@@ -45,8 +45,7 @@ def test_account_info_stub():
 
 
 @pytest.mark.skipif(
-    __import__("importlib.util").util.find_spec("backend") is None,
-    reason="backend package not available"
+    __import__("importlib.util").util.find_spec("backend") is None, reason="backend package not available"
 )
 def test_instant_check_real_debrid():
     _, debrid, _, _ = _imports()
@@ -60,8 +59,7 @@ def test_instant_check_real_debrid():
 
 
 @pytest.mark.skipif(
-    __import__("importlib.util").util.find_spec("backend") is None,
-    reason="backend package not available"
+    __import__("importlib.util").util.find_spec("backend") is None, reason="backend package not available"
 )
 def test_instant_check_unsupported_provider():
     _, debrid, _, _ = _imports()

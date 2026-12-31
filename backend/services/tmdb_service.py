@@ -34,9 +34,27 @@ _last_request_at = 0.0
 # Folder-derived show names this generic are never sent to TMDB — a folder
 # called "TV" would match some random show and slap its poster on everything.
 GENERIC_SHOW_NAMES = {
-    "tv", "series", "show", "shows", "anime", "movies", "movie", "film",
-    "films", "video", "videos", "media", "watch", "downloads", "download",
-    "torrents", "torrent", "home", "root", "misc", "other",
+    "tv",
+    "series",
+    "show",
+    "shows",
+    "anime",
+    "movies",
+    "movie",
+    "film",
+    "films",
+    "video",
+    "videos",
+    "media",
+    "watch",
+    "downloads",
+    "download",
+    "torrents",
+    "torrent",
+    "home",
+    "root",
+    "misc",
+    "other",
 }
 
 # Tokens that leak into parsed titles from release names but never appear in a
@@ -46,38 +64,132 @@ GENERIC_SHOW_NAMES = {
 # match at all.
 NOISE_TOKENS = {
     # resolution / quality
-    "1080p", "720p", "480p", "2160p", "4k", "uhd", "hd", "sd", "10bit", "8bit",
+    "1080p",
+    "720p",
+    "480p",
+    "2160p",
+    "4k",
+    "uhd",
+    "hd",
+    "sd",
+    "10bit",
+    "8bit",
     # source / container / codec
-    "web", "dl", "bluray", "blu-ray", "bdrip", "brrip", "webrip", "hdtv", "dvd",
-    "x264", "x265", "h264", "h265", "hevc", "avc", "aac", "ac3", "eac3", "ddp5.1",
-    "ddp", "dts", "flac", "hdr", "hdr10", "sdr", "dv", "dolby", "vision", "atmos",
+    "web",
+    "dl",
+    "bluray",
+    "blu-ray",
+    "bdrip",
+    "brrip",
+    "webrip",
+    "hdtv",
+    "dvd",
+    "x264",
+    "x265",
+    "h264",
+    "h265",
+    "hevc",
+    "avc",
+    "aac",
+    "ac3",
+    "eac3",
+    "ddp5.1",
+    "ddp",
+    "dts",
+    "flac",
+    "hdr",
+    "hdr10",
+    "sdr",
+    "dv",
+    "dolby",
+    "vision",
+    "atmos",
     # streaming sources
-    "nf", "amzn", "hmax", "prime", "disney", "dsny", "crint", "wbd", "mxf",
-    "peacock", "plutotv", "tubitv",
-
+    "nf",
+    "amzn",
+    "hmax",
+    "prime",
+    "disney",
+    "dsny",
+    "crint",
+    "wbd",
+    "mxf",
+    "peacock",
+    "plutotv",
+    "tubitv",
     # capture/source tags (kept in sync with _JUNK_TOKENS in video_metadata)
-    "cam", "cams", "telescync", "telesync", "hdrip", "screener", "scr",
+    "cam",
+    "cams",
+    "telescync",
+    "telesync",
+    "hdrip",
+    "screener",
+    "scr",
     "pdtv",
-
     # language / subtitle tags from scene + Polish release names — these are
     # what turned "Evil Dead Burn (2026) iTA EnG Sub iTA EnG" into a failed
     # search (and therefore a missing poster)
-    "ita", "eng", "sub", "subs", "subbed", "hardsub", "hsub", "dub", "dubbed",
-    "dubbing", "lektor", "napisy", "nap", "pl", "pldub", "plsub", "multi",
-    "dual", "audio",
-
+    "ita",
+    "eng",
+    "sub",
+    "subs",
+    "subbed",
+    "hardsub",
+    "hsub",
+    "dub",
+    "dubbed",
+    "dubbing",
+    "lektor",
+    "napisy",
+    "nap",
+    "pl",
+    "pldub",
+    "plsub",
+    "multi",
+    "dual",
+    "audio",
     # release groups + scene tags (most common)
-    "group", "yify", "rarbg", "rarbt", "afk", "ntb", "crw", "fht", "glhf",
-    "t64m", "sic", "dhd", "ev0", "odessey", "seed4u", "monolith", "sva", "xwt",
-    "bone", "pig", "gaz", "gtba", "amiable", "flux", "hybrid", "legion",
-    "remastered", "repack", "internal", "fanres", "proper", "rerip",
+    "group",
+    "yify",
+    "rarbg",
+    "rarbt",
+    "afk",
+    "ntb",
+    "crw",
+    "fht",
+    "glhf",
+    "t64m",
+    "sic",
+    "dhd",
+    "ev0",
+    "odessey",
+    "seed4u",
+    "monolith",
+    "sva",
+    "xwt",
+    "bone",
+    "pig",
+    "gaz",
+    "gtba",
+    "amiable",
+    "flux",
+    "hybrid",
+    "legion",
+    "remastered",
+    "repack",
+    "internal",
+    "fanres",
+    "proper",
+    "rerip",
 }
+
 
 def extract_imdb_id(filename: str | None) -> str | None:
     """IMDb id embedded in a filename ("Movie (2020) [tt1234567].mkv") — the
     exact-match key Radarr/Jellyfin use to skip fuzzy search entirely."""
     m = re.search(r"\b(tt\d{7})\b", filename or "")
     return m.group(1) if m else None
+
 
 def _clean_query(q: str, kind: str) -> str:
     """Strip release-name noise from a parsed title before searching TMDB.
@@ -96,10 +208,10 @@ def _clean_query(q: str, kind: str) -> str:
         kept.append(t)
     out = " ".join(kept).strip(" .")
     if kind == "tv":
-        out = re.sub(r"\bS?\d{1,2}E\d{1,3}\b", " ", out)   # stray SxxExx in folder names
+        out = re.sub(r"\bS?\d{1,2}E\d{1,3}\b", " ", out)  # stray SxxExx in folder names
     m = re.search(r"\s(\d{4})$", out)
-    if m and len(out) > 5:                                   # trailing bare year ("My Show 2020")
-        out = out[:m.start()].strip()
+    if m and len(out) > 5:  # trailing bare year ("My Show 2020")
+        out = out[: m.start()].strip()
     return re.sub(r"\s+", " ", out).strip(" .") or raw
 
 
@@ -147,7 +259,7 @@ def _year_from_date(date_str: Optional[str]) -> Optional[int]:
 
 def _normalize(result: dict, kind: str) -> dict:
     """Reduce a TMDB search hit to the fields the UI + match cache need."""
-    if not isinstance(result, dict):   # picker declined (no confident match)
+    if not isinstance(result, dict):  # picker declined (no confident match)
         return None
     title = (result.get("title") or result.get("name") or "").strip()
     date_field = "release_date" if kind == "movie" else "first_air_date"
@@ -166,13 +278,16 @@ def _normalize(result: dict, kind: str) -> dict:
 def _norm_title(s: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
+
 # Fraction of query tokens that must appear in a candidate's title to be
 # considered a real match. Guards against blind "results[0]" picks when a
 # query is too short or noisy for an exact normalized match.
 _SIM_THRESHOLD = 0.5
 
+
 def _token_set(s: str) -> set:
     return set(re.findall(r"[a-z0-9]+", (s or "").lower()))
+
 
 def _overlap(q: str, title: str) -> float:
     """Fraction of query tokens present in the candidate title (0..1)."""
@@ -180,6 +295,7 @@ def _overlap(q: str, title: str) -> float:
     if not qt:
         return 1.0
     return len(qt & _token_set(title)) / len(qt)
+
 
 def _title_keys(kind: str) -> tuple[str, str]:
     """(localized, original) title keys for a TMDB result dict."""
@@ -207,9 +323,7 @@ def _rank(r: dict, q: str, kind: str) -> tuple:
     what separates "Up" (2009) from "Up in the Air" (2009) when both titles
     contain every query token.
     """
-    return (_best_overlap(q, r, kind),
-            float(r.get("popularity") or 0),
-            float(r.get("vote_average") or 0))
+    return (_best_overlap(q, r, kind), float(r.get("popularity") or 0), float(r.get("vote_average") or 0))
 
 
 def _pick_movie(results: list, q: str, year: Optional[int]) -> Optional[dict]:
@@ -228,10 +342,12 @@ def _pick_movie(results: list, q: str, year: Optional[int]) -> Optional[dict]:
         same_year_exact = [r for r in exact if _year_from_date(r.get("release_date")) == year]
         if same_year_exact:
             return max(same_year_exact, key=lambda r: _rank(r, q, "movie"))
-        cands = [r for r in results
-                 if _year_from_date(r.get("release_date")) == year
-                 and _best_overlap(q, r, "movie") >= _SIM_THRESHOLD]
-        if cands:   # e.g. "John Wick" + 2023 → "John Wick: Chapter 4"
+        cands = [
+            r
+            for r in results
+            if _year_from_date(r.get("release_date")) == year and _best_overlap(q, r, "movie") >= _SIM_THRESHOLD
+        ]
+        if cands:  # e.g. "John Wick" + 2023 → "John Wick: Chapter 4"
             return max(cands, key=lambda r: _rank(r, q, "movie"))
     if exact:
         return max(exact, key=lambda r: _rank(r, q, "movie"))
@@ -241,6 +357,7 @@ def _pick_movie(results: list, q: str, year: Optional[int]) -> Optional[dict]:
     if len(results) == 1:
         return results[0]
     return None
+
 
 def _pick_tv(results: list, q: str) -> Optional[dict]:
     """Pick the best TV candidate: exact show name first, then the best ranked
@@ -258,8 +375,8 @@ def _pick_tv(results: list, q: str) -> Optional[dict]:
         return results[0]
     return {}
 
-def search_movie(api_key: str, title: str, year: int | None = None,
-                 language: str | None = None) -> dict | None:
+
+def search_movie(api_key: str, title: str, year: int | None = None, language: str | None = None) -> dict | None:
     """Best non-adult movie match for a parsed title (+ optional year).
     `language` (e.g. 'pl-PL') localizes titles/overviews/posters when TMDB has them."""
     params = {"api_key": api_key, "query": title[:120], "include_adult": "false"}
@@ -273,6 +390,7 @@ def search_movie(api_key: str, title: str, year: int | None = None,
     pick = _pick_movie(results, title, year) if results else None
     return _normalize(pick, "movie") if pick else None
 
+
 def search_tv(api_key: str, show: str, language: str | None = None) -> dict | None:
     """Best non-adult TV match for a show name (exact-name preference)."""
     params = {"api_key": api_key, "query": show[:120], "include_adult": "false"}
@@ -284,8 +402,8 @@ def search_tv(api_key: str, show: str, language: str | None = None) -> dict | No
     pick = _pick_tv(results, show) if results else None
     return _normalize(pick, "tv") if pick else None
 
-def _find_by_imdb(api_key: str, imdb_id: str, expect_kind: str = "movie",
-                  language: str | None = None) -> dict | None:
+
+def _find_by_imdb(api_key: str, imdb_id: str, expect_kind: str = "movie", language: str | None = None) -> dict | None:
     """Exact match via /find/{imdb_id}?external_source=imdb_id — zero ambiguity
     when the filename carries an IMDb id (the Radarr/Jellyfin path). Returns a
     normalized hit preferring `expect_kind`, or None when TMDB has no record."""
@@ -294,16 +412,19 @@ def _find_by_imdb(api_key: str, imdb_id: str, expect_kind: str = "movie",
         params["language"] = language
     _throttle()
     data = _http_json(f"{API_BASE}/find/{urllib.parse.quote(imdb_id)}?" + urllib.parse.urlencode(params))
-    pairs = (("movie_results", "movie"), ("tv_results", "tv")) if expect_kind == "movie" \
+    pairs = (
+        (("movie_results", "movie"), ("tv_results", "tv"))
+        if expect_kind == "movie"
         else (("tv_results", "tv"), ("movie_results", "movie"))
+    )
     for key, kind in pairs:
         hits = [r for r in (data.get(key) or []) if isinstance(r, dict) and not r.get("adult")]
         if hits:
             return _normalize(hits[0], kind)
     return None
 
-def _fetch_details(api_key: str, kind: str, tmdb_id: int,
-                   language: str | None = None) -> dict:
+
+def _fetch_details(api_key: str, kind: str, tmdb_id: int, language: str | None = None) -> dict:
     """Full record for display extras (genres/cast/runtime). Raises TmdbError on failure."""
     params = {"api_key": api_key, "append_to_response": "credits"}
     if language:
@@ -323,7 +444,10 @@ def test_connection(api_key: str) -> dict:
     """Cheap key validation via /configuration. Returns {ok, message}."""
     try:
         data = _http_json(API_BASE + "/configuration?api_key=" + urllib.parse.quote(api_key))
-        return {"ok": True, "message": f"Connected — base image URL {data.get('images', {}).get('base_url', '')}".strip()}
+        return {
+            "ok": True,
+            "message": f"Connected — base image URL {data.get('images', {}).get('base_url', '')}".strip(),
+        }
     except TmdbError as exc:
         msg = str(exc)
         if "401" in msg:
@@ -375,6 +499,7 @@ def _query_variants(q: str):
         seen.add(cur)
         yield cur
 
+
 def _lang_codes(language: str | None) -> str:
     """TMDB `include_image_language` value: 'pl,en,null' for a pl-PL library."""
     codes: list[str] = []
@@ -384,7 +509,7 @@ def _lang_codes(language: str | None) -> str:
             codes.append(base)
     if "en" not in codes:
         codes.append("en")
-    codes.append("null")     # textless posters — usually the prettiest
+    codes.append("null")  # textless posters — usually the prettiest
     return ",".join(codes)
 
 
@@ -401,8 +526,7 @@ def _pick_poster(api_key: str, kind: str, tmdb_id, language: str | None = None) 
     params = {"api_key": api_key, "include_image_language": _lang_codes(language)}
     _throttle()
     data = _http_json(f"{API_BASE}/{kind}/{tmdb_id}/images?" + urllib.parse.urlencode(params))
-    posters = [p for p in (data.get("posters") or [])
-               if isinstance(p, dict) and p.get("file_path")]
+    posters = [p for p in (data.get("posters") or []) if isinstance(p, dict) and p.get("file_path")]
     if not posters:
         return None
     want = (language or "").split("-")[0].lower()
@@ -415,9 +539,15 @@ def _pick_poster(api_key: str, kind: str, tmdb_id, language: str | None = None) 
     return min(posters, key=score)["file_path"]
 
 
-def fetch_match(api_key: str, kind: str, query: str, year: int | None = None,
-                image_dir: Path | None = None, language: str | None = None,
-                imdb_id: str | None = None) -> dict | None:
+def fetch_match(
+    api_key: str,
+    kind: str,
+    query: str,
+    year: int | None = None,
+    image_dir: Path | None = None,
+    language: str | None = None,
+    imdb_id: str | None = None,
+) -> dict | None:
     """Match one title against TMDB and (optionally) cache its artwork locally.
 
     Exact IMDb-id match (/find) is tried first when `imdb_id` is given — that is

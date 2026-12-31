@@ -50,7 +50,9 @@ class CinemetaProvider:
 
     def __init__(self, http: Any = None):
         self.http = http or HttpClient(
-            "cinemeta", {API_HOST, IMAGE_HOST}, min_interval=0.25,
+            "cinemeta",
+            {API_HOST, IMAGE_HOST},
+            min_interval=0.25,
         )
 
     @staticmethod
@@ -60,8 +62,7 @@ class CinemetaProvider:
     def _search(self, kind: str, query: str) -> list[dict]:
         if not query:
             return []
-        url = (f"{API_BASE}/catalog/{self._type(kind)}/top/"
-               f"search={urllib.parse.quote(query, safe='')}.json")
+        url = f"{API_BASE}/catalog/{self._type(kind)}/top/search={urllib.parse.quote(query, safe='')}.json"
         data = self.http.get_json(url)
         metas = data.get("metas") if isinstance(data, dict) else None
         out: list[dict] = []
@@ -71,15 +72,17 @@ class CinemetaProvider:
             imdb = str(raw.get("id") or raw.get("imdb_id") or "")
             if not _IMDB_RE.fullmatch(imdb):
                 continue
-            out.append(as_candidate(
-                title=raw.get("name") or "",
-                year=raw.get("releaseInfo"),
-                source_id=imdb,
-                poster_url=raw.get("poster") or "",
-                backdrop_url=raw.get("background") or "",
-                rating=None,
-                raw=raw,
-            ))
+            out.append(
+                as_candidate(
+                    title=raw.get("name") or "",
+                    year=raw.get("releaseInfo"),
+                    source_id=imdb,
+                    poster_url=raw.get("poster") or "",
+                    backdrop_url=raw.get("background") or "",
+                    rating=None,
+                    raw=raw,
+                )
+            )
         return out
 
     def _meta(self, kind: str, imdb_id: str) -> Optional[dict]:
@@ -138,8 +141,7 @@ class CinemetaProvider:
         title = str(data.get("name") or (candidate or {}).get("title") or "").strip()
         if not title:
             return None
-        imdb_id = (str(data.get("imdb_id") or data.get("id") or
-                        (candidate or {}).get("source_id") or "") or None)
+        imdb_id = str(data.get("imdb_id") or data.get("id") or (candidate or {}).get("source_id") or "") or None
         poster_url = str(data.get("poster") or (candidate or {}).get("poster_url") or "")
         backdrop_url = str(data.get("background") or (candidate or {}).get("backdrop_url") or "")
         rating = None
@@ -149,8 +151,7 @@ class CinemetaProvider:
                 rating = round(float(raw_rating), 1)
         except (TypeError, ValueError):
             rating = None
-        genres = [g for g in (data.get("genres") or data.get("genre") or [])
-                  if isinstance(g, str) and g]
+        genres = [g for g in (data.get("genres") or data.get("genre") or []) if isinstance(g, str) and g]
         cast = [c for c in (data.get("cast") or []) if isinstance(c, str) and c][:5]
 
         match = MetadataMatch(
@@ -185,15 +186,21 @@ class CinemetaProvider:
         try:
             self.http.get_json(f"{API_BASE}/manifest.json", force=True)
             return {
-                "id": self.id, "label": self.label, "ok": True,
-                "message": "Cinemeta reachable", "requires_key": False,
+                "id": self.id,
+                "label": self.label,
+                "ok": True,
+                "message": "Cinemeta reachable",
+                "requires_key": False,
                 "configured": True,
                 "latency_ms": int((time.monotonic() - started) * 1000),
             }
         except ProviderError as exc:
             return {
-                "id": self.id, "label": self.label, "ok": False,
-                "message": str(exc), "requires_key": False,
+                "id": self.id,
+                "label": self.label,
+                "ok": False,
+                "message": str(exc),
+                "requires_key": False,
                 "configured": True,
                 "latency_ms": int((time.monotonic() - started) * 1000),
             }

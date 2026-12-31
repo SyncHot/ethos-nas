@@ -14,6 +14,7 @@ Covers:
 
 Run:  .venv/bin/python tests/test_tmdb.py
 """
+
 import contextlib
 import json
 import os
@@ -46,6 +47,7 @@ def main() -> int:
 
     # ── B. gated candidate picking ────────────────────────────────────────
     print("B. _pick_movie / _pick_tv")
+
     def R(title, date):
         return {"title": title, "release_date": date}
 
@@ -88,27 +90,27 @@ def main() -> int:
 
     # ── D. _sanitize_tmdb partial patches ─────────────────────────────────
     print("D. _sanitize_tmdb")
-    prev = {"api_key": "stored-key-abc", "auto_fetch": False, "language": "pl-PL",
-            "provider": "auto"}
+    prev = {"api_key": "stored-key-abc", "auto_fetch": False, "language": "pl-PL", "provider": "auto"}
     out = _sanitize_tmdb({"language": "en-US"}, prev)
     check("partial: key kept", out["api_key"] == "stored-key-abc")
     check("partial: auto_fetch=False kept (not reset to True)", out["auto_fetch"] is False)
     check("partial: language updated", out["language"] == "en-US")
     check("partial: provider kept", out["provider"] == "auto")
 
-    out = _sanitize_tmdb({"language": "pl_PL"}, prev)   # underscore, not a TMDB code
+    out = _sanitize_tmdb({"language": "pl_PL"}, prev)  # underscore, not a TMDB code
     check("invalid language keeps previous", out["language"] == "pl-PL")
-    out = _sanitize_tmdb({"language": ""}, prev)        # empty → keep previous
+    out = _sanitize_tmdb({"language": ""}, prev)  # empty → keep previous
     check("empty language keeps previous", out["language"] == "pl-PL")
-    out = _sanitize_tmdb({"provider": "bogus"}, prev)   # invalid provider ignored
+    out = _sanitize_tmdb({"provider": "bogus"}, prev)  # invalid provider ignored
     check("invalid provider keeps previous", out["provider"] == "auto")
     out = _sanitize_tmdb({"provider": "keyless", "clear_key": True}, prev)
     check("provider updates", out["provider"] == "keyless")
     check("clear_key removes the key", out["api_key"] == "")
-    out = _sanitize_tmdb(None, prev)                    # no section at all
-    check("missing section keeps everything",
-          out == {"api_key": "stored-key-abc", "auto_fetch": False,
-                  "language": "pl-PL", "provider": "auto"})
+    out = _sanitize_tmdb(None, prev)  # no section at all
+    check(
+        "missing section keeps everything",
+        out == {"api_key": "stored-key-abc", "auto_fetch": False, "language": "pl-PL", "provider": "auto"},
+    )
 
     # ── E. live TMDB (needs a stored key) ─────────────────────────────────
     cfg_file = Path(os.environ.get("ETHOS_DATA_DIR", "backend/data")) / "video_station_config.json"
@@ -131,16 +133,26 @@ def main() -> int:
 
     m_pl = t.search_movie(key, "Interstellar", 2014, language="pl-PL")
     m_en = t.search_movie(key, "Interstellar", 2014)
-    check("localized search matches same movie",
-          bool(m_pl and m_en and m_pl["tmdb_id"] == m_en["tmdb_id"] == 157336),
-          f"pl={m_pl and m_pl.get('title')!r} en={m_en and m_en.get('title')!r}")
+    check(
+        "localized search matches same movie",
+        bool(m_pl and m_en and m_pl["tmdb_id"] == m_en["tmdb_id"] == 157336),
+        f"pl={m_pl and m_pl.get('title')!r} en={m_en and m_en.get('title')!r}",
+    )
 
     with tempfile.TemporaryDirectory(prefix="ethos-tmdb-test-") as td:
         fm = t.fetch_match(key, "movie", "Inception", 2010, Path(td), language="pl-PL", imdb_id="tt1375666")
         check("fetch_match via IMDb id", bool(fm and fm["tmdb_id"] == 27205), str(fm)[:120])
         if fm:
-            check("detail extras: genres non-empty", isinstance(fm.get("genres"), list) and len(fm["genres"]) >= 2, str(fm.get("genres")))
-            check("detail extras: cast non-empty", isinstance(fm.get("cast"), list) and len(fm["cast"]) >= 3, str((fm.get("cast") or [])[:3]))
+            check(
+                "detail extras: genres non-empty",
+                isinstance(fm.get("genres"), list) and len(fm["genres"]) >= 2,
+                str(fm.get("genres")),
+            )
+            check(
+                "detail extras: cast non-empty",
+                isinstance(fm.get("cast"), list) and len(fm["cast"]) >= 3,
+                str((fm.get("cast") or [])[:3]),
+            )
             pf = fm.get("poster_file")
             poster_ok = bool(pf) and (Path(td) / pf).is_file() and (Path(td) / pf).stat().st_size > 10_000
             check("original-size poster downloaded locally", poster_ok, f"file={pf!r}")

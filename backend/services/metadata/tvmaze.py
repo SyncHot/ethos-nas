@@ -42,7 +42,9 @@ class TvmazeProvider:
 
     def __init__(self, http: Any = None):
         self.http = http or HttpClient(
-            "tvmaze", {API_HOST, IMAGE_HOST}, min_interval=0.5,
+            "tvmaze",
+            {API_HOST, IMAGE_HOST},
+            min_interval=0.5,
         )
 
     def _search(self, query: str) -> list[dict]:
@@ -56,15 +58,17 @@ class TvmazeProvider:
             if not isinstance(show, dict) or not show.get("id"):
                 continue
             image = show.get("image") or {}
-            out.append(as_candidate(
-                title=show.get("name") or "",
-                year=show.get("premiered"),
-                source_id=str(show.get("id")),
-                poster_url=image.get("original") or image.get("medium") or "",
-                rating=(show.get("rating") or {}).get("average"),
-                popularity=show.get("weight") or 0,
-                raw=show,
-            ))
+            out.append(
+                as_candidate(
+                    title=show.get("name") or "",
+                    year=show.get("premiered"),
+                    source_id=str(show.get("id")),
+                    poster_url=image.get("original") or image.get("medium") or "",
+                    rating=(show.get("rating") or {}).get("average"),
+                    popularity=show.get("weight") or 0,
+                    raw=show,
+                )
+            )
         return out
 
     def _lookup_imdb(self, imdb_id: str) -> Optional[dict]:
@@ -139,11 +143,14 @@ class TvmazeProvider:
             year=parse_year(detail.get("premiered") or show.get("premiered")),
             rating=((detail.get("rating") or show.get("rating") or {}).get("average")),
             overview=strip_html(detail.get("summary") or show.get("summary")),
-            genres=[g for g in (detail.get("genres") or show.get("genres") or [])
-                    if isinstance(g, str) and g],
+            genres=[g for g in (detail.get("genres") or show.get("genres") or []) if isinstance(g, str) and g],
             cast=cast,
-            runtime=parse_runtime(detail.get("averageRuntime") or detail.get("runtime")
-                                  or show.get("averageRuntime") or show.get("runtime")),
+            runtime=parse_runtime(
+                detail.get("averageRuntime")
+                or detail.get("runtime")
+                or show.get("averageRuntime")
+                or show.get("runtime")
+            ),
             imdb_id=externals.get("imdb"),
             language="en",
             poster_url=poster_url,
@@ -159,15 +166,21 @@ class TvmazeProvider:
         try:
             self.http.get_json(f"{API_BASE}/shows/1", force=True)
             return {
-                "id": self.id, "label": self.label, "ok": True,
-                "message": "TVmaze reachable", "requires_key": False,
+                "id": self.id,
+                "label": self.label,
+                "ok": True,
+                "message": "TVmaze reachable",
+                "requires_key": False,
                 "configured": True,
                 "latency_ms": int((time.monotonic() - started) * 1000),
             }
         except ProviderError as exc:
             return {
-                "id": self.id, "label": self.label, "ok": False,
-                "message": str(exc), "requires_key": False,
+                "id": self.id,
+                "label": self.label,
+                "ok": False,
+                "message": str(exc),
+                "requires_key": False,
                 "configured": True,
                 "latency_ms": int((time.monotonic() - started) * 1000),
             }

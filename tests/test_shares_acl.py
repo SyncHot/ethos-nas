@@ -46,13 +46,18 @@ def main() -> int:
 
         with tempfile.TemporaryDirectory() as shared_dir:
             created = ss.add_share(
-                "Media", shared_dir, read_users=["alice"], write_users=["@storage"],
-                create_mask="644", directory_mask="0750",
+                "Media",
+                shared_dir,
+                read_users=["alice"],
+                write_users=["@storage"],
+                create_mask="644",
+                directory_mask="0750",
             )
         check("share creation reports success", created["status"] == "added")
         section = saved["config"]["Media"]
-        check("ACL limits valid users to selected identities",
-              section["valid users"] == "alice @storage", dict(section))
+        check(
+            "ACL limits valid users to selected identities", section["valid users"] == "alice @storage", dict(section)
+        )
         check("read users become read-only entries", section["read list"] == "alice", dict(section))
         check("write users become write entries", section["write list"] == "@storage", dict(section))
         check("custom ACLs default to read-only", section["read only"] == "yes", dict(section))
@@ -61,9 +66,11 @@ def main() -> int:
 
         listed = ss.get_shares()
         media = next(item for item in listed if item["name"] == "Media")
-        check("share listing exposes ACL arrays", media["read_users"] == ["alice"]
-              and media["write_users"] == ["@storage"], str(media))
-
+        check(
+            "share listing exposes ACL arrays",
+            media["read_users"] == ["alice"] and media["write_users"] == ["@storage"],
+            str(media),
+        )
 
         config["PercentPath"] = {"path": "/srv/%U/%S", "read only": "yes"}
         parsed = ss.get_shares()
@@ -101,11 +108,15 @@ def main() -> int:
         check("guest access cannot be combined with valid users", guest_acl_rejected)
 
         legacy = ss._parse_valid_users("alice, DOMAIN\\user, %U")
-        check("safe legacy Samba valid_users tokens remain supported",
-              legacy == ["alice", "DOMAIN\\user", "%U"], str(legacy))
+        check(
+            "safe legacy Samba valid_users tokens remain supported",
+            legacy == ["alice", "DOMAIN\\user", "%U"],
+            str(legacy),
+        )
 
         def missing_user(_name):
             raise KeyError(_name)
+
         pwd.getpwnam = missing_user
         try:
             ss.update_share("Media", read_users=["unknown"])

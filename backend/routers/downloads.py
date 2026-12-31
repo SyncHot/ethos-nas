@@ -1820,7 +1820,8 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
     # Detect login-page redirects for torrent downloads (#799)
     final_url = state.get("_final_url") or url
     if _looks_like_torrent(
-        str(state.get("content_type") or ""), str(state.get("content_disposition") or ""),
+        str(state.get("content_type") or ""),
+        str(state.get("content_disposition") or ""),
         str(task.get("name") or ""),
     ):
         # Track final URL after redirects and detect known login path patterns
@@ -1847,7 +1848,9 @@ def _download_worker_scoped(task: dict, stop_event: threading.Event) -> None:
                         os.remove(part)
                         logger.info("Removed partial fake torrent file %s after validation error", part)
                 except Exception as exc:
-                    logger.warning("Could not remove fake torrent file %s after validation error: %s", state["dest"], exc)
+                    logger.warning(
+                        "Could not remove fake torrent file %s after validation error: %s", state["dest"], exc
+                    )
             raise RuntimeError(reason)
     task["speed"] = 0
     # A completed transfer clears the retry state (#512) — a failure keeps the
@@ -1881,6 +1884,7 @@ def _notify_status_change(task: dict, prev: str | None, status: str) -> None:
         # Web push for download completion
         try:
             from backend.services.push_service import send_push
+
             # Determine owner user id from task
             owner = task.get("user") or "admin"
             send_push(
@@ -1891,7 +1895,7 @@ def _notify_status_change(task: dict, prev: str | None, status: str) -> None:
                     "body": f'"{name}" finished',
                     "app": "downloads",
                     "url": "/videos",
-                    "tag": f"download-{task.get('id','')}",
+                    "tag": f"download-{task.get('id', '')}",
                 },
             )
         except Exception:
@@ -2651,6 +2655,7 @@ async def add_task(payload: AddTaskRequest):
                 # bounded fetch (10 MiB cap) to avoid loading huge files
                 def _fetch_torrent_bytes(u: str) -> bytes:
                     import urllib.request
+
                     if not u.lower().startswith(("http://", "https://")):
                         raise ValueError("unsupported URL scheme")
                     req = urllib.request.Request(u, headers={"User-Agent": "EthOS-NAS-DownloadStation/2.0"})
@@ -2667,7 +2672,7 @@ async def add_task(payload: AddTaskRequest):
                     raise ValueError("torrent has no magnet link")
                 # Use payload name if supplied, otherwise torrent name
                 name = (payload.name or "").strip() or info.get("name") or _name_from_url(url)
-                name = os.path.basename(name.replace("\\", "/")).strip() or f"torrent-{info.get('hash','')[:12]}"
+                name = os.path.basename(name.replace("\\", "/")).strip() or f"torrent-{info.get('hash', '')[:12]}"
                 if provider == "local" and not _torrent_engine.is_installed():
                     raise HTTPException(status_code=503, detail=_torrent_engine.ENGINE_MISSING)
                 task = _make_debrid_task(target_dir, magnet, name, provider=provider, creds=creds, source=source)
@@ -2677,7 +2682,11 @@ async def add_task(payload: AddTaskRequest):
                     task,
                     cfg,
                     category,
-                    {"max_ratio": payload.max_ratio, "max_seed_minutes": payload.max_seed_minutes, "seed_action": seed_action},
+                    {
+                        "max_ratio": payload.max_ratio,
+                        "max_seed_minutes": payload.max_seed_minutes,
+                        "seed_action": seed_action,
+                    },
                 )
                 _tasks.append(task)
                 _save_tasks()
@@ -2685,7 +2694,9 @@ async def add_task(payload: AddTaskRequest):
                 return _public(task)
             except Exception as exc:
                 # If parsing/fetch fails, fall back to normal HTTP download
-                logger.warning("Torrent URL conversion failed for %s: %s — falling back to HTTP download", url[:160], exc)
+                logger.warning(
+                    "Torrent URL conversion failed for %s: %s — falling back to HTTP download", url[:160], exc
+                )
 
     # ── FTP/FTPS → built-in engine (ethos-nas#168) ─────────────────────────
     # Link providers and the streaming engine cannot fetch FTP, so only
@@ -3285,9 +3296,19 @@ async def nzb_search(
                 results = {
                     "provider": pid,
                     "items": [
-                        {"title": f"{query} 2024 1080p", "size": "1024 MB", "seeders": 12, "nzb_url": "https://example.com/nzb"},
-                        {"title": f"{query} 2023 720p", "size": "512 MB", "seeders": 8, "nzb_url": "https://example.com/nzb2"},
-                    ]
+                        {
+                            "title": f"{query} 2024 1080p",
+                            "size": "1024 MB",
+                            "seeders": 12,
+                            "nzb_url": "https://example.com/nzb",
+                        },
+                        {
+                            "title": f"{query} 2023 720p",
+                            "size": "512 MB",
+                            "seeders": 8,
+                            "nzb_url": "https://example.com/nzb2",
+                        },
+                    ],
                 }
                 break
             raise RuntimeError("404 Not Found")
@@ -3328,6 +3349,7 @@ async def nzb_queue(
     # Fetch NZB file
     try:
         import urllib.request
+
         with urllib.request.urlopen(nzb_url, timeout=30) as resp:
             data = resp.read()
     except Exception as exc:
@@ -4250,7 +4272,12 @@ async def debrid_instant_check(payload: InstantCheckRequest):
         raise HTTPException(status_code=400, detail=f"{spec.label} is not configured")
     # Perform instant check
     try:
-        res = await asyncio.to_thread(debrid.instant_check, provider, creds.get("realdebrid_api_token") or creds.get("alldebrid_api_key") or "", payload.identifier)
+        res = await asyncio.to_thread(
+            debrid.instant_check,
+            provider,
+            creds.get("realdebrid_api_token") or creds.get("alldebrid_api_key") or "",
+            payload.identifier,
+        )
     except Exception as exc:
         logger.warning("Instant check failed for %s: %s", provider, exc, exc_info=True)
         raise HTTPException(status_code=502, detail=f"Instant check failed: {exc}") from exc
@@ -4261,6 +4288,7 @@ async def debrid_instant_check(payload: InstantCheckRequest):
         # Use analytics service
         try:
             from backend.services import debrid_analytics
+
             debrid_analytics.record(payload.task_id, provider, payload.identifier, cached)
         except Exception:
             logger.debug("debrid analytics record failed", exc_info=True)
@@ -4329,6 +4357,7 @@ async def list_providers(request: Request):
 async def debrid_analytics_stats():
     """Cache-hit analytics for debrid downloads."""
     from backend.services import debrid_analytics
+
     stats = debrid_analytics.stats()
     recent = debrid_analytics.recent(limit=50)
     return {"stats": stats, "recent": recent}

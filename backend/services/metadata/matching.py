@@ -103,8 +103,7 @@ def as_candidate(
     }
 
 
-def pick_candidate(candidates: list[dict], query: str,
-                   year: Optional[int] = None, kind: str = "movie") -> dict:
+def pick_candidate(candidates: list[dict], query: str, year: Optional[int] = None, kind: str = "movie") -> dict:
     """Pick the safest candidate using the existing gated TMDB logic.
 
     Candidates are mapped into TMDB-shaped dictionaries so there is exactly one
@@ -116,23 +115,26 @@ def pick_candidate(candidates: list[dict], query: str,
     for candidate in candidates:
         raw = candidate.get("raw") or {}
         if kind == "tv":
-            shaped.append({
-                "name": candidate.get("title") or raw.get("name") or "",
-                "original_name": raw.get("original_name"),
-                "popularity": candidate.get("popularity") or 0,
-                "vote_average": candidate.get("rating") or 0,
-                "_candidate": candidate,
-            })
+            shaped.append(
+                {
+                    "name": candidate.get("title") or raw.get("name") or "",
+                    "original_name": raw.get("original_name"),
+                    "popularity": candidate.get("popularity") or 0,
+                    "vote_average": candidate.get("rating") or 0,
+                    "_candidate": candidate,
+                }
+            )
         else:
             year_value = candidate.get("year")
-            shaped.append({
-                "title": candidate.get("title") or raw.get("title") or "",
-                "original_title": raw.get("original_title"),
-                "release_date": f"{year_value}-01-01" if year_value else None,
-                "popularity": candidate.get("popularity") or 0,
-                "vote_average": candidate.get("rating") or 0,
-                "_candidate": candidate,
-            })
-    picked = (tmdb_service._pick_tv(shaped, query) if kind == "tv"
-              else tmdb_service._pick_movie(shaped, query, year))
+            shaped.append(
+                {
+                    "title": candidate.get("title") or raw.get("title") or "",
+                    "original_title": raw.get("original_title"),
+                    "release_date": f"{year_value}-01-01" if year_value else None,
+                    "popularity": candidate.get("popularity") or 0,
+                    "vote_average": candidate.get("rating") or 0,
+                    "_candidate": candidate,
+                }
+            )
+    picked = tmdb_service._pick_tv(shaped, query) if kind == "tv" else tmdb_service._pick_movie(shaped, query, year)
     return picked["_candidate"] if picked else {}
