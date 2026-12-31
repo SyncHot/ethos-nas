@@ -103,7 +103,9 @@ def as_candidate(
     }
 
 
-def pick_candidate(candidates: list[dict], query: str, year: Optional[int] = None, kind: str = "movie") -> Optional[dict]:
+def pick_candidate(
+    candidates: list[dict], query: str, year: Optional[int] = None, kind: str = "movie"
+) -> Optional[dict]:
     """Pick the safest candidate using the existing gated TMDB logic.
 
     Candidates are mapped into TMDB-shaped dictionaries so there is exactly one
