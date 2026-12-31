@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.5] - 2026-12-31
+
+### Changed
+
+- fix(routers): pyright type fixes for access_control, system_os_image, video_station, editor_ssh (#893)
+- ci(release): verify historical signed-index entry and drop duplicate suite (#915)
+- test(release): guard historical index entry match (#915)
+- ci(release): verify historical signed-index entry and drop duplicate suite (#915)
+
 ## [2.97.4] - 2026-12-31
 
 ### Changed
