@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T14:55:50+00:00",
+  "generated_at": "2026-12-31T15:07:49+00:00",
   "latest": {
-    "version": "2.97.1",
-    "git_sha": "8caeaba",
-    "git_sha_full": "8caeabadb24cbcde3fdcc1f4a8c90985b1bfdf7e",
-    "build": 1885,
-    "released_at": "2026-12-31T14:55:50+00:00",
-    "notes": "System: OS package updates and Repair packages no longer fail with Read-only file system",
-    "artifact": "dist/v2.97.1.tar.gz",
-    "sha256": "2f4f71c5cbbb4cc9a17a11dec203c1911fafe0bc27eea2da64bd1022c5a7fe4f",
-    "artifact_size": 14816291
+    "version": "2.97.2",
+    "git_sha": "da7ea567",
+    "git_sha_full": "da7ea567bb3cfeb18bef0cf3c14472540da667b0",
+    "build": 1888,
+    "released_at": "2026-12-31T15:07:49+00:00",
+    "notes": "v2.97.2: fix(storage): give RAID replace selects accessible names (#661 regression)",
+    "artifact": "dist/v2.97.2.tar.gz",
+    "sha256": "9e0dfeeb2e3b98564aaefb51d4cad1a490fccbc4f206ffa7be14245b654d42e7",
+    "artifact_size": 14816406
   },
   "releases": [
+    {
+      "version": "2.97.2",
+      "git_sha": "da7ea567",
+      "git_sha_full": "da7ea567bb3cfeb18bef0cf3c14472540da667b0",
+      "build": 1888,
+      "released_at": "2026-12-31T15:07:49+00:00",
+      "notes": "v2.97.2: fix(storage): give RAID replace selects accessible names (#661 regression)",
+      "artifact": "dist/v2.97.2.tar.gz",
+      "sha256": "9e0dfeeb2e3b98564aaefb51d4cad1a490fccbc4f206ffa7be14245b654d42e7",
+      "artifact_size": 14816406
+    },
     {
       "version": "2.97.1",
       "git_sha": "8caeaba",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "9b4dfd2b6900721d083aa068a797c17ac5e2b4d7d4ef0aa13fa855ec1c55cc93",
       "artifact_size": 14777396
-    },
-    {
-      "version": "2.93.15",
-      "git_sha": "42db39f",
-      "git_sha_full": "42db39fe17f5f0b5b5484887582ee4701bbd4f4f",
-      "build": 1775,
-      "released_at": "2026-12-30T05:21:27+00:00",
-      "notes": "",
-      "artifact": "dist/v2.93.15.tar.gz",
-      "sha256": "1961d69cebdb62e6e71d3817d06add42283de1f028dc7e5a4dee518368dd0e4a",
-      "artifact_size": 14776968
     }
   ]
 }
