@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T21:17:04+00:00",
+  "generated_at": "2026-12-31T21:48:30+00:00",
   "latest": {
-    "version": "2.100.0",
-    "git_sha": "91966a02",
-    "git_sha_full": "91966a0281f431f078af1b7700ab0e7915a06b86",
-    "build": 1939,
-    "released_at": "2026-12-31T21:17:04+00:00",
-    "notes": "v2.100.0: chore(#690): commit leftover ticket changes; feat(podcast): replace placeholder test with real behavioral test (#690); chore(#690): commit leftover ticket changes",
-    "artifact": "dist/v2.100.0.tar.gz",
-    "sha256": "0a51f4658ba88b0018af329216eb16c038f6a8e3ce4e1f23ffc0e15606e713ee",
-    "artifact_size": 14824668
+    "version": "2.101.0",
+    "git_sha": "c9209273",
+    "git_sha_full": "c920927304735f4aec07dfccbcafaa2eaf10f414",
+    "build": 1948,
+    "released_at": "2026-12-31T21:48:30+00:00",
+    "notes": "v2.101.0: feat(remote-access): replace placeholder UI test with real behavioral test (#696); chore(#696): commit leftover ticket changes; fix(test): relax loading placeholder check for flaky UI test (#696)",
+    "artifact": "dist/v2.101.0.tar.gz",
+    "sha256": "d6daf335e50ff172431b3b532793f47173b8559a7b509b1048bddc8f2be66061",
+    "artifact_size": 14826662
   },
   "releases": [
+    {
+      "version": "2.101.0",
+      "git_sha": "c9209273",
+      "git_sha_full": "c920927304735f4aec07dfccbcafaa2eaf10f414",
+      "build": 1948,
+      "released_at": "2026-12-31T21:48:30+00:00",
+      "notes": "v2.101.0: feat(remote-access): replace placeholder UI test with real behavioral test (#696); chore(#696): commit leftover ticket changes; fix(test): relax loading placeholder check for flaky UI test (#696)",
+      "artifact": "dist/v2.101.0.tar.gz",
+      "sha256": "d6daf335e50ff172431b3b532793f47173b8559a7b509b1048bddc8f2be66061",
+      "artifact_size": 14826662
+    },
     {
       "version": "2.100.0",
       "git_sha": "91966a02",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "fa5478a33a631afb6bd26b4c055adba0c327f92fafd18379b6af6a434b46257d",
       "artifact_size": 14786289
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "6345228a",
-      "git_sha_full": "6345228a5f1282ea56dd0f68204f7211e6ba200d",
-      "build": 1820,
-      "released_at": "2026-12-30T18:43:27+00:00",
-      "notes": "Auto-release for ticket #96840",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "1e2c690a1f593f98ae81c5606d27a37168230d06da2f34aecf1c9544d474192b",
-      "artifact_size": 14786183
     }
   ]
 }
