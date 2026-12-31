@@ -119,8 +119,8 @@ def get_pool_stats(pool: str) -> Dict:
         parts = line.split()
         if len(parts) < 4:
             continue
-        prop = parts[2]
-        val = parts[3]
+        prop = parts[1]
+        val = parts[2]
         if prop == "compression":
             stats["compression"] = val
         elif prop == "dedup":

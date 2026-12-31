@@ -122,7 +122,7 @@ def test_get_pool_stats():
 
     def fake_run(cmd, timeout=30):
         if cmd[:2] == ["zpool", "get"]:
-            return _cp(returncode=0, stdout="tank\tall\tcompression\toff\ntank\tall\tcompression\ton\ntank\tall\tdedup\toff\ntank\tall\tautoexpand\toff\n")
+            return _cp(returncode=0, stdout="tank\tcompression\toff\tlocal\ntank\tcompression\ton\tlocal\ntank\tdedup\toff\tlocal\ntank\tautoexpand\toff\tlocal\n")
         return real_run(cmd, timeout)
 
     zfs_service._run = fake_run
