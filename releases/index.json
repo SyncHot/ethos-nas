@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T21:48:30+00:00",
+  "generated_at": "2026-12-31T22:54:14+00:00",
   "latest": {
-    "version": "2.101.0",
-    "git_sha": "c9209273",
-    "git_sha_full": "c920927304735f4aec07dfccbcafaa2eaf10f414",
-    "build": 1948,
-    "released_at": "2026-12-31T21:48:30+00:00",
-    "notes": "v2.101.0: feat(remote-access): replace placeholder UI test with real behavioral test (#696); chore(#696): commit leftover ticket changes; fix(test): relax loading placeholder check for flaky UI test (#696)",
-    "artifact": "dist/v2.101.0.tar.gz",
-    "sha256": "d6daf335e50ff172431b3b532793f47173b8559a7b509b1048bddc8f2be66061",
-    "artifact_size": 14826662
+    "version": "2.102.0",
+    "git_sha": "4992a778",
+    "git_sha_full": "4992a7783775cc679bcfdf6de9f4876dc6c69c42",
+    "build": 1958,
+    "released_at": "2026-12-31T22:54:14+00:00",
+    "notes": "v2.102.0: chore(#672): commit leftover ticket changes; feat(backup): add VM verify support and improve tests (#672); chore(#671): commit leftover ticket changes",
+    "artifact": "dist/v2.102.0.tar.gz",
+    "sha256": "46b7b37486587f343f416c3c45b4c5bb75a8f62a64b81eaf22236c8f822755a3",
+    "artifact_size": 14831315
   },
   "releases": [
+    {
+      "version": "2.102.0",
+      "git_sha": "4992a778",
+      "git_sha_full": "4992a7783775cc679bcfdf6de9f4876dc6c69c42",
+      "build": 1958,
+      "released_at": "2026-12-31T22:54:14+00:00",
+      "notes": "v2.102.0: chore(#672): commit leftover ticket changes; feat(backup): add VM verify support and improve tests (#672); chore(#671): commit leftover ticket changes",
+      "artifact": "dist/v2.102.0.tar.gz",
+      "sha256": "46b7b37486587f343f416c3c45b4c5bb75a8f62a64b81eaf22236c8f822755a3",
+      "artifact_size": 14831315
+    },
     {
       "version": "2.101.0",
       "git_sha": "c9209273",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "6199d4b81898de1b56c3ed5978cae21a664991f0350aba1081def7de4fb36222",
       "artifact_size": 14785517
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "d2bd03df",
-      "git_sha_full": "d2bd03df64811858c02b5a670e0112c9518eef7f",
-      "build": 1821,
-      "released_at": "2026-12-30T22:15:25+00:00",
-      "notes": "Auto-release for ticket #32012",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "fa5478a33a631afb6bd26b4c055adba0c327f92fafd18379b6af6a434b46257d",
-      "artifact_size": 14786289
     }
   ]
 }
