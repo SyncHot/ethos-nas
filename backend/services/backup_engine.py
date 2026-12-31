@@ -672,6 +672,25 @@ async def verify_generation(schedule: dict, generation: str, *, deep: bool, op: 
     if schedule.get("type") == "packages":
         return await _verify_packages(gen_dir, manifest, result, deep=deep, schedule=schedule)
 
+    if schedule.get("type") == "vm":
+        disks_dir = os.path.join(gen_dir, "disks")
+        if not os.path.isdir(disks_dir):
+            return {**result, "status": "failed", "detail": "VM disks directory missing"}
+        vm_id = schedule.get("options", {}).get("vm_id")
+        if not vm_id:
+            return {**result, "status": "failed", "detail": "VM schedule missing options.vm_id"}
+        disk_path = os.path.join(disks_dir, f"{safe_name(vm_id)}.qcow2")
+        if not os.path.isfile(disk_path):
+            return {**result, "status": "failed", "detail": f"VM disk backup file missing for {vm_id}"}
+        if deep:
+            try:
+                with open(disk_path, "rb") as f:
+                    f.read(1)
+            except Exception:
+                return {**result, "status": "failed", "detail": "VM disk backup file unreadable"}
+        result["status"] = "ok"
+        return result
+
     projects = (manifest.get("docker") or {}).get("projects") or []
     if not projects:
         return {**result, "status": "failed", "detail": "Manifest lists no compose projects"}
