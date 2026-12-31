@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T16:17:16+00:00",
+  "generated_at": "2026-12-31T16:31:20+00:00",
   "latest": {
-    "version": "2.97.5",
-    "git_sha": "91847f0d",
-    "git_sha_full": "91847f0d2600c34117d41f10326b11379a7228d5",
-    "build": 1901,
-    "released_at": "2026-12-31T16:17:16+00:00",
-    "notes": "v2.97.5: fix(routers): pyright type fixes for access_control, system_os_image, video_station, editor_ssh (#893); ci(release): verify historical signed-index entry and drop duplicate suite (#915); test(release): guard historical index entry match (#915)",
-    "artifact": "dist/v2.97.5.tar.gz",
-    "sha256": "15e4b5ed52054b8f5141faa14bb621db1745049d635c3c0e8b3d69bd40f23a7b",
-    "artifact_size": 14816939
+    "version": "2.97.6",
+    "git_sha": "fb182f9b",
+    "git_sha_full": "fb182f9b9d240e293de60fb074c573ffcf1d8030",
+    "build": 1904,
+    "released_at": "2026-12-31T16:31:20+00:00",
+    "notes": "v2.97.6: fix(services): pyright type fixes for USB/Docker/image/shares (issue #894)",
+    "artifact": "dist/v2.97.6.tar.gz",
+    "sha256": "455694df2d2cb9b0bf764309eaa06e4fcd28a406ac9b9d4acafa45ae28d740a7",
+    "artifact_size": 14817158
   },
   "releases": [
+    {
+      "version": "2.97.6",
+      "git_sha": "fb182f9b",
+      "git_sha_full": "fb182f9b9d240e293de60fb074c573ffcf1d8030",
+      "build": 1904,
+      "released_at": "2026-12-31T16:31:20+00:00",
+      "notes": "v2.97.6: fix(services): pyright type fixes for USB/Docker/image/shares (issue #894)",
+      "artifact": "dist/v2.97.6.tar.gz",
+      "sha256": "455694df2d2cb9b0bf764309eaa06e4fcd28a406ac9b9d4acafa45ae28d740a7",
+      "artifact_size": 14817158
+    },
     {
       "version": "2.97.5",
       "git_sha": "91847f0d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "5064e18788bae22a3c7b232919c84e645cebe8d830ca0276cc2286fcf3c18a92",
       "artifact_size": 14780123
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "e987a41d",
-      "git_sha_full": "e987a41d025d2fb57551d93113efac0b88b318fa",
-      "build": 1792,
-      "released_at": "2026-12-30T10:58:23+00:00",
-      "notes": "Auto-release for ticket #32164",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "52babe9f8dc85f7b5b1a921de9b3db8cc073a48a4c6f114895f3dc85614c87bc",
-      "artifact_size": 14780171
     }
   ]
 }
