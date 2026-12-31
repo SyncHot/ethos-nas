@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.95.0] - 2026-12-31
+
+### Changed
+
+- fix(types): clear two baseline pyright errors and lower the ratchet baseline (epic #901)
+- feat(pack): ethos-pack auto — one-command catalog publish + orchestrator sweep (#906)
+- ci(release): skip the GitHub tag push when the tag is already mirrored (#903)
+
 ## [2.94.1] - 2026-12-31
 
 ### Changed
