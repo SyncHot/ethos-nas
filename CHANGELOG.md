@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.102.2] - 2027-01-01
+
+### Changed
+
+- fix(test): update remote access wizard UI test to expect card removed per QA #636
+- fix(network): remove remote access card from Network app to match QA #636 order
+
 ## [2.102.1] - 2027-01-01
 
 ### Changed
