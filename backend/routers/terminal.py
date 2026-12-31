@@ -456,17 +456,16 @@ def _reap_tmux_sessions() -> None:
             subprocess.run([*prefix, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
         logger.info("Reaped stale terminal session %s (%.0f h idle)", name, age / 3600)
 
-def _send_tmux_capture(websocket, tmux_session: str) -> None:
-    """Send existing tmux pane content to the client on attach (#740).
+def _capture_tmux_pane(tmux_session: str) -> str:
+    """Return existing tmux pane content for attach-time scrollback (#740).
 
-    Captures the pane with `tmux capture-pane -p -t <session>` and sends the
-    text to the websocket. This restores scrollback history for xterm.js now
-    that alternate-screen sequences are stripped client-side. Errors are ignored
-    — the live PTY stream will still start.
+    Captures the pane with `tmux capture-pane -p -t <session>`. This restores
+    scrollback history for xterm.js now that alternate-screen sequences are
+    stripped client-side. Errors are ignored — the live PTY stream still starts.
     """
     prefix = _tmux_prefix()
     if not prefix:
-        return
+        return ""
     try:
         out = subprocess.run(
             [*prefix, "capture-pane", "-p", "-t", tmux_session],
@@ -476,16 +475,22 @@ def _send_tmux_capture(websocket, tmux_session: str) -> None:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return
+        return ""
     if out.returncode != 0 or not out.stdout:
-        return
-    # Send as a text frame; the client will write it to the terminal before
-    # live PTY output arrives. If the websocket is closed, ignore the error.
+        return ""
+    return out.stdout
+
+
+async def _send_tmux_capture(websocket, tmux_session: str) -> None:
+    """Send existing tmux pane content to the client on attach (#740)."""
     try:
-        websocket.send_text(out.stdout)
-    except Exception:
+        history = await asyncio.to_thread(_capture_tmux_pane, tmux_session)
+        if history:
+            # Client writes this before live PTY output arrives.
+            await websocket.send_text(history)
+    except Exception as exc:
         # Client may have disconnected during capture; non-fatal.
-        pass
+        logger.debug("tmux capture-pane injection skipped: %s", exc)
 
 
 def _ensure_tmux_clipboard(attempts: int = 6, delay: float = 0.25) -> bool:
@@ -1428,10 +1433,7 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
 
         # #740 — inject tmux pane history on attach to restore scrollback
         if tmux_session:
-            try:
-                await asyncio.to_thread(_send_tmux_capture, websocket, tmux_session)
-            except Exception as exc:
-                logger.debug("tmux capture-pane injection skipped: %s", exc)
+            await _send_tmux_capture(websocket, tmux_session)
 
         # ── PTY output pump: loop.add_reader keeps this thread-free (the old
         # run_in_executor(None, os.read, …) blocked default-pool threads, one

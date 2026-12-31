@@ -11,6 +11,7 @@ Run standalone:  .venv/bin/python tests/test_terminal.py
 Or via the suite: ETHOS_TEST_PASSWORD=*** .venv/bin/python run_tests.py --filter terminal
 """
 
+import asyncio
 import os
 import re
 import shlex
@@ -400,6 +401,22 @@ def test_paste_image_helpers() -> None:
     check("pane path with invalid sid → None", term._pane_current_path("x") is None)
 
 
+def test_tmux_capture_injection() -> None:
+    sent: list[str] = []
+
+    class _WS:
+        async def send_text(self, data: str) -> None:
+            sent.append(data)
+
+    original = term._capture_tmux_pane
+    term._capture_tmux_pane = lambda _session: "$ echo hi\nhi\n"
+    try:
+        asyncio.run(term._send_tmux_capture(_WS(), "ethos-test"))
+    finally:
+        term._capture_tmux_pane = original
+    check("tmux capture history is awaited onto the websocket", sent == ["$ echo hi\nhi\n"], detail=str(sent))
+
+
 def test_paste_image_route_guard() -> None:
     route = next((r for r in term.router.routes if getattr(r, "path", "") == "/api/terminal/paste-image"), None)
     check("paste-image route exists", route is not None)
@@ -422,6 +439,7 @@ def main() -> int:
     test_backpressure_marks()
     test_options_admin_guard()
     test_paste_image_helpers()
+    test_tmux_capture_injection()
     test_paste_image_route_guard()
     print(f"\n{_PASS} passed, {_FAIL} failed")
     return 1 if _FAIL else 0
