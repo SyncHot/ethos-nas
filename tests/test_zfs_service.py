@@ -27,6 +27,7 @@ _tmp = tempfile.mkdtemp(prefix="ethos-zfs-test-")
 os.environ["ETHOS_DATA_DIR"] = _tmp
 
 import backend.config as config  # noqa: E402
+
 config.settings.DATA_DIR = Path(_tmp)
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -103,7 +104,7 @@ def test_list_datasets():
             return _cp(
                 returncode=0,
                 stdout="tank/data\t100M\t900G\t200M\t1.00x\t1.00x\t/mnt/tank/data\tfilesystem\n"
-                       "tank/data/child\t50M\t950G\t100M\t1.00x\t1.00x\t/mnt/tank/data/child\tfilesystem\n",
+                "tank/data/child\t50M\t950G\t100M\t1.00x\t1.00x\t/mnt/tank/data/child\tfilesystem\n",
             )
         return real_run(cmd, timeout)
 
@@ -122,7 +123,10 @@ def test_get_pool_stats():
 
     def fake_run(cmd, timeout=30):
         if cmd[:2] == ["zpool", "get"]:
-            return _cp(returncode=0, stdout="tank\tcompression\toff\tlocal\ntank\tcompression\ton\tlocal\ntank\tdedup\toff\tlocal\ntank\tautoexpand\toff\tlocal\n")
+            return _cp(
+                returncode=0,
+                stdout="tank\tcompression\toff\tlocal\ntank\tcompression\ton\tlocal\ntank\tdedup\toff\tlocal\ntank\tautoexpand\toff\tlocal\n",
+            )
         return real_run(cmd, timeout)
 
     zfs_service._run = fake_run
@@ -215,13 +219,17 @@ def _fake_run(cmd, timeout=30):
     # Simulate command not found quickly
     return SimpleNamespace(returncode=1, stdout="", stderr="command not found")
 
+
 def _fake_popen(*args, **kwargs):
     class Fake:
         stdout = SimpleNamespace(close=lambda: None)
         returncode = 0
+
         def communicate(self, timeout=None):
             return (b"", b"")
+
     return Fake()
+
 
 def test_api_authz():
     # Patch service to avoid real subprocess calls
@@ -278,21 +286,27 @@ def test_api_send_recv_authz():
     zfs_service.subprocess.Popen = lambda *a, **k: _fake_popen()
     try:
         # User cannot send
-        r = client.post("/api/storage/zfs/send", headers=USER, json={
-            "dataset": "tank/data", "snapshot": "snap1", "target_host": "host1", "target_dataset": "tank/backup"
-        })
+        r = client.post(
+            "/api/storage/zfs/send",
+            headers=USER,
+            json={"dataset": "tank/data", "snapshot": "snap1", "target_host": "host1", "target_dataset": "tank/backup"},
+        )
         check("POST /zfs/send user → 403", r.status_code == 403, f"HTTP {r.status_code}")
 
         # Admin can reach handler
-        r = client.post("/api/storage/zfs/send", headers=ADMIN, json={
-            "dataset": "tank/data", "snapshot": "snap1", "target_host": "host1", "target_dataset": "tank/backup"
-        })
+        r = client.post(
+            "/api/storage/zfs/send",
+            headers=ADMIN,
+            json={"dataset": "tank/data", "snapshot": "snap1", "target_host": "host1", "target_dataset": "tank/backup"},
+        )
         check("POST /zfs/send admin → not 403", r.status_code != 403, f"HTTP {r.status_code}")
 
         # User cannot recv
-        r = client.post("/api/storage/zfs/recv", headers=USER, json={
-            "dataset": "tank/backup", "snapshot": "snap1", "source_host": "host1"
-        })
+        r = client.post(
+            "/api/storage/zfs/recv",
+            headers=USER,
+            json={"dataset": "tank/backup", "snapshot": "snap1", "source_host": "host1"},
+        )
         check("POST /zfs/recv user → 403", r.status_code == 403, f"HTTP {r.status_code}")
     finally:
         zfs_service._run = real_run

@@ -18,14 +18,17 @@ from typing import List, Dict, Optional
 
 logger = logging.getLogger("ethos-nas.services.zfs_service")
 
+
 class ZfsError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.message = message
         self.status = status
 
+
 def _run(cmd: List[str], timeout: int = 30) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
 
 def _parse_zfs_list(output: str) -> List[Dict]:
     rows = []
@@ -36,16 +39,19 @@ def _parse_zfs_list(output: str) -> List[Dict]:
         if len(parts) < 7:
             continue
         name, used, avail, refer, compress, dedup, mount = parts[:7]
-        rows.append({
-            "name": name,
-            "used": used,
-            "avail": avail,
-            "refer": refer,
-            "compressratio": compress,
-            "dedupratio": dedup,
-            "mountpoint": mount,
-        })
+        rows.append(
+            {
+                "name": name,
+                "used": used,
+                "avail": avail,
+                "refer": refer,
+                "compressratio": compress,
+                "dedupratio": dedup,
+                "mountpoint": mount,
+            }
+        )
     return rows
+
 
 def list_pools() -> List[Dict]:
     """Return zpool list with health and size stats."""
@@ -63,15 +69,18 @@ def list_pools() -> List[Dict]:
         if len(parts) < 6:
             continue
         name, health, size, alloc, free, cap = parts[:6]
-        pools.append({
-            "name": name,
-            "health": health,
-            "size": size,
-            "alloc": alloc,
-            "free": free,
-            "cap_percent": cap,
-        })
+        pools.append(
+            {
+                "name": name,
+                "health": health,
+                "size": size,
+                "alloc": alloc,
+                "free": free,
+                "cap_percent": cap,
+            }
+        )
     return pools
+
 
 def list_datasets(pool: Optional[str] = None) -> List[Dict]:
     """List datasets with compression/dedup stats."""
@@ -92,17 +101,20 @@ def list_datasets(pool: Optional[str] = None) -> List[Dict]:
         if len(parts) < 8:
             continue
         name, used, avail, refer, comp, dedup, mount, dtype = parts
-        rows.append({
-            "name": name,
-            "used": used,
-            "avail": avail,
-            "refer": refer,
-            "compressratio": comp,
-            "dedupratio": dedup,
-            "mountpoint": mount,
-            "type": dtype,
-        })
+        rows.append(
+            {
+                "name": name,
+                "used": used,
+                "avail": avail,
+                "refer": refer,
+                "compressratio": comp,
+                "dedupratio": dedup,
+                "mountpoint": mount,
+                "type": dtype,
+            }
+        )
     return rows
+
 
 def get_pool_stats(pool: str) -> Dict:
     """Return pool feature stats: compression, autoexpand, dedup."""
@@ -129,6 +141,7 @@ def get_pool_stats(pool: str) -> Dict:
             stats["autoexpand"] = val
     return stats
 
+
 def create_dataset(name: str, mountpoint: Optional[str] = None) -> Dict:
     if not name or "/" not in name:
         raise ZfsError("Dataset name must be pool/dataset", 400)
@@ -146,6 +159,7 @@ def create_dataset(name: str, mountpoint: Optional[str] = None) -> Dict:
         raise ZfsError(proc.stderr.strip() or "zfs create failed", 500)
     logger.info("ZFS dataset created: %s", name)
     return {"name": name, "status": "created"}
+
 
 def destroy_dataset(name: str, recursive: bool = True) -> Dict:
     if not name or "/" not in name:
@@ -165,8 +179,10 @@ def destroy_dataset(name: str, recursive: bool = True) -> Dict:
     logger.info("ZFS dataset destroyed: %s", name)
     return {"name": name, "status": "destroyed"}
 
+
 def snapshot_name(dataset: str, snap: str) -> str:
     return f"{dataset}@{snap}"
+
 
 def send_snapshot(dataset: str, snap: str, target_host: str, target_dataset: str) -> Dict:
     """zfs send/recv to remote host via SSH."""
@@ -178,8 +194,12 @@ def send_snapshot(dataset: str, snap: str, target_host: str, target_dataset: str
     try:
         # Use subprocess.Popen to pipe
         proc_send = subprocess.Popen(send_cmd, stdout=subprocess.PIPE)
-        proc_recv = subprocess.Popen(["ssh", target_host] + ["zfs", "recv", "-F", target_dataset],
-                                     stdin=proc_send.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        proc_recv = subprocess.Popen(
+            ["ssh", target_host] + ["zfs", "recv", "-F", target_dataset],
+            stdin=proc_send.stdout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
         if proc_send.stdout:
             proc_send.stdout.close()
         out, err = proc_recv.communicate(timeout=600)
@@ -191,6 +211,7 @@ def send_snapshot(dataset: str, snap: str, target_host: str, target_dataset: str
         raise ZfsError(f"Remote recv failed: {err.decode(errors='replace')}", 500)
     logger.info("zfs send/recv completed %s -> %s:%s", src, target_host, target_dataset)
     return {"source": src, "target_host": target_host, "target_dataset": target_dataset, "status": "sent"}
+
 
 def recv_snapshot(dataset: str, snap: str, source_host: str) -> Dict:
     """Pull snapshot from remote host."""
