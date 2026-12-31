@@ -9,6 +9,7 @@ Usage:
     python scripts/ethos-release publish --notes "What changed"
     python scripts/ethos-release publish --version 2.1.0 --notes "…"
     python scripts/ethos-release verify            # check the committed index
+    python scripts/ethos-release auto --require-ci # full ritual after a merge
 
 The signing key is the same offline Ed25519 key that signs the package
 catalog (default: ~/.ethos-pack/ethos-packages/repo.key). It is never
@@ -21,9 +22,11 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -193,7 +196,15 @@ def cmd_publish(args: argparse.Namespace) -> int:
     version = (args.version or _config_literal("APP_VERSION")).strip()
     sha = _git("rev-parse", "--short", "HEAD")
     full_sha = _git("rev-parse", "HEAD")
+    if _git("rev-parse", "--is-shallow-repository") == "true":
+        raise SystemExit("ERROR: shallow clone — `git rev-list --count` would publish a bogus "
+                         "build number; run `git fetch --unshallow` first (#903)")
     build = int(_git("rev-list", "--count", "HEAD") or 0)
+    prev_build = max((int(r.get("build") or 0) for r in _load_existing()
+                      if isinstance(r, dict) and r.get("git_sha") != sha), default=0)
+    if build <= prev_build:
+        raise SystemExit(f"ERROR: build {build} is not greater than the highest published build "
+                         f"{prev_build} — refusing to publish from an incomplete/rewritten history")
     dirty = bool(_git("status", "--porcelain"))
     if dirty:
         print("warning: working tree is dirty — the index will point at the last commit",
@@ -237,6 +248,230 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── Auto release (host-side ritual after a merge) ───────────────────────────
+
+# Paths that ship to the appliance: a change there means the running code changed,
+# so the appliance has to be offered a new release. Everything else (docs, tests,
+# CI config, the index itself) is not user-visible runtime.
+RUNTIME_PREFIXES = ("backend/", "frontend/", "deploy/", "setup_scripts/", "scripts/")
+RUNTIME_FILES = ("requirements.txt", "requirements.lock")
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def is_runtime_path(rel: str) -> bool:
+    rel = rel.replace(os.sep, "/")
+    return rel in RUNTIME_FILES or any(rel.startswith(p) for p in RUNTIME_PREFIXES)
+
+
+def runtime_changes(files: list[str]) -> list[str]:
+    return sorted({f for f in files if is_runtime_path(f)})
+
+
+def bump_version(version: str, level: str) -> str:
+    match = SEMVER_RE.match(version.strip())
+    if not match:
+        raise SystemExit(f"ERROR: APP_VERSION {version!r} is not MAJOR.MINOR.PATCH")
+    major, minor, patch = (int(p) for p in match.groups())
+    if level == "major":
+        return f"{major + 1}.0.0"
+    if level == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def bump_level(subjects: list[str]) -> str:
+    """SemVer level implied by the commit subjects shipped since the last release."""
+    if any(s.startswith(("feat!:", "breaking:")) or "BREAKING CHANGE" in s for s in subjects):
+        return "major"
+    if any(s.startswith(("feat(", "feat:")) for s in subjects):
+        return "minor"
+    return "patch"
+
+
+def changelog_with_release(text: str, version: str, date: str, bullets: list[str]) -> str:
+    """Promote a non-empty [Unreleased] section to [version] - date, keeping an empty
+    [Unreleased] above it; synthesize the section from `bullets` when there is
+    nothing to promote. Never emits a second [Unreleased] heading."""
+    lines = text.splitlines(keepends=True)
+    head = f"## [{version}] - {date}\n"
+
+    def synthesized() -> list[str]:
+        section = [head + "\n"]
+        if bullets:
+            section += ["### Changed\n\n", *(f"- {b}\n" for b in bullets), "\n"]
+        return section
+
+    index = next((i for i, line in enumerate(lines) if line.startswith("## [Unreleased]")), None)
+    if index is not None:
+        end = next((i for i in range(index + 1, len(lines)) if lines[i].startswith("## [")), len(lines))
+        body = "".join(lines[index + 1:end])
+        if "- " in body:
+            block = ["## [Unreleased]\n\n", head, body]
+            return "".join(lines[:index] + block + lines[end:])
+        # Empty [Unreleased]: reuse it as the fresh placeholder, add the section below.
+        return "".join(lines[:index] + ["## [Unreleased]\n\n", *synthesized()] + lines[end:])
+    first = next((i for i, line in enumerate(lines) if line.startswith("## [")), len(lines))
+    return "".join(lines[:first] + ["## [Unreleased]\n\n", *synthesized()] + lines[first:])
+
+
+def release_plan(files: list[str], subjects: list[str], current_version: str,
+                 *, force: bool = False, requested_version: str = "") -> dict:
+    """Pure decision: does this diff need a release, and what version?"""
+    runtime = runtime_changes(files)
+    if not runtime and not force:
+        return {"release": False, "reason": "no runtime changes"}
+    level = bump_level(subjects)
+    version = requested_version or bump_version(current_version, level)
+    return {"release": True, "version": version, "level": level,
+            "runtime_files": runtime, "subjects": subjects}
+
+
+def _forgejo_token() -> str:
+    token = os.environ.get("FORGEJO_TOKEN", "").strip()
+    if token:
+        return token
+    path = Path.home() / ".config" / "forgejo" / "myserver.token"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+
+
+def ci_status(sha: str, slug: str = "marcin/ethos-nas") -> str:
+    """Latest Forgejo Actions result for `sha`: success | failure | pending | unknown."""
+    token = _forgejo_token()
+    if not token:
+        return "unknown"
+    base = (f"{os.environ.get('FORGEJO_URL', 'http://192.168.50.215:3005')}"
+            f"/api/v1/repos/{slug}/actions/runs")
+
+    def get(url: str):
+        req = urllib.request.Request(url, headers={"Authorization": "token " + token})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode())
+
+    try:
+        runs = get(base)
+        if isinstance(runs, dict):
+            runs = runs.get("workflow_runs") or runs.get("runs") or []
+        # Forgejo's detail endpoint carries `commit_sha`/`status`; the list view omits them.
+        for run in sorted(runs, key=lambda r: int(r.get("id") or 0), reverse=True)[:30]:
+            detail = get(f"{base}/{run['id']}")
+            if detail.get("commit_sha") != sha:
+                continue
+            status = str(detail.get("status") or "").lower()
+            if status == "success":
+                return "success"
+            if status in ("failure", "failed", "error"):
+                return "failure"
+            if status in ("cancelled", "canceled", "skipped"):
+                continue  # superseded run — an older run for the same sha may still count
+            return "pending"
+    except Exception as exc:  # noqa: BLE001 — CI lookup is advisory
+        print(f"warning: could not query Forgejo CI status: {exc}", file=sys.stderr)
+        return "unknown"
+    return "unknown"
+
+
+def _git_try(*args: str) -> str:
+    result = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=60)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _push_both(revspec: str) -> None:
+    for remote in ("origin", "github"):
+        if not _git_try("remote", "get-url", remote):
+            continue
+        _git("push", remote, revspec)
+
+
+def cmd_auto(args: argparse.Namespace) -> int:
+    """The whole release ritual: bump -> CHANGELOG -> push -> publish -> index -> tag."""
+    if _git("rev-parse", "--is-shallow-repository") == "true":
+        raise SystemExit("ERROR: this clone is shallow — run `git fetch --unshallow` first "
+                         "(build numbers and diffs would be wrong, #903)")
+    if _git("status", "--porcelain", "--untracked-files=no") and not args.dry_run:
+        raise SystemExit("ERROR: tracked files are modified — commit or stash first")
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch not in ("master", "main"):
+        raise SystemExit(f"ERROR: refusing to release from branch {branch!r} (expected master)")
+    subprocess.run(["git", "-C", str(ROOT), "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"],
+                   capture_output=True, timeout=60)
+    head = _git("rev-parse", "HEAD")
+    remote = _git_try("rev-parse", "--verify", "--quiet", "origin/master")
+    if remote and remote != head and not args.dry_run:
+        raise SystemExit(
+            "ERROR: HEAD is not origin/master — push (or pull --rebase) first.\n"
+            f"  origin/master = {remote[:7]}…  HEAD = {head[:7]}…"
+        )
+    latest = (json.loads(INDEX_PATH.read_text(encoding="utf-8")).get("latest") or {}
+              if INDEX_PATH.is_file() else {})
+    released_sha = latest.get("git_sha_full") or latest.get("git_sha") or ""
+    if released_sha == head:
+        print(f"nothing to release — HEAD {head[:7]} is already published as v{latest.get('version')}")
+        return 0
+    files = (_git("diff", "--name-only", f"{released_sha}..HEAD").splitlines()
+             if released_sha else _git("ls-files").splitlines())
+    subjects = [s for s in (_git("log", "--format=%s", f"{released_sha}..HEAD").splitlines()
+                            if released_sha else []) if not s.startswith(("release:", "chore(release):"))]
+    current = _config_literal("APP_VERSION")
+    plan = release_plan(files, subjects, current, force=args.force, requested_version=args.version)
+    if not plan["release"]:
+        print(f"no runtime changes since v{latest.get('version')} ({str(released_sha)[:7]}); "
+              "skipping release (docs/CI-only changes ship with the next runtime release)")
+        return 0
+    version = plan["version"]
+    if _git_try("rev-parse", "--verify", "--quiet", f"refs/tags/v{version}"):
+        raise SystemExit(f"ERROR: tag v{version} already exists — pick a new version (--version)")
+    if args.require_ci and not args.dry_run:
+        status = ci_status(head)
+        if status == "pending":
+            print("CI is still running for HEAD — release deferred to the next cycle", file=sys.stderr)
+            return 3
+        if status == "failure":
+            print("CI failed for HEAD — refusing to release", file=sys.stderr)
+            return 4
+        if status == "unknown":
+            print("warning: CI status unknown (no token or no run for HEAD) — continuing",
+                  file=sys.stderr)
+    notes = (args.notes or f"v{version}: " + "; ".join(plan["subjects"][:3]))[:300]
+    date = datetime.now().strftime("%Y-%m-%d")
+    if args.dry_run:
+        print(f"dry-run: would release v{version} ({plan['level']} bump from {current})")
+        print(f"  runtime files ({len(plan['runtime_files'])}): "
+              + ", ".join(plan["runtime_files"][:8]))
+        print(f"  notes: {notes}")
+        print("  steps: bump APP_VERSION + CHANGELOG -> commit -> push -> publish+verify -> "
+              "index commit -> push -> tag on code sha -> push tag")
+        return 0
+
+    config_path = ROOT / "backend" / "config.py"
+    config_text = config_path.read_text(encoding="utf-8")
+    config_path.write_text(
+        re.sub(r'^APP_VERSION\s*=\s*"[^"]+"', f'APP_VERSION = "{version}"', config_text,
+               count=1, flags=re.MULTILINE),
+        encoding="utf-8",
+    )
+    changelog = ROOT / "CHANGELOG.md"
+    changelog.write_text(
+        changelog_with_release(changelog.read_text(encoding="utf-8") if changelog.is_file() else "",
+                               version, date, plan["subjects"][:8]),
+        encoding="utf-8",
+    )
+    _git("add", "backend/config.py", "CHANGELOG.md")
+    _git("commit", "-m", f"chore(release): v{version}")
+    _push_both("master")
+    code_sha = _git("rev-parse", "HEAD")
+    if cmd_publish(argparse.Namespace(version=version, notes=notes, key=args.key)) != 0:
+        return 1
+    if cmd_verify(argparse.Namespace()) != 0:
+        return 1
+    _git("add", "releases/index.json", "releases/index.json.sig")
+    _git("commit", "-m", f"release: v{version}")
+    _push_both("master")
+    _git("tag", "-a", f"v{version}", "-m", f"EthOS NAS v{version}", code_sha)
+    _push_both(f"v{version}")
+    print(f"released v{version} — code {code_sha[:7]}, tag v{version} pushed to origin + github")
+    return 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     if not INDEX_PATH.is_file() or not SIGNATURE_PATH.is_file():
         print("ERROR: releases/index.json or its signature is missing", file=sys.stderr)
@@ -268,6 +503,17 @@ def main() -> int:
 
     verify = sub.add_parser("verify", help="verify the committed index signature")
     verify.set_defaults(func=cmd_verify)
+
+    auto = sub.add_parser("auto", help="full release ritual after a merge (bump+changelog+publish+tag)")
+    auto.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
+    auto.add_argument("--version", default="", help="override the computed version")
+    auto.add_argument("--notes", default="", help="release notes shown in the UI")
+    auto.add_argument("--key", default=str(DEFAULT_KEY), help="Ed25519 private key path")
+    auto.add_argument("--force", action="store_true",
+                      help="release even without runtime changes (docs/CI only)")
+    auto.add_argument("--require-ci", action="store_true",
+                      help="refuse unless Forgejo CI is green for HEAD (rc 3 pending, 4 failed)")
+    auto.set_defaults(func=cmd_auto)
 
     args = parser.parse_args()
     return args.func(args)

@@ -69,7 +69,8 @@ def check_imports(path: Path) -> tuple[list[str], list[str]]:
             root = _root_module(name)
             if root not in FORBIDDEN:
                 continue
-            line = f"{relative}:{node.lineno}: imports {name!r} ({FORBIDDEN[root]})"
+            lineno = getattr(node, "lineno", 0)
+            line = f"{relative}:{lineno}: imports {name!r} ({FORBIDDEN[root]})"
             if (relative, root) in PENDING:
                 pending.append(line)
             else:
@@ -94,9 +95,7 @@ def check_requirements() -> tuple[list[str], list[str]]:
         if name in PENDING_REQUIREMENTS:
             pending.append(line_ref)
         else:
-            problems.append(
-                f"{line_ref} — install it from the package wheelhouse, not into the core venv"
-            )
+            problems.append(f"{line_ref} — install it from the package wheelhouse, not into the core venv")
     return problems, pending
 
 

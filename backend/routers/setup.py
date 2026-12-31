@@ -212,19 +212,25 @@ def _call_helper(username: str, password: str, new_username: str = "") -> tuple[
 
 
 
+@router.get("/wizard-state")
+async def setup_wizard_state() -> dict:
+    """Return persisted wizard progress."""
+    from backend.services import json_store
+    store = json_store.get(settings.DATA_DIR / "setup-wizard.json", dict)
+    return {"steps": store.load()}
+
 @router.post("/wizard-step")
-async def setup_wizard_step(req: dict, request: Request) -> dict:
+async def setup_wizard_step(req: dict) -> dict:
     """Persist wizard step data (language, network, admin, shares, updates)."""
-    # Simple in-memory persist for now: store in JSON store under setup-wizard
-    from backend.services.json_store import json_store
-    # Use a per-appliance key
-    key = f"setup-wizard:{request.client.host}"
-    data = json_store.get(key, {})
-    # Merge incoming step
+    from backend.services import json_store
     step = req.get("step")
     payload = req.get("payload", {})
+    if not step:
+        raise HTTPException(status_code=400, detail="step required")
+    store = json_store.get(settings.DATA_DIR / "setup-wizard.json", dict)
+    data = store.load()
     data[step] = payload
-    json_store.save(key, data)
+    store.save(data)
     return {"ok": True, "step": step}
 
 @router.get("/status")

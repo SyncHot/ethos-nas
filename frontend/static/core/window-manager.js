@@ -948,15 +948,21 @@ export function showRestartOverlay({ title = 'Restarting EthOS NAS…', waitTime
 
     const overlay = document.createElement('div');
     overlay.id = 'restartOverlay';
+    overlay.setAttribute('role','dialog');
+    overlay.setAttribute('aria-modal','true');
+    overlay.setAttribute('aria-label', title);
+    overlay.setAttribute('aria-labelledby', 'restartOverlayTitle');
+    overlay.setAttribute('aria-describedby', 'restartOverlayHint');
     overlay.style.cssText = 'position:fixed;inset:0;z-index:10001;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);animation:fadeIn .2s ease-out;';
     overlay.innerHTML = `
-        <div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 48px;border-radius:18px;background:var(--surface-0);border:1px solid var(--border);box-shadow:0 24px 64px rgba(0,0,0,.5);min-width:320px;">
+        <div tabindex="-1" style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 48px;border-radius:18px;background:var(--surface-0);border:1px solid var(--border);box-shadow:0 24px 64px rgba(0,0,0,.5);min-width:320px;">
             <div class="ui-spinner ui-spinner--lg"></div>
             <div id="restartOverlayTitle" style="font-size:16px;font-weight:600;color:var(--text-1);">Restarting…</div>
             <div id="restartOverlayCount" style="font-size:44px;font-weight:700;color:var(--accent,#5b9aff);line-height:1;font-variant-numeric:tabular-nums;">${COUNTDOWN_START}</div>
-            <div id="restartOverlayHint" style="font-size:12px;color:var(--text-3);">This page will refresh automatically</div>
+            <div id="restartOverlayHint" role="status" aria-live="polite" style="font-size:12px;color:var(--text-3);">This page will refresh automatically</div>
         </div>`;
     document.body.appendChild(overlay);
+    overlay.firstElementChild.focus();
 
     const titleEl = overlay.querySelector('#restartOverlayTitle');
     const countEl = overlay.querySelector('#restartOverlayCount');

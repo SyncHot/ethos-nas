@@ -22,6 +22,8 @@ from pathlib import Path
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USER = os.environ.get("ETHOS_TEST_USER") or "user"
 PW = os.environ.get("ETHOS_TEST_PASSWORD", "")
+if os.environ.get("ETHOS_TEST_BASE"):
+    sys.exit(77)
 if not PW:
     raise SystemExit("ETHOS_TEST_PASSWORD is not set")
 

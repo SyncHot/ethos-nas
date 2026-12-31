@@ -40,6 +40,7 @@ from backend.routers.terminal import router as terminal_router
 from backend.routers.auth import router as auth_router
 from backend.routers.users import router as users_router
 from backend.routers.groups import router as groups_router
+from backend.routers.webauthn import router as webauthn_router
 from backend.routers.setup import router as setup_router
 from backend.routers.backup import router as backup_router
 from backend.routers.endpoint_backup import router as endpoint_backup_router
@@ -94,6 +95,7 @@ from backend.routers.notifications_ws import (
     setup_broadcaster as _setup_notification_broadcaster,
 )
 from backend.routers.health import router as health_router
+from backend.routers.health_report import router as health_report_router
 from backend.routers.surveillance import router as surveillance_router
 from backend.routers.surveillance_ws import router as surveillance_ws_router
 from backend.routers.share_links import router as share_links_router
@@ -102,11 +104,13 @@ from backend.routers.s2s_vpn import router as s2s_vpn_router
 from backend.routers.audit import router as audit_router
 from backend.routers.power import router as power_router
 from backend.routers.disk_power import router as disk_power_router
+from backend.routers.security_advisor import router as security_advisor_router
 from backend.routers.editor import router as editor_router
 from backend.routers.editor_ssh import router as editor_ssh_router
 from backend.routers.editor_ssh_terminal import router as editor_ssh_terminal_router
 from backend.routers.appearance import router as appearance_router
 from backend.routers.push import router as push_router
+from backend.routers.certificates import router as certificates_router
 from backend.routers.remote_access import router as remote_access_router
 from backend.routers.metrics import router as metrics_router
 from backend.routers.migration_assistant import router as migration_assistant_router
@@ -303,6 +307,10 @@ async def lifespan(app: FastAPI):
     from backend.services import shutdown_policy_service as _shutdown_policy
 
     _shutdown_policy.start_checker()
+
+    # UPS self-test scheduler (#716)
+    from backend.services import ups_self_test_service as _ups_self_test
+    _ups_self_test.start_checker()
 
     # Power calendar checker (weekly WoL plans with exceptions, #717)
     from backend.services import power_schedule_service as _power_schedule
@@ -905,6 +913,7 @@ app.include_router(storage_router, prefix="/api/storage", tags=["Storage"])
 app.include_router(network_router, prefix="/api/network", tags=["Network"])
 app.include_router(ddns_router, prefix="/api/ddns", tags=["DDNS"])
 app.include_router(access_control_router, prefix="/api/security", tags=["Security"])
+app.include_router(security_advisor_router, prefix="/api/security/advisor", tags=["Security Advisor"])
 app.include_router(files_router, prefix="/api/files", tags=["Files"])
 app.include_router(file_ops_router, prefix="/api/files", tags=["File Operations"])
 app.include_router(files_extract_router, prefix="/api/files", tags=["Files Extract"])
@@ -917,6 +926,7 @@ app.include_router(files_versions_router, prefix="/api/files", tags=["Files Vers
 app.include_router(files_transcode_router, prefix="/api/files", tags=["Files Transcode"])
 app.include_router(files_upload_router, prefix="/api/files", tags=["Files Upload"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(webauthn_router, prefix="/api/auth/webauthn", tags=["Auth"])
 app.include_router(users_router, prefix="/api/users", tags=["Users"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(setup_router, prefix="/api/setup", tags=["Setup"])
@@ -953,6 +963,7 @@ app.include_router(updates_router, prefix="/api/app", tags=["App Updates"])
 app.include_router(disk_clean_router, prefix="/api/disk-clean", tags=["Disk Cleaner"])
 app.include_router(notifications_router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(health_router, prefix="/api/health", tags=["Health"])
+app.include_router(health_report_router, prefix="/api/health", tags=["Health Report"])
 app.include_router(surveillance_router, prefix="/api/surveillance", tags=["Cameras"])
 app.include_router(share_links_router, prefix="/api/share-links", tags=["Share Links"])
 app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
@@ -960,6 +971,7 @@ app.include_router(s2s_vpn_router, prefix="", tags=["S2S VPN"])
 app.include_router(editor_router, prefix="/api/editor", tags=["Code Editor"])
 app.include_router(editor_ssh_router, prefix="/api/editor/ssh", tags=["Editor SSH"])
 app.include_router(appearance_router, prefix="/api/appearance", tags=["Appearance"])
+app.include_router(certificates_router, prefix="/api/certificates", tags=["Certificates"])
 app.include_router(remote_access_router, prefix="/api/remote-access", tags=["Remote Access"])
 app.include_router(metrics_router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(migration_assistant_router, prefix="/api/migration/assistant", tags=["Migration Assistant"])
@@ -1025,8 +1037,9 @@ async def share_target_post(request: Request) -> dict:
     if not base_dir.is_dir():
         base_dir = Path("/tmp")
     base_dir.mkdir(parents=True, exist_ok=True)
+    from fastapi import UploadFile
     for f in files:
-        if f.filename:
+        if isinstance(f, UploadFile) and f.filename:
             dest = base_dir / f.filename
             if dest.exists():
                 dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"
@@ -1038,9 +1051,11 @@ async def share_target_post(request: Request) -> dict:
         # Simple direct download for URLs (text/URL share)
         try:
             import urllib.request
+            import urllib.parse
             import asyncio
+            url_str = str(url)
             # Derive filename from URL
-            parsed = urllib.parse.urlparse(url)
+            parsed = urllib.parse.urlparse(url_str)
             fname = os.path.basename(parsed.path) or "shared_file"
             fname = fname.split("?")[0]
             if not fname:
@@ -1051,7 +1066,7 @@ async def share_target_post(request: Request) -> dict:
                 dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
             # Download in thread to avoid blocking
             def _download():
-                urllib.request.urlretrieve(url, dest)
+                urllib.request.urlretrieve(url_str, dest)
                 return str(dest)
             saved_file = await asyncio.to_thread(_download)
             saved.append(saved_file)
@@ -1059,12 +1074,12 @@ async def share_target_post(request: Request) -> dict:
         except Exception as exc:
             # Log error for diagnostics
             import logging
-            logging.getLogger("ethos-nas.routers.share").error("URL download failed %s: %s", url, exc)
+            logging.getLogger("ethos-nas.routers.share").error("URL download failed %s: %s", str(url), exc)
             download_added = False
     # Save text/title as .txt if present
     if text or title:
         try:
-            content = (title or "") + "\n" + (text or "")
+            content = str(title or "") + "\n" + str(text or "")
             txt_name = f"shared_{uuid.uuid4().hex[:8]}.txt"
             txt_path = base_dir / txt_name
             with open(txt_path, "w", encoding="utf-8") as tf:

@@ -121,18 +121,24 @@ def export_bundle(include_secrets: bool = False) -> bytes:
             manifest["files"].append({"name": rel, "bytes": len(payload)})
 
         # gallery index
-        db_path = settings.DATA_DIR / config_archive.DB_NAME
-        if db_path.exists():
+        db_paths = [settings.DATA_DIR / config_archive.DB_NAME]
+        users_dir = settings.DATA_DIR / "users"
+        if users_dir.is_dir():
+            db_paths += sorted(users_dir.glob(f"*/{config_archive.DB_NAME}"))
+        for db_path in db_paths:
+            if not db_path.exists():
+                continue
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp) / "db"
                 # copy via sqlite backup to keep consistent
                 try:
                     config_archive._sqlite_copy(db_path, tmp_path)
                     payload = tmp_path.read_bytes()
-                    zf.writestr(config_archive.DB_NAME, payload)
-                    manifest["files"].append({"name": config_archive.DB_NAME, "bytes": len(payload)})
+                    rel = db_path.relative_to(settings.DATA_DIR).as_posix()
+                    zf.writestr(rel, payload)
+                    manifest["files"].append({"name": rel, "bytes": len(payload)})
                 except Exception:
-                    logger.warning("Skipping DB copy", exc_info=True)
+                    logger.warning("Skipping DB copy for %s", db_path, exc_info=True)
 
         # write manifest without signature first to compute bytes
         manifest_bytes = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8")

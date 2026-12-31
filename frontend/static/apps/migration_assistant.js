@@ -1,5 +1,6 @@
 /* Migration Assistant app */
 
+import { logError } from '../core/logger.js';
 import { mountShell } from '../core/ui-shell.js';
 
 export function mount(host, ctx){
@@ -16,6 +17,7 @@ export function mount(host, ctx){
           out.textContent = JSON.stringify(r, null, 2);
         } catch(e){
           out.textContent = 'Error: '+e;
+          logError('migration_assistant dry-run failed', e);
         }
       };
     }

@@ -35,7 +35,7 @@ from fastapi import HTTPException
 from backend.config import settings
 from backend.services import json_store, path_scope
 
-logger = logging.getLogger("ethos-nas.services.webdav")
+logger = logging.getLogger("ethos-nas.services.webdav_service")
 
 _STORE = json_store.get(settings.DATA_DIR / "webdav_shares.json", version=1)
 

@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.routers.auth import require_admin
-from backend.services import path_scope, raid_service, snapshot_service, storage_quota
+from backend.services import path_scope, raid_service, snapshot_service, storage_quota, zfs_service, btrfs_maintenance
 
 logger = logging.getLogger("ethos-nas.routers.storage")
 router = APIRouter()
@@ -57,6 +57,66 @@ class RaidStopRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
     md: str = Field(min_length=2, max_length=16)
+
+
+class RaidRemoveRequest(BaseModel):
+    """Body of POST /raid/remove — remove a faulty member from an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disk: str = Field(min_length=1, max_length=256)
+
+
+class RaidAddRequest(BaseModel):
+    """Body of POST /raid/add — add a disk to an existing array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(min_length=1)
+
+
+class RaidGrowRequest(BaseModel):
+    """Body of POST /raid/grow — grow/reshape a RAID array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    level: int = Field(ge=1)
+    raid_devices: int = Field(ge=1)
+
+
+class RaidSpareRequest(BaseModel):
+    """Body of POST /raid/spare — assign hot spare disks to an array."""
+
+    model_config = {"extra": "forbid"}
+    md: str = Field(min_length=2, max_length=16)
+    disks: list[str] = Field(default_factory=list)
+
+
+class ZfsDatasetCreateRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=256)
+    mountpoint: Optional[str] = None
+
+
+class ZfsDatasetDestroyRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=256)
+    recursive: bool = True
+
+
+class ZfsSendRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    dataset: str = Field(min_length=1, max_length=256)
+    snapshot: str = Field(min_length=1, max_length=256)
+    target_host: str = Field(min_length=1, max_length=256)
+    target_dataset: str = Field(min_length=1, max_length=256)
+
+
+class ZfsRecvRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    dataset: str = Field(min_length=1, max_length=256)
+    snapshot: str = Field(min_length=1, max_length=256)
+    source_host: str = Field(min_length=1, max_length=256)
 
 
 def _fmt_bytes(b: int) -> str:
@@ -298,6 +358,7 @@ async def backup_to_usb(req: UsbBackupRequest) -> dict:
     from backend.services import usb_mount_service, backup_jobs, backup_store
     from backend.services.notifications_service import emit_event
     from backend.services.path_scope import sanitize
+
     try:
         info = usb_mount_service._resolve_device(req.device)
     except usb_mount_service.UsbMountError as exc:
@@ -600,6 +661,96 @@ async def rollback_to_snapshot(req: SnapshotRollbackRequest, request: Request) -
     return result
 
 
+# ── ZFS deep management (#656) ───────────────────────────────────────────────
+# Admin-only endpoints for dataset CRUD, pool/dataset stats and send/recv
+# replication. All commands go through zfs_service with argument-list subprocesses.
+
+
+def _zfs_http_error(exc: zfs_service.ZfsError) -> HTTPException:
+    logger.error("ZFS operation failed: %s", exc.message)
+    return HTTPException(status_code=exc.status, detail=exc.message)
+
+
+@router.get("/zfs/pools", dependencies=[Depends(require_admin)])
+async def list_zfs_pools() -> dict:
+    """List ZFS pools with health and size stats."""
+    pools = await asyncio.to_thread(zfs_service.list_pools)
+    return {"pools": pools}
+
+
+@router.get("/zfs/datasets", dependencies=[Depends(require_admin)])
+async def list_zfs_datasets(pool: Optional[str] = None) -> dict:
+    """List ZFS datasets with compression/dedup stats."""
+    datasets = await asyncio.to_thread(zfs_service.list_datasets, pool)
+    return {"datasets": datasets}
+
+
+@router.get("/zfs/pool/{pool_name}/stats", dependencies=[Depends(require_admin)])
+async def get_zfs_pool_stats(pool_name: str) -> dict:
+    """Return pool feature stats: compression, autoexpand, dedup."""
+    stats = await asyncio.to_thread(zfs_service.get_pool_stats, pool_name)
+    return {"stats": stats}
+
+
+@router.post("/zfs/datasets/create", dependencies=[Depends(require_admin)])
+async def create_zfs_dataset(req: ZfsDatasetCreateRequest) -> dict:
+    """Create a ZFS dataset (admin-only)."""
+    try:
+        result = await asyncio.to_thread(zfs_service.create_dataset, req.name, req.mountpoint)
+    except zfs_service.ZfsError as exc:
+        raise _zfs_http_error(exc) from None
+    from backend.services.notifications_service import emit_event
+
+    emit_event("success", "ZFS dataset created", f"{req.name}", source="storage")
+    return result
+
+
+@router.post("/zfs/datasets/destroy", dependencies=[Depends(require_admin)])
+async def destroy_zfs_dataset(req: ZfsDatasetDestroyRequest) -> dict:
+    """Destroy a ZFS dataset (admin-only)."""
+    try:
+        result = await asyncio.to_thread(zfs_service.destroy_dataset, req.name, req.recursive)
+    except zfs_service.ZfsError as exc:
+        raise _zfs_http_error(exc) from None
+    from backend.services.notifications_service import emit_event
+
+    emit_event("success", "ZFS dataset destroyed", f"{req.name}", source="storage")
+    return result
+
+
+@router.post("/zfs/send", dependencies=[Depends(require_admin)])
+async def zfs_send_snapshot(req: ZfsSendRequest) -> dict:
+    """Send a ZFS snapshot to a remote host via SSH (admin-only)."""
+    try:
+        result = await asyncio.to_thread(
+            zfs_service.send_snapshot, req.dataset, req.snapshot, req.target_host, req.target_dataset
+        )
+    except zfs_service.ZfsError as exc:
+        raise _zfs_http_error(exc) from None
+    from backend.services.notifications_service import emit_event
+
+    emit_event(
+        "success",
+        "ZFS send completed",
+        f"{req.dataset}@{req.snapshot} → {req.target_host}:{req.target_dataset}",
+        source="storage",
+    )
+    return result
+
+
+@router.post("/zfs/recv", dependencies=[Depends(require_admin)])
+async def zfs_recv_snapshot(req: ZfsRecvRequest) -> dict:
+    """Receive a ZFS snapshot from a remote host via SSH (admin-only)."""
+    try:
+        result = await asyncio.to_thread(zfs_service.recv_snapshot, req.dataset, req.snapshot, req.source_host)
+    except zfs_service.ZfsError as exc:
+        raise _zfs_http_error(exc) from None
+    from backend.services.notifications_service import emit_event
+
+    emit_event("success", "ZFS recv completed", f"{req.source_host}:{req.dataset}@{req.snapshot}", source="storage")
+    return result
+
+
 # ── Shared-folder quotas (#451) ─────────────────────────────────────────────
 # A shared folder is a top-level directory under /mnt or /media. Both routes
 # are admin-only: the usage figure is a directory walk whose cost grows with
@@ -652,8 +803,14 @@ async def raid_create(req: RaidCreateRequest) -> dict:
     try:
         result = await asyncio.to_thread(raid_service.create_raid1, req.md, req.disks)
     except ValueError as exc:
+        from backend.services.notifications_service import emit_event
+
+        emit_event("error", "RAID create failed", f"{req.md}: {exc}", source="storage")
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
+        from backend.services.notifications_service import emit_event
+
+        emit_event("error", "RAID create failed", f"{req.md}: {exc}", source="storage")
         raise _raid_http_error(exc) from None
     return {"ok": True, "md": result.get("md"), "disks": req.disks}
 
@@ -668,6 +825,42 @@ async def raid_stop(req: RaidStopRequest) -> dict:
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
     return {"ok": True, "md": result.get("md")}
+
+
+@router.post("/raid/remove", dependencies=[Depends(require_admin)])
+async def raid_remove(req: RaidRemoveRequest) -> dict:
+    """Remove a faulty member from a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.remove_member, req.md, [req.disk])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disk": req.disk}
+
+
+@router.post("/raid/add", dependencies=[Depends(require_admin)])
+async def raid_add(req: RaidAddRequest) -> dict:
+    """Add disks to an existing RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.add_member, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "disks": req.disks}
+
+
+@router.post("/raid/grow", dependencies=[Depends(require_admin)])
+async def raid_grow(req: RaidGrowRequest) -> dict:
+    """Grow/reshape a RAID array (admin-only)."""
+    try:
+        result = await asyncio.to_thread(raid_service.grow_raid, req.md, req.level, req.raid_devices)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except raid_service.RaidHelperError as exc:
+        raise _raid_http_error(exc) from None
+    return {"ok": True, "md": req.md, "level": req.level, "raid_devices": req.raid_devices}
 
 
 @router.get("/raid/{md}", dependencies=[Depends(require_admin)])
@@ -698,3 +891,85 @@ async def raid_scrub_start(md: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except raid_service.RaidHelperError as exc:
         raise _raid_http_error(exc) from None
+
+
+@router.get("/raid/{md}/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_get(md: str) -> dict:
+    """Return assigned hot spare disks for an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.get_spare_assignments, md)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": md, "spares": disks}
+
+
+@router.post("/raid/spare", dependencies=[Depends(require_admin)])
+async def raid_spare_set(req: RaidSpareRequest) -> dict:
+    """Assign hot spare disks to an array."""
+    try:
+        disks = await asyncio.to_thread(raid_service.set_spare_assignments, req.md, req.disks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"md": req.md, "spares": disks}
+
+
+@router.get("/btrfs/pools", dependencies=[Depends(require_admin)])
+async def btrfs_pools() -> dict:
+    """List btrfs pools with usage and maintenance status."""
+    pools = await asyncio.to_thread(btrfs_maintenance.list_pools)
+    return {"pools": pools}
+
+
+@router.get("/btrfs/maintenance/schedule", dependencies=[Depends(require_admin)])
+async def btrfs_schedule_get() -> dict:
+    """Get btrfs maintenance schedule."""
+    sched = await asyncio.to_thread(btrfs_maintenance.get_schedule)
+    return {"schedule": sched}
+
+
+class BtrfsScheduleRequest(BaseModel):
+    enabled: bool
+    cron: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/btrfs/maintenance/schedule", dependencies=[Depends(require_admin)])
+async def btrfs_schedule_set(req: BtrfsScheduleRequest) -> dict:
+    """Update btrfs maintenance schedule."""
+    sched = await asyncio.to_thread(btrfs_maintenance.set_schedule, req.enabled, req.cron)
+    return {"schedule": sched}
+
+
+@router.post("/btrfs/pools/{pool_id}/scrub", dependencies=[Depends(require_admin)])
+async def btrfs_scrub_start(pool_id: str) -> dict:
+    """Start btrfs scrub for a pool."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.start_scrub, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
+
+
+@router.post("/btrfs/pools/{pool_id}/scrub/poll", dependencies=[Depends(require_admin)])
+async def btrfs_scrub_poll(pool_id: str) -> dict:
+    """Poll btrfs scrub status."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.poll_scrub, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
+
+
+@router.post("/btrfs/pools/{pool_id}/balance", dependencies=[Depends(require_admin)])
+async def btrfs_balance_start(pool_id: str) -> dict:
+    """Start btrfs balance for a pool."""
+    try:
+        res = await asyncio.to_thread(btrfs_maintenance.start_balance, pool_id)
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None

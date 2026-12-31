@@ -9,7 +9,10 @@ REST:
 """
 
 import asyncio
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam
+
+logger = logging.getLogger("ethos-nas.routers.shares_recycle")
 from pydantic import BaseModel
 
 from backend.routers.auth import require_admin
@@ -33,8 +36,10 @@ async def api_list_share_recycle(share_name: str = PathParam(...)):
         raise HTTPException(status_code=500, detail=str(exc))
 
 @router.post("/recycle/{share_name}/move")
-async def api_move_to_share_recycle(share_name: str = PathParam(...), body: MoveRequest = None):
+async def api_move_to_share_recycle(share_name: str = PathParam(...), body: MoveRequest | None = None):
     # Sanitize path
+    if not body or not body.path:
+        raise HTTPException(status_code=400, detail="Invalid body")
     sanitized = path_scope.sanitize(body.path)
     if not sanitized:
         raise HTTPException(status_code=400, detail="Invalid path")
@@ -49,7 +54,9 @@ async def api_move_to_share_recycle(share_name: str = PathParam(...), body: Move
     return result
 
 @router.post("/recycle/{share_name}/restore")
-async def api_restore_from_share_recycle(share_name: str = PathParam(...), body: RestoreRequest = None):
+async def api_restore_from_share_recycle(share_name: str = PathParam(...), body: RestoreRequest | None = None):
+    if not body or not body.name:
+        raise HTTPException(status_code=400, detail="Invalid body")
     try:
         result = await asyncio.to_thread(share_recycle.restore_from_recycle, share_name, body.name)
     except FileNotFoundError:

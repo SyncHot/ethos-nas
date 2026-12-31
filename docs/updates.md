@@ -267,6 +267,9 @@ git tag -a "v$VERSION" -m "EthOS NAS v$VERSION" "$CODE_SHA"
 git push origin "v$VERSION" && git push github "v$VERSION"
 ```
 
+Steps 1–4 are automated by `scripts/ethos-release auto` (below) — the manual
+checklist remains the reference for what that command must produce.
+
 Never `git add releases` — it would sweep the `dist/` tarball into history
 (gitignored since #336; GH001, #331).
 
@@ -325,16 +328,45 @@ Rotating it is a coordinated two-repo event: update the pin here **and**
 Package catalog publishing (ethos-packages repo) has its own runbook:
 `docs/releasing.md` in that repository.
 
-### Automation (PLANNED — not implemented)
+### Automation — `scripts/ethos-release auto` (#903)
 
-Owner decision 2026-12-28: the ritual should run by itself ("niech sam to robi").
-Sketch under consideration: a GitHub Actions workflow triggered by an annotated
-tag `v*` that runs `publish`, commits the index pair and pushes the tag.
-Prerequisite: the signing private key in CI secrets — a real trade-off against
-today's offline-key property, so it needs explicit owner sign-off and its own
-ticket. A push-to-master auto-publish variant (build-count detection would offer
-updates immediately) was considered and set aside as the default: it churns
-release history and makes "version" meaningless between bumps.
+The whole ritual above is one command:
+
+```bash
+.venv/bin/python scripts/ethos-release auto --dry-run      # print the plan
+.venv/bin/python scripts/ethos-release auto --require-ci  # do it (CI must be green)
+```
+
+What it does, in order: guard (clean tree, branch `master`, `HEAD ==
+origin/master`, no existing tag, optional `--require-ci`), classify the diff since
+the published `git_sha_full`, decide the bump level from the commit subjects
+(`feat!:`/`BREAKING` → major, `feat(`/`feat:` → minor, else patch) and bump
+`APP_VERSION`; promote a non-empty `## [Unreleased]` in `CHANGELOG.md` into
+`## [X.Y.Z] - date` (synthesizing the section when `[Unreleased]` is empty);
+commit `chore(release): vX.Y.Z` and push both remotes; `publish` + `verify`;
+commit `release: vX.Y.Z` (index pair only) and push; create the annotated tag
+`vX.Y.Z` on the **code sha** and push it to both remotes.
+
+Guards worth knowing:
+
+- **no runtime changes → no release** (rc 0). Only `backend/`, `frontend/`,
+  `deploy/`, `setup_scripts/`, `scripts/`, `requirements.txt`, `requirements.lock`
+  count as runtime; docs/CI/test pushes ship with the next runtime release.
+  `--force` overrides this.
+- **`--require-ci`** asks Forgejo Actions for the newest run of `HEAD`: green →
+  proceed, still running → rc 3 (deferred), failed → rc 4 (refused). Unknown
+  (no token / no run) warns and continues.
+- `--version X.Y.Z` overrides the computed version, `--notes` the UI text.
+
+The orchestrator calls it after every ticket merge and retries deferred releases
+on each cycle, so a merge is published as soon as CI finishes. The `publish` job
+in `ci.yml` stays a plain `master → GitHub` mirror (it has no signing key);
+`release.yml` verifies that a `v*` tag matches `latest` (`version` **and**
+`git_sha_full`) of the signed index on `origin/master` before pushing the tag to
+GitHub — a tag that describes a release the appliances can never see is refused.
+
+Deliberately **not** done in CI: signing keys stay offline (`~/.ethos-pack`), so
+neither `publish` nor any Action can sign an index or invent a SemVer bump.
 
 ## Tarball installs (no `.git`, #39)
 

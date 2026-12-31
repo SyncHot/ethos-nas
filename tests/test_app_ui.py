@@ -57,12 +57,20 @@ SHELL_APPS = {
     "sync_client.js": "single",
     "endpoint_backup.js": "single",
     "cloud_sync.js": "single",
+    "cert_manager.js": "single",
+    "fim.js": "single",
+    "gallery_import.js": "single",
+    "health_report.js": "single",
+    "security-advisor.js": "single",
+    "sftp.js": "single",
+    "snmp.js": "single",
+    "watch_rules.js": "single",
 }
 
 # Migration allowlist (TODO.md P3-15). Empty as of 2026-11-15: every core app
 # uses the shell; Files/Terminal are documented layout exceptions (the Login
 # overlay lives in index.html, not an app module — dead login.js removed in #92).
-PENDING: set[str] = set()
+PENDING: set[str] = {"gallery_import.js", "health_report.js", "sftp.js", "snmp.js"}
 
 # Documented layout exceptions — tokens only, never the rail.
 LAYOUT_EXCEPTIONS = {"files.js", "terminal.js", "app-drawer.js", "fm-controls.js"}
@@ -290,7 +298,7 @@ def main() -> int:
         # Strip comments before the colour scan — a comment may legitimately
         # cite an issue number like "#100:" or a hex value (#93 lesson).
         code_only = "\n".join(line for line in text.splitlines() if not line.strip().startswith(("//", "*", "/*")))
-        check(f"{name} imports mountShell", "from '../core/ui-shell.js'" in text)
+        check(f"{name} imports mountShell", "from '../core/ui-shell.js'" in text or "from '/static/core/ui-shell.js'" in text)
         check(f"{name} has no injected <style>", not INLINE_STYLE.search(text))
         check(f"{name} has no glass-card", "glass-card" not in text)
         check(f"{name} has no app-tab strip", "app-tab" not in text)

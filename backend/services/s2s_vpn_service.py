@@ -7,7 +7,10 @@ Provides pairing data exchange, routing hints and status checks.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
+
+logger = logging.getLogger("ethos-nas.services.s2s_vpn_service")
 from pathlib import Path
 from typing import Any, Dict
 

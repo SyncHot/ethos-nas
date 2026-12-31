@@ -1,6 +1,6 @@
 // Watch Rules UI
-import { mountShell } from './core/ui-shell.js';
-import { apiGet, apiPost, apiPatch, apiDelete } from './core/api.js';
+import { mountShell } from '../core/ui-shell.js';
+import { apiRequest } from '../core/api.js';
 
 function render() {
   return `
@@ -18,7 +18,7 @@ function render() {
 }
 
 async function loadRules() {
-  const rules = await apiGet('/api/watch-rules/rules');
+  const rules = await apiRequest('/api/watch-rules/rules');
   const el = document.getElementById('rules-list');
   if (!el) return;
   if (!rules || rules.length === 0) {
@@ -40,7 +40,7 @@ async function loadRules() {
 }
 
 async function loadHistory() {
-  const hist = await apiGet('/api/watch-rules/history?limit=50');
+  const hist = await apiRequest('/api/watch-rules/history?limit=50');
   const el = document.getElementById('history-list');
   if (!el) return;
   if (!hist || hist.length === 0) {
@@ -67,13 +67,13 @@ function init() {
       loadRules(); loadHistory();
     } else if (action === 'toggle') {
       const id = btn.getAttribute('data-id');
-      const r = await apiGet('/api/watch-rules/rules').then(rs => rs.find(x => x.id === id));
-      await apiPatch(`/api/watch-rules/rules/${id}`, { enabled: !r.enabled });
+      const r = await apiRequest('/api/watch-rules/rules').then(rs => rs.find(x => x.id === id));
+      await apiRequest(`/api/watch-rules/rules/${id}`, {method:'PATCH', body:{ enabled: !r.enabled }});
       loadRules();
     } else if (action === 'delete') {
       const id = btn.getAttribute('data-id');
       if (confirm('Delete rule?')) {
-        await apiDelete(`/api/watch-rules/rules/${id}`);
+        await apiRequest(`/api/watch-rules/rules/${id}`, {method:'DELETE'});
         loadRules();
       }
     } else if (action === 'new-rule') {
@@ -82,7 +82,7 @@ function init() {
       const path = prompt('Watch path');
       if (!path) return;
       const glob = prompt('Glob', '*');
-      await apiPost('/api/watch-rules/rules', { name, watch_path: path, glob, actions: [] });
+      await apiRequest('/api/watch-rules/rules', {method:'POST', body:{ name, watch_path: path, glob, actions: [] }});
       loadRules();
     }
   });

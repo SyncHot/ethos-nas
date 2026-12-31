@@ -184,7 +184,7 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
     return spec
 
 
-def create_encrypted_remote(base_remote: str, remote_name: str, password: str = None) -> dict:
+def create_encrypted_remote(base_remote: str, remote_name: str, password: Optional[str] = None) -> dict:
     """Create an rclone crypt remote with generated passphrase and escrow key."""
     if not REMOTE_RE.match(base_remote or "") or not REMOTE_RE.match(remote_name or ""):
         raise ValueError("Invalid remote name")

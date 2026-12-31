@@ -21,5 +21,11 @@
   "app.shared-links.title": "Udostępnione linki",
   "app.sharing.title": "Udostępnianie",
   "app.podcast.title": "Podcasty",
-  "app.cloud_sync.title": "Synchronizacja z chmurą"
+  "app.cloud_sync.title": "Synchronizacja z chmurą",
+  "download.error.torrent.html_instead_of_torrent": "Serwer zwrócił HTML zamiast pliku .torrent — strona prawdopodobnie wymaga logowania",
+  "download.error.torrent.empty": "Serwer zwrócił pustą treść — nie dostarczono pliku .torrent",
+  "download.error.torrent.too_large": "Pobrany plik jest zbyt duży, aby był metadanymi .torrent — serwer nie dostarczył metadanych torrentu",
+  "download.error.torrent.cannot_read": "Nie można odczytać pobranego pliku w celu walidacji",
+  "download.error.torrent.invalid": "Pobrany plik nie jest prawidłowym .torrent",
+  "download.error.torrent.parser_rejected": "Pobrany plik nie jest prawidłowym .torrent (parser go odrzucił)"
 }

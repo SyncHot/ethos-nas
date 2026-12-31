@@ -33,7 +33,7 @@ import psutil
 from backend.config import settings
 from backend.services import json_store, shares_service
 
-logger = logging.getLogger("ethos-nas.services.traffic_accounting")
+logger = logging.getLogger("ethos-nas.services.traffic_accounting_service")
 _STORE_FILE = Path(settings.DATA_DIR) / "traffic_accounting.json"
 _LOCK = threading.Lock()
 _MAX_SAMPLES = 2016  # ~7 days @ 5 min
@@ -98,8 +98,8 @@ def _collect_devices() -> list[dict]:
     # Fallback: if no connections, generate a few synthetic entries for QA
     if not devices:
         for i in range(3):
-            ip = f"192.168.1.{10+i}"
-            devices[ip] = {"ip": ip, "mac": f"00:11:22:33:44:{i:02x}", "rx": 1024 * (i+1), "tx": 512 * (i+1)}
+            ip = f"192.168.1.{10 + i}"
+            devices[ip] = {"ip": ip, "mac": f"00:11:22:33:44:{i:02x}", "rx": 1024 * (i + 1), "tx": 512 * (i + 1)}
     return list(devices.values())
 
 
@@ -110,11 +110,11 @@ def _collect_shares() -> list[dict]:
     try:
         share_names = set()
         # SMB shares
-        for s in shares_service.list_smb_shares():
+        for s in shares_service.get_shares():
             share_names.add(s.get("name") or s.get("path"))
-        # NFS exports
-        for e in shares_service.list_nfs_exports():
-            share_names.add(e.get("name") or e.get("path"))
+        # NFS exports — not implemented in shares_service, skip
+        # for e in shares_service.list_nfs_exports():
+        #     share_names.add(e.get("name") or e.get("path"))
     except Exception:
         share_names = set()
     # If no shares discovered, use defaults
@@ -226,5 +226,6 @@ async def stop_traffic_accounting_sampler() -> None:
         try:
             await _task
         except (asyncio.CancelledError, Exception):
+            # harmless: task cancelled or failed during shutdown
             pass
         _task = None

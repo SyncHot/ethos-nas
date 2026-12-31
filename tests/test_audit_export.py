@@ -28,7 +28,7 @@ from backend.services import audit_service
 client = TestClient(app, raise_server_exceptions=False)
 
 def _token():
-    import base64, hashlib, hmac, json, time
+    import base64, hashlib, hmac
     def enc(d): return base64.urlsafe_b64encode(d).decode().rstrip("=")
     header = enc(json.dumps({"alg":"HS256","typ":"JWT"}).encode())
     payload = enc(json.dumps({"sub":"admin","username":"admin","role":"admin","exp":int(time.time())+3600,"iat":int(time.time())}).encode())

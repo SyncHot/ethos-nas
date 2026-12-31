@@ -8,7 +8,10 @@ DELETE /api/watch-rules/rules/{id}
 GET  /api/watch-rules/history
 """
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException
+
+logger = logging.getLogger("ethos-nas.routers.watch_rules")
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
