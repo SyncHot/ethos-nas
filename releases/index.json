@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T22:54:14+00:00",
+  "generated_at": "2026-12-31T23:16:23+00:00",
   "latest": {
-    "version": "2.102.0",
-    "git_sha": "4992a778",
-    "git_sha_full": "4992a7783775cc679bcfdf6de9f4876dc6c69c42",
-    "build": 1958,
-    "released_at": "2026-12-31T22:54:14+00:00",
-    "notes": "v2.102.0: chore(#672): commit leftover ticket changes; feat(backup): add VM verify support and improve tests (#672); chore(#671): commit leftover ticket changes",
-    "artifact": "dist/v2.102.0.tar.gz",
-    "sha256": "46b7b37486587f343f416c3c45b4c5bb75a8f62a64b81eaf22236c8f822755a3",
-    "artifact_size": 14831315
+    "version": "2.102.1",
+    "git_sha": "89b323f1",
+    "git_sha_full": "89b323f1bdb0dd42d58fd6ee09ae997f16a3bdc0",
+    "build": 1962,
+    "released_at": "2026-12-31T23:16:23+00:00",
+    "notes": "v2.102.1: chore(#920): commit leftover ticket changes; fix(editor-ssh): replace smart quote in list_projects command and add regression test (#920)",
+    "artifact": "dist/v2.102.1.tar.gz",
+    "sha256": "1f3e3cd56accc36aa864b5109fc595f0b7433c23b20e4f0b33348d7922e1cc43",
+    "artifact_size": 14831353
   },
   "releases": [
+    {
+      "version": "2.102.1",
+      "git_sha": "89b323f1",
+      "git_sha_full": "89b323f1bdb0dd42d58fd6ee09ae997f16a3bdc0",
+      "build": 1962,
+      "released_at": "2026-12-31T23:16:23+00:00",
+      "notes": "v2.102.1: chore(#920): commit leftover ticket changes; fix(editor-ssh): replace smart quote in list_projects command and add regression test (#920)",
+      "artifact": "dist/v2.102.1.tar.gz",
+      "sha256": "1f3e3cd56accc36aa864b5109fc595f0b7433c23b20e4f0b33348d7922e1cc43",
+      "artifact_size": 14831353
+    },
     {
       "version": "2.102.0",
       "git_sha": "4992a778",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "7836dd903153e62f49840b808f134401fe243171ab460daadf167e9583c1fd1c",
       "artifact_size": 14785693
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "187b6984",
-      "git_sha_full": "187b698457e411e533b312cde78c0eec780d7af5",
-      "build": 7,
-      "released_at": "2026-12-31T01:27:10+00:00",
-      "notes": "Auto-release for ticket #41560",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "6199d4b81898de1b56c3ed5978cae21a664991f0350aba1081def7de4fb36222",
-      "artifact_size": 14785517
     }
   ]
 }
