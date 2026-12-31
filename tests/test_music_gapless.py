@@ -1,8 +1,16 @@
 """Tests for gapless, ReplayGain and crossfade feature."""
 
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
-from backend.main import app
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend.main import app  # noqa: E402
 
 client = TestClient(app)
 
