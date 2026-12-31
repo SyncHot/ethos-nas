@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T08:59:03+00:00",
+  "generated_at": "2026-12-31T09:46:42+00:00",
   "latest": {
-    "version": "2.94.1",
-    "git_sha": "5ba4761",
-    "git_sha_full": "5ba4761545b5979431a6606c79adec0059f6b06d",
-    "build": 1851,
-    "released_at": "2026-12-31T08:59:03+00:00",
-    "notes": "v2.94.1: fix(release): read commit_sha/status from the Forgejo run detail in ci_status (#903); docs(changelog): drop the duplicate [Unreleased] heading left by the first auto release (#903); fix(release): auto release refuses shallow clones and duplicate [Unreleased] headings (#903)",
-    "artifact": "dist/v2.94.1.tar.gz",
-    "sha256": "3a44950907da2fccee112d325ca62267ad700a47bf57aac3cba1fe0fde7b00ef",
-    "artifact_size": 14798850
+    "version": "2.95.0",
+    "git_sha": "5b09eda",
+    "git_sha_full": "5b09eda70672e892cc8233039913f50f331b28f8",
+    "build": 1856,
+    "released_at": "2026-12-31T09:46:42+00:00",
+    "notes": "v2.95.0: fix(types): clear two baseline pyright errors and lower the ratchet baseline (epic #901); feat(pack): ethos-pack auto — one-command catalog publish + orchestrator sweep (#906); ci(release): skip the GitHub tag push when the tag is already mirrored (#903)",
+    "artifact": "dist/v2.95.0.tar.gz",
+    "sha256": "50c906e19bc5ef2be9fab0250cb01aa4d8f955446d43b8e7aa0a30f4c47673c5",
+    "artifact_size": 14803804
   },
   "releases": [
+    {
+      "version": "2.95.0",
+      "git_sha": "5b09eda",
+      "git_sha_full": "5b09eda70672e892cc8233039913f50f331b28f8",
+      "build": 1856,
+      "released_at": "2026-12-31T09:46:42+00:00",
+      "notes": "v2.95.0: fix(types): clear two baseline pyright errors and lower the ratchet baseline (epic #901); feat(pack): ethos-pack auto — one-command catalog publish + orchestrator sweep (#906); ci(release): skip the GitHub tag push when the tag is already mirrored (#903)",
+      "artifact": "dist/v2.95.0.tar.gz",
+      "sha256": "50c906e19bc5ef2be9fab0250cb01aa4d8f955446d43b8e7aa0a30f4c47673c5",
+      "artifact_size": 14803804
+    },
     {
       "version": "2.94.1",
       "git_sha": "5ba4761",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.12.tar.gz",
       "sha256": "c6c642fada5a5a8b3764a4ab239864b3138da89de9670d2a02f68a66178d7dec",
       "artifact_size": 14695917
-    },
-    {
-      "version": "2.93.12",
-      "git_sha": "929717a",
-      "git_sha_full": "929717a2c2b3035932805844a7cbf0bfebfb727e",
-      "build": 1580,
-      "released_at": "2026-12-29T16:16:26+00:00",
-      "notes": "",
-      "artifact": "dist/v2.93.12.tar.gz",
-      "sha256": "0c3be955eab067722a7027e4d31be8f921e5a82abad3564ee737f7170504d5fd",
-      "artifact_size": 14045997
     }
   ]
 }
