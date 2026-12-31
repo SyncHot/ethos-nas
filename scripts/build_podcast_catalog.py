@@ -185,7 +185,7 @@ def _looks_polish(name: str, description: str) -> bool:
     return bool(_PL_CHARS.search(sample) or _PL_WORDS.search(sample))
 
 
-def _norm_feed(url: str) -> str:
+def _norm_feed(url: str | None) -> str:
     return str(url or "").strip()
 
 

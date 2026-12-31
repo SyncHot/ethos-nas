@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import logging
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -45,6 +46,10 @@ def _vapid_store():
 
 def _subs_store():
     return json_store.get(SUBS_FILE, dict, version=1)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _generate_vapid_keys() -> tuple[str, str]:
@@ -105,9 +110,10 @@ def _validate_endpoint(endpoint: str) -> bool:
 def subscribe(user_id: str, topic: str, subscription: Dict[str, Any]) -> Dict[str, Any]:
     if not user_id or not topic:
         return {"ok": False, "detail": "missing user or topic"}
-    endpoint = subscription.get("endpoint")
-    if not _validate_endpoint(endpoint):
+    endpoint_raw = subscription.get("endpoint")
+    if not isinstance(endpoint_raw, str) or not _validate_endpoint(endpoint_raw):
         return {"ok": False, "detail": "invalid endpoint"}
+    endpoint = endpoint_raw
     with _lock:
         store = _subs_store()
         data = store.load()
@@ -122,7 +128,7 @@ def subscribe(user_id: str, topic: str, subscription: Dict[str, Any]) -> Dict[st
         subs.append({
             "endpoint": endpoint,
             "keys": subscription.get("keys", {}),
-            "created_at": json_store._now_iso() if hasattr(json_store, "_now_iso") else "",
+            "created_at": _now_iso(),
         })
         user_topics[topic] = subs
         store.save(data)

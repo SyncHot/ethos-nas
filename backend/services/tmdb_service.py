@@ -163,7 +163,7 @@ def _normalize(result: dict, kind: str) -> dict:
     }
 
 
-def _norm_title(s: str) -> str:
+def _norm_title(s: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
 # Fraction of query tokens that must appear in a candidate's title to be

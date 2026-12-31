@@ -39,7 +39,8 @@ _DEFAULT_POLICY = {
     "lockout_duration_minutes": 30,
 }
 
-_PEPper = settings.SECRET_KEY.encode() if getattr(settings, "SECRET_KEY", None) else b"ethos-password-pepper"
+secret = getattr(settings, "SECRET_KEY", None)
+_PEPper = secret.encode() if isinstance(secret, str) else b"ethos-password-pepper"
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

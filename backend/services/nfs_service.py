@@ -45,7 +45,7 @@ BLOCK_END = "# ETHOS-NFS:END"
 _CLIENT_RE = re.compile(r"^@?[A-Za-z0-9*?.:_/-]{1,255}(?:\([A-Za-z0-9_,=\-]{1,255}\))?$")
 
 
-def _migrate_nfs_exports(data):
+def _migrate_nfs_exports(from_version: int, to_version: int, data):
     if not isinstance(data, dict):
         return {"exports": []}
     exports = data.get("exports")
