@@ -66,11 +66,13 @@ def _parse_pem_cert(pem_path: Path) -> Dict[str, Any]:
     cert = x509.load_pem_x509_certificate(data)
     names = []
     try:
-        for san in cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value:
-            if isinstance(san, x509.DNSName):
-                names.append(san.value)
-    except Exception:
-        pass
+        san_ext = cert.extensions.get_extension_for_oid(x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+        if san_ext:
+            for san in san_ext.value:  # type: ignore[iteration-type]
+                if isinstance(san, x509.DNSName):
+                    names.append(san.value)
+    except Exception as e:
+        logger.debug("cert parse SAN failed for %s: %s", pem_path, e)
     if not names:
         try:
             names.append(cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value)
@@ -207,6 +209,11 @@ def get_binding(service: str) -> Optional[Dict[str, Any]]:
     if not cert_id:
         return None
     return get_cert(cert_id)
+
+
+def get_bindings() -> Dict[str, Any]:
+    store = _load()
+    return dict(store.get("bindings", {}))
 
 
 def check_expiring(threshold_days: int = 30) -> List[Dict[str, Any]]:

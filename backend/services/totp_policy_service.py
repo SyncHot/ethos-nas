@@ -163,8 +163,8 @@ def should_remind(username: str) -> bool:
             last_dt = _parse_iso(last)
             if (now - last_dt).days < 1:
                 return False
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("totp_policy: failed to parse last reminder %s: %s", last, e)
     return True
 
 

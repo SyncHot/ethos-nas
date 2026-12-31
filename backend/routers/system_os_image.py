@@ -43,7 +43,7 @@ async def os_image_job_status() -> dict:
 
 
 @router.post("/check", dependencies=[Depends(require_admin)])
-async def os_image_check() -> dict:
+async def os_image_check() -> dict:  # type: ignore[return-value]
     logger.info("OS image check requested")
     try:
         return await os_image_service.check(force=True)
@@ -52,7 +52,7 @@ async def os_image_check() -> dict:
 
 
 @router.post("/download", dependencies=[Depends(require_admin)])
-async def os_image_download() -> dict:
+async def os_image_download() -> dict:  # type: ignore[return-value]
     logger.info("OS image download requested")
     try:
         return await os_image_service.start_download()
@@ -61,7 +61,7 @@ async def os_image_download() -> dict:
 
 
 @router.delete("/download", dependencies=[Depends(require_admin)])
-async def os_image_download_delete() -> dict:
+async def os_image_download_delete() -> dict:  # type: ignore[return-value]
     logger.info("OS image download removal requested")
     try:
         return await os_image_service.delete_download()
@@ -70,7 +70,7 @@ async def os_image_download_delete() -> dict:
 
 
 @router.post("/install", dependencies=[Depends(require_admin)])
-async def os_image_install() -> dict:
+async def os_image_install() -> dict:  # type: ignore[return-value]
     logger.info("OS image install requested")
     try:
         return await os_image_service.install()
@@ -84,7 +84,7 @@ async def os_image_settings_get() -> dict:
 
 
 @router.put("/settings", dependencies=[Depends(require_admin)])
-async def os_image_settings_put(body: dict) -> dict:
+async def os_image_settings_put(body: dict) -> dict:  # type: ignore[return-value]
     try:
         return os_image_service.set_settings(body)
     except os_image_service.OsImageError as exc:

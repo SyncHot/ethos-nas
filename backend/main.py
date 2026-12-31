@@ -1031,11 +1031,14 @@ async def share_target_post(request: Request) -> dict:
     if not base_dir.is_dir():
         base_dir = Path("/tmp")
     base_dir.mkdir(parents=True, exist_ok=True)
+    from fastapi import UploadFile
     for f in files:
-        if f.filename:
-            dest = base_dir / f.filename
+        if not isinstance(f, UploadFile):
+            continue
+        if f.filename:  # type: ignore[attr-defined]
+            dest = base_dir / f.filename  # type: ignore[attr-defined]
             if dest.exists():
-                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"  # type: ignore[attr-defined]
             with open(dest, "wb") as out:
                 out.write(await f.read())
             saved.append(str(dest))
@@ -1044,9 +1047,11 @@ async def share_target_post(request: Request) -> dict:
         # Simple direct download for URLs (text/URL share)
         try:
             import urllib.request
+            import urllib.parse
             import asyncio
             # Derive filename from URL
-            parsed = urllib.parse.urlparse(url)
+            url_str = str(url)
+            parsed = urllib.parse.urlparse(url_str)
             fname = os.path.basename(parsed.path) or "shared_file"
             fname = fname.split("?")[0]
             if not fname:
@@ -1057,7 +1062,7 @@ async def share_target_post(request: Request) -> dict:
                 dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
             # Download in thread to avoid blocking
             def _download():
-                urllib.request.urlretrieve(url, dest)
+                urllib.request.urlretrieve(url_str, dest)
                 return str(dest)
             saved_file = await asyncio.to_thread(_download)
             saved.append(saved_file)
@@ -1070,7 +1075,7 @@ async def share_target_post(request: Request) -> dict:
     # Save text/title as .txt if present
     if text or title:
         try:
-            content = (title or "") + "\n" + (text or "")
+            content = str(title or "") + "\n" + str(text or "")
             txt_name = f"shared_{uuid.uuid4().hex[:8]}.txt"
             txt_path = base_dir / txt_name
             with open(txt_path, "w", encoding="utf-8") as tf:

@@ -47,7 +47,7 @@ async def content_search(
     try:
         # reindex changed files (non-blocking)
         asyncio.create_task(asyncio.to_thread(content_index_service.reindex_changed, safe_roots))
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug("content-search reindex task creation failed: %s", e)
     results = await asyncio.to_thread(content_index_service.search_content, term, safe_roots, limit)
     return {"query": q, "roots": safe_roots, "total": len(results), "results": results}

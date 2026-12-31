@@ -406,7 +406,7 @@ def _find_duplicates(
                 except OSError:
                     mtime = 0
                 entry = {"path": p, "mtime": mtime, "size": size}
-                hash_by_file.setdefault(digest, []).append(entry)
+                hash_by_file.setdefault(digest, []).append(entry)  # type: ignore[arg-type]
             except OSError:
                 continue
             except ScanCancelled:
@@ -414,7 +414,7 @@ def _find_duplicates(
         for digest, files in hash_by_file.items():
             if len(files) > 1:
                 # Sort by mtime newest first for canonical selection
-                files.sort(key=lambda x: x["mtime"], reverse=True)
+                files.sort(key=lambda x: x["mtime"], reverse=True)  # type: ignore[arg-type]
                 groups.append({
                     "hash": digest,
                     "size": size,
@@ -1162,8 +1162,8 @@ async def resolve_duplicates(paths: list[str], action: str, keep_path: str | Non
         for p in successes:
             try:
                 freed += os.stat(canonical).st_size
-            except OSError:
-                pass
+            except OSError as e:
+                logger.debug("disk_clean: stat failed for %s: %s", canonical, e)
         record_history("dedup_hardlink", items=len(successes), failed=len(errors), freed_bytes=freed, scope="duplicates")
         invalidate_suggestions()
         return {"action": "hardlink", "canonical": canonical, "success": successes, "errors": errors}

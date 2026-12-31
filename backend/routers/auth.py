@@ -349,8 +349,9 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
     # Per-account lockout (#711)
     locked, remaining = password_policy.is_locked(req.username)
     if locked:
-        logger.warning("Login refused for %s: account locked (%d s remaining)", req.username, remaining)
-        raise HTTPException(status_code=429, detail=f"Account temporarily locked — try again in {max(1, remaining // 60)} minutes")
+        remaining_secs = remaining or 0
+        logger.warning("Login refused for %s: account locked (%d s remaining)", req.username, remaining_secs)
+        raise HTTPException(status_code=429, detail=f"Account temporarily locked — try again in {max(1, remaining_secs // 60)} minutes")
 
     # Seed admin from system on first boot (users.json absent)
     seed_admin_from_system()
@@ -414,8 +415,8 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
                 logger.info("TOTP grace reminder for %s", req.username)
                 # emit notification (best effort)
                 try:
-                    from backend.services import notification_service
-                    notification_service.emit_event("totp_grace_reminder", title="2FA required", message=f"Enable TOTP for account {req.username} before grace expires", source="auth", users=[req.username])
+                    from backend.services import notifications_service
+                    notifications_service.emit_event("totp_grace_reminder", title="2FA required", message=f"Enable TOTP for account {req.username} before grace expires", source="auth", users=[req.username])
                 except Exception:
                     logger.debug("Could not emit TOTP grace reminder", exc_info=True)
             # skip TOTP code check during grace

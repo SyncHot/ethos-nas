@@ -30,7 +30,7 @@ RECYCLE_DIR_NAME = ".recycle"
 META_SUFFIX = ".meta.json"
 STORE_NAME = "share_recycle.json"
 
-def _store() -> json_store.JsonStore:
+def _store() -> json_store.Store:
     return json_store.get(settings.DATA_DIR / STORE_NAME, dict, version=1)
 
 def _now_iso() -> str:
@@ -148,8 +148,9 @@ def resolve_item(share_name: str, name: str) -> tuple[Path, Path, dict]:
     if meta_file.is_file():
         try:
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("share_recycle: failed to parse meta for %s: %s", meta_file, e)
+            # keep meta as empty dict
     return src, meta_file, meta
 
 def list_items(share_name: str) -> dict:

@@ -12,7 +12,7 @@ Endpoints:
 import logging
 import time
 from pathlib import Path
-from typing import Any, List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -93,4 +93,4 @@ async def expiring_certificates(threshold: int = 30, _: Any = Depends(require_ad
 
 @router.get("/api/certificates/bindings")
 async def list_bindings(_: Any = Depends(require_admin)):
-    return cert_manager_service._STORE.get("bindings", {})
+    return cert_manager_service.get_bindings()

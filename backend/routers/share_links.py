@@ -428,7 +428,8 @@ async def public_upload(token: str, request: Request, file: UploadFile):
     except HTTPException:
         raise HTTPException(status_code=410, detail="Upload target is no longer accessible")
     # Prepare destination
-    filename = os.path.basename(file.filename.replace("\\", "/").strip()) or "upload"
+    fname = file.filename or ""
+    filename = os.path.basename(fname.replace("\\", "/").strip()) or "upload"
     filename = filename[:200]
     # Unique destination
     from backend.services.files_service import unique_dest, ensure_free_space, InsufficientSpaceError
@@ -486,8 +487,8 @@ async def public_upload(token: str, request: Request, file: UploadFile):
                 source="share-links-upload",
                 users=[owner],
             )
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("share-links: notification failed for upload %s: %s", link.get("id"), e)
     # Check if quota now filled
     try:
         current = svc.get_link(link["id"])
@@ -499,8 +500,8 @@ async def public_upload(token: str, request: Request, file: UploadFile):
                 source="share-links-upload",
                 users=[owner] if owner else None,
             )
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("share-links: quota check failed for link %s: %s", link.get("id"), e)
     return {"ok": True, "path": dest_path, "size": size, "filename": os.path.basename(dest_path)}
 
 

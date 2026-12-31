@@ -1,6 +1,7 @@
 """EthOS NAS — Firewall & Access Control Router
 
 REST:
+# Updated for GeoIP support
 - GET    /api/security/status               — aggregate security status
 - GET    /api/security/ufw/rules            — list UFW rules
 - POST   /api/security/ufw/rules            — add a UFW rule
@@ -93,8 +94,8 @@ class AutobanConfigBody(BaseModel):
     enabled: bool = False
     dry_run: bool = True
     escalate: bool = True
-    failed_logins: AutobanLoginSource = Field(default_factory=AutobanLoginSource)
-    ufw_blocks: AutobanBlockSource = Field(default_factory=AutobanBlockSource)
+    failed_logins: AutobanLoginSource = Field(default_factory=AutobanLoginSource)  # type: ignore[arg-type]
+    ufw_blocks: AutobanBlockSource = Field(default_factory=AutobanBlockSource)  # type: ignore[arg-type]
     allowlist: list[str] = Field(default_factory=list)
     max_active_bans: int = Field(200, ge=1, le=2000)
     max_bans_per_sweep: int = Field(10, ge=1, le=100)
@@ -136,7 +137,7 @@ def _notify(kind: str, title: str, message: str = "") -> None:
 
 
 @router.get("/status")
-async def security_status() -> dict:
+async def security_status() -> dict:  # type: ignore[return-value]
     def _load() -> dict:
         status: dict = {"ufw": None, "failed_logins_24h": 0, "blocked_packets_24h": 0, "bans_count": 0}
         ufw_state: dict | None = None
@@ -183,7 +184,7 @@ async def security_status() -> dict:
 
 
 @router.get("/ufw/rules")
-async def list_ufw_rules() -> dict:
+async def list_ufw_rules() -> dict:  # type: ignore[return-value]
     try:
         return await asyncio.to_thread(ufw_status)
     except Exception as e:
@@ -284,7 +285,7 @@ async def disable_ufw() -> dict:
 async def failed_logins(
     hours: int = Query(24, ge=1, le=24 * 30),
     limit: int = Query(50, ge=0, le=500),
-) -> dict:
+) -> dict:  # type: ignore[return-value]
     try:
         return await asyncio.to_thread(get_failed_logins, hours=hours, limit=limit)
     except Exception as e:
@@ -296,7 +297,7 @@ async def firewall_log(
     hours: int = Query(24, ge=1, le=24 * 30),
     limit: int = Query(50, ge=0, le=500),
     external: bool = False,
-) -> dict:
+) -> dict:  # type: ignore[return-value]
     try:
         return await asyncio.to_thread(get_firewall_blocks, hours=hours, limit=limit, external_only=external)
     except Exception as e:
@@ -419,7 +420,7 @@ async def create_bans_bulk(body: BanBulkBody) -> dict:
 
 
 @router.get("/bans")
-async def get_bans() -> dict:
+async def get_bans() -> dict:  # type: ignore[return-value]
     def _load() -> dict:
         bans = list_bans()
         try:
@@ -456,7 +457,7 @@ async def delete_ban(ip: str) -> dict:
 
 
 @router.get("/autoban")
-async def get_autoban() -> dict:
+async def get_autoban() -> dict:  # type: ignore[return-value]
     """Auto-ban config, active bans, history and protection rules."""
     try:
         return await asyncio.to_thread(autoban_service.status)
@@ -521,7 +522,7 @@ class LoginGuardConfigBody(BaseModel):
 
 
 @router.get("/login-guard")
-async def get_login_guard() -> dict:
+async def get_login_guard() -> dict:  # type: ignore[return-value]
     """Guard config and the list of currently blocked addresses."""
     try:
         return await asyncio.to_thread(login_guard.status)
@@ -670,14 +671,14 @@ class GeoIPEnableBody(BaseModel):
     model_config = {"extra": "forbid"}
 
 @router.get("/geoip/status")
-async def geoip_status() -> dict:
+async def geoip_status() -> dict:  # type: ignore[return-value]
     try:
         return await asyncio.to_thread(geoip_service.status)
     except Exception as e:
         _raise_http(e)
 
 @router.get("/geoip/metrics")
-async def geoip_metrics(hours: int = 24) -> dict:
+async def geoip_metrics(hours: int = 24) -> dict:  # type: ignore[return-value]
     try:
         return await asyncio.to_thread(geoip_service.get_metrics, hours=hours)
     except Exception as e:

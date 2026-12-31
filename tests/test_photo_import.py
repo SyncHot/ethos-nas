@@ -33,33 +33,7 @@ def check(name, ok, detail=""):
         failures += 1
     return ok
 
-def find_free_port(start=9101, span=100):
-    for p in range(start, start+span):
-        with socket.socket() as s:
-            try:
-                s.bind(("127.0.0.1", p))
-                return p
-            except OSError:
-                continue
-    raise RuntimeError("no free port")
 
-def start_instance(port, data_dir, log_fh):
-    env = {**os.environ, "ETHOS_PORT": str(port), "ETHOS_DATA_DIR": data_dir}
-    return subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=REPO, env=env, stdout=log_fh, stderr=subprocess.STDOUT
-    )
-
-def wait_healthy(base, timeout=25):
-    deadline = time.time()+timeout
-    while time.time()<deadline:
-        try:
-            urllib.request.urlopen(base+"/api/system/status", timeout=2)
-            return True
-        except urllib.error.HTTPError:
-            return True
-        except Exception:
-            time.sleep(0.5)
     return False
 
 def api(base, method, path, token, body=None):

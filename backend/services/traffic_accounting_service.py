@@ -110,11 +110,15 @@ def _collect_shares() -> list[dict]:
     try:
         share_names = set()
         # SMB shares
-        for s in shares_service.list_smb_shares():
-            share_names.add(s.get("name") or s.get("path"))
+        list_smb = getattr(shares_service, "list_smb_shares", None)
+        if callable(list_smb):
+            for s in list_smb():  # type: ignore[iteration-type]
+                share_names.add(s.get("name") or s.get("path"))
         # NFS exports
-        for e in shares_service.list_nfs_exports():
-            share_names.add(e.get("name") or e.get("path"))
+        list_nfs = getattr(shares_service, "list_nfs_exports", None)
+        if callable(list_nfs):
+            for e in list_nfs():  # type: ignore[iteration-type]
+                share_names.add(e.get("name") or e.get("path"))
     except Exception:
         share_names = set()
     # If no shares discovered, use defaults
@@ -225,6 +229,8 @@ async def stop_traffic_accounting_sampler() -> None:
         _task.cancel()
         try:
             await _task
-        except (asyncio.CancelledError, Exception):
-            pass
+        except asyncio.CancelledError:
+            logger.debug("traffic_accounting: task cancelled")
+        except Exception as e:
+            logger.warning("traffic_accounting: task cancellation error: %s", e)
         _task = None

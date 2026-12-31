@@ -40,8 +40,8 @@ def _load_rejects(username: str) -> Set[str]:
             data = json.load(f)
         if isinstance(data, list):
             return set(str(x) for x in data)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug("gallery_auto_albums: failed to load rejects for %s: %s", username, e)
     return set()
 
 

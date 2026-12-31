@@ -99,8 +99,8 @@ def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str,
     finally:
         try:
             os.remove(key_path)
-        except OSError:
-            pass
+        except OSError as e:
+            logger.debug("share_snapshot_replication: failed to remove key %s: %s", key_path, e)
 
 def replicate_snapshot(snapshot_id: str, peer_id: str, actor: str = "") -> dict:
     snapshots = share_snapshots._store().load().get("snapshots", [])
