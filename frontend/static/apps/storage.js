@@ -1882,9 +1882,9 @@ async function openRaidReplaceWizard(md) {
             bodyHtml: `
                 <p style="margin:0 0 12px;">Select faulty disk to remove and replacement disk to add.</p>
                 <label>Faulty disk</label>
-                <select class="ethos-modal-input" name="faulty">${faultyOptions}</select>
+                <select class="ethos-modal-input" name="faulty" aria-label="Faulty disk">${faultyOptions}</select>
                 <div style="margin-top:10px;"><label>Replacement disk</label>
-                <select class="ethos-modal-input" name="newdisk">${diskOptions}</select></div>
+                <select class="ethos-modal-input" name="newdisk" aria-label="Replacement disk">${diskOptions}</select></div>
             `
         });
         if (!values) return;
