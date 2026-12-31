@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.96.0] - 2026-12-31
+
+### Added
+
+- **Settings → System: one-click Ubuntu package repair** — when an interrupted upgrade leaves unfinished dpkg/apt dependencies, the card now explains the problem and offers **Repair packages** (or a failing check repairs the safe state automatically once); repair runs `dpkg --configure -a` and `apt-get --no-remove -f install`, never removes packages, and stops with a clear list if a removal would be required (#908, 4688571)
+
+### Fixed
+
+- Music: ReplayGain storage uses the shared JSON store API instead of broken calls (509110b)
+- Provisioning: `openssh-client` host-requirement sudoers rules are now shipped through `deploy/provision.json` (4688571)
+- Tests: gapless endpoint checks now run on the QA VM (784f010)
+
 ## [2.95.1] - 2026-12-31
 
 ### Fixed
