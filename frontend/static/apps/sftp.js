@@ -36,6 +36,7 @@ function renderUsersTable(users) {
             <td>${escapeHtml(String(u.keys?.length || 0))}</td>
             <td class="actions">
                 <button class="ui-btn small" data-testid="sftp-enable-${escapeAttr(u.username)}" title="${u.enabled ? 'Disable' : 'Enable'} user">${uiIcon('power', ICON_SIZES.sm)}</button>
+                <button class="ui-btn small" data-testid="sftp-keys-${escapeAttr(u.username)}" title="Manage keys">${uiIcon('key', ICON_SIZES.sm)}</button>
                 <button class="ui-btn small" data-testid="sftp-delete-${escapeAttr(u.username)}" title="Delete user">${uiIcon('trash', ICON_SIZES.sm)}</button>
             </td>
         </tr>`).join('');
@@ -137,6 +138,23 @@ function _wireUserActions(root) {
             } catch (err) {
                 logError('SFTP: delete failed', err);
                 notify({ kind: 'error', title: 'Delete failed', message: err?.detail || String(err) });
+            }
+        });
+    });
+    root.querySelectorAll('[data-testid^=sftp-keys-]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const username = btn.getAttribute('data-testid').replace('sftp-keys-', '');
+            const user = state.users.find(u => u.username === username);
+            if (!user) return;
+            const key = prompt(`Add SSH public key for ${username}:`);
+            if (!key) return;
+            try {
+                await apiRequest(`/api/sftp/users/${encodeURIComponent(username)}/keys`, { method: 'POST', body: { public_key: key } });
+                notify({ kind: 'success', title: 'Key added', message: `Public key added for ${username}` });
+                await loadUsers(root);
+            } catch (err) {
+                logError('SFTP: add key failed', err);
+                notify({ kind: 'error', title: 'Add key failed', message: err?.detail || String(err) });
             }
         });
     });
