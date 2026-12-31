@@ -86,3 +86,10 @@ def test_serialization_validates_with_testparm(tmp_smb_conf):
         cfg = configparser.ConfigParser(interpolation=None, delimiters=('=',))
         cfg.read(tmp_smb_conf)
         assert "tm2" in cfg.sections()
+
+
+def test_add_share_default_fruit_is_enabled():
+    import inspect
+    sig = inspect.signature(ss.add_share)
+    default = sig.parameters["fruit"].default
+    assert default is True
