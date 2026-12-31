@@ -9,6 +9,7 @@ import pytest
 
 # Import the service module
 import sys
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.services import shares_service as ss
@@ -45,7 +46,7 @@ def test_add_share_includes_fruit_options(tmp_smb_conf):
         assert result["status"] == "added"
         assert result["name"] == "timemachine"
 
-        cfg = configparser.ConfigParser(interpolation=None, delimiters=('=',))
+        cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
         cfg.read(tmp_smb_conf)
         assert "timemachine" in cfg.sections()
         sec = cfg["timemachine"]
@@ -68,7 +69,7 @@ def test_update_share_preserves_fruit_options(tmp_smb_conf):
         # Update share path
         with tempfile.TemporaryDirectory() as new_dir:
             ss.update_share(name="tmshare", path=new_dir)
-            cfg = configparser.ConfigParser(interpolation=None, delimiters=('=',))
+            cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
             cfg.read(tmp_smb_conf)
             sec = cfg["tmshare"]
             assert sec.get("vfs objects") == "fruit"
@@ -83,13 +84,14 @@ def test_serialization_validates_with_testparm(tmp_smb_conf):
         ss.add_share(name="tm2", path=share_dir)
         # If testparm is present, validation would have run; if missing, warning is logged.
         # The config file should exist and be parseable.
-        cfg = configparser.ConfigParser(interpolation=None, delimiters=('=',))
+        cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
         cfg.read(tmp_smb_conf)
         assert "tm2" in cfg.sections()
 
 
 def test_add_share_default_fruit_is_enabled():
     import inspect
+
     sig = inspect.signature(ss.add_share)
     default = sig.parameters["fruit"].default
     assert default is True
