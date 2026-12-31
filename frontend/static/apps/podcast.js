@@ -7,6 +7,7 @@ const state = {
     subscribed: [],
     episodes: {},
     loading: false,
+    selectedPodId: null,
 };
 
 async function loadState() {
@@ -46,6 +47,87 @@ function render() {
     const root = document.getElementById('app-root');
     if (!root) return;
     const subs = state.subscribed;
+    if (state.selectedPodId) {
+        const pod = subs.find(p => p.id === state.selectedPodId);
+        if (!pod) { state.selectedPodId = null; render(); return; }
+        const eps = state.episodes[pod.id] || [];
+        const rows = eps.map(ep => {
+            const date = ep.date ? new Date(ep.date*1000).toLocaleDateString() : '';
+            const dur = ep.dur ? `${Math.floor(ep.dur/60)}:${String(ep.dur%60).padStart(2,'0')}` : '';
+            return `<div class="ui-card">
+                <img src="${ep.thumb || ''}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px"/>
+                <div>
+                    <h4>${ep.title}</h4>
+                    <p class="ui-muted">${date} ${dur ? '· '+dur : ''}</p>
+                    <button data-act="download-ep" data-url="${ep.file_url}" data-title="${escapeXml(ep.title)}">Download</button>
+                    <button data-act="stream-ep" data-url="${ep.file_url}">Stream</button>
+                </div>
+            </div>`;
+        }).join('');
+        root.innerHTML = `
+            <div class="ui-shell">
+                <h1 class="ui-h1">${pod.title}</h1>
+                <div class="ui-toolbar">
+                    <button data-act="back">Back</button>
+                    <button data-act="refresh-pod" data-id="${pod.id}">Refresh feed</button>
+                    <button data-act="unsub" data-id="${pod.id}">Unsubscribe</button>
+                </div>
+                <div id="episode-list">${rows || '<p class="ui-muted">No episodes fetched. Refresh feed.</p>'}</div>
+            </div>
+        `;
+        root.querySelector('[data-act="back"]').onclick = () => { state.selectedPodId = null; render(); };
+        root.querySelector('[data-act="refresh-pod"]').onclick = async () => { await refreshPodcast(pod); };
+        root.querySelector('[data-act="unsub"]').onclick = async () => {
+            await apiFetch(`/api/music/podcasts/${pod.id}`, { method: 'DELETE' });
+            state.selectedPodId = null;
+            await loadState();
+        };
+        root.querySelectorAll('[data-act="download-ep"]').forEach(btn => {
+            btn.onclick = () => {
+                const url = btn.dataset.url;
+                const title = btn.dataset.title || 'episode';
+                if (!url || !/^https?:\/\//i.test(url)) {
+                    notify({ kind: 'error', title: 'Podcasts', message: 'Invalid download URL' });
+                    return;
+                }
+                try {
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = title + '.mp3';
+                    a.target = '_blank';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    notify({ kind: 'info', title: 'Podcasts', message: `Downloading ${title}` });
+                } catch (e) {
+                    notify({ kind: 'error', title: 'Podcasts', message: `Download failed for ${title}` });
+                    logError('podcast download failed', e);
+                }
+            };
+        });
+        root.querySelectorAll('[data-act="stream-ep"]').forEach(btn => {
+            btn.onclick = () => {
+                const url = btn.dataset.url;
+                if (!url || !/^https?:\/\//i.test(url)) {
+                    notify({ kind: 'error', title: 'Podcasts', message: 'Invalid stream URL' });
+                    return;
+                }
+                try {
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.target = '_blank';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                } catch (e) {
+                    notify({ kind: 'error', title: 'Podcasts', message: 'Stream open failed' });
+                    logError('podcast stream failed', e);
+                }
+            };
+        });
+        return;
+    }
+    // podcast list view
     const rows = subs.map(pod => {
         const eps = state.episodes[pod.id] || [];
         return `<div class="ui-card">
@@ -53,6 +135,7 @@ function render() {
             <div>
                 <h3>${pod.title}</h3>
                 <p class="ui-muted">${eps.length} episodes</p>
+                <button data-act="view-episodes" data-id="${pod.id}">View episodes</button>
                 <button data-act="refresh" data-id="${pod.id}">Refresh</button>
                 <button data-act="unsub" data-id="${pod.id}">Unsubscribe</button>
             </div>
@@ -69,6 +152,9 @@ function render() {
             <div id="podcast-list">${rows || '<p class="ui-muted">No subscriptions</p>'}</div>
         </div>
     `;
+    root.querySelectorAll('[data-act="view-episodes"]').forEach(btn => {
+        btn.onclick = () => { state.selectedPodId = btn.dataset.id; render(); };
+    });
     root.querySelectorAll('[data-act="refresh"]').forEach(btn => {
         btn.onclick = async () => {
             const pod = subs.find(s => s.id === btn.dataset.id);
