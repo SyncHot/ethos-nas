@@ -96,7 +96,14 @@ TOK = _token()
 FX = FixtureBackend.from_env(BASE, USER, PASS)
 
 
-def api(method: str, path: str, token: Optional[str] = None, body: Optional[Any] = None, raw: bool = False, headers: Optional[Dict[str, str]] = None) -> Tuple[int, Any]:
+def api(
+    method: str,
+    path: str,
+    token: Optional[str] = None,
+    body: Optional[Any] = None,
+    raw: bool = False,
+    headers: Optional[Dict[str, str]] = None,
+) -> Tuple[int, Any]:
     """Minimal JSON API client. Returns (status_code, parsed_json_or_bytes)."""
     url = BASE + path
     data = None
