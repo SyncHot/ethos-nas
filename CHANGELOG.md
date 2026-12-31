@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.102.0] - 2026-12-31
+
+### Changed
+
+- chore(#672): commit leftover ticket changes
+- feat(backup): add VM verify support and improve tests (#672)
+- chore(#671): commit leftover ticket changes
+- feat(config): add behavioral tests for disaster recovery bundle (#671)
+- chore(#665): commit leftover ticket changes
+- feat(backup): add behavioral tests for rclone crypt creator with escrow (#665)
+- chore(#701): commit leftover ticket changes
+- feat(s2s-vpn): add real behavioral tests for site-to-site VPN wizard #701
+
 ## [2.101.0] - 2026-12-31
 
 ### Changed
