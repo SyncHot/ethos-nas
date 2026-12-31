@@ -9,6 +9,25 @@ All notable, user-visible changes to EthOS NAS are documented here.
 - The release ritual (bump → changelog → publish → tag) is mandatory for every push
   of runtime changes: skill `release-tag-changelog`.
 
+## [Unreleased]
+
+## [2.93.17] - 2026-12-31
+
+### Changed
+
+- **CI: pyright is a regression gate** — the type-check step no longer hides errors behind
+  `continue-on-error`: `scripts/pyright_gate.py` fails the build when the error count grows above
+  a per-area baseline (`pyright-baseline.json`: backend 56, scripts 2, tests 250) and burn-down
+  tickets lower it (#892, epic #901).
+
+### Fixed
+
+- **CI: stale runner git-cache locks** — the Forgejo runner container clears leftover
+  `shallow.lock` files before starting and shuts down gracefully, so cloned repos no longer fail
+  with `Unable to create '.../shallow.lock': File exists`.
+- **CI: GitHub mirror** — master commits are pushed to `github.com/SyncHot/ethos-nas` only after
+  the fast suite passes; release tags go through the release workflow.
+
 ## [2.93.12] - 2026-12-29
 
 ### Fixed
@@ -23,15 +42,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [2.93.16] - 2026-12-30
 
-### Fixed
-
-- **Frontend apiDelete fix** — replace missing apiGet/apiPost/apiPatch/apiDelete with apiRequest in fim.js and watch_rules.js (#870), fixing Uncaught SyntaxError that broke dashboard icon loading.
-
-## [Unreleased]
-
 ### Added
 
 - **RSS v2 filters: quality profile + episode matching** — episode regex extraction, quality tag extraction, config normalization with quality_profile/episode_regex/cooldown_minutes, and matches_v2 filtering. (#830)
+
+### Fixed
+
+- **Frontend apiDelete fix** — replace missing apiGet/apiPost/apiPatch/apiDelete with apiRequest in fim.js and watch_rules.js (#870), fixing Uncaught SyntaxError that broke dashboard icon loading.
 
 ## [2.93.13] - 2026-12-30
 
