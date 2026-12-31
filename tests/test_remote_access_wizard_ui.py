@@ -8,6 +8,7 @@ Boots an isolated EthOS instance and checks through the real UI.
 Requires Playwright. Skips when the browser runtime is missing.
 Run: .venv/bin/python tests/test_remote_access_wizard_ui.py
 """
+
 from __future__ import annotations
 
 import json
