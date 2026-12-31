@@ -348,16 +348,22 @@ def ci_status(sha: str, slug: str = "marcin/ethos-nas") -> str:
             return json.loads(resp.read().decode())
 
     try:
-        runs = get(base + "?limit=10")
+        runs = get(base)
         if isinstance(runs, dict):
-            runs = runs.get("workflow_runs") or []
-        for run in runs:
+            runs = runs.get("workflow_runs") or runs.get("runs") or []
+        # Forgejo's detail endpoint carries `commit_sha`/`status`; the list view omits them.
+        for run in sorted(runs, key=lambda r: int(r.get("id") or 0), reverse=True)[:30]:
             detail = get(f"{base}/{run['id']}")
-            if detail.get("head_sha") != sha:
+            if detail.get("commit_sha") != sha:
                 continue
-            if detail.get("status") in ("queued", "waiting", "running", "pending"):
-                return "pending"
-            return "success" if detail.get("conclusion") == "success" else "failure"
+            status = str(detail.get("status") or "").lower()
+            if status == "success":
+                return "success"
+            if status in ("failure", "failed", "error"):
+                return "failure"
+            if status in ("cancelled", "canceled", "skipped"):
+                continue  # superseded run — an older run for the same sha may still count
+            return "pending"
     except Exception as exc:  # noqa: BLE001 — CI lookup is advisory
         print(f"warning: could not query Forgejo CI status: {exc}", file=sys.stderr)
         return "unknown"
