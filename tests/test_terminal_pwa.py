@@ -756,32 +756,32 @@ def main() -> int:
             bg_x = kb_box["x"] + 20
             bg_y = kb_box["y"] + kb_box["height"] / 2
             # slide to right
-            l0 = count_sent("\\x1b[D")
-            r0 = count_sent("\\x1b[C")
+            l0 = count_sent("\x1b[D")
+            r0 = count_sent("\x1b[C")
             touch738("touchStart", bg_x, bg_y)
             page.wait_for_timeout(150)
             # move finger to right side
             touch738("touchMove", kb_box["x"] + kb_box["width"] - 20, bg_y)
             page.wait_for_timeout(500)
-            r1 = count_sent("\\x1b[C")
+            r1 = count_sent("\x1b[C")
             check("scrub anchor right slide starts auto-repeat →", r1 > r0, f"{r0}->{r1}")
             # slide to left
             touch738("touchMove", kb_box["x"] + 20, bg_y)
             page.wait_for_timeout(500)
-            l1 = count_sent("\\x1b[D")
+            l1 = count_sent("\x1b[D")
             check("scrub anchor left slide starts auto-repeat ←", l1 > l0, f"{l0}->{l1}")
             # ensure right stopped after switch
-            r2 = count_sent("\\x1b[C")
+            r2 = count_sent("\x1b[C")
             page.wait_for_timeout(400)
-            r3 = count_sent("\\x1b[C")
+            r3 = count_sent("\x1b[C")
             check("right stream stops after steering to left via scrub anchor", r3 == r2, f"{r2}->{r3}")
             # release stops both
             touch738("touchEnd", 0, 0)
             page.wait_for_timeout(350)
-            l2 = count_sent("\\x1b[D")
-            r4 = count_sent("\\x1b[C")
+            l2 = count_sent("\x1b[D")
+            r4 = count_sent("\x1b[C")
             page.wait_for_timeout(350)
-            check("release stops scrub anchor stream", count_sent("\\x1b[D") == l2 and count_sent("\\x1b[C") == r4)
+            check("release stops scrub anchor stream", count_sent("\x1b[D") == l2 and count_sent("\x1b[C") == r4)
             cdp738.detach()
 
             # #737 — haptic tick on steering direction change (haptics on)
