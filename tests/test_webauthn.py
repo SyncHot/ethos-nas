@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from backend.main import app  # noqa: E402
+from backend.routers.auth import _create_token  # noqa: E402
 from backend.services import users_store, webauthn_service, audit_service  # noqa: E402
 
 USER = "webauthnuser"
@@ -36,33 +37,12 @@ ADMIN = "adminuser"
 PASSWORD = "TestPass123!"
 
 
-def _b64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode().rstrip("=")
-
-
-def _token(username: str, role: str = "user", uid: str = "1") -> str:
-    record = users_store.find_username(username) or {}
-    epoch = users_store.token_epoch_of(record)
-
-    header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64url(
-        json.dumps(
-            {
-                "sub": uid,
-                "username": username,
-                "role": role,
-                "e": epoch,
-                "exp": int(time.time()) + 3600,
-                "iat": int(time.time()),
-            }
-        ).encode()
-    )
-    sig = _b64url(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
-    return f"{header}.{payload}.{sig}"
-
-
 def _auth_headers(username: str, role: str = "user") -> dict:
-    return {"Authorization": f"Bearer {_token(username, role)}"}
+    # Use the real token minting helper to avoid manual JWT construction
+    record = users_store.find_username(username)
+    uid = record.get("id", "1") if record else "1"
+    token = _create_token(uid, username, role, users_store.token_epoch_of(record or {}))
+    return {"Authorization": f"Bearer {token}"}
 
 
 def main() -> int:
