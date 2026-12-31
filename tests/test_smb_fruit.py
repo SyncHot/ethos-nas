@@ -91,3 +91,39 @@ def test_serialization_validates_with_testparm(tmp_smb_conf):
         sec = cfg["tm2"]
         assert sec.get("vfs objects") == "fruit"
         assert sec.get("fruit:time machine") == "yes"
+
+
+def test_apply_fruit_options_directly():
+    cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    cfg["testshare"] = {"path": "/tmp"}
+    ss._apply_fruit_options(cfg, "testshare")
+    sec = cfg["testshare"]
+    assert sec.get("vfs objects") == "fruit"
+    assert sec.get("fruit:time machine") == "yes"
+    assert sec.get("fruit:metadata") == "netatalk"
+    assert sec.get("fruit:resource") == "file"
+    assert sec.get("fruit:locking") == "no"
+    assert sec.get("fruit:zeroconf") == "no"
+    assert sec.get("afp read only") == "no"
+    assert sec.get("fruit:time machine volume size") == "0"
+
+
+def test_add_share_with_fruit_false_does_not_add_options(tmp_smb_conf):
+    with tempfile.TemporaryDirectory() as share_dir:
+        ss.require_samba = lambda: {"installed": True}
+        ss._reload_samba = lambda: None
+        # Explicitly disable fruit
+        ss.add_share(name="nofruit", path=share_dir, fruit=False)
+        cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+        cfg.read(tmp_smb_conf)
+        sec = cfg["nofruit"]
+        assert sec.get("vfs objects") is None
+        assert sec.get("fruit:time machine") is None
+
+
+def test_add_share_default_fruit_is_enabled():
+    import inspect
+    sig = inspect.signature(ss.add_share)
+    default = sig.parameters["fruit"].default
+    # Default must be True for Time Machine support per share
+    assert default is True
