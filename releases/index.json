@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T10:34:02+00:00",
+  "generated_at": "2026-12-31T11:04:17+00:00",
   "latest": {
-    "version": "2.95.1",
-    "git_sha": "4b2d940",
-    "git_sha_full": "4b2d9408677f4049ec30fce058b382c7f23ee559",
-    "build": 1866,
-    "released_at": "2026-12-31T10:34:02+00:00",
-    "notes": "Terminal: scrollback history restored on attach; downloads: faster, accurate torrent validation",
-    "artifact": "dist/v2.95.1.tar.gz",
-    "sha256": "7e0ef923a60a621d8ff4d37119884bdf18f234235e335e0ca6dcca559328a645",
-    "artifact_size": 14805352
+    "version": "2.96.0",
+    "git_sha": "b9d3347",
+    "git_sha_full": "b9d3347b840bcfe32bd7261f5e5bc696c31a2643",
+    "build": 1871,
+    "released_at": "2026-12-31T11:04:17+00:00",
+    "notes": "System: one-click Ubuntu package repair fixes unfinished apt/dpkg dependencies without removing packages",
+    "artifact": "dist/v2.96.0.tar.gz",
+    "sha256": "5762d5feb985cd2a7321dde1778ea109a861d452ff6a31c710c6e8069841ea27",
+    "artifact_size": 14810931
   },
   "releases": [
+    {
+      "version": "2.96.0",
+      "git_sha": "b9d3347",
+      "git_sha_full": "b9d3347b840bcfe32bd7261f5e5bc696c31a2643",
+      "build": 1871,
+      "released_at": "2026-12-31T11:04:17+00:00",
+      "notes": "System: one-click Ubuntu package repair fixes unfinished apt/dpkg dependencies without removing packages",
+      "artifact": "dist/v2.96.0.tar.gz",
+      "sha256": "5762d5feb985cd2a7321dde1778ea109a861d452ff6a31c710c6e8069841ea27",
+      "artifact_size": 14810931
+    },
     {
       "version": "2.95.1",
       "git_sha": "4b2d940",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.13.tar.gz",
       "sha256": "4aa9dacd25fc14ed3ca2c4c9b0efdc2a6622780116b84792e2e8555881784cfe",
       "artifact_size": 14778758
-    },
-    {
-      "version": "2.93.13",
-      "git_sha": "d77b20e3",
-      "git_sha_full": "d77b20e331f74579b3cfa8da497d7a000ac8808e",
-      "build": 1765,
-      "released_at": "2026-12-30T03:54:58+00:00",
-      "notes": "Notifications: ntfy channel with routing, quiet hours and UI",
-      "artifact": "dist/v2.93.13.tar.gz",
-      "sha256": "53e694b7288588945ed1f85e2f0319305503dfabf3aa1c95639461ee0ac0601d",
-      "artifact_size": 14774579
     }
   ]
 }
