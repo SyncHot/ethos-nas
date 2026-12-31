@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.101.0] - 2026-12-31
+
+### Changed
+
+- feat(remote-access): replace placeholder UI test with real behavioral test (#696)
+- chore(#696): commit leftover ticket changes
+- fix(test): relax loading placeholder check for flaky UI test (#696)
+- feat(remote-access): add UI presence test for wizard card (#696)
+- feat(remote-access): restore Remote Access Wizard UI card (#696)
+- chore(#685): commit leftover ticket changes
+- feat(gallery): add behavioral tests for auto-albums #685
+
 ## [2.100.0] - 2026-12-31
 
 ### Changed
