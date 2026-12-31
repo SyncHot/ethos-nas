@@ -29,6 +29,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **RSS v2 filters: quality profile + episode matching** — episode regex extraction, quality tag extraction, config normalization with quality_profile/episode_regex/cooldown_minutes, and matches_v2 filtering. (#830)
+
 ## [2.93.13] - 2026-12-30
 
 ### Added
