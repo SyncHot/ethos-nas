@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T15:07:49+00:00",
+  "generated_at": "2026-12-31T15:27:34+00:00",
   "latest": {
-    "version": "2.97.2",
-    "git_sha": "da7ea567",
-    "git_sha_full": "da7ea567bb3cfeb18bef0cf3c14472540da667b0",
-    "build": 1888,
-    "released_at": "2026-12-31T15:07:49+00:00",
-    "notes": "v2.97.2: fix(storage): give RAID replace selects accessible names (#661 regression)",
-    "artifact": "dist/v2.97.2.tar.gz",
-    "sha256": "9e0dfeeb2e3b98564aaefb51d4cad1a490fccbc4f206ffa7be14245b654d42e7",
-    "artifact_size": 14816406
+    "version": "2.97.3",
+    "git_sha": "6df56255",
+    "git_sha_full": "6df56255dec0c2e0f9f2253e4cfde9fd882f5878",
+    "build": 1891,
+    "released_at": "2026-12-31T15:27:34+00:00",
+    "notes": "v2.97.3: fix(services): pyright type fixes for issue #895",
+    "artifact": "dist/v2.97.3.tar.gz",
+    "sha256": "43e7aca23e67f692e19657b88e7456085ac39824569338ebfd7c806cae9e4538",
+    "artifact_size": 14816475
   },
   "releases": [
+    {
+      "version": "2.97.3",
+      "git_sha": "6df56255",
+      "git_sha_full": "6df56255dec0c2e0f9f2253e4cfde9fd882f5878",
+      "build": 1891,
+      "released_at": "2026-12-31T15:27:34+00:00",
+      "notes": "v2.97.3: fix(services): pyright type fixes for issue #895",
+      "artifact": "dist/v2.97.3.tar.gz",
+      "sha256": "43e7aca23e67f692e19657b88e7456085ac39824569338ebfd7c806cae9e4538",
+      "artifact_size": 14816475
+    },
     {
       "version": "2.97.2",
       "git_sha": "da7ea567",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "2b730f00f25deb84e9131f5264ba25dd01dba5177deee2f494cd4adc23e2706e",
       "artifact_size": 14780298
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "af23a5b",
-      "git_sha_full": "af23a5b1ff39e94757ed4a6c72fbb826206b8323",
-      "build": 1778,
-      "released_at": "2026-12-30T06:07:42+00:00",
-      "notes": "",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "9b4dfd2b6900721d083aa068a797c17ac5e2b4d7d4ef0aa13fa855ec1c55cc93",
-      "artifact_size": 14777396
     }
   ]
 }
