@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.4] - 2026-12-31
+
+### Changed
+
+- chore(#896): commit leftover ticket changes
+- fix(services): pyright type fixes for push, nfs, password_policy, tmdb, build_podcast_catalog (#896)
+
 ## [2.97.3] - 2026-12-31
 
 ### Changed
