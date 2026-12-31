@@ -480,9 +480,8 @@ async function loadMaintenanceTab(isCurrent) {
         const button = event.currentTarget;
         button.disabled = true;
         try {
-            // Trigger scrub for all pools via backend cron or individual calls
-            // For now, just notify user that schedule is visible
-            notify({ kind: 'info', title: 'Btrfs scrub', message: 'Scrub scheduled — check logs for progress.' });
+            await apiRequest('/api/storage/btrfs/scrub/all', { method: 'POST' });
+            notify({ kind: 'success', title: 'Btrfs scrub', message: 'Scrub started for all pools — check logs for progress.' });
             _runSection('maintenance');
         } catch (err) {
             logError('Storage: btrfs scrub failed', err?.detail || err?.message);

@@ -20,6 +20,7 @@ from backend.config import settings
 from backend.services import json_store
 from backend.services.notifications_service import emit_event
 from backend.services import audit_service
+from backend.services import cron_schedule
 
 logger = logging.getLogger("ethos-nas.services.btrfs_maintenance")
 
@@ -163,8 +164,8 @@ def start_scrub(pool_id: str) -> Dict:
     device = target["device"]
     _mutate_pool(pool_id, status="running", last_scrub_start=_now_iso())
     try:
-        # Use nice/ionice via subprocess? We'll just run btrfs scrub start -Bq
-        proc = _run(["btrfs", "scrub", "start", "-Bq", mountpoint], timeout=300)
+        # Use nice/ionice for low-priority I/O
+        proc = _run(["nice", "-n", "19", "ionice", "-c3", "btrfs", "scrub", "start", "-Bq", mountpoint], timeout=300)
     except subprocess.TimeoutExpired:
         logger.error("btrfs scrub start timed out for %s", mountpoint, exc_info=True)
         _mutate_pool(pool_id, status="error")
@@ -248,7 +249,7 @@ def start_balance(pool_id: str) -> Dict:
     # If multiple devices, proceed
     _mutate_pool(pool_id, balance_status="running", balance_start=_now_iso())
     try:
-        proc = _run(["btrfs", "balance", "start", "-dusage=all", "-musage=all", mountpoint], timeout=600)
+        proc = _run(["nice", "-n", "19", "ionice", "-c3", "btrfs", "balance", "start", "-dusage=all", "-musage=all", mountpoint], timeout=600)
     except subprocess.TimeoutExpired:
         logger.error("btrfs balance start timed out for %s", mountpoint, exc_info=True)
         _mutate_pool(pool_id, balance_status="error")
@@ -268,7 +269,18 @@ def start_balance(pool_id: str) -> Dict:
 
 def get_schedule() -> Dict:
     data = _store.load()
-    return data.get("schedule", {})
+    sched = data.get("schedule", {}).copy()
+    # Compute next_run if enabled
+    if sched.get("enabled"):
+        cron_expr = sched.get("cron")
+        if cron_expr:
+            try:
+                next_runs = cron_schedule.next_runs(cron_expr, 1)
+                if next_runs:
+                    sched["next_run"] = next_runs[0].isoformat()
+            except Exception:
+                logger.debug("Could not compute next_run for btrfs schedule", exc_info=True)
+    return sched
 
 
 def set_schedule(enabled: bool, cron: str) -> Dict:
@@ -298,10 +310,19 @@ def scrub_all_pools() -> Dict:
             logger.error("Failed to scrub pool %s: %s", pid, exc, exc_info=True)
             summary[pid] = {"status": "error", "error": str(exc)}
 
-    # Update schedule last_run
+    # Update schedule last_run and next_run
     def _mut(data: dict):
         sched = data.setdefault("schedule", {})
         sched["last_run"] = _now_iso()
+        # Compute next_run based on cron
+        cron_expr = sched.get("cron")
+        if cron_expr:
+            try:
+                next_runs = cron_schedule.next_runs(cron_expr, 1)
+                if next_runs:
+                    sched["next_run"] = next_runs[0].isoformat()
+            except Exception:
+                logger.debug("Could not compute next_run after scrub", exc_info=True)
 
     _store.update(_mut)
     return summary

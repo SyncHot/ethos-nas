@@ -973,3 +973,14 @@ async def btrfs_balance_start(pool_id: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from None
+
+
+@router.post("/btrfs/scrub/all", dependencies=[Depends(require_admin)])
+async def btrfs_scrub_all() -> dict:
+    """Start scrub for all btrfs pools."""
+    try:
+        summary = await asyncio.to_thread(btrfs_maintenance.scrub_all_pools)
+        return {"ok": True, "summary": summary}
+    except Exception as exc:
+        logger.error("btrfs scrub all failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from None
