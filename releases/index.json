@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T19:02:39+00:00",
+  "generated_at": "2026-12-31T20:27:51+00:00",
   "latest": {
-    "version": "2.98.0",
-    "git_sha": "8fa16ab0",
-    "git_sha_full": "8fa16ab0485b5eb5644e5303d8ff28b3be5b71e7",
-    "build": 1925,
-    "released_at": "2026-12-31T19:02:39+00:00",
-    "notes": "v2.98.0: feat(sftp): add key rotation UI for #676; chore(#673): commit leftover ticket changes; feat(drive): add real behavioral tests for #673",
-    "artifact": "dist/v2.98.0.tar.gz",
-    "sha256": "136eb762a3d3ca7353db09c5388634be4da7960e6a25c01c6a94f5f4ba303f93",
-    "artifact_size": 14820442
+    "version": "2.99.0",
+    "git_sha": "0bca44bd",
+    "git_sha_full": "0bca44bd49a78b3cf2ebcd7f3015c77d07e5c5df",
+    "build": 1930,
+    "released_at": "2026-12-31T20:27:51+00:00",
+    "notes": "v2.99.0: feat(auth): improve webauthn tests to use real token minting (#703); chore(#703): commit leftover ticket changes; feat(auth): fix webauthn credential storage and add tests (#703)",
+    "artifact": "dist/v2.99.0.tar.gz",
+    "sha256": "9d1f9fa837117b0ebc4bd543fd72d866877ea6ca936e50ea945a89c992e9fb30",
+    "artifact_size": 14821465
   },
   "releases": [
+    {
+      "version": "2.99.0",
+      "git_sha": "0bca44bd",
+      "git_sha_full": "0bca44bd49a78b3cf2ebcd7f3015c77d07e5c5df",
+      "build": 1930,
+      "released_at": "2026-12-31T20:27:51+00:00",
+      "notes": "v2.99.0: feat(auth): improve webauthn tests to use real token minting (#703); chore(#703): commit leftover ticket changes; feat(auth): fix webauthn credential storage and add tests (#703)",
+      "artifact": "dist/v2.99.0.tar.gz",
+      "sha256": "9d1f9fa837117b0ebc4bd543fd72d866877ea6ca936e50ea945a89c992e9fb30",
+      "artifact_size": 14821465
+    },
     {
       "version": "2.98.0",
       "git_sha": "8fa16ab0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "f189f3fc19b9374007669c9a5c3f39ed017b77d75924669e34149c00bd55296d",
       "artifact_size": 14786009
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "50b395ee",
-      "git_sha_full": "50b395eebe40ef8e4fc1f7a2955ef41ff67f35cf",
-      "build": 1811,
-      "released_at": "2026-12-30T15:12:09+00:00",
-      "notes": "Auto-release for ticket #92490",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "fe66f891129aa6162cec5158017c03502d701c258e98e43ef061eea3602a88ff",
-      "artifact_size": 14785306
     }
   ]
 }
