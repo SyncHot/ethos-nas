@@ -28,6 +28,9 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends nodejs ffmpeg
 
+      - name: Clean git cache lock
+        run: rm -f /data/.cache/act/*/shallow.lock || true
+
       - uses: actions/checkout@v4
 
       - name: Install dependencies
@@ -67,6 +70,9 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends git ca-certificates nodejs curl jq
+
+      - name: Clean git cache lock
+        run: rm -f /data/.cache/act/*/shallow.lock || true
 
       - uses: actions/checkout@v4
         with:
