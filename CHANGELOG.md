@@ -15,9 +15,10 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ### Changed
 
-- feat(release): scripts/ethos-release auto — one-command release ritual + tag/index guard (#903)
-
-## [Unreleased]
+- Automated release ritual: `scripts/ethos-release auto` bumps `APP_VERSION`,
+  promotes the CHANGELOG section, publishes the signed index and tags the code sha
+  in one command; `release.yml` now refuses a tag that is not the published
+  release in the signed index (#903)
 
 ## [2.93.17] - 2026-12-31
 
