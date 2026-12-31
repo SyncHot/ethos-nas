@@ -561,7 +561,7 @@ def list_projects(rec: dict[str, Any], path: str) -> dict[str, Any]:
     remote = (
         f"cd -- {shlex.quote(target)} 2>/dev/null || exit 42; "
         f'for e in *; do [ -d "$e" ] || continue; m=""; {marker_tests} '
-        """printf '%s\\t%s\\n' "$e" "${m#,}”; done"""
+        """printf '%s\\t%s\\n' "$e" "${m#,}"; done"""
     )
     if rec.get("sudo_enabled"):
         remote = f"sudo -n bash -c {shlex.quote(remote)}"
