@@ -45,7 +45,7 @@ def test_main_router_registered():
     main_file = ROOT / "backend" / "main.py"
     text = main_file.read_text()
     assert "s2s_vpn_router" in text, "s2s_vpn_router not imported in main.py"
-    assert 'app.include_router(s2s_vpn_router' in text, "s2s_vpn_router not registered"
+    assert "app.include_router(s2s_vpn_router" in text, "s2s_vpn_router not registered"
 
 
 def test_acceptance_criteria_documented():
@@ -62,6 +62,7 @@ from pathlib import Path as _Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
 def _setup_test_env():
     tmp = tempfile.mkdtemp(prefix="ethos-s2s-test-")
     os.environ["ETHOS_DATA_DIR"] = tmp
@@ -72,18 +73,23 @@ def _setup_test_env():
         if mod.startswith("backend."):
             del sys.modules[mod]
     import backend.config as cfg
+
     cfg.settings.DATA_DIR = _Path(tmp)
     return tmp
+
 
 def test_api_pair_lifecycle():
     tmp = _setup_test_env()
     # Create admin user for JWT auth
     from backend.services import users_store
-    users_store.save([{"id":"1","username":"admin","password_hash":"x","role":"admin","status":"active"}])
+
+    users_store.save([{"id": "1", "username": "admin", "password_hash": "x", "role": "admin", "status": "active"}])
     from backend.routers.auth import _create_token
+
     token = _create_token("1", "admin", "admin")
     from fastapi.testclient import TestClient
     from backend.main import app
+
     client = TestClient(app, raise_server_exceptions=False)
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -95,7 +101,7 @@ def test_api_pair_lifecycle():
     assert len(data["pairs"]) == 0
 
     # Create pair
-    payload = {"name":"office","remote_host":"10.0.0.2","remote_pubkey":"pubkey123"}
+    payload = {"name": "office", "remote_host": "10.0.0.2", "remote_pubkey": "pubkey123"}
     r = client.post("/api/s2s-vpn/pairs", headers=headers, json=payload)
     assert r.status_code == 200, f"create pair failed {r.status_code} {r.text}"
     body = r.json()
@@ -146,6 +152,7 @@ def test_api_pair_lifecycle():
 def test_service_direct_behavior():
     tmp = _setup_test_env()
     from backend.services.s2s_vpn_service import create_pair, list_pairs, get_pair, verify_pair, generate_qr_payload
+
     # Ensure clean store
     pairs = list_pairs()
     # Create
