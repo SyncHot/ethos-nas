@@ -169,7 +169,7 @@ def _lsblk_tree() -> list[dict]:
     return data.get("blockdevices", [])
 
 
-def _find_node(nodes: list[dict], name: str) -> Optional[tuple[dict, Optional[dict]]]:
+def _find_node(nodes: list[dict], name: str) -> tuple[Optional[dict], Optional[dict]]:
     """Find a node by kernel name; returns (node, parent_disk_or_None)."""
     for node in nodes:
         if node.get("name") == name:

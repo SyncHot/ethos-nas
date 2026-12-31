@@ -311,12 +311,13 @@ def get_settings() -> dict:
     # mask pubkey for display (show first 8 chars)
     try:
         import base64
-        decoded = base64.b64decode(pubkey_value, validate=True)
+        pubkey_str = str(pubkey_value)
+        decoded = base64.b64decode(pubkey_str, validate=True)
         if len(decoded) != 32:
             # not a valid Ed25519 pubkey, keep as is
-            masked_pubkey = pubkey_value
+            masked_pubkey = pubkey_str
         else:
-            masked_pubkey = pubkey_value[:8] + "..." + pubkey_value[-8:]
+            masked_pubkey = pubkey_str[:8] + "..." + pubkey_str[-8:]
     except Exception:
         masked_pubkey = "***"
     return {

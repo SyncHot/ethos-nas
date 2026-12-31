@@ -486,7 +486,7 @@ def create_partition(
         fstype,
         label,
         auto_mount,
-        {p.get("name") for p in parts},
+        {name for p in parts if (name := p.get("name"))},
     )
 
 
@@ -626,7 +626,8 @@ def delete_partition(device: str) -> dict:
     fstab_removed = _clean_fstab_for(node)
 
     # Partition index = position among siblings, 1-based.
-    parts = [c for c in (parent.get("children") or []) if c.get("type") == "part"]
+    children = (parent.get("children") or []) if parent else []
+    parts = [c for c in children if c.get("type") == "part"]
     idx = next((i + 1 for i, p in enumerate(parts) if p.get("name") == node.get("name")), None)
     if idx is None:
         raise UsbMountError(f"Could not locate {info['name']} on {disk_dev}")

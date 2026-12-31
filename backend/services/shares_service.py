@@ -614,14 +614,14 @@ def _serialize_config(config: configparser.ConfigParser) -> str:
     import io
 
     # ConfigParser validates keys with ':'; disable validation for vfs_fruit options
-    orig_validate = config._validate_key_contents
-    config._validate_key_contents = lambda key: None
+    orig_validate = getattr(config, "_validate_key_contents")
+    setattr(config, "_validate_key_contents", lambda key: None)
     try:
         buf = io.StringIO()
         config.write(buf, space_around_delimiters=True)
         content = buf.getvalue()
     finally:
-        config._validate_key_contents = orig_validate
+        setattr(config, "_validate_key_contents", orig_validate)
     _validate_smb_content(content)
     return content
 

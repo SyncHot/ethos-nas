@@ -140,7 +140,8 @@ def install_docker(job_id: Optional[str] = None) -> dict:
     Synchronous (apt takes minutes) — call through ``asyncio.to_thread`` or from a
     detached job. ``job_id`` may be ``None`` when there is nothing to report to.
     """
-    package_jobs.set_step(job_id, "check")
+    if job_id:
+        package_jobs.set_step(job_id, "check")
     status = engine_status()
     package_jobs.log(
         job_id,
@@ -149,7 +150,8 @@ def install_docker(job_id: Optional[str] = None) -> dict:
     )
     if status["daemon"]:
         package_jobs.log(job_id, "Docker Engine is already running — nothing to install")
-        package_jobs.set_step(job_id, "verify")
+        if job_id:
+            package_jobs.set_step(job_id, "verify")
         return status
     if not status["helper"]:
         raise PackageError(
@@ -166,7 +168,8 @@ def install_docker(job_id: Optional[str] = None) -> dict:
     if status["conflict"]:
         raise PackageError(status["conflict"], 409)
 
-    package_jobs.set_step(job_id, "install")
+    if job_id:
+        package_jobs.set_step(job_id, "install")
     package_jobs.log(job_id, "installing Docker Engine + Compose v2 from the official Docker repository")
     cmd = ["sudo", "-n", str(HELPER_PATH)]
     try:
@@ -187,7 +190,8 @@ def install_docker(job_id: Optional[str] = None) -> dict:
     for line in (proc.stderr or "").splitlines()[-20:]:
         package_jobs.log(job_id, line)
 
-    package_jobs.set_step(job_id, "verify")
+    if job_id:
+        package_jobs.set_step(job_id, "verify")
     status = engine_status()
     if status["daemon"]:
         version = f"v{status['version']}" + (f" · compose {status['compose']}" if status["compose"] else "")
@@ -220,7 +224,8 @@ def ensure_system_deps(requires, job_id: Optional[str] = None, *, allow_install:
     if status["daemon"]:
         package_jobs.log(job_id, f"Docker Engine ready (v{status['version']})")
         return
-    package_jobs.set_step(job_id, "deps")
+    if job_id:
+        package_jobs.set_step(job_id, "deps")
     package_jobs.log(job_id, "this package requires Docker Engine")
     if not allow_install or not status["helper"]:
         raise PackageError(
