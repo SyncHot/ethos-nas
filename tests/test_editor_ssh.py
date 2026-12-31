@@ -253,9 +253,11 @@ def unit_tests() -> None:
         if "stat -c %Y" in cmd:
             return WriteFakeProc(0, "1234567890", "")
         return WriteFakeProc(0, "", "")
+
     svc._run_ssh = lambda *a, **k: stat_then_write(a[1])
     try:
         from fastapi import HTTPException
+
         svc.write_file(internal, "/tmp/test.txt", "new", expected_mtime=111)
         check("write_file conflict mtime raises 409", False)
     except HTTPException as exc:
@@ -290,28 +292,32 @@ def unit_tests() -> None:
 
     # regression guard: list_projects command shape, ASCII, bash -n
     captured_cmd = {}
+
     def capture_run(rec, cmd, **kw):
-        captured_cmd['cmd'] = cmd
+        captured_cmd["cmd"] = cmd
+
         class FakeProc:
             returncode = 0
             stdout = "a\tb\n"
             stderr = ""
+
         return FakeProc()
+
     svc._run_ssh = capture_run
     svc.list_projects(internal, "/home/dev/projects")
-    cmd_no_sudo = captured_cmd['cmd']
+    cmd_no_sudo = captured_cmd["cmd"]
     check("list_projects command ASCII only", all(ord(c) < 128 for c in cmd_no_sudo))
-    check("list_projects command has no smart quote", '\u201d' not in cmd_no_sudo and '\u201c' not in cmd_no_sudo)
-    bash_ok = subprocess.run(["bash","-n"], input=cmd_no_sudo, text=True).returncode == 0
+    check("list_projects command has no smart quote", "\u201d" not in cmd_no_sudo and "\u201c" not in cmd_no_sudo)
+    bash_ok = subprocess.run(["bash", "-n"], input=cmd_no_sudo, text=True).returncode == 0
     check("list_projects command parses with bash -n (no sudo)", bash_ok)
 
     # with sudo enabled
     internal_sudo = {**internal, "sudo_enabled": True}
     svc.list_projects(internal_sudo, "/home/dev/projects")
-    cmd_sudo = captured_cmd['cmd']
+    cmd_sudo = captured_cmd["cmd"]
     check("list_projects sudo command ASCII only", all(ord(c) < 128 for c in cmd_sudo))
-    check("list_projects sudo command has no smart quote", '\u201d' not in cmd_sudo and '\u201c' not in cmd_sudo)
-    bash_ok_sudo = subprocess.run(["bash","-n"], input=cmd_sudo, text=True).returncode == 0
+    check("list_projects sudo command has no smart quote", "\u201d" not in cmd_sudo and "\u201c" not in cmd_sudo)
+    bash_ok_sudo = subprocess.run(["bash", "-n"], input=cmd_sudo, text=True).returncode == 0
     check("list_projects sudo command parses with bash -n", bash_ok_sudo)
 
 
