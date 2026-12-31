@@ -65,7 +65,7 @@ def main() -> int:
 
     # 2. Blob format + fail-closed decryption.
     blob = gp.encrypt_bytes(key, b"hello private")
-    check("blob carries the magic header", blob.startswith(gp.ENC_MAGIC), blob[:12])
+    check("blob carries the magic header", blob.startswith(gp.ENC_MAGIC), blob[:12].hex())
     check("nonce is 12 bytes", len(blob) == len(gp.ENC_MAGIC) + 12 + len("hello private") + 16,
           str(len(blob)))
     check("round-trip", gp.decrypt_bytes(key, blob) == b"hello private")

@@ -310,7 +310,7 @@ def main() -> int:
             check("_call_helper maps unavailable to NetworkUnavailable", unavailable_error is not None)
             garbage_error = _raises(lambda: netmgr._call_helper({"action": "garbage"}), netmgr.NetworkBadGateway)
             check("_call_helper rejects non-JSON stdout", garbage_error is not None)
-            timeout_error = _raises(lambda: netmgr._call_helper({"action": "timeout"}, timeout=0.2), netmgr.NetworkTimeout)
+            timeout_error = _raises(lambda: netmgr._call_helper({"action": "timeout"}, timeout=0), netmgr.NetworkTimeout)
             check("_call_helper maps subprocess timeout to NetworkTimeout", timeout_error is not None)
         finally:
             netmgr._call_helper = fake_call

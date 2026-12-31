@@ -45,6 +45,7 @@ def _status(path: str, username: str, role: str, *, read: bool = False) -> int:
             return 0
         except HTTPException as exc:
             return exc.status_code
+    return 0
 
 
 def _record(username: str) -> dict:

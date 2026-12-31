@@ -89,7 +89,8 @@ def main() -> int:
     check("snapshots deleted", not camera_service.SNAPS_DIR.exists())
     check("export index deleted", not camera_recordings.EXPORTS_PATH.exists())
     check("recordings are kept", (recordings / "seg00000.m4s").exists())
-    check("nothing left to describe", package_state.describe("ethos-surveillance")["exists"] is False)
+    state_after = package_state.describe("ethos-surveillance")
+    check("nothing left to describe", state_after is not None and state_after["exists"] is False)
 
     print("\nPart C — uninstall preview merges package data and core state")
     seed_camera_state()

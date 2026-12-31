@@ -96,8 +96,8 @@ def main():
         asyncio.run(svc._calendar_tick())
         # Check last_sent_at updated
         entry_reloaded = svc.get_entry(eid)
-        updated = entry_reloaded.get("last_sent_at") is not None
-        check("calendar tick fires and stamps last_sent_at", updated, f"last_sent_at={entry_reloaded.get('last_sent_at')}")
+        updated = entry_reloaded is not None and entry_reloaded.get("last_sent_at") is not None
+        check("calendar tick fires and stamps last_sent_at", updated, f"last_sent_at={entry_reloaded.get('last_sent_at') if entry_reloaded else None}")
     finally:
         svc._now_dt = original_now_dt
 

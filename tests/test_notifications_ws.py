@@ -235,7 +235,7 @@ def main() -> int:
             })
             second = (data or {}).get("event") or {}
             check("dedupe_key coalesces into one row",
-                  first_id and second.get("id") == first_id and second.get("count") == 2,
+                  bool(first_id) and second.get("id") == first_id and second.get("count") == 2,
                   str(second)[:160])
 
             status, data = _call(base, "GET", "/api/notifications?kind=warning&limit=50", admin)

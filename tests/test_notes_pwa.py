@@ -201,7 +201,8 @@ def main() -> int:
             except OSError:
                 time.sleep(0.3)
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:], file=sys.stderr)
+            err = proc.stderr.read() if proc.stderr else ""
+            print(err[-2000:], file=sys.stderr)
             check("isolated instance started", False)
             return 1
 
@@ -233,7 +234,7 @@ def main() -> int:
             )
             check(
                 "quick add sends a note",
-                posts and posts[0].get("kind") == "note" and posts[0].get("text") == "Buy milk",
+                bool(posts) and posts[0].get("kind") == "note" and posts[0].get("text") == "Buy milk",
                 json.dumps(posts[:1]),
             )
             check(

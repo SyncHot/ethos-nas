@@ -45,7 +45,7 @@ def main() -> int:
         check("rule fetched", fetched is not None and fetched["id"] == rule["id"])
         # Update
         updated = watch_rules.update_rule(rule["id"], {"enabled": False})
-        check("rule disabled", updated and updated["enabled"] is False)
+        check("rule disabled", bool(updated) and updated["enabled"] is False)
         # History
         (tmp / "a.txt").write_text("a")
         # Process file event directly

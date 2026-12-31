@@ -44,7 +44,7 @@ async def main():
     print("PASS" if ok else "FAIL")
     # verify device status updated
     d = endpoint_backup_store.find_device(device["id"])
-    print("Device last_result:", d.get("last_result"))
+    print("Device last_result:", d.get("last_result") if d else None)
     sys.exit(0 if ok else 1)
 
 if __name__ == "__main__":

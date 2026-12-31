@@ -54,8 +54,12 @@ def test_profile_phone_max_height():
     cfg = load_config()
     profiles = cfg["options"].get("client_profiles", {})
     phone = profiles.get("phone", {})
+    if phone is None:
+        raise AssertionError("phone is None")
     assert phone.get("max_height") == 720
     # Quality fast corresponds to max_height 720 in QUALITY_PRESETS
     from backend.services import video_engine
     preset = video_engine.QUALITY_PRESETS.get(phone.get("quality"))
+    if preset is None:
+        raise AssertionError("preset is None")
     assert preset["max_height"] == 720

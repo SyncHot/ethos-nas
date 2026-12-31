@@ -69,8 +69,8 @@ def main():
             check("poll returns mismatch", status["mismatch_count"] == 128, str(status))
             store = raid_service.get_scrub_results()
             entry = store.get("md0")
-            check("store records mismatch", entry.get("mismatch_count") == 128, str(entry))
-            check("store status idle after finish", entry.get("status") == "idle", str(entry))
+            check("store records mismatch", entry is not None and entry.get("mismatch_count") == 128, str(entry))
+            check("store status idle after finish", entry is not None and entry.get("status") == "idle", str(entry))
             check("notification emitted for mismatches", len(emitted) == 1 and emitted[0]["kind"] == "warning", str(emitted))
             check("dedupe_key set", emitted[0].get("dedupe_key") == "raid-scrub-mismatch:md0", str(emitted[0]))
         finally:

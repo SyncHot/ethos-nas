@@ -26,7 +26,7 @@ def main():
     # Use a temp data dir to avoid polluting real DB
     tmp_data = Path(tempfile.mkdtemp(prefix="ethos-content-test-"))
     orig_data_dir = settings.DATA_DIR
-    settings.DATA_DIR = str(tmp_data)
+    settings.DATA_DIR = tmp_data
     tmp_root = Path(tempfile.mkdtemp(prefix="ethos-content-root-"))
     try:
         # create sample files

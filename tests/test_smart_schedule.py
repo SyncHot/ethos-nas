@@ -52,6 +52,8 @@ def main():
         check("last_test persisted", dev_rec is not None and dev_rec.get("last_test") is not None)
 
         print("smart schedule — parse iso")
+        if dev_rec is None:
+            raise AssertionError("dev_rec is None")
         iso = hms._parse_iso(dev_rec["last_test"])
         check("parse iso works", iso is not None)
 

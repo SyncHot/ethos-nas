@@ -25,4 +25,6 @@ def test_add_key():
     sftp_service.create_user("bob","/home/bob")
     sftp_service.add_key("bob","ssh-ed25519 AAA...")
     user = sftp_service.get_user("bob")
+    if user is None:
+        raise AssertionError("user not found")
     assert "ssh-ed25519 AAA..." in user["keys"]

@@ -162,8 +162,9 @@ try:
     result = docker_host.install_docker(job["id"])
     check("helper invoked with sudo -n and no args", calls == [["sudo", "-n", str(helper)]], str(calls))
     check("daemon result returned", result["daemon"] is True and result["version"] == "27.3.1")
-    check("job step reached verify", package_jobs.get(job["id"])["step"] == "verify")
-    check("job log mentions install", any("installing" in line.lower() for line in package_jobs.get(job["id"])["log"]))
+    job_data = package_jobs.get(job["id"])
+    check("job step reached verify", job_data is not None and job_data["step"] == "verify")
+    check("job log mentions install", job_data is not None and any("installing" in line.lower() for line in job_data["log"]))
 finally:
     docker_host.HELPER_PATH = _orig["helper"]
     docker_host.engine_status = _orig["engine_status"]

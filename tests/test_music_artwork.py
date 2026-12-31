@@ -178,7 +178,7 @@ def test_thumb_relay() -> None:
         import urllib.error
 
         def _raise_404(url, range_spec, kind="x"):
-            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)  # pyright: ignore[reportArgumentType]
 
         M._open_public_media = _raise_404
         resp = asyncio.run(M.thumb(url="https://cdn.example.com/gone.png"))

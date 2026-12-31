@@ -99,6 +99,8 @@ def main() -> int:
         print("[package + qB semantics]")
         info = downloads._package_info(item)
         check("skipped part still groups", bool(info) and info["part"] == 2, str(info))
+        if info is None:
+            raise AssertionError("info is None")
         group = downloads._package_tasks(info["package_key"])
         check("package still lists the record", any(t["id"] == "dl_p1" for t in group))
         asyncio.run(downloads.skip_task("dl_p1"))

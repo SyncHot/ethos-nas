@@ -128,7 +128,7 @@ def main() -> int:
               response.status_code == 200 and len(albums) == 1 and albums[0]["id"] == ALBUM,
               str(response.status_code))
         check("shared album is tagged and counted without private items",
-              albums and albums[0].get("shared") is True and albums[0].get("count") == 1,
+              bool(albums) and albums[0].get("shared") is True and albums[0].get("count") == 1,
               str(albums))
 
         response = client.get("/api/gallery/items", headers=bob, params={

@@ -56,7 +56,9 @@ def main():
     ts.begin_enrollment("admin")
     # confirm with a code
     rec = users_store.find_username("admin")
-    pending = rec.get("totp", {}).get("pending_secret")
+    pending = rec.get("totp", {}).get("pending_secret") if rec else None
+    if pending is None:
+        raise AssertionError("pending secret not found")
     code = ts.totp_code(pending)
     confirmed = ts.confirm_enrollment("admin", code)
     ok &= check("admin TOTP enabled", confirmed is not None and totp_service.status("admin")["enabled"] is True)

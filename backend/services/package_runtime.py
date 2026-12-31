@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from backend.config import settings
 from backend.services import child_limits, json_store, log_service, package_ports, packages_store, shutdown_state
@@ -53,7 +53,7 @@ _WARN_TOKENS = ("WARNING", "WARN")
 @dataclass
 class _Handle:
     package_id: str
-    process: asyncio.subprocess.Process
+    process: Any
     port: int
     readers: list[asyncio.Task] = field(default_factory=list)
     supervisor: Optional[asyncio.Task] = None

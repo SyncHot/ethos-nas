@@ -27,7 +27,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from backend.services import camera_service, camera_settings, camera_storage, shutdown_state
 from backend.services.child_limits import wrap as limit_child
@@ -54,7 +54,7 @@ CODEC_PROBE_TIMEOUT_S = 8
 COPY_CODECS = ("h264", "hevc")
 
 _LOCK = threading.Lock()
-_PIPELINES: dict[str, "CameraPipeline"] = {}
+_PIPELINES: dict[str, Any] = {}
 _JANITOR: Optional["_Janitor"] = None
 #: When the storage warning was last emitted (0.0 = the condition is clear).
 _ALERT_AT: list[float] = [0.0]
@@ -288,8 +288,8 @@ class CameraPipeline(threading.Thread):
         self.cam = dict(cam)
         self.cam_id = cam["id"]
         self._stop = threading.Event()
-        self._live: Optional[_Proc] = None
-        self._archive: Optional[_Proc] = None
+        self._live: Optional[Any] = None
+        self._archive: Optional[Any] = None
         self._archive_day = ""
         self._frame_reader: Optional[threading.Thread] = None
         self._detector = MotionDetector(self.cam)

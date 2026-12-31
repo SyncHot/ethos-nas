@@ -78,7 +78,8 @@ def main() -> int:
             except OSError:
                 time.sleep(0.3)
         if proc.poll() is not None:
-            print(proc.stderr.read()[-2000:], file=sys.stderr)
+            err = proc.stderr.read() if proc.stderr else ""
+            print(err[-2000:], file=sys.stderr)
             return 1
 
         req = urllib.request.Request(

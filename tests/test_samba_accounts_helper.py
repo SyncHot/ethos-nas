@@ -12,6 +12,8 @@ HELPER_PATH = ROOT / "deploy" / "ethos-samba-accounts"
 SETUP_PATH = ROOT / "setup_scripts" / "setup_service.sh"
 loader = importlib.machinery.SourceFileLoader("ethos_samba_accounts", str(HELPER_PATH))
 spec = importlib.util.spec_from_loader(loader.name, loader)
+if spec is None:
+    raise RuntimeError("Failed to create module spec")
 helper = importlib.util.module_from_spec(spec)
 sys.modules[loader.name] = helper
 loader.exec_module(helper)

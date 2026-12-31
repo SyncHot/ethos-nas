@@ -36,6 +36,10 @@ def test_baseline_and_drift(tmp_path):
 def test_worm_toggle(tmp_path):
     # WORM uses chattr, which may fail without root; we just test service path handling
     r = fim_service.create_rule({"name": "worm", "path": "/mnt"})
+    if r is None:
+        raise AssertionError("create_rule returned None")
     # toggle worm enabled flag via update
     upd = fim_service.update_rule(r["id"], {"worm_enabled": True})
+    if upd is None:
+        raise AssertionError("update_rule returned None")
     assert upd["worm_enabled"] is True

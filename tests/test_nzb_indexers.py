@@ -32,9 +32,14 @@ def test_registry():
     for pid in ("nzbgeek", "dognzb", "usenet_crawler", "nzb_custom"):
         check(f"provider {pid} exists", pid in ids, str(ids))
     spec = providers.get("nzbgeek")
-    check("nzbgeek kind", spec.kind == "nzb_indexer", spec.kind if spec else "")
-    check("nzbgeek capability", providers.CAP_NZB_SEARCH in spec.capabilities, str(spec.capabilities) if spec else "")
-    check("nzbgeek credentials", len(spec.credentials) >= 2, str(len(spec.credentials)) if spec else "")
+    if spec is None:
+        check("nzbgeek kind", False, "spec is None")
+        check("nzbgeek capability", False, "spec is None")
+        check("nzbgeek credentials", False, "spec is None")
+    else:
+        check("nzbgeek kind", spec.kind == "nzb_indexer", spec.kind)
+        check("nzbgeek capability", providers.CAP_NZB_SEARCH in spec.capabilities, str(spec.capabilities))
+        check("nzbgeek credentials", len(spec.credentials) >= 2, str(len(spec.credentials)))
 
 def test_credentials_complete():
     print("[credentials]")
