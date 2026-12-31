@@ -179,7 +179,8 @@ async def api_add_share(body: ShareCreate) -> dict:
     Validates path exists, config via testparm, then reloads smbd.
     """
     try:
-        result = await asyncio.to_thread(add_share,
+        result = await asyncio.to_thread(
+            add_share,
             name=body.name,
             path=body.path,
             comment=body.comment,
@@ -225,7 +226,8 @@ async def api_update_share(name: str, body: ShareUpdate) -> dict:
     Only provided fields are modified. Validates new path if provided.
     """
     try:
-        result = await asyncio.to_thread(update_share,
+        result = await asyncio.to_thread(
+            update_share,
             name=name,
             path=body.path,
             comment=body.comment,
