@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.0] - 2026-12-31
+
+### Changed
+
+- feat(storage): add Disk Power UI for spin-down settings #659
+- chore(#656): commit leftover ticket changes
+- fix(zfs): correct pool stats parser and update tests (#656)
+- feat(storage): add ZFS deep management tests (#656)
+- chore(#661): commit leftover ticket changes
+- feat(storage): add real automated tests for RAID drive replacement (#661)
+- fix(storage): restore RAID drive replacement wizard UI (#661)
+- chore(#655): commit leftover ticket changes
+
 ## [2.96.0] - 2026-12-31
 
 ### Added
