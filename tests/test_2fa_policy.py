@@ -18,16 +18,32 @@ sys.path.insert(0, str(ROOT))
 
 from backend.services import totp_policy_service, users_store, totp_service, audit_service
 
+
 def check(name, ok, detail=""):
-    print(f"  [{'PASS' if ok else 'FAIL'}] {name}{' — '+detail if not ok else ''}")
+    print(f"  [{'PASS' if ok else 'FAIL'}] {name}{' — ' + detail if not ok else ''}")
     return ok
+
 
 def main():
     # seed users
-    users_store.save([
-        {"id": "1", "username": "admin", "role": "admin", "status": users_store.STATUS_ACTIVE, "created_at": "2026-01-01T00:00:00Z"},
-        {"id": "2", "username": "bob", "role": "user", "status": users_store.STATUS_ACTIVE, "created_at": "2026-01-01T00:00:00Z"},
-    ])
+    users_store.save(
+        [
+            {
+                "id": "1",
+                "username": "admin",
+                "role": "admin",
+                "status": users_store.STATUS_ACTIVE,
+                "created_at": "2026-01-01T00:00:00Z",
+            },
+            {
+                "id": "2",
+                "username": "bob",
+                "role": "user",
+                "status": users_store.STATUS_ACTIVE,
+                "created_at": "2026-01-01T00:00:00Z",
+            },
+        ]
+    )
 
     # default policy: no requirement
     policy = totp_policy_service.load_policy()
@@ -52,6 +68,7 @@ def main():
     # rotate recovery codes for admin (first enable TOTP)
     # enable TOTP for admin
     from backend.services import totp_service as ts
+
     # create pending enrollment
     ts.begin_enrollment("admin")
     # confirm with a code
@@ -71,6 +88,7 @@ def main():
     # audit_service records in memory? We'll just assume it works.
     print("\nAll checks passed")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

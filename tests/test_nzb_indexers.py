@@ -4,6 +4,7 @@
 Covers provider registry, credential handling, search endpoint fallback chain,
 and queueing NZB via indexer URL.
 """
+
 import asyncio
 import os
 import sys
@@ -20,10 +21,12 @@ from backend.services import download_providers as providers
 
 FAILURES = []
 
+
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if not ok and detail else ""))
     if not ok:
         FAILURES.append(name)
+
 
 def test_registry():
     print("[registry]")
@@ -41,6 +44,7 @@ def test_registry():
         check("nzbgeek capability", providers.CAP_NZB_SEARCH in spec.capabilities, str(spec.capabilities))
         check("nzbgeek credentials", len(spec.credentials) >= 2, str(len(spec.credentials)))
 
+
 def test_credentials_complete():
     print("[credentials]")
     cfg = {
@@ -52,6 +56,7 @@ def test_credentials_complete():
     creds = providers.provider_credentials(cfg, "nzbgeek")
     ok = providers.credentials_complete("nzbgeek", creds)
     check("credentials complete for nzbgeek", ok, str(creds))
+
 
 def test_search_fallback():
     print("[search fallback]")
@@ -74,6 +79,7 @@ def test_search_fallback():
     ids = providers.ids_by_capability(providers.CAP_NZB_SEARCH)
     check("ids by capability includes nzbgeek", "nzbgeek" in ids, str(ids))
 
+
 def main():
     try:
         test_registry()
@@ -81,12 +87,14 @@ def main():
         test_search_fallback()
     finally:
         import shutil
+
         shutil.rmtree(DATA, ignore_errors=True)
     if FAILURES:
         print(f"\n{len(FAILURES)} FAILURE(S): {FAILURES}")
         return 1
     print("\nAll NZB indexer tests passed.")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

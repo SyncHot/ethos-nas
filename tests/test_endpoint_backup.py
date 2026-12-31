@@ -9,16 +9,19 @@ import tempfile
 import time
 
 _DATA = tempfile.mkdtemp(prefix="ethos-endpoint-test-")
-os.environ.update({
-    "ETHOS_DATA_DIR": _DATA,
-    "ETHOS_JWT_SECRET": "test-secret",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": _DATA,
+        "ETHOS_JWT_SECRET": "test-secret",
+    }
+)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from backend.services import endpoint_backup_store
 from backend.services.endpoint_backup_engine import run_endpoint_backup
 from backend.services.backup_proc import OperationHandle
+
 
 async def main():
     # create device
@@ -30,7 +33,9 @@ async def main():
     print("Device created:", device["id"])
     # create schedule
     dest = os.path.join(_DATA, "dest")
-    schedule = endpoint_backup_store.add_schedule({"name": "test-sched", "device_id": device["id"], "destination": dest})
+    schedule = endpoint_backup_store.add_schedule(
+        {"name": "test-sched", "device_id": device["id"], "destination": dest}
+    )
     print("Schedule created:", schedule["id"])
     # run backup
     op = OperationHandle("op1", "endpoint-backup", schedule, "manual")
@@ -47,6 +52,8 @@ async def main():
     print("Device last_result:", d.get("last_result") if d else None)
     sys.exit(0 if ok else 1)
 
+
 if __name__ == "__main__":
     import asyncio
+
     asyncio.run(main())

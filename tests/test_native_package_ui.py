@@ -5,6 +5,7 @@ Boots an isolated EthOS instance and a tiny mock package service, seeds one
 installed native package, then verifies that the frontend loads the module as an
 ES module (no iframe) and that ``ctx.proxy`` reaches the package service.
 """
+
 import functools
 import http.server
 import json
@@ -21,8 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-native-ui-"))
-os.environ.update({"ETHOS_DATA_DIR": str(DATA), "ETHOS_JWT_SECRET": "native-ui-test",
-                   "ETHOS_PACKAGES_DEFAULT_SOURCE": "0"})
+os.environ.update(
+    {"ETHOS_DATA_DIR": str(DATA), "ETHOS_JWT_SECRET": "native-ui-test", "ETHOS_PACKAGES_DEFAULT_SOURCE": "0"}
+)
 sys.path.insert(0, str(ROOT))
 from backend.routers.auth import _create_token  # noqa: E402
 from backend.services import packages_store  # noqa: E402
@@ -78,17 +80,27 @@ def main() -> int:
     pkg_dir = DATA / "packages" / "apps" / "native-demo" / "frontend"
     pkg_dir.mkdir(parents=True)
     (pkg_dir / "app.js").write_text(MODULE, encoding="utf-8")
-    packages_store.add_package({
-        "id": "native-demo", "name": "Native Demo", "version": "1.0.0",
-        "icon": "🧩", "description": "Native UI test", "trust": "pinned",
-        "ui": {"mode": "native", "entry": "frontend/app.js", "port": proxy_port},
-        "files": [{"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420}],
-    })
+    packages_store.add_package(
+        {
+            "id": "native-demo",
+            "name": "Native Demo",
+            "version": "1.0.0",
+            "icon": "🧩",
+            "description": "Native UI test",
+            "trust": "pinned",
+            "ui": {"mode": "native", "entry": "frontend/app.js", "port": proxy_port},
+            "files": [{"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420}],
+        }
+    )
 
     token = _create_token("native-ui", "native-ui", "admin")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(app_port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{app_port}"
 
@@ -121,6 +133,7 @@ def main() -> int:
         check("native asset serves module", "export async function render" in source)
 
         from playwright.sync_api import sync_playwright
+
         with sync_playwright() as p:
             browser = p.chromium.launch()
             ctx = browser.new_context(viewport={"width": 1400, "height": 900})
@@ -135,8 +148,7 @@ def main() -> int:
             status.wait_for(timeout=15000)
             check("native module rendered", status.inner_text() == "Native ready", status.inner_text())
             ctx_kinds = page.locator("#native-ctx").inner_text()
-            check("native ctx exposes progress/modal/escape",
-                  ctx_kinds == "function,function,function", ctx_kinds)
+            check("native ctx exposes progress/modal/escape", ctx_kinds == "function,function,function", ctx_kinds)
             check("native UI is not an iframe", page.locator("iframe").count() == 0)
             check("no page errors", not errors, "; ".join(errors[:2]))
             browser.close()

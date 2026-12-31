@@ -30,15 +30,18 @@ def main() -> int:
         original_data_dir = watch_rules.DATA_DIR
         # Monkey patch path_scope.sanitize to avoid permission errors in tests
         import backend.services.path_scope as ps
+
         orig_sanitize = ps.sanitize
         ps.sanitize = lambda p: p
         print("rule CRUD")
-        rule = watch_rules.create_rule({
-            "name": "Test rule",
-            "watch_path": str(tmp),
-            "glob": "*.txt",
-            "actions": [{"type": "move", "dest": str(tmp / "out/{filename}")}],
-        })
+        rule = watch_rules.create_rule(
+            {
+                "name": "Test rule",
+                "watch_path": str(tmp),
+                "glob": "*.txt",
+                "actions": [{"type": "move", "dest": str(tmp / "out/{filename}")}],
+            }
+        )
         check("rule created with id", bool(rule.get("id")))
         check("rule enabled by default", rule.get("enabled") is True)
         fetched = watch_rules.get_rule(rule["id"])
@@ -70,6 +73,7 @@ def main() -> int:
     finally:
         # restore
         import backend.services.path_scope as ps
+
         ps.sanitize = orig_sanitize
         shutil.rmtree(tmp, ignore_errors=True)
 

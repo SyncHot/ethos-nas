@@ -98,18 +98,28 @@ def main() -> int:
         conn = netmgr.get_connectivity()
         check(
             "connectivity: available + default preferred LAN + active wired",
-            conn["available"] is True and conn["backend"] == "networkmanager" and conn["preferred"] == "lan"
-            and conn["last_ssid"] is None and conn["active_uplink"] == "lan"
-            and conn["wired"]["connected"] is True and conn["wired"]["interface"] == "enp3s0"
-            and conn["wifi"]["present"] is True and conn["wifi"]["connected"] is False,
+            conn["available"] is True
+            and conn["backend"] == "networkmanager"
+            and conn["preferred"] == "lan"
+            and conn["last_ssid"] is None
+            and conn["active_uplink"] == "lan"
+            and conn["wired"]["connected"] is True
+            and conn["wired"]["interface"] == "enp3s0"
+            and conn["wifi"]["present"] is True
+            and conn["wifi"]["connected"] is False,
             json.dumps(conn),
         )
-        check("preferences: default is LAN with no saved SSID", netmgr.get_preferences() == {"preferred": "lan", "last_ssid": None})
+        check(
+            "preferences: default is LAN with no saved SSID",
+            netmgr.get_preferences() == {"preferred": "lan", "last_ssid": None},
+        )
 
         helper_state["status"] = _status_ok(wired=True, wifi=True, wifi_ssid="Home WiFi")
         route_dev["value"] = "wlp2s0"
         conn = netmgr.get_connectivity()
-        check("connectivity: Wi-Fi default route reports active wifi", conn["active_uplink"] == "wifi", json.dumps(conn))
+        check(
+            "connectivity: Wi-Fi default route reports active wifi", conn["active_uplink"] == "wifi", json.dumps(conn)
+        )
         route_dev["value"] = "enp3s0"
         conn = netmgr.get_connectivity()
         check("connectivity: wired default route reports active lan", conn["active_uplink"] == "lan")
@@ -123,15 +133,20 @@ def main() -> int:
         conn = netmgr.get_connectivity()
         check(
             "connectivity: unavailable NetworkManager returns available:false + reason",
-            conn["available"] is False and conn["backend"] == "unavailable"
-            and "NetworkManager" in conn["reason"] and conn["wired"]["present"] is False,
+            conn["available"] is False
+            and conn["backend"] == "unavailable"
+            and "NetworkManager" in conn["reason"]
+            and conn["wired"]["present"] is False,
             json.dumps(conn),
         )
         helper_state["status"] = _status_ok()
         helper_state["raise"] = netmgr.NetworkUnavailable("helper missing")
         conn = netmgr.get_connectivity()
-        check("connectivity: missing helper degrades to available:false (200 path)",
-              conn["available"] is False and "helper missing" in conn["reason"], json.dumps(conn))
+        check(
+            "connectivity: missing helper degrades to available:false (200 path)",
+            conn["available"] is False and "helper missing" in conn["reason"],
+            json.dumps(conn),
+        )
         helper_state["raise"] = None
 
         # ── scan + cache ────────────────────────────────────────────────────
@@ -140,16 +155,38 @@ def main() -> int:
             "ok": True,
             "wifi_present": True,
             "networks": [
-                {"ssid": "Slow", "signal": 20, "security": "wpa-psk", "security_label": "WPA2", "connected": False, "saved": False},
-                {"ssid": "Fast", "signal": 90, "security": "sae", "security_label": "WPA3", "connected": False, "saved": True},
-                {"ssid": "Open", "signal": 50, "security": "open", "security_label": "Open", "connected": True, "saved": False},
+                {
+                    "ssid": "Slow",
+                    "signal": 20,
+                    "security": "wpa-psk",
+                    "security_label": "WPA2",
+                    "connected": False,
+                    "saved": False,
+                },
+                {
+                    "ssid": "Fast",
+                    "signal": 90,
+                    "security": "sae",
+                    "security_label": "WPA3",
+                    "connected": False,
+                    "saved": True,
+                },
+                {
+                    "ssid": "Open",
+                    "signal": 50,
+                    "security": "open",
+                    "security_label": "Open",
+                    "connected": True,
+                    "saved": False,
+                },
             ],
         }
         calls.clear()
         scan = netmgr.scan_wifi(refresh=True)
         check(
             "scan: normalizes, sorts connected first then signal, no secrets",
-            scan["available"] is True and scan["cached"] is False
+            scan["available"] is True
+            and scan["cached"] is False
             and [item["ssid"] for item in scan["networks"]] == ["Open", "Fast", "Slow"]
             and set(scan["networks"][0]) == {"ssid", "signal", "security", "security_label", "connected", "saved"},
             json.dumps(scan),
@@ -161,10 +198,21 @@ def main() -> int:
         netmgr.scan_wifi(refresh=True)
         check("scan: refresh=1 bypasses the cache", len(calls) == 1)
 
-        helper_state["scan"] = {"ok": True, "wifi_present": True, "networks": [
-            {"ssid": f"Net {index:02d}", "signal": 100 - index, "security": "wpa-psk", "security_label": "WPA2", "connected": False, "saved": False}
-            for index in range(50)
-        ]}
+        helper_state["scan"] = {
+            "ok": True,
+            "wifi_present": True,
+            "networks": [
+                {
+                    "ssid": f"Net {index:02d}",
+                    "signal": 100 - index,
+                    "security": "wpa-psk",
+                    "security_label": "WPA2",
+                    "connected": False,
+                    "saved": False,
+                }
+                for index in range(50)
+            ],
+        }
         capped = netmgr.scan_wifi(refresh=True)
         check("scan: caps at 40 networks", len(capped["networks"]) == 40 and len(capped["networks"]) < 50)
         helper_state["scan"] = None
@@ -172,7 +220,8 @@ def main() -> int:
         unavailable_scan = netmgr.scan_wifi(refresh=True)
         check(
             "scan: unavailable NetworkManager returns empty available:false",
-            unavailable_scan["available"] is False and unavailable_scan["networks"] == []
+            unavailable_scan["available"] is False
+            and unavailable_scan["networks"] == []
             and "NetworkManager" in unavailable_scan["reason"],
             json.dumps(unavailable_scan),
         )
@@ -180,10 +229,22 @@ def main() -> int:
 
         # ── mutation validation + success/prefs/notifications ───────────────
         calls.clear()
-        check("connect rejects empty SSID", _raises(lambda: netmgr.connect_wifi("", "password1", "wpa-psk"), netmgr.NetworkValidationError) is not None)
-        check("connect rejects unsupported security", _raises(lambda: netmgr.connect_wifi("X", "", "wep"), netmgr.NetworkValidationError) is not None)
-        check("connect rejects open network with password", _raises(lambda: netmgr.connect_wifi("X", "password1", "open"), netmgr.NetworkValidationError) is not None)
-        check("connect rejects short WPA password", _raises(lambda: netmgr.connect_wifi("X", "short", "wpa-psk"), netmgr.NetworkValidationError) is not None)
+        check(
+            "connect rejects empty SSID",
+            _raises(lambda: netmgr.connect_wifi("", "password1", "wpa-psk"), netmgr.NetworkValidationError) is not None,
+        )
+        check(
+            "connect rejects unsupported security",
+            _raises(lambda: netmgr.connect_wifi("X", "", "wep"), netmgr.NetworkValidationError) is not None,
+        )
+        check(
+            "connect rejects open network with password",
+            _raises(lambda: netmgr.connect_wifi("X", "password1", "open"), netmgr.NetworkValidationError) is not None,
+        )
+        check(
+            "connect rejects short WPA password",
+            _raises(lambda: netmgr.connect_wifi("X", "short", "wpa-psk"), netmgr.NetworkValidationError) is not None,
+        )
         check("invalid connect requests never call the helper", not calls)
 
         logs = []
@@ -204,27 +265,51 @@ def main() -> int:
             conn = netmgr.connect_wifi("Home WiFi", secret, "wpa-psk")
         finally:
             logger.removeHandler(handler)
-        check("connect sends exact helper payload with selected security",
-              calls and calls[0] == {
-                  "action": "connect_wifi", "ssid": "Home WiFi", "security": "wpa-psk", "password": secret,
-              }, str(calls))
-        check("connect saves preferred=wifi + last_ssid", netmgr.get_preferences() == {"preferred": "wifi", "last_ssid": "Home WiFi"})
-        check("connect returns fresh connectivity with active wifi",
-              conn["preferred"] == "wifi" and conn["last_ssid"] == "Home WiFi" and conn["active_uplink"] == "wifi",
-              json.dumps(conn))
+        check(
+            "connect sends exact helper payload with selected security",
+            calls
+            and calls[0]
+            == {
+                "action": "connect_wifi",
+                "ssid": "Home WiFi",
+                "security": "wpa-psk",
+                "password": secret,
+            },
+            str(calls),
+        )
+        check(
+            "connect saves preferred=wifi + last_ssid",
+            netmgr.get_preferences() == {"preferred": "wifi", "last_ssid": "Home WiFi"},
+        )
+        check(
+            "connect returns fresh connectivity with active wifi",
+            conn["preferred"] == "wifi" and conn["last_ssid"] == "Home WiFi" and conn["active_uplink"] == "wifi",
+            json.dumps(conn),
+        )
         check("connect emits a Notification Center event", any(item[1] == "Wi-Fi connected" for item in notifications))
-        check("connect never logs or returns the password",
-              secret not in json.dumps(conn) and all(secret not in line for line in logs), str(logs))
+        check(
+            "connect never logs or returns the password",
+            secret not in json.dumps(conn) and all(secret not in line for line in logs),
+            str(logs),
+        )
 
         # Saved profile connect with empty password is accepted by service.
         calls.clear()
         netmgr.connect_wifi("Home WiFi", "", "wpa-psk")
-        check("saved network allows empty password in service call",
-              calls[0]["password"] == "" and calls[0]["ssid"] == "Home WiFi")
+        check(
+            "saved network allows empty password in service call",
+            calls[0]["password"] == "" and calls[0]["ssid"] == "Home WiFi",
+        )
 
         # ── preferred uplink ────────────────────────────────────────────────
-        check("uplink rejects invalid mode", _raises(lambda: netmgr.set_preferred_uplink("lte"), netmgr.NetworkValidationError) is not None)
-        check("uplink rejects ssid in LAN mode", _raises(lambda: netmgr.set_preferred_uplink("lan", "Home"), netmgr.NetworkValidationError) is not None)
+        check(
+            "uplink rejects invalid mode",
+            _raises(lambda: netmgr.set_preferred_uplink("lte"), netmgr.NetworkValidationError) is not None,
+        )
+        check(
+            "uplink rejects ssid in LAN mode",
+            _raises(lambda: netmgr.set_preferred_uplink("lan", "Home"), netmgr.NetworkValidationError) is not None,
+        )
         old_store = netmgr._prefs_store()
         old_store.save({"preferred": "lan", "last_ssid": None})
         calls.clear()
@@ -237,28 +322,36 @@ def main() -> int:
         calls.clear()
         notifications.clear()
         conn = netmgr.set_preferred_uplink("lan")
-        check("uplink lan calls helper and keeps last_ssid",
-              calls[0] == {"action": "prefer_uplink", "mode": "lan", "ssid": None}
-              and netmgr.get_preferences() == {"preferred": "lan", "last_ssid": "Home WiFi"},
-              json.dumps(calls))
-        check("uplink lan returns connectivity preferring LAN",
-              conn["preferred"] == "lan" and conn["last_ssid"] == "Home WiFi")
+        check(
+            "uplink lan calls helper and keeps last_ssid",
+            calls[0] == {"action": "prefer_uplink", "mode": "lan", "ssid": None}
+            and netmgr.get_preferences() == {"preferred": "lan", "last_ssid": "Home WiFi"},
+            json.dumps(calls),
+        )
+        check(
+            "uplink lan returns connectivity preferring LAN",
+            conn["preferred"] == "lan" and conn["last_ssid"] == "Home WiFi",
+        )
         check("uplink lan emits notification", any(item[1] == "Using LAN" for item in notifications))
 
         helper_state["status"] = _status_ok(wired=True, wifi=True, wifi_ssid="Home WiFi")
         route_dev["value"] = "wlp2s0"
         calls.clear()
         conn = netmgr.set_preferred_uplink("wifi")
-        check("uplink wifi without ssid reuses last_ssid",
-              calls[0] == {"action": "prefer_uplink", "mode": "wifi", "ssid": "Home WiFi"}
-              and netmgr.get_preferences() == {"preferred": "wifi", "last_ssid": "Home WiFi"},
-              json.dumps(calls))
+        check(
+            "uplink wifi without ssid reuses last_ssid",
+            calls[0] == {"action": "prefer_uplink", "mode": "wifi", "ssid": "Home WiFi"}
+            and netmgr.get_preferences() == {"preferred": "wifi", "last_ssid": "Home WiFi"},
+            json.dumps(calls),
+        )
         check("uplink wifi returns connectivity", conn["preferred"] == "wifi" and conn["active_uplink"] == "wifi")
 
         # Helper error mapping (through service wrappers).
         helper_state["raise"] = netmgr.NetworkConflict("LAN is not connected")
-        check("helper conflict maps to NetworkConflict",
-              _raises(lambda: netmgr.set_preferred_uplink("lan"), netmgr.NetworkConflict) is not None)
+        check(
+            "helper conflict maps to NetworkConflict",
+            _raises(lambda: netmgr.set_preferred_uplink("lan"), netmgr.NetworkConflict) is not None,
+        )
         helper_state["raise"] = None
 
         # Busy mutation lock.
@@ -301,16 +394,24 @@ def main() -> int:
         netmgr._call_helper = old_call
         try:
             response = netmgr._call_helper({"action": "ok", "password": "fixture-secret"})
-            check("_call_helper returns helper JSON for ok response",
-                  response.get("ok") is True and response["seen"]["password"] == "fixture-secret")
+            check(
+                "_call_helper returns helper JSON for ok response",
+                response.get("ok") is True and response["seen"]["password"] == "fixture-secret",
+            )
             auth_error = _raises(lambda: netmgr._call_helper({"action": "auth"}), netmgr.NetworkValidationError)
-            check("_call_helper maps auth_failed to NetworkValidationError",
-                  auth_error is not None and "bad password" in str(auth_error))
-            unavailable_error = _raises(lambda: netmgr._call_helper({"action": "unavailable"}), netmgr.NetworkUnavailable)
+            check(
+                "_call_helper maps auth_failed to NetworkValidationError",
+                auth_error is not None and "bad password" in str(auth_error),
+            )
+            unavailable_error = _raises(
+                lambda: netmgr._call_helper({"action": "unavailable"}), netmgr.NetworkUnavailable
+            )
             check("_call_helper maps unavailable to NetworkUnavailable", unavailable_error is not None)
             garbage_error = _raises(lambda: netmgr._call_helper({"action": "garbage"}), netmgr.NetworkBadGateway)
             check("_call_helper rejects non-JSON stdout", garbage_error is not None)
-            timeout_error = _raises(lambda: netmgr._call_helper({"action": "timeout"}, timeout=0), netmgr.NetworkTimeout)
+            timeout_error = _raises(
+                lambda: netmgr._call_helper({"action": "timeout"}, timeout=0), netmgr.NetworkTimeout
+            )
             check("_call_helper maps subprocess timeout to NetworkTimeout", timeout_error is not None)
         finally:
             netmgr._call_helper = fake_call
@@ -354,46 +455,94 @@ def main() -> int:
         try:
             user_h = {"X-Test-Role": "user"}
             admin_h = {"X-Test-Role": "admin"}
-            check("API connectivity is available to a logged-in user", client.get("/api/network/connectivity", headers=user_h).status_code == 200)
-            check("API scan rejects non-admin (403)", client.get("/api/network/wifi/networks", headers=user_h).status_code == 403)
-            check("API scan is available to admin", client.get("/api/network/wifi/networks", headers=admin_h).status_code == 200)
-            check("API connect rejects non-admin (403)",
-                  client.post("/api/network/wifi/connect", headers=user_h, json={"ssid": "Home", "password": "password1", "security": "wpa-psk"}).status_code == 403)
-            check("API uplink rejects non-admin (403)",
-                  client.post("/api/network/uplink", headers=user_h, json={"mode": "lan"}).status_code == 403)
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"})
-            check("API connect returns refreshed connectivity", r.status_code == 200 and r.json()["last_ssid"] == "Home WiFi", r.text)
+            check(
+                "API connectivity is available to a logged-in user",
+                client.get("/api/network/connectivity", headers=user_h).status_code == 200,
+            )
+            check(
+                "API scan rejects non-admin (403)",
+                client.get("/api/network/wifi/networks", headers=user_h).status_code == 403,
+            )
+            check(
+                "API scan is available to admin",
+                client.get("/api/network/wifi/networks", headers=admin_h).status_code == 200,
+            )
+            check(
+                "API connect rejects non-admin (403)",
+                client.post(
+                    "/api/network/wifi/connect",
+                    headers=user_h,
+                    json={"ssid": "Home", "password": "password1", "security": "wpa-psk"},
+                ).status_code
+                == 403,
+            )
+            check(
+                "API uplink rejects non-admin (403)",
+                client.post("/api/network/uplink", headers=user_h, json={"mode": "lan"}).status_code == 403,
+            )
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"},
+            )
+            check(
+                "API connect returns refreshed connectivity",
+                r.status_code == 200 and r.json()["last_ssid"] == "Home WiFi",
+                r.text,
+            )
             r = client.post("/api/network/uplink", headers=admin_h, json={"mode": "lan"})
-            check("API uplink returns refreshed connectivity", r.status_code == 200 and r.json()["preferred"] == "lan", r.text)
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk", "extra": 1})
+            check(
+                "API uplink returns refreshed connectivity",
+                r.status_code == 200 and r.json()["preferred"] == "lan",
+                r.text,
+            )
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk", "extra": 1},
+            )
             check("API rejects unknown body keys (422)", r.status_code == 422, r.text)
 
             def set_raise(error):
                 def _fn(*args, **kwargs):
                     raise error
+
                 return _fn
 
             netmgr.connect_wifi = set_raise(netmgr.NetworkValidationError("bad password"))
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "bad", "security": "wpa-psk"})
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "bad", "security": "wpa-psk"},
+            )
             check("API maps validation/auth failure to 400", r.status_code == 400 and "bad password" in r.text, r.text)
             netmgr.connect_wifi = set_raise(netmgr.NetworkConflict("LAN is not connected"))
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"})
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"},
+            )
             check("API maps state conflict to 409", r.status_code == 409, r.text)
             netmgr.connect_wifi = set_raise(netmgr.NetworkUnavailable("no helper"))
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"})
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"},
+            )
             check("API maps unavailable helper to 503", r.status_code == 503, r.text)
             netmgr.connect_wifi = set_raise(netmgr.NetworkTimeout("timed out"))
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"})
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"},
+            )
             check("API maps timeout to 504", r.status_code == 504, r.text)
             netmgr.connect_wifi = set_raise(netmgr.NetworkBadGateway("nm failed"))
-            r = client.post("/api/network/wifi/connect", headers=admin_h,
-                            json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"})
+            r = client.post(
+                "/api/network/wifi/connect",
+                headers=admin_h,
+                json={"ssid": "Home WiFi", "password": "password1", "security": "wpa-psk"},
+            )
             check("API maps NetworkManager failure to 502", r.status_code == 502, r.text)
         finally:
             (

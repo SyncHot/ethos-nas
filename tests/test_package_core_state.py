@@ -46,8 +46,14 @@ def main() -> int:
     os.environ["ETHOS_DATA_DIR"] = str(data_dir)
     os.environ.setdefault("ETHOS_ALLOW_INSECURE", "1")
 
-    from backend.services import (camera_recordings, camera_service, camera_settings,
-                                  camera_runner, package_state, packages_store)
+    from backend.services import (
+        camera_recordings,
+        camera_service,
+        camera_settings,
+        camera_runner,
+        package_state,
+        packages_store,
+    )
     from backend.routers import packages as packages_router
 
     def seed_camera_state() -> None:
@@ -55,8 +61,12 @@ def main() -> int:
         camera_settings.STORE_PATH.write_text('{"version": 1, "quota_pct": 80}', encoding="utf-8")
         camera_service.EVENTS_PATH.write_text('{"version": 2, "events": []}', encoding="utf-8")
         camera_recordings.EXPORTS_PATH.write_text('{"version": 1, "exports": []}', encoding="utf-8")
-        for path in (camera_service.SNAPS_DIR, camera_service.EVENTS_IMG_DIR,
-                     camera_service.CLIPS_DIR, camera_recordings.EXPORTS_DIR):
+        for path in (
+            camera_service.SNAPS_DIR,
+            camera_service.EVENTS_IMG_DIR,
+            camera_service.CLIPS_DIR,
+            camera_recordings.EXPORTS_DIR,
+        ):
             path.mkdir(parents=True, exist_ok=True)
             (path / "sample.bin").write_bytes(b"x" * 64)
 
@@ -69,10 +79,12 @@ def main() -> int:
     state = package_state.describe("ethos-surveillance")
     check("known package is described", bool(state), str(state))
     check("configuration counts as existing state", bool(state and state["exists"]))
-    check("size covers the seeded files", bool(state and state["size_bytes"] >= 64 * 5),
-          str(state and state["size_bytes"]))
-    check("label explains what goes", bool(state and "camera" in state["label"].lower()),
-          str(state and state["label"]))
+    check(
+        "size covers the seeded files",
+        bool(state and state["size_bytes"] >= 64 * 5),
+        str(state and state["size_bytes"]),
+    )
+    check("label explains what goes", bool(state and "camera" in state["label"].lower()), str(state and state["label"]))
     check("unknown package has no core state", package_state.describe("ethos-nope") is None)
     check("id is in the allowlist", "ethos-surveillance" in package_state.known_packages())
 
@@ -100,13 +112,16 @@ def main() -> int:
     inventory = packages_router._data_inventory("ethos-surveillance")
     check("package data is reported", inventory.get("has_package_data") is True, str(inventory))
     check("core state is reported", bool(inventory.get("core")), str(inventory))
-    check("sizes are added up",
-          inventory["size_bytes"] == packages_store.dir_size(pkg_data) + inventory["core"]["size_bytes"],
-          str(inventory))
-    check("both roots are listed",
-          str(pkg_data) in inventory["paths"]
-          and str(camera_service.CAMERAS_PATH) in inventory["paths"],
-          str(inventory["paths"]))
+    check(
+        "sizes are added up",
+        inventory["size_bytes"] == packages_store.dir_size(pkg_data) + inventory["core"]["size_bytes"],
+        str(inventory),
+    )
+    check(
+        "both roots are listed",
+        str(pkg_data) in inventory["paths"] and str(camera_service.CAMERAS_PATH) in inventory["paths"],
+        str(inventory["paths"]),
+    )
     check("label reaches the dialog", "camera" in str(inventory.get("label", "")).lower())
 
     print("\nPart D — orphan data reclaims the core state")
@@ -115,8 +130,11 @@ def main() -> int:
     check("core state is listed as leftover", len(entries) == 1, str(orphans))
     entry = entries[0] if entries else None
     check("orphan entry says it is core state", bool(entry and entry.get("core")), str(entry))
-    check("orphan total covers both roots",
-          bool(entry and entry["size_bytes"] >= packages_store.dir_size(pkg_data)), str(entry))
+    check(
+        "orphan total covers both roots",
+        bool(entry and entry["size_bytes"] >= packages_store.dir_size(pkg_data)),
+        str(entry),
+    )
     asyncio.run(packages_router.delete_orphan_data("ethos-surveillance"))
     check("cameras store is gone after the purge", not camera_service.CAMERAS_PATH.exists())
     check("package data is gone after the purge", not pkg_data.exists())

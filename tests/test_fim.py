@@ -1,4 +1,5 @@
 """Tests for FIM service."""
+
 import json
 import tempfile
 import sys
@@ -10,6 +11,7 @@ import pytest
 from backend.services import fim_service
 from backend.config import settings
 
+
 def setup_module():
     # Override data dir to temp
     tmp = Path(tempfile.mkdtemp())
@@ -20,6 +22,7 @@ def setup_module():
     fim_service._rules_store = fim_service.json_store.get(fim_service.RULES_FILE)
     fim_service._baseline_store = fim_service.json_store.get(fim_service.BASELINE_FILE)
 
+
 def test_create_rule():
     r = fim_service.create_rule({"name": "test", "path": "/mnt/test"})
     assert r["name"] == "test"
@@ -27,11 +30,13 @@ def test_create_rule():
     rules = fim_service.list_rules()
     assert len(rules) == 1
 
+
 def test_baseline_and_drift(tmp_path):
     # Skip file system test if no write permission
     # Minimal check: ensure scan_all runs without error
     res = fim_service.scan_all()
     assert "scanned" in res
+
 
 def test_worm_toggle(tmp_path):
     # WORM uses chattr, which may fail without root; we just test service path handling

@@ -49,7 +49,7 @@ JANITOR_INTERVAL_S = 300
 #: warning every sweep used to fill the Notification Center).
 ALERT_REPEAT_S = 6 * 3600
 #: Below this the numbers read "0.0 GiB" — leftover fragments are not a warning.
-ALERT_MIN_BYTES = 256 * 1024 ** 2
+ALERT_MIN_BYTES = 256 * 1024**2
 CODEC_PROBE_TIMEOUT_S = 8
 COPY_CODECS = ("h264", "hevc")
 
@@ -63,11 +63,11 @@ _ALERT_AT: list[float] = [0.0]
 def status_for(cam_id: str) -> dict:
     with _LOCK:
         pipeline = _PIPELINES.get(cam_id)
-    return pipeline.status() if pipeline else {"online": False, "recording": False,
-                                               "last_error": "", "restarts": 0}
+    return pipeline.status() if pipeline else {"online": False, "recording": False, "last_error": "", "restarts": 0}
 
 
 # ── ffmpeg helpers ──────────────────────────────────────────────────────────
+
 
 def _input_args(url: str) -> list[str]:
     # HTTP-MJPEG carries no container timestamps; generate them or the encoders
@@ -80,17 +80,31 @@ def _input_args(url: str) -> list[str]:
 
 def _probe(url: str) -> dict:
     """Codec/resolution via ffprobe (never raises)."""
-    cmd = [FFPROBE, "-v", "error", "-print_format", "json",
-           "-select_streams", "v:0",
-           "-show_entries", "stream=codec_name,width,height", *_input_args(url), "-i", url]
+    cmd = [
+        FFPROBE,
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=codec_name,width,height",
+        *_input_args(url),
+        "-i",
+        url,
+    ]
     try:
-        proc = subprocess.run(limit_child(cmd, mem_mb=256), capture_output=True,
-                              text=True, timeout=CODEC_PROBE_TIMEOUT_S)
+        proc = subprocess.run(
+            limit_child(cmd, mem_mb=256), capture_output=True, text=True, timeout=CODEC_PROBE_TIMEOUT_S
+        )
         data = json.loads(proc.stdout or "{}")
         stream = (data.get("streams") or [{}])[0]
-        return {"codec": str(stream.get("codec_name") or ""),
-                "width": int(stream.get("width") or 0),
-                "height": int(stream.get("height") or 0)}
+        return {
+            "codec": str(stream.get("codec_name") or ""),
+            "width": int(stream.get("width") or 0),
+            "height": int(stream.get("height") or 0),
+        }
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         logger.debug("ffprobe failed for a camera stream: %s", camera_service.mask_text(exc))
         return {}
@@ -99,13 +113,29 @@ def _probe(url: str) -> dict:
 def _video_args(codec: str, *, allow_copy: bool = True, fps: int = 15) -> list[str]:
     if allow_copy and codec in COPY_CODECS:
         return ["-c:v", "copy"]
-    return ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
-            "-crf", "26", "-g", "50", "-sc_threshold", "0",
-            "-fps_mode", "cfr", "-r", str(max(1, int(fps)))]
+    return [
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-tune",
+        "zerolatency",
+        "-crf",
+        "26",
+        "-g",
+        "50",
+        "-sc_threshold",
+        "0",
+        "-fps_mode",
+        "cfr",
+        "-r",
+        str(max(1, int(fps))),
+    ]
 
 
-def _live_cmd(url: str, codec: str, out_dir: Path, *,
-              archive_dir: Optional[Path] = None, segment_s: int = 60) -> list[str]:
+def _live_cmd(
+    url: str, codec: str, out_dir: Path, *, archive_dir: Optional[Path] = None, segment_s: int = 60
+) -> list[str]:
     """Live HLS + motion frames, optionally the archive from the same connection.
 
     Cameras that expose a single stream (most Eufy models) allow only one or two
@@ -113,32 +143,65 @@ def _live_cmd(url: str, codec: str, out_dir: Path, *,
     camera connection for live + recording + motion when the codec can be copied.
     """
     cmd = [
-        FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error",
-        *_input_args(url), "-i", url,
-        "-map", "0:v:0", *_video_args(codec), "-an",
-        "-f", "hls",
-        "-hls_time", str(LIVE_SEGMENT_S), "-hls_list_size", str(LIVE_LIST_SIZE),
-        "-hls_flags", "delete_segments+independent_segments+temp_file",
-        "-hls_segment_type", "fmp4",
-        "-hls_fmp4_init_filename", "init.mp4",
-        "-hls_segment_filename", str(out_dir / "seg%05d.m4s"),
+        FFMPEG,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        *_input_args(url),
+        "-i",
+        url,
+        "-map",
+        "0:v:0",
+        *_video_args(codec),
+        "-an",
+        "-f",
+        "hls",
+        "-hls_time",
+        str(LIVE_SEGMENT_S),
+        "-hls_list_size",
+        str(LIVE_LIST_SIZE),
+        "-hls_flags",
+        "delete_segments+independent_segments+temp_file",
+        "-hls_segment_type",
+        "fmp4",
+        "-hls_fmp4_init_filename",
+        "init.mp4",
+        "-hls_segment_filename",
+        str(out_dir / "seg%05d.m4s"),
         str(out_dir / "index.m3u8"),
     ]
     if archive_dir is not None:
         cmd += [
-            "-map", "0:v:0", *_video_args(codec), "-an",
-            "-f", "hls",
-            "-hls_time", str(max(10, int(segment_s))), "-hls_list_size", "0",
-            "-hls_flags", "independent_segments+temp_file+program_date_time",
-            "-hls_segment_type", "fmp4",
-            "-hls_fmp4_init_filename", "init.mp4",
-            "-hls_segment_filename", str(archive_dir / "seg%05d.m4s"),
+            "-map",
+            "0:v:0",
+            *_video_args(codec),
+            "-an",
+            "-f",
+            "hls",
+            "-hls_time",
+            str(max(10, int(segment_s))),
+            "-hls_list_size",
+            "0",
+            "-hls_flags",
+            "independent_segments+temp_file+program_date_time",
+            "-hls_segment_type",
+            "fmp4",
+            "-hls_fmp4_init_filename",
+            "init.mp4",
+            "-hls_segment_filename",
+            str(archive_dir / "seg%05d.m4s"),
             str(archive_dir / "index.m3u8"),
         ]
     cmd += [
-        "-map", "0:v:0",
-        "-vf", f"fps={MOTION_FPS},scale={FRAME_W}:{FRAME_H},format=gray",
-        "-an", "-f", "rawvideo", "pipe:1",
+        "-map",
+        "0:v:0",
+        "-vf",
+        f"fps={MOTION_FPS},scale={FRAME_W}:{FRAME_H},format=gray",
+        "-an",
+        "-f",
+        "rawvideo",
+        "pipe:1",
     ]
     return cmd
 
@@ -146,15 +209,32 @@ def _live_cmd(url: str, codec: str, out_dir: Path, *,
 def _archive_cmd(url: str, codec: str, out_dir: Path, segment_s: int) -> list[str]:
     """Archive HLS, one playlist per run directory (append_list is unsafe across restarts)."""
     return [
-        FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error",
-        *_input_args(url), "-i", url,
-        "-map", "0:v:0", *_video_args(codec), "-an",
-        "-f", "hls",
-        "-hls_time", str(max(10, int(segment_s))), "-hls_list_size", "0",
-        "-hls_flags", "independent_segments+temp_file+program_date_time",
-        "-hls_segment_type", "fmp4",
-        "-hls_fmp4_init_filename", "init.mp4",
-        "-hls_segment_filename", str(out_dir / "seg%05d.m4s"),
+        FFMPEG,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        *_input_args(url),
+        "-i",
+        url,
+        "-map",
+        "0:v:0",
+        *_video_args(codec),
+        "-an",
+        "-f",
+        "hls",
+        "-hls_time",
+        str(max(10, int(segment_s))),
+        "-hls_list_size",
+        "0",
+        "-hls_flags",
+        "independent_segments+temp_file+program_date_time",
+        "-hls_segment_type",
+        "fmp4",
+        "-hls_fmp4_init_filename",
+        "init.mp4",
+        "-hls_segment_filename",
+        str(out_dir / "seg%05d.m4s"),
         str(out_dir / "index.m3u8"),
     ]
 
@@ -210,6 +290,7 @@ def _drain_stderr(stream, path: Path, proc: "_Proc") -> None:
 
 
 # ── Motion detection ────────────────────────────────────────────────────────
+
 
 class MotionDetector:
     """Cell-grid frame diff honouring the camera's mask and cooldown."""
@@ -270,6 +351,7 @@ class MotionDetector:
 
 # ── Pipeline ────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class _Proc:
     name: str
@@ -293,7 +375,7 @@ class CameraPipeline(threading.Thread):
         self._archive_day = ""
         self._frame_reader: Optional[threading.Thread] = None
         self._detector = MotionDetector(self.cam)
-        self._pending: list[tuple[float, float]] = []   # (at, score)
+        self._pending: list[tuple[float, float]] = []  # (at, score)
         self._restarts = 0
         self._fails = {"live": 0, "archive": 0}
         self._next_try = {"live": 0.0, "archive": 0.0}
@@ -321,8 +403,11 @@ class CameraPipeline(threading.Thread):
             "bitrate_kbps": bitrate,
             "codec": self._codec,
             "resolution": self._resolution,
-            "last_frame_at": (datetime.fromtimestamp(self._last_frame, tz=timezone.utc)
-                              .isoformat(timespec="seconds") if self._last_frame else None),
+            "last_frame_at": (
+                datetime.fromtimestamp(self._last_frame, tz=timezone.utc).isoformat(timespec="seconds")
+                if self._last_frame
+                else None
+            ),
             "live_playlist": f"/api/surveillance/cameras/{self.cam_id}/hls/index.m3u8",
         }
 
@@ -410,24 +495,27 @@ class CameraPipeline(threading.Thread):
                 logger.warning("Camera %s: cannot open archive dir: %s", self.cam_id, exc)
                 archive_dir = None
         self._reset_log(log_path)
-        cmd = _live_cmd(url, self._codec, out_dir, archive_dir=archive_dir,
-                        segment_s=camera_settings.load()["segment_s"])
+        cmd = _live_cmd(
+            url, self._codec, out_dir, archive_dir=archive_dir, segment_s=camera_settings.load()["segment_s"]
+        )
         try:
             process = subprocess.Popen(
-                limit_child(cmd, mem_mb=1024),
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE)
+                limit_child(cmd, mem_mb=1024), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            )
         except OSError as exc:
             self._fail("live", f"{type(exc).__name__}: {exc}")
             return
-        self._live = _Proc("live", process, log_path, time.time(),
-                           {"archive": str(archive_dir) if archive_dir else ""})
+        self._live = _Proc("live", process, log_path, time.time(), {"archive": str(archive_dir) if archive_dir else ""})
         self._recording = bool(archive_dir)
-        threading.Thread(target=_drain_stderr, args=(process.stderr, log_path, self._live),
-                         name=f"stderr-live-{self.cam_id}", daemon=True).start()
+        threading.Thread(
+            target=_drain_stderr,
+            args=(process.stderr, log_path, self._live),
+            name=f"stderr-live-{self.cam_id}",
+            daemon=True,
+        ).start()
         self._frame_reader = threading.Thread(
-            target=self._read_frames, args=(process.stdout,),
-            name=f"frames-{self.cam_id}", daemon=True)
+            target=self._read_frames, args=(process.stdout,), name=f"frames-{self.cam_id}", daemon=True
+        )
         self._frame_reader.start()
         if archive_dir:
             logger.info("Recording started (single-stream): %s → %s", self.cam_id, archive_dir)
@@ -435,8 +523,9 @@ class CameraPipeline(threading.Thread):
     def _ensure_archive(self) -> None:
         if self._use_combined_archive():
             # The live process already writes the archive; keep the flag honest.
-            self._recording = bool(self._live and self._live.process.poll() is None
-                                   and self._live.detail.get("archive"))
+            self._recording = bool(
+                self._live and self._live.process.poll() is None and self._live.detail.get("archive")
+            )
             return
         if self._archive and self._archive.process.poll() is not None:
             # Same silent-replacement trap as the live process: charge the exit
@@ -455,7 +544,7 @@ class CameraPipeline(threading.Thread):
             self._recording = True
             return
         if self._archive and self._archive.process.poll() is None:
-            self._stop_proc("archive")      # midnight rollover
+            self._stop_proc("archive")  # midnight rollover
         if time.time() < self._next_try["archive"]:
             return
         segment_s = camera_settings.load()["segment_s"]
@@ -468,18 +557,24 @@ class CameraPipeline(threading.Thread):
             return
         log_path = out_dir / "ffmpeg.log"
         self._reset_log(log_path)
-        cmd = _archive_cmd(camera_service.stream_urls(self.cam, "main"), self._codec,
-                           out_dir, segment_s)
+        cmd = _archive_cmd(camera_service.stream_urls(self.cam, "main"), self._codec, out_dir, segment_s)
         try:
             process = subprocess.Popen(
-                limit_child(cmd, mem_mb=768), stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                limit_child(cmd, mem_mb=768),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
         except OSError as exc:
             self._fail("archive", f"{type(exc).__name__}: {exc}")
             return
         self._archive = _Proc("archive", process, log_path, time.time(), {"day": day})
-        threading.Thread(target=_drain_stderr, args=(process.stderr, log_path, self._archive),
-                         name=f"stderr-archive-{self.cam_id}", daemon=True).start()
+        threading.Thread(
+            target=_drain_stderr,
+            args=(process.stderr, log_path, self._archive),
+            name=f"stderr-archive-{self.cam_id}",
+            daemon=True,
+        ).start()
         self._archive_day = day
         self._fails["archive"] = 0
         self._next_try["archive"] = 0.0
@@ -522,18 +617,21 @@ class CameraPipeline(threading.Thread):
         self._next_try[name] = time.time() + RESTART_BACKOFF[attempt]
         self._restarts += 1
         self._last_error = f"{name}: {detail}"
-        logger.warning("Camera %s (%s) %s failed (%d): %s", self._label(), self.cam_id,
-                       name, self._fails[name], detail)
+        logger.warning("Camera %s (%s) %s failed (%d): %s", self._label(), self.cam_id, name, self._fails[name], detail)
         if self._fails[name] == 3:
             try:
                 from backend.services.notifications_service import emit_event
 
                 if camera_settings.load().get("notify_offline", True):
-                    emit_event("error", f"Camera offline — {self._label()}",
-                               detail, source="surveillance",
-                               action={"label": "Open Cameras", "appId": "surveillance"},
-                               dedupe_key=f"camera:{self.cam_id}:offline",
-                               users=(self.cam.get("viewers") or []) or None)
+                    emit_event(
+                        "error",
+                        f"Camera offline — {self._label()}",
+                        detail,
+                        source="surveillance",
+                        action={"label": "Open Cameras", "appId": "surveillance"},
+                        dedupe_key=f"camera:{self.cam_id}:offline",
+                        users=(self.cam.get("viewers") or []) or None,
+                    )
             except Exception:  # noqa: BLE001 — notification is best effort
                 logger.debug("Camera offline notification failed", exc_info=True)
 
@@ -599,13 +697,16 @@ class CameraPipeline(threading.Thread):
         start = datetime.fromtimestamp(at, tz=timezone.utc)
         end = start + timedelta(seconds=int(cfg["post_s"]))
         camera_service.record_motion_event(
-            self.cam, image_rel, score=score,
-            recording={"from": start.isoformat(timespec="seconds"),
-                       "to": end.isoformat(timespec="seconds")},
-            notify=True)
+            self.cam,
+            image_rel,
+            score=score,
+            recording={"from": start.isoformat(timespec="seconds"), "to": end.isoformat(timespec="seconds")},
+            notify=True,
+        )
 
 
 # ── Janitor ─────────────────────────────────────────────────────────────────
+
 
 def storage_alert(usage: dict) -> Optional[str]:
     """Message for the "almost full" warning, or None when there is nothing to say.
@@ -622,10 +723,8 @@ def storage_alert(usage: dict) -> Optional[str]:
         return None
     used_pct = usage.get("used_pct", 0)
     if quota <= recordings:
-        return (f"{recordings / 1024**3:.1f} GiB recorded · volume {used_pct}% full"
-                f" — no room left for new recordings")
-    return (f"{recordings / 1024**3:.1f} GiB of {quota / 1024**3:.1f} GiB used"
-            f" · volume {used_pct}% full")
+        return f"{recordings / 1024**3:.1f} GiB recorded · volume {used_pct}% full — no room left for new recordings"
+    return f"{recordings / 1024**3:.1f} GiB of {quota / 1024**3:.1f} GiB used · volume {used_pct}% full"
 
 
 class _Janitor(threading.Thread):
@@ -659,9 +758,14 @@ class _Janitor(threading.Thread):
                 _ALERT_AT[0] = now
                 from backend.services.notifications_service import emit_event
 
-                emit_event("warning", "Camera storage almost full", message,
-                           source="surveillance", dedupe_key="camera:storage",
-                           action={"label": "Open Cameras", "appId": "surveillance"})
+                emit_event(
+                    "warning",
+                    "Camera storage almost full",
+                    message,
+                    source="surveillance",
+                    dedupe_key="camera:storage",
+                    action={"label": "Open Cameras", "appId": "surveillance"},
+                )
             except Exception:  # noqa: BLE001 — janitor must survive a bad disk
                 logger.error("Camera retention sweep failed", exc_info=True)
 
@@ -671,6 +775,7 @@ def _live_source(cam: dict) -> str:
 
 
 # ── Module API ──────────────────────────────────────────────────────────────
+
 
 def start_camera(cam: dict) -> None:
     """Start (or restart) the pipeline for one camera."""

@@ -3,6 +3,7 @@
 
 Pure service test (no server): writes into a throw-away ETHOS_DATA_DIR.
 """
+
 import json
 import os
 import shutil
@@ -20,33 +21,40 @@ from backend.services import health_monitor_service as hms  # noqa: E402
 
 FAILURES = []
 
+
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)
 
+
 def _write_store(payload):
     (DATA_DIR / "smart_history.json").write_text(json.dumps(payload), encoding="utf-8")
+
 
 def main():
     try:
         print("smart schedule — interval constant")
-        check("interval constant exists", hasattr(hms, "_SMART_TEST_INTERVAL_DAYS") and hms._SMART_TEST_INTERVAL_DAYS == 7)
+        check(
+            "interval constant exists", hasattr(hms, "_SMART_TEST_INTERVAL_DAYS") and hms._SMART_TEST_INTERVAL_DAYS == 7
+        )
 
         print("smart schedule — store last_test")
         now = datetime.now(timezone.utc)
-        _write_store({
-            "version": 2,
-            "devices": {
-                "/dev/sda": {
-                    "last_seen": now.isoformat(timespec="seconds"),
-                    "attrs": {},
-                    "prev_attrs": None,
-                    "samples": [],
-                    "last_test": (now - timedelta(days=8)).isoformat(timespec="seconds"),
-                }
+        _write_store(
+            {
+                "version": 2,
+                "devices": {
+                    "/dev/sda": {
+                        "last_seen": now.isoformat(timespec="seconds"),
+                        "attrs": {},
+                        "prev_attrs": None,
+                        "samples": [],
+                        "last_test": (now - timedelta(days=8)).isoformat(timespec="seconds"),
+                    }
+                },
             }
-        })
+        )
         hist = hms._load_smart_history()
         dev_rec = hist["devices"].get("/dev/sda")
         check("last_test persisted", dev_rec is not None and dev_rec.get("last_test") is not None)
@@ -70,6 +78,7 @@ def main():
         return 1
     print("All SMART schedule checks passed")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -24,11 +24,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-ribbon-ui-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "ribbon-ui-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "ribbon-ui-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -71,9 +73,16 @@ def manifest(ribbon):
     ui = {"mode": "native", "entry": "frontend/app.js"}
     if ribbon is not None:
         ui["ribbon"] = ribbon
-    return {"id": "ribbon-demo", "name": "Ribbon Demo", "version": "1.0.0",
-            "description": "demo", "icon": "🧩", "runtime": "files",
-            "files": files, "ui": ui}
+    return {
+        "id": "ribbon-demo",
+        "name": "Ribbon Demo",
+        "version": "1.0.0",
+        "description": "demo",
+        "icon": "🧩",
+        "runtime": "files",
+        "files": files,
+        "ui": ui,
+    }
 
 
 def schema_checks() -> None:
@@ -129,23 +138,36 @@ def main() -> int:
     pkg_dir.mkdir(parents=True)
     (pkg_dir / "app.js").write_text("export function render() {}\n", encoding="utf-8")
     (pkg_dir / "ribbon.js").write_text(RIBBON_MODULE, encoding="utf-8")
-    packages_store.add_package({
-        "id": "ribbon-demo", "name": "Ribbon Demo", "version": "1.0.0",
-        "icon": "🧩", "description": "Ribbon host test", "trust": "pinned",
-        "user_access": True,
-        "ui": {"mode": "native", "entry": "frontend/app.js", "port": proxy_port,
-               "ribbon": {"entry": "frontend/ribbon.js", "title": "Demo"}},
-        "files": [
-            {"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420},
-            {"path": "frontend/ribbon.js", "url": "local", "sha256": "0" * 64, "mode": 420},
-        ],
-    })
+    packages_store.add_package(
+        {
+            "id": "ribbon-demo",
+            "name": "Ribbon Demo",
+            "version": "1.0.0",
+            "icon": "🧩",
+            "description": "Ribbon host test",
+            "trust": "pinned",
+            "user_access": True,
+            "ui": {
+                "mode": "native",
+                "entry": "frontend/app.js",
+                "port": proxy_port,
+                "ribbon": {"entry": "frontend/ribbon.js", "title": "Demo"},
+            },
+            "files": [
+                {"path": "frontend/app.js", "url": "local", "sha256": "0" * 64, "mode": 420},
+                {"path": "frontend/ribbon.js", "url": "local", "sha256": "0" * 64, "mode": 420},
+            ],
+        }
+    )
 
     token = _create_token("ribbon-ui", "ribbon-ui", "admin")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(app_port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(app_port)],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{app_port}"
 
@@ -178,11 +200,11 @@ def main() -> int:
             status = page.locator("#ribbon-demo-status")
             status.wait_for(timeout=15000)
             check("ribbon module mounted", status.inner_text() == "Ribbon ready", status.inner_text())
-            z_index = page.evaluate(
-                "getComputedStyle(document.getElementById('ethos-ribbon-host')).zIndex")
+            z_index = page.evaluate("getComputedStyle(document.getElementById('ethos-ribbon-host')).zIndex")
             check("host uses the shell z-index", z_index == "950", z_index)
             gutter = page.evaluate(
-                "getComputedStyle(document.documentElement).getPropertyValue('--desktop-right-gutter').trim()")
+                "getComputedStyle(document.documentElement).getPropertyValue('--desktop-right-gutter').trim()"
+            )
             check("ribbon reserves the desktop gutter", gutter == "44px", gutter)
             check("no page errors", not errors, "; ".join(errors[:2]))
             browser.close()

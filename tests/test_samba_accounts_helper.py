@@ -41,7 +41,9 @@ def main() -> int:
 
     check("lists Samba users from passdb", helper.handle_request({"action": "list"}) == {"users": ["alice"]})
     response = helper.handle_request({"action": "set_password", "username": "alice", "password": "correct horse"})
-    check("sets a password for an existing Samba account", response["ok"] and calls[-1][0] == ["smbpasswd", "-s", "alice"])
+    check(
+        "sets a password for an existing Samba account", response["ok"] and calls[-1][0] == ["smbpasswd", "-s", "alice"]
+    )
     check("password is supplied only over stdin", calls[-1][1] == "correct horse\ncorrect horse\n")
 
     calls.clear()
@@ -72,7 +74,10 @@ def main() -> int:
     helper_text = HELPER_PATH.read_text(encoding="utf-8")
     check("helper requires root", "os.geteuid() != 0" in helper_text)
     check("helper rejects command-line arguments", "len(sys.argv) != 1" in helper_text)
-    check("setup installs the helper root-owned", "install -m 0755 -o root -g root \"${SAMBA_ACCOUNTS_SRC}\" \"${SAMBA_ACCOUNTS_HELPER_BIN}\"" in setup)
+    check(
+        "setup installs the helper root-owned",
+        'install -m 0755 -o root -g root "${SAMBA_ACCOUNTS_SRC}" "${SAMBA_ACCOUNTS_HELPER_BIN}"' in setup,
+    )
     check("setup removes the helper on uninstall", 'rm -f "${SAMBA_ACCOUNTS_HELPER_BIN}"' in setup)
     check("sudoers grants only the argument-free helper", 'NOPASSWD: ${SAMBA_ACCOUNTS_HELPER_BIN}"' in setup)
 

@@ -21,8 +21,8 @@ def test_sanitize_client_profiles():
         "quality": "balanced",
         "client_profiles": {
             "phone": {"max_height": "720", "quality": "fast", "direct_play": False},
-            "custom": {"max_height": -10, "quality": "unknown"}
-        }
+            "custom": {"max_height": -10, "quality": "unknown"},
+        },
     }
     sanitized = sanitize_options(opts)
     cp = sanitized["client_profiles"]
@@ -59,6 +59,7 @@ def test_profile_phone_max_height():
     assert phone.get("max_height") == 720
     # Quality fast corresponds to max_height 720 in QUALITY_PRESETS
     from backend.services import video_engine
+
     preset = video_engine.QUALITY_PRESETS.get(phone.get("quality"))
     if preset is None:
         raise AssertionError("preset is None")

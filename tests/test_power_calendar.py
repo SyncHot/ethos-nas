@@ -9,6 +9,7 @@ Tests:
 - audit log entry created on fire
 Run: .venv/bin/python tests/test_power_calendar.py
 """
+
 import json
 import os
 import shutil
@@ -25,18 +26,22 @@ os.environ["ETHOS_DATA_DIR"] = _tmp
 os.environ["ETHOS_JWT_SECRET"] = "test-secret"
 
 from backend.config import settings
+
 settings.DATA_DIR = Path(_tmp)
 
 from backend.services import power_schedule_service as svc
 from backend.services import json_store
 
+
 def _clean():
     shutil.rmtree(_tmp, ignore_errors=True)
+
 
 def main():
     # Reset store by creating fresh Store then clearing via update
     def _reset(store):
         store["entries"] = []
+
     svc._STORE.update(_reset)
 
     results = []
@@ -52,7 +57,7 @@ def main():
         "ip": "",
         "enabled": True,
         "weekly_plan": [{"day": 0, "time": "07:30"}, {"day": 2, "time": "08:15"}],
-        "exceptions": ["2026-01-05"]
+        "exceptions": ["2026-01-05"],
     }
     entry = svc.create_entry(entry_payload)
     eid = entry["id"]
@@ -68,7 +73,7 @@ def main():
     # Evaluate on matching weekday/time without exception
     dt_ok = datetime(2026, 1, 12, 7, 30, tzinfo=timezone.utc)  # Monday
     ev2 = svc.evaluate_calendar(entry, now=dt_ok)
-    check("weekly plan match fires", ev2["should_fire"] is True and ev2["reason"]=="weekly plan match", f"ev={ev2}")
+    check("weekly plan match fires", ev2["should_fire"] is True and ev2["reason"] == "weekly plan match", f"ev={ev2}")
 
     # Evaluate on non-matching time
     dt_no = datetime(2026, 1, 12, 7, 31, tzinfo=timezone.utc)
@@ -76,14 +81,16 @@ def main():
     check("non-matching time does not fire", ev3["should_fire"] is False, f"ev={ev3}")
 
     # Disabled entry
-    entry2 = svc.create_entry({
-        "name": "Disabled PC",
-        "mac": "11:22:33:44:55:66",
-        "enabled": False,
-        "weekly_plan": [{"day":0,"time":"07:30"}]
-    })
+    entry2 = svc.create_entry(
+        {
+            "name": "Disabled PC",
+            "mac": "11:22:33:44:55:66",
+            "enabled": False,
+            "weekly_plan": [{"day": 0, "time": "07:30"}],
+        }
+    )
     ev4 = svc.evaluate_calendar(entry2, now=dt_ok)
-    check("disabled entry never fires", ev4["should_fire"] is False and ev4["reason"]=="disabled", f"ev={ev4}")
+    check("disabled entry never fires", ev4["should_fire"] is False and ev4["reason"] == "disabled", f"ev={ev4}")
 
     # Simulate fire via direct call to _calendar_tick with forced time
     # Monkey-patch _now_dt to return dt_ok
@@ -93,11 +100,16 @@ def main():
     try:
         # Run tick
         import asyncio
+
         asyncio.run(svc._calendar_tick())
         # Check last_sent_at updated
         entry_reloaded = svc.get_entry(eid)
         updated = entry_reloaded is not None and entry_reloaded.get("last_sent_at") is not None
-        check("calendar tick fires and stamps last_sent_at", updated, f"last_sent_at={entry_reloaded.get('last_sent_at') if entry_reloaded else None}")
+        check(
+            "calendar tick fires and stamps last_sent_at",
+            updated,
+            f"last_sent_at={entry_reloaded.get('last_sent_at') if entry_reloaded else None}",
+        )
     finally:
         svc._now_dt = original_now_dt
 
@@ -105,6 +117,7 @@ def main():
     print(f"\n{passed}/{len(results)} checks passed")
     _clean()
     return 0 if passed == len(results) else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -54,10 +54,17 @@ def _b64(data: bytes) -> str:
 
 def _token(role: str, username: str = "notif-test") -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": username, "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -116,30 +123,37 @@ def _ws_checks(base: str, admin: str) -> None:
 
         # 2. Authenticated → sync frame, then live event / read-all / cleared.
         async with websockets.connect(
-            f"{ws_base}/ws/notifications?token={admin}", open_timeout=5,
+            f"{ws_base}/ws/notifications?token={admin}",
+            open_timeout=5,
         ) as sock:
             frame = json.loads(await asyncio.wait_for(sock.recv(), 5))
-            check("WS sends a sync frame on connect", frame.get("type") == "sync",
-                  str(frame)[:120])
+            check("WS sends a sync frame on connect", frame.get("type") == "sync", str(frame)[:120])
 
             loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, lambda: _call(
-                base, "POST", "/api/notifications", admin,
-                {"kind": "warning", "title": "WS probe", "message": "live", "source": "health"}))
+            await loop.run_in_executor(
+                None,
+                lambda: _call(
+                    base,
+                    "POST",
+                    "/api/notifications",
+                    admin,
+                    {"kind": "warning", "title": "WS probe", "message": "live", "source": "health"},
+                ),
+            )
 
             frame = json.loads(await asyncio.wait_for(sock.recv(), 5))
-            check("WS pushes the new event", frame.get("type") == "event"
-                  and frame.get("event", {}).get("title") == "WS probe", str(frame)[:160])
+            check(
+                "WS pushes the new event",
+                frame.get("type") == "event" and frame.get("event", {}).get("title") == "WS probe",
+                str(frame)[:160],
+            )
             check("WS frame carries the unread count", isinstance(frame.get("unread"), int))
 
-            await loop.run_in_executor(None, lambda: _call(
-                base, "POST", "/api/notifications/read-all", admin))
+            await loop.run_in_executor(None, lambda: _call(base, "POST", "/api/notifications/read-all", admin))
             frame = json.loads(await asyncio.wait_for(sock.recv(), 5))
-            check("WS pushes read-all", frame.get("type") == "read-all"
-                  and frame.get("unread") == 0, str(frame)[:120])
+            check("WS pushes read-all", frame.get("type") == "read-all" and frame.get("unread") == 0, str(frame)[:120])
 
-            await loop.run_in_executor(None, lambda: _call(
-                base, "DELETE", "/api/notifications", admin))
+            await loop.run_in_executor(None, lambda: _call(base, "DELETE", "/api/notifications", admin))
             frame = json.loads(await asyncio.wait_for(sock.recv(), 5))
             check("WS pushes cleared", frame.get("type") == "cleared", str(frame)[:120])
 
@@ -154,18 +168,25 @@ def main() -> int:
         log_path = tmp / "server.log"
 
         # Seed a v1 store so the boot path exercises the real migration.
-        (tmp / "notifications.json").write_text(json.dumps({
-            "version": 1,
-            "events": [{
-                "id": "evt_legacy0001",
-                "kind": "success",
-                "title": "Legacy event",
-                "message": "from v1",
-                "source": "downloads",
-                "created_at": "2026-01-01T10:00:00+00:00",
-                "read": False,
-            }],
-        }), encoding="utf-8")
+        (tmp / "notifications.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "events": [
+                        {
+                            "id": "evt_legacy0001",
+                            "kind": "success",
+                            "title": "Legacy event",
+                            "message": "from v1",
+                            "source": "downloads",
+                            "created_at": "2026-01-01T10:00:00+00:00",
+                            "read": False,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
 
         env = {
             **os.environ,
@@ -176,9 +197,11 @@ def main() -> int:
         }
         log = open(log_path, "w")
         proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "backend.main:app",
-             "--host", "127.0.0.1", "--port", str(port)],
-            cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+            [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=str(ROOT),
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
         try:
             print(f"\n[live] isolated instance on {base}")
@@ -196,62 +219,98 @@ def main() -> int:
             legacy = next((e for e in events if e.get("id") == "evt_legacy0001"), None)
             check("legacy event survived the upgrade", legacy is not None, str(status))
             if legacy:
-                check("legacy event gained v2 fields",
-                      legacy.get("action") is None and legacy.get("read_by") == []
-                      and legacy.get("count") == 1, str(legacy))
+                check(
+                    "legacy event gained v2 fields",
+                    legacy.get("action") is None and legacy.get("read_by") == [] and legacy.get("count") == 1,
+                    str(legacy),
+                )
             stored = json.loads((tmp / "notifications.json").read_text(encoding="utf-8"))
             # SCHEMA_VERSION in services/notifications_service.py is the source
             # of truth; a v1 legacy store must be migrated to the current schema.
             check("store file is version 3", stored.get("version") == 3, str(stored.get("version")))
-            check("pre-migration backup kept",
-                  any(p.name.startswith("notifications.v1-") for p in tmp.iterdir()))
+            check("pre-migration backup kept", any(p.name.startswith("notifications.v1-") for p in tmp.iterdir()))
 
             print("\n[REST] create + policy")
-            status, data = _call(base, "POST", "/api/notifications", admin, {
-                "kind": "info", "title": "Panel probe", "message": "hello",
-                "source": "backup", "action": {"label": "Open", "appId": "backup"},
-            })
+            status, data = _call(
+                base,
+                "POST",
+                "/api/notifications",
+                admin,
+                {
+                    "kind": "info",
+                    "title": "Panel probe",
+                    "message": "hello",
+                    "source": "backup",
+                    "action": {"label": "Open", "appId": "backup"},
+                },
+            )
             created = (data or {}).get("event") or {}
-            check("admin can publish with a custom source", status == 200
-                  and created.get("source") == "backup", f"{status} {data}")
+            check(
+                "admin can publish with a custom source",
+                status == 200 and created.get("source") == "backup",
+                f"{status} {data}",
+            )
             check("action is persisted", (created.get("action") or {}).get("appId") == "backup")
 
-            status, _ = _call(base, "POST", "/api/notifications", user,
-                              {"title": "nope", "source": "system"})
+            status, _ = _call(base, "POST", "/api/notifications", user, {"title": "nope", "source": "system"})
             check("non-admin cannot publish a custom source", status == 403, str(status))
 
-            status, data = _call(base, "POST", "/api/notifications", admin,
-                                 {"title": "pkg", "package_id": "does-not-exist"})
+            status, data = _call(
+                base, "POST", "/api/notifications", admin, {"title": "pkg", "package_id": "does-not-exist"}
+            )
             check("unknown package_id is rejected", status == 404, str(status))
 
-            status, data = _call(base, "POST", "/api/notifications", admin, {
-                "kind": "warning", "title": "Repeated", "message": "same condition",
-                "source": "health", "dedupe_key": "probe-repeat",
-            })
+            status, data = _call(
+                base,
+                "POST",
+                "/api/notifications",
+                admin,
+                {
+                    "kind": "warning",
+                    "title": "Repeated",
+                    "message": "same condition",
+                    "source": "health",
+                    "dedupe_key": "probe-repeat",
+                },
+            )
             first_id = ((data or {}).get("event") or {}).get("id")
-            status, data = _call(base, "POST", "/api/notifications", admin, {
-                "kind": "warning", "title": "Repeated", "message": "same condition",
-                "source": "health", "dedupe_key": "probe-repeat",
-            })
+            status, data = _call(
+                base,
+                "POST",
+                "/api/notifications",
+                admin,
+                {
+                    "kind": "warning",
+                    "title": "Repeated",
+                    "message": "same condition",
+                    "source": "health",
+                    "dedupe_key": "probe-repeat",
+                },
+            )
             second = (data or {}).get("event") or {}
-            check("dedupe_key coalesces into one row",
-                  bool(first_id) and second.get("id") == first_id and second.get("count") == 2,
-                  str(second)[:160])
+            check(
+                "dedupe_key coalesces into one row",
+                bool(first_id) and second.get("id") == first_id and second.get("count") == 2,
+                str(second)[:160],
+            )
 
             status, data = _call(base, "GET", "/api/notifications?kind=warning&limit=50", admin)
             kinds = {e.get("kind") for e in (data or {}).get("events") or []}
-            check("kind filter returns warnings only", status == 200 and kinds <= {"warning"},
-                  str(kinds))
+            check("kind filter returns warnings only", status == 200 and kinds <= {"warning"}, str(kinds))
 
             print("\n[WS] /ws/notifications")
             _ws_checks(base, admin)
 
             print("\n[REST] cleanup endpoints")
-            _call(base, "POST", "/api/notifications", admin,
-                  {"kind": "info", "title": "Cleanup probe", "source": "system"})
+            _call(
+                base,
+                "POST",
+                "/api/notifications",
+                admin,
+                {"kind": "info", "title": "Cleanup probe", "source": "system"},
+            )
             status, data = _call(base, "DELETE", "/api/notifications", admin)
-            check("clear-all reports what it removed", status == 200
-                  and (data or {}).get("cleared", 0) >= 1, str(data))
+            check("clear-all reports what it removed", status == 200 and (data or {}).get("cleared", 0) >= 1, str(data))
             status, data = _call(base, "GET", "/api/notifications?limit=10", admin)
             check("history is empty afterwards", (data or {}).get("events") == [], str(data))
         finally:

@@ -66,8 +66,7 @@ def main() -> int:
     # 2. Blob format + fail-closed decryption.
     blob = gp.encrypt_bytes(key, b"hello private")
     check("blob carries the magic header", blob.startswith(gp.ENC_MAGIC), blob[:12].hex())
-    check("nonce is 12 bytes", len(blob) == len(gp.ENC_MAGIC) + 12 + len("hello private") + 16,
-          str(len(blob)))
+    check("nonce is 12 bytes", len(blob) == len(gp.ENC_MAGIC) + 12 + len("hello private") + 16, str(len(blob)))
     check("round-trip", gp.decrypt_bytes(key, blob) == b"hello private")
     wrong = gp.enc_key("pluton2304", enc_salt)
     check("wrong key fails closed", _raises(gp.decrypt_bytes, wrong, blob))
@@ -87,9 +86,11 @@ def main() -> int:
     gp.decrypt_file(enc, key)
     check("decrypt restores the original bytes", photo.read_bytes() == payload)
     check("ciphertext removed after decrypt", not Path(enc).exists())
-    check("no leftover temp files",
-          sorted(p.name for p in work.iterdir()) == ["IMG_0001.jpg"],
-          str(sorted(p.name for p in work.iterdir())))
+    check(
+        "no leftover temp files",
+        sorted(p.name for p in work.iterdir()) == ["IMG_0001.jpg"],
+        str(sorted(p.name for p in work.iterdir())),
+    )
 
     # 4. Oversize files are refused (constant is the documented 512 MiB guard).
     real_max = gp.MAX_ENCRYPT_SIZE
@@ -108,10 +109,8 @@ def main() -> int:
     gp.encrypt_file(str(photo), key)
     new_key = gp.enc_key("nowe-haslo", enc_salt)
     gp.reencrypt_file(enc, key, new_key)
-    check("re-encrypted file opens with the new key",
-          gp.decrypt_bytes(new_key, Path(enc).read_bytes()) == payload)
-    check("old key no longer opens it",
-          _raises(gp.decrypt_bytes, key, Path(enc).read_bytes()))
+    check("re-encrypted file opens with the new key", gp.decrypt_bytes(new_key, Path(enc).read_bytes()) == payload)
+    check("old key no longer opens it", _raises(gp.decrypt_bytes, key, Path(enc).read_bytes()))
 
     # 6. Sessions: bound to the user, expire with the TTL.
     gp.SESSIONS.clear()
@@ -145,6 +144,7 @@ def main() -> int:
     # 8. Private image thumbnails are decrypt-in-memory only (no disk cache).
     from PIL import Image
     import io as _io
+
     src = _TMP / "shot.png"
     Image.new("RGB", (400, 300), (10, 120, 200)).save(src)
     src_bytes = src.read_bytes()
@@ -153,8 +153,7 @@ def main() -> int:
     check("thumb is WebP", thumb[:4] == b"RIFF" and thumb[8:12] == b"WEBP", str(thumb[:12]))
     with Image.open(_io.BytesIO(thumb)) as img:
         check("thumb fits the requested box", max(img.size) <= 128, str(img.size))
-    check("no plaintext next to the encrypted file",
-          not src.exists() and src_bytes != thumb)
+    check("no plaintext next to the encrypted file", not src.exists() and src_bytes != thumb)
 
     failed = [name for name, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

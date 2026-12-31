@@ -3,6 +3,7 @@
 
 Run: .venv/bin/python tests/test_content_search.py
 """
+
 import os
 import shutil
 import sys
@@ -17,10 +18,12 @@ from backend.config import settings
 
 FAILURES = []
 
+
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)
+
 
 def main():
     # Use a temp data dir to avoid polluting real DB
@@ -60,7 +63,11 @@ def main():
 
             # unique word search
             results = content_index_service.search_content("word999", [str(tmp_root)], limit=5)
-            check("finds unique word", len(results) == 1 and "file_999.txt" in results[0]["path"], str([r["path"] for r in results]))
+            check(
+                "finds unique word",
+                len(results) == 1 and "file_999.txt" in results[0]["path"],
+                str([r["path"] for r in results]),
+            )
 
             # reindex after change
             a_path = tmp_root / "a.txt"
@@ -69,12 +76,15 @@ def main():
             a_path.write_text("modified content with NEWWORD")
             # wait a bit
             import time
+
             time.sleep(0.1)
             os.utime(a_path, (time.time(), time.time()))
             # reindex
             content_index_service.index_path(str(tmp_root), limit=2000)
             results = content_index_service.search_content("NEWWORD", [str(tmp_root)], limit=5)
-            check("reindex picks up change", any("a.txt" in r["path"] for r in results), str([r["path"] for r in results]))
+            check(
+                "reindex picks up change", any("a.txt" in r["path"] for r in results), str([r["path"] for r in results])
+            )
 
             # OCR degrade gracefully (no tesseract)
             # Just ensure search still works
@@ -91,6 +101,7 @@ def main():
         shutil.rmtree(tmp_root, ignore_errors=True)
         shutil.rmtree(tmp_data, ignore_errors=True)
         settings.DATA_DIR = orig_data_dir
+
 
 if __name__ == "__main__":
     sys.exit(main())

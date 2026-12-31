@@ -50,9 +50,14 @@ def _status(path: str, username: str, role: str, *, read: bool = False) -> int:
 
 def _record(username: str) -> dict:
     return {
-        "id": username, "username": username, "role": "user", "status": "active",
-        "created_at": "2026-01-01T00:00:00Z", "last_login": None,
-        "source": "test", "api_key": "",
+        "id": username,
+        "username": username,
+        "role": "user",
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z",
+        "last_login": None,
+        "source": "test",
+        "api_key": "",
     }
 
 
@@ -96,16 +101,11 @@ def main() -> int:
     try:
         sharing_service.upsert_grant(ALICE, "path", str(shared), recipients=[BOB])
 
-        check("own scope still allows the owner",
-              _status(str(shared), ALICE, "user") == 0)
-        check("plain sanitize denies a shared path",
-              _status(str(shared), BOB, "user") == 403)
-        check("sanitize_read allows a granted path",
-              _status(str(shared), BOB, "user", read=True) == 0)
-        check("sanitize_read still denies a sibling",
-              _status(str(secret), BOB, "user", read=True) == 403)
-        check("sanitize_read denies a non-recipient",
-              _status(str(shared), CAROL, "user", read=True) == 403)
+        check("own scope still allows the owner", _status(str(shared), ALICE, "user") == 0)
+        check("plain sanitize denies a shared path", _status(str(shared), BOB, "user") == 403)
+        check("sanitize_read allows a granted path", _status(str(shared), BOB, "user", read=True) == 0)
+        check("sanitize_read still denies a sibling", _status(str(secret), BOB, "user", read=True) == 403)
+        check("sanitize_read denies a non-recipient", _status(str(shared), CAROL, "user", read=True) == 403)
         with path_scope.identity_scope(BOB, "user"):
             check("can_write is false for a received share", path_scope.can_write(str(shared)) is False)
         with path_scope.identity_scope(ALICE, "user"):
@@ -124,8 +124,7 @@ def main() -> int:
         data_file = DATA_DIR / "users.json"
         data_file.write_text("[]")
         sharing_service.upsert_grant(ALICE, "path", str(data_file), recipients=[BOB])
-        check("sanitize_read never reaches DATA_DIR",
-              _status(str(data_file), BOB, "user", read=True) == 403)
+        check("sanitize_read never reaches DATA_DIR", _status(str(data_file), BOB, "user", read=True) == 403)
 
         with path_scope.identity_scope(ALICE, "user"):
             try:
@@ -141,8 +140,7 @@ def main() -> int:
                 other_share_status = 0
             except HTTPException as exc:
                 other_share_status = exc.status_code
-        check("a user cannot offer another home via sanitize_share",
-              other_share_status == 403, str(other_share_status))
+        check("a user cannot offer another home via sanitize_share", other_share_status == 403, str(other_share_status))
 
         with path_scope.identity_scope(ALICE, "user"):
             try:

@@ -6,6 +6,7 @@ record, so the rest of the package stays intact and visible.
 Run:
     .venv/bin/python tests/test_download_skip.py
 """
+
 import asyncio
 import os
 import shutil
@@ -36,16 +37,31 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def task(task_id: str, name: str, status: str) -> dict:
     return {
-        "id": task_id, "url": f"https://example.com/{name}", "name": name,
-        "path": str(Path(WORK) / name), "kind": "http", "status": status,
-        "size": 100, "downloaded": 100 if status == "completed" else 40, "speed": 0,
-        "error": "", "created_at": 1, "started_at": 1, "finished_at": 0,
+        "id": task_id,
+        "url": f"https://example.com/{name}",
+        "name": name,
+        "path": str(Path(WORK) / name),
+        "kind": "http",
+        "status": status,
+        "size": 100,
+        "downloaded": 100 if status == "completed" else 40,
+        "speed": 0,
+        "error": "",
+        "created_at": 1,
+        "started_at": 1,
+        "finished_at": 0,
     }
 
 
 def main() -> int:
-    cfg = {"download_dir": WORK, "auto_retry": True, "retry_max": 3, "retry_delay": 10,
-           "auto_extract": False, "auto_extract_delete": False}
+    cfg = {
+        "download_dir": WORK,
+        "auto_retry": True,
+        "retry_max": 3,
+        "retry_delay": 10,
+        "auto_extract": False,
+        "auto_extract_delete": False,
+    }
     original = {
         "load_config": downloads._load_config,
         "save_tasks": downloads._save_tasks,
@@ -72,8 +88,7 @@ def main() -> int:
         check("partial payload is dropped", not part.exists())
         check("retry schedule is cleared", item["_next_retry_at"] == 0)
         check("finished_at is stamped", out["finished_at"] > 0)
-        check("skipping twice is harmless",
-              asyncio.run(downloads.skip_task("dl_p1"))["status"] == "skipped")
+        check("skipping twice is harmless", asyncio.run(downloads.skip_task("dl_p1"))["status"] == "skipped")
 
         print("[guards]")
         done = task("dl_done", "Pack.part01.rar", "completed")
@@ -93,8 +108,10 @@ def main() -> int:
         out = asyncio.run(downloads.unskip_task("dl_p1"))
         check("unskip returns to the queue", out["status"] == "waiting", str(out))
         check("unskip clears the finish stamp", out["finished_at"] == 0)
-        check("unskip on a running task is a no-op",
-              asyncio.run(downloads.unskip_task("dl_done"))["status"] == "completed")
+        check(
+            "unskip on a running task is a no-op",
+            asyncio.run(downloads.unskip_task("dl_done"))["status"] == "completed",
+        )
 
         print("[package + qB semantics]")
         info = downloads._package_info(item)
