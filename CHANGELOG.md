@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.99.0] - 2026-12-31
+
+### Changed
+
+- feat(auth): improve webauthn tests to use real token minting (#703)
+- chore(#703): commit leftover ticket changes
+- feat(auth): fix webauthn credential storage and add tests (#703)
+
 ## [2.98.0] - 2026-12-31
 
 ### Changed
