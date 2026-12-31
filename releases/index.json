@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T15:52:07+00:00",
+  "generated_at": "2026-12-31T16:17:16+00:00",
   "latest": {
-    "version": "2.97.4",
-    "git_sha": "35f7eae8",
-    "git_sha_full": "35f7eae8059503ec18944bb0a8bfa517bda5ca07",
-    "build": 1895,
-    "released_at": "2026-12-31T15:52:07+00:00",
-    "notes": "v2.97.4: chore(#896): commit leftover ticket changes; fix(services): pyright type fixes for push, nfs, password_policy, tmdb, build_podcast_catalog (#896)",
-    "artifact": "dist/v2.97.4.tar.gz",
-    "sha256": "31c5f8254d986ab5ad7ddff44ce865a3a32192617a75f919e968fcfa1a8b6ac3",
-    "artifact_size": 14816556
+    "version": "2.97.5",
+    "git_sha": "91847f0d",
+    "git_sha_full": "91847f0d2600c34117d41f10326b11379a7228d5",
+    "build": 1901,
+    "released_at": "2026-12-31T16:17:16+00:00",
+    "notes": "v2.97.5: fix(routers): pyright type fixes for access_control, system_os_image, video_station, editor_ssh (#893); ci(release): verify historical signed-index entry and drop duplicate suite (#915); test(release): guard historical index entry match (#915)",
+    "artifact": "dist/v2.97.5.tar.gz",
+    "sha256": "15e4b5ed52054b8f5141faa14bb621db1745049d635c3c0e8b3d69bd40f23a7b",
+    "artifact_size": 14816939
   },
   "releases": [
+    {
+      "version": "2.97.5",
+      "git_sha": "91847f0d",
+      "git_sha_full": "91847f0d2600c34117d41f10326b11379a7228d5",
+      "build": 1901,
+      "released_at": "2026-12-31T16:17:16+00:00",
+      "notes": "v2.97.5: fix(routers): pyright type fixes for access_control, system_os_image, video_station, editor_ssh (#893); ci(release): verify historical signed-index entry and drop duplicate suite (#915); test(release): guard historical index entry match (#915)",
+      "artifact": "dist/v2.97.5.tar.gz",
+      "sha256": "15e4b5ed52054b8f5141faa14bb621db1745049d635c3c0e8b3d69bd40f23a7b",
+      "artifact_size": 14816939
+    },
     {
       "version": "2.97.4",
       "git_sha": "35f7eae8",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "52babe9f8dc85f7b5b1a921de9b3db8cc073a48a4c6f114895f3dc85614c87bc",
       "artifact_size": 14780171
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "c0a90700",
-      "git_sha_full": "c0a90700997bbc8da1cdc7fcbc2b5efa91fcb13f",
-      "build": 1791,
-      "released_at": "2026-12-30T10:18:36+00:00",
-      "notes": "Auto-release for ticket #73798",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "755ac76c41caf56b7348d1e09e4a911383148dc94d36ebca0254acb89e7864c4",
-      "artifact_size": 14780334
     }
   ]
 }
