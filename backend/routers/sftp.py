@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.routers.auth import require_admin
-from backend.services import sftp_service
+from backend.services import sftp_service, audit_service
 
 logger = logging.getLogger("ethos-nas.routers.sftp")
 router = APIRouter(dependencies=[Depends(require_admin)])
@@ -58,3 +58,12 @@ async def enable_user(username: str, enabled: bool = True):
         return sftp_service.set_enabled(username, enabled)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+@router.get("/audit")
+async def list_sftp_audit(limit: int = 100):
+    try:
+        data = audit_service.list_events(q="sftp", limit=limit)
+        return data
+    except Exception:
+        logger.error("Failed to list SFTP audit events", exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not load SFTP audit")

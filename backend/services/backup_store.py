@@ -148,6 +148,12 @@ def norm_options(raw, btype: str) -> dict:
             }
         )
         return base
+    if btype == "vm":
+        vm_id = raw.get("vm_id")
+        if isinstance(vm_id, str):
+            vm_id = vm_id.strip()
+        base["vm_id"] = vm_id if vm_id else None
+        return base
     if btype != "docker-compose":
         return base
 
@@ -220,6 +226,11 @@ def backup_target(schedule: dict) -> str:
     if btype == "docker-compose":
         base = os.path.basename((schedule.get("source") or "").rstrip("/")) or "projects"
         return os.path.join(destination, "docker", safe_name(base))
+    if btype == "vm":
+        vm_id = schedule.get("options", {}).get("vm_id")
+        if not vm_id:
+            vm_id = "unknown-vm"
+        return os.path.join(destination, "vms", safe_name(str(vm_id)))
     source = (schedule.get("source") or "").rstrip("/")
     base = os.path.basename(source)
     return os.path.join(destination, base) if base else destination
@@ -256,7 +267,7 @@ def validate_schedule(schedule: dict) -> Optional[str]:
     """Return a human-readable error when the schedule is unusable."""
     btype = norm_type(schedule.get("type"))
     if not btype:
-        return "Backup type must be folder, docker-compose or packages"
+        return "Backup type must be folder, docker-compose, packages or vm"
 
     destination_raw = str(schedule.get("destination") or "").strip()
     if not destination_raw:
@@ -266,7 +277,7 @@ def validate_schedule(schedule: dict) -> Optional[str]:
         return "Destination path must be a folder"
 
     source = ""
-    if btype != "packages":
+    if btype not in ("packages", "vm"):
         source_raw = str(schedule.get("source") or "").strip()
         source = canon(source_raw)
         label = "Source path" if btype == "folder" else "Compose folder"
@@ -276,6 +287,11 @@ def validate_schedule(schedule: dict) -> Optional[str]:
             return f"{label} not found: {source}"
         if not os.path.isdir(source):
             return f"{label} is not a directory: {source}"
+
+    if btype == "vm":
+        vm_id = schedule.get("options", {}).get("vm_id")
+        if not vm_id or not str(vm_id).strip():
+            return "VM backup requires options.vm_id"
 
     if os.path.exists(destination) and not os.path.isdir(destination):
         return f"Destination exists and is not a folder: {destination}"
