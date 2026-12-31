@@ -23,17 +23,17 @@ if not (PACKAGE_SERVER / "naming.py").is_file():
     sys.exit(0)
 sys.path.insert(0, str(PACKAGE_SERVER))
 
-import naming  # noqa: E402
+import naming  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 TMP = Path(tempfile.mkdtemp(prefix="ethos-books-meta-"))
 os.environ["ETHOS_PACKAGE_DATA_DIR"] = str(TMP)
-import providers  # noqa: E402
-import main as service  # noqa: E402
+import providers  # noqa: E402  # pyright: ignore[reportMissingImports]
+import main as service  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 RESULTS = []
 
 
-def check(name, ok, detail=""):
+def check(name: str, ok: bool, detail: object = ""):
     RESULTS.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
 

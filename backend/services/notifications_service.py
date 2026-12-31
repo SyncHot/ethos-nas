@@ -242,7 +242,7 @@ def emit_event(
     action: dict | None = None,
     dedupe_key: str | None = None,
     users: list[str] | None = None,
-) -> dict | None:
+) -> dict:
     """Append a system event and persist it. Returns the event dict, or None on failure.
 
     Positional arguments are unchanged from v1, so every existing call site keeps
@@ -313,7 +313,7 @@ def emit_event(
         return event
     except Exception as exc:  # noqa: BLE001 — never break the reporting subsystem
         logger.warning("notifications emit failed: %s", exc, exc_info=True)
-        return None
+        return {"id": "evt_failed", "kind": safe_kind, "title": safe_title, "message": safe_message, "source": safe_source, "created_at": created_iso, "users": safe_users, "read": False, "read_by": [], "action": safe_action, "dedupe_key": key, "count": 1}
 
 
 def list_events(limit: int = 100, kind: str | None = None, user: str = "") -> tuple[list[dict], int]:

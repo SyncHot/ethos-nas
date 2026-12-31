@@ -35,7 +35,7 @@ def main() -> int:
             (debrid.delete_torrent, ("nope", "k", 1), "delete_torrent"),
         ):
             try:
-                fn(*args)
+                fn(*args)  # pyright: ignore[reportArgumentType]
             except RuntimeError:
                 check(f"{label} rejects an unknown provider", True)
             else:
