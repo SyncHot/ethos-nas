@@ -22,6 +22,7 @@ const SECTIONS = [
     { id: 'zfs', label: 'ZFS', title: 'ZFS Management', subtitle: 'Datasets, pools, replication and statistics (admin).', testId: 'storage-tab-zfs' },
     { id: 'users', label: 'Users', title: 'User Quotas', subtitle: 'Per-account disk usage and quota limits (admin).', testId: 'storage-tab-users' },
     { id: 'maintenance', label: 'Maintenance', title: 'Caches & Cleanup', subtitle: 'Cache areas, recycle-bin retention and the danger zone.', testId: 'storage-tab-maintenance' },
+    { id: 'disk-power', label: 'Disk Power', title: 'Disk Power / Spin-down', subtitle: 'Per-disk idle timeout, quiet hours and spin-down settings (admin).', testId: 'storage-tab-disk-power' },
 ];
 
 let shell = null;
@@ -538,6 +539,46 @@ async function loadMaintenanceTab(isCurrent) {
 
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// Disk Power / Spin-down
+// ════════════════════════════════════════════════════════════════════════════
+
+async function loadDiskPowerTab(isCurrent) {
+    const content = shell.view;
+    content.innerHTML = skeletonRows(4);
+    shell.setStatus('Loading disk power settings…');
+    try {
+        const data = await apiRequest('/api/storage/disks/power/settings');
+        if (!isCurrent()) return;
+        const items = data.items || [];
+        const rows = items.map(item => {
+            const enabledTag = item.enabled ? '<span class="ui-tag is-ok">Enabled</span>' : '<span class="ui-tag is-warn">Disabled</span>';
+            const quiet = (item.quiet_start && item.quiet_end) ? `${escapeHtml(item.quiet_start)}–${escapeHtml(item.quiet_end)}` : '—';
+            return `<tr><td class="mono">${escapeHtml(item.disk_id)}</td><td>${escapeHtml(item.group||'—')}</td><td class="num">${item.timeout_idle_minutes} min</td><td>${escapeHtml(quiet)}</td><td>${enabledTag}</td><td class="ui-row"><button class="ui-btn small" data-action="edit" data-id="${escapeAttr(item.id)}">Edit</button><button class="ui-btn small danger" data-action="delete" data-id="${escapeAttr(item.id)}">Delete</button></td></tr>`;
+        }).join('');
+        content.innerHTML = `<div class="ui-toolbar"><div><h2>${uiIcon('power', ICON_SIZES.md)} Disk Power / Spin-down</h2><p class="ui-muted">Per-disk idle timeout, quiet hours and spin-down settings.</p></div><div class="ui-row"><span class="ui-tag">${items.length} setting${items.length===1?'':'s'}</span><button class="ui-btn small" data-action="refresh">${uiIcon('refresh', ICON_SIZES.sm)} Refresh</button><button class="ui-btn small primary" data-action="create">${uiIcon('plus', ICON_SIZES.sm)} New</button></div></div>${items.length?`<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Disk ID</th><th>Group</th><th class="num">Timeout</th><th>Quiet hours</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`:emptyState({icon:'power',title:'No settings',hint:'Create a setting.'})}`;
+        content.querySelector('[data-action="refresh"]')?.addEventListener('click',()=>_runSection('disk-power'));
+        content.querySelector('[data-action="create"]')?.addEventListener('click',()=>openDiskPowerDialog(null));
+        content.querySelectorAll('[data-action="edit"]').forEach(btn=>{btn.addEventListener('click',()=>{const id=btn.dataset.id;const item=items.find(i=>i.id===id);if(item)openDiskPowerDialog(item);});});
+        content.querySelectorAll('[data-action="delete"]').forEach(btn=>{btn.addEventListener('click',async()=>{const id=btn.dataset.id;if(!await showConfirm('Delete','Remove setting?'))return;try{await apiRequest(`/api/storage/disks/power/settings/${id}`,{method:'DELETE'});notify({kind:'success',message:'Deleted'});_runSection('disk-power');}catch(e){notify({kind:'error',message:e?.detail||e?.message});}});});
+        shell.setStatus(`${items.length} setting(s)`, 'ok');
+    } catch (err) {
+        if (!isCurrent()) return;
+        content.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(content,{retry:()=>_runSection('disk-power')});
+        shell.setStatus('Could not load disk power settings','error');
+        logError('Storage: disk power unavailable',err?.detail||err?.message);
+    }
+}
+
+async function openDiskPowerDialog(item){
+    const isEdit=!!item;
+    const values=await showFormModal({title:isEdit?'Edit':'New',confirmLabel:isEdit?'Save':'Create',bodyHtml:`<div style="${FIELD_LABEL}">Disk ID<input class="ethos-modal-input" name="disk_id" value="${escapeAttr(item?.disk_id||'')}" /></div><div style="${FIELD_LABEL};margin-top:8px;">Timeout<input class="ethos-modal-input" name="timeout_idle_minutes" type="number" value="${item?.timeout_idle_minutes??30}" /></div>`,validate:v=>!v.disk_id?'Required':null});
+    if(!values)return;
+    const payload={disk_id:values.disk_id.trim(),timeout_idle_minutes:Number(values.timeout_idle_minutes)};
+    try{await apiRequest(isEdit?`/api/storage/disks/power/settings/${item.id}`:'/api/storage/disks/power/settings',{method:isEdit?'PATCH':'POST',body:payload});notify({kind:'success',message:'Saved'});}catch(e){notify({kind:'error',message:e?.detail||e?.message});return;}
+    _runSection('disk-power');
+}
 
 const LOADERS = {
     disks: loadDisksTab,
@@ -549,6 +590,7 @@ const LOADERS = {
     zfs: loadZfsTab,
     users: loadUsersTab,
     maintenance: loadMaintenanceTab,
+    'disk-power': loadDiskPowerTab,
 };
 
 // ════════════════════════════════════════════════════════════════════════════
