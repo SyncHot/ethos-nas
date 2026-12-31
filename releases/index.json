@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T16:31:20+00:00",
+  "generated_at": "2026-12-31T16:59:25+00:00",
   "latest": {
-    "version": "2.97.6",
-    "git_sha": "fb182f9b",
-    "git_sha_full": "fb182f9b9d240e293de60fb074c573ffcf1d8030",
-    "build": 1904,
-    "released_at": "2026-12-31T16:31:20+00:00",
-    "notes": "v2.97.6: fix(services): pyright type fixes for USB/Docker/image/shares (issue #894)",
-    "artifact": "dist/v2.97.6.tar.gz",
-    "sha256": "455694df2d2cb9b0bf764309eaa06e4fcd28a406ac9b9d4acafa45ae28d740a7",
-    "artifact_size": 14817158
+    "version": "2.97.7",
+    "git_sha": "bf61d9ee",
+    "git_sha_full": "bf61d9ee5958eb9ac214b1633970ba5507d5ce25",
+    "build": 1908,
+    "released_at": "2026-12-31T16:59:25+00:00",
+    "notes": "v2.97.7: chore(#900): commit leftover ticket changes; fix(tests): pyright type fixes for 27 test files (issue #900)",
+    "artifact": "dist/v2.97.7.tar.gz",
+    "sha256": "0d2b7861fbc731402bf14737612e2af4dd7c68b897b0f27fe8abc56d61852751",
+    "artifact_size": 14817923
   },
   "releases": [
+    {
+      "version": "2.97.7",
+      "git_sha": "bf61d9ee",
+      "git_sha_full": "bf61d9ee5958eb9ac214b1633970ba5507d5ce25",
+      "build": 1908,
+      "released_at": "2026-12-31T16:59:25+00:00",
+      "notes": "v2.97.7: chore(#900): commit leftover ticket changes; fix(tests): pyright type fixes for 27 test files (issue #900)",
+      "artifact": "dist/v2.97.7.tar.gz",
+      "sha256": "0d2b7861fbc731402bf14737612e2af4dd7c68b897b0f27fe8abc56d61852751",
+      "artifact_size": 14817923
+    },
     {
       "version": "2.97.6",
       "git_sha": "fb182f9b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.16.tar.gz",
       "sha256": "c4d6bc33172b487dbd5c99e8d4f862ffcd799edb0b5029f9b29f02ec76085778",
       "artifact_size": 14783405
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "94e7826b",
-      "git_sha_full": "94e7826b3cde69bada68b14bfed0ce98e7de02c3",
-      "build": 1795,
-      "released_at": "2026-12-30T11:06:02+00:00",
-      "notes": "Auto-release for ticket #74118",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "5064e18788bae22a3c7b232919c84e645cebe8d830ca0276cc2286fcf3c18a92",
-      "artifact_size": 14780123
     }
   ]
 }
