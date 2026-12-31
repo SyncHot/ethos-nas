@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.94.1] - 2026-12-31
+
+### Changed
+
+- fix(release): read commit_sha/status from the Forgejo run detail in ci_status (#903)
+- docs(changelog): drop the duplicate [Unreleased] heading left by the first auto release (#903)
+- fix(release): auto release refuses shallow clones and duplicate [Unreleased] headings (#903)
+
 ## [2.94.0] - 2026-12-31
 
 ### Changed
