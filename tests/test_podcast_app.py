@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+
 def test_podcast_js_has_episode_view_and_download():
     podcast_js = Path(__file__).resolve().parent.parent / "frontend" / "static" / "apps" / "podcast.js"
     assert podcast_js.exists(), "podcast.js missing"
@@ -20,11 +21,12 @@ def test_podcast_js_has_episode_view_and_download():
     assert 'data-act="download-ep"' in src, "Missing download-ep button"
     assert 'data-act="stream-ep"' in src, "Missing stream-ep button"
     # OPML export/import present
-    assert 'exportOpml' in src, "Missing OPML export"
-    assert 'parseOpml' in src, "Missing OPML import parser"
+    assert "exportOpml" in src, "Missing OPML export"
+    assert "parseOpml" in src, "Missing OPML import parser"
     # UI state for selected podcast
-    assert 'selectedPodId' in src, "Missing selectedPodId state"
+    assert "selectedPodId" in src, "Missing selectedPodId state"
     print("PASS: podcast app UI implements episode view, download/stream, OPML")
+
 
 def main():
     try:
@@ -33,6 +35,7 @@ def main():
     except AssertionError as e:
         print(f"FAIL: {e}")
         return 1
+
 
 if __name__ == "__main__":
     sys.exit(main())
