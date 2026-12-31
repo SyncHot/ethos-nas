@@ -95,7 +95,7 @@ def main() -> int:
             return 1
 
         card_code_present = "_remoteAccessCard" in content and "loadRemoteAccess" in content
-        check("Remote Access Wizard card code served in network.js", card_code_present)
+        check("Remote Access Wizard card code NOT served in network.js (removed per QA #636)", not card_code_present)
 
         # Verify API endpoint is reachable and returns expected shape
         try:
