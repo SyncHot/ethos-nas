@@ -306,7 +306,7 @@ copy helpers exercised through their guard tests). `systemd-analyze security eth
 | `LimitNOFILE=65535`, `Restart=always` | ✅ shipped earlier | see §8.1 |
 | `PrivateTmp=yes` | ✅ shipped | transcodes/exports already live in `DATA_DIR`; the terminal paste path streams through `docker exec -i`, not a shared `/tmp` |
 | `ProtectKernelTunables=yes` | ✅ shipped | nothing in EthOS or its sudo helpers writes `/proc/sys` (host tuning is a separate admin script) |
-| `ProtectKernelModules=yes` | ✅ shipped | no module load/unload; USB mounts use already-loaded drivers |
+| `ProtectKernelModules=yes` | ❌ out | systemd masks `/usr/lib/modules` with an empty read-only tmpfs in the service namespace; sudo children inherit it (even via `systemd-run --scope`), so apt/dpkg kernel package upgrades and `ethos-os-update repair` fail with `Read-only file system` (2026-12-31 incident, #912) |
 | `ProtectControlGroups=yes` | ✅ shipped | package services are managed by systemd itself, not by the service process |
 | `RestrictRealtime=yes`, `LockPersonality=yes`, `ProtectClock=yes`, `ProtectHostname=yes` | ✅ shipped | no realtime scheduling, personality changes, clock sets or hostname changes anywhere in the codebase |
 | `NoNewPrivileges=yes` | ❌ out | blocks the setuid escalation `sudo` relies on (Samba, firewall, USB, power helpers) |
@@ -322,7 +322,7 @@ replacing the setuid helpers with per-operation root daemons — a separate proj
 
 Existing installs pick the new options up when `setup_scripts/setup_service.sh` rewrites the unit;
 until then a drop-in works: `sudo mkdir -p /etc/systemd/system/ethos-nas.service.d && printf
-'[Service]\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nRestrictRealtime=yes\nLockPersonality=yes\nProtectClock=yes\nProtectHostname=yes\n' |
+'[Service]\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectControlGroups=yes\nRestrictRealtime=yes\nLockPersonality=yes\nProtectClock=yes\nProtectHostname=yes\n' |
 sudo tee /etc/systemd/system/ethos-nas.service.d/90-hardening.conf && sudo systemctl daemon-reload
 && sudo systemctl restart ethos-nas`.
 

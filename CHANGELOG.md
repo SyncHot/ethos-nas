@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.1] - 2026-12-31
+
+### Fixed
+
+- **Settings → System: OS package update and Repair packages no longer fail with `Read-only file system`** — the systemd unit no longer masks `/usr/lib/modules`, so `ethos-os-update` (and other apt helpers) can install and repair kernel packages again (#912)
+
 ## [2.97.0] - 2026-12-31
 
 ### Changed

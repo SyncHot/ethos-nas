@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HELPER = ROOT / "deploy" / "ethos-os-update"
 INSTALLER = ROOT / "setup_scripts" / "setup_service.sh"
 UPDATE_HELPER = ROOT / "deploy" / "ethos-update"
+SERVICE_UNIT = ROOT / "deploy" / "ethos-nas.service"
 CONFIG = ROOT / "backend" / "config.py"
 
 _results: list[tuple[str, bool, str]] = []
@@ -37,6 +38,7 @@ def main() -> int:
     helper = HELPER.read_text(encoding="utf-8")
     installer = INSTALLER.read_text(encoding="utf-8")
     updater = UPDATE_HELPER.read_text(encoding="utf-8")
+    unit = SERVICE_UNIT.read_text(encoding="utf-8")
     config = CONFIG.read_text(encoding="utf-8")
 
     print("[helper]")
@@ -110,6 +112,13 @@ def main() -> int:
           "DATA_DIR='${UPDATE_DATA_DIR}'" in installer and "SERVICE_USER='${TARGET_USER}'" in installer)
     check("removes helper/conf on uninstall",
           'rm -f "${OS_UPDATE_HELPER_BIN}" "${OS_UPDATE_CONF}"' in installer)
+
+    print("\n[service unit]")
+    # ProtectKernelModules=yes masks /usr/lib/modules in the service mount
+    # namespace; apt/dpkg helpers inherit it and kernel packages fail with
+    # EROFS (#912).
+    check("service unit does not mask /usr/lib/modules for apt helpers",
+          not re.search(r"(?m)^ProtectKernelModules=(yes|true|1)\s*$", unit))
 
     print("\n[core update helper]")
     check("refreshes the OS helper when it is installed",
