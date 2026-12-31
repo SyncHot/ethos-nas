@@ -109,10 +109,22 @@ jobs:
         env:
           GH_PUBLISH_TOKEN: ${{ secrets.GH_PUBLISH_TOKEN }}
         run: |
-          test -n "${GH_PUBLISH_TOKEN}" || { echo "GH_PUBLISH_TOKEN secret is not configured"; exit 1; }
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          # The release ritual pushes every tag to both remotes already, so the
+          # tag is normally on GitHub by now — never let a redundant push fail
+          # the job (and skip the GitHub Release) when it is.
+          if git ls-remote --exit-code --tags \
+              https://github.com/SyncHot/ethos-nas.git "refs/tags/${TAG}" \
+              >/dev/null 2>&1; then
+            echo "tag ${TAG} is already on GitHub — skipping the push"
+            exit 0
+          fi
+          test -n "${GH_PUBLISH_TOKEN}" \
+            || { echo "GH_PUBLISH_TOKEN secret is not configured"; exit 1; }
           git push \
             "https://x-access-token:${GH_PUBLISH_TOKEN}@github.com/SyncHot/ethos-nas.git" \
-            "refs/tags/${GITHUB_REF_NAME}"
+            "refs/tags/${TAG}"
 
       - name: Create the GitHub release
         env:
