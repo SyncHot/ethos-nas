@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.9] - 2026-12-31
+
+### Changed
+
+- fix(issue-898): improve notifications_service emit_event dummy return
+- fix(issue-898): pyright type fixes for test files (63 errors)
+
 ## [2.97.8] - 2026-12-31
 
 ### Changed
