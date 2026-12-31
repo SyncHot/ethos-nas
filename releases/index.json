@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-31T01:27:10+00:00",
+  "generated_at": "2026-12-31T02:11:44+00:00",
   "latest": {
     "version": "2.93.16",
-    "git_sha": "187b6984",
-    "git_sha_full": "187b698457e411e533b312cde78c0eec780d7af5",
-    "build": 7,
-    "released_at": "2026-12-31T01:27:10+00:00",
-    "notes": "Auto-release for ticket #41560",
+    "git_sha": "11657f0b",
+    "git_sha_full": "11657f0b2f08b17f189d16b1773dcf6a035de4ae",
+    "build": 10,
+    "released_at": "2026-12-31T02:11:44+00:00",
+    "notes": "Auto-release for ticket #48536",
     "artifact": "dist/v2.93.16.tar.gz",
-    "sha256": "6199d4b81898de1b56c3ed5978cae21a664991f0350aba1081def7de4fb36222",
-    "artifact_size": 14785517
+    "sha256": "7836dd903153e62f49840b808f134401fe243171ab460daadf167e9583c1fd1c",
+    "artifact_size": 14785693
   },
   "releases": [
+    {
+      "version": "2.93.16",
+      "git_sha": "11657f0b",
+      "git_sha_full": "11657f0b2f08b17f189d16b1773dcf6a035de4ae",
+      "build": 10,
+      "released_at": "2026-12-31T02:11:44+00:00",
+      "notes": "Auto-release for ticket #48536",
+      "artifact": "dist/v2.93.16.tar.gz",
+      "sha256": "7836dd903153e62f49840b808f134401fe243171ab460daadf167e9583c1fd1c",
+      "artifact_size": 14785693
+    },
     {
       "version": "2.93.16",
       "git_sha": "187b6984",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.9.tar.gz",
       "sha256": "6545c7781c600d2ac43cf9749c9d362b1a1f3b3fac9949cc3790a4326d5ff46d",
       "artifact_size": 14030779
-    },
-    {
-      "version": "2.93.9",
-      "git_sha": "a8b759f",
-      "git_sha_full": "a8b759fdc2a6c5398d6416783f46b5eeaa2b4595",
-      "build": 1536,
-      "released_at": "2026-12-29T09:03:17+00:00",
-      "notes": "",
-      "artifact": "dist/v2.93.9.tar.gz",
-      "sha256": "52bd7f54b600996e72b91d5ad0607c9248bfdb90433b9623b19bb9f69edd3a65",
-      "artifact_size": 14029004
     }
   ]
 }
