@@ -88,6 +88,8 @@ class Provider(Protocol):
 
     def fetch(self, request: MatchRequest, api_key: str = "") -> Optional[MetadataMatch]:
         """Return a normalized match or None; raise ProviderError on failure."""
+        ...
 
     def test(self, api_key: str = "") -> dict:
         """Cheap health check; never raises."""
+        ...

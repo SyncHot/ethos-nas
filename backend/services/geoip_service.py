@@ -57,7 +57,7 @@ _STORE = json_store.get(CONFIG_PATH, lambda: _DEFAULT_CONFIG.copy(), version=1)
 _METRICS_STORE = json_store.get(METRICS_PATH, lambda: _DEFAULT_METRICS.copy(), version=1)
 
 try:
-    import geoip2.database
+    import geoip2.database  # pyright: ignore[reportMissingImports]  # geoip2 is optional runtime dependency
     _GEOIP_AVAILABLE = True
 except Exception:
     _GEOIP_AVAILABLE = False

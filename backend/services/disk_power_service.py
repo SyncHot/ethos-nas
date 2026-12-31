@@ -158,7 +158,7 @@ def delete_setting(entry_id: str) -> bool:
     return removed
 
 
-def _parse_time(t: str) -> time | None:
+def _parse_time(t: str | None) -> time | None:
     if not t:
         return None
     try:

@@ -33,7 +33,10 @@ async def _rsync_copy(source: str, dest: str, op: OperationHandle) -> tuple[int,
 
 async def run_endpoint_backup(schedule: dict, op: OperationHandle) -> dict:
     started = time.time()
-    device_id = schedule.get("device_id")
+    device_id_raw = schedule.get("device_id")
+    if not isinstance(device_id_raw, str):
+        return {"status": "failed", "error": "Device id missing or invalid", "generation": None}
+    device_id = device_id_raw
     device = endpoint_backup_store.find_device(device_id)
     if not device:
         return {"status": "failed", "error": f"Device {device_id} not found", "generation": None}

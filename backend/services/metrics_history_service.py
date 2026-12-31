@@ -116,15 +116,23 @@ def _sample_system() -> dict:
     sw = psutil.swap_memory()
     try:
         disk_io = psutil.disk_io_counters()
-        disk_read = int(disk_io.read_bytes)
-        disk_write = int(disk_io.write_bytes)
+        if disk_io:
+            disk_read = int(disk_io.read_bytes)
+            disk_write = int(disk_io.write_bytes)
+        else:
+            disk_read = 0
+            disk_write = 0
     except Exception:
         disk_read = 0
         disk_write = 0
     try:
         net_io = psutil.net_io_counters()
-        net_rx = int(net_io.bytes_recv)
-        net_tx = int(net_io.bytes_sent)
+        if net_io:
+            net_rx = int(net_io.bytes_recv)
+            net_tx = int(net_io.bytes_sent)
+        else:
+            net_rx = 0
+            net_tx = 0
     except Exception:
         net_rx = 0
         net_tx = 0
