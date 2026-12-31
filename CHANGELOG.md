@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.102.1] - 2027-01-01
+
+### Changed
+
+- chore(#920): commit leftover ticket changes
+- fix(editor-ssh): replace smart quote in list_projects command and add regression test (#920)
+
 ## [2.102.0] - 2026-12-31
 
 ### Changed
