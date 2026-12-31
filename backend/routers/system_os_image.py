@@ -15,6 +15,7 @@ docs/os-image-updates.md.
 """
 
 import logging
+from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -25,7 +26,7 @@ logger = logging.getLogger("ethos-nas.routers.system_os_image")
 router = APIRouter()
 
 
-def _raise(exc: os_image_service.OsImageError) -> None:
+def _raise(exc: os_image_service.OsImageError) -> NoReturn:
     raise HTTPException(status_code=exc.status, detail=str(exc)) from None
 
 

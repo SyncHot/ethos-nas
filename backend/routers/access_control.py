@@ -20,7 +20,7 @@ REST:
 
 import asyncio
 import logging
-from typing import Optional
+from typing import NoReturn, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -93,8 +93,8 @@ class AutobanConfigBody(BaseModel):
     enabled: bool = False
     dry_run: bool = True
     escalate: bool = True
-    failed_logins: AutobanLoginSource = Field(default_factory=AutobanLoginSource)
-    ufw_blocks: AutobanBlockSource = Field(default_factory=AutobanBlockSource)
+    failed_logins: AutobanLoginSource = Field(default_factory=lambda: AutobanLoginSource.model_construct())
+    ufw_blocks: AutobanBlockSource = Field(default_factory=lambda: AutobanBlockSource.model_construct())
     allowlist: list[str] = Field(default_factory=list)
     max_active_bans: int = Field(200, ge=1, le=2000)
     max_bans_per_sweep: int = Field(10, ge=1, le=100)
@@ -115,7 +115,7 @@ def _error_detail(e: Exception) -> str:
     return detail
 
 
-def _raise_http(e: Exception) -> None:
+def _raise_http(e: Exception) -> NoReturn:
     if isinstance(e, HTTPException):
         raise e
     detail = _error_detail(e)

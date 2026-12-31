@@ -175,7 +175,7 @@ def read_file_endpoint(request: Request, host_id: str, path: str = Query(min_len
 
 
 @router.put("/hosts/{host_id}/file")
-def write_file_endpoint(request: Request, host_id: str, path: str = Query(min_length=1, max_length=4096), body: WriteFileIn = ...) -> dict:
+def write_file_endpoint(request: Request, host_id: str, body: WriteFileIn, path: str = Query(min_length=1, max_length=4096)) -> dict:
     user = _current_user(request)
     try:
         rec = svc.get_host_internal(str(user.get("username", "")), _is_admin(user), host_id)
