@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.97.7] - 2026-12-31
+
+### Changed
+
+- chore(#900): commit leftover ticket changes
+- fix(tests): pyright type fixes for 27 test files (issue #900)
+
 ## [2.97.6] - 2026-12-31
 
 ### Changed
