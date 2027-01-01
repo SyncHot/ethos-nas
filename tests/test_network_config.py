@@ -29,6 +29,7 @@ def main() -> int:
 
     # Mock helper call
     calls = []
+
     def fake_call(request, timeout=None):
         calls.append(dict(request))
         action = request.get("action")
@@ -44,7 +45,7 @@ def main() -> int:
                     "gateway": "192.168.1.1",
                     "dns": ["1.1.1.1"],
                     "mtu": 1500,
-                }
+                },
             }
         if action == "set_interface_config":
             return {"ok": True, "pending_confirm": True}
@@ -58,10 +59,14 @@ def main() -> int:
     try:
         # GET config
         import asyncio
+
         cfg = asyncio.run(netcfg.get_interface_config("eth0"))
         check("get_interface_config returns available", cfg.get("available") is True)
         check("get_interface_config returns pending_confirm False", cfg.get("pending_confirm") is False)
-        check("get_interface_config returns config with address", cfg.get("config", {}).get("address") == "192.168.1.10/24")
+        check(
+            "get_interface_config returns config with address",
+            cfg.get("config", {}).get("address") == "192.168.1.10/24",
+        )
 
         # PUT config validation
         try:
@@ -71,7 +76,12 @@ def main() -> int:
             check("set_interface_config rejects bad address", True)
 
         # Successful set
-        res = asyncio.run(netcfg.set_interface_config("eth0", {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["8.8.8.8"], "mtu": 1400}))
+        res = asyncio.run(
+            netcfg.set_interface_config(
+                "eth0",
+                {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["8.8.8.8"], "mtu": 1400},
+            )
+        )
         check("set_interface_config returns pending_confirm True", res.get("pending_confirm") is True)
         # Check pending state visible
         cfg2 = asyncio.run(netcfg.get_interface_config("eth0"))
@@ -100,7 +110,7 @@ def main() -> int:
         settings.DATA_DIR = old_data_dir
 
     failed = [item for item in RESULTS if not item[1]]
-    print(f"\n{len(RESULTS)-len(failed)}/{len(RESULTS)} checks passed")
+    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
     if failed:
         for name, _ok, detail in failed:
             print(f"  FAILED: {name} {detail}")

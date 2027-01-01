@@ -132,6 +132,7 @@ def _call_helper(request: dict, *, timeout: int | None = None) -> dict:
 
 def _validate_interface_name(name: str) -> str:
     import re
+
     if not isinstance(name, str) or not name:
         raise NetworkConfigValidationError("Interface name must be non-empty")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", name):
@@ -141,6 +142,7 @@ def _validate_interface_name(name: str) -> str:
 
 def _validate_ip_cidr(value: str) -> str:
     import ipaddress
+
     try:
         ipaddress.IPv4Network(value, strict=False)
     except Exception:
@@ -158,6 +160,7 @@ def _validate_mtu(value: int) -> int:
 
 def _validate_dns_list(dns: list) -> list[str]:
     import ipaddress
+
     if not isinstance(dns, list):
         raise NetworkConfigValidationError("DNS must be a list")
     if len(dns) > 3:
@@ -191,6 +194,7 @@ def _validate_config(interface: str, config: dict) -> dict[str, Any]:
         if not gateway:
             raise NetworkConfigValidationError("gateway required for static config")
         import ipaddress
+
         net = ipaddress.IPv4Network(address, strict=False)
         try:
             gw_ip = ipaddress.IPv4Address(gateway)
@@ -257,11 +261,14 @@ async def _schedule_rollback(interface: str):
         # and reconfigure to DHCP (safe fallback). Helper does not support rollback directly,
         # so we call set_interface_config with dhcp auto.
         try:
-            await asyncio.to_thread(_call_helper, {
-                "action": "set_interface_config",
-                "interface": interface,
-                "config": {"dhcp": "auto"},
-            })
+            await asyncio.to_thread(
+                _call_helper,
+                {
+                    "action": "set_interface_config",
+                    "interface": interface,
+                    "config": {"dhcp": "auto"},
+                },
+            )
         except Exception:
             logger.error("network_config: rollback failed for %s", interface, exc_info=True)
         _clear_pending(interface)
@@ -269,10 +276,13 @@ async def _schedule_rollback(interface: str):
 
 async def get_interface_config(interface: str) -> dict:
     interface = _validate_interface_name(interface)
-    resp = await asyncio.to_thread(_call_helper, {
-        "action": "get_interface_config",
-        "interface": interface,
-    })
+    resp = await asyncio.to_thread(
+        _call_helper,
+        {
+            "action": "get_interface_config",
+            "interface": interface,
+        },
+    )
     if not resp.get("ok"):
         # Helper may return available:false
         if resp.get("available") is False:
@@ -298,11 +308,14 @@ async def set_interface_config(interface: str, config: dict) -> dict:
         if pending and not pending.confirmed:
             raise NetworkConfigConflict("A pending configuration change exists for this interface")
         # Call helper
-        resp = await asyncio.to_thread(_call_helper, {
-            "action": "set_interface_config",
-            "interface": interface,
-            "config": validated,
-        })
+        resp = await asyncio.to_thread(
+            _call_helper,
+            {
+                "action": "set_interface_config",
+                "interface": interface,
+                "config": validated,
+            },
+        )
     if not resp.get("ok"):
         raise NetworkConfigUnavailable("Helper rejected config change")
     # Store pending

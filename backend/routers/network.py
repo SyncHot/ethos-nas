@@ -315,12 +315,14 @@ class BondCreateBody(BaseModel):
     mtu: int | None = None
     model_config = {"extra": "forbid"}
 
+
 class VlanCreateBody(BaseModel):
     name: str
     parent: str
     vid: int
     mtu: int | None = None
     model_config = {"extra": "forbid"}
+
 
 class RouteCreateBody(BaseModel):
     route_id: str
@@ -332,9 +334,11 @@ class RouteCreateBody(BaseModel):
 
 from backend.services import network_advanced_service as adv
 
+
 @router.get("/bonds")
 async def get_bonds() -> dict:
     return {"bonds": await asyncio.to_thread(adv.list_bonds)}
+
 
 @router.post("/bonds", dependencies=[Depends(require_admin)])
 async def create_bond(body: BondCreateBody) -> dict:
@@ -343,6 +347,7 @@ async def create_bond(body: BondCreateBody) -> dict:
         return {"ok": True, "bond": res}
     except adv.AdvancedNetworkError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @router.delete("/bonds/{name}", dependencies=[Depends(require_admin)])
 async def delete_bond(name: str) -> dict:
@@ -357,6 +362,7 @@ async def delete_bond(name: str) -> dict:
 async def get_vlans() -> dict:
     return {"vlans": await asyncio.to_thread(adv.list_vlans)}
 
+
 @router.post("/vlans", dependencies=[Depends(require_admin)])
 async def create_vlan(body: VlanCreateBody) -> dict:
     try:
@@ -364,6 +370,7 @@ async def create_vlan(body: VlanCreateBody) -> dict:
         return {"ok": True, "vlan": res}
     except adv.AdvancedNetworkError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @router.delete("/vlans/{name}", dependencies=[Depends(require_admin)])
 async def delete_vlan(name: str) -> dict:
@@ -378,6 +385,7 @@ async def delete_vlan(name: str) -> dict:
 async def get_routes() -> dict:
     return {"routes": await asyncio.to_thread(adv.list_routes)}
 
+
 @router.post("/routes", dependencies=[Depends(require_admin)])
 async def add_route(body: RouteCreateBody) -> dict:
     try:
@@ -385,6 +393,7 @@ async def add_route(body: RouteCreateBody) -> dict:
         return {"ok": True, "route": res}
     except adv.AdvancedNetworkError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @router.delete("/routes/{route_id}", dependencies=[Depends(require_admin)])
 async def delete_route(route_id: str) -> dict:

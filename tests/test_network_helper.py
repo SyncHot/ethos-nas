@@ -76,7 +76,11 @@ def main() -> int:
     check("accepts 8-char WPA password", helper._validate_password("12345678", "wpa-psk") == "12345678")
     check("accepts 64 hex WPA password", helper._validate_password("a" * 64, "wpa-psk") == "a" * 64)
     check("empty password passes validation (saved-profile path)", helper._validate_password("", "wpa-psk") == "")
-    for value, label in (("short", "short WPA password"), ("x" * 64, "64 non-hex WPA password"), ("a\nb" * 4, "control char")):
+    for value, label in (
+        ("short", "short WPA password"),
+        ("x" * 64, "64 non-hex WPA password"),
+        ("a\nb" * 4, "control char"),
+    ):
         try:
             helper._validate_password(value, "wpa-psk")
             check(f"rejects {label}", False)
@@ -148,10 +152,14 @@ def main() -> int:
         status = helper.handle_request({"action": "status"})
         check(
             "status reports NetworkManager availability and device state",
-            status["ok"] and status["available"] and status["backend"] == "networkmanager"
-            and status["wired"]["present"] and status["wired"]["connected"]
+            status["ok"]
+            and status["available"]
+            and status["backend"] == "networkmanager"
+            and status["wired"]["present"]
+            and status["wired"]["connected"]
             and status["wired"]["interface"] == "enp3s0"
-            and status["wifi"]["present"] and not status["wifi"]["connected"],
+            and status["wifi"]["present"]
+            and not status["wifi"]["connected"],
             json.dumps(status),
         )
 
@@ -166,8 +174,7 @@ def main() -> int:
         )
         saved_initial = tmpdir / "ethos-wifi-aaaaaaaaaaaa.nmconnection"
         saved_initial.write_text(
-            "[connection]\nuuid=11111111-1111-1111-1111-111111111111\ntype=wifi\n\n"
-            "[wifi]\nssid=Cafe:Guest\n",
+            "[connection]\nuuid=11111111-1111-1111-1111-111111111111\ntype=wifi\n\n[wifi]\nssid=Cafe:Guest\n",
             encoding="utf-8",
         )
         saved_initial.chmod(0o600)
@@ -179,8 +186,10 @@ def main() -> int:
         by_ssid = {item["ssid"]: item for item in scan["networks"]}
         check(
             "scan deduplicates SSIDs and keeps the best/active signal",
-            len(scan["networks"]) == 4 and by_ssid["Cafe:Guest"]["signal"] == 70
-            and by_ssid["Cafe:Guest"]["connected"] is True and by_ssid["Cafe:Guest"]["saved"] is True,
+            len(scan["networks"]) == 4
+            and by_ssid["Cafe:Guest"]["signal"] == 70
+            and by_ssid["Cafe:Guest"]["connected"] is True
+            and by_ssid["Cafe:Guest"]["saved"] is True,
             json.dumps(scan),
         )
         check(
@@ -202,17 +211,27 @@ def main() -> int:
         profile_path = helper._profile_path("Home WiFi")
         profile_text = profile_path.read_text(encoding="utf-8") if profile_path.exists() else ""
         check("connect_wifi creates an EthOS keyfile", response.get("ok") and profile_path.is_file(), str(response))
-        check("keyfile stores ssid/key-mgmt/psk", f"ssid=Home WiFi" in profile_text
-              and "key-mgmt=wpa-psk" in profile_text and f"psk={password}" in profile_text, profile_text)
+        check(
+            "keyfile stores ssid/key-mgmt/psk",
+            f"ssid=Home WiFi" in profile_text
+            and "key-mgmt=wpa-psk" in profile_text
+            and f"psk={password}" in profile_text,
+            profile_text,
+        )
         check("keyfile is mode 0600", (profile_path.stat().st_mode & 0o777) == 0o600)
-        check("connect_wifi sets preferred Wi-Fi options in keyfile",
-              "autoconnect=true" in profile_text and "autoconnect-priority=100" in profile_text
-              and "route-metric=50" in profile_text)
-        check("password never appears in any nmcli argv",
-              all(password not in " ".join(args) for args in calls))
+        check(
+            "connect_wifi sets preferred Wi-Fi options in keyfile",
+            "autoconnect=true" in profile_text
+            and "autoconnect-priority=100" in profile_text
+            and "route-metric=50" in profile_text,
+        )
+        check("password never appears in any nmcli argv", all(password not in " ".join(args) for args in calls))
         check("password never appears in the helper response", password not in json.dumps(response))
-        check("connect_wifi activates the new profile by uuid",
-              any(args[:3] == ["connection", "up", "uuid"] for args in calls), str(calls))
+        check(
+            "connect_wifi activates the new profile by uuid",
+            any(args[:3] == ["connection", "up", "uuid"] for args in calls),
+            str(calls),
+        )
         check(
             "connect_wifi disables autoconnect on other EthOS profiles",
             any(
@@ -228,9 +247,11 @@ def main() -> int:
         before = profile_path.read_text(encoding="utf-8")
         calls.clear()
         helper.handle_request({"action": "connect_wifi", "ssid": "Home WiFi", "security": "wpa-psk", "password": ""})
-        check("saved profile reconnects with an empty password",
-              profile_path.read_text(encoding="utf-8") == before
-              and any(args[:3] == ["connection", "up", "uuid"] for args in calls))
+        check(
+            "saved profile reconnects with an empty password",
+            profile_path.read_text(encoding="utf-8") == before
+            and any(args[:3] == ["connection", "up", "uuid"] for args in calls),
+        )
         try:
             helper.handle_request(
                 {"action": "connect_wifi", "ssid": "Never Saved", "security": "wpa-psk", "password": ""}
@@ -243,7 +264,9 @@ def main() -> int:
         helper.handle_request({"action": "connect_wifi", "ssid": "OpenNet", "security": "open", "password": ""})
         open_text = helper._profile_path("OpenNet").read_text(encoding="utf-8")
         check("open profile has no wifi-security/psk", "psk=" not in open_text and "wifi-security" not in open_text)
-        helper.handle_request({"action": "connect_wifi", "ssid": "WPA3Net", "security": "sae", "password": "sae-secret-9"})
+        helper.handle_request(
+            {"action": "connect_wifi", "ssid": "WPA3Net", "security": "sae", "password": "sae-secret-9"}
+        )
         sae_text = helper._profile_path("WPA3Net").read_text(encoding="utf-8")
         check("WPA3 profile uses key-mgmt=sae", "key-mgmt=sae" in sae_text)
 
@@ -264,8 +287,10 @@ def main() -> int:
         except helper.HelperError as exc:
             check("bad password surfaces an auth error", exc.error_code == "auth_failed", exc.error_code)
         state["fail_up"] = False
-        check("failed connect restores the previous keyfile",
-              cafe_path.read_text(encoding="utf-8") == old_text and "wrong-secret-2" not in old_text)
+        check(
+            "failed connect restores the previous keyfile",
+            cafe_path.read_text(encoding="utf-8") == old_text and "wrong-secret-2" not in old_text,
+        )
         check("failed connect reloads NetworkManager", any(args[:2] == ["connection", "reload"] for args in calls))
 
         # prefer_uplink LAN: requires wired active, disconnects only Wi-Fi.
@@ -276,29 +301,34 @@ def main() -> int:
             check("LAN preference refuses when wired is down", False)
         except helper.HelperError as exc:
             check("LAN preference refuses when wired is down", exc.error_code == "lan_unavailable")
-        check("LAN refusal does not disconnect Wi-Fi",
-              not any(args[:2] == ["device", "disconnect"] for args in calls))
+        check("LAN refusal does not disconnect Wi-Fi", not any(args[:2] == ["device", "disconnect"] for args in calls))
         state["wired_connected"] = True
         state["wifi_connected"] = True
         helper._active_wifi_ssid = lambda: ("Home WiFi", 70)
         calls.clear()
         response = helper.handle_request({"action": "prefer_uplink", "mode": "lan", "ssid": None})
         check("LAN preference succeeds with wired active", response.get("ok") and response.get("preferred") == "lan")
-        check("LAN preference disconnects only the Wi-Fi device",
-              ["device", "disconnect", "wlp2s0"] in calls
-              and not any(args[:2] == ["device", "disconnect"] and args[2] == "enp3s0" for args in calls),
-              str(calls))
-        check("LAN preference sets EthOS profiles autoconnect=no",
-              sum("connection.autoconnect" in args for args in calls) >= 1)
+        check(
+            "LAN preference disconnects only the Wi-Fi device",
+            ["device", "disconnect", "wlp2s0"] in calls
+            and not any(args[:2] == ["device", "disconnect"] and args[2] == "enp3s0" for args in calls),
+            str(calls),
+        )
+        check(
+            "LAN preference sets EthOS profiles autoconnect=no",
+            sum("connection.autoconnect" in args for args in calls) >= 1,
+        )
 
         # prefer_uplink Wi-Fi: saved profile required, LAN stays up.
         state["wifi_connected"] = False
         calls.clear()
         response = helper.handle_request({"action": "prefer_uplink", "mode": "wifi", "ssid": "Home WiFi"})
-        check("Wi-Fi preference activates a saved profile",
-              response.get("ok") and any(args[:3] == ["connection", "up", "uuid"] for args in calls), str(calls))
-        check("Wi-Fi preference never disconnects LAN",
-              not any(args[:2] == ["device", "disconnect"] for args in calls))
+        check(
+            "Wi-Fi preference activates a saved profile",
+            response.get("ok") and any(args[:3] == ["connection", "up", "uuid"] for args in calls),
+            str(calls),
+        )
+        check("Wi-Fi preference never disconnects LAN", not any(args[:2] == ["device", "disconnect"] for args in calls))
         try:
             helper.handle_request({"action": "prefer_uplink", "mode": "wifi", "ssid": "Missing"})
             check("Wi-Fi preference rejects an unknown SSID", False)
@@ -310,8 +340,10 @@ def main() -> int:
         unavailable = helper.handle_request({"action": "status"})
         check(
             "status reports unavailable without NetworkManager",
-            unavailable.get("ok") and unavailable.get("available") is False
-            and unavailable.get("backend") == "unavailable" and "NetworkManager" in unavailable.get("reason", ""),
+            unavailable.get("ok")
+            and unavailable.get("available") is False
+            and unavailable.get("backend") == "unavailable"
+            and "NetworkManager" in unavailable.get("reason", ""),
             json.dumps(unavailable),
         )
         for request, label in (
@@ -333,60 +365,124 @@ def main() -> int:
         helper._networkd_available = lambda: True
         # Mock subprocess.run for networkctl
         orig_subprocess_run = subprocess.run
+
         def fake_subprocess_run(args, **kw):
             class Res:
                 returncode = 0
                 stdout = ""
                 stderr = ""
+
             return Res()
+
         subprocess.run = fake_subprocess_run
         try:
             # Create a managed file for eth0
             iface = "eth0"
             cfg_path = tmpnet / f"10-ethos-managed-{iface}.network"
-            cfg_path.write_text("[Match]\nName=eth0\n\n[Network]\nDHCP=no\nAddress=192.168.1.10/24\nGateway=192.168.1.1\nDNS=1.1.1.1\nMTUBytes=1500\n", encoding="utf-8")
+            cfg_path.write_text(
+                "[Match]\nName=eth0\n\n[Network]\nDHCP=no\nAddress=192.168.1.10/24\nGateway=192.168.1.1\nDNS=1.1.1.1\nMTUBytes=1500\n",
+                encoding="utf-8",
+            )
             cfg_path.chmod(0o600)
             # get_interface_config
             resp = helper.handle_request({"action": "get_interface_config", "interface": iface})
-            check("networkd get_interface_config returns ok", resp.get("ok") and resp.get("available") and resp.get("backend") == "systemd-networkd")
+            check(
+                "networkd get_interface_config returns ok",
+                resp.get("ok") and resp.get("available") and resp.get("backend") == "systemd-networkd",
+            )
             cfg = resp.get("config", {})
-            check("networkd get_interface_config parses address/gateway/dns/mtu",
-                  cfg.get("address") == "192.168.1.10/24" and cfg.get("gateway") == "192.168.1.1" and "1.1.1.1" in cfg.get("dns", []) and cfg.get("mtu") == 1500)
+            check(
+                "networkd get_interface_config parses address/gateway/dns/mtu",
+                cfg.get("address") == "192.168.1.10/24"
+                and cfg.get("gateway") == "192.168.1.1"
+                and "1.1.1.1" in cfg.get("dns", [])
+                and cfg.get("mtu") == 1500,
+            )
             # set_interface_config with static
-            set_resp = helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["8.8.8.8"], "mtu": 1400}})
-            check("networkd set_interface_config returns pending", set_resp.get("ok") and set_resp.get("pending_confirm"))
+            set_resp = helper.handle_request(
+                {
+                    "action": "set_interface_config",
+                    "interface": iface,
+                    "config": {
+                        "dhcp": "static",
+                        "address": "10.0.0.5/24",
+                        "gateway": "10.0.0.1",
+                        "dns": ["8.8.8.8"],
+                        "mtu": 1400,
+                    },
+                }
+            )
+            check(
+                "networkd set_interface_config returns pending", set_resp.get("ok") and set_resp.get("pending_confirm")
+            )
             # Verify file updated
             new_text = cfg_path.read_text(encoding="utf-8")
-            check("networkd set_interface_config writes Address/Gateway/DNS/MTU",
-                  "Address=10.0.0.5/24" in new_text and "Gateway=10.0.0.1" in new_text and "DNS=8.8.8.8" in new_text and "MTUBytes=1400" in new_text)
+            check(
+                "networkd set_interface_config writes Address/Gateway/DNS/MTU",
+                "Address=10.0.0.5/24" in new_text
+                and "Gateway=10.0.0.1" in new_text
+                and "DNS=8.8.8.8" in new_text
+                and "MTUBytes=1400" in new_text,
+            )
             check("networkd set_interface_config file mode 0600", (cfg_path.stat().st_mode & 0o777) == 0o600)
             # Validation rejects bad IP
             try:
-                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "not-an-ip", "gateway": "10.0.0.1"}})
+                helper.handle_request(
+                    {
+                        "action": "set_interface_config",
+                        "interface": iface,
+                        "config": {"dhcp": "static", "address": "not-an-ip", "gateway": "10.0.0.1"},
+                    }
+                )
                 check("networkd rejects invalid IP", False)
             except helper.HelperError as exc:
                 check("networkd rejects invalid IP", exc.error_code == "invalid_input")
             # Validation rejects gateway out of subnet
             try:
-                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "192.168.1.1"}})
+                helper.handle_request(
+                    {
+                        "action": "set_interface_config",
+                        "interface": iface,
+                        "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "192.168.1.1"},
+                    }
+                )
                 check("networkd rejects gateway out of subnet", False)
             except helper.HelperError as exc:
                 check("networkd rejects gateway out of subnet", exc.error_code == "invalid_input")
             # Validation rejects MTU out of range
             try:
-                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "mtu": 500}})
+                helper.handle_request(
+                    {
+                        "action": "set_interface_config",
+                        "interface": iface,
+                        "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "mtu": 500},
+                    }
+                )
                 check("networkd rejects MTU <576", False)
             except helper.HelperError as exc:
                 check("networkd rejects MTU <576", exc.error_code == "invalid_input")
             # Validation rejects DNS >3
             try:
-                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["1.1.1.1","8.8.8.8","9.9.9.9","4.4.4.4"]}})
+                helper.handle_request(
+                    {
+                        "action": "set_interface_config",
+                        "interface": iface,
+                        "config": {
+                            "dhcp": "static",
+                            "address": "10.0.0.5/24",
+                            "gateway": "10.0.0.1",
+                            "dns": ["1.1.1.1", "8.8.8.8", "9.9.9.9", "4.4.4.4"],
+                        },
+                    }
+                )
                 check("networkd rejects DNS >3", False)
             except helper.HelperError as exc:
                 check("networkd rejects DNS >3", exc.error_code == "invalid_input")
             # Validation rejects bad interface name
             try:
-                helper.handle_request({"action": "set_interface_config", "interface": "eth0!", "config": {"dhcp": "auto"}})
+                helper.handle_request(
+                    {"action": "set_interface_config", "interface": "eth0!", "config": {"dhcp": "auto"}}
+                )
                 check("networkd rejects bad interface name", False)
             except helper.HelperError as exc:
                 check("networkd rejects bad interface name", exc.error_code == "invalid_input")

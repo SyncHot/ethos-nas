@@ -164,14 +164,10 @@ def _call_helper(request: dict, *, timeout: int | None = None) -> dict:
         raise NetworkTimeout("Network helper timed out") from None
     except FileNotFoundError:
         logger.error("Network helper is unavailable (action=%s)", action)
-        raise NetworkUnavailable(
-            "Network helper is unavailable; rerun setup_service.sh once on this server"
-        ) from None
+        raise NetworkUnavailable("Network helper is unavailable; rerun setup_service.sh once on this server") from None
     except OSError as exc:
         logger.error("Network helper could not run (action=%s): %s", action, exc.__class__.__name__)
-        raise NetworkUnavailable(
-            "Network helper is unavailable; rerun setup_service.sh once on this server"
-        ) from None
+        raise NetworkUnavailable("Network helper is unavailable; rerun setup_service.sh once on this server") from None
 
     response = None
     if (result.stdout or "").strip():
@@ -196,9 +192,7 @@ def _call_helper(request: dict, *, timeout: int | None = None) -> dict:
             or "interactive authentication" in lowered
             or "must run as root" in lowered
         ):
-            raise NetworkUnavailable(
-                "Network helper is unavailable; rerun setup_service.sh once on this server"
-            )
+            raise NetworkUnavailable("Network helper is unavailable; rerun setup_service.sh once on this server")
         raise NetworkBadGateway("Network operation failed")
     if not isinstance(response, dict) or response.get("ok") is not True:
         logger.error("Network helper returned invalid data (action=%s)", action)
