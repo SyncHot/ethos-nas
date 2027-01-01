@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T21:45:59+00:00",
+  "generated_at": "2027-01-01T22:31:26+00:00",
   "latest": {
-    "version": "2.113.11",
-    "git_sha": "00875296",
-    "git_sha_full": "00875296fa8b59ea46530a8b0a2e309131f160db",
-    "build": 2104,
-    "released_at": "2027-01-01T21:45:59+00:00",
-    "notes": "v2.113.11: chore(#981): commit leftover ticket changes; fix(ui): add missing icons globe/power/key/cloud and replace files with folder (#981)",
-    "artifact": "dist/v2.113.11.tar.gz",
-    "sha256": "3812219e2936b326b1144a59095e0b4193ac68362d54f4c710ab8d7cee161764",
-    "artifact_size": 14876890
+    "version": "2.113.12",
+    "git_sha": "9194637b",
+    "git_sha_full": "9194637b41a7f284f05841fee0051cff42460a61",
+    "build": 2110,
+    "released_at": "2027-01-01T22:31:26+00:00",
+    "notes": "v2.113.12: chore(#982): commit leftover ticket changes; test(fim): add behavioral UI test for showConfirm/emptyState (#982); fix(fim): add logger imports to satisfy frontend catch logging guard (#982)",
+    "artifact": "dist/v2.113.12.tar.gz",
+    "sha256": "023baeec2a50579c69bcda356afb99f300644ede31ff8d8cf915adf094f5ba4a",
+    "artifact_size": 14879071
   },
   "releases": [
+    {
+      "version": "2.113.12",
+      "git_sha": "9194637b",
+      "git_sha_full": "9194637b41a7f284f05841fee0051cff42460a61",
+      "build": 2110,
+      "released_at": "2027-01-01T22:31:26+00:00",
+      "notes": "v2.113.12: chore(#982): commit leftover ticket changes; test(fim): add behavioral UI test for showConfirm/emptyState (#982); fix(fim): add logger imports to satisfy frontend catch logging guard (#982)",
+      "artifact": "dist/v2.113.12.tar.gz",
+      "sha256": "023baeec2a50579c69bcda356afb99f300644ede31ff8d8cf915adf094f5ba4a",
+      "artifact_size": 14879071
+    },
     {
       "version": "2.113.11",
       "git_sha": "00875296",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.107.0.tar.gz",
       "sha256": "bbaa035c8e514fbdf71fef75994b7c682fdce78e57996bf7678aed3b6c3fc451",
       "artifact_size": 14845286
-    },
-    {
-      "version": "2.106.0",
-      "git_sha": "d1d07af4",
-      "git_sha_full": "d1d07af437362110bd9d0417f610f47222c77c3f",
-      "build": 1992,
-      "released_at": "2027-01-01T10:26:43+00:00",
-      "notes": "v2.106.0: chore(#955): commit leftover ticket changes; feat(network): systemd-networkd IPv4/DNS/gateway/MTU config with rollback (#955)",
-      "artifact": "dist/v2.106.0.tar.gz",
-      "sha256": "75282bfb2b8a897ad476e3baa022d999027d41c5d371516cb5e537147414ac82",
-      "artifact_size": 14842577
     }
   ]
 }
