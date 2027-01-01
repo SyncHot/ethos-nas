@@ -22,11 +22,13 @@ from backend.routers.auth import _create_token  # noqa: E402
 
 DATA = "/tmp/ethos-fim-ui-behavior-simple"
 os.makedirs(DATA, exist_ok=True)
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "fim-ui-behavior-simple",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "fim-ui-behavior-simple",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 
 FAILURES = []
 
