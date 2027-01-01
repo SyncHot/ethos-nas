@@ -1111,10 +1111,31 @@ async def share_target_post(request: Request) -> dict:
             import urllib.request
             import urllib.parse
             import asyncio
+            import socket
+            from backend.services.download_urls import is_blocked_ip
 
             url_str = str(url)
-            # Derive filename from URL
             parsed = urllib.parse.urlparse(url_str)
+            # Validate scheme
+            if parsed.scheme.lower() not in ("http", "https"):
+                raise HTTPException(status_code=400, detail="Only http/https URLs are allowed")
+            # Validate host presence
+            host = parsed.hostname
+            if not host:
+                raise HTTPException(status_code=400, detail="URL must include a host")
+            # Resolve DNS and reject private/loopback/link-local IPs
+            try:
+                infos = socket.getaddrinfo(host, None)
+            except OSError as exc:
+                raise HTTPException(status_code=400, detail=f"Cannot resolve download host: {exc}") from exc
+            for info in infos:
+                ip = str(info[4][0])
+                if is_blocked_ip(ip):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Downloads from private, loopback or link-local addresses are not allowed",
+                    )
+            # Derive filename from URL
             fname = os.path.basename(parsed.path) or "shared_file"
             fname = fname.split("?")[0]
             if not fname:
@@ -1124,14 +1145,32 @@ async def share_target_post(request: Request) -> dict:
             if dest.exists():
                 dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
 
-            # Download in thread to avoid blocking
+            MAX_SHARE_URL_SIZE = 100 * 1024 * 1024  # 100 MiB
+            DOWNLOAD_TIMEOUT = 30  # seconds
+
             def _download():
-                urllib.request.urlretrieve(url_str, dest)
+                with urllib.request.urlopen(url_str, timeout=DOWNLOAD_TIMEOUT) as resp:
+                    total = 0
+                    with open(dest, "wb") as out:
+                        while True:
+                            chunk = resp.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            if total > MAX_SHARE_URL_SIZE:
+                                try:
+                                    os.remove(dest)
+                                except OSError:  # best-effort cleanup — nothing to report
+                                    pass
+                                raise ValueError("File too large")
+                            out.write(chunk)
                 return str(dest)
 
-            saved_file = await asyncio.to_thread(_download)
+            saved_file = await asyncio.wait_for(asyncio.to_thread(_download), timeout=DOWNLOAD_TIMEOUT + 10)
             saved.append(saved_file)
             download_added = True
+        except HTTPException:
+            raise
         except Exception as exc:
             # Log error for diagnostics
             import logging
