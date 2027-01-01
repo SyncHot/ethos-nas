@@ -128,22 +128,32 @@ def main() -> int:
             group = page.locator('div[role="group"][aria-label="Minimum log level"]')
             check("level chips wrapped in role=group with aria-label", group.count() == 1)
 
-            pressed_all = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')")
+            pressed_all = page.evaluate(
+                "() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')"
+            )
             check("active level chip has aria-pressed=true", pressed_all == "true")
 
-            pressed_info = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')")
+            pressed_info = page.evaluate(
+                "() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')"
+            )
             check("inactive level chip has aria-pressed=false", pressed_info == "false")
 
             # Click info chip and verify aria-pressed flips
             page.click('[data-testid="logs-level-info"]')
             page.wait_for_timeout(300)
-            pressed_all_after = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')")
-            pressed_info_after = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')")
+            pressed_all_after = page.evaluate(
+                "() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')"
+            )
+            pressed_info_after = page.evaluate(
+                "() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')"
+            )
             check("aria-pressed flips after chip click (All → false)", pressed_all_after == "false")
             check("aria-pressed flips after chip click (Info → true)", pressed_info_after == "true")
 
             # Source button aria-current
-            current = page.evaluate("() => document.querySelector('.logs-src-btn.active')?.getAttribute('aria-current')")
+            current = page.evaluate(
+                "() => document.querySelector('.logs-src-btn.active')?.getAttribute('aria-current')"
+            )
             check("active source button has aria-current=true", current == "true")
 
             # ── 1. Pill reflects real state after load (#97) ────────────────
@@ -162,19 +172,21 @@ def main() -> int:
                 )
                 check("pill leaves 'Loading…' after first load (#97)", True)
             except Exception:
-                check("pill leaves 'Loading…' after first load (#97)", False,
-                      f"pill={pill.inner_text() if pill.count() else 'missing'}")
+                check(
+                    "pill leaves 'Loading…' after first load (#97)",
+                    False,
+                    f"pill={pill.inner_text() if pill.count() else 'missing'}",
+                )
 
             # Source switch keeps the pill truthful (journal source → line count).
             page.click('[data-testid="logs-level-all"]')
             page.wait_for_timeout(1500)
-            check("pill updates after level switch (#97)",
-                  "Loading" not in (pill.inner_text() if pill.count() else ""))
+            check("pill updates after level switch (#97)", "Loading" not in (pill.inner_text() if pill.count() else ""))
 
             # ── 2. Empty Export is not silent (#97) ─────────────────────────
             # A filter that matches nothing leaves zero exportable rows —
             # Export must toast instead of silently doing nothing.
-            page.fill('[data-testid="logs-search"]', 'zzz-no-match-zzz')
+            page.fill('[data-testid="logs-search"]', "zzz-no-match-zzz")
             page.wait_for_timeout(800)
             page.click('[data-testid="logs-export"]')
             try:
@@ -186,24 +198,20 @@ def main() -> int:
             # ── 3. Clear failure logs + surfaces (#97) ──────────────────────
             src = (ROOT / "frontend" / "static" / "apps" / "logs.js").read_text(encoding="utf-8")
             # Strip comments before the scan — a comment may mention console.warn.
-            code_only = "\n".join(
-                line for line in src.splitlines() if not line.strip().startswith(("//", "*", "/*"))
-            )
+            code_only = "\n".join(line for line in src.splitlines() if not line.strip().startswith(("//", "*", "/*")))
             check("no bare console.warn left in logs.js (#97)", "console.warn" not in code_only)
-            check("_clear failure uses logError (#97)",
-                  "logError('Logs: clearing failed'" in src)
-            check("_clear failure notifies the user (#97)",
-                  "Could not clear logs" in src)
-            check("empty Export notifies the user (#97)",
-                  "Nothing to export" in src)
+            check("_clear failure uses logError (#97)", "logError('Logs: clearing failed'" in src)
+            check("_clear failure notifies the user (#97)", "Could not clear logs" in src)
+            check("empty Export notifies the user (#97)", "Nothing to export" in src)
 
             # ── 4. Live stream does not hijack scroll position (#95) ────────
             # Source read: `_appendLine` must only auto-scroll when the list is
             # already at (or near) the bottom.
             src2 = (ROOT / "frontend" / "static" / "apps" / "logs.js").read_text(encoding="utf-8")
-            check("_appendLine guards stick-to-bottom (#95)",
-                  "if (nearBottom) list.scrollTop = list.scrollHeight;" in src2
-                  and "STICK_BOTTOM_PX" in src2)
+            check(
+                "_appendLine guards stick-to-bottom (#95)",
+                "if (nearBottom) list.scrollTop = list.scrollHeight;" in src2 and "STICK_BOTTOM_PX" in src2,
+            )
 
             # Behavioural probe: with rows present, scroll up and append a line
             # through the app's own code path — scrollTop must stay put.
@@ -233,11 +241,11 @@ def main() -> int:
                 }"""
             )
             if scrolled is None:
-                check("scroll-up stays stable during stream (#95)", False,
-                      "not enough rows in the list to probe")
+                check("scroll-up stays stable during stream (#95)", False, "not enough rows in the list to probe")
             else:
-                check("scroll-up stays stable during stream (#95)",
-                      scrolled["after"] == scrolled["before"], str(scrolled))
+                check(
+                    "scroll-up stays stable during stream (#95)", scrolled["after"] == scrolled["before"], str(scrolled)
+                )
 
             # ── 5. Pause button and Live checkbox stay in sync (#94) ────────
             pause_btn = page.locator('[data-testid="logs-pause"]')
@@ -246,15 +254,15 @@ def main() -> int:
             pause_btn.click()
             page.wait_for_timeout(600)
             check("pause unchecks the Live checkbox (#94)", not live_box.is_checked())
-            check("pause button reads Resume (#94)",
-                  "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""))
+            check("pause button reads Resume (#94)", "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""))
             live_box.check()
             page.wait_for_timeout(600)
-            check("re-ticking Live restores the Pause label (#94)",
-                  "Pause" in (pause_btn.inner_text() if pause_btn.count() else "")
-                  and not "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""))
-            check("single render path _setLive exists (#94)",
-                  "function _setLive(state, live)" in src2)
+            check(
+                "re-ticking Live restores the Pause label (#94)",
+                "Pause" in (pause_btn.inner_text() if pause_btn.count() else "")
+                and not "Resume" in (pause_btn.inner_text() if pause_btn.count() else ""),
+            )
+            check("single render path _setLive exists (#94)", "function _setLive(state, live)" in src2)
 
             check("no page errors", not errors, "; ".join(errors[:3]))
 
