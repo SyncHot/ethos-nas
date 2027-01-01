@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T17:00:51+00:00",
+  "generated_at": "2027-01-01T17:14:48+00:00",
   "latest": {
-    "version": "2.113.3",
-    "git_sha": "d14396b3",
-    "git_sha_full": "d14396b3901589263ece62619d13e5d394a69ddb",
-    "build": 2060,
-    "released_at": "2027-01-01T17:00:51+00:00",
-    "notes": "v2.113.3: fix(network): a11y labels, canvas aria, inline styles removal, WoL retry+colspan (#952)",
-    "artifact": "dist/v2.113.3.tar.gz",
-    "sha256": "7dc79cae55d7c20fd17c69f57aebefe272b9ed8c8a8f3899dfae71d26861a74f",
-    "artifact_size": 14867358
+    "version": "2.113.4",
+    "git_sha": "dd4812e1",
+    "git_sha_full": "dd4812e15aad9096bed56902d698baead58c5755",
+    "build": 2063,
+    "released_at": "2027-01-01T17:14:48+00:00",
+    "notes": "v2.113.4: fix(a11y): restore focus and trap Tab in command palette (#977)",
+    "artifact": "dist/v2.113.4.tar.gz",
+    "sha256": "64ac9a5ce5b3ce6a210bf55ad5429e9fcbf13a89bec5d6232e859db05e8fabb5",
+    "artifact_size": 14867844
   },
   "releases": [
+    {
+      "version": "2.113.4",
+      "git_sha": "dd4812e1",
+      "git_sha_full": "dd4812e15aad9096bed56902d698baead58c5755",
+      "build": 2063,
+      "released_at": "2027-01-01T17:14:48+00:00",
+      "notes": "v2.113.4: fix(a11y): restore focus and trap Tab in command palette (#977)",
+      "artifact": "dist/v2.113.4.tar.gz",
+      "sha256": "64ac9a5ce5b3ce6a210bf55ad5429e9fcbf13a89bec5d6232e859db05e8fabb5",
+      "artifact_size": 14867844
+    },
     {
       "version": "2.113.3",
       "git_sha": "d14396b3",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.101.0.tar.gz",
       "sha256": "d6daf335e50ff172431b3b532793f47173b8559a7b509b1048bddc8f2be66061",
       "artifact_size": 14826662
-    },
-    {
-      "version": "2.100.0",
-      "git_sha": "91966a02",
-      "git_sha_full": "91966a0281f431f078af1b7700ab0e7915a06b86",
-      "build": 1939,
-      "released_at": "2026-12-31T21:17:04+00:00",
-      "notes": "v2.100.0: chore(#690): commit leftover ticket changes; feat(podcast): replace placeholder test with real behavioral test (#690); chore(#690): commit leftover ticket changes",
-      "artifact": "dist/v2.100.0.tar.gz",
-      "sha256": "0a51f4658ba88b0018af329216eb16c038f6a8e3ce4e1f23ffc0e15606e713ee",
-      "artifact_size": 14824668
     }
   ]
 }
