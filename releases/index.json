@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T10:55:05+00:00",
+  "generated_at": "2027-01-01T11:09:08+00:00",
   "latest": {
-    "version": "2.108.0",
-    "git_sha": "b5c4aee1",
-    "git_sha_full": "b5c4aee1b0e5918c8e63a87b6dfa9a6ef31d5eea",
-    "build": 2000,
-    "released_at": "2027-01-01T10:55:05+00:00",
-    "notes": "v2.108.0: chore(#945): commit leftover ticket changes; feat(docker): add networks API endpoints (#945)",
-    "artifact": "dist/v2.108.0.tar.gz",
-    "sha256": "73ef879f50c542d276117713529e41b24fec7840394d10decca74093e9ea8608",
-    "artifact_size": 14847358
+    "version": "2.108.1",
+    "git_sha": "1651ded6",
+    "git_sha_full": "1651ded69f24cc554e4d9730341a68c84b40b780",
+    "build": 2004,
+    "released_at": "2027-01-01T11:09:08+00:00",
+    "notes": "v2.108.1: chore(#942): commit leftover ticket changes; fix(compose): combine stdout+stderr in run_project_action output (#942)",
+    "artifact": "dist/v2.108.1.tar.gz",
+    "sha256": "0cb16b43ae020cf446e3625848aae23cb6150d045d683e52d4337819f2056b85",
+    "artifact_size": 14848516
   },
   "releases": [
+    {
+      "version": "2.108.1",
+      "git_sha": "1651ded6",
+      "git_sha_full": "1651ded69f24cc554e4d9730341a68c84b40b780",
+      "build": 2004,
+      "released_at": "2027-01-01T11:09:08+00:00",
+      "notes": "v2.108.1: chore(#942): commit leftover ticket changes; fix(compose): combine stdout+stderr in run_project_action output (#942)",
+      "artifact": "dist/v2.108.1.tar.gz",
+      "sha256": "0cb16b43ae020cf446e3625848aae23cb6150d045d683e52d4337819f2056b85",
+      "artifact_size": 14848516
+    },
     {
       "version": "2.108.0",
       "git_sha": "b5c4aee1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.96.0.tar.gz",
       "sha256": "5762d5feb985cd2a7321dde1778ea109a861d452ff6a31c710c6e8069841ea27",
       "artifact_size": 14810931
-    },
-    {
-      "version": "2.95.1",
-      "git_sha": "4b2d940",
-      "git_sha_full": "4b2d9408677f4049ec30fce058b382c7f23ee559",
-      "build": 1866,
-      "released_at": "2026-12-31T10:34:02+00:00",
-      "notes": "Terminal: scrollback history restored on attach; downloads: faster, accurate torrent validation",
-      "artifact": "dist/v2.95.1.tar.gz",
-      "sha256": "7e0ef923a60a621d8ff4d37119884bdf18f234235e335e0ca6dcca559328a645",
-      "artifact_size": 14805352
     }
   ]
 }
