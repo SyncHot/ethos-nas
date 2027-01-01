@@ -432,6 +432,40 @@ def _finish_op(op: dict) -> None:
         logger.debug("Notification emit failed: %s", exc)
 
 
+def _copy_tree_skip_symlinks(src: str, dst: str, op: dict) -> None:
+    """Recursively copy src to dst, skipping symlinks and escaping realpaths.
+
+    Used by copy/move workers to avoid following symlinks that could escape the
+    allowed roots. Symlinked files/dirs are omitted entirely.
+    """
+    for root, dirs, files in os.walk(src, followlinks=False):
+        # Prevent descending into symlinked directories
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        rel_root = os.path.relpath(root, src)
+        dest_root = os.path.join(dst, rel_root) if rel_root != "." else dst
+        try:
+            os.makedirs(dest_root, exist_ok=True)
+        except OSError:
+            # Best-effort: skip this directory if it cannot be created
+            logger.debug("Could not create dest dir %s: %s", dest_root, "OSError")
+            continue
+        for fname in files:
+            fpath = os.path.join(root, fname)
+            if os.path.islink(fpath):
+                logger.debug("Skipping symlink file in copy: %s", fpath)
+                continue
+            # Ensure the real path stays under src (defense in depth)
+            try:
+                real_fpath = os.path.realpath(fpath)
+                real_src = os.path.realpath(src)
+                if not (real_fpath == real_src or real_fpath.startswith(real_src + os.sep)):
+                    logger.debug("Skipping file with realpath outside src: %s", fpath)
+                    continue
+            except OSError:
+                continue
+            _copy_file_with_progress(fpath, os.path.join(dest_root, fname), op)
+
+
 def _copy_worker(op: dict) -> None:
     """Blocking copy loop — runs in a worker thread.
 
@@ -454,7 +488,7 @@ def _copy_worker(op: dict) -> None:
         dst = _unique_dest(dest_dir, name)
         try:
             if os.path.isdir(src):
-                shutil.copytree(src, dst, copy_function=_progress_copy_function(op), symlinks=True)
+                _copy_tree_skip_symlinks(src, dst, op)
             else:
                 _copy_file_with_progress(src, dst, op)
             op["details"].append({"name": os.path.basename(dst), "status": "ok"})
@@ -495,7 +529,7 @@ def _move_worker(op: dict) -> None:
                 try:
                     os.rename(src, dst)
                 except OSError:
-                    shutil.copytree(src, dst, copy_function=_progress_copy_function(op), symlinks=True)
+                    _copy_tree_skip_symlinks(src, dst, op)
                     shutil.rmtree(src)
             else:
                 try:
