@@ -134,7 +134,10 @@ def _initial_state():
             },
         ],
     }
-    return {"conn": conn, "scan": scan, "peers": peers, "fail_scan": False, "saved_fail_once": set()}
+    bonds = [{"name": "bond0", "mode": "active-backup", "slaves": ["eth0", "eth1"], "mtu": 1500}]
+    vlans = [{"name": "vlan100", "parent": "eth0", "vid": 100, "mtu": 1500}]
+    routes = [{"id": "r1", "dst": "10.0.0.0/24", "gateway": "192.168.1.1", "dev": "eth0"}]
+    return {"conn": conn, "scan": scan, "peers": peers, "bonds": bonds, "vlans": vlans, "routes": routes, "fail_scan": False, "saved_fail_once": set()}
 
 
 def _state_after_connect(state, ssid, security):
@@ -222,6 +225,24 @@ def _install_routes(page, state, role="admin", requests=None):
             return ok({"samples": []})
         if path == "/api/network/peers":
             return ok(state["peers"])
+        if path == "/api/network/bonds":
+            return ok({"bonds": state.get("bonds", [])})
+        if path.startswith("/api/network/bonds/"):
+            name = path.split("/")[-1]
+            state["bonds"] = [b for b in state.get("bonds", []) if b["name"] != name]
+            return ok({})
+        if path == "/api/network/vlans":
+            return ok({"vlans": state.get("vlans", [])})
+        if path.startswith("/api/network/vlans/"):
+            name = path.split("/")[-1]
+            state["vlans"] = [v for v in state.get("vlans", []) if v["name"] != name]
+            return ok({})
+        if path == "/api/network/routes":
+            return ok({"routes": state.get("routes", [])})
+        if path.startswith("/api/network/routes/"):
+            rid = path.split("/")[-1]
+            state["routes"] = [r for r in state.get("routes", []) if r["id"] != rid]
+            return ok({})
         if path == "/api/network/wifi/networks":
             if state["fail_scan"]:
                 return ok({"detail": "Scan failed"}, status=503)
@@ -628,6 +649,36 @@ def main() -> int:
                 )
                 check("no unexpected JS errors in peers flow", not peers_errors, str(peers_errors[:3]))
                 ctx_peers.close()
+
+                # ── Bonds/VLANs/Routes UI ───────────────────────────────────
+                state_adv = _initial_state()
+                adv_requests = []
+                ctx_adv = browser.new_context(viewport={"width": 1440, "height": 1000})
+                page_adv = ctx_adv.new_page()
+                adv_errors = []
+                page_adv.on("pageerror", lambda e: adv_errors.append(str(e)))
+                _open_network(page_adv, base, state_adv, requests=adv_requests)
+                page_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
+                check("admin sees Add bond button", page_adv.locator('#netBondsAdd').count() == 1)
+                check("admin sees Add VLAN button", page_adv.locator('#netVlansAdd').count() == 1)
+                check("admin sees Add route button", page_adv.locator('#netRoutesAdd').count() == 1)
+                check("bond row has Delete button", page_adv.locator('[data-action="bond-delete"]').count() == 1)
+                check("vlan row has Delete button", page_adv.locator('[data-action="vlan-delete"]').count() == 1)
+                check("route row has Delete button", page_adv.locator('[data-action="route-delete"]').count() == 1)
+                # non-admin
+                state_user_adv = _initial_state()
+                user_requests_adv = []
+                ctx_user_adv = browser.new_context(viewport={"width": 1280, "height": 900})
+                page_user_adv = ctx_user_adv.new_page()
+                user_errors_adv = []
+                page_user_adv.on("pageerror", lambda e: user_errors_adv.append(str(e)))
+                _open_network(page_user_adv, base, state_user_adv, role="user", requests=user_requests_adv)
+                page_user_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
+                check("non-admin does not see Add bond button", page_user_adv.locator('#netBondsAdd').count() == 0)
+                check("non-admin does not see Delete buttons", page_user_adv.locator('[data-action="bond-delete"]').count() == 0)
+                check("no unexpected JS errors in advanced UI flow", not adv_errors and not user_errors_adv, str((adv_errors + user_errors_adv)[:3]))
+                ctx_adv.close()
+                ctx_user_adv.close()
 
                 # ── Mobile layout ───────────────────────────────────────────
                 state_mobile = _initial_state()
