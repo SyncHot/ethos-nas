@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.111.0] - 2027-01-01
+
+### Changed
+
+- fix(ci): raise network.js size budget for sections rail (#951)
+- feat(network): split Network app into 5 sections with rail (#951)
+
 ## [2.110.0] - 2027-01-01
 
 ### Changed
