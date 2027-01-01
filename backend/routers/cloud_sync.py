@@ -17,6 +17,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from backend.routers.auth import require_admin
 from backend.services import path_scope
 from backend.services.cloud_sync_store import (
     add_schedule,
@@ -32,7 +33,7 @@ from backend.services.cloud_sync_service import list_remotes, sync_schedule, tes
 from backend.services.backup_proc import OperationHandle
 
 logger = logging.getLogger("ethos-nas.routers.cloud_sync")
-router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
+router = APIRouter(dependencies=[Depends(require_admin), Depends(path_scope.scope_request)])
 
 
 class ScheduleCreate(BaseModel):
