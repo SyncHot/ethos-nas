@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T13:02:37+00:00",
+  "generated_at": "2027-01-01T13:18:01+00:00",
   "latest": {
-    "version": "2.108.6",
-    "git_sha": "f21f8363",
-    "git_sha_full": "f21f836310ae1afc2ae4909091b1feb4be907d49",
-    "build": 2027,
-    "released_at": "2027-01-01T13:02:37+00:00",
-    "notes": "v2.108.6: chore(#948): commit leftover ticket changes; fix(network): improve shell injection test with monkeypatch (#948); chore(#948): commit leftover ticket changes",
-    "artifact": "dist/v2.108.6.tar.gz",
-    "sha256": "657fc5a3ab94d78915d546f41de8074e080286a9698a815fe07b2514ea70afae",
-    "artifact_size": 14853731
+    "version": "2.109.0",
+    "git_sha": "5c10429d",
+    "git_sha_full": "5c10429d99cad2c344e7ee22bc684492941d3e80",
+    "build": 2032,
+    "released_at": "2027-01-01T13:18:01+00:00",
+    "notes": "v2.109.0: fix(network): raise frontend size budget for network.js QoS UI (#957); chore(#957): commit leftover ticket changes; feat(network): add QoS bandwidth limits per interface (#957)",
+    "artifact": "dist/v2.109.0.tar.gz",
+    "sha256": "6482a2b16c9067f9b0f53d53e7a537b2fddd51f88abee06ec3c17f7b54d9ec61",
+    "artifact_size": 14859085
   },
   "releases": [
+    {
+      "version": "2.109.0",
+      "git_sha": "5c10429d",
+      "git_sha_full": "5c10429d99cad2c344e7ee22bc684492941d3e80",
+      "build": 2032,
+      "released_at": "2027-01-01T13:18:01+00:00",
+      "notes": "v2.109.0: fix(network): raise frontend size budget for network.js QoS UI (#957); chore(#957): commit leftover ticket changes; feat(network): add QoS bandwidth limits per interface (#957)",
+      "artifact": "dist/v2.109.0.tar.gz",
+      "sha256": "6482a2b16c9067f9b0f53d53e7a537b2fddd51f88abee06ec3c17f7b54d9ec61",
+      "artifact_size": 14859085
+    },
     {
       "version": "2.108.6",
       "git_sha": "f21f8363",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.5.tar.gz",
       "sha256": "15e4b5ed52054b8f5141faa14bb621db1745049d635c3c0e8b3d69bd40f23a7b",
       "artifact_size": 14816939
-    },
-    {
-      "version": "2.97.4",
-      "git_sha": "35f7eae8",
-      "git_sha_full": "35f7eae8059503ec18944bb0a8bfa517bda5ca07",
-      "build": 1895,
-      "released_at": "2026-12-31T15:52:07+00:00",
-      "notes": "v2.97.4: chore(#896): commit leftover ticket changes; fix(services): pyright type fixes for push, nfs, password_policy, tmdb, build_podcast_catalog (#896)",
-      "artifact": "dist/v2.97.4.tar.gz",
-      "sha256": "31c5f8254d986ab5ad7ddff44ce865a3a32192617a75f919e968fcfa1a8b6ac3",
-      "artifact_size": 14816556
     }
   ]
 }
