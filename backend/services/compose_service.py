@@ -336,4 +336,16 @@ def run_project_action(client, name: str, action: str, containers) -> dict:
 
     record_location(name, working_dir, config_files)
     emit_event("info", f"Compose project {action}", name, source="docker")
-    return {"ok": True, "project": name, "action": action, "output": (proc.stdout or "").strip()[-400:]}
+    # Docker Compose v2 writes progress/status (e.g. "Container … Recreated") to stderr,
+    # not stdout. Combine both streams and keep a sensible limit after combination.
+    combined = "\n".join(filter(None, [proc.stdout or "", proc.stderr or ""]))
+    combined = combined.strip()
+    # Keep up to 4000 chars total, preserving the start (where Recreated often appears)
+    # and the end. If longer, keep head + tail with ellipsis.
+    if len(combined) > 4000:
+        head = combined[:2000]
+        tail = combined[-2000:]
+        output = f"{head}\n... (truncated {len(combined)-4000} chars) ...\n{tail}"
+    else:
+        output = combined
+    return {"ok": True, "project": name, "action": action, "output": output}
