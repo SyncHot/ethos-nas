@@ -662,7 +662,7 @@ def logout() -> JSONResponse:
     password change or API-key regeneration to revoke those (audit S8/S9).
     """
     response = JSONResponse({"ok": True})
-    response.delete_cookie(AUTH_COOKIE, path="/)")
+    response.delete_cookie(AUTH_COOKIE, path="/")
     return response
 
 
