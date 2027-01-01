@@ -29,15 +29,19 @@ USER = "marcin"
 BASE_DIR = Path("/home") / USER / "Downloads"
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def _hdr(token):
     return {"Authorization": "Bearer " + token}
+
 
 client = TestClient(app)
 results = []
 
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}{' — ' + detail if not ok else ''}")
+
 
 token = _create_token("1", USER, "user")
 headers = _hdr(token)
@@ -64,6 +68,7 @@ check("192.168.0.1 URL returns 400", r4.status_code == 400, f"status {r4.status_
 
 # Cleanup
 import shutil
+
 shutil.rmtree(BASE_DIR, ignore_errors=True)
 shutil.rmtree(DATA, ignore_errors=True)
 
