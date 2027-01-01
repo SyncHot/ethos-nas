@@ -35,12 +35,12 @@ class BindRequest(BaseModel):
     cert_id: str
 
 
-@router.get("/api/certificates")
+@router.get("")
 async def list_certificates(_: Any = Depends(require_admin)) -> List[Dict[str, Any]]:
     return cert_manager_service.list_certs()
 
 
-@router.get("/api/certificates/{cert_id}")
+@router.get("/{cert_id}")
 async def get_certificate(cert_id: str, _: Any = Depends(require_admin)) -> Dict[str, Any]:
     cert = cert_manager_service.get_cert(cert_id)
     if not cert:
@@ -48,7 +48,7 @@ async def get_certificate(cert_id: str, _: Any = Depends(require_admin)) -> Dict
     return cert
 
 
-@router.post("/api/certificates/import")
+@router.post("/import")
 async def import_certificate(
     file: UploadFile = File(...),
     service: str = "",
@@ -68,13 +68,13 @@ async def import_certificate(
     return {"id": entry["id"], "names": entry["names"], "days_left": entry["days_left"]}
 
 
-@router.post("/api/certificates/acme/request")
+@router.post("/acme/request")
 async def request_acme(req: ACMERequest, _: Any = Depends(require_admin)):
     entry = cert_manager_service.request_acme(req.domain, req.service)
     return entry
 
 
-@router.post("/api/certificates/{cert_id}/bind")
+@router.post("/{cert_id}/bind")
 async def bind_certificate(cert_id: str, req: BindRequest, _: Any = Depends(require_admin)):
     if cert_id != req.cert_id:
         raise HTTPException(status_code=400, detail="cert_id mismatch")
@@ -86,11 +86,11 @@ async def bind_certificate(cert_id: str, req: BindRequest, _: Any = Depends(requ
     return {"service": req.service, "cert_id": cert_id}
 
 
-@router.get("/api/certificates/expiring")
+@router.get("/expiring")
 async def expiring_certificates(threshold: int = 30, _: Any = Depends(require_admin)):
     return cert_manager_service.check_expiring(threshold)
 
 
-@router.get("/api/certificates/bindings")
-async def list_bindings(_: Any = Depends(require_admin)):
+@router.get("/bindings")
+async def list_bindings(_: Any = Depends(require_admin)): 
     return cert_manager_service.get_bindings()
