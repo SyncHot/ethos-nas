@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T16:15:28+00:00",
+  "generated_at": "2027-01-01T16:30:00+00:00",
   "latest": {
-    "version": "2.113.0",
-    "git_sha": "62641035",
-    "git_sha_full": "62641035487b2249e3bcfa416af4254677a82099",
-    "build": 2050,
-    "released_at": "2027-01-01T16:15:28+00:00",
-    "notes": "v2.113.0: chore(#954): commit leftover ticket changes; feat(network): classify interfaces, hide virtual, sort physical first (#954)",
-    "artifact": "dist/v2.113.0.tar.gz",
-    "sha256": "99305d9c8964447d73e09398484d6ac06756d307d7d6bdaf5d7c721b118384c4",
-    "artifact_size": 14865407
+    "version": "2.113.1",
+    "git_sha": "e92fef1c",
+    "git_sha_full": "e92fef1ca72ab1ea328f0c408efb0ccccc936b01",
+    "build": 2053,
+    "released_at": "2027-01-01T16:30:00+00:00",
+    "notes": "v2.113.1: fix(a11y): App Drawer dialog semantics, focus trap and accessible name (#975)",
+    "artifact": "dist/v2.113.1.tar.gz",
+    "sha256": "72c4defd691fbe89c921020946c951f75a7109452a446f4ce790fd0ff11240dc",
+    "artifact_size": 14865843
   },
   "releases": [
+    {
+      "version": "2.113.1",
+      "git_sha": "e92fef1c",
+      "git_sha_full": "e92fef1ca72ab1ea328f0c408efb0ccccc936b01",
+      "build": 2053,
+      "released_at": "2027-01-01T16:30:00+00:00",
+      "notes": "v2.113.1: fix(a11y): App Drawer dialog semantics, focus trap and accessible name (#975)",
+      "artifact": "dist/v2.113.1.tar.gz",
+      "sha256": "72c4defd691fbe89c921020946c951f75a7109452a446f4ce790fd0ff11240dc",
+      "artifact_size": 14865843
+    },
     {
       "version": "2.113.0",
       "git_sha": "62641035",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.98.0.tar.gz",
       "sha256": "136eb762a3d3ca7353db09c5388634be4da7960e6a25c01c6a94f5f4ba303f93",
       "artifact_size": 14820442
-    },
-    {
-      "version": "2.97.9",
-      "git_sha": "71a3a94f",
-      "git_sha_full": "71a3a94fe86ce8209b937b4d5bad1704273b9eaa",
-      "build": 1920,
-      "released_at": "2026-12-31T18:27:10+00:00",
-      "notes": "v2.97.9: fix(issue-898): improve notifications_service emit_event dummy return; fix(issue-898): pyright type fixes for test files (63 errors)",
-      "artifact": "dist/v2.97.9.tar.gz",
-      "sha256": "c01ec62775e1fb975c5deb17d4b77949d41520112b5bd2ad20d980d356bd9b25",
-      "artifact_size": 14819264
     }
   ]
 }
