@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.15] - 2027-01-02
+
+### Changed
+
+- chore(#1129): commit leftover ticket changes
+- fix(cloud-sync): restrict API to admin only (#1129)
+
 ## [2.113.14] - 2027-01-01
 
 ### Changed
