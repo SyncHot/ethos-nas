@@ -473,6 +473,15 @@ else
     fi
 fi
 
+# Ensure core USB filesystem tooling is present on existing hosts.
+# Non-blocking: apt failures are logged but do not abort the update.
+if [ -x /usr/local/bin/ethos-usb-baseline ]; then
+    step "provision" "USB baseline packages"
+    if ! /usr/local/bin/ethos-usb-baseline; then
+        log "WARNING: USB baseline provisioning failed — continuing"
+    fi
+fi
+
 step "restart" "${SERVICE_UNIT}"
 systemctl restart "${SERVICE_UNIT}" || rollback "systemctl restart failed"
 

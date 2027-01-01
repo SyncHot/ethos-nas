@@ -10,7 +10,8 @@
     {"name": "ethos-samba-accounts", "source": "deploy/ethos-samba-accounts"},
     {"name": "ethos-process-kill", "source": "deploy/ethos-process-kill"},
     {"name": "ethos-network", "source": "deploy/ethos-network"},
-    {"name": "ethos-system-deps", "source": "deploy/ethos-system-deps"}
+    {"name": "ethos-system-deps", "source": "deploy/ethos-system-deps"},
+    {"name": "ethos-usb-baseline", "source": "deploy/ethos-usb-baseline"}
   ],
   "unit": {
     "source": "deploy/ethos-nas.service"

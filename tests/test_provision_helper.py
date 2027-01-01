@@ -59,6 +59,7 @@ EXPECTED_HELPERS = {
     "ethos-process-kill",
     "ethos-network",
     "ethos-system-deps",
+    "ethos-usb-baseline",
 }
 
 
@@ -302,6 +303,19 @@ def main() -> int:
         "updater re-provisions on rollback",
         updater.index("/usr/local/bin/ethos-provision") < updater.index('systemctl restart "${SERVICE_UNIT}" || true'),
     )
+    check(
+        "updater calls USB baseline helper after provision",
+        'ethos-usb-baseline' in updater and updater.index('ethos-usb-baseline') > updater.index('step "provision"') and updater.index('ethos-usb-baseline') < updater.index('step "restart"'),
+    )
+    # Verify the USB baseline helper script itself
+    usb_helper = ROOT / "deploy" / "ethos-usb-baseline"
+    check("USB baseline helper exists", usb_helper.is_file())
+    if usb_helper.is_file():
+        usb_text = usb_helper.read_text(encoding="utf-8")
+        for pkg in ("xfsprogs", "btrfs-progs", "ntfs-3g", "dosfstools", "exfatprogs", "parted"):
+            check(f"USB baseline helper lists package {pkg}", pkg in usb_text)
+        check("USB baseline helper is idempotent", "already installed" in usb_text)
+        check("USB baseline helper logs warnings on failure", "WARNING:" in usb_text)
 
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

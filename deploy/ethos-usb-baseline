@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# ethos-usb-baseline — ensure core USB filesystem tooling is installed.
+# Runs as root from ethos-update (privileged). Idempotent, non-blocking.
+# Baseline packages: xfsprogs, btrfs-progs, ntfs-3g, dosfstools, exfatprogs, parted
+set -euo pipefail
+
+PROG="ethos-usb-baseline"
+log() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+
+if [ "$(id -u)" -ne 0 ]; then
+    log "must run as root"
+    exit 1
+fi
+
+PACKAGES=(xfsprogs btrfs-progs ntfs-3g dosfstools exfatprogs parted)
+
+need=0
+for pkg in "${PACKAGES[@]}"; do
+    if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+        need=1
+        break
+    fi
+done
+
+if [ "$need" -eq 0 ]; then
+    log "baseline packages already installed"
+    exit 0
+fi
+
+log "installing baseline USB filesystem packages: ${PACKAGES[*]}"
+
+# apt-get update may fail offline — log and continue
+if ! apt-get update -qq; then
+    log "WARNING: apt-get update failed — continuing without installing baseline packages"
+    exit 0
+fi
+
+# Install packages, never block the update. Log failure but continue.
+if ! DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PACKAGES[@]}"; then
+    log "WARNING: apt-get install failed for baseline packages — will retry next update"
+    exit 0
+fi
+
+log "baseline packages installed successfully"

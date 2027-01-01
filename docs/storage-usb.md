@@ -99,6 +99,14 @@ Now the gap is surfaced instead of hidden:
 
 ### Runbook — install the missing tools
 
+On hosts updated before #918, the baseline packages (`xfsprogs`, `btrfs-progs`,
+`ntfs-3g`, `dosfstools`, `exfatprogs`, `parted`) are now provisioned automatically
+during a core update via the `ethos-usb-baseline` helper (installed by
+`ethos-provision`). The helper is idempotent, non-blocking, and logs warnings on
+apt failure while keeping the service up.
+
+Manual fallback (offline/failed install):
+
 ```bash
 sudo apt-get update
 sudo apt-get install -y xfsprogs btrfs-progs   # provides mkfs.xfs/xfs_admin and btrfs
@@ -106,8 +114,8 @@ sudo apt-get install -y xfsprogs btrfs-progs   # provides mkfs.xfs/xfs_admin and
 
 No EthOS restart is needed — availability is probed per request. After installing,
 refresh the USB tab; the hint disappears and the filesystems become selectable.
-Do **not** add these to `SYSTEM_REQUIREMENTS` or auto-install from `ethos-update`
-(explicitly out of scope for #402 — possible follow-up).
+The automatic provisioning path is documented in `docs/app-store.md` (core baseline)
+and implemented via `deploy/ethos-usb-baseline` + `deploy/ethos-update`.
 
 ## Status
 
