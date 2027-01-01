@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T11:09:08+00:00",
+  "generated_at": "2027-01-01T11:34:20+00:00",
   "latest": {
-    "version": "2.108.1",
-    "git_sha": "1651ded6",
-    "git_sha_full": "1651ded69f24cc554e4d9730341a68c84b40b780",
-    "build": 2004,
-    "released_at": "2027-01-01T11:09:08+00:00",
-    "notes": "v2.108.1: chore(#942): commit leftover ticket changes; fix(compose): combine stdout+stderr in run_project_action output (#942)",
-    "artifact": "dist/v2.108.1.tar.gz",
-    "sha256": "0cb16b43ae020cf446e3625848aae23cb6150d045d683e52d4337819f2056b85",
-    "artifact_size": 14848516
+    "version": "2.108.2",
+    "git_sha": "e97b23a8",
+    "git_sha_full": "e97b23a81117c03a32f51a929cd6a2ebc7908d0b",
+    "build": 2008,
+    "released_at": "2027-01-01T11:34:20+00:00",
+    "notes": "v2.108.2: chore(#947): commit leftover ticket changes; fix(power): add weekly_plan and exceptions to PowerEntryRequest (#947)",
+    "artifact": "dist/v2.108.2.tar.gz",
+    "sha256": "45eae3761316e8afe41d47e07182f4293c63bb3812f5e7813a10a0da73120285",
+    "artifact_size": 14848907
   },
   "releases": [
+    {
+      "version": "2.108.2",
+      "git_sha": "e97b23a8",
+      "git_sha_full": "e97b23a81117c03a32f51a929cd6a2ebc7908d0b",
+      "build": 2008,
+      "released_at": "2027-01-01T11:34:20+00:00",
+      "notes": "v2.108.2: chore(#947): commit leftover ticket changes; fix(power): add weekly_plan and exceptions to PowerEntryRequest (#947)",
+      "artifact": "dist/v2.108.2.tar.gz",
+      "sha256": "45eae3761316e8afe41d47e07182f4293c63bb3812f5e7813a10a0da73120285",
+      "artifact_size": 14848907
+    },
     {
       "version": "2.108.1",
       "git_sha": "1651ded6",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.0.tar.gz",
       "sha256": "5b5dae2b91b8b434eaa1352821ecac9e361a56c77384345abd1effa74f3e4966",
       "artifact_size": 14815926
-    },
-    {
-      "version": "2.96.0",
-      "git_sha": "b9d3347",
-      "git_sha_full": "b9d3347b840bcfe32bd7261f5e5bc696c31a2643",
-      "build": 1871,
-      "released_at": "2026-12-31T11:04:17+00:00",
-      "notes": "System: one-click Ubuntu package repair fixes unfinished apt/dpkg dependencies without removing packages",
-      "artifact": "dist/v2.96.0.tar.gz",
-      "sha256": "5762d5feb985cd2a7321dde1778ea109a861d452ff6a31c710c6e8069841ea27",
-      "artifact_size": 14810931
     }
   ]
 }
