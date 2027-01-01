@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.1] - 2027-01-01
+
+### Changed
+
+- fix(a11y): App Drawer dialog semantics, focus trap and accessible name (#975)
+
 ## [2.113.0] - 2027-01-01
 
 ### Changed
