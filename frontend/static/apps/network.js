@@ -124,6 +124,9 @@ async function loadInterfaces() {
             ${isAdmin() ? _ddnsCard() : ''}
             ${_wolCard()}`);
 
+        document.getElementById('netBondsAdd')?.addEventListener('click', () => _openBondEditor());
+        document.getElementById('netVlansAdd')?.addEventListener('click', () => _openVlanEditor());
+        document.getElementById('netRoutesAdd')?.addEventListener('click', () => _openRouteEditor());
         _wireThroughputWindow(content);
         _wireInterfaceActions(content);
         _wireConnectivityActions(content);
@@ -1211,6 +1214,164 @@ function _routesCard() {
     </section>`;
 }
 
+// Advanced network editors
+async function _openBondEditor() {
+  await showFormModal({
+    title: 'Add bond',
+    confirmLabel: 'Add',
+    bodyHtml: `
+      <div class="ui-field">
+        <label>Name</label>
+        <input class="ui-input" type="text" name="name" maxlength="64" placeholder="bond0" aria-label="Bond name" data-testid="net-bond-name">
+      </div>
+      <div class="ui-field">
+        <label>Mode</label>
+        <input class="ui-input" type="text" name="mode" maxlength="32" placeholder="active-backup" aria-label="Bond mode" data-testid="net-bond-mode">
+      </div>
+      <div class="ui-field">
+        <label>Slaves (comma-separated)</label>
+        <input class="ui-input" type="text" name="slaves" maxlength="256" placeholder="eth0, eth1" aria-label="Bond slaves" data-testid="net-bond-slaves">
+      </div>
+      <div class="ui-field">
+        <label>MTU (optional)</label>
+        <input class="ui-input" type="number" name="mtu" min="576" max="9000" placeholder="1500" aria-label="Bond MTU" data-testid="net-bond-mtu">
+      </div>
+    `,
+    validate: (values) => {
+      const name = String(values.name || '').trim();
+      const mode = String(values.mode || '').trim();
+      const slavesRaw = String(values.slaves || '').trim();
+      if (!name) return 'Name is required.';
+      if (!mode) return 'Mode is required.';
+      if (!slavesRaw) return 'Slaves are required.';
+      const slaves = slavesRaw.split(',').map(s => s.trim()).filter(Boolean);
+      if (slaves.length === 0) return 'Enter at least one slave interface.';
+      const mtu = values.mtu ? Number(values.mtu) : null;
+      if (mtu !== null && (!Number.isInteger(mtu) || mtu < 576 || mtu > 9000)) return 'MTU must be between 576 and 9000.';
+      return null;
+    },
+    onSubmit: async (values, { setError }) => {
+      const name = String(values.name || '').trim();
+      const mode = String(values.mode || '').trim();
+      const slaves = String(values.slaves || '').split(',').map(s => s.trim()).filter(Boolean);
+      const mtu = values.mtu ? Number(values.mtu) : null;
+      try {
+        await apiRequest('/api/network/bonds', { method: 'POST', body: { name, mode, slaves, mtu } });
+        loadBonds();
+        return true;
+      } catch (err) {
+        logError('Network: bond create failed', err?.detail || err?.message);
+        setError(err?.detail || err?.message || 'Could not create bond.');
+        return false;
+      }
+    },
+  });
+}
+
+async function _openVlanEditor() {
+  await showFormModal({
+    title: 'Add VLAN',
+    confirmLabel: 'Add',
+    bodyHtml: `
+      <div class="ui-field">
+        <label>Name</label>
+        <input class="ui-input" type="text" name="name" maxlength="64" placeholder="vlan100" aria-label="VLAN name" data-testid="net-vlan-name">
+      </div>
+      <div class="ui-field">
+        <label>Parent interface</label>
+        <input class="ui-input" type="text" name="parent" maxlength="32" placeholder="eth0" aria-label="Parent interface" data-testid="net-vlan-parent">
+      </div>
+      <div class="ui-field">
+        <label>VID</label>
+        <input class="ui-input" type="number" name="vid" min="1" max="4094" placeholder="100" aria-label="VLAN ID" data-testid="net-vlan-vid">
+      </div>
+      <div class="ui-field">
+        <label>MTU (optional)</label>
+        <input class="ui-input" type="number" name="mtu" min="576" max="9000" placeholder="1500" aria-label="VLAN MTU" data-testid="net-vlan-mtu">
+      </div>
+    `,
+    validate: (values) => {
+      const name = String(values.name || '').trim();
+      const parent = String(values.parent || '').trim();
+      const vid = Number(values.vid);
+      if (!name) return 'Name is required.';
+      if (!parent) return 'Parent interface is required.';
+      if (!Number.isInteger(vid) || vid < 1 || vid > 4094) return 'VID must be between 1 and 4094.';
+      const mtu = values.mtu ? Number(values.mtu) : null;
+      if (mtu !== null && (!Number.isInteger(mtu) || mtu < 576 || mtu > 9000)) return 'MTU must be between 576 and 9000.';
+      return null;
+    },
+    onSubmit: async (values, { setError }) => {
+      const name = String(values.name || '').trim();
+      const parent = String(values.parent || '').trim();
+      const vid = Number(values.vid);
+      const mtu = values.mtu ? Number(values.mtu) : null;
+      try {
+        await apiRequest('/api/network/vlans', { method: 'POST', body: { name, parent, vid, mtu } });
+        loadVlans();
+        return true;
+      } catch (err) {
+        logError('Network: VLAN create failed', err?.detail || err?.message);
+        setError(err?.detail || err?.message || 'Could not create VLAN.');
+        return false;
+      }
+    },
+  });
+}
+
+async function _openRouteEditor() {
+  await showFormModal({
+    title: 'Add static route',
+    confirmLabel: 'Add',
+    bodyHtml: `
+      <div class="ui-field">
+        <label>ID</label>
+        <input class="ui-input" type="text" name="route_id" maxlength="64" placeholder="r1" aria-label="Route ID" data-testid="net-route-id">
+      </div>
+      <div class="ui-field">
+        <label>Destination (CIDR)</label>
+        <input class="ui-input" type="text" name="dst" maxlength="45" placeholder="10.0.0.0/24" aria-label="Destination CIDR" data-testid="net-route-dst">
+      </div>
+      <div class="ui-field">
+        <label>Gateway</label>
+        <input class="ui-input" type="text" name="gateway" maxlength="45" placeholder="192.168.1.1" aria-label="Gateway IP" data-testid="net-route-gateway">
+      </div>
+      <div class="ui-field">
+        <label>Device</label>
+        <input class="ui-input" type="text" name="dev" maxlength="32" placeholder="eth0" aria-label="Device interface" data-testid="net-route-dev">
+      </div>
+    `,
+    validate: (values) => {
+      const route_id = String(values.route_id || '').trim();
+      const dst = String(values.dst || '').trim();
+      const gateway = String(values.gateway || '').trim();
+      const dev = String(values.dev || '').trim();
+      if (!route_id) return 'ID is required.';
+      if (!dst) return 'Destination is required.';
+      if (!gateway) return 'Gateway is required.';
+      if (!dev) return 'Device is required.';
+      if (!/^([0-9]{1,3}\.){3}[0-9]{1,3}\/\d{1,2}$/.test(dst)) return 'Destination must be CIDR like 10.0.0.0/24.';
+      if (!/^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(gateway)) return 'Gateway must be an IPv4 address.';
+      return null;
+    },
+    onSubmit: async (values, { setError }) => {
+      const route_id = String(values.route_id || '').trim();
+      const dst = String(values.dst || '').trim();
+      const gateway = String(values.gateway || '').trim();
+      const dev = String(values.dev || '').trim();
+      try {
+        await apiRequest('/api/network/routes', { method: 'POST', body: { route_id, dst, gateway, dev } });
+        loadRoutes();
+        return true;
+      } catch (err) {
+        logError('Network: route create failed', err?.detail || err?.message);
+        setError(err?.detail || err?.message || 'Could not create route.');
+        return false;
+      }
+    },
+  });
+}
+
 async function loadBonds() {
     const host = document.getElementById('netBondsBody');
     if (!host) return;
@@ -1218,15 +1379,37 @@ async function loadBonds() {
         const data = await apiRequest('/api/network/bonds');
         if (!_alive()) return;
         const bonds = data.bonds || [];
+        const admin = isAdmin();
         if (!bonds.length) {
             _setHtml(host, emptyState({ icon: 'network', title: 'No bonds configured', hint: 'Create LACP/active-backup bonds for link aggregation.' }));
             return;
         }
-        const rows = bonds.map(b => `<tr><td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.mode||'')}</td><td>${escapeHtml((b.slaves||[]).join(', '))}</td><td>${escapeHtml(String(b.mtu||''))}</td></tr>`).join('');
-        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Mode</th><th>Slaves</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+        const rows = bonds.map(b => {
+            const actionCell = admin ? `<td><button class="ui-btn small" data-action="bond-delete" data-id="${escapeAttr(b.name)}">Delete</button></td>` : '';
+            return `<tr><td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.mode||'')}</td><td>${escapeHtml((b.slaves||[]).join(', '))}</td><td>${escapeHtml(String(b.mtu||''))}</td>${actionCell}</tr>`;
+        }).join('');
+        const header = admin ? '<th>Actions</th>' : '';
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Mode</th><th>Slaves</th><th>MTU</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`);
+        if (admin) {
+            host.querySelectorAll('[data-action="bond-delete"]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const name = btn.dataset.id;
+                    const ok = await showConfirm('Delete bond', `Remove "${name}"? This cannot be undone.`);
+                    if (!ok) return;
+                    try {
+                        await apiRequest(`/api/network/bonds/${encodeURIComponent(name)}`, { method: 'DELETE' });
+                        loadBonds();
+                    } catch (err) {
+                        logError('Network: bond delete failed', err?.detail || err?.message);
+                        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete the bond.' });
+                    }
+                });
+            });
+        }
     } catch (e) {
         logError('Network: bonds unavailable', e?.detail || e?.message);
-        _setHtml(host, `<p class="ui-muted error">Bonds unavailable</p>`);
+        _setHtml(host, errorState({ detail: e?.detail || e?.message || 'Bonds unavailable' }));
+        wireStateActions(host, { retry: () => loadBonds() });
     }
 }
 async function loadVlans() {
@@ -1236,15 +1419,37 @@ async function loadVlans() {
         const data = await apiRequest('/api/network/vlans');
         if (!_alive()) return;
         const vlans = data.vlans || [];
+        const admin = isAdmin();
         if (!vlans.length) {
             _setHtml(host, emptyState({ icon: 'network', title: 'No VLANs configured', hint: 'Add VLAN interfaces for segmented networks.' }));
             return;
         }
-        const rows = vlans.map(v => `<tr><td>${escapeHtml(v.name)}</td><td>${escapeHtml(v.parent||'')}</td><td>${escapeHtml(String(v.vid))}</td><td>${escapeHtml(String(v.mtu||''))}</td></tr>`).join('');
-        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Parent</th><th>VID</th><th>MTU</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+        const rows = vlans.map(v => {
+            const actionCell = admin ? `<td><button class="ui-btn small" data-action="vlan-delete" data-id="${escapeAttr(v.name)}">Delete</button></td>` : '';
+            return `<tr><td>${escapeHtml(v.name)}</td><td>${escapeHtml(v.parent||'')}</td><td>${escapeHtml(String(v.vid))}</td><td>${escapeHtml(String(v.mtu||''))}</td>${actionCell}</tr>`;
+        }).join('');
+        const header = admin ? '<th>Actions</th>' : '';
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Name</th><th>Parent</th><th>VID</th><th>MTU</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`);
+        if (admin) {
+            host.querySelectorAll('[data-action="vlan-delete"]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const name = btn.dataset.id;
+                    const ok = await showConfirm('Delete VLAN', `Remove "${name}"? This cannot be undone.`);
+                    if (!ok) return;
+                    try {
+                        await apiRequest(`/api/network/vlans/${encodeURIComponent(name)}`, { method: 'DELETE' });
+                        loadVlans();
+                    } catch (err) {
+                        logError('Network: VLAN delete failed', err?.detail || err?.message);
+                        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete the VLAN.' });
+                    }
+                });
+            });
+        }
     } catch (e) {
         logError('Network: VLANs unavailable', e?.detail || e?.message);
-        _setHtml(host, `<p class="ui-muted error">VLANs unavailable</p>`);
+        _setHtml(host, errorState({ detail: e?.detail || e?.message || 'VLANs unavailable' }));
+        wireStateActions(host, { retry: () => loadVlans() });
     }
 }
 async function loadRoutes() {
@@ -1254,15 +1459,37 @@ async function loadRoutes() {
         const data = await apiRequest('/api/network/routes');
         if (!_alive()) return;
         const routes = data.routes || [];
+        const admin = isAdmin();
         if (!routes.length) {
             _setHtml(host, emptyState({ icon: 'network', title: 'No static routes configured', hint: 'Add static routes for multi-VLAN routing.' }));
             return;
         }
-        const rows = routes.map(r => `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.dst||'')}</td><td>${escapeHtml(r.gateway||'')}</td><td>${escapeHtml(r.dev||'')}</td></tr>`).join('');
-        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>ID</th><th>Destination</th><th>Gateway</th><th>Device</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+        const rows = routes.map(r => {
+            const actionCell = admin ? `<td><button class="ui-btn small" data-action="route-delete" data-id="${escapeAttr(r.id)}">Delete</button></td>` : '';
+            return `<tr><td>${escapeHtml(r.id)}</td><td>${escapeHtml(r.dst||'')}</td><td>${escapeHtml(r.gateway||'')}</td><td>${escapeHtml(r.dev||'')}</td>${actionCell}</tr>`;
+        }).join('');
+        const header = admin ? '<th>Actions</th>' : '';
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>ID</th><th>Destination</th><th>Gateway</th><th>Device</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`);
+        if (admin) {
+            host.querySelectorAll('[data-action="route-delete"]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.dataset.id;
+                    const ok = await showConfirm('Delete route', `Remove "${id}"? This cannot be undone.`);
+                    if (!ok) return;
+                    try {
+                        await apiRequest(`/api/network/routes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                        loadRoutes();
+                    } catch (err) {
+                        logError('Network: route delete failed', err?.detail || err?.message);
+                        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete the route.' });
+                    }
+                });
+            });
+        }
     } catch (e) {
         logError('Network: routes unavailable', e?.detail || e?.message);
-        _setHtml(host, `<p class="ui-muted error">Routes unavailable</p>`);
+        _setHtml(host, errorState({ detail: e?.detail || e?.message || 'Routes unavailable' }));
+        wireStateActions(host, { retry: () => loadRoutes() });
     }
 }
 
