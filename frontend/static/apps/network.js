@@ -1129,10 +1129,14 @@ async function loadWakeOnLan() {
     if (!host) return;
     const adminUser = isAdmin();
     let data = null;
-    try {
-        data = await apiRequest('/api/power/entries');
-    } catch (err) {
-        logError('Network: power entries unavailable', err?.detail || err?.message);
+    if (adminUser) {
+        try {
+            data = await apiRequest('/api/power/entries');
+        } catch (err) {
+            logError('Network: power entries unavailable', err?.detail || err?.message);
+        }
+    } else {
+        data = { items: [] };
     }
     if (!isCurrent()) return;
 
