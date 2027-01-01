@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T23:11:45+00:00",
+  "generated_at": "2027-01-01T23:28:42+00:00",
   "latest": {
-    "version": "2.113.15",
-    "git_sha": "6ea55362",
-    "git_sha_full": "6ea55362e7bebe4e25a5892dcd78937b5d596d96",
-    "build": 2122,
-    "released_at": "2027-01-01T23:11:45+00:00",
-    "notes": "v2.113.15: chore(#1129): commit leftover ticket changes; fix(cloud-sync): restrict API to admin only (#1129)",
-    "artifact": "dist/v2.113.15.tar.gz",
-    "sha256": "bc78bdcfa18c391ea6da6413f821a279095f15bc688206b4a91dfbb094e6413b",
-    "artifact_size": 14880847
+    "version": "2.113.16",
+    "git_sha": "362ee844",
+    "git_sha_full": "362ee84417372336dd54dcb6018f6a0081d24793",
+    "build": 2127,
+    "released_at": "2027-01-01T23:28:42+00:00",
+    "notes": "v2.113.16: chore(#1130): commit leftover ticket changes; fix(share): annotate silent OSError cleanup (#1130); fix(share): path traversal sanitization and atomic write (#1130)",
+    "artifact": "dist/v2.113.16.tar.gz",
+    "sha256": "fbee1aa82b45987a8641c534e9549d16266158f362360c3b7391fa64bf81cb55",
+    "artifact_size": 14882640
   },
   "releases": [
+    {
+      "version": "2.113.16",
+      "git_sha": "362ee844",
+      "git_sha_full": "362ee84417372336dd54dcb6018f6a0081d24793",
+      "build": 2127,
+      "released_at": "2027-01-01T23:28:42+00:00",
+      "notes": "v2.113.16: chore(#1130): commit leftover ticket changes; fix(share): annotate silent OSError cleanup (#1130); fix(share): path traversal sanitization and atomic write (#1130)",
+      "artifact": "dist/v2.113.16.tar.gz",
+      "sha256": "fbee1aa82b45987a8641c534e9549d16266158f362360c3b7391fa64bf81cb55",
+      "artifact_size": 14882640
+    },
     {
       "version": "2.113.15",
       "git_sha": "6ea55362",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.108.3.tar.gz",
       "sha256": "639f7e51f10f47aadbf7b6b79844896b719a2b633af75f2b50a83f36f5d3661c",
       "artifact_size": 14849107
-    },
-    {
-      "version": "2.108.2",
-      "git_sha": "e97b23a8",
-      "git_sha_full": "e97b23a81117c03a32f51a929cd6a2ebc7908d0b",
-      "build": 2008,
-      "released_at": "2027-01-01T11:34:20+00:00",
-      "notes": "v2.108.2: chore(#947): commit leftover ticket changes; fix(power): add weekly_plan and exceptions to PowerEntryRequest (#947)",
-      "artifact": "dist/v2.108.2.tar.gz",
-      "sha256": "45eae3761316e8afe41d47e07182f4293c63bb3812f5e7813a10a0da73120285",
-      "artifact_size": 14848907
     }
   ]
 }
