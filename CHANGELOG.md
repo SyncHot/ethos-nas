@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.109.0] - 2027-01-01
+
+### Changed
+
+- fix(network): raise frontend size budget for network.js QoS UI (#957)
+- chore(#957): commit leftover ticket changes
+- feat(network): add QoS bandwidth limits per interface (#957)
+
 ## [2.108.6] - 2027-01-01
 
 ### Changed
