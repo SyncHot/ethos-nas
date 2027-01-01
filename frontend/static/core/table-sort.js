@@ -17,7 +17,7 @@ export function sortableTh(key, label, activeKey, asc) {
     const active = activeKey === key;
     const ariaSort = active ? (asc ? 'ascending' : 'descending') : 'none';
     const arrow = active ? (asc ? ' ↑' : ' ↓') : '';
-    return `<th data-sort="${escapeAttr(key)}" aria-sort="${ariaSort}" style="cursor:pointer;">${escapeHtml(label)}${arrow}</th>`;
+    return `<th data-sort="${escapeAttr(key)}" aria-sort="${ariaSort}"><button type="button" class="ui-sort-btn">${escapeHtml(label)}${arrow}</button></th>`;
 }
 
 /**

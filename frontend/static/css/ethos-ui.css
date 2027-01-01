@@ -364,6 +364,22 @@
     white-space: nowrap;
 }
 
+.ui-sort-btn {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    font-weight: inherit;
+    font-size: inherit;
+    text-align: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
 .ui-table td {
     padding: var(--space-lg) var(--space-9);
     border-bottom: 1px solid var(--ui-border);
