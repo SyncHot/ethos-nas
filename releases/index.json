@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T22:58:01+00:00",
+  "generated_at": "2027-01-01T23:11:45+00:00",
   "latest": {
-    "version": "2.113.14",
-    "git_sha": "6437d905",
-    "git_sha_full": "6437d905f41ed24dfa56f18ffdfe69cab66927e1",
-    "build": 2118,
-    "released_at": "2027-01-01T22:58:01+00:00",
-    "notes": "v2.113.14: chore(#1128): commit leftover ticket changes; fix(auth): correct logout cookie path typo (#1128)",
-    "artifact": "dist/v2.113.14.tar.gz",
-    "sha256": "f3928795bc86282ab9943f3102a19875aa50020d7902875d40a46b556e6a956a",
-    "artifact_size": 14879843
+    "version": "2.113.15",
+    "git_sha": "6ea55362",
+    "git_sha_full": "6ea55362e7bebe4e25a5892dcd78937b5d596d96",
+    "build": 2122,
+    "released_at": "2027-01-01T23:11:45+00:00",
+    "notes": "v2.113.15: chore(#1129): commit leftover ticket changes; fix(cloud-sync): restrict API to admin only (#1129)",
+    "artifact": "dist/v2.113.15.tar.gz",
+    "sha256": "bc78bdcfa18c391ea6da6413f821a279095f15bc688206b4a91dfbb094e6413b",
+    "artifact_size": 14880847
   },
   "releases": [
+    {
+      "version": "2.113.15",
+      "git_sha": "6ea55362",
+      "git_sha_full": "6ea55362e7bebe4e25a5892dcd78937b5d596d96",
+      "build": 2122,
+      "released_at": "2027-01-01T23:11:45+00:00",
+      "notes": "v2.113.15: chore(#1129): commit leftover ticket changes; fix(cloud-sync): restrict API to admin only (#1129)",
+      "artifact": "dist/v2.113.15.tar.gz",
+      "sha256": "bc78bdcfa18c391ea6da6413f821a279095f15bc688206b4a91dfbb094e6413b",
+      "artifact_size": 14880847
+    },
     {
       "version": "2.113.14",
       "git_sha": "6437d905",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.108.2.tar.gz",
       "sha256": "45eae3761316e8afe41d47e07182f4293c63bb3812f5e7813a10a0da73120285",
       "artifact_size": 14848907
-    },
-    {
-      "version": "2.108.1",
-      "git_sha": "1651ded6",
-      "git_sha_full": "1651ded69f24cc554e4d9730341a68c84b40b780",
-      "build": 2004,
-      "released_at": "2027-01-01T11:09:08+00:00",
-      "notes": "v2.108.1: chore(#942): commit leftover ticket changes; fix(compose): combine stdout+stderr in run_project_action output (#942)",
-      "artifact": "dist/v2.108.1.tar.gz",
-      "sha256": "0cb16b43ae020cf446e3625848aae23cb6150d045d683e52d4337819f2056b85",
-      "artifact_size": 14848516
     }
   ]
 }
