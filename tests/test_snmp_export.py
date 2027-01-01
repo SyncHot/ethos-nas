@@ -41,6 +41,28 @@ def _token(role, username):
     return f"{header}.{payload}.{sig}"
 
 ADMIN_HEADERS = {"Authorization": f"Bearer {_token('admin','admin')}"}
+USER_HEADERS = {"Authorization": f"Bearer {_token('user','bob')}"}
+
+
+def test_snmp_config_get_user_forbidden():
+    r = client.get("/api/snmp/config", headers=USER_HEADERS)
+    assert r.status_code == 403
+
+
+def test_snmp_config_post_user_forbidden():
+    payload = {"enabled": False}
+    r = client.post("/api/snmp/config", json=payload, headers=USER_HEADERS)
+    assert r.status_code == 403
+
+
+def test_snmp_apply_user_forbidden():
+    r = client.post("/api/snmp/apply", headers=USER_HEADERS)
+    assert r.status_code == 403
+
+
+def test_snmp_probe_user_forbidden():
+    r = client.get("/api/snmp/probe", headers=USER_HEADERS)
+    assert r.status_code == 403
 
 
 def test_snmp_config_get():

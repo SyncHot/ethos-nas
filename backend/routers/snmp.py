@@ -1,14 +1,14 @@
 """SNMP configuration router."""
 
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 logger = logging.getLogger("ethos-nas.routers.snmp")
 
 from backend.routers.auth import require_admin
 from backend.services import snmp_service as ss
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 @router.get("/config")
