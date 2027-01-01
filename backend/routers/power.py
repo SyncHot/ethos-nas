@@ -20,6 +20,7 @@ json_store); outcomes are reported through the notification center via
 """
 
 import logging
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -37,6 +38,8 @@ class PowerEntryRequest(BaseModel):
     mac: str = Field(min_length=1, max_length=29)
     ip: str = Field(default="", max_length=45)
     schedule: str = Field(default="", max_length=5)
+    weekly_plan: List[dict] = Field(default_factory=list)
+    exceptions: List[str] = Field(default_factory=list)
     enabled: bool = True
 
 

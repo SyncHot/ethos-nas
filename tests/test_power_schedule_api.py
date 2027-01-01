@@ -172,7 +172,7 @@ def main():
     # ── Create + list ───────────────────────────────────────────────────────
     r = client.post(
         "/api/power/entries",
-        json={"name": "Living room PC", "mac": MAC, "ip": "192.168.50.77", "schedule": "07:30"},
+        json={"name": "Living room PC", "mac": MAC, "ip": "192.168.50.77", "schedule": "07:30", "weekly_plan": [{"day": 0, "time": "07:30"}], "exceptions": ["2027-01-01"]},
         headers=ADMIN,
     )
     created = r.json() if r.status_code == 201 else {}
@@ -182,6 +182,18 @@ def main():
         f"got {r.status_code} {created}",
     )
     entry_id = created.get("id", "")
+
+    # Verify weekly_plan and exceptions persisted on create
+    check(
+        "weekly_plan persisted on create",
+        created.get("weekly_plan") == [{"day": 0, "time": "07:30"}],
+        f"got {created.get('weekly_plan')}",
+    )
+    check(
+        "exceptions persisted on create",
+        created.get("exceptions") == ["2027-01-01"],
+        f"got {created.get('exceptions')}",
+    )
 
     r = client.get("/api/power/entries", headers=ADMIN)
     items = r.json().get("items", [])
@@ -213,6 +225,37 @@ def main():
         and updated.get("enabled") is False,
         f"got {r.status_code} {updated}",
     )
+
+    # ── weekly_plan / exceptions PATCH merge ────────────────────────────────
+    r = client.patch(
+        f"/api/power/entries/{entry_id}",
+        json={"name": "Study PC", "mac": MAC, "ip": "192.168.50.77", "schedule": "08:15", "enabled": False, "weekly_plan": [{"day": 1, "time": "06:45"}], "exceptions": ["2027-01-01"]},
+        headers=ADMIN,
+    )
+    updated_wp = r.json() if r.status_code == 200 else {}
+    check(
+        "PATCH updates weekly_plan and preserves exceptions",
+        r.status_code == 200
+        and updated_wp.get("weekly_plan") == [{"day": 1, "time": "06:45"}]
+        and updated_wp.get("exceptions") == ["2027-01-01"],
+        f"got {r.status_code} {updated_wp}",
+    )
+
+    # Invalid weekly_plan → 400
+    r = client.patch(
+        f"/api/power/entries/{entry_id}",
+        json={"name": "Study PC", "mac": MAC, "weekly_plan": [{"day": 7, "time": "25:00"}]},
+        headers=ADMIN,
+    )
+    check("invalid weekly_plan → 400", r.status_code == 400, f"got {r.status_code} {r.text}")
+
+    # Invalid exceptions → 400
+    r = client.patch(
+        f"/api/power/entries/{entry_id}",
+        json={"name": "Study PC", "mac": MAC, "exceptions": ["2027-13-01"]},
+        headers=ADMIN,
+    )
+    check("invalid exceptions date → 400", r.status_code == 400, f"got {r.status_code} {r.text}")
 
     # ── Send now: magic packet bytes + notification (socket patched) ────────
     _FakeSocket.instances.clear()
