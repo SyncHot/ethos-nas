@@ -235,7 +235,7 @@ def main() -> int:
         check("build with metadata", build_meta.returncode == 0, build_meta.stderr)
         index = json.loads((repo / "index.json").read_text())
         entry = index["packages"][0]
-        iso_re = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$')
+        iso_re = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
         check("added_at present", entry.get("added_at") is not None)
         check("updated_at present", entry.get("updated_at") is not None)
         check("added_at ISO", bool(iso_re.match(entry.get("added_at", ""))))
@@ -251,7 +251,9 @@ def main() -> int:
         check("added_at unchanged after no-op", entry2.get("added_at") == entry.get("added_at"))
         check("updated_at unchanged after no-op", entry2.get("updated_at") == entry.get("updated_at"))
         # bump manifest → updated_at changes
-        (pkg / "manifest.json").write_text(json.dumps({**json.loads((pkg / "manifest.json").read_text()), "version": "1.0.1"}), encoding="utf-8")
+        (pkg / "manifest.json").write_text(
+            json.dumps({**json.loads((pkg / "manifest.json").read_text()), "version": "1.0.1"}), encoding="utf-8"
+        )
         os.environ["SOURCE_DATE_EPOCH"] = "1700000100"
         build_bump = run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
         check("build after bump", build_bump.returncode == 0)

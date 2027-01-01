@@ -221,9 +221,7 @@ def _validate_browser(manifest: dict, files: list[dict], runtime: str) -> Option
         raise PackageError(f"unknown browser field: {unknown[0]}", 400)
     target = str(browser.get("target") or "").strip().lower()
     if target not in BROWSER_TARGETS:
-        raise PackageError(
-            f"browser.target must be one of: {', '.join(sorted(BROWSER_TARGETS))}", 400
-        )
+        raise PackageError(f"browser.target must be one of: {', '.join(sorted(BROWSER_TARGETS))}", 400)
     artifact = str(browser.get("artifact") or "").strip()
     if not artifact:
         raise PackageError("browser.artifact is required", 400)
@@ -737,7 +735,7 @@ def validate_index(index: Any) -> dict:
         raise PackageError("Repository index must contain a packages list", 400)
     out = []
     seen = set()
-    iso_re = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$')
+    iso_re = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
     for entry in packages:
         if not isinstance(entry, dict):
             raise PackageError("each package entry must be an object", 400)
@@ -758,17 +756,13 @@ def validate_index(index: Any) -> dict:
             # entry; the URL must stay HTTPS like every other catalog reference.
             browser_url = browser.get("url") if isinstance(browser, dict) else None
             if not isinstance(browser_url, str) or not is_https(browser_url):
-                raise PackageError(
-                    f"Index package {entry['id']}: browser.url must be https", 400
-                )
+                raise PackageError(f"Index package {entry['id']}: browser.url must be https", 400)
         # optional freshness metadata
         for field in ("added_at", "updated_at"):
             val = entry.get(field)
             if val is not None:
                 if not isinstance(val, str) or not iso_re.match(val):
-                    raise PackageError(
-                        f"Index package {entry['id']}: {field} must be ISO8601", 400
-                    )
+                    raise PackageError(f"Index package {entry['id']}: {field} must be ISO8601", 400)
         out.append(
             {
                 **entry,
