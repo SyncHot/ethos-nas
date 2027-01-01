@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.13] - 2027-01-01
+
+### Changed
+
+- chore(#1127): commit leftover ticket changes
+- fix(snmp): require admin role for all SNMP endpoints (#1127)
+
 ## [2.113.12] - 2027-01-01
 
 ### Changed
