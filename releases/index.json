@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T11:34:20+00:00",
+  "generated_at": "2027-01-01T11:50:06+00:00",
   "latest": {
-    "version": "2.108.2",
-    "git_sha": "e97b23a8",
-    "git_sha_full": "e97b23a81117c03a32f51a929cd6a2ebc7908d0b",
-    "build": 2008,
-    "released_at": "2027-01-01T11:34:20+00:00",
-    "notes": "v2.108.2: chore(#947): commit leftover ticket changes; fix(power): add weekly_plan and exceptions to PowerEntryRequest (#947)",
-    "artifact": "dist/v2.108.2.tar.gz",
-    "sha256": "45eae3761316e8afe41d47e07182f4293c63bb3812f5e7813a10a0da73120285",
-    "artifact_size": 14848907
+    "version": "2.108.3",
+    "git_sha": "fb91c78c",
+    "git_sha_full": "fb91c78c4527d9e33c1dbfc9f37bf76a4aed7e29",
+    "build": 2012,
+    "released_at": "2027-01-01T11:50:06+00:00",
+    "notes": "v2.108.3: chore(#949): commit leftover ticket changes; fix(network): prevent WoL API call for non-admin (#949)",
+    "artifact": "dist/v2.108.3.tar.gz",
+    "sha256": "639f7e51f10f47aadbf7b6b79844896b719a2b633af75f2b50a83f36f5d3661c",
+    "artifact_size": 14849107
   },
   "releases": [
+    {
+      "version": "2.108.3",
+      "git_sha": "fb91c78c",
+      "git_sha_full": "fb91c78c4527d9e33c1dbfc9f37bf76a4aed7e29",
+      "build": 2012,
+      "released_at": "2027-01-01T11:50:06+00:00",
+      "notes": "v2.108.3: chore(#949): commit leftover ticket changes; fix(network): prevent WoL API call for non-admin (#949)",
+      "artifact": "dist/v2.108.3.tar.gz",
+      "sha256": "639f7e51f10f47aadbf7b6b79844896b719a2b633af75f2b50a83f36f5d3661c",
+      "artifact_size": 14849107
+    },
     {
       "version": "2.108.2",
       "git_sha": "e97b23a8",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.1.tar.gz",
       "sha256": "2f4f71c5cbbb4cc9a17a11dec203c1911fafe0bc27eea2da64bd1022c5a7fe4f",
       "artifact_size": 14816291
-    },
-    {
-      "version": "2.97.0",
-      "git_sha": "1f31e10e",
-      "git_sha_full": "1f31e10e0cc0baf6a0f07a78a9cd583a3b264389",
-      "build": 1883,
-      "released_at": "2026-12-31T14:39:54+00:00",
-      "notes": "v2.97.0: feat(storage): add Disk Power UI for spin-down settings #659; chore(#656): commit leftover ticket changes; fix(zfs): correct pool stats parser and update tests (#656)",
-      "artifact": "dist/v2.97.0.tar.gz",
-      "sha256": "5b5dae2b91b8b434eaa1352821ecac9e361a56c77384345abd1effa74f3e4966",
-      "artifact_size": 14815926
     }
   ]
 }
