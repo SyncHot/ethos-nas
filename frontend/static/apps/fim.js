@@ -2,6 +2,8 @@
 import { mountShell } from '../core/ui-shell.js';
 import { apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
+import { showConfirm } from '../core/modal.js';
+import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
 
 function render() {
   return `
@@ -19,43 +21,55 @@ function render() {
 }
 
 async function loadRules() {
-  const rules = await apiRequest('/api/fim/rules');
   const el = document.getElementById('rules-list');
   if (!el) return;
-  if (!rules || rules.length === 0) {
-    el.innerHTML = '<div class="ui-muted">No FIM rules</div>';
-    return;
-  }
-  el.innerHTML = rules.map(r => `
+  el.innerHTML = skeletonRows(5);
+  try {
+    const rules = await apiRequest('/api/fim/rules');
+    if (!rules || rules.length === 0) {
+      el.innerHTML = emptyState({ icon: 'shield', title: 'No FIM rules', hint: 'Create a rule to monitor files for changes.' });
+      return;
+    }
+    el.innerHTML = rules.map(r => `
     <div class="ui-row" data-id="${r.id}">
       <div class="ui-col">
         <strong>${r.name}</strong> <span class="ui-tag">${r.enabled ? 'enabled' : 'disabled'}</span><br/>
         <span class="ui-muted">${r.path}</span>
         <span class="ui-tag" style="margin-left:8px">${r.worm_enabled ? 'WORM' : ''}</span>
       </div>
-      <div class="ui-col" style="width:260px;text-align:right">
+      <div class="ui-col">
         <button class="ui-btn small" data-action="baseline" data-id="${r.id}">Baseline</button>
         <button class="ui-btn small" data-action="toggle-worm" data-id="${r.id}">${r.worm_enabled ? 'WORM off' : 'WORM on'}</button>
         <button class="ui-btn small danger" data-action="delete" data-id="${r.id}">Delete</button>
       </div>
     </div>
   `).join('');
+  } catch (err) {
+    el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load FIM rules', retry: true });
+    wireStateActions(el, { retry: () => loadRules() });
+  }
 }
 
 async function loadHistory() {
-  const hist = await apiRequest('/api/fim/history?limit=100');
   const el = document.getElementById('history-list');
   if (!el) return;
-  if (!hist || hist.length === 0) {
-    el.innerHTML = '<div class="ui-muted">No drift alerts</div>';
-    return;
-  }
-  el.innerHTML = hist.map(h => `
+  el.innerHTML = skeletonRows(5);
+  try {
+    const hist = await apiRequest('/api/fim/history?limit=100');
+    if (!hist || hist.length === 0) {
+      el.innerHTML = emptyState({ icon: 'history', title: 'No drift alerts', hint: 'Drift history will appear here after scans.' });
+      return;
+    }
+    el.innerHTML = hist.map(h => `
     <div class="ui-row">
       <div class="ui-col"><span class="ui-tag is-warn">DRIFT</span> ${h.rule_name} → ${h.path} (${h.drift_count} files)</div>
-      <div class="ui-col ui-muted" style="width:180px;text-align:right">${h.timestamp}</div>
+      <div class="ui-col ui-muted">${h.timestamp}</div>
     </div>
   `).join('');
+  } catch (err) {
+    el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load drift history', retry: true });
+    wireStateActions(el, { retry: () => loadHistory() });
+  }
 }
 
 function init() {
@@ -94,9 +108,20 @@ function init() {
       loadRules();
     } else if (action === 'delete') {
       const id = btn.getAttribute('data-id');
-      if (confirm('Delete rule?')) {
+      let ruleName = 'rule';
+      try {
+        const rules = await apiRequest('/api/fim/rules');
+        const r = rules.find(x => x.id === id);
+        if (r) ruleName = r.name;
+      } catch {}
+      const ok = await showConfirm('Delete FIM rule', `Remove "${ruleName}"? This cannot be undone.`, { danger: true });
+      if (!ok) return;
+      try {
         await apiRequest(`/api/fim/rules/${id}`, {method:'DELETE'});
+        notify({ kind: 'success', title: 'FIM rule deleted', message: ruleName });
         loadRules();
+      } catch (err) {
+        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete rule' });
       }
     }
   });
