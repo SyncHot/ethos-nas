@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.106.0] - 2027-01-01
+
+### Changed
+
+- chore(#955): commit leftover ticket changes
+- feat(network): systemd-networkd IPv4/DNS/gateway/MTU config with rollback (#955)
+
 ## [2.105.0] - 2027-01-01
 
 ### Changed
