@@ -312,6 +312,7 @@ def part_a1() -> int:
 
     # 9. Interface classification + sorting (mocked psutil)
     import socket
+
     saved_psutil_net = net.psutil
 
     class _IfAddr:
@@ -336,20 +337,20 @@ def part_a1() -> int:
             self.dropout = 0
 
     addrs = {
-        'eno1': [_IfAddr(socket.AF_INET, '192.168.1.2'), _IfAddr(psutil.AF_LINK, 'aa:bb:cc:dd:ee:ff')],
-        'eth0': [_IfAddr(socket.AF_INET, '10.0.0.1'), _IfAddr(psutil.AF_LINK, '11:22:33:44:55:66')],
-        'lo': [_IfAddr(socket.AF_INET, '127.0.0.1'), _IfAddr(psutil.AF_LINK, '00:00:00:00:00:00')],
-        'docker0': [_IfAddr(socket.AF_INET, '172.17.0.1'), _IfAddr(psutil.AF_LINK, 'aa:aa:aa:aa:aa:aa')],
-        'br-abc': [_IfAddr(socket.AF_INET, '192.168.99.1'), _IfAddr(psutil.AF_LINK, 'bb:bb:bb:bb:bb:bb')],
-        'veth123': [],
-        'eth0.10': [_IfAddr(socket.AF_INET, '192.168.10.1'), _IfAddr(psutil.AF_LINK, 'cc:cc:cc:cc:cc:cc')],
-        'bond0': [],
+        "eno1": [_IfAddr(socket.AF_INET, "192.168.1.2"), _IfAddr(psutil.AF_LINK, "aa:bb:cc:dd:ee:ff")],
+        "eth0": [_IfAddr(socket.AF_INET, "10.0.0.1"), _IfAddr(psutil.AF_LINK, "11:22:33:44:55:66")],
+        "lo": [_IfAddr(socket.AF_INET, "127.0.0.1"), _IfAddr(psutil.AF_LINK, "00:00:00:00:00:00")],
+        "docker0": [_IfAddr(socket.AF_INET, "172.17.0.1"), _IfAddr(psutil.AF_LINK, "aa:aa:aa:aa:aa:aa")],
+        "br-abc": [_IfAddr(socket.AF_INET, "192.168.99.1"), _IfAddr(psutil.AF_LINK, "bb:bb:bb:bb:bb:bb")],
+        "veth123": [],
+        "eth0.10": [_IfAddr(socket.AF_INET, "192.168.10.1"), _IfAddr(psutil.AF_LINK, "cc:cc:cc:cc:cc:cc")],
+        "bond0": [],
     }
     psutil_mock = types.SimpleNamespace(
         AF_LINK=17,
         net_if_addrs=lambda: addrs,
         net_if_stats=lambda: {k: _IfStat(True, 1000) for k in addrs},
-        net_io_counters=lambda pernic=False: {k: _IfIO() for k in addrs}
+        net_io_counters=lambda pernic=False: {k: _IfIO() for k in addrs},
     )
     net.psutil = psutil_mock
     ifaces = net._get_interfaces()
@@ -359,41 +360,33 @@ def part_a1() -> int:
     # Verify classification fields exist
     if not check(
         "interfaces have kind/virtual fields",
-        all('kind' in i and 'virtual' in i for i in ifaces),
-        f"missing fields in {[i['name'] for i in ifaces]}"
+        all("kind" in i and "virtual" in i for i in ifaces),
+        f"missing fields in {[i['name'] for i in ifaces]}",
     ):
         failures += 1
     # Verify specific classifications
-    kind_map = {i['name']: i['kind'] for i in ifaces}
-    virtual_map = {i['name']: i['virtual'] for i in ifaces}
+    kind_map = {i["name"]: i["kind"] for i in ifaces}
+    virtual_map = {i["name"]: i["virtual"] for i in ifaces}
     expected = {
-        'eno1': ('physical', False),
-        'eth0': ('physical', False),
-        'lo': ('loopback', True),
-        'docker0': ('bridge', True),
-        'br-abc': ('bridge', True),
-        'veth123': ('virtual', True),
-        'eth0.10': ('vlan', False),
-        'bond0': ('bond', False),
+        "eno1": ("physical", False),
+        "eth0": ("physical", False),
+        "lo": ("loopback", True),
+        "docker0": ("bridge", True),
+        "br-abc": ("bridge", True),
+        "veth123": ("virtual", True),
+        "eth0.10": ("vlan", False),
+        "bond0": ("bond", False),
     }
     ok = True
     for name, (k, v) in expected.items():
         if kind_map.get(name) != k or virtual_map.get(name) != v:
             ok = False
             break
-    if not check(
-        "interface classification correct",
-        ok,
-        f"got {kind_map}"
-    ):
+    if not check("interface classification correct", ok, f"got {kind_map}"):
         failures += 1
     # Verify sorting: physical first
-    first_names = [i['name'] for i in ifaces[:2]]
-    if not check(
-        "physical interfaces sorted first",
-        set(first_names) <= {'eno1', 'eth0'},
-        f"first two: {first_names}"
-    ):
+    first_names = [i["name"] for i in ifaces[:2]]
+    if not check("physical interfaces sorted first", set(first_names) <= {"eno1", "eth0"}, f"first two: {first_names}"):
         failures += 1
 
     import shutil as _shutil
