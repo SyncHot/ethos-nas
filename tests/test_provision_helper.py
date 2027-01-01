@@ -305,7 +305,9 @@ def main() -> int:
     )
     check(
         "updater calls USB baseline helper after provision",
-        'ethos-usb-baseline' in updater and updater.index('ethos-usb-baseline') > updater.index('step "provision"') and updater.index('ethos-usb-baseline') < updater.index('step "restart"'),
+        "ethos-usb-baseline" in updater
+        and updater.index("ethos-usb-baseline") > updater.index('step "provision"')
+        and updater.index("ethos-usb-baseline") < updater.index('step "restart"'),
     )
     # Verify the USB baseline helper script itself
     usb_helper = ROOT / "deploy" / "ethos-usb-baseline"
