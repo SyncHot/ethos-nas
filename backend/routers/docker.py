@@ -60,6 +60,12 @@ class ComposeActionRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class NetworkCreateRequest(BaseModel):
+    name: str
+    driver: Optional[str] = "bridge"
+    model_config = {"extra": "forbid"}
+
+
 def _get_docker() -> docker.DockerClient:
     """Return a lazy-initialised Docker SDK client."""
     global _docker_client
@@ -428,6 +434,81 @@ async def compose_project_action(name: str, body: ComposeActionRequest) -> dict:
         raise HTTPException(status_code=503, detail=f"Failed to list containers: {exc}") from exc
 
     return await asyncio.to_thread(compose_service.run_project_action, client, name, body.action, containers)
+
+
+# ── Networks ───────────────────────────────────────────────────────────────
+
+
+@router.get("/networks", dependencies=[Depends(require_admin)])
+async def list_networks() -> dict:
+    """List Docker networks with container attachments."""
+    try:
+        client = _get_docker()
+        networks = await asyncio.to_thread(client.networks.list)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to list networks: %s", exc, exc_info=True)
+        raise HTTPException(status_code=503, detail=f"Failed to list networks: {exc}") from exc
+
+    items = [docker_ops.network_dict(n) for n in networks]
+    return {"networks": items, "total_count": len(items)}
+
+
+@router.post("/networks", dependencies=[Depends(require_admin)])
+async def create_network(body: NetworkCreateRequest) -> dict:
+    """Create a Docker network."""
+    name = body.name.strip()
+    if not _VALID_NAME.match(name):
+        raise HTTPException(status_code=400, detail="Invalid network name")
+    driver = (body.driver or "bridge").strip() or "bridge"
+    client = _get_docker()
+    try:
+        existing = await asyncio.to_thread(client.networks.list, names=[name])
+        if existing:
+            raise HTTPException(status_code=409, detail=f"Network '{name}' already exists")
+        network = await asyncio.to_thread(client.networks.create, name, driver=driver)
+        emit_event("info", "Network created", name, source="docker")
+        return {"ok": True, "network": docker_ops.network_dict(network)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to create network %s: %s", name, exc, exc_info=True)
+        raise HTTPException(status_code=503, detail=f"Failed to create network: {exc}") from exc
+
+
+@router.delete("/networks/{name}", dependencies=[Depends(require_admin)])
+async def delete_network(name: str) -> dict:
+    """Remove a Docker network if unused and not built-in."""
+    if not _VALID_NAME.match(name):
+        raise HTTPException(status_code=400, detail="Invalid network name")
+    if name in ("bridge", "host", "none"):
+        raise HTTPException(status_code=409, detail=f"Network '{name}' is built-in and cannot be removed")
+    client = _get_docker()
+    try:
+        network = await asyncio.to_thread(client.networks.get, name)
+    except docker.errors.NotFound:
+        raise HTTPException(status_code=404, detail=f"Network '{name}' not found") from None
+    except Exception as exc:
+        logger.error("Failed to get network %s: %s", name, exc, exc_info=True)
+        raise HTTPException(status_code=503, detail=f"Failed to get network: {exc}") from exc
+
+    containers = network.attrs.get("Containers") or {}
+    if containers:
+        raise HTTPException(status_code=409, detail=f"Network '{name}' is in use by containers")
+
+    try:
+        await asyncio.to_thread(network.remove)
+        emit_event("warning", "Network removed", name, source="docker")
+        return {"ok": True, "name": name}
+    except docker.errors.APIError as exc:
+        logger.error("Failed to remove network %s: %s", name, exc, exc_info=True)
+        if getattr(exc, "response", None) and exc.response.status_code == 409:
+            raise HTTPException(status_code=409, detail=f"Network '{name}' is in use") from exc
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Failed to remove network %s: %s", name, exc, exc_info=True)
+        raise HTTPException(status_code=503, detail=f"Failed to remove network: {exc}") from exc
 
 
 @router.get("/docker/stats", dependencies=[Depends(require_admin)])

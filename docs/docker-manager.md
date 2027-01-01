@@ -71,6 +71,9 @@ backend never restarts itself.
 | `POST /api/docker/engine/install` | admin | returns `{job_id}`; `503` when the helper is missing (detail names the setup command); `409` on an engine conflict |
 | `GET /api/docker/engine/jobs/{id}` | any JWT | same shape as `/api/packages/jobs/{id}`; only jobs owned by `system:docker` |
 | `GET /api/docker/stats` | admin | per-container metrics: `name,id,cpu_percent,mem_usage,mem_limit,mem_percent,net_rx_bytes,net_tx_bytes`; optional `?names=a,b`; `503` if daemon unreachable |
+| `GET /api/networks` | admin | list networks with `id,name,driver,scope,subnet,gateway,containers,created,is_builtin,in_use`; `503` if daemon unreachable |
+| `POST /api/networks` | admin | create network `{name,driver?}` (default `bridge`); `400` invalid name, `409` duplicate, `503` daemon unreachable |
+| `DELETE /api/networks/{name}` | admin | remove network; `409` if built-in or in use, `404` not found, `503` daemon unreachable |
 
 Job steps: `check → install → verify → done` (`services/package_jobs.STEP_PLANS`).
 

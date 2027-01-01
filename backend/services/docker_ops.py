@@ -353,3 +353,41 @@ def compute_cpu_percent(stats: dict) -> float:
         # Never fail the whole stats collection because of a bad snapshot
         logger.debug("CPU percent computation failed", exc_info=True)
         return 0.0
+
+
+def network_dict(network) -> dict:
+    """Serialise a Docker network object to JSON-safe dict."""
+    attrs = network.attrs or {}
+    name = attrs.get("Name") or ""
+    driver = attrs.get("Driver") or ""
+    scope = attrs.get("Scope") or ""
+    created = attrs.get("Created") or ""
+    is_builtin = name in ("bridge", "host", "none")
+    containers_map = attrs.get("Containers") or {}
+    container_names = []
+    for info in containers_map.values():
+        if isinstance(info, dict):
+            cname = info.get("Name")
+            if cname:
+                container_names.append(cname)
+    in_use = len(container_names) > 0
+    subnet = ""
+    gateway = ""
+    ipam = attrs.get("IPAM") or {}
+    config = ipam.get("Config") or []
+    if config and isinstance(config, list):
+        first = config[0] or {}
+        subnet = first.get("Subnet") or ""
+        gateway = first.get("Gateway") or ""
+    return {
+        "id": attrs.get("Id") or "",
+        "name": name,
+        "driver": driver,
+        "scope": scope,
+        "subnet": subnet,
+        "gateway": gateway,
+        "containers": container_names,
+        "created": created,
+        "is_builtin": is_builtin,
+        "in_use": in_use,
+    }
