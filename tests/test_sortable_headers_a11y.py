@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+from ui_wait import wait_for_js  # noqa: E402
 
 DATA = tempfile.mkdtemp(prefix="ethos-sort-a11y-")
 os.environ.update(
@@ -62,6 +64,9 @@ def wait_ready(base):
 
 
 def main():
+    if os.environ.get("ETHOS_TEST_BASE"):
+        print("Skipping self-spawned UI test on ETHOS_TEST_BASE")
+        sys.exit(77)
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     token = _create_token("admin", "admin", "admin")
@@ -82,20 +87,20 @@ def main():
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
-            print("playwright not installed — skipping")
-            return 0
+            print("Skipping: playwright not installed")
+            return 77
         with sync_playwright() as p:
             try:
                 browser = p.chromium.launch(headless=True)
             except Exception as e:
-                print(f"chromium unavailable ({e}) — skipping")
-                return 0
+                print(f"Skipping: chromium unavailable ({e})")
+                return 77
             ctx = browser.new_context(viewport={"width": 1440, "height": 900})
             ctx.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
             page = ctx.new_page()
             page.goto(base, wait_until="networkidle")
             # wait for app shell
-            page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+            wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('processes')")
             # table appears after data load; wait for first header
             page.wait_for_selector("th[data-sort]", timeout=15000)
