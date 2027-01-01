@@ -15,6 +15,7 @@ endpoints keep working.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -40,6 +41,8 @@ MAX_NETWORKS = 40
 _HELPER_STATUS_TIMEOUT = 15
 _SCAN_CACHE_LOCK = threading.Lock()
 _SCAN_CACHE: dict = {"at": 0.0, "scanned_at": None, "networks": None, "wifi_present": False}
+_CONNECTIVITY_CACHE_LOCK = threading.Lock()
+_CONNECTIVITY_CACHE: dict = {"at": 0.0, "data": None}
 _MUTATION_LOCK = threading.Lock()
 _PREFS_STORE = None
 
@@ -87,6 +90,13 @@ def reset_state() -> None:
     _PREFS_STORE = None
     with _SCAN_CACHE_LOCK:
         _SCAN_CACHE.update({"at": 0.0, "scanned_at": None, "networks": None, "wifi_present": False})
+    with _CONNECTIVITY_CACHE_LOCK:
+        _CONNECTIVITY_CACHE.update({"at": 0.0, "data": None})
+
+
+def _invalidate_connectivity_cache() -> None:
+    with _CONNECTIVITY_CACHE_LOCK:
+        _CONNECTIVITY_CACHE.update({"at": 0.0, "data": None})
 
 
 def _helper_command() -> list[str]:
@@ -289,28 +299,42 @@ def _active_uplink(wired: dict, wifi: dict, route_dev: str | None, preferred: st
 
 def get_connectivity() -> dict:
     """Current LAN/Wi-Fi state plus the stored preference."""
+    now = time.monotonic()
+    cache_seconds = settings.NETWORK_CONNECTIVITY_CACHE_SECONDS
+    with _CONNECTIVITY_CACHE_LOCK:
+        cached = _CONNECTIVITY_CACHE.get("data")
+        cached_at = _as_float(_CONNECTIVITY_CACHE.get("at"), 0.0)
+        if cached is not None and now - cached_at <= cache_seconds:
+            # Return a deep copy to avoid external mutation
+            return copy.deepcopy(cached)
     prefs = get_preferences()
     try:
         response = _call_helper({"action": "status"}, timeout=_HELPER_STATUS_TIMEOUT)
     except NetworkUnavailable as exc:
-        return _unavailable_connectivity(str(exc), prefs)
-    if not response.get("available"):
-        return _unavailable_connectivity(
-            str(response.get("reason") or "NetworkManager is not available on this host"), prefs
-        )
-    wired = _normalize_wired(response.get("wired"))
-    wifi = _normalize_wifi(response.get("wifi"))
-    route_dev = _default_route_dev()
-    return {
-        "available": True,
-        "backend": str(response.get("backend") or "networkmanager"),
-        "reason": None,
-        "preferred": prefs["preferred"],
-        "active_uplink": _active_uplink(wired, wifi, route_dev, prefs["preferred"]),
-        "wired": wired,
-        "wifi": wifi,
-        "last_ssid": prefs["last_ssid"],
-    }
+        result = _unavailable_connectivity(str(exc), prefs)
+    else:
+        if not response.get("available"):
+            result = _unavailable_connectivity(
+                str(response.get("reason") or "NetworkManager is not available on this host"), prefs
+            )
+        else:
+            wired = _normalize_wired(response.get("wired"))
+            wifi = _normalize_wifi(response.get("wifi"))
+            route_dev = _default_route_dev()
+            result = {
+                "available": True,
+                "backend": str(response.get("backend") or "networkmanager"),
+                "reason": None,
+                "preferred": prefs["preferred"],
+                "active_uplink": _active_uplink(wired, wifi, route_dev, prefs["preferred"]),
+                "wired": wired,
+                "wifi": wifi,
+                "last_ssid": prefs["last_ssid"],
+            }
+    with _CONNECTIVITY_CACHE_LOCK:
+        _CONNECTIVITY_CACHE["at"] = now
+        _CONNECTIVITY_CACHE["data"] = result
+    return copy.deepcopy(result)
 
 
 def _normalize_network(raw) -> dict | None:
@@ -482,6 +506,7 @@ def connect_wifi(ssid, password="", security="wpa-psk") -> dict:
             "Wi-Fi connected",
             f"Connected to {ssid}. LAN remains connected as a fallback.",
         )
+        _invalidate_connectivity_cache()
     return get_connectivity()
 
 
@@ -498,6 +523,7 @@ def set_preferred_uplink(mode, ssid=None) -> dict:
             _save_preferences("lan", prefs["last_ssid"])
             logger.info("network: preferred uplink set to LAN")
             _notify("info", "Using LAN", "Wired LAN is now the preferred connection; Wi-Fi is disconnected.")
+            _invalidate_connectivity_cache()
         return get_connectivity()
 
     prefs = get_preferences()
@@ -514,4 +540,5 @@ def set_preferred_uplink(mode, ssid=None) -> dict:
             "Using Wi-Fi",
             f"Wi-Fi {target} is preferred; LAN remains connected as a fallback.",
         )
+        _invalidate_connectivity_cache()
     return get_connectivity()

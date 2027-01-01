@@ -571,10 +571,13 @@ async function loadConnectivity({ quiet = false } = {}) {
     try {
         const conn = await apiRequest('/api/network/connectivity');
         if (!_alive()) return;
-        _conn = conn;
-        _uplinkError = '';
-        _renderConnectivity();
-        if (isAdmin()) renderWifi();
+        const changed = JSON.stringify(_conn) !== JSON.stringify(conn);
+        if (changed) {
+            _conn = conn;
+            _uplinkError = '';
+            _renderConnectivity();
+        }
+        if (isAdmin() && !quiet) renderWifi();
     } catch (err) {
         if (!_alive()) return;
         logError('Network: connection mode unavailable', err?.detail || err?.message);

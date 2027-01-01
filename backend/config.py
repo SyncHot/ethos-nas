@@ -345,6 +345,7 @@ class Settings:
     NETWORK_VIA_SUDO: bool = not os.getenv("ETHOS_NETWORK_HELPER")
     NETWORK_HELPER_TIMEOUT: int = _env_int("ETHOS_NETWORK_HELPER_TIMEOUT", 100, minimum=5)
     NETWORK_SCAN_CACHE_SECONDS: int = _env_int("ETHOS_NETWORK_SCAN_CACHE_SECONDS", 10, minimum=0)
+    NETWORK_CONNECTIVITY_CACHE_SECONDS: int = _env_int("ETHOS_NETWORK_CONNECTIVITY_CACHE_SECONDS", 5, minimum=0)
 
     # ── Downloads: tb7.pl multihoster (services/tb7.py) ──────────────────────
     # Override only for tests/development (a local fixture server); production

@@ -60,6 +60,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="ethos-network-manager-"))
     old_data_dir = settings.DATA_DIR
     old_scan_cache = settings.NETWORK_SCAN_CACHE_SECONDS
+    old_connectivity_cache = settings.NETWORK_CONNECTIVITY_CACHE_SECONDS
     old_helper = settings.NETWORK_HELPER
     old_via_sudo = settings.NETWORK_VIA_SUDO
     old_timeout = settings.NETWORK_HELPER_TIMEOUT
@@ -67,6 +68,7 @@ def main() -> int:
     old_route = netmgr._default_route_dev
     old_notify = netmgr._notify
     settings.DATA_DIR = tmp
+    settings.NETWORK_CONNECTIVITY_CACHE_SECONDS = 0
     netmgr.reset_state()
     notifications = []
     netmgr._notify = lambda kind, title, message="": notifications.append((kind, title, message))
@@ -554,6 +556,7 @@ def main() -> int:
     finally:
         settings.DATA_DIR = old_data_dir
         settings.NETWORK_SCAN_CACHE_SECONDS = old_scan_cache
+        settings.NETWORK_CONNECTIVITY_CACHE_SECONDS = old_connectivity_cache
         settings.NETWORK_HELPER = old_helper
         settings.NETWORK_VIA_SUDO = old_via_sudo
         settings.NETWORK_HELPER_TIMEOUT = old_timeout
