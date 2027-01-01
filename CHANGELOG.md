@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.4] - 2027-01-01
+
+### Changed
+
+- fix(a11y): restore focus and trap Tab in command palette (#977)
+
 ## [2.113.3] - 2027-01-01
 
 ### Changed
