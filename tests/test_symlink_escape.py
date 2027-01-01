@@ -80,7 +80,11 @@ def main():
         before_exists = os.path.islink(esc_link)
         _remove_escaping_symlinks(extract_root)
         after_exists = os.path.lexists(esc_link)
-        check("escaping symlink removed", before_exists and not after_exists, f"before={before_exists}, after={after_exists}")
+        check(
+            "escaping symlink removed",
+            before_exists and not after_exists,
+            f"before={before_exists}, after={after_exists}",
+        )
         check("good file preserved", os.path.isfile(good_file) and open(good_file).read() == "good")
 
         # Cleanup
@@ -92,7 +96,7 @@ def main():
         shutil.rmtree(_DATA_DIR, ignore_errors=True)
 
     failed = [r for r in _results if not r[1]]
-    print(f"\n{len(_results)-len(failed)}/{len(_results)} checks passed")
+    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     return 1 if failed else 0
 
 
