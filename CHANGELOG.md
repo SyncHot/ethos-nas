@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.6] - 2027-01-01
+
+### Changed
+
+- chore(#948): commit leftover ticket changes
+- fix(network): improve shell injection test with monkeypatch (#948)
+- chore(#948): commit leftover ticket changes
+- fix(network): remove shell injection, add validation, atomic writes, 409 for duplicates (#948)
+
 ## [2.108.5] - 2027-01-01
 
 ### Changed
