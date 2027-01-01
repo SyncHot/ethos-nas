@@ -346,6 +346,8 @@ async def create_bond(body: BondCreateBody) -> dict:
         res = await asyncio.to_thread(adv.create_bond, body.name, body.mode, body.slaves, body.mtu)
         return {"ok": True, "bond": res}
     except adv.AdvancedNetworkError as exc:
+        if "exists" in str(exc):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -369,6 +371,8 @@ async def create_vlan(body: VlanCreateBody) -> dict:
         res = await asyncio.to_thread(adv.create_vlan, body.name, body.parent, body.vid, body.mtu)
         return {"ok": True, "vlan": res}
     except adv.AdvancedNetworkError as exc:
+        if "exists" in str(exc):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -392,6 +396,8 @@ async def add_route(body: RouteCreateBody) -> dict:
         res = await asyncio.to_thread(adv.add_route, body.route_id, body.dst, body.gateway, body.dev)
         return {"ok": True, "route": res}
     except adv.AdvancedNetworkError as exc:
+        if "exists" in str(exc):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
