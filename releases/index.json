@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T17:32:02+00:00",
+  "generated_at": "2027-01-01T18:07:45+00:00",
   "latest": {
-    "version": "2.113.5",
-    "git_sha": "a08c378f",
-    "git_sha_full": "a08c378f983fcd61655fdf21ca4eed54d31b947c",
-    "build": 2067,
-    "released_at": "2027-01-01T17:32:02+00:00",
-    "notes": "v2.113.5: chore(#979): commit leftover ticket changes; fix(logs): add aria-pressed and aria-current for a11y (#979)",
-    "artifact": "dist/v2.113.5.tar.gz",
-    "sha256": "e7a0ca1e7efa12dcb2f8d0cd8c43279037ff29c48dc6929cd66512888c9028d2",
-    "artifact_size": 14868330
+    "version": "2.113.6",
+    "git_sha": "1466a04b",
+    "git_sha_full": "1466a04b7f0a630e44acf4d7a3f6b79d57ef63f8",
+    "build": 2073,
+    "released_at": "2027-01-01T18:07:45+00:00",
+    "notes": "v2.113.6: chore(#978): commit leftover ticket changes; test(files): replace placeholder with Playwright a11y regression test (#978); chore(#978): commit leftover ticket changes",
+    "artifact": "dist/v2.113.6.tar.gz",
+    "sha256": "b9dd1584a6e46db8f2bd1ce9f031ba2f910b47865e0113b54cc0594582a1a55d",
+    "artifact_size": 14869355
   },
   "releases": [
+    {
+      "version": "2.113.6",
+      "git_sha": "1466a04b",
+      "git_sha_full": "1466a04b7f0a630e44acf4d7a3f6b79d57ef63f8",
+      "build": 2073,
+      "released_at": "2027-01-01T18:07:45+00:00",
+      "notes": "v2.113.6: chore(#978): commit leftover ticket changes; test(files): replace placeholder with Playwright a11y regression test (#978); chore(#978): commit leftover ticket changes",
+      "artifact": "dist/v2.113.6.tar.gz",
+      "sha256": "b9dd1584a6e46db8f2bd1ce9f031ba2f910b47865e0113b54cc0594582a1a55d",
+      "artifact_size": 14869355
+    },
     {
       "version": "2.113.5",
       "git_sha": "a08c378f",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.102.1.tar.gz",
       "sha256": "1f3e3cd56accc36aa864b5109fc595f0b7433c23b20e4f0b33348d7922e1cc43",
       "artifact_size": 14831353
-    },
-    {
-      "version": "2.102.0",
-      "git_sha": "4992a778",
-      "git_sha_full": "4992a7783775cc679bcfdf6de9f4876dc6c69c42",
-      "build": 1958,
-      "released_at": "2026-12-31T22:54:14+00:00",
-      "notes": "v2.102.0: chore(#672): commit leftover ticket changes; feat(backup): add VM verify support and improve tests (#672); chore(#671): commit leftover ticket changes",
-      "artifact": "dist/v2.102.0.tar.gz",
-      "sha256": "46b7b37486587f343f416c3c45b4c5bb75a8f62a64b81eaf22236c8f822755a3",
-      "artifact_size": 14831315
     }
   ]
 }
