@@ -149,6 +149,7 @@ API_RATE_WINDOW_SECONDS = 60
 _API_RATE_ATTEMPTS: dict[str, list[float]] = {}
 _API_RATE_LOCK = threading.Lock()
 
+
 def _api_rate_cleanup(client_ip: str) -> None:
     now = time.monotonic()
     attempts = _API_RATE_ATTEMPTS.get(client_ip, [])
@@ -158,10 +159,12 @@ def _api_rate_cleanup(client_ip: str) -> None:
     else:
         _API_RATE_ATTEMPTS.pop(client_ip, None)
 
+
 def _api_rate_record(client_ip: str) -> None:
     now = time.monotonic()
     with _API_RATE_LOCK:
         _API_RATE_ATTEMPTS.setdefault(client_ip, []).append(now)
+
 
 def _api_rate_limited(client_ip: str) -> bool:
     now = time.monotonic()
@@ -170,6 +173,7 @@ def _api_rate_limited(client_ip: str) -> bool:
         fresh = [t for t in attempts if now - t < API_RATE_WINDOW_SECONDS]
         _API_RATE_ATTEMPTS[client_ip] = fresh
         return len(fresh) >= API_RATE_LIMIT_PER_MINUTE
+
 
 # Diagnostics: one unified store (docs/logs.md) — in-process records, browser
 # errors and native-package messages. The legacy app_events.jsonl is imported
@@ -286,10 +290,12 @@ async def lifespan(app: FastAPI):
 
     # Start the watch-rules scanner
     from backend.services import watch_rules as _watch_rules
+
     _watch_rules.start_watch_rules()
 
     # Start FIM scanner
     from backend.services import fim_service as _fim_service
+
     _fim_service.start_fim()
 
     # Run scheduled backups when their cron expression fires
@@ -310,10 +316,12 @@ async def lifespan(app: FastAPI):
 
     # UPS self-test scheduler (#716)
     from backend.services import ups_self_test_service as _ups_self_test
+
     _ups_self_test.start_checker()
 
     # Power calendar checker (weekly WoL plans with exceptions, #717)
     from backend.services import power_schedule_service as _power_schedule
+
     _power_schedule.start_calendar_checker()
 
     # Record total RX/TX counters for the Network app's throughput history
@@ -321,6 +329,7 @@ async def lifespan(app: FastAPI):
 
     # Per-device / per-share traffic accounting sampler
     from backend.services import traffic_accounting_service as _traffic_accounting
+
     _traffic_accounting.start_traffic_accounting_sampler()
 
     # Built-in DDNS updater (#146): keeps a DNS record on the current public IP.
@@ -333,6 +342,7 @@ async def lifespan(app: FastAPI):
 
     # Resource metrics history sampler
     from backend.services.metrics_history_service import start_metrics_sampler as _start_metrics_sampler
+
     _start_metrics_sampler()
 
     # Audit trail retention (#147): drop events older than the policy window.
@@ -491,21 +501,25 @@ async def lifespan(app: FastAPI):
     await stop_download_engine()
     stop_watch_folder()
     from backend.services import watch_rules as _watch_rules_stop
+
     _watch_rules_stop.stop_watch_rules()
     await stop_health_monitor()
     from backend.services import shutdown_policy_service as _shutdown_policy_stop
 
     await _shutdown_policy_stop.stop_checker()
     from backend.services import power_schedule_service as _power_schedule_stop
+
     await _power_schedule_stop.stop_calendar_checker()
     await stop_net_stats_sampler()
     from backend.services import traffic_accounting_service as _traffic_accounting_stop
+
     await _traffic_accounting_stop.stop_traffic_accounting_sampler()
     from backend.services import ddns_service as _ddns_service_stop
 
     await _ddns_service_stop.stop_checker()
     await stop_retention_sweeper()
     from backend.services.metrics_history_service import stop_metrics_sampler as _stop_metrics_sampler
+
     await _stop_metrics_sampler()
     await stop_autoban()
     await stop_update_checker()
@@ -843,6 +857,7 @@ async def security_headers_middleware(request: Request, call_next):
 
 # ── API rate limiting middleware (audit #555) ────────────────────────────────
 
+
 @app.middleware("http")
 async def api_rate_limit_middleware(request: Request, call_next):
     path = request.url.path
@@ -878,7 +893,12 @@ async def api_rate_limit_middleware(request: Request, call_next):
     }
     if path in public_paths:
         return await call_next(request)
-    if path.startswith("/api/share-links/public/") or path.startswith("/api/downloads/qb") or path.startswith("/dav/") or path == "/dav":
+    if (
+        path.startswith("/api/share-links/public/")
+        or path.startswith("/api/downloads/qb")
+        or path.startswith("/dav/")
+        or path == "/dav"
+    ):
         return await call_next(request)
     if not path.startswith("/api/"):
         return await call_next(request)
@@ -1020,6 +1040,7 @@ async def share_target_post(request: Request) -> dict:
     from fastapi import HTTPException
     import os
     from backend.routers.auth import _verify_token
+
     token = await _get_token(request)
     payload = _verify_token(token or "")
     if not payload:
@@ -1033,11 +1054,13 @@ async def share_target_post(request: Request) -> dict:
     saved = []
     from pathlib import Path
     import uuid
+
     base_dir = Path("/home") / username / "Downloads"
     if not base_dir.is_dir():
         base_dir = Path("/tmp")
     base_dir.mkdir(parents=True, exist_ok=True)
     from starlette.datastructures import UploadFile
+
     MAX_SHARE_FILE_SIZE = 100 * 1024 * 1024  # 100 MiB
     for f in files:
         if isinstance(f, UploadFile) and f.filename:
@@ -1088,6 +1111,7 @@ async def share_target_post(request: Request) -> dict:
             import urllib.request
             import urllib.parse
             import asyncio
+
             url_str = str(url)
             # Derive filename from URL
             parsed = urllib.parse.urlparse(url_str)
@@ -1099,16 +1123,19 @@ async def share_target_post(request: Request) -> dict:
             # Avoid overwrite
             if dest.exists():
                 dest = base_dir / f"{uuid.uuid4().hex[:8]}_{fname}"
+
             # Download in thread to avoid blocking
             def _download():
                 urllib.request.urlretrieve(url_str, dest)
                 return str(dest)
+
             saved_file = await asyncio.to_thread(_download)
             saved.append(saved_file)
             download_added = True
         except Exception as exc:
             # Log error for diagnostics
             import logging
+
             logging.getLogger("ethos-nas.routers.share").error("URL download failed %s: %s", str(url), exc)
             download_added = False
     # Save text/title as .txt if present
@@ -1122,8 +1149,16 @@ async def share_target_post(request: Request) -> dict:
             saved.append(str(txt_path))
         except Exception as exc:
             import logging
+
             logging.getLogger("ethos-nas.routers.share").error("Text save failed: %s", exc)
-    return {"status": "ok", "files_saved": saved, "download_added": download_added, "title": title, "text": text, "url": url}
+    return {
+        "status": "ok",
+        "files_saved": saved,
+        "download_added": download_added,
+        "title": title,
+        "text": text,
+        "url": url,
+    }
 
 
 # PWA plumbing (TODO.md P3-14). Both files must live at the origin root: a

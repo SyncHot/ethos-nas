@@ -33,15 +33,19 @@ USER = "marcin"
 BASE_DIR = Path("/home") / USER / "Downloads"
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def _hdr(token):
     return {"Authorization": "Bearer " + token}
+
 
 client = TestClient(app)
 results = []
 
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}{' — ' + detail if not ok else ''}")
+
 
 token = _create_token("1", USER, "user")
 headers = _hdr(token)
@@ -49,7 +53,9 @@ headers = _hdr(token)
 print("Path traversal with ../ in filename")
 # Attempt to write outside base_dir
 filename_traversal = "../../tmp/pwn"
-r = client.post("/share", headers=headers, files={"files": (filename_traversal, io.BytesIO(b"evil content"), "text/plain")})
+r = client.post(
+    "/share", headers=headers, files={"files": (filename_traversal, io.BytesIO(b"evil content"), "text/plain")}
+)
 check("POST /share returns 200", r.status_code == 200, f"status {r.status_code}")
 if r.status_code == 200:
     files_saved = r.json().get("files_saved", [])
@@ -107,21 +113,25 @@ else:
 print("Size limit enforcement")
 # Upload a file slightly larger than 100 MiB should be rejected with 413
 large_size = 100 * 1024 * 1024 + 1
+
+
 # Use BytesIO with a small chunk to avoid allocating huge memory
 class LargeBytesIO(io.BytesIO):
     def __init__(self, size):
         self.size = size
         super().__init__(b"")
+
     def read(self, n=-1):
         if self.tell() >= self.size:
             return b""
         # Return up to 1 MiB chunks
-        chunk = min(n if n>0 else 1024*1024, self.size - self.tell())
+        chunk = min(n if n > 0 else 1024 * 1024, self.size - self.tell())
         data = b"x" * chunk
         self._buffer = self._buffer + data
         pos = self.tell()
         self.seek(pos + chunk)
         return data[:chunk]
+
 
 # Actually simpler: just test that a small file passes
 r_small = client.post("/share", headers=headers, files={"files": ("normal.txt", io.BytesIO(b"hello"), "text/plain")})
