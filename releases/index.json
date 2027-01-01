@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T13:50:22+00:00",
+  "generated_at": "2027-01-01T15:01:17+00:00",
   "latest": {
-    "version": "2.110.0",
-    "git_sha": "f51ae9a8",
-    "git_sha_full": "f51ae9a8082e02eb1ff092af31f5e141744d2cdd",
-    "build": 2037,
-    "released_at": "2027-01-01T13:50:22+00:00",
-    "notes": "v2.110.0: fix(network): raise frontend size budget for network.js to accommodate top talkers panel (#958); chore(#958): commit leftover ticket changes; feat(network): add top talkers panel with 1h/24h/7d windows and raise minutes limit to 10080 (#958)",
-    "artifact": "dist/v2.110.0.tar.gz",
-    "sha256": "4e2eba8bb4b9a24355c740e894ee77fdcc54ef286b74389943c548e550b1d905",
-    "artifact_size": 14861060
+    "version": "2.111.0",
+    "git_sha": "ef24b138",
+    "git_sha_full": "ef24b13891af9023acde47f5eec19bc1840039d9",
+    "build": 2041,
+    "released_at": "2027-01-01T15:01:17+00:00",
+    "notes": "v2.111.0: fix(ci): raise network.js size budget for sections rail (#951); feat(network): split Network app into 5 sections with rail (#951)",
+    "artifact": "dist/v2.111.0.tar.gz",
+    "sha256": "8ebd322b263a75110856f26aae793779396e2c847f0dabec7a5053bc1cca12b3",
+    "artifact_size": 14862969
   },
   "releases": [
+    {
+      "version": "2.111.0",
+      "git_sha": "ef24b138",
+      "git_sha_full": "ef24b13891af9023acde47f5eec19bc1840039d9",
+      "build": 2041,
+      "released_at": "2027-01-01T15:01:17+00:00",
+      "notes": "v2.111.0: fix(ci): raise network.js size budget for sections rail (#951); feat(network): split Network app into 5 sections with rail (#951)",
+      "artifact": "dist/v2.111.0.tar.gz",
+      "sha256": "8ebd322b263a75110856f26aae793779396e2c847f0dabec7a5053bc1cca12b3",
+      "artifact_size": 14862969
+    },
     {
       "version": "2.110.0",
       "git_sha": "f51ae9a8",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.7.tar.gz",
       "sha256": "0d2b7861fbc731402bf14737612e2af4dd7c68b897b0f27fe8abc56d61852751",
       "artifact_size": 14817923
-    },
-    {
-      "version": "2.97.6",
-      "git_sha": "fb182f9b",
-      "git_sha_full": "fb182f9b9d240e293de60fb074c573ffcf1d8030",
-      "build": 1904,
-      "released_at": "2026-12-31T16:31:20+00:00",
-      "notes": "v2.97.6: fix(services): pyright type fixes for USB/Docker/image/shares (issue #894)",
-      "artifact": "dist/v2.97.6.tar.gz",
-      "sha256": "455694df2d2cb9b0bf764309eaa06e4fcd28a406ac9b9d4acafa45ae28d740a7",
-      "artifact_size": 14817158
     }
   ]
 }
