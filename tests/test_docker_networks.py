@@ -63,7 +63,9 @@ class MockNetworks:
     def __init__(self):
         self._store: dict[str, MockNetwork] = {}
         # pre-populate with a builtin and a custom network
-        self._store["bridge"] = MockNetwork("bridge", driver="bridge", scope="local", containers={"c1": {"Name": "container1"}})
+        self._store["bridge"] = MockNetwork(
+            "bridge", driver="bridge", scope="local", containers={"c1": {"Name": "container1"}}
+        )
         self._store["my-net"] = MockNetwork("my-net", driver="bridge", scope="local", containers={})
 
     def list(self, names=None):
@@ -123,7 +125,18 @@ def main() -> int:
         bridge = next((n for n in nets if n.get("name") == "bridge"), None)
         check("bridge network present", bridge is not None, "missing")
         if bridge:
-            for k in ("id", "name", "driver", "scope", "subnet", "gateway", "containers", "created", "is_builtin", "in_use"):
+            for k in (
+                "id",
+                "name",
+                "driver",
+                "scope",
+                "subnet",
+                "gateway",
+                "containers",
+                "created",
+                "is_builtin",
+                "in_use",
+            ):
                 check(f"bridge has {k}", k in bridge, str(bridge.keys()))
             check("bridge is_builtin true", bridge.get("is_builtin") is True, str(bridge.get("is_builtin")))
             check("bridge in_use true", bridge.get("in_use") is True, str(bridge.get("in_use")))
