@@ -21,11 +21,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 
 DATA = tempfile.mkdtemp(prefix="ethos-files-a11y-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "files-a11y-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "files-a11y-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -100,22 +102,22 @@ def main():
             page.wait_for_selector('[data-testid="window-files"]', timeout=15000)
 
             # Give the toolbar a moment to render
-            page.wait_for_selector('.fm-toolbar', timeout=10000)
+            page.wait_for_selector(".fm-toolbar", timeout=10000)
 
             # Buttons that must have a non-empty aria-label
             checks = [
-                ('[data-action="fm-toggle-sidebar"]', 'aria-label', True),
-                ('[data-testid="fm-upload-btn"]', 'aria-label', True),
-                ('[data-testid="fm-upload-folder-btn"]', 'aria-label', True),
-                ('[data-testid="fm-new-folder-btn"]', 'aria-label', True),
-                ('[data-testid="fm-copy-btn"]', 'aria-label', True),
-                ('[data-testid="fm-cut-btn"]', 'aria-label', True),
-                ('[data-testid="fm-paste-btn"]', 'aria-label', True),
-                ('[data-testid="fm-zip-btn"]', 'aria-label', True),
-                ('[data-testid="fm-refresh-btn"]', 'aria-label', True),
-                ('[data-testid="fm-density-btn"]', 'aria-label', True),
-                ('[data-testid="fm-sort-btn"]', 'aria-label', True),
-                ('[data-testid="fm-star-btn"]', 'aria-label', True),
+                ('[data-action="fm-toggle-sidebar"]', "aria-label", True),
+                ('[data-testid="fm-upload-btn"]', "aria-label", True),
+                ('[data-testid="fm-upload-folder-btn"]', "aria-label", True),
+                ('[data-testid="fm-new-folder-btn"]', "aria-label", True),
+                ('[data-testid="fm-copy-btn"]', "aria-label", True),
+                ('[data-testid="fm-cut-btn"]', "aria-label", True),
+                ('[data-testid="fm-paste-btn"]', "aria-label", True),
+                ('[data-testid="fm-zip-btn"]', "aria-label", True),
+                ('[data-testid="fm-refresh-btn"]', "aria-label", True),
+                ('[data-testid="fm-density-btn"]', "aria-label", True),
+                ('[data-testid="fm-sort-btn"]', "aria-label", True),
+                ('[data-testid="fm-star-btn"]', "aria-label", True),
             ]
 
             for sel, attr, required in checks:
@@ -131,24 +133,24 @@ def main():
             sel = '[data-testid="fm-toggle-hidden"]'
             el = page.locator(sel).first
             if el.count():
-                label = el.get_attribute('aria-label')
-                pressed = el.get_attribute('aria-pressed')
+                label = el.get_attribute("aria-label")
+                pressed = el.get_attribute("aria-pressed")
                 check(f"{sel} aria-label present", bool(label and label.strip()), f"label={label!r}")
-                check(f"{sel} aria-pressed present", bool(pressed in ('true','false')), f"pressed={pressed!r}")
+                check(f"{sel} aria-pressed present", bool(pressed in ("true", "false")), f"pressed={pressed!r}")
             else:
                 check(f"find {sel}", False, "not found")
 
             # View mode segmented buttons
-            for mode in ['grid','list']:
+            for mode in ["grid", "list"]:
                 sel = f'[data-testid="fm-view-{mode}"]'
                 el = page.locator(sel).first
                 if el.count() == 0:
                     check(f"find {sel}", False, "not found")
                     continue
-                label = el.get_attribute('aria-label')
-                pressed = el.get_attribute('aria-pressed')
+                label = el.get_attribute("aria-label")
+                pressed = el.get_attribute("aria-pressed")
                 check(f"{sel} aria-label", bool(label and label.strip()), f"label={label!r}")
-                check(f"{sel} aria-pressed", bool(pressed in ('true','false')), f"pressed={pressed!r}")
+                check(f"{sel} aria-pressed", bool(pressed in ("true", "false")), f"pressed={pressed!r}")
 
             browser.close()
 
