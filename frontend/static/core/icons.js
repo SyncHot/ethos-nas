@@ -106,6 +106,14 @@ const PATHS = {
     container: '<rect x="3" y="7.5" width="18" height="9.5" rx="1.5"/><path d="M7.5 7.5v9.5M12 7.5v9.5M16.5 7.5v9.5"/>',
     // Power plug — repair ports & devices (replaces the plug emoji, #234).
     plug: '<path d="M9 7V3.5M15 7V3.5"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0V7Z"/><path d="M12 16v4.5"/>',
+    // Globe — Language panel heading (replaces globe emoji).
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a9 9 0 0 1 0 18"/>',
+    // Power symbol — Disk Power heading.
+    power: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M9 10h6"/>',
+    // Key — Passkeys heading.
+    key: '<rect x="4" y="11" width="8" height="7" rx="1"/><path d="M12 11v-3a3 3 0 0 1 6 0v3"/><circle cx="16" cy="8" r="2"/>',
+    // Cloud — Cloud Sync desktop tile and empty state.
+    cloud: '<path d="M7 15a5 5 0 0 1 0-10 4 4 0 0 1 4-4h2a5 5 0 0 1 5 5 4 4 0 0 1 4 4v1a5 5 0 0 1-5 5H7Z"/>',
 };
 
 // Icon size scale (#487). Chrome icons — toolbar/table/taskbar/notification
@@ -135,7 +143,10 @@ const DEFAULT_SIZE = 18;
  */
 export function uiIcon(name, size = DEFAULT_SIZE, opts = {}) {
     const d = PATHS[name];
-    if (!d) return '';
+    if (!d) {
+        console.warn(`[icons] uiIcon() called with unknown name: "${name}". Did you mean one of: ${Object.keys(PATHS).join(', ')}`);
+        return '';
+    }
     const stroke = opts.strokeWidth ?? 1.7;
     const cls = opts.className ? ` class="${opts.className}"` : '';
     const title = opts.title ? `<title>${String(opts.title).replace(/[<>&]/g, '')}</title>` : '';

@@ -68,7 +68,7 @@ export function effectiveTableHtml(report) {
     const rows = report?.rows || [];
     if (!rows.length) {
         return emptyState({
-            icon: 'files',
+            icon: 'folder',
             title: 'No access rows',
             hint: 'This share does not address any account yet.',
         });
@@ -94,7 +94,7 @@ export function effectiveTableHtml(report) {
 export function incomingTableHtml(grants) {
     if (!grants.length) {
         return emptyState({
-            icon: 'files',
+            icon: 'folder',
             title: 'Nothing shared with you',
             hint: 'Items another account shares with you appear here.',
         });
@@ -123,7 +123,7 @@ export function incomingTableHtml(grants) {
 export function outgoingTableHtml(grants) {
     if (!grants.length) {
         return emptyState({
-            icon: 'files',
+            icon: 'folder',
             title: 'You have not shared anything',
             hint: 'Use “Share with users…” in Files or the Sharing panel inside an app.',
         });
