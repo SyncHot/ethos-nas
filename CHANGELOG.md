@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.12] - 2027-01-01
+
+### Changed
+
+- chore(#982): commit leftover ticket changes
+- test(fim): add behavioral UI test for showConfirm/emptyState (#982)
+- fix(fim): add logger imports to satisfy frontend catch logging guard (#982)
+- fix(fim): replace native confirm with showConfirm, add states and notify (#982)
+
 ## [2.113.11] - 2027-01-01
 
 ### Changed
