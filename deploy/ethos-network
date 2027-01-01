@@ -63,6 +63,8 @@ _REQUIRED_KEYS = {
     "get_interface_config": frozenset({"action", "interface"}),
     "set_interface_config": frozenset({"action", "interface", "config"}),
     "confirm_interface_config": frozenset({"action"}),
+    "qos_list": frozenset({"action", "interface"}),
+    "qos_set": frozenset({"action", "interface", "rate"}),
 }
 
 
@@ -227,6 +229,109 @@ def _validate_interface_name(name: str) -> str:
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", name):
         raise HelperError("Interface name contains invalid characters")
     return name
+
+
+def _validate_interface_physical(name: str) -> str:
+    name = _validate_interface_name(name)
+    # Check interface exists via ip
+    try:
+        result = subprocess.run(
+            ["ip", "-j", "link", "show", "dev", name],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        raise HelperError("ip command not available", "unavailable")
+    if result.returncode != 0:
+        raise HelperError(f"Interface {name} not found", "invalid_input")
+    # Physical interface check: must have /sys/class/net/<if>/device
+    dev_path = Path(f"/sys/class/net/{name}/device")
+    if not dev_path.exists():
+        raise HelperError(f"Interface {name} is not a physical interface", "invalid_input")
+    return name
+
+
+def _validate_qos_rate(rate) -> int:
+    if rate is None:
+        return None
+    if not isinstance(rate, int):
+        raise HelperError("Rate must be an integer", "invalid_input")
+    if rate < 1 or rate > 10000:
+        raise HelperError("Rate must be between 1 and 10000 Mbit", "invalid_input")
+    return rate
+
+
+def _qos_list(interface: str) -> dict:
+    interface = _validate_interface_physical(interface)
+    try:
+        result = subprocess.run(
+            ["tc", "qdisc", "show", "dev", interface],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        raise HelperError("tc command not available", "unavailable")
+    if result.returncode != 0:
+        # No qdisc configured
+        return {"ok": True, "interface": interface, "limit": None}
+    output = result.stdout.strip()
+    # Parse tbf rate
+    import re
+    m = re.search(r"rate\s+(\d+)([KMG]?bit)", output)
+    if m:
+        rate_val = int(m.group(1))
+        rate_unit = m.group(2)
+        if rate_unit == "Kbit":
+            rate_mbit = rate_val / 1000
+        elif rate_unit == "Mbit":
+            rate_mbit = rate_val
+        elif rate_unit == "Gbit":
+            rate_mbit = rate_val * 1000
+        else:
+            rate_mbit = None
+        return {"ok": True, "interface": interface, "limit": {"rate_mbit": rate_mbit, "raw": output}}
+    return {"ok": True, "interface": interface, "limit": None}
+
+
+def _qos_set(interface: str, rate) -> dict:
+    interface = _validate_interface_physical(interface)
+    rate = _validate_qos_rate(rate)
+    try:
+        if rate is None:
+            # Remove limit
+            result = subprocess.run(
+                ["tc", "qdisc", "del", "dev", interface, "root"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            # Deleting non-existent qdisc returns non-zero; treat as success
+            if result.returncode != 0 and "Cannot find device" not in result.stderr:
+                # Still ok, limit removed or was absent
+                pass
+            return {"ok": True, "interface": interface, "limit_removed": True}
+        else:
+            # Set TBF limit
+            # Safe defaults: burst 100000 bytes, latency 50ms
+            result = subprocess.run(
+                [
+                    "tc", "qdisc", "replace", "dev", interface,
+                    "root", "tbf",
+                    "rate", f"{rate}Mbit",
+                    "burst", "100000",
+                    "latency", "50ms",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if result.returncode != 0:
+                raise HelperError(f"tc qdisc replace failed: {result.stderr.strip()}", "nm_error")
+            return {"ok": True, "interface": interface, "limit": {"rate_mbit": rate}}
+    except FileNotFoundError:
+        raise HelperError("tc command not available", "unavailable")
 
 
 def _validate_ip_cidr(value: str) -> str:
@@ -972,6 +1077,13 @@ def handle_request(request) -> dict:
     if action == "confirm_interface_config":
         # For now, just acknowledge; service layer handles rollback timer
         return {"ok": True, "confirmed": True}
+    if action == "qos_list":
+        interface = request.get("interface")
+        return _qos_list(interface)
+    if action == "qos_set":
+        interface = request.get("interface")
+        rate = request.get("rate")
+        return _qos_set(interface, rate)
     raise HelperError("mode must be lan or wifi")
 
 

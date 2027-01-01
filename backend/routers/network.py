@@ -28,6 +28,7 @@ from backend.config import settings
 from backend.routers.auth import require_admin
 from backend.services import network_manager_service as netmgr
 from backend.services import network_config_service as netcfg
+from backend.services import network_qos_service as qos
 
 logger = logging.getLogger("ethos-nas.routers.network")
 router = APIRouter()
@@ -450,5 +451,45 @@ async def put_interface_config(name: str, body: InterfaceConfigBody) -> dict:
 async def confirm_interface_config() -> dict:
     try:
         return await netcfg.confirm_interface_config()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+class QoSBody(BaseModel):
+    rate_mbit: int
+    model_config = {"extra": "forbid"}
+
+
+@router.get("/qos")
+async def get_qos() -> dict:
+    try:
+        limits = await asyncio.to_thread(qos.list_limits)
+        return {"interfaces": limits}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.put("/qos/{iface}", dependencies=[Depends(require_admin)])
+async def put_qos(iface: str, body: QoSBody) -> dict:
+    try:
+        result = await asyncio.to_thread(qos.set_limit, iface, body.rate_mbit)
+        return result
+    except qos.QoSValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except qos.QoSUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.delete("/qos/{iface}", dependencies=[Depends(require_admin)])
+async def delete_qos(iface: str) -> dict:
+    try:
+        result = await asyncio.to_thread(qos.delete_limit, iface)
+        return result
+    except qos.QoSValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except qos.QoSUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

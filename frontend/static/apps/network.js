@@ -109,6 +109,7 @@ async function loadInterfaces() {
             ${_bondsCard()}
             ${_vlansCard()}
             ${_routesCard()}
+            ${_qosCard()}
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
@@ -146,6 +147,7 @@ async function loadInterfaces() {
         loadBonds();
         loadVlans();
         loadRoutes();
+        loadQos();
         await loadThroughput(isCurrent);
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
@@ -1214,6 +1216,16 @@ function _routesCard() {
     </section>`;
 }
 
+function _qosCard() {
+    return `<section class="ui-panel" data-testid="net-qos-card">
+        <div class="ui-toolbar">
+            <h2>Bandwidth limits</h2>
+            ${isAdmin() ? `<button class="ui-btn small" id="netQosAdd">Add limit</button>` : ''}
+        </div>
+        <div class="ui-panel-body" id="netQosBody">${skeletonRows(2)}</div>
+    </section>`;
+}
+
 // Advanced network editors
 async function _openBondEditor() {
   await showFormModal({
@@ -1490,6 +1502,76 @@ async function loadRoutes() {
         logError('Network: routes unavailable', e?.detail || e?.message);
         _setHtml(host, errorState({ detail: e?.detail || e?.message || 'Routes unavailable' }));
         wireStateActions(host, { retry: () => loadRoutes() });
+    }
+}
+
+async function loadQos() {
+    const host = document.getElementById('netQosBody');
+    if (!host) return;
+    try {
+        const data = await apiRequest('/api/network/qos');
+        if (!_alive()) return;
+        const interfaces = data.interfaces || [];
+        const admin = isAdmin();
+        if (!interfaces.length) {
+            _setHtml(host, emptyState({ icon: 'network', title: 'No bandwidth limits configured', hint: 'Add a limit to control egress per interface.' }));
+            return;
+        }
+        const rows = interfaces.map(i => {
+            const rate = i.rate_mbit != null ? `${i.rate_mbit} Mbit` : '—';
+            const active = i.active ? '<span class="ui-tag is-ok">Active</span>' : '<span class="ui-tag is-warn">Inactive</span>';
+            const actionCell = admin ? `<td><button class="ui-btn small" data-action="qos-edit" data-iface="${escapeAttr(i.interface)}">Edit</button><button class="ui-btn small" data-action="qos-delete" data-iface="${escapeAttr(i.interface)}">Delete</button></td>` : '';
+            return `<tr data-testid="net-qos-row-${escapeAttr(i.interface)}"><td>${escapeHtml(i.interface)}</td><td>${escapeHtml(rate)}</td><td>${active}</td>${actionCell}</tr>`;
+        }).join('');
+        const header = admin ? '<th>Actions</th>' : '';
+        _setHtml(host, `<div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>Interface</th><th>Limit</th><th>Status</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`);
+        if (admin) {
+            host.querySelectorAll('[data-action="qos-edit"]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const iface = btn.dataset.iface;
+                    const current = interfaces.find(i => i.interface === iface)?.rate_mbit;
+                    await showFormModal({
+                        title: `Edit bandwidth limit for ${iface}`,
+                        confirmLabel: 'Save',
+                        bodyHtml: `<div class="ui-field"><label>Rate (Mbit)</label><input class="ui-input" type="number" name="rate" min="1" max="10000" value="${current ?? ''}" aria-label="Rate" data-testid="net-qos-rate-${escapeAttr(iface)}"></div>`,
+                        validate: (vals) => {
+                            const r = Number(vals.rate);
+                            if (!Number.isInteger(r) || r < 1 || r > 10000) return 'Rate must be integer between 1 and 10000 Mbit.';
+                            return null;
+                        },
+                        onSubmit: async (vals, { setError }) => {
+                            try {
+                                await apiRequest(`/api/network/qos/${encodeURIComponent(iface)}`, { method: 'PUT', body: { rate_mbit: Number(vals.rate) } });
+                                loadQos();
+                                return true;
+                            } catch (err) {
+                                logError('Network: QoS update failed', err?.detail || err?.message);
+                                setError(err?.detail || err?.message || 'Could not update limit.');
+                                return false;
+                            }
+                        },
+                    });
+                });
+            });
+            host.querySelectorAll('[data-action="qos-delete"]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const iface = btn.dataset.iface;
+                    const ok = await showConfirm('Delete bandwidth limit', `Remove limit for "${iface}"?`);
+                    if (!ok) return;
+                    try {
+                        await apiRequest(`/api/network/qos/${encodeURIComponent(iface)}`, { method: 'DELETE' });
+                        loadQos();
+                    } catch (err) {
+                        logError('Network: QoS delete failed', err?.detail || err?.message);
+                        notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete limit.' });
+                    }
+                });
+            });
+        }
+    } catch (e) {
+        logError('Network: QoS unavailable', e?.detail || e?.message);
+        _setHtml(host, errorState({ detail: e?.detail || e?.message || 'QoS unavailable' }));
+        wireStateActions(host, { retry: () => loadQos() });
     }
 }
 

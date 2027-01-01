@@ -137,6 +137,7 @@ def _initial_state():
     bonds = [{"name": "bond0", "mode": "active-backup", "slaves": ["eth0", "eth1"], "mtu": 1500}]
     vlans = [{"name": "vlan100", "parent": "eth0", "vid": 100, "mtu": 1500}]
     routes = [{"id": "r1", "dst": "10.0.0.0/24", "gateway": "192.168.1.1", "dev": "eth0"}]
+    qos = [{"interface": "enp3s0", "rate_mbit": 100, "active": True}]
     return {
         "conn": conn,
         "scan": scan,
@@ -144,6 +145,7 @@ def _initial_state():
         "bonds": bonds,
         "vlans": vlans,
         "routes": routes,
+        "qos": qos,
         "fail_scan": False,
         "saved_fail_once": set(),
     }
@@ -201,7 +203,6 @@ def _install_routes(page, state, role="admin", requests=None):
             route.fulfill(
                 status=status,
                 content_type="application/json",
-                headers={"Access-Control-Allow-Origin": "*"},
                 body=json.dumps(payload),
             )
 
@@ -252,6 +253,23 @@ def _install_routes(page, state, role="admin", requests=None):
             rid = path.split("/")[-1]
             state["routes"] = [r for r in state.get("routes", []) if r["id"] != rid]
             return ok({})
+        if path == "/api/network/qos":
+            return ok({"interfaces": state.get("qos", [])})
+        if path.startswith("/api/network/qos/"):
+            iface = path.split("/")[-1]
+            if method == "PUT":
+                rate = body.get("rate_mbit")
+                qos_list = state.setdefault("qos", [])
+                existing = next((i for i in qos_list if i["interface"] == iface), None)
+                if existing:
+                    existing["rate_mbit"] = rate
+                else:
+                    qos_list.append({"interface": iface, "rate_mbit": rate, "active": True})
+                return ok({"interface": iface, "rate_mbit": rate})
+            if method == "DELETE":
+                qos_list = state.setdefault("qos", [])
+                state["qos"] = [i for i in qos_list if i["interface"] != iface]
+                return ok({"interface": iface, "removed": True})
         if path == "/api/network/wifi/networks":
             if state["fail_scan"]:
                 return ok({"detail": "Scan failed"}, status=503)
@@ -723,6 +741,11 @@ def main() -> int:
                     "Home WiFi" in page_mobile.locator('[data-testid="net-uplink-active"]').inner_text(),
                 )
                 check("no unexpected JS errors in mobile flow", not mobile_errors, str(mobile_errors[:3]))
+                # QoS card presence
+                check(
+                    "QoS card is present for admin",
+                    page_mobile.locator('[data-testid="net-qos-card"]').count() > 0,
+                )
                 ctx_mobile.close()
             finally:
                 browser.close()

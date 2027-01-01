@@ -148,6 +148,15 @@ Error details never include `nmcli` output verbatim if it could contain a secret
 - `network_prefs.json` contains only the preferred mode and last SSID; deleting it falls back to the
   LAN preference. EthOS keyfiles can be removed without affecting wired LAN.
 
+## Bandwidth limits (QoS)
+
+The Network app now exposes a **Bandwidth limits** card under Interfaces/Advanced.
+- Admins can set an egress limit per physical interface (1–10000 Mbit) via `PUT /api/network/qos/{iface}`.
+- Limits are persisted in `<DATA_DIR>/network_qos.json` and re-applied on service start.
+- The root helper `deploy/ethos-network` implements `qos_list` (`tc qdisc show dev <if>`) and `qos_set` (`tc qdisc replace dev <if> root tbf ...` / delete).
+- Non-admin users see read-only state.
+- API: `GET /api/network/qos` (auth), `PUT /api/network/qos/{iface}` and `DELETE /api/network/qos/{iface}` (admin).
+
 ## Environment and tests
 
 - `ETHOS_NETWORK_HELPER` / `ETHOS_NETWORK_VIA_SUDO` allow tests to point at a fixture helper and run it

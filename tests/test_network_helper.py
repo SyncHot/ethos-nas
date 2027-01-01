@@ -500,6 +500,64 @@ def main() -> int:
         helper._nmcli = old_nmcli
         helper._active_wifi_ssid = old_active
 
+    # ── QoS helper tests ───────────────────────────────────────────────
+    # Mock ip and tc commands
+    orig_run = subprocess.run
+    def mock_run_qos(cmd, *args, **kwargs):
+        # ip -j link show dev <iface>
+        if cmd[:3] == ["ip", "-j", "link"]:
+            class R:
+                returncode = 0
+                stdout = '[{"ifname": "eth0"}]'
+            return R()
+        # tc qdisc show dev <iface>
+        if cmd[:3] == ["tc", "qdisc", "show"]:
+            class R2:
+                returncode = 0
+                stdout = 'qdisc tbf 1: root refcnt 2 r2q 1000 rate 100Mbit burst 1544 latency 30.0ms'
+            return R2()
+        # tc qdisc replace/del
+        if cmd[0] == "tc":
+            class R3:
+                returncode = 0
+                stdout = ''
+                stderr = ''
+            return R3()
+        return orig_run(cmd, *args, **kwargs)
+    subprocess.run = mock_run_qos
+    # Mock physical interface check by patching _validate_interface_physical
+    orig_validate_phys = helper._validate_interface_physical
+    def mock_validate_phys(name):
+        if name == "eth0":
+            return name
+        raise helper.HelperError("invalid", "invalid_input")
+    helper._validate_interface_physical = mock_validate_phys
+    try:
+        # qos_list
+        resp = helper.handle_request({"action": "qos_list", "interface": "eth0"})
+        check("qos_list returns ok", resp.get("ok") and resp.get("interface") == "eth0")
+        # qos_set with valid rate
+        resp2 = helper.handle_request({"action": "qos_set", "interface": "eth0", "rate": 100})
+        check("qos_set valid rate returns ok", resp2.get("ok") and resp2.get("interface") == "eth0")
+        # qos_set with rate None (remove)
+        resp3 = helper.handle_request({"action": "qos_set", "interface": "eth0", "rate": None})
+        check("qos_set remove returns ok", resp3.get("ok") and resp3.get("limit_removed"))
+        # qos_set invalid rate
+        try:
+            helper.handle_request({"action": "qos_set", "interface": "eth0", "rate": 0})
+            check("qos_set rejects rate 0", False)
+        except helper.HelperError as exc:
+            check("qos_set rejects rate 0", exc.error_code == "invalid_input")
+        # qos_set invalid interface name
+        try:
+            helper.handle_request({"action": "qos_set", "interface": "eth0!", "rate": 100})
+            check("qos_set rejects bad iface name", False)
+        except helper.HelperError as exc:
+            check("qos_set rejects bad iface name", exc.error_code == "invalid_input")
+    finally:
+        subprocess.run = orig_run
+        helper._validate_interface_physical = orig_validate_phys
+
     failed = [item for item in results if not item[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     if failed:
