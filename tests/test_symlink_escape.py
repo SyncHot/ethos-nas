@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 _DATA_DIR = tempfile.mkdtemp(prefix="ethos-symlink-test-")
 os.environ["ETHOS_DATA_DIR"] = _DATA_DIR
 
-from backend.services.files_service import _create_zip_archive_sync, _remove_escaping_symlinks
+from backend.services.files_service import _create_zip_archive_sync, _remove_escaping_symlinks, _copy_worker
 
 _results = []
 
@@ -60,6 +60,26 @@ def main():
             regular_ok = content == "public"
         check("zip skips symlink", has_regular and not has_link, f"names={names}")
         check("zip regular content correct", regular_ok, f"content={content}")
+
+        # Test copy worker skips symlink source
+        copy_dest = tempfile.mkdtemp(prefix="ethos-copy-dest-")
+        op = {
+            "dest_dir": copy_dest,
+            "sources": [symlink_path],
+            "index": 0,
+            "current": None,
+            "bytes_total": 0,
+            "bytes_done": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "details": [],
+            "cancel_requested": False,
+            "action": "copy",
+        }
+        _copy_worker(op)
+        skipped = any(d.get("status") == "skipped_symlink" for d in op["details"])
+        check("copy worker skips symlink source", skipped and op["failed"] == 1, f"details={op['details']}")
+        shutil.rmtree(copy_dest, ignore_errors=True)
 
         # Test copy skips symlink? We test _remove_escaping_symlinks
         # Create a fake extracted tree with escaping symlink
