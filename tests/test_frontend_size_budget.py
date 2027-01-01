@@ -47,7 +47,7 @@ BUDGETS: dict[str, int] = {
     "frontend/static/videos/videos.js": 125_500,  # was 104 341 B
     "frontend/static/apps/packages.js": 113_000,  # was 77 671 B; +Browser apps tab (#605)
     "frontend/static/apps/storage.js": 135_000,  # was ≈47 KB at default-budget landing; +point-in-time snapshots (80d4f68); raised 2026-12-30
-    "frontend/static/apps/network.js": 80_000,  # was 63 711 B; raised 2026-12-30; QoS UI added 2027-01-01
+    "frontend/static/apps/network.js": 90_000,  # was 63 711 B; raised 2026-12-30; QoS UI added 2027-01-01; Top talkers panel added 2027-01-01 (#958)
     "frontend/static/terminal/terminal.js": 71_000,  # +key bar trilogy: repeat/steering/customize (#594–#597)
     "frontend/static/css/desktop.css": 85_000,  # was 70 743 B
     "frontend/static/music/offline.js": 83_000,  # was 68 833 B
