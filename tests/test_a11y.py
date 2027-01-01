@@ -142,6 +142,16 @@ def main() -> int:
     ]
     check("Settings inputs have an accessible name", not unnamed_inputs, "; ".join(unnamed_inputs[:3]))
 
+    # ── App Drawer accessibility (#975) ───────────────────────────────────
+    drawer_src = (STATIC / "apps" / "app-drawer.js").read_text()
+    check("App Drawer panel has role dialog", "setAttribute('role', 'dialog')" in drawer_src)
+    check("App Drawer panel is aria-modal", "setAttribute('aria-modal', 'true')" in drawer_src)
+    check("App Drawer panel has aria-label Applications", "setAttribute('aria-label', 'Applications')" in drawer_src)
+    check("App Drawer search input has accessible name", 'aria-label="Search applications"' in drawer_src)
+    check("App Drawer traps Tab", "_trapKeydown" in drawer_src and "e.key === 'Tab'" in drawer_src)
+    check("App Drawer restores focus on close", "topbar-app-drawer-btn" in drawer_src and "btn.focus()" in drawer_src)
+    check("App Drawer items are keyboard focusable", "item.tabIndex = 0" in drawer_src)
+
     # ── chips carry white text on AA-safe colours ─────────────────────────
     # The Kanban board is an `ethos-kanban` package now, so the source only
     # exists in a sibling checkout; CI has no packages checkout and skips it.

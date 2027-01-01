@@ -23,6 +23,8 @@ let _pkgApps = []; // dynamic package apps from Packages, e.g. [{id:'pkg-jellyfi
 let _ctxMenu = null;
 let _hiddenExpanded = false; // #725: hidden-apps section state (not persisted)
 let _reorderSourceId = '';   // #725: app id currently being drag-reordered
+let _lastFocused = null;
+let _trapKeydown = null;
 
 // ── App list ─────────────────────────────────────────────────────────────
 
@@ -113,9 +115,12 @@ function _createDrawerDOM() {
     drawer.setAttribute('data-testid', 'app-drawer-panel');
     drawer.className = 'app-drawer-panel';
     drawer.setAttribute('aria-hidden', 'true');
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true');
+    drawer.setAttribute('aria-label', 'Applications');
     drawer.innerHTML =
         '<div class="drawer-search-wrap">' +
-        '<input type="text" class="drawer-search" id="appDrawerSearch" data-testid="drawer-search" placeholder="Search applications" autocomplete="off" spellcheck="false">' +
+        '<input type="text" class="drawer-search" id="appDrawerSearch" data-testid="drawer-search" placeholder="Search applications" aria-label="Search applications" autocomplete="off" spellcheck="false">' +
         '</div>' +
         '<div class="drawer-content" id="appDrawerContent" data-testid="drawer-content"></div>' +
         '<div class="drawer-empty" id="appDrawerEmpty" data-testid="drawer-empty" style="display:none;">No applications found</div>';
@@ -137,17 +142,40 @@ export function toggleDrawer() {
 
 export function openDrawer() {
     if (!_drawerEl) { initAppDrawer(); return; }
+    _lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     _drawerOpen = true;
     _drawerEl.classList.add('open');
     _drawerEl.setAttribute('aria-hidden', 'false');
     _renderContent('');
     if (_searchInput) { _searchInput.value = ''; setTimeout(() => _searchInput.focus(), 60); }
+    // Trap Tab inside the drawer
+    const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    const _focusables = (box) => [...box.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null || el === document.activeElement);
+    _trapKeydown = (e) => {
+        if (e.key === 'Tab') {
+            const items = _focusables(_drawerEl);
+            if (!items.length) return;
+            const first = items[0];
+            const last = items[items.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    };
+    document.addEventListener('keydown', _trapKeydown, true);
 }
 
 export function closeDrawer() {
     _drawerOpen = false;
     if (_ctxMenu) { _ctxMenu.remove(); _ctxMenu = null; }
     if (_drawerEl) { _drawerEl.classList.remove('open'); _drawerEl.setAttribute('aria-hidden', 'true'); }
+    if (_trapKeydown) { document.removeEventListener('keydown', _trapKeydown, true); _trapKeydown = null; }
+    // Restore focus to the trigger button
+    setTimeout(() => {
+        const btn = document.getElementById('topbar-app-drawer-btn');
+        if (btn && typeof btn.focus === 'function') { btn.focus(); }
+        else if (_lastFocused && _lastFocused.isConnected && typeof _lastFocused.focus === 'function') { _lastFocused.focus(); }
+        _lastFocused = null;
+    }, 0);
 }
 // ── #725: categories, ordering, sections ─────────────────────────────────
 
@@ -296,6 +324,7 @@ function _createDrawerItem(app, isPinnedToDesktop, isFav, isHiddenApp) {
     item.setAttribute('data-testid', `drawer-item-${app.id}`);
     if (isFav) item.setAttribute('data-favorite', '1');
     item.title = app.title;
+    item.tabIndex = 0;
     // Drag-to-desktop is the default; the handle (#725) arms in-drawer reorder.
     item.draggable = true;
 
