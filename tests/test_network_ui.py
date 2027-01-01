@@ -234,9 +234,31 @@ def _install_routes(page, state, role="admin", requests=None):
         if path == "/api/network/stats/history":
             return ok({"samples": []})
         if path == "/api/network/traffic/devices":
-            return ok({"devices": [{"ip": "192.168.1.10", "mac": "aa:bb:cc:dd:ee:11", "rx_total": 123456, "tx_total": 654321}, {"ip": "192.168.1.20", "mac": "aa:bb:cc:dd:ee:22", "rx_total": 200000, "tx_total": 100000}], "shares": [{"name": "share1", "rx_total": 50000, "tx_total": 60000}, {"name": "share2", "rx_total": 40000, "tx_total": 30000}], "samples_count": 5, "now": 1700000000})
+            return ok(
+                {
+                    "devices": [
+                        {"ip": "192.168.1.10", "mac": "aa:bb:cc:dd:ee:11", "rx_total": 123456, "tx_total": 654321},
+                        {"ip": "192.168.1.20", "mac": "aa:bb:cc:dd:ee:22", "rx_total": 200000, "tx_total": 100000},
+                    ],
+                    "shares": [
+                        {"name": "share1", "rx_total": 50000, "tx_total": 60000},
+                        {"name": "share2", "rx_total": 40000, "tx_total": 30000},
+                    ],
+                    "samples_count": 5,
+                    "now": 1700000000,
+                }
+            )
         if path == "/api/network/traffic/shares":
-            return ok({"shares": [{"name": "share1", "rx_total": 50000, "tx_total": 60000}, {"name": "share2", "rx_total": 40000, "tx_total": 30000}], "samples_count": 5, "now": 1700000000})
+            return ok(
+                {
+                    "shares": [
+                        {"name": "share1", "rx_total": 50000, "tx_total": 60000},
+                        {"name": "share2", "rx_total": 40000, "tx_total": 30000},
+                    ],
+                    "samples_count": 5,
+                    "now": 1700000000,
+                }
+            )
         if path == "/api/network/peers":
             return ok(state["peers"])
         if path == "/api/network/bonds":
@@ -389,7 +411,11 @@ def main() -> int:
                     "primary" in cls,
                 )
                 # Wait for data to load
-                wait_for_js(page, "() => document.querySelector('[data-testid=\"net-top-devices-table\"]') !== null", timeout=15000)
+                wait_for_js(
+                    page,
+                    "() => document.querySelector('[data-testid=\"net-top-devices-table\"]') !== null",
+                    timeout=15000,
+                )
                 check(
                     "top devices table rendered",
                     page.locator('[data-testid="net-top-devices-table"]').count() == 1,

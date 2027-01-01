@@ -436,8 +436,10 @@ def part_a2(token) -> int:
     else:
         if not check(
             "traffic devices response shape",
-            isinstance(data.get("devices"), list) and isinstance(data.get("shares"), list)
-            and "samples_count" in data and "now" in data,
+            isinstance(data.get("devices"), list)
+            and isinstance(data.get("shares"), list)
+            and "samples_count" in data
+            and "now" in data,
             json.dumps(data)[:200],
         ):
             failures += 1
@@ -557,16 +559,15 @@ def part_b(token) -> int:
             )
             check(
                 "Connection mode card resolved (controls, read-only or unavailable)",
-                page.locator(
-                    '[data-testid="net-uplink-active"], [data-testid="net-uplink-unavailable"]'
-                ).count() == 1,
+                page.locator('[data-testid="net-uplink-active"], [data-testid="net-uplink-unavailable"]').count() == 1,
             )
             check(
                 "Wi-Fi card renders read-only note or unavailable/list state",
                 page.locator(
                     '[data-testid="net-wifi-readonly"], [data-testid="net-wifi-unavailable"], '
                     '[data-testid="net-wifi-table"]'
-                ).count() == 1,
+                ).count()
+                == 1,
             )
 
             # #99 regression: the interfaces error card must offer a Retry that
