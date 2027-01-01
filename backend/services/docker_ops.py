@@ -318,3 +318,38 @@ def summarize_image_prune(result: dict) -> tuple[int, int]:
     if images_deleted and deleted_count == 0:
         deleted_count = len(images_deleted)
     return deleted_count, freed_bytes
+
+
+def compute_cpu_percent(stats: dict) -> float:
+    """Compute CPU percent from a Docker container stats snapshot.
+
+    Uses the standard Docker formula:
+    cpu_delta / system_delta * num_cpus * 100
+    Returns 0.0 if data is incomplete or system_delta is zero.
+    """
+    try:
+        cpu_stats = stats.get("cpu_stats") or {}
+        precpu_stats = stats.get("precpu_stats") or {}
+        if not cpu_stats:
+            return 0.0
+        cpu_usage = cpu_stats.get("cpu_usage", {}) or {}
+        precpu_usage = precpu_stats.get("cpu_usage", {}) or {}
+        total_usage = cpu_usage.get("total_usage", 0)
+        precpu_total = precpu_usage.get("total_usage", 0)
+        cpu_delta = total_usage - precpu_total
+        system_current = cpu_stats.get("system_cpu_usage", 0)
+        system_previous = precpu_stats.get("system_cpu_usage", 0)
+        system_delta = system_current - system_previous
+        if system_delta <= 0 or cpu_delta <= 0:
+            return 0.0
+        # Number of CPUs: prefer online_cpus, fallback to percpu_usage length
+        num_cpus = cpu_stats.get("online_cpus")
+        if not num_cpus:
+            percpu = cpu_usage.get("percpu_usage") or []
+            num_cpus = len(percpu) if percpu else 1
+        percent = (cpu_delta / system_delta) * float(num_cpus) * 100.0
+        return round(percent, 2)
+    except Exception:
+        # Never fail the whole stats collection because of a bad snapshot
+        logger.debug("CPU percent computation failed", exc_info=True)
+        return 0.0

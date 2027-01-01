@@ -70,6 +70,7 @@ backend never restarts itself.
 | `GET /api/docker/engine` | any JWT | `cli, daemon, version, compose, socket{path,exists}, group_member, group_granted, restart_required, helper, install_supported, conflict, os{id,version}` |
 | `POST /api/docker/engine/install` | admin | returns `{job_id}`; `503` when the helper is missing (detail names the setup command); `409` on an engine conflict |
 | `GET /api/docker/engine/jobs/{id}` | any JWT | same shape as `/api/packages/jobs/{id}`; only jobs owned by `system:docker` |
+| `GET /api/docker/stats` | admin | per-container metrics: `name,id,cpu_percent,mem_usage,mem_limit,mem_percent,net_rx_bytes,net_tx_bytes`; optional `?names=a,b`; `503` if daemon unreachable |
 
 Job steps: `check → install → verify → done` (`services/package_jobs.STEP_PLANS`).
 

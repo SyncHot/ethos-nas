@@ -17,6 +17,7 @@ import logging
 import re
 from typing import Optional
 
+# pyright: reportMissingImports=false
 # docker-py ships no inline types; types-docker is a dev dependency and pyright's
 # stub resolution still reports every docker.<attr> access as unknown. Scoped here
 # so the rest of the file stays type-checked.
@@ -427,3 +428,96 @@ async def compose_project_action(name: str, body: ComposeActionRequest) -> dict:
         raise HTTPException(status_code=503, detail=f"Failed to list containers: {exc}") from exc
 
     return await asyncio.to_thread(compose_service.run_project_action, client, name, body.action, containers)
+
+
+@router.get("/docker/stats", dependencies=[Depends(require_admin)])
+async def docker_stats(names: Optional[str] = Query(None)) -> dict:
+    """Return per-container resource stats (CPU, RAM, network).
+
+    Admin-only. Optional ``?names=a,b`` filters to specific containers.
+    Stopped containers return zeros/None. Missing containers are skipped.
+    """
+    try:
+        client = _get_docker()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Docker daemon unreachable: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Docker daemon unreachable: {exc}") from exc
+
+    # Resolve containers to sample
+    if names:
+        name_list = [n.strip() for n in names.split(",") if n.strip()]
+        containers = []
+        for n in name_list:
+            try:
+                c = await asyncio.to_thread(client.containers.get, n)
+                containers.append(c)
+            except docker.errors.NotFound:
+                logger.warning("Container %s not found, skipping", n)
+                continue
+            except Exception as exc:
+                logger.error("Failed to get container %s: %s", n, exc)
+                continue
+    else:
+        try:
+            containers = await asyncio.to_thread(client.containers.list, all=True)
+        except Exception as exc:
+            logger.error("Failed to list containers: %s", exc)
+            raise HTTPException(status_code=503, detail=f"Failed to list containers: {exc}") from exc
+
+    stats_list = []
+    for c in containers:
+        if c.status != "running":
+            stats_list.append({
+                "name": c.name,
+                "id": c.short_id,
+                "cpu_percent": 0.0,
+                "mem_usage": None,
+                "mem_limit": None,
+                "mem_percent": None,
+                "net_rx_bytes": 0,
+                "net_tx_bytes": 0,
+            })
+            continue
+        try:
+            # docker-py returns a generator for stream=True; we pull the first snapshot
+            gen = await asyncio.to_thread(c.stats, stream=True)
+            s = next(gen)  # type: ignore[arg-type]
+        except StopIteration:
+            logger.warning("Container %s returned no stats", c.name)
+            continue
+        except docker.errors.NotFound:
+            logger.warning("Container %s disappeared during stats collection", c.name)
+            continue
+        except Exception as exc:
+            logger.error("Failed to collect stats for %s: %s", c.name, exc)
+            continue
+
+        cpu_percent = docker_ops.compute_cpu_percent(s)  # type: ignore[arg-type]
+        mem_stats = s.get("memory_stats", {}) or {}
+        mem_usage = mem_stats.get("usage")
+        mem_limit = mem_stats.get("limit")
+        mem_percent = None
+        if mem_usage and mem_limit:
+            try:
+                mem_percent = round(float(mem_usage) / float(mem_limit) * 100, 2)
+            except Exception:
+                mem_percent = None
+
+        networks = s.get("networks", {}) or {}
+        net_rx = sum(int(v.get("rx_bytes", 0) or 0) for v in networks.values())
+        net_tx = sum(int(v.get("tx_bytes", 0) or 0) for v in networks.values())
+
+        stats_list.append({
+            "name": c.name,
+            "id": c.short_id,
+            "cpu_percent": cpu_percent,
+            "mem_usage": mem_usage,
+            "mem_limit": mem_limit,
+            "mem_percent": mem_percent,
+            "net_rx_bytes": net_rx,
+            "net_tx_bytes": net_tx,
+        })
+
+    return {"stats": stats_list}
