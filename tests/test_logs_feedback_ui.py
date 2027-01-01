@@ -124,6 +124,28 @@ def main() -> int:
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             open_logs(page, base, token)
 
+            # ── A11y: level chips and source buttons (#979) ────────────────────────
+            group = page.locator('div[role="group"][aria-label="Minimum log level"]')
+            check("level chips wrapped in role=group with aria-label", group.count() == 1)
+
+            pressed_all = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')")
+            check("active level chip has aria-pressed=true", pressed_all == "true")
+
+            pressed_info = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')")
+            check("inactive level chip has aria-pressed=false", pressed_info == "false")
+
+            # Click info chip and verify aria-pressed flips
+            page.click('[data-testid="logs-level-info"]')
+            page.wait_for_timeout(300)
+            pressed_all_after = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-all\"]').getAttribute('aria-pressed')")
+            pressed_info_after = page.evaluate("() => document.querySelector('[data-testid=\"logs-level-info\"]').getAttribute('aria-pressed')")
+            check("aria-pressed flips after chip click (All → false)", pressed_all_after == "false")
+            check("aria-pressed flips after chip click (Info → true)", pressed_info_after == "true")
+
+            # Source button aria-current
+            current = page.evaluate("() => document.querySelector('.logs-src-btn.active')?.getAttribute('aria-current')")
+            check("active source button has aria-current=true", current == "true")
+
             # ── 1. Pill reflects real state after load (#97) ────────────────
             pill = page.locator('[data-testid="logs-pill"]')
             # The pill starts as "Loading…" (_buildShell); after the first

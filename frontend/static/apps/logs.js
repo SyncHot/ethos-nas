@@ -108,7 +108,8 @@ export function openLogs(filter = {}) {
 function _buildShell(body) {
     const levelButtons = LEVEL_FILTERS.map((level) => {
         const label = level ? level[0].toUpperCase() + level.slice(1) : 'All';
-        return `<button class="logs-chip${level === '' ? ' active' : ''}" data-action="level" data-level="${level}" data-testid="logs-level-${level || 'all'}">${label}</button>`;
+        const active = level === '';
+        return `<button class="logs-chip${active ? ' active' : ''}" data-action="level" data-level="${level}" data-testid="logs-level-${level || 'all'}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
     }).join('');
 
     const railBody = document.createElement('div');
@@ -131,7 +132,7 @@ function _buildShell(body) {
 
     shell.view.innerHTML = `
         <div class="logs-toolbar" data-testid="logs-toolbar">
-            <span>${levelButtons}</span>
+            <div role="group" aria-label="Minimum log level">${levelButtons}</div>
             <input class="logs-input" data-testid="logs-search" data-action="search" type="search"
                    placeholder="Filter (message, source…)" aria-label="Filter logs">
             <label class="ui-check"><input type="checkbox" data-action="live" data-testid="logs-live" checked> Live</label>
@@ -164,7 +165,11 @@ function _wireShell(state) {
         const action = btn.dataset.action;
         if (action === 'level') {
             state.level = btn.dataset.level || '';
-            body.querySelectorAll('[data-action="level"]').forEach((el) => el.classList.toggle('active', el === btn));
+            body.querySelectorAll('[data-action="level"]').forEach((el) => {
+                const isActive = el === btn;
+                el.classList.toggle('active', isActive);
+                el.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
             _reload(state);
         } else if (action === 'pause') {
             _setLive(state, !state.live);
@@ -297,7 +302,13 @@ function _markActive(state) {
             (selection.kind === 'file' && btn.dataset.kind === 'file' && btn.dataset.path === selection.path) ||
             (selection.kind === 'journal' && btn.dataset.kind === 'journal' && (btn.dataset.unit || '') === (selection.unit || '')) ||
             (selection.kind === 'container' && btn.dataset.kind === 'container' && btn.dataset.container === selection.container);
-        btn.classList.toggle('active', Boolean(match));
+        const isActive = Boolean(match);
+        btn.classList.toggle('active', isActive);
+        if (isActive) {
+            btn.setAttribute('aria-current', 'true');
+        } else {
+            btn.removeAttribute('aria-current');
+        }
     });
 }
 
