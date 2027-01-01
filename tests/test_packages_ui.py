@@ -176,6 +176,8 @@ def make_repo(port: int, demo_port: int, setup_port: int, consent_port: int) -> 
                 "manifest_url": f"http://127.0.0.1:{port}/demo-pkg/manifest.json",
                 "manifest_sha256": sha(manifest_path),
                 "channel": "stable",
+                "added_at": "2026-01-01T00:00:00+00:00",
+                "updated_at": "2026-12-01T00:00:00+00:00",
             },
             {
                 "id": "setup-pkg",
@@ -188,6 +190,8 @@ def make_repo(port: int, demo_port: int, setup_port: int, consent_port: int) -> 
                 "manifest_url": f"http://127.0.0.1:{port}/setup-pkg/manifest.json",
                 "manifest_sha256": sha(setup_manifest_path),
                 "channel": "stable",
+                "added_at": "2026-01-10T00:00:00+00:00",
+                "updated_at": "2026-12-05T00:00:00+00:00",
             },
             {
                 "id": "consent-pkg",
@@ -200,6 +204,8 @@ def make_repo(port: int, demo_port: int, setup_port: int, consent_port: int) -> 
                 "manifest_url": f"http://127.0.0.1:{port}/consent-pkg/manifest.json",
                 "manifest_sha256": sha(consent_manifest_path),
                 "channel": "stable",
+                "added_at": "2026-02-01T00:00:00+00:00",
+                "updated_at": "2026-11-20T00:00:00+00:00",
             },
         ],
     }
@@ -285,6 +291,9 @@ def main() -> int:
             page.goto(base)
             wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('packages')")
+            wait_for_js(page, "document.querySelector('[data-testid=\"pkg-available-grid\"]') !== null", timeout=10000)
+            check("carousel section visible", page.locator('[data-testid="pkg-carousel-section"]').count() == 1)
+            check("carousel has cards", page.locator('[data-testid^="pkg-carousel-card-"]').count() > 0)
 
             # A manifest can require a value only the admin can give (the Web
             # Browser's login password). The card's Install must ask for it

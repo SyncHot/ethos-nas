@@ -1140,3 +1140,48 @@
 @media (prefers-reduced-motion: reduce) {
     .ui-spinner { animation-duration: 2.4s; }
 }
+
+/* Package Center carousel — New & recently updated */
+.pkg-carousel-section {
+    margin-bottom: var(--space-2xl);
+}
+.pkg-carousel-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+.pkg-carousel {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: var(--space-md);
+    padding: var(--space-sm) 0;
+    scrollbar-width: none;
+}
+.pkg-carousel::-webkit-scrollbar { display: none; }
+.pkg-carousel-card {
+    scroll-snap-align: start;
+    flex: 0 0 auto;
+    width: 260px;
+    min-width: 220px;
+}
+.pkg-carousel-btn {
+    background: transparent;
+    border: none;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--ui-muted);
+    padding: var(--space-sm);
+    border-radius: var(--ui-radius-md);
+}
+.pkg-carousel-btn:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
+}
+@media (max-width: 900px) {
+    .pkg-carousel-card { width: 220px; min-width: 200px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pkg-carousel { scroll-behavior: auto; }
+}

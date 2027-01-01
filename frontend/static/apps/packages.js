@@ -649,7 +649,35 @@ function _renderCatalog(content) {
         content.innerHTML = emptyState({ icon: 'search', title: 'No packages match', hint: 'Try another search or category.' });
         return;
     }
-    content.innerHTML = `<div id="pkgAvailableGrid" data-testid="pkg-available-grid" class="ui-grid">
+    const hasFilters = !!_pkg.search.trim() || !!_pkg.category || !!_pkg.channel;
+    let carouselHtml = '';
+    if (!hasFilters) {
+        const carouselCandidates = _pkg.catalog.filter(p => !p.browser && (p.added_at || p.updated_at));
+        const carouselPkgs = carouselCandidates
+            .sort((a, b) => {
+                const aDate = new Date(a.updated_at || a.added_at || 0).getTime();
+                const bDate = new Date(b.updated_at || b.added_at || 0).getTime();
+                if (bDate !== aDate) return bDate - aDate;
+                const aAdded = new Date(a.added_at || 0).getTime();
+                const bAdded = new Date(b.added_at || 0).getTime();
+                if (bAdded !== aAdded) return bAdded - aAdded;
+                return (a.name || '').localeCompare(b.name || '');
+            })
+            .slice(0, 10);
+        if (carouselPkgs.length) {
+            carouselHtml = `<section class="pkg-carousel-section" data-testid="pkg-carousel-section">
+                <h3 class="ui-subhead">New & recently updated</h3>
+                <div class="pkg-carousel-wrap">
+                    <button class="pkg-carousel-btn prev" aria-label="Previous" data-action="carousel-prev">‹</button>
+                    <div class="pkg-carousel" data-testid="pkg-carousel">
+                        ${carouselPkgs.map(_carouselCard).join('')}
+                    </div>
+                    <button class="pkg-carousel-btn next" aria-label="Next" data-action="carousel-next">›</button>
+                </div>
+            </section>`;
+        }
+    }
+    content.innerHTML = `${carouselHtml}<div id="pkgAvailableGrid" data-testid="pkg-available-grid" class="ui-grid">
         ${packages.map(_card).join('')}</div>`;
     content.querySelectorAll('[data-card-id]').forEach((card) => {
         card.addEventListener('click', (ev) => {
@@ -657,6 +685,22 @@ function _renderCatalog(content) {
             _openDetail(card.dataset.cardId);
         });
     });
+    const wrap = content.querySelector('.pkg-carousel-wrap');
+    if (wrap) {
+        const carousel = wrap.querySelector('.pkg-carousel');
+        const prevBtn = wrap.querySelector('[data-action="carousel-prev"]');
+        const nextBtn = wrap.querySelector('[data-action="carousel-next"]');
+        if (prevBtn && carousel) {
+            prevBtn.addEventListener('click', () => {
+                carousel.scrollBy({ left: -carousel.clientWidth, behavior: 'smooth' });
+            });
+        }
+        if (nextBtn && carousel) {
+            nextBtn.addEventListener('click', () => {
+                carousel.scrollBy({ left: carousel.clientWidth, behavior: 'smooth' });
+            });
+        }
+    }
     content.querySelectorAll('[data-install]').forEach((btn) => {
         btn.addEventListener('click', () => _install(btn.dataset.install));
     });
@@ -721,6 +765,58 @@ function _card(pkg) {
             <p class="ui-muted pkg-card-desc">${escapeHtml(pkg.description || '')}</p>
             <p class="ui-muted pkg-card-meta" title="${escapeAttr(meta)}">${escapeHtml(meta)}</p>
             <div class="pkg-card-foot">${action}</div>
+        </article>`;
+}
+
+function _daysSince(iso) {
+    if (!iso) return Infinity;
+    const d = new Date(iso);
+    if (isNaN(d)) return Infinity;
+    return Math.floor((Date.now() - d.getTime()) / 86400000);
+}
+
+function _relativeDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const diff = Date.now() - d.getTime();
+    const sec = Math.floor(diff / 1000);
+    if (sec < 60) return 'just now';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} minute${min !== 1 ? 's' : ''} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hour${hr !== 1 ? 's' : ''} ago`;
+    const days = Math.floor(hr / 24);
+    if (days < 30) return `${days} day${days !== 1 ? 's' : ''} ago`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months} month${months !== 1 ? 's' : ''} ago`;
+    const years = Math.floor(months / 12);
+    return `${years} year${years !== 1 ? 's' : ''} ago`;
+}
+
+function _carouselCard(pkg) {
+    const isNew = pkg.added_at && _daysSince(pkg.added_at) <= 14;
+    const isUpdated = pkg.updated_at && _daysSince(pkg.updated_at) <= 14;
+    let badge = '';
+    if (isNew) {
+        badge = `<span class="ui-tag is-info">New</span>`;
+    } else if (isUpdated) {
+        badge = `<span class="ui-tag is-warn">Updated</span>`;
+    }
+    const dateIso = pkg.updated_at || pkg.added_at;
+    const relDate = _relativeDate(dateIso);
+    return `
+        <article data-card-id="${escapeAttr(pkg.id)}" data-testid="pkg-carousel-card-${escapeAttr(pkg.id)}" class="ui-panel ui-card pkg-card pkg-carousel-card">
+            <div class="pkg-card-head">
+                <div class="ui-card-icon">${_icon(pkg, 28)}</div>
+                <div class="pkg-card-title">
+                    <h2>${escapeHtml(pkg.name)}</h2>
+                    <p class="ui-muted">v${escapeHtml(pkg.version)}</p>
+                </div>
+                ${badge}
+            </div>
+            <p class="ui-muted pkg-card-desc">${escapeHtml((pkg.description || '').slice(0, 120))}</p>
+            <p class="ui-muted pkg-card-meta">${relDate}</p>
         </article>`;
 }
 

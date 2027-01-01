@@ -737,6 +737,7 @@ def validate_index(index: Any) -> dict:
         raise PackageError("Repository index must contain a packages list", 400)
     out = []
     seen = set()
+    iso_re = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$')
     for entry in packages:
         if not isinstance(entry, dict):
             raise PackageError("each package entry must be an object", 400)
@@ -760,6 +761,14 @@ def validate_index(index: Any) -> dict:
                 raise PackageError(
                     f"Index package {entry['id']}: browser.url must be https", 400
                 )
+        # optional freshness metadata
+        for field in ("added_at", "updated_at"):
+            val = entry.get(field)
+            if val is not None:
+                if not isinstance(val, str) or not iso_re.match(val):
+                    raise PackageError(
+                        f"Index package {entry['id']}: {field} must be ISO8601", 400
+                    )
         out.append(
             {
                 **entry,

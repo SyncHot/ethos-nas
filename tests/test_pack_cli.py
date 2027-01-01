@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -225,6 +226,39 @@ def main() -> int:
         (repo / "demo-pkg/docker-compose.yml").write_text("services:\n  app:\n    image: evil:1\n", encoding="utf-8")
         tampered = run("verify", "--repo", str(repo), "--pub", str(TMP / "keys/repo.pub"))
         check("tampered compose rejected", tampered.returncode != 0)
+
+        # ── added_at / updated_at metadata ───────────────────────────────
+        os.environ["SOURCE_DATE_EPOCH"] = "1700000000"
+        # start fresh to ensure deterministic timestamps
+        (repo / "index.json").unlink(missing_ok=True)
+        build_meta = run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        check("build with metadata", build_meta.returncode == 0, build_meta.stderr)
+        index = json.loads((repo / "index.json").read_text())
+        entry = index["packages"][0]
+        iso_re = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$')
+        check("added_at present", entry.get("added_at") is not None)
+        check("updated_at present", entry.get("updated_at") is not None)
+        check("added_at ISO", bool(iso_re.match(entry.get("added_at", ""))))
+        check("updated_at ISO", bool(iso_re.match(entry.get("updated_at", ""))))
+        # new package: both equal
+        check("new package added_at == updated_at", entry.get("added_at") == entry.get("updated_at"))
+        # no-op build keeps fields
+        before = json.dumps(entry, sort_keys=True)
+        build_noop = run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        check("no-op build stays unchanged", "(unchanged)" in build_noop.stdout)
+        index2 = json.loads((repo / "index.json").read_text())
+        entry2 = index2["packages"][0]
+        check("added_at unchanged after no-op", entry2.get("added_at") == entry.get("added_at"))
+        check("updated_at unchanged after no-op", entry2.get("updated_at") == entry.get("updated_at"))
+        # bump manifest → updated_at changes
+        (pkg / "manifest.json").write_text(json.dumps({**json.loads((pkg / "manifest.json").read_text()), "version": "1.0.1"}), encoding="utf-8")
+        os.environ["SOURCE_DATE_EPOCH"] = "1700000100"
+        build_bump = run("build", "--repo", str(repo), "--base-url", "https://example.test/repo")
+        check("build after bump", build_bump.returncode == 0)
+        index3 = json.loads((repo / "index.json").read_text())
+        entry3 = index3["packages"][0]
+        check("added_at preserved after bump", entry3.get("added_at") == entry.get("added_at"))
+        check("updated_at changed after bump", entry3.get("updated_at") != entry.get("updated_at"))
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 

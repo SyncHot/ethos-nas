@@ -281,6 +281,31 @@ def cmd_build(args) -> int:
     repo = Path(args.repo).resolve()
     base_url = args.base_url.rstrip("/")
     index_path = repo / "index.json"
+
+    def _now_iso():
+        if os.environ.get("SOURCE_DATE_EPOCH"):
+            ts = int(os.environ["SOURCE_DATE_EPOCH"])
+            dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+        else:
+            dt = datetime.now(timezone.utc)
+        return dt.isoformat(timespec="seconds")
+
+    def _backfill_added_at(repo_path, pkg_id):
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(repo_path), "log", "--reverse", "--format=%cI", "--", f"{pkg_id}/manifest.json"],
+                capture_output=True, text=True, check=False
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                first = proc.stdout.strip().splitlines()[0]
+                if first:
+                    return first
+        except Exception:
+            pass
+        return None
+
+    published = _read_json(index_path) if index_path.exists() else {}
+    prev_by_id = {p["id"]: p for p in published.get("packages", [])}
     entries = []
     for pkg_dir in sorted(p for p in repo.iterdir() if p.is_dir() and (p / "manifest.json").is_file()):
         manifest = _read_json(pkg_dir / "manifest.json")
@@ -290,6 +315,26 @@ def cmd_build(args) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         manifest_bytes = _write_json(pkg_dir / "manifest.json", normalized)
+        manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+        pkg_id = normalized["id"]
+        prev = prev_by_id.get(pkg_id)
+        now_iso_val = _now_iso()
+        if prev:
+            prev_sha = prev.get("manifest_sha256")
+            if prev_sha == manifest_sha:
+                added_at = prev.get("added_at")
+                updated_at = prev.get("updated_at")
+            else:
+                added_at = prev.get("added_at")
+                if not added_at:
+                    added_at = _backfill_added_at(repo, pkg_id) or published.get("generated_at")
+                updated_at = now_iso_val
+        else:
+            added_at = updated_at = now_iso_val
+        if not added_at:
+            added_at = _backfill_added_at(repo, pkg_id) or published.get("generated_at") or now_iso_val
+        if not updated_at:
+            updated_at = prev.get("updated_at") if prev else now_iso_val
         entries.append({
             "id": normalized["id"],
             "name": normalized["name"],
@@ -317,11 +362,12 @@ def cmd_build(args) -> int:
             "screenshots": normalized.get("screenshots") or [],
             "changelog": _changelog_text(normalized.get("changelog")),
             "manifest_url": f"{base_url}/{normalized['id']}/manifest.json",
-            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "manifest_sha256": manifest_sha,
             "size_bytes": size,
+            "added_at": added_at,
+            "updated_at": updated_at,
         })
 
-    published = _read_json(index_path) if index_path.exists() else {}
     unchanged = published.get("schema") == 2 and published.get("packages") == entries
     if unchanged:
         # Keep the published file byte-for-byte (including generated_at) so a

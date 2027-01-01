@@ -92,7 +92,9 @@ repo/
       "changelog": "Initial release",
       "manifest_url": "https://…/uptime-kuma/manifest.json",
       "manifest_sha256": "64 hex chars",
-      "size_bytes": 12345
+      "size_bytes": 12345,
+      "added_at": "2026-01-01T00:00:00+00:00",
+      "updated_at": "2026-11-12T12:00:00+00:00"
     }
   ]
 }
@@ -950,6 +952,7 @@ CI runs the same checks in `.github/scripts/validate_repo.py`.
 - [x] `ETHOS_SERVICE_UID/GID` exported to compose; policy warns about share writes without PUID
 - [x] Free-space reserve checked on `DATA_DIR` **and** Docker's root
 - [x] Stable/Beta channel filter in Package Center
+- [x] Package Center "New & recently updated" carousel on Available tab (sorted by `updated_at`/`added_at`, badges New/Updated ≤14 days, hidden when no metadata or filters active)
 - [x] Explicit consent before installing a LAN port that has no login
 - [x] Dependency resolver: `requires` installed first, `conflicts` and dependent-uninstall blocked
 - [x] Core extraction: `ethos-music-engine` (yt-dlp) and `ethos-media-enhance` (OpenCV) published
