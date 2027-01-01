@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T10:41:05+00:00",
+  "generated_at": "2027-01-01T10:55:05+00:00",
   "latest": {
-    "version": "2.107.0",
-    "git_sha": "381032b0",
-    "git_sha_full": "381032b0af936a178f6db019f45036d7984ab14f",
-    "build": 1996,
-    "released_at": "2027-01-01T10:41:05+00:00",
-    "notes": "v2.107.0: chore(#944): commit leftover ticket changes; feat(docker): add GET /api/docker/stats endpoint (#944)",
-    "artifact": "dist/v2.107.0.tar.gz",
-    "sha256": "bbaa035c8e514fbdf71fef75994b7c682fdce78e57996bf7678aed3b6c3fc451",
-    "artifact_size": 14845286
+    "version": "2.108.0",
+    "git_sha": "b5c4aee1",
+    "git_sha_full": "b5c4aee1b0e5918c8e63a87b6dfa9a6ef31d5eea",
+    "build": 2000,
+    "released_at": "2027-01-01T10:55:05+00:00",
+    "notes": "v2.108.0: chore(#945): commit leftover ticket changes; feat(docker): add networks API endpoints (#945)",
+    "artifact": "dist/v2.108.0.tar.gz",
+    "sha256": "73ef879f50c542d276117713529e41b24fec7840394d10decca74093e9ea8608",
+    "artifact_size": 14847358
   },
   "releases": [
+    {
+      "version": "2.108.0",
+      "git_sha": "b5c4aee1",
+      "git_sha_full": "b5c4aee1b0e5918c8e63a87b6dfa9a6ef31d5eea",
+      "build": 2000,
+      "released_at": "2027-01-01T10:55:05+00:00",
+      "notes": "v2.108.0: chore(#945): commit leftover ticket changes; feat(docker): add networks API endpoints (#945)",
+      "artifact": "dist/v2.108.0.tar.gz",
+      "sha256": "73ef879f50c542d276117713529e41b24fec7840394d10decca74093e9ea8608",
+      "artifact_size": 14847358
+    },
     {
       "version": "2.107.0",
       "git_sha": "381032b0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.95.1.tar.gz",
       "sha256": "7e0ef923a60a621d8ff4d37119884bdf18f234235e335e0ca6dcca559328a645",
       "artifact_size": 14805352
-    },
-    {
-      "version": "2.95.0",
-      "git_sha": "5b09eda",
-      "git_sha_full": "5b09eda70672e892cc8233039913f50f331b28f8",
-      "build": 1856,
-      "released_at": "2026-12-31T09:46:42+00:00",
-      "notes": "v2.95.0: fix(types): clear two baseline pyright errors and lower the ratchet baseline (epic #901); feat(pack): ethos-pack auto — one-command catalog publish + orchestrator sweep (#906); ci(release): skip the GitHub tag push when the tag is already mirrored (#903)",
-      "artifact": "dist/v2.95.0.tar.gz",
-      "sha256": "50c906e19bc5ef2be9fab0250cb01aa4d8f955446d43b8e7aa0a30f4c47673c5",
-      "artifact_size": 14803804
     }
   ]
 }
