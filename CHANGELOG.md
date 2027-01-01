@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.105.0] - 2027-01-01
+
+### Changed
+
+- fix(ui): replace ad-hoc font-size with token for carousel button (#940)
+- chore(#940): commit leftover ticket changes
+- feat(packages): add freshness metadata and carousel (#940)
+
 ## [2.104.0] - 2027-01-01
 
 ### Changed
