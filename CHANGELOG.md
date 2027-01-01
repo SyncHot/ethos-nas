@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.104.0] - 2027-01-01
+
+### Changed
+
+- chore(#663): commit leftover ticket changes
+- test(shares): add real behavioral tests for vfs_fruit default (#663)
+- test(shares): replace placeholder test with real behavioral test for vfs_fruit default (#663)
+- chore(#663): commit leftover ticket changes
+- test(shares): add regression test for default fruit enabled (#663)
+- chore(#663): commit leftover ticket changes
+- feat(shares): enable vfs_fruit by default for Time Machine support (#663)
+- chore(#797): commit leftover ticket changes
+
 ## [2.103.0] - 2027-01-01
 
 ### Changed
