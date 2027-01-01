@@ -15,11 +15,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-test-certs-"))
 
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "cert-test-secret",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "cert-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient
@@ -57,6 +59,7 @@ def test_duplicate_prefix_is_404():
 def test_get_certificate_by_id():
     # create a cert via service so endpoint returns something
     from backend.services import cert_manager_service
+
     entry = cert_manager_service.request_acme("example.com", "core-ui")
     r = client.get(f"/api/certificates/{entry['id']}", headers=admin_headers())
     assert r.status_code == 200, f"GET by id failed: {r.status_code} {r.text}"

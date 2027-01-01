@@ -92,5 +92,5 @@ async def expiring_certificates(threshold: int = 30, _: Any = Depends(require_ad
 
 
 @router.get("/bindings")
-async def list_bindings(_: Any = Depends(require_admin)): 
+async def list_bindings(_: Any = Depends(require_admin)):
     return cert_manager_service.get_bindings()
