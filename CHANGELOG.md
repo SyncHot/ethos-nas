@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.8] - 2027-01-01
+
+### Changed
+
+- fix(files): skip symlinks recursively in copy/move (#1173)
+- fix(files): annotate intentional symlink cleanup OSError (#1173)
+- fix(files): add copy worker symlink skip test (#1173)
+- chore(#1173): commit leftover ticket changes
+- fix(files): block symlink escape in zip, copy and CLI extract (#1173)
+
 ## [2.113.7] - 2027-01-01
 
 ### Changed
