@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.1] - 2027-01-01
+
+### Changed
+
+- chore(#942): commit leftover ticket changes
+- fix(compose): combine stdout+stderr in run_project_action output (#942)
+
 ## [2.108.0] - 2027-01-01
 
 ### Changed
