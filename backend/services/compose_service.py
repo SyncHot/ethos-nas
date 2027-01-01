@@ -345,7 +345,7 @@ def run_project_action(client, name: str, action: str, containers) -> dict:
     if len(combined) > 4000:
         head = combined[:2000]
         tail = combined[-2000:]
-        output = f"{head}\n... (truncated {len(combined)-4000} chars) ...\n{tail}"
+        output = f"{head}\n... (truncated {len(combined) - 4000} chars) ...\n{tail}"
     else:
         output = combined
     return {"ok": True, "project": name, "action": action, "output": output}

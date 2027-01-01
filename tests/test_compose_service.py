@@ -68,7 +68,10 @@ def test_run_project_action_stdout_and_stderr_combined():
         with patch("backend.services.compose_service.location_problem", return_value=""):
             with patch("backend.services.compose_service.run_compose") as mock_run:
                 mock_run.return_value = subprocess.CompletedProcess(
-                    args=["docker", "compose"], returncode=0, stdout="Starting services", stderr="Container api_1 Recreated"
+                    args=["docker", "compose"],
+                    returncode=0,
+                    stdout="Starting services",
+                    stderr="Container api_1 Recreated",
                 )
                 with patch("backend.services.compose_service.record_location"):
                     with patch("backend.services.compose_service.emit_event"):
