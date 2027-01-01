@@ -459,7 +459,7 @@ export function initFileManager(body) {
             <main class="fm-main">
                 <div class="fm-toolbar">
                     <div class="fm-toolbar-nav">
-                        <button class="fm-nav-btn" data-action="fm-toggle-sidebar" title="Toggle sidebar">${svgIcon('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>', 18)}</button>
+                        <button class="fm-nav-btn" data-action="fm-toggle-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar">${svgIcon('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>', 18)}</button>
                     <div style="width:1px;height:24px;background:var(--fm-border);margin:0 4px;"></div>
                     <button class="fm-nav-btn" data-testid="fm-nav-back" data-action="fm-nav-back" title="Back (Alt+←)" aria-label="Back">${svgIcon('<polyline points="15,4 9,12 15,20"/>', 18)}</button>
                     <button class="fm-nav-btn" data-testid="fm-nav-forward" data-action="fm-nav-forward" title="Forward (Alt+→)" aria-label="Forward">${svgIcon('<polyline points="9,4 15,12 9,20"/>', 18)}</button>
@@ -475,49 +475,49 @@ export function initFileManager(body) {
                         </div>
                     </div>
                     <div class="fm-toolbar-actions">
-                        <button class="fm-nav-btn" data-testid="fm-upload-btn" data-action="fm-upload-click" title="Upload files">
+                        <button class="fm-nav-btn" data-testid="fm-upload-btn" data-action="fm-upload-click" title="Upload files" aria-label="Upload files">
                             ${svgIcon('<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2 2v-4"/><polyline points="17,8 12,3 7,8"/><line x1="12" y1="3" x2="12" y2="15"/>', 16)}
                         </button>
                         <input type="file" class="fm-file-input" style="display:none" multiple data-change-action="fm-upload-files">
-                        <button class="fm-nav-btn" data-testid="fm-upload-folder-btn" data-action="fm-upload-folder-click" title="Upload folder">
+                        <button class="fm-nav-btn" data-testid="fm-upload-folder-btn" data-action="fm-upload-folder-click" title="Upload folder" aria-label="Upload folder">
                             ${svgIcon('<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h8.5A1.5 1.5 0 0 1 20.5 10v7.5A1.5 1.5 0 0 1 19 19H4.5A1.5 1.5 0 0 1 3 17.5Z"/><path d="M12 16.5V10"/><path d="m9.2 12.6 2.8-2.8 2.8 2.8"/>', 16)}
                         </button>
                         <input type="file" class="fm-folder-input" style="display:none" webkitdirectory data-change-action="fm-upload-folder-files">
-                        <button class="fm-nav-btn" data-testid="fm-new-folder-btn" data-action="fm-new-folder" title="New folder">${svgIcon('<path d="M12 5v14M5 12h14"/>', 16)}</button>
+                        <button class="fm-nav-btn" data-testid="fm-new-folder-btn" data-action="fm-new-folder" title="New folder" aria-label="New folder">${svgIcon('<path d="M12 5v14M5 12h14"/>', 16)}</button>
                         <div style="width:1px;height:20px;background:var(--fm-border);margin:0 3px;"></div>
-                        <button class="fm-nav-btn" data-testid="fm-copy-btn" data-action="fm-copy" title="Copy selected items (Ctrl+C)">
+                        <button class="fm-nav-btn" data-testid="fm-copy-btn" data-action="fm-copy" title="Copy selected items (Ctrl+C)" aria-label="Copy selected items (Ctrl+C)">
                             ${svgIcon('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-cut-btn" data-action="fm-cut" title="Cut selected items (Ctrl+X)">
+                        <button class="fm-nav-btn" data-testid="fm-cut-btn" data-action="fm-cut" title="Cut selected items (Ctrl+X)" aria-label="Cut selected items (Ctrl+X)">
                             ${svgIcon('<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-paste-btn" data-action="fm-paste" title="Paste from clipboard (Ctrl+V)">
+                        <button class="fm-nav-btn" data-testid="fm-paste-btn" data-action="fm-paste" title="Paste from clipboard (Ctrl+V)" aria-label="Paste from clipboard (Ctrl+V)">
                             ${svgIcon('<path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-zip-btn" data-action="fm-zip" title="Download selected as ZIP archive">
+                        <button class="fm-nav-btn" data-testid="fm-zip-btn" data-action="fm-zip" title="Download selected as ZIP archive" aria-label="Download selected as ZIP archive">
                             ${svgIcon('<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-refresh-btn" data-action="fm-refresh" title="Refresh file list (F5)">${svgIcon('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', 16)}</button>
+                        <button class="fm-nav-btn" data-testid="fm-refresh-btn" data-action="fm-refresh" title="Refresh file list (F5)" aria-label="Refresh file list (F5)">${svgIcon('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>', 16)}</button>
                         <div class="fm-toolbar-spacer"></div>
-                        <button class="fm-nav-btn ${state._showHidden ? 'active' : ''}" data-testid="fm-toggle-hidden" data-action="fm-toggle-hidden" title="${state._showHidden ? 'Hide' : 'Show'} hidden files">
+                        <button class="fm-nav-btn ${state._showHidden ? 'active' : ''}" data-testid="fm-toggle-hidden" data-action="fm-toggle-hidden" title="${state._showHidden ? 'Hide' : 'Show'} hidden files" aria-label="${state._showHidden ? 'Hide' : 'Show'} hidden files" aria-pressed="${state._showHidden ? 'true' : 'false'}">
                             ${svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/>', 16)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-density-btn" data-action="fm-toggle-density" title="Density: compact (click to change)">
+                        <button class="fm-nav-btn" data-testid="fm-density-btn" data-action="fm-toggle-density" title="Density: compact (click to change)" aria-label="Density: compact (click to change)">
                             ${svgIcon('<rect x="3" y="3" width="18" height="4"/><rect x="3" y="10" width="18" height="4"/><rect x="3" y="17" width="18" height="4"/>', 16)}
                         </button>
                         <div style="width:1px;height:20px;background:var(--fm-border);margin:0 3px;"></div>
                         <div class="fm-segmented" role="group" aria-label="View mode">
-                            <button class="fm-seg-btn ${state.viewMode === 'grid' ? 'active' : ''}" data-testid="fm-view-grid" data-action="fm-view-mode" data-mode="grid" title="Grid view">
+                            <button class="fm-seg-btn ${state.viewMode === 'grid' ? 'active' : ''}" data-testid="fm-view-grid" data-action="fm-view-mode" data-mode="grid" title="Grid view" aria-label="Grid view" aria-pressed="${state.viewMode === 'grid' ? 'true' : 'false'}">
                                 ${svgIcon('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', 15)}
                             </button>
-                            <button class="fm-seg-btn ${state.viewMode === 'list' ? 'active' : ''}" data-testid="fm-view-list" data-action="fm-view-mode" data-mode="list" title="List view">
+                            <button class="fm-seg-btn ${state.viewMode === 'list' ? 'active' : ''}" data-testid="fm-view-list" data-action="fm-view-mode" data-mode="list" title="List view" aria-label="List view" aria-pressed="${state.viewMode === 'list' ? 'true' : 'false'}">
                                 ${svgIcon('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>', 15)}
                             </button>
                         </div>
-                        <button class="fm-nav-btn" data-testid="fm-sort-btn" data-action="fm-sort-menu" title="Sort by: Name — ascending">
+                        <button class="fm-nav-btn" data-testid="fm-sort-btn" data-action="fm-sort-menu" title="Sort by: Name — ascending" aria-label="Sort by: Name — ascending">
                             ${svgIcon('<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>', 15)}
                         </button>
-                        <button class="fm-nav-btn" data-testid="fm-star-btn" data-action="fm-star-folder" title="Star / unstar this folder (Ctrl+D)">
+                        <button class="fm-nav-btn" data-testid="fm-star-btn" data-action="fm-star-folder" title="Star / unstar this folder (Ctrl+D)" aria-label="Star / unstar this folder (Ctrl+D)">
                             ${svgIcon('<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>', 16)}
                         </button>
                     </div>
