@@ -116,6 +116,9 @@ def main() -> int:
             wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('network')")
             page.wait_for_selector('[data-testid="window-network"]', timeout=15000)
+            # Navigate to Remote & Power section
+            page.click('[data-testid="sec-tab-remote-power"]')
+            page.wait_for_selector('[data-testid="net-ddns-card"]', timeout=15000)
 
             # Both cards fill through their loaders.
             wait_for_js(page, "() => !!document.querySelector('[data-testid=\"ddns-config-panel\"]')", 20000)
@@ -167,7 +170,10 @@ def main() -> int:
                     route.fallback()
 
             page.route("**/api/ddns/config", _route)
-            page.click('[data-testid="net-refresh-ifaces"]')
+            # Reload Remote & Power section to trigger DDNS error
+            page.click('[data-testid="sec-tab-remote-power"]')
+            page.wait_for_selector('[data-testid="net-ddns-card"]', timeout=10000)
+            page.click('[data-testid="sec-tab-remote-power"]')
             page.wait_for_selector(
                 '[data-testid="net-ddns-card"] .ethos-error [data-state-action="retry"]', timeout=20000
             )
@@ -229,6 +235,9 @@ def main() -> int:
             wait_for_js(user_page, "typeof window.openApp === 'function'", timeout=20000)
             user_page.evaluate("window.openApp('network')")
             user_page.wait_for_selector('[data-testid="window-network"]', timeout=15000)
+            # Navigate to Remote & Power section
+            user_page.click('[data-testid="sec-tab-remote-power"]')
+            user_page.wait_for_selector('[data-testid="net-wol-card"]', timeout=15000)
             wait_for_js(user_page, "() => !!document.querySelector('[data-testid=\"net-wol-panel\"]')", 20000)
             # Track power entries requests for viewer
             power_responses = []

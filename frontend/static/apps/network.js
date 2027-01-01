@@ -11,6 +11,8 @@ import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 
 let shell = null;
+let _navToken = 0;
+let _activeSection = 'overview';
 let _thruStop = null;
 let _ifaceStop = null;
 let _connStop = null;
@@ -26,6 +28,14 @@ let _uplinkError = '';
 let _mutationBusy = false;
 let _busySsid = '';
 let _peersData = null;
+
+const SECTIONS = [
+    { id: 'overview', label: 'Overview', title: 'Network Overview', subtitle: 'Throughput, connection and EthOS servers.', testId: 'sec-tab-overview' },
+    { id: 'interfaces', label: 'Interfaces', title: 'Network Interfaces', subtitle: 'Table, connection mode and rates.', testId: 'sec-tab-interfaces' },
+    { id: 'wifi', label: 'Wi-Fi', title: 'Wi-Fi Networks', subtitle: 'Scan and connect.', testId: 'sec-tab-wifi' },
+    { id: 'advanced', label: 'Advanced', title: 'Advanced Network', subtitle: 'Bonds, VLANs, routes and QoS.', testId: 'sec-tab-advanced' },
+    { id: 'remote-power', label: 'Remote & Power', title: 'Remote & Power', subtitle: 'DDNS and Wake-on-LAN.', testId: 'sec-tab-remote-power' },
+];
 
 function _alive() {
     return Boolean(shell && shell.root.isConnected);
@@ -50,19 +60,206 @@ export async function renderNetworkPage(body) {
     _mutationBusy = false;
     _busySsid = '';
     _peersData = null;
+    _navToken++;
     shell?.destroy();
     shell = mountShell(body, {
         idPrefix: 'network',
         title: 'Network',
         subtitle: 'Interfaces, LAN/Wi-Fi connection and throughput.',
         icon: 'network',
-        sections: [],
-        rail: false,
+        sections: SECTIONS,
     });
-    loadInterfaces();
+    shell.onSection(_runSection);
+    shell.setActive('overview');
+}
+
+function _runSection(id) {
+    _activeSection = id;
+    const token = ++_navToken;
+    const isCurrent = () => token === _navToken && shell && shell.root.isConnected && _activeSection === id;
+    // stop pollers from previous section
+    if (_thruStop) { _thruStop(); _thruStop = null; }
+    if (_ifaceStop) { _ifaceStop(); _ifaceStop = null; }
+    if (_connStop) { _connStop(); _connStop = null; }
+    // clear view
+    if (shell?.view) {
+        shell.view.innerHTML = '';
+        delete shell.view.dataset.loaded;
+    }
+    switch (id) {
+        case 'overview':
+            loadOverview(isCurrent);
+            break;
+        case 'interfaces':
+            loadInterfacesSection(isCurrent);
+            break;
+        case 'wifi':
+            loadWifiSection(isCurrent);
+            break;
+        case 'advanced':
+            loadAdvancedSection(isCurrent);
+            break;
+        case 'remote-power':
+            loadRemotePowerSection(isCurrent);
+            break;
+        default:
+            shell.setStatus('Unknown section');
+    }
+}
+
+// ── Overview ───────────────────────────────────────────────────────────────
+
+async function loadOverview(isCurrent) {
+    shell.setStatus('Loading overview…');
+    const view = shell.view;
+    _setHtml(view, skeletonRows(4));
+    try {
+        const [status] = await Promise.all([
+            apiRequest('/api/network/status').catch((err) => {
+                logError('Network: status unavailable', err?.detail || err?.message);
+                return {};
+            }),
+        ]);
+        if (!isCurrent()) return;
+        _setHtml(view, `
+            ${_throughputCard()}
+            ${_topTalkersCard()}
+            ${_connectionCard(status)}
+            ${_peersCard()}
+        `);
+        _wireThroughputWindow(view);
+        _wireTopTalkersWindow(view);
+        _wirePeersActions(view);
+        applyBarWidths(view);
+        await loadThroughput();
+        await loadTopTalkers();
+        await loadPeers();
+        shell.setStatus(`${_lastIfaces ? 'Interfaces loaded' : 'Overview loaded'}`, 'ok');
+    } catch (err) {
+        if (!isCurrent()) return;
+        _setHtml(view, errorState({ detail: err?.detail || err?.message || 'Unknown error' }));
+        shell.setStatus('Could not load overview', 'error');
+        logError('Network: overview unavailable', err?.detail || err?.message);
+    }
 }
 
 // ── Interfaces ──────────────────────────────────────────────────────────────
+
+async function loadInterfacesSection(isCurrent) {
+    if (_ifaceStop) { _ifaceStop(); _ifaceStop = null; }
+    const view = shell.view;
+    _setHtml(view, skeletonRows(6));
+    shell.setStatus('Loading interfaces…');
+    try {
+        const [data] = await Promise.all([
+            apiRequest('/api/network/interfaces'),
+            apiRequest('/api/network/status').catch((err) => {
+                logError('Network: status unavailable', err?.detail || err?.message);
+                return {};
+            }),
+        ]);
+        if (!isCurrent()) return;
+        const interfaces = Array.isArray(data) ? data : (data.interfaces || []);
+        const rows = interfaces.map((iface) => {
+            const up = iface.status === 'up';
+            const rx = iface.bytes_recv_human || (iface.rx_bytes != null ? formatBytes(iface.rx_bytes) : '—');
+            const tx = iface.bytes_sent_human || (iface.tx_bytes != null ? formatBytes(iface.tx_bytes) : '—');
+            const ip = iface.ipv4 || iface.ip || '';
+            const errors = (Number(iface.errors_in) || 0) + (Number(iface.errors_out) || 0)
+                + (Number(iface.drops_in) || 0) + (Number(iface.drops_out) || 0);
+            return `<tr data-testid="net-iface-row-${escapeAttr(iface.name || 'if')}">
+                <td>${escapeHtml(iface.name || '—')}</td>
+                <td class="path">${escapeHtml(ip || '—')}${ip ? `<button class="ui-btn small" data-copy="${escapeAttr(ip)}" title="Copy IP address" aria-label="Copy IP address" data-testid="net-copy-ip-${escapeAttr(iface.name || 'if')}">⧉</button>` : ''}</td>
+                <td class="path">${escapeHtml(iface.mac || '—')}${iface.mac ? `<button class="ui-btn small" data-copy="${escapeAttr(iface.mac)}" title="Copy MAC address" aria-label="Copy MAC address" data-testid="net-copy-mac-${escapeAttr(iface.name || 'if')}">⧉</button>` : ''}</td>
+                <td><span class="ui-tag ${up ? 'is-ok' : 'is-warn'}">${up ? 'Up' : 'Down'}</span></td>
+                <td>${iface.speed_mbps ? `${escapeHtml(String(iface.speed_mbps))} Mb/s` : '—'}</td>
+                <td class="num">${escapeHtml(rx)}<div class="ui-muted" data-rx-rate="${escapeAttr(iface.name || '')}">—</div></td>
+                <td class="num">${escapeHtml(tx)}<div class="ui-muted" data-tx-rate="${escapeAttr(iface.name || '')}">—</div></td>
+                <td class="num">${errors ? `<span class="ui-tag is-warn">${errors}</span>` : '—'}</td>
+            </tr>`;
+        }).join('');
+        _setHtml(view, `
+            ${_uplinkCard()}
+            <div class="ui-toolbar">
+                <h2>Interfaces</h2>
+                <div class="ui-row">
+                    <span class="ui-tag">${interfaces.length} interface${interfaces.length === 1 ? '' : 's'}</span>
+                    <button class="ui-btn small" data-refresh-ifaces data-testid="net-refresh-ifaces">Refresh</button>
+                </div>
+            </div>
+            ${interfaces.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table" data-testid="net-interfaces-table">
+                    <thead><tr><th>Interface</th><th>IP</th><th>MAC</th><th>Status</th><th>Speed</th><th class="num">RX</th><th class="num">TX</th><th class="num">Errors</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table></div></div>`
+                : emptyState({ icon: 'network', title: 'No network interfaces found', hint: 'Check the host network configuration.' })}
+        `);
+        _wireInterfaceActions(view);
+        _wireConnectivityActions(view);
+        applyBarWidths(view);
+        _lastIfaces = { t: Date.now(), map: _ifaceCounters(interfaces) };
+        _startIfaceRates();
+        _startConnectivityPolling();
+        loadConnectivity();
+        shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
+    } catch (err) {
+        if (!isCurrent()) return;
+        _setHtml(view, errorState({ detail: err?.detail || err?.message || 'Unknown error' }));
+        wireStateActions(view, { retry: () => loadInterfacesSection(isCurrent) });
+        shell.setStatus('Could not read interfaces', 'error');
+        logError('Network: interfaces unavailable', err?.detail || err?.message);
+    }
+}
+
+async function loadWifiSection(_isCurrent) {
+    shell.setStatus('Loading Wi-Fi…');
+    const view = shell.view;
+    _setHtml(view, skeletonRows(4));
+    // render wifi card
+    _setHtml(view, _wifiCard());
+    _wireConnectivityActions(view);
+    if (isAdmin()) {
+        loadWifiNetworks({ initial: true });
+    }
+    shell.setStatus('Wi-Fi loaded', 'ok');
+}
+
+async function loadAdvancedSection(_isCurrent) {
+    shell.setStatus('Loading advanced…');
+    const view = shell.view;
+    _setHtml(view, skeletonRows(4));
+    _setHtml(view, `
+        ${_bondsCard()}
+        ${_vlansCard()}
+        ${_routesCard()}
+        ${_qosCard()}
+    `);
+    document.getElementById('netBondsAdd')?.addEventListener('click', () => _openBondEditor());
+    document.getElementById('netVlansAdd')?.addEventListener('click', () => _openVlanEditor());
+    document.getElementById('netRoutesAdd')?.addEventListener('click', () => _openRouteEditor());
+    applyBarWidths(view);
+    loadBonds();
+    loadVlans();
+    loadRoutes();
+    loadQos();
+    shell.setStatus('Advanced loaded', 'ok');
+}
+
+async function loadRemotePowerSection(_isCurrent) {
+    shell.setStatus('Loading remote & power…');
+    const view = shell.view;
+    _setHtml(view, skeletonRows(4));
+    let html = '';
+    if (isAdmin()) {
+        html += _ddnsCard();
+    }
+    html += _wolCard();
+    _setHtml(view, html);
+    if (isAdmin()) {
+        loadDdns();
+    }
+    loadWakeOnLan();
+    shell.setStatus('Remote & Power loaded', 'ok');
+}
 
 async function loadInterfaces() {
     const isCurrent = _alive;

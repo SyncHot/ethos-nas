@@ -341,14 +341,14 @@ def _open_network(page, base, state, role="admin", requests=None):
     page.goto(base, wait_until="domcontentloaded")
     wait_for_js(page, "typeof window.openApp === 'function'", timeout=15000)
     page.evaluate("window.openApp('network')")
-    page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=15000)
+    page.wait_for_selector('[data-testid="sec-tab-overview"]', timeout=15000)
 
 
 def _reload_network(page):
     page.reload(wait_until="domcontentloaded")
     wait_for_js(page, "typeof window.openApp === 'function'", timeout=15000)
     page.evaluate("window.openApp('network')")
-    page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=15000)
+    page.wait_for_selector('[data-testid="sec-tab-overview"]', timeout=15000)
 
 
 def _load_playwright():
@@ -391,7 +391,6 @@ def main() -> int:
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 _open_network(page, base, state, requests=requests)
-                page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=15000)
 
                 # Top talkers panel checks
                 check(
@@ -425,6 +424,10 @@ def main() -> int:
                     page.locator('[data-testid="net-top-shares-table"]').count() == 1,
                 )
 
+                # Navigate to Interfaces section for uplink checks
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=15000)
+
                 active = page.locator('[data-testid="net-uplink-active"]').inner_text()
                 preferred = page.locator('[data-testid="net-uplink-preferred"]').inner_text()
                 check(
@@ -446,6 +449,9 @@ def main() -> int:
                     "Home WiFi" in page.locator('[data-testid="net-uplink-wifi"]').inner_text()
                     and page.locator('[data-testid="net-uplink-wifi"]').is_enabled(),
                 )
+                # Navigate to Wi-Fi section
+                page.click('[data-testid="sec-tab-wifi"]')
+                page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=15000)
                 check(
                     "initial scan calls refresh=1",
                     any(r["path"] == "/api/network/wifi/networks" and "refresh=1" in r["url"] for r in requests),
@@ -461,6 +467,10 @@ def main() -> int:
                     "Unsupported network has disabled button",
                     page.locator('[data-testid="net-wifi-unsupported-OldWep"]').is_disabled(),
                 )
+
+                # Navigate back to Interfaces for uplink switch
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=15000)
 
                 # Switch preferred uplink to Wi-Fi (uses last_ssid).
                 page.click('[data-testid="net-uplink-wifi"]')
@@ -489,6 +499,10 @@ def main() -> int:
                 uplink_req = [r for r in requests if r["path"] == "/api/network/uplink"]
                 check("Stay on LAN posts mode=lan", uplink_req[-1]["body"] == {"mode": "lan"}, str(uplink_req[-1]))
 
+                # Navigate to Wi-Fi for password modal tests
+                page.click('[data-testid="sec-tab-wifi"]')
+                page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=15000)
+
                 # Password modal: validation, then success.
                 page.click('[data-testid="net-wifi-connect-SecureNet"]')
                 page.wait_for_selector('[data-testid="net-wifi-password-input"]', timeout=10000)
@@ -505,6 +519,9 @@ def main() -> int:
                 )
                 page.fill('[data-testid="net-wifi-password-input"]', "correct-horse-1")
                 page.click('[data-testid="modal-form-ok"]')
+                # Navigate back to Interfaces to verify uplink change
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=10000)
                 wait_for_js(
                     page,
                     "document.querySelector('[data-testid=\"net-uplink-active\"]')?.textContent?.includes('SecureNet')",
@@ -531,9 +548,13 @@ def main() -> int:
                 state["conn"]["preferred"] = "lan"
                 state["conn"]["active_uplink"] = "lan"
                 _reload_network(page)
+                page.click('[data-testid="sec-tab-wifi"]')
                 page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
                 before = len([r for r in requests if r["path"] == "/api/network/wifi/connect"])
                 page.click('[data-testid="net-wifi-connect-OpenNet"]')
+                # Navigate to Interfaces to verify uplink change
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=10000)
                 wait_for_js(
                     page,
                     "document.querySelector('[data-testid=\"net-uplink-active\"]')?.textContent?.includes('OpenNet')",
@@ -566,6 +587,7 @@ def main() -> int:
                     }
                 )
                 _reload_network(page)
+                page.click('[data-testid="sec-tab-wifi"]')
                 page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
                 page.click('[data-testid="net-wifi-connect-RetryNet"]')
                 page.wait_for_selector('[data-testid="net-wifi-password-retry-note"]', timeout=10000)
@@ -575,6 +597,9 @@ def main() -> int:
                 )
                 page.fill('[data-testid="net-wifi-password-input"]', "new-password-9")
                 page.click('[data-testid="modal-form-ok"]')
+                # Navigate to Interfaces to verify uplink change
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-card"]', timeout=10000)
                 wait_for_js(
                     page,
                     "document.querySelector('[data-testid=\"net-uplink-active\"]')?.textContent?.includes('RetryNet')",
@@ -592,6 +617,8 @@ def main() -> int:
 
                 # Scan failure and retry.
                 state["fail_scan"] = True
+                page.click('[data-testid="sec-tab-wifi"]')
+                page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
                 page.click('[data-testid="net-wifi-scan"]')
                 page.wait_for_selector('[data-testid="net-wifi-error"]', timeout=10000)
                 check(
@@ -634,13 +661,19 @@ def main() -> int:
                     "networks": [],
                 }
                 _reload_network(page)
-                page.wait_for_selector('[data-testid="net-wifi-unavailable"]', timeout=10000)
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-unavailable"]', timeout=10000)
+                # Navigate to Wi-Fi to check disabled state
+                page.click('[data-testid="sec-tab-wifi"]')
+                page.wait_for_selector('[data-testid="net-wifi-card"]', timeout=10000)
                 check(
                     "unavailable host shows message instead of fake controls",
-                    page.locator('[data-testid="net-uplink-unavailable"]').count() == 1
-                    and page.locator('[data-testid="net-wifi-scan"]').is_disabled()
+                    page.locator('[data-testid="net-wifi-scan"]').is_disabled()
                     and page.locator('[data-testid="net-wifi-table"]').count() == 0,
                 )
+                # Navigate back to Interfaces to read unavailable message
+                page.click('[data-testid="sec-tab-interfaces"]')
+                page.wait_for_selector('[data-testid="net-uplink-unavailable"]', timeout=10000)
                 unavailable_text = page.locator('[data-testid="net-uplink-unavailable"]').inner_text()
                 check(
                     "unavailable message mentions systemd-networkd/NetworkManager",
@@ -658,13 +691,18 @@ def main() -> int:
                 user_errors = []
                 page_user.on("pageerror", lambda error: user_errors.append(str(error)))
                 _open_network(page_user, base, state_user, role="user", requests=user_requests)
-                page_user.wait_for_selector('[data-testid="net-wifi-readonly"]', timeout=10000)
+                # Navigate to Interfaces for uplink read-only check
+                page_user.click('[data-testid="sec-tab-interfaces"]')
+                page_user.wait_for_selector('[data-testid="net-uplink-card"]', timeout=10000)
                 check(
                     "non-admin sees read-only uplink note and no action buttons",
                     page_user.locator('[data-testid="net-uplink-readonly"]').count() == 1
                     and page_user.locator('[data-testid="net-uplink-lan"]').count() == 0
                     and page_user.locator('[data-testid="net-uplink-wifi"]').count() == 0,
                 )
+                # Navigate to Wi-Fi for read-only check
+                page_user.click('[data-testid="sec-tab-wifi"]')
+                page_user.wait_for_selector('[data-testid="net-wifi-readonly"]', timeout=10000)
                 check(
                     "non-admin sees read-only Wi-Fi note, no scan/connect buttons",
                     page_user.locator('[data-testid="net-wifi-scan"]').count() == 0
@@ -743,6 +781,7 @@ def main() -> int:
                 adv_errors = []
                 page_adv.on("pageerror", lambda e: adv_errors.append(str(e)))
                 _open_network(page_adv, base, state_adv, requests=adv_requests)
+                page_adv.click('[data-testid="sec-tab-advanced"]')
                 page_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
                 check("admin sees Add bond button", page_adv.locator("#netBondsAdd").count() == 1)
                 check("admin sees Add VLAN button", page_adv.locator("#netVlansAdd").count() == 1)
@@ -758,6 +797,7 @@ def main() -> int:
                 user_errors_adv = []
                 page_user_adv.on("pageerror", lambda e: user_errors_adv.append(str(e)))
                 _open_network(page_user_adv, base, state_user_adv, role="user", requests=user_requests_adv)
+                page_user_adv.click('[data-testid="sec-tab-advanced"]')
                 page_user_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
                 check("non-admin does not see Add bond button", page_user_adv.locator("#netBondsAdd").count() == 0)
                 check(
@@ -791,14 +831,21 @@ def main() -> int:
                 mobile_errors = []
                 page_mobile.on("pageerror", lambda error: mobile_errors.append(str(error)))
                 _open_network(page_mobile, base, state_mobile, requests=[])
+                page_mobile.click('[data-testid="sec-tab-wifi"]')
                 page_mobile.wait_for_selector('[data-testid="net-wifi-table"]', timeout=10000)
                 overflow = page_mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
                 check("mobile 390px layout has no horizontal overflow", overflow <= 1, f"overflow={overflow}")
+                # Navigate to Interfaces to check uplink
+                page_mobile.click('[data-testid="sec-tab-interfaces"]')
+                page_mobile.wait_for_selector('[data-testid="net-uplink-card"]', timeout=10000)
                 check(
                     "mobile shows active Wi-Fi uplink",
                     "Home WiFi" in page_mobile.locator('[data-testid="net-uplink-active"]').inner_text(),
                 )
                 check("no unexpected JS errors in mobile flow", not mobile_errors, str(mobile_errors[:3]))
+                # Navigate to Advanced for QoS card
+                page_mobile.click('[data-testid="sec-tab-advanced"]')
+                page_mobile.wait_for_selector('[data-testid="net-qos-card"]', timeout=10000)
                 # QoS card presence
                 check(
                     "QoS card is present for admin",

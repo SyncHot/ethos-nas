@@ -7,6 +7,15 @@ Root helper: `deploy/ethos-network` → `/usr/local/bin/ethos-network` (installe
 
 ## User experience
 
+The Network app now uses a shared shell with a 218 px rail containing five sections:
+- **Overview** — throughput chart, top talkers, connection summary (gateway, DNS, active uplink tags) and EthOS servers.
+- **Interfaces** — interface table with filter/sort, connection mode (LAN/Wi-Fi prefer) controls.
+- **Wi-Fi** — Wi-Fi networks scan/connect (admin), read-only state for users.
+- **Advanced** — bonds, VLANs, static routes, QoS bandwidth limits.
+- **Remote & Power** — DDNS updater (admin) and Wake-on-LAN (read-only for users).
+
+Each section renders only its own content, lazy-loads data on entry and stops pollers when left. The rail is collapsible on mobile.
+
 The Network app keeps the existing Throughput, Interfaces and Connection cards and adds two panels:
 
 - **Connection mode** — shows the active uplink (`LAN · <iface>` or `Wi-Fi · <ssid>`), the preferred
