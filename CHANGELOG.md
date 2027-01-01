@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.2] - 2027-01-01
+
+### Changed
+
+- chore(#947): commit leftover ticket changes
+- fix(power): add weekly_plan and exceptions to PowerEntryRequest (#947)
+
 ## [2.108.1] - 2027-01-01
 
 ### Changed
