@@ -1542,7 +1542,7 @@ def _remove_escaping_symlinks(root: str) -> None:
                         os.unlink(fpath)
                         logger.warning("Removed broken symlink %s", fpath)
                     except OSError:
-                        pass
+                        pass  # best-effort symlink cleanup — nothing else to do
                     continue
                 # If target is outside root, remove the symlink
                 if not (target_real == root_real or target_real.startswith(root_real + os.sep)):
@@ -1550,7 +1550,7 @@ def _remove_escaping_symlinks(root: str) -> None:
                         os.unlink(fpath)
                         logger.warning("Removed escaping symlink %s → %s", fpath, target_real)
                     except OSError:
-                        pass
+                        pass  # best-effort symlink cleanup — nothing else to do
         # Check directories for symlinks (os.walk does not descend into them by default)
         for name in list(dirnames):
             dpath = os.path.join(dirpath, name)
@@ -1558,14 +1558,14 @@ def _remove_escaping_symlinks(root: str) -> None:
                 try:
                     target_real = os.path.realpath(dpath)
                 except OSError:
-                    pass
+                    pass  # unreadable link target — leave it for the file pass
                 else:
                     if not (target_real == root_real or target_real.startswith(root_real + os.sep)):
                         try:
                             os.unlink(dpath)
                             logger.warning("Removed escaping symlink dir %s → %s", dpath, target_real)
                         except OSError:
-                            pass
+                            pass  # best-effort symlink cleanup — nothing else to do
                         # Prevent walking into removed symlink
                         dirnames.remove(name)
 
