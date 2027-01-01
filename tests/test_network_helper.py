@@ -503,34 +503,44 @@ def main() -> int:
     # ── QoS helper tests ───────────────────────────────────────────────
     # Mock ip and tc commands
     orig_run = subprocess.run
+
     def mock_run_qos(cmd, *args, **kwargs):
         # ip -j link show dev <iface>
         if cmd[:3] == ["ip", "-j", "link"]:
+
             class R:
                 returncode = 0
                 stdout = '[{"ifname": "eth0"}]'
+
             return R()
         # tc qdisc show dev <iface>
         if cmd[:3] == ["tc", "qdisc", "show"]:
+
             class R2:
                 returncode = 0
-                stdout = 'qdisc tbf 1: root refcnt 2 r2q 1000 rate 100Mbit burst 1544 latency 30.0ms'
+                stdout = "qdisc tbf 1: root refcnt 2 r2q 1000 rate 100Mbit burst 1544 latency 30.0ms"
+
             return R2()
         # tc qdisc replace/del
         if cmd[0] == "tc":
+
             class R3:
                 returncode = 0
-                stdout = ''
-                stderr = ''
+                stdout = ""
+                stderr = ""
+
             return R3()
         return orig_run(cmd, *args, **kwargs)
+
     subprocess.run = mock_run_qos
     # Mock physical interface check by patching _validate_interface_physical
     orig_validate_phys = helper._validate_interface_physical
+
     def mock_validate_phys(name):
         if name == "eth0":
             return name
         raise helper.HelperError("invalid", "invalid_input")
+
     helper._validate_interface_physical = mock_validate_phys
     try:
         # qos_list

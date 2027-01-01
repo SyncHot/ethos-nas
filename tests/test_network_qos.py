@@ -38,18 +38,21 @@ def main():
 
     # Test service directly
     from backend.services import network_qos_service as qos
+
     # Reset store
     qos._store().save({})
     # Set limit
     try:
         # Mock helper call to avoid real tc
         orig_call = qos._call_helper
+
         def mock_call(req):
             if req["action"] == "qos_set":
                 return {"ok": True, "interface": req["interface"], "limit": {"rate_mbit": req["rate"]}}
             if req["action"] == "qos_list":
                 return {"ok": True, "interface": req["interface"], "limit": {"rate_mbit": 100}}
             return {"ok": True}
+
         qos._call_helper = mock_call
         res = qos.set_limit("eth0", 100)
         check("set_limit returns ok", res.get("ok") and res.get("rate_mbit") == 100)
@@ -77,16 +80,20 @@ def main():
     qos._store().save({"eth1": 50})
     orig_call2 = qos._call_helper
     calls = []
+
     def mock_call2(req):
         calls.append(req)
         return {"ok": True}
+
     qos._call_helper = mock_call2
     qos.reapply_all()
-    check("reapply_all called helper for stored limits", any(c["interface"] == "eth1" and c["rate"] == 50 for c in calls))
+    check(
+        "reapply_all called helper for stored limits", any(c["interface"] == "eth1" and c["rate"] == 50 for c in calls)
+    )
     qos._call_helper = orig_call2
 
     failed = [i for i in results if not i[1]]
-    print(f"\n{len(results)-len(failed)}/{len(results)} checks passed")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 0 if not failed else 1
 
 
