@@ -116,6 +116,23 @@ def main() -> int:
             netmgr.get_preferences() == {"preferred": "lan", "last_ssid": None},
         )
 
+        # ── connectivity cache ─────────────────────────────────────────────
+        settings.NETWORK_CONNECTIVITY_CACHE_SECONDS = 5
+        calls.clear()
+        conn_cached = netmgr.get_connectivity()
+        calls_after_first = len(calls)
+        helper_state["status"] = _status_ok(wired=False, wifi=False)
+        conn_again = netmgr.get_connectivity()
+        calls_after_second = len(calls)
+        check(
+            "connectivity cache: second call within cache window uses cached data",
+            calls_after_second == calls_after_first and conn_again == conn_cached,
+            json.dumps({"calls_first": calls_after_first, "calls_second": calls_after_second}),
+        )
+        # Reset cache for remaining tests
+        settings.NETWORK_CONNECTIVITY_CACHE_SECONDS = 0
+        netmgr.reset_state()
+
         helper_state["status"] = _status_ok(wired=True, wifi=True, wifi_ssid="Home WiFi")
         route_dev["value"] = "wlp2s0"
         conn = netmgr.get_connectivity()
