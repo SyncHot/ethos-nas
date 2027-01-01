@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.16] - 2027-01-02
+
+### Changed
+
+- chore(#1130): commit leftover ticket changes
+- fix(share): annotate silent OSError cleanup (#1130)
+- fix(share): path traversal sanitization and atomic write (#1130)
+
 ## [2.113.15] - 2027-01-02
 
 ### Changed
