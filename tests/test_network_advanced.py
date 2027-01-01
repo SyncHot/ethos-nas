@@ -1,6 +1,18 @@
-from backend.services.network_advanced_service import create_bond, list_bonds, delete_bond, create_vlan, list_vlans, delete_vlan, add_route, list_routes, delete_route, AdvancedNetworkError
+from backend.services.network_advanced_service import (
+    create_bond,
+    list_bonds,
+    delete_bond,
+    create_vlan,
+    list_vlans,
+    delete_vlan,
+    add_route,
+    list_routes,
+    delete_route,
+    AdvancedNetworkError,
+)
 import threading
 from backend.services.network_advanced_service import _store
+
 
 def test_bond_crud():
     name = "bond0"
@@ -8,12 +20,13 @@ def test_bond_crud():
         delete_bond(name)
     except AdvancedNetworkError:
         pass
-    create_bond(name, "active-backup", ["eth0","eth1"])
+    create_bond(name, "active-backup", ["eth0", "eth1"])
     bonds = list_bonds()
-    assert any(b["name"]==name for b in bonds)
+    assert any(b["name"] == name for b in bonds)
     delete_bond(name)
     bonds = list_bonds()
-    assert not any(b["name"]==name for b in bonds)
+    assert not any(b["name"] == name for b in bonds)
+
 
 def test_vlan_crud():
     name = "vlan100"
@@ -23,8 +36,9 @@ def test_vlan_crud():
         pass
     create_vlan(name, "eth0", 100)
     vlans = list_vlans()
-    assert any(v["name"]==name for v in vlans)
+    assert any(v["name"] == name for v in vlans)
     delete_vlan(name)
+
 
 def test_route_crud():
     rid = "r1"
@@ -34,8 +48,9 @@ def test_route_crud():
         pass
     add_route(rid, "10.0.0.0/24", "192.168.1.1", "eth0")
     routes = list_routes()
-    assert any(r["id"]==rid for r in routes)
+    assert any(r["id"] == rid for r in routes)
     delete_route(rid)
+
 
 def test_bond_validation():
     # invalid name
@@ -64,6 +79,7 @@ def test_bond_validation():
     create_bond("bond2", "active-backup", ["eth0"], mtu=1500)
     delete_bond("bond2")
 
+
 def test_vlan_validation():
     # vid out of range
     try:
@@ -89,6 +105,7 @@ def test_vlan_validation():
     except AdvancedNetworkError as e:
         assert "name must match" in str(e)
 
+
 def test_route_validation():
     # invalid CIDR
     try:
@@ -109,6 +126,7 @@ def test_route_validation():
     except AdvancedNetworkError as e:
         assert "dev must match" in str(e)
 
+
 def test_no_shell_injection():
     # ensure validation blocks shell metacharacters
     for bad_name in ["x; touch /tmp/pwn", "$(id)", "`whoami`"]:
@@ -125,8 +143,9 @@ def test_no_shell_injection():
     create_bond("bond_inj", "active-backup", ["eth0"])
     # attempt with bad name should not create entry
     bonds = list_bonds()
-    assert any(b["name"]=="bond_inj" for b in bonds)
+    assert any(b["name"] == "bond_inj" for b in bonds)
     delete_bond("bond_inj")
+
 
 def test_duplicate_conflict():
     try:
@@ -141,6 +160,7 @@ def test_duplicate_conflict():
         assert "exists" in str(e)
     delete_bond("bond_dup")
 
+
 def test_atomic_concurrent_creates():
     # clean slate
     for n in ["bond_a", "bond_b", "bond_c"]:
@@ -149,12 +169,14 @@ def test_atomic_concurrent_creates():
         except AdvancedNetworkError:
             pass
     errors = []
+
     def worker(name):
         try:
             create_bond(name, "active-backup", ["eth0"])
         except AdvancedNetworkError as e:
             errors.append(str(e))
-    threads = [threading.Thread(target=worker, args=(f"bond_{i}",)) for i in ["a","b","c"]]
+
+    threads = [threading.Thread(target=worker, args=(f"bond_{i}",)) for i in ["a", "b", "c"]]
     for t in threads:
         t.start()
     for t in threads:
@@ -163,7 +185,7 @@ def test_atomic_concurrent_creates():
     names = {b["name"] for b in bonds}
     assert "bond_a" in names and "bond_b" in names and "bond_c" in names
     # cleanup
-    for n in ["bond_a","bond_b","bond_c"]:
+    for n in ["bond_a", "bond_b", "bond_c"]:
         try:
             delete_bond(n)
         except AdvancedNetworkError:
