@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.5] - 2027-01-01
+
+### Changed
+
+- chore(#979): commit leftover ticket changes
+- fix(logs): add aria-pressed and aria-current for a11y (#979)
+
 ## [2.113.4] - 2027-01-01
 
 ### Changed
