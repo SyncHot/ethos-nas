@@ -152,6 +152,13 @@ def main() -> int:
     check("App Drawer restores focus on close", "topbar-app-drawer-btn" in drawer_src and "btn.focus()" in drawer_src)
     check("App Drawer items are keyboard focusable", "item.tabIndex = 0" in drawer_src)
 
+    # ── Command palette accessibility (#977) ─────────────────────────────
+    palette_src = (STATIC / "core" / "command-palette.js").read_text()
+    check("Command palette has role dialog", "setAttribute('role', 'dialog')" in palette_src)
+    check("Command palette is aria-modal", "setAttribute('aria-modal', 'true')" in palette_src)
+    check("Command palette restores focus on close", "_lastFocused" in palette_src and "back.focus()" in palette_src)
+    check("Command palette traps Tab", "e.key === 'Tab'" in palette_src and "FOCUSABLE" in palette_src)
+
     # ── chips carry white text on AA-safe colours ─────────────────────────
     # The Kanban board is an `ethos-kanban` package now, so the source only
     # exists in a sibling checkout; CI has no packages checkout and skips it.

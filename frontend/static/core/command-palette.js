@@ -35,6 +35,10 @@ let _commands = [];
 let _filtered = [];
 let _active = 0;
 let _isOpen = false;
+let _lastFocused = null;
+let _docKeyHandler = null;
+
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 function _loadRecent() {
     try {
@@ -242,13 +246,40 @@ export function openCommandPalette() {
     _root.style.display = 'flex';
     _input.value = '';
     _paint();
+    _lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setTimeout(() => _input?.focus(), 0);
+    if (!_docKeyHandler) {
+        _docKeyHandler = (e) => {
+            if (!_isOpen) return;
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCommandPalette(); return; }
+            if (e.key === 'Tab') {
+                const panel = _root.querySelector('.cmdk-panel');
+                if (!panel) return;
+                const items = [...panel.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null || el === document.activeElement);
+                if (!items.length) return;
+                const first = items[0];
+                const last = items[items.length - 1];
+                if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+                    e.preventDefault(); last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault(); first.focus();
+                }
+                return;
+            }
+        };
+        document.addEventListener('keydown', _docKeyHandler, true);
+    }
 }
 
 export function closeCommandPalette() {
     if (!_root) return;
     _isOpen = false;
     _root.style.display = 'none';
+    const back = _lastFocused;
+    _lastFocused = null;
+    if (back && back.isConnected) {
+        setTimeout(() => { back.focus(); }, 0);
+    }
 }
 
 export function isCommandPaletteOpen() { return _isOpen; }
