@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.17] - 2027-01-02
+
+### Changed
+
+- chore(#1131): commit leftover ticket changes
+- fix(share): SSRF protection for URL downloads (#1131)
+
 ## [2.113.16] - 2027-01-02
 
 ### Changed
