@@ -130,10 +130,13 @@ def test_route_validation():
 def test_no_shell_injection(monkeypatch):
     # ensure validation blocks shell metacharacters and no subprocess is invoked
     import subprocess
+
     calls = []
+
     def fake_run(*args, **kwargs):
         calls.append((args, kwargs))
         raise RuntimeError("subprocess should not be called")
+
     monkeypatch.setattr(subprocess, "run", fake_run)
     # ensure validation blocks shell metacharacters
     for bad_name in ["x; touch /tmp/pwn", "$(id)", "`whoami`"]:
