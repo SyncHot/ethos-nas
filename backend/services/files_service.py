@@ -1846,7 +1846,10 @@ class _ChunkStore:
                 self._chunks.pop(upload_id, None)
                 logger.error(
                     "Chunk append aborted for upload %s: size budget exceeded (%d + %d > %d)",
-                    upload_id, current_size, len(data), total_size,
+                    upload_id,
+                    current_size,
+                    len(data),
+                    total_size,
                 )
                 raise ValueError(f"Upload size budget exceeded: {current_size + len(data)} > {total_size}")
 
