@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T11:50:06+00:00",
+  "generated_at": "2027-01-01T12:10:13+00:00",
   "latest": {
-    "version": "2.108.3",
-    "git_sha": "fb91c78c",
-    "git_sha_full": "fb91c78c4527d9e33c1dbfc9f37bf76a4aed7e29",
-    "build": 2012,
-    "released_at": "2027-01-01T11:50:06+00:00",
-    "notes": "v2.108.3: chore(#949): commit leftover ticket changes; fix(network): prevent WoL API call for non-admin (#949)",
-    "artifact": "dist/v2.108.3.tar.gz",
-    "sha256": "639f7e51f10f47aadbf7b6b79844896b719a2b633af75f2b50a83f36f5d3661c",
-    "artifact_size": 14849107
+    "version": "2.108.4",
+    "git_sha": "ed04875c",
+    "git_sha_full": "ed04875cdf3b1ea47e0699d15c3f2c8aaeb48008",
+    "build": 2016,
+    "released_at": "2027-01-01T12:10:13+00:00",
+    "notes": "v2.108.4: chore(#943): commit leftover ticket changes; fix(docker): propagate 503 for unreachable daemon in pull/prune/volume endpoints (#943)",
+    "artifact": "dist/v2.108.4.tar.gz",
+    "sha256": "99b055e157e1c50733aaa0537ed71c414da8024d5a70b4e7c6d1358057c79ea9",
+    "artifact_size": 14849773
   },
   "releases": [
+    {
+      "version": "2.108.4",
+      "git_sha": "ed04875c",
+      "git_sha_full": "ed04875cdf3b1ea47e0699d15c3f2c8aaeb48008",
+      "build": 2016,
+      "released_at": "2027-01-01T12:10:13+00:00",
+      "notes": "v2.108.4: chore(#943): commit leftover ticket changes; fix(docker): propagate 503 for unreachable daemon in pull/prune/volume endpoints (#943)",
+      "artifact": "dist/v2.108.4.tar.gz",
+      "sha256": "99b055e157e1c50733aaa0537ed71c414da8024d5a70b4e7c6d1358057c79ea9",
+      "artifact_size": 14849773
+    },
     {
       "version": "2.108.3",
       "git_sha": "fb91c78c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.2.tar.gz",
       "sha256": "9e0dfeeb2e3b98564aaefb51d4cad1a490fccbc4f206ffa7be14245b654d42e7",
       "artifact_size": 14816406
-    },
-    {
-      "version": "2.97.1",
-      "git_sha": "8caeaba",
-      "git_sha_full": "8caeabadb24cbcde3fdcc1f4a8c90985b1bfdf7e",
-      "build": 1885,
-      "released_at": "2026-12-31T14:55:50+00:00",
-      "notes": "System: OS package updates and Repair packages no longer fail with Read-only file system",
-      "artifact": "dist/v2.97.1.tar.gz",
-      "sha256": "2f4f71c5cbbb4cc9a17a11dec203c1911fafe0bc27eea2da64bd1022c5a7fe4f",
-      "artifact_size": 14816291
     }
   ]
 }
