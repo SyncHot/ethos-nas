@@ -1806,6 +1806,31 @@ class _ChunkStore:
             )
             raise ValueError(f"Chunk out of order: got {chunk_index}, expected {len(session['received'])}")
 
+        # Audit S7: ensure staging filesystem keeps its reserve before writing
+        tmp_dir = os.path.dirname(session["_chunk_file"])
+        try:
+            ensure_free_space(tmp_dir, len(data))
+        except InsufficientSpaceError as exc:
+            # Clean staging on failure
+            with contextlib.suppress(OSError):
+                os.remove(session["_chunk_file"])
+            self._chunks.pop(upload_id, None)
+            logger.error("Chunk append aborted for upload %s due to insufficient space: %s", upload_id, exc)
+            raise
+
+        # Quota (#156 / #451): enforce per-chunk quota to prevent unbounded staging
+        dest_dir = os.path.dirname(session["dest_path"])
+        try:
+            quota_service.enforce_path(dest_dir, len(data))
+            storage_quota.enforce_path(dest_dir, len(data))
+        except (quota_service.QuotaExceededError, storage_quota.ShareQuotaExceededError) as exc:
+            # Clean staging on quota breach
+            with contextlib.suppress(OSError):
+                os.remove(session["_chunk_file"])
+            self._chunks.pop(upload_id, None)
+            logger.error("Chunk append aborted for upload %s due to quota: %s", upload_id, exc)
+            raise
+
         session["received"].add(chunk_index)
         # Append chunk data to the temp file (binary append mode)
         try:
@@ -1813,6 +1838,10 @@ class _ChunkStore:
                 f.write(data)
         except OSError as exc:
             logger.error("Chunk append failed for upload %s (chunk %d): %s", upload_id, chunk_index, exc)
+            # Clean staging on write failure
+            with contextlib.suppress(OSError):
+                os.remove(session["_chunk_file"])
+            self._chunks.pop(upload_id, None)
             raise ValueError(f"Chunk write failed: {exc}") from exc
 
         return self._status_dict(upload_id, session)

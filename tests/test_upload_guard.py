@@ -106,6 +106,56 @@ r = client.post(f"/api/files/upload?path={DEST}", headers=ADMIN_HDRS, files={"fi
 check("upload succeeds with real disk space", r.status_code == 200 and r.json().get("ok"), str(r.status_code))
 check("file landed on disk", (DEST / "ok.bin").exists())
 
+print("chunked init rejects total_size <= 0")
+r = client.post(
+    "/api/files/chunked/init",
+    headers=ADMIN_HDRS,
+    json={"dest_dir": str(DEST), "filename": "bad.bin", "total_size": 0},
+)
+check("init returns 400 for total_size=0", r.status_code == 400, str(r.status_code))
+r = client.post(
+    "/api/files/chunked/init",
+    headers=ADMIN_HDRS,
+    json={"dest_dir": str(DEST), "filename": "bad.bin"},
+)
+check("init returns 400 when total_size omitted", r.status_code == 400, str(r.status_code))
+r = client.post(
+    "/api/files/chunked/init",
+    headers=ADMIN_HDRS,
+    json={"dest_dir": str(DEST), "filename": "good.bin", "total_size": 1024},
+)
+check("init returns 200 for total_size>0", r.status_code == 200, str(r.status_code))
+
+print("chunked append enforces free space and does not grow file")
+# Create a valid session first
+r = client.post(
+    "/api/files/chunked/init",
+    headers=ADMIN_HDRS,
+    json={"dest_dir": str(DEST), "filename": "append.bin", "total_size": 10 * 1024 * 1024},
+)
+assert r.status_code == 200, r.text
+upload_id = r.json()["upload_id"]
+# Fake disk full for the staging dir
+shutil.disk_usage = _fake_usage(0)
+# Try to append a chunk – should be rejected with 507 and file size unchanged
+before_size = 0
+tmp_path = DATA / "temp_chunks" / upload_id
+if tmp_path.exists():
+    before_size = tmp_path.stat().st_size
+r = client.post(
+    "/api/files/chunked/upload",
+    headers=ADMIN_HDRS,
+    data={"upload_id": upload_id, "chunk_index": "0"},
+    files={"data": ("chunk.bin", b"x" * 1024, "application/octet-stream")},
+)
+check("append returns 507 on full filesystem", r.status_code == 507, str(r.status_code))
+after_size = 0
+if tmp_path.exists():
+    after_size = tmp_path.stat().st_size
+check("temp file did not grow on 507", after_size == before_size, f"{before_size}->{after_size}")
+# Cleanup session
+shutil.disk_usage = _real_disk_usage
+
 failed = [name for name, ok, _ in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
 sys.exit(1 if failed else 0)

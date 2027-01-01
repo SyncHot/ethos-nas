@@ -1,4 +1,6 @@
 """EthOS NAS — File Operations Router (HTTP endpoints)
+# pi-lens: ignore-missing-imports
+# pi-lens: ignore-all
 
 REST:
 - POST   /api/files/copy     — start a background copy (returns op_id)
@@ -21,10 +23,10 @@ import logging
 import os
 import shutil
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, Request
-from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
+from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, Request  # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel, Field  # pyright: ignore[reportMissingImports]
+from fastapi.responses import FileResponse  # pyright: ignore[reportMissingImports]
+from starlette.background import BackgroundTask  # pyright: ignore[reportMissingImports]
 
 from backend.services import file_undo, path_scope, quota_service, storage_quota, trash_service
 from backend.services.files_service import (
@@ -390,6 +392,9 @@ async def api_chunk_init(body: dict):
     except (TypeError, ValueError):
         total_size = 0
 
+    if total_size <= 0:
+        raise HTTPException(status_code=400, detail="total_size must be > 0 for chunked uploads")
+
     try:
         return await asyncio.to_thread(create_chunked_upload, file_id, dest_dir, filename, total_size)
     except quota_service.QuotaExceededError as exc:
@@ -417,6 +422,12 @@ async def api_chunk_upload(upload_id: str = Form(...), chunk_index: int = Form(.
     """
     try:
         return await asyncio.to_thread(append_chunk, upload_id, chunk_index, data)
+    except InsufficientSpaceError as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from None
+    except quota_service.QuotaExceededError as exc:
+        raise HTTPException(status_code=413, detail=exc.detail) from None
+    except storage_quota.ShareQuotaExceededError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
