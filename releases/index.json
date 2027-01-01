@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T15:01:17+00:00",
+  "generated_at": "2027-01-01T15:58:22+00:00",
   "latest": {
-    "version": "2.111.0",
-    "git_sha": "ef24b138",
-    "git_sha_full": "ef24b13891af9023acde47f5eec19bc1840039d9",
-    "build": 2041,
-    "released_at": "2027-01-01T15:01:17+00:00",
-    "notes": "v2.111.0: fix(ci): raise network.js size budget for sections rail (#951); feat(network): split Network app into 5 sections with rail (#951)",
-    "artifact": "dist/v2.111.0.tar.gz",
-    "sha256": "8ebd322b263a75110856f26aae793779396e2c847f0dabec7a5053bc1cca12b3",
-    "artifact_size": 14862969
+    "version": "2.112.0",
+    "git_sha": "e3239e0b",
+    "git_sha_full": "e3239e0b2d42dc64a35e99a5206d7bd467e962de",
+    "build": 2046,
+    "released_at": "2027-01-01T15:58:22+00:00",
+    "notes": "v2.112.0: fix(network): ensure connectivity card renders on first load after tab switch (#953); test(network): add connectivity cache regression test (#953); feat(network): optimize polling with connectivity cache and partial re-render (#953)",
+    "artifact": "dist/v2.112.0.tar.gz",
+    "sha256": "0d5c9f53ed90c84f79834b20c405ed1b14d36f9112d841bed4a781cc029d1129",
+    "artifact_size": 14863444
   },
   "releases": [
+    {
+      "version": "2.112.0",
+      "git_sha": "e3239e0b",
+      "git_sha_full": "e3239e0b2d42dc64a35e99a5206d7bd467e962de",
+      "build": 2046,
+      "released_at": "2027-01-01T15:58:22+00:00",
+      "notes": "v2.112.0: fix(network): ensure connectivity card renders on first load after tab switch (#953); test(network): add connectivity cache regression test (#953); feat(network): optimize polling with connectivity cache and partial re-render (#953)",
+      "artifact": "dist/v2.112.0.tar.gz",
+      "sha256": "0d5c9f53ed90c84f79834b20c405ed1b14d36f9112d841bed4a781cc029d1129",
+      "artifact_size": 14863444
+    },
     {
       "version": "2.111.0",
       "git_sha": "ef24b138",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.8.tar.gz",
       "sha256": "babff5c1f453718114f676332bf93a7f84185d431cb175882cfd94cf48b10967",
       "artifact_size": 14819160
-    },
-    {
-      "version": "2.97.7",
-      "git_sha": "bf61d9ee",
-      "git_sha_full": "bf61d9ee5958eb9ac214b1633970ba5507d5ce25",
-      "build": 1908,
-      "released_at": "2026-12-31T16:59:25+00:00",
-      "notes": "v2.97.7: chore(#900): commit leftover ticket changes; fix(tests): pyright type fixes for 27 test files (issue #900)",
-      "artifact": "dist/v2.97.7.tar.gz",
-      "sha256": "0d2b7861fbc731402bf14737612e2af4dd7c68b897b0f27fe8abc56d61852751",
-      "artifact_size": 14817923
     }
   ]
 }
