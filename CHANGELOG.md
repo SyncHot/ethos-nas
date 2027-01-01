@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.5] - 2027-01-01
+
+### Changed
+
+- chore(#950): commit leftover ticket changes
+- test(network): add regression tests for bonds/vlans/routes UI (#950)
+- fix(network): add bond/vlan/route UI with modals, delete, error retry (#950)
+
 ## [2.108.4] - 2027-01-01
 
 ### Changed
