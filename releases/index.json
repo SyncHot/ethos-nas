@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T15:58:22+00:00",
+  "generated_at": "2027-01-01T16:15:28+00:00",
   "latest": {
-    "version": "2.112.0",
-    "git_sha": "e3239e0b",
-    "git_sha_full": "e3239e0b2d42dc64a35e99a5206d7bd467e962de",
-    "build": 2046,
-    "released_at": "2027-01-01T15:58:22+00:00",
-    "notes": "v2.112.0: fix(network): ensure connectivity card renders on first load after tab switch (#953); test(network): add connectivity cache regression test (#953); feat(network): optimize polling with connectivity cache and partial re-render (#953)",
-    "artifact": "dist/v2.112.0.tar.gz",
-    "sha256": "0d5c9f53ed90c84f79834b20c405ed1b14d36f9112d841bed4a781cc029d1129",
-    "artifact_size": 14863444
+    "version": "2.113.0",
+    "git_sha": "62641035",
+    "git_sha_full": "62641035487b2249e3bcfa416af4254677a82099",
+    "build": 2050,
+    "released_at": "2027-01-01T16:15:28+00:00",
+    "notes": "v2.113.0: chore(#954): commit leftover ticket changes; feat(network): classify interfaces, hide virtual, sort physical first (#954)",
+    "artifact": "dist/v2.113.0.tar.gz",
+    "sha256": "99305d9c8964447d73e09398484d6ac06756d307d7d6bdaf5d7c721b118384c4",
+    "artifact_size": 14865407
   },
   "releases": [
+    {
+      "version": "2.113.0",
+      "git_sha": "62641035",
+      "git_sha_full": "62641035487b2249e3bcfa416af4254677a82099",
+      "build": 2050,
+      "released_at": "2027-01-01T16:15:28+00:00",
+      "notes": "v2.113.0: chore(#954): commit leftover ticket changes; feat(network): classify interfaces, hide virtual, sort physical first (#954)",
+      "artifact": "dist/v2.113.0.tar.gz",
+      "sha256": "99305d9c8964447d73e09398484d6ac06756d307d7d6bdaf5d7c721b118384c4",
+      "artifact_size": 14865407
+    },
     {
       "version": "2.112.0",
       "git_sha": "e3239e0b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.9.tar.gz",
       "sha256": "c01ec62775e1fb975c5deb17d4b77949d41520112b5bd2ad20d980d356bd9b25",
       "artifact_size": 14819264
-    },
-    {
-      "version": "2.97.8",
-      "git_sha": "117fa84d",
-      "git_sha_full": "117fa84d1743e464d5b7ed546e70aa70ca2b2c8d",
-      "build": 1916,
-      "released_at": "2026-12-31T18:08:02+00:00",
-      "notes": "v2.97.8: chore(#899): commit leftover ticket changes; fix(tests): pyright type fixes for 10 test files (issue #899) — revert backend breaking changes, keep pyright ignores; chore(#899): commit leftover ticket changes",
-      "artifact": "dist/v2.97.8.tar.gz",
-      "sha256": "babff5c1f453718114f676332bf93a7f84185d431cb175882cfd94cf48b10967",
-      "artifact_size": 14819160
     }
   ]
 }
