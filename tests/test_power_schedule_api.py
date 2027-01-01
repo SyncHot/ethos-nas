@@ -172,7 +172,14 @@ def main():
     # ── Create + list ───────────────────────────────────────────────────────
     r = client.post(
         "/api/power/entries",
-        json={"name": "Living room PC", "mac": MAC, "ip": "192.168.50.77", "schedule": "07:30", "weekly_plan": [{"day": 0, "time": "07:30"}], "exceptions": ["2027-01-01"]},
+        json={
+            "name": "Living room PC",
+            "mac": MAC,
+            "ip": "192.168.50.77",
+            "schedule": "07:30",
+            "weekly_plan": [{"day": 0, "time": "07:30"}],
+            "exceptions": ["2027-01-01"],
+        },
         headers=ADMIN,
     )
     created = r.json() if r.status_code == 201 else {}
@@ -229,7 +236,15 @@ def main():
     # ── weekly_plan / exceptions PATCH merge ────────────────────────────────
     r = client.patch(
         f"/api/power/entries/{entry_id}",
-        json={"name": "Study PC", "mac": MAC, "ip": "192.168.50.77", "schedule": "08:15", "enabled": False, "weekly_plan": [{"day": 1, "time": "06:45"}], "exceptions": ["2027-01-01"]},
+        json={
+            "name": "Study PC",
+            "mac": MAC,
+            "ip": "192.168.50.77",
+            "schedule": "08:15",
+            "enabled": False,
+            "weekly_plan": [{"day": 1, "time": "06:45"}],
+            "exceptions": ["2027-01-01"],
+        },
         headers=ADMIN,
     )
     updated_wp = r.json() if r.status_code == 200 else {}
