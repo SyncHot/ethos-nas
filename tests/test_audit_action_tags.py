@@ -12,9 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_APPS = ROOT / "frontend" / "static" / "apps"
 
+
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     return ok
+
 
 def main():
     results = []
@@ -48,7 +50,12 @@ def main():
 
     # Ensure no bare bad/warn/info in the return
     # The return line should contain ${cls} not literal
-    return_ok = "ui-tag ${cls}" in fn_src and "ui-tag bad" not in fn_src and "ui-tag warn" not in fn_src and "ui-tag info" not in fn_src
+    return_ok = (
+        "ui-tag ${cls}" in fn_src
+        and "ui-tag bad" not in fn_src
+        and "ui-tag warn" not in fn_src
+        and "ui-tag info" not in fn_src
+    )
     results.append(check("_actionTag return uses ${cls}", return_ok))
 
     # Check sftp.js does not contain bare ui-tag info/warn
@@ -62,7 +69,7 @@ def main():
     for p in STATIC_APPS.glob("*.js"):
         txt = p.read_text()
         # find ui-tag followed by space and one of those words (not is-)
-        for m2 in re.finditer(r'ui-tag (ok|bad|warn|info)', txt):
+        for m2 in re.finditer(r"ui-tag (ok|bad|warn|info)", txt):
             violations.append(f"{p.name}:{m2.start()}")
     ok_global = len(violations) == 0
     results.append(check("no ui-tag bad/warn/info/ok in static apps", ok_global, ", ".join(violations[:5])))
@@ -73,13 +80,16 @@ def main():
     class_tokens = re.findall(r"'([^']+)'", cls_line)
     emitted_classes = [t for t in class_tokens if t.startswith("is-")]
     emitted_ok = set(emitted_classes).issubset(allowed) and len(emitted_classes) >= 3
-    results.append(check("all emitted classes start with is- and are allowed", emitted_ok, f"emitted {emitted_classes}"))
+    results.append(
+        check("all emitted classes start with is- and are allowed", emitted_ok, f"emitted {emitted_classes}")
+    )
 
     if not all(results):
         print("\nSome checks failed")
         return 1
     print("\nAll checks passed")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
