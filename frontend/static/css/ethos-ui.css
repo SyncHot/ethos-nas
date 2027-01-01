@@ -1185,3 +1185,13 @@
 @media (prefers-reduced-motion: reduce) {
     .pkg-carousel { scroll-behavior: auto; }
 }
+
+/* Network app utilities — replace inline styles */
+.ui-row-space-between { justify-content: space-between; }
+.ui-pv-sm { padding: var(--space-sm) 0; }
+.ui-mt-2xl { margin-top: var(--space-2xl); }
+.ui-mt-lg { margin-top: var(--space-lg); }
+.ui-mt-xl { margin-top: var(--space-xl); }
+.ui-gap-4xl { gap: var(--space-4xl); }
+.ui-flex-1-320 { flex: 1 1 320px; min-width: 280px; }
+.ui-mb-lg { margin-bottom: var(--space-lg); }

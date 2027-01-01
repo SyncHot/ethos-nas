@@ -478,7 +478,7 @@ function _renderPeers() {
         const link = peer.url
             ? `<a class="mono" href="${escapeAttr(peer.url)}" target="_blank" rel="noopener" data-testid="net-peer-link">${escapeHtml(peer.url)}</a>`
             : `<span class="mono ui-muted">${escapeHtml([peer.address, peer.port].filter(Boolean).join(':') || '—')}</span>`;
-        return `<div class="ui-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 0;" data-testid="net-peer-row">
+        return `<div class="ui-row ui-row-space-between ui-pv-sm" data-testid="net-peer-row">
             <span>${name}${selfTag}${version}</span>
             ${link}
         </div>`;
@@ -560,12 +560,12 @@ function _renderConnectivity() {
             <div><dt class="ui-kv-key">Wired LAN</dt><dd class="ui-kv-value">${wiredStatus}</dd></div>
             <div><dt class="ui-kv-key">Wi-Fi</dt><dd class="ui-kv-value">${wifiStatus}</dd></div>
         </dl>
-        ${admin ? `<div class="ui-row" style="margin-top:12px;">
+        ${admin ? `<div class="ui-row ui-mt-2xl">
             <button class="ui-btn small${preferred === 'lan' ? ' primary' : ''}" data-uplink-mode="lan" data-testid="net-uplink-lan" ${lanDisabled ? 'disabled' : ''}>Stay on LAN</button>
             <button class="ui-btn small${preferred === 'wifi' ? ' primary' : ''}" data-uplink-mode="wifi" data-testid="net-uplink-wifi" ${wifiDisabled ? 'disabled' : ''}>Use Wi-Fi${lastSsid ? `: ${escapeHtml(lastSsid)}` : ''}</button>
         </div>
-        <p class="ui-muted" style="margin-top:8px;" data-testid="net-uplink-fallback-note">LAN remains connected as fallback while Wi-Fi is preferred.</p>`
-        : '<p class="ui-muted" style="margin-top:10px;" data-testid="net-uplink-readonly">Only administrators can change the connection mode.</p>'}
+        <p class="ui-muted ui-mt-lg" data-testid="net-uplink-fallback-note">LAN remains connected as fallback while Wi-Fi is preferred.</p>`
+        : '<p class="ui-muted ui-mt-xl" data-testid="net-uplink-readonly">Only administrators can change the connection mode.</p>'}
         ${errorHtml}`);
     host.querySelectorAll('[data-uplink-mode]').forEach((button) => {
         button.addEventListener('click', () => changeUplink(button.dataset.uplinkMode));
@@ -869,7 +869,7 @@ function _throughputCard() {
             </div>
         </div>
         <div class="ui-panel-body">
-            <canvas id="netThruCanvas" class="ui-canvas"></canvas>
+            <canvas id="netThruCanvas" class="ui-canvas" role="img" aria-label="Throughput history"></canvas>
         </div>
     </section>`;
 }
@@ -1051,7 +1051,14 @@ async function loadThroughput() {
             const data = await apiRequest(`/api/network/stats/history?minutes=${_thruMinutes}`);
             if (!_alive()) return;
             const points = data.samples || [];
-            _drawSparkline(document.getElementById('netThruCanvas'), points);
+            const canvas = document.getElementById('netThruCanvas');
+            _drawSparkline(canvas, points);
+            if (canvas) {
+                const last = points[points.length - 1];
+                canvas.setAttribute('aria-label', points.length
+                    ? `Throughput history: last download ${formatSpeed(last.rx_bps)}, upload ${formatSpeed(last.tx_bps)}`
+                    : 'Throughput history collecting samples');
+            }
             const now = document.getElementById('netThruNow');
             if (now) {
                 now.textContent = points.length
@@ -1114,16 +1121,16 @@ async function loadTopTalkers() {
             </tr>`;
         }).join('');
         body.innerHTML = `
-            <div class="ui-row" style="gap:16px;flex-wrap:wrap;">
-                <div style="flex:1 1 320px;min-width:280px;">
-                    <h3 class="ui-h3" style="margin:0 0 8px;">Top devices</h3>
+            <div class="ui-row ui-gap-4xl">
+                <div class="ui-flex-1-320">
+                    <h3 class="ui-h3 ui-mb-lg">Top devices</h3>
                     <div class="ui-table-wrap"><table class="ui-table" data-testid="net-top-devices-table">
                         <thead><tr><th>IP / MAC</th><th class="num">RX</th><th class="num">TX</th></tr></thead>
                         <tbody>${deviceRows || `<tr><td colspan="3" class="ui-muted">No devices yet</td></tr>`}</tbody>
                     </table></div>
                 </div>
-                <div style="flex:1 1 320px;min-width:280px;">
-                    <h3 class="ui-h3" style="margin:0 0 8px;">Top shares</h3>
+                <div class="ui-flex-1-320">
+                    <h3 class="ui-h3 ui-mb-lg">Top shares</h3>
                     <div class="ui-table-wrap"><table class="ui-table" data-testid="net-top-shares-table">
                         <thead><tr><th>Name</th><th class="num">RX</th><th class="num">TX</th></tr></thead>
                         <tbody>${shareRows || `<tr><td colspan="3" class="ui-muted">No shares yet</td></tr>`}</tbody>
@@ -1339,16 +1346,16 @@ async function loadDdns() {
                 <p class="ui-muted">Updates a DNS record whenever the public IP changes. The token/password is stored encrypted and never shown again.</p>
                 <div class="ui-panel-body ui-fields">
                     <label class="ui-check full"><input type="checkbox" id="ddnsEnabled"${cfg.enabled ? ' checked' : ''}> Enable DDNS updates</label>
-                    <div class="ui-field"><span class="ui-label">Provider</span>
+                    <div class="ui-field"><label for="ddnsProvider" class="ui-label">Provider</label>
                         <select class="ui-select" id="ddnsProvider" aria-label="DDNS provider">
                             ${DDNS_PROVIDERS.map((p) => `<option value="${p.id}"${provider === p.id ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
                         </select></div>
-                    <div class="ui-field" id="ddnsHostField"><span class="ui-label">Hostname</span><input class="ui-input" id="ddnsHost" value="${escapeAttr(cfg.hostname || '')}" placeholder="nas.example.com"></div>
-                    <div class="ui-field full" id="ddnsUrlField"><span class="ui-label">Update URL (custom)</span><input class="ui-input" id="ddnsUrl" value="${escapeAttr(cfg.update_url || '')}" placeholder="https://example.com/nic?ip={ip}"></div>
+                    <div class="ui-field" id="ddnsHostField"><label for="ddnsHost" class="ui-label">Hostname</label><input class="ui-input" id="ddnsHost" value="${escapeAttr(cfg.hostname || '')}" placeholder="nas.example.com"></div>
+                    <div class="ui-field full" id="ddnsUrlField"><label for="ddnsUrl" class="ui-label">Update URL (custom)</label><input class="ui-input" id="ddnsUrl" value="${escapeAttr(cfg.update_url || '')}" placeholder="https://example.com/nic?ip={ip}"></div>
                     <p class="ui-muted full" id="ddnsUrlHint">Custom URLs must contain the <span class="mono">{ip}</span> placeholder; <span class="mono">{host}</span> is optional.</p>
-                    <div class="ui-field" id="ddnsUserField"><span class="ui-label">Username</span><input class="ui-input" id="ddnsUser" value="${escapeAttr(cfg.username || '')}" autocomplete="off"></div>
-                    <div class="ui-field" id="ddnsSecretField"><span class="ui-label">Token / password</span><input class="ui-input" id="ddnsSecret" type="password" autocomplete="new-password" placeholder="${hasSecret ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
-                    <div class="ui-field"><span class="ui-label">Check interval (minutes)</span><input class="ui-input" id="ddnsInterval" type="number" min="1" max="1440" value="${Number(cfg.interval_minutes) || 5}"></div>
+                    <div class="ui-field" id="ddnsUserField"><label for="ddnsUser" class="ui-label">Username</label><input class="ui-input" id="ddnsUser" value="${escapeAttr(cfg.username || '')}" autocomplete="off"></div>
+                    <div class="ui-field" id="ddnsSecretField"><label for="ddnsSecret" class="ui-label">Token / password</label><input class="ui-input" id="ddnsSecret" type="password" autocomplete="new-password" placeholder="${hasSecret ? '•••••••• (stored — leave blank to keep)' : 'not set'}"></div>
+                    <div class="ui-field"><label for="ddnsInterval" class="ui-label">Check interval (minutes)</label><input class="ui-input" id="ddnsInterval" type="number" min="1" max="1440" value="${Number(cfg.interval_minutes) || 5}"></div>
                 </div>
                 <div class="ui-panel-body ui-row">
                     <button class="ui-btn small" data-testid="ddns-test" id="ddnsTest">${uiIcon('refresh', ICON_SIZES.sm)} Check now</button>
@@ -1449,12 +1456,13 @@ async function loadWakeOnLan() {
     }
     if (!isCurrent()) return;
 
+    const cols = adminUser ? 7 : 6;
     const entries = Array.isArray(data?.items) ? data.items : [];
     const bodyRows = !data
-        ? `<tr><td colspan="7">${emptyState({ title: 'Power entries unavailable', hint: 'Check the Logs app for the backend error.' })}</td></tr>`
+        ? `<tr><td colspan="${cols}">${emptyState({ title: 'Power entries unavailable', hint: 'Check the Logs app for the backend error.', action: { label: 'Retry', id: 'retry' } })}</td></tr>`
         : entries.length
             ? entries.map((entry) => _powerEntryRow(entry, adminUser)).join('')
-            : `<tr><td colspan="7">${emptyState({ title: 'No power entries', hint: adminUser ? 'Add a Wake-on-LAN entry to wake a machine on your network.' : 'An admin has not added any power entries yet.' })}</td></tr>`;
+            : `<tr><td colspan="${cols}">${emptyState({ title: 'No power entries', hint: adminUser ? 'Add a Wake-on-LAN entry to wake a machine on your network.' : 'An admin has not added any power entries yet.' })}</td></tr>`;
 
     _setHtml(host, `
         <section class="ui-panel" data-testid="net-wol-panel">
@@ -1477,6 +1485,7 @@ async function loadWakeOnLan() {
             </div>
         </section>`);
 
+    wireStateActions(host, { retry: () => loadWakeOnLan() });
     if (!adminUser) return;
     host.querySelector('[data-action="power-add"]')?.addEventListener('click', () => { _openPowerEditor(null); });
     host.querySelectorAll('[data-action="power-send"]').forEach((btn) => {
