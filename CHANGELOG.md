@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.7] - 2027-01-01
+
+### Changed
+
+- fix(files): annotate silent pass and restore pi-lens suppressions (#1171)
+- fix(file_ops): remove unrelated pi-lens/pyright comments (#1171)
+- chore(#1171): commit leftover ticket changes
+- test(files): replace placeholder with behavioral chunked upload guard tests (#1171)
+- chore(#1171): commit leftover ticket changes
+- fix(files): enforce chunked upload size budget and free space (#1171)
+- fix(files): enforce chunked upload budget and free space (#1171)
+
 ## [2.113.6] - 2027-01-01
 
 ### Changed
