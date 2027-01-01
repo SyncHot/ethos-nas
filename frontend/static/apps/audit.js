@@ -31,7 +31,7 @@ function _fmtTime(ts) {
 function _actionTag(action) {
     const known = ACTIONS.find((a) => a.id === action);
     const label = known && known.label ? known.label : action;
-    const cls = action === 'login_failed' ? 'bad' : action === 'file_delete' || action === 'share_revoke' ? 'warn' : 'info';
+    const cls = action === 'login_failed' ? 'is-bad' : action === 'file_delete' || action === 'share_revoke' ? 'is-warn' : 'is-info';
     return `<span class="ui-tag ${cls}">${escapeHtml(label || '')}</span>`;
 }
 

@@ -32,7 +32,7 @@ function renderUsersTable(users) {
         <tr data-testid="sftp-user-${escapeAttr(u.username)}">
             <td class="mono">${escapeHtml(u.username)}</td>
             <td class="path mono" title="${escapeAttr(u.chroot_path)}">${escapeHtml(u.chroot_path)}</td>
-            <td><span class="ui-tag ${u.enabled ? 'info' : 'warn'}">${escapeHtml(u.enabled ? 'enabled' : 'disabled')}</span></td>
+            <td><span class="ui-tag ${u.enabled ? 'is-info' : 'is-warn'}">${escapeHtml(u.enabled ? 'enabled' : 'disabled')}</span></td>
             <td>${escapeHtml(String(u.keys?.length || 0))}</td>
             <td class="actions">
                 <button class="ui-btn small" data-testid="sftp-enable-${escapeAttr(u.username)}" title="${u.enabled ? 'Disable' : 'Enable'} user">${uiIcon('power', ICON_SIZES.sm)}</button>
@@ -62,7 +62,7 @@ function renderAuditTable(events) {
         <tr>
             <td class="mono">${_fmtTime(e.ts)}</td>
             <td>${escapeHtml(e.user || '—')}</td>
-            <td><span class="ui-tag info">${escapeHtml(e.action)}</span></td>
+            <td><span class="ui-tag is-info">${escapeHtml(e.action)}</span></td>
             <td class="mono">${escapeHtml(e.target || '—')}</td>
             <td>${escapeHtml(e.detail || '')}</td>
         </tr>`).join('');
