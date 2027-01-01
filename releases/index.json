@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T21:00:17+00:00",
+  "generated_at": "2027-01-01T21:32:06+00:00",
   "latest": {
-    "version": "2.113.9",
-    "git_sha": "7db233f2",
-    "git_sha_full": "7db233f2df2f5f80c64fc819af0e70fe56d3a240",
-    "build": 2094,
-    "released_at": "2027-01-01T21:00:17+00:00",
-    "notes": "v2.113.9: fix(test): make sortable headers a11y test portable (#980); chore(#980): commit leftover ticket changes; fix(a11y): make sortable table headers keyboard focusable (#980)",
-    "artifact": "dist/v2.113.9.tar.gz",
-    "sha256": "4148650c38eae64d286d431e573493e1d27f2d8756f7f2f24c60b144e45e675e",
-    "artifact_size": 14873788
+    "version": "2.113.10",
+    "git_sha": "bdced62e",
+    "git_sha_full": "bdced62ed8c661e1e39778337c5a0f7f46c6101f",
+    "build": 2100,
+    "released_at": "2027-01-01T21:32:06+00:00",
+    "notes": "v2.113.10: fix(files): atomic unique dest reservation cleanup (#1172); chore(#1172): commit leftover ticket changes; test(files): improve unique_dest race test with content verification (#1172)",
+    "artifact": "dist/v2.113.10.tar.gz",
+    "sha256": "e045bd6651d30464d09bf6be27aabaf00c00d9bacce4c3c62379b3cc3d0efba8",
+    "artifact_size": 14875746
   },
   "releases": [
+    {
+      "version": "2.113.10",
+      "git_sha": "bdced62e",
+      "git_sha_full": "bdced62ed8c661e1e39778337c5a0f7f46c6101f",
+      "build": 2100,
+      "released_at": "2027-01-01T21:32:06+00:00",
+      "notes": "v2.113.10: fix(files): atomic unique dest reservation cleanup (#1172); chore(#1172): commit leftover ticket changes; test(files): improve unique_dest race test with content verification (#1172)",
+      "artifact": "dist/v2.113.10.tar.gz",
+      "sha256": "e045bd6651d30464d09bf6be27aabaf00c00d9bacce4c3c62379b3cc3d0efba8",
+      "artifact_size": 14875746
+    },
     {
       "version": "2.113.9",
       "git_sha": "7db233f2",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.105.0.tar.gz",
       "sha256": "d7587f30b6f5ee52184790305840cd23e7ae940755b4bb4efbc993a8a1209cd3",
       "artifact_size": 14836222
-    },
-    {
-      "version": "2.104.0",
-      "git_sha": "3b837e0d",
-      "git_sha_full": "3b837e0d9b4362c9e4bf148a85a997a0b7d12172",
-      "build": 1983,
-      "released_at": "2027-01-01T08:36:29+00:00",
-      "notes": "v2.104.0: chore(#663): commit leftover ticket changes; test(shares): add real behavioral tests for vfs_fruit default (#663); test(shares): replace placeholder test with real behavioral test for vfs_fruit default (#663)",
-      "artifact": "dist/v2.104.0.tar.gz",
-      "sha256": "203ad0dfaa9a94676d32d8a75a0b6d96911dff1a5a042972b74910f77c6ef1c1",
-      "artifact_size": 14833698
     }
   ]
 }
