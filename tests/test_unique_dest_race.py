@@ -27,6 +27,11 @@ def _worker(results, idx, dest_dir, name, barrier):
     try:
         barrier.wait(timeout=10)
         path = _unique_dest(dest_dir, name)
+        # Simulate real copy finalization: write to .part then atomic replace
+        part = path + ".part"
+        with open(part, "wb") as f:
+            f.write(f"content-{idx}".encode())
+        os.replace(part, path)
         results[idx] = path
     except Exception as exc:
         results[idx] = exc
@@ -78,6 +83,27 @@ def main():
         if len(set(names)) < 2:
             print("FAIL: no auto-suffix generated under contention")
             return 1
+
+        # Verify each file contains its own content (no overwrite)
+        seen_contents = set()
+        for i, p in enumerate(paths):
+            # Find which thread wrote this path
+            # We stored path in results[i]; content should be f"content-{i}"
+            # Actually we need mapping from path to idx; we can check by reading file
+            try:
+                content = open(p, "rb").read().decode()
+            except Exception as exc:
+                print(f"FAIL: cannot read {p}: {exc}")
+                return 1
+            # Content must be unique per thread
+            if content in seen_contents:
+                print(f"FAIL: duplicate content {content} found in {p}")
+                return 1
+            seen_contents.add(content)
+            # Verify content matches expected pattern
+            if not content.startswith("content-"):
+                print(f"FAIL: unexpected content in {p}: {content}")
+                return 1
 
         print("PASS: unique_dest race test succeeded")
         print(f"Generated {len(paths)} distinct paths: {names}")
