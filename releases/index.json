@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T12:10:13+00:00",
+  "generated_at": "2027-01-01T12:27:47+00:00",
   "latest": {
-    "version": "2.108.4",
-    "git_sha": "ed04875c",
-    "git_sha_full": "ed04875cdf3b1ea47e0699d15c3f2c8aaeb48008",
-    "build": 2016,
-    "released_at": "2027-01-01T12:10:13+00:00",
-    "notes": "v2.108.4: chore(#943): commit leftover ticket changes; fix(docker): propagate 503 for unreachable daemon in pull/prune/volume endpoints (#943)",
-    "artifact": "dist/v2.108.4.tar.gz",
-    "sha256": "99b055e157e1c50733aaa0537ed71c414da8024d5a70b4e7c6d1358057c79ea9",
-    "artifact_size": 14849773
+    "version": "2.108.5",
+    "git_sha": "fa3c9f00",
+    "git_sha_full": "fa3c9f00edbf78f8975dcf9bd4af14436e639c69",
+    "build": 2021,
+    "released_at": "2027-01-01T12:27:47+00:00",
+    "notes": "v2.108.5: chore(#950): commit leftover ticket changes; test(network): add regression tests for bonds/vlans/routes UI (#950); fix(network): add bond/vlan/route UI with modals, delete, error retry (#950)",
+    "artifact": "dist/v2.108.5.tar.gz",
+    "sha256": "aa29c0f444b78f6231efe3f3f55cf881181e8803eec0d4e29004e3bfa5166e2c",
+    "artifact_size": 14852159
   },
   "releases": [
+    {
+      "version": "2.108.5",
+      "git_sha": "fa3c9f00",
+      "git_sha_full": "fa3c9f00edbf78f8975dcf9bd4af14436e639c69",
+      "build": 2021,
+      "released_at": "2027-01-01T12:27:47+00:00",
+      "notes": "v2.108.5: chore(#950): commit leftover ticket changes; test(network): add regression tests for bonds/vlans/routes UI (#950); fix(network): add bond/vlan/route UI with modals, delete, error retry (#950)",
+      "artifact": "dist/v2.108.5.tar.gz",
+      "sha256": "aa29c0f444b78f6231efe3f3f55cf881181e8803eec0d4e29004e3bfa5166e2c",
+      "artifact_size": 14852159
+    },
     {
       "version": "2.108.4",
       "git_sha": "ed04875c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.3.tar.gz",
       "sha256": "43e7aca23e67f692e19657b88e7456085ac39824569338ebfd7c806cae9e4538",
       "artifact_size": 14816475
-    },
-    {
-      "version": "2.97.2",
-      "git_sha": "da7ea567",
-      "git_sha_full": "da7ea567bb3cfeb18bef0cf3c14472540da667b0",
-      "build": 1888,
-      "released_at": "2026-12-31T15:07:49+00:00",
-      "notes": "v2.97.2: fix(storage): give RAID replace selects accessible names (#661 regression)",
-      "artifact": "dist/v2.97.2.tar.gz",
-      "sha256": "9e0dfeeb2e3b98564aaefb51d4cad1a490fccbc4f206ffa7be14245b654d42e7",
-      "artifact_size": 14816406
     }
   ]
 }
