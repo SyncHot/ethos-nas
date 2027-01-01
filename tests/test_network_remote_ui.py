@@ -14,6 +14,7 @@ Boots an isolated EthOS instance and checks through the real UI:
 Requires Playwright. Skips when the browser runtime is missing.
 Run:  .venv/bin/python tests/test_network_remote_ui.py
 """
+
 from __future__ import annotations
 
 import json
@@ -231,10 +232,12 @@ def main() -> int:
             wait_for_js(user_page, "() => !!document.querySelector('[data-testid=\"net-wol-panel\"]')", 20000)
             # Track power entries requests for viewer
             power_responses = []
+
             def _capture_power(resp):
-                if '/api/power/entries' in resp.url:
+                if "/api/power/entries" in resp.url:
                     power_responses.append(resp)
-            user_page.on('response', _capture_power)
+
+            user_page.on("response", _capture_power)
             check("non-admin sees WoL card", user_page.locator('[data-testid="net-wol-card"]').count() == 1)
             check("non-admin has no WoL add button", user_page.locator('[data-testid="net-wol-add"]').count() == 0)
             check("non-admin has no DDNS card", user_page.locator('[data-testid="net-ddns-card"]').count() == 0)
@@ -242,8 +245,11 @@ def main() -> int:
             check("non-admin does not trigger /api/power/entries request", len(power_responses) == 0)
             # Ensure UI does not show error state
             wol_text = user_page.locator('[data-testid="net-wol-panel"]').inner_text()
-            check("non-admin WoL panel does not show 'Power entries unavailable'", 'Power entries unavailable' not in wol_text)
-            check("non-admin WoL panel shows Admin required tag", 'Admin required' in wol_text)
+            check(
+                "non-admin WoL panel does not show 'Power entries unavailable'",
+                "Power entries unavailable" not in wol_text,
+            )
+            check("non-admin WoL panel shows Admin required tag", "Admin required" in wol_text)
             check("non-admin: no page errors", not user_errors, "; ".join(user_errors[:5]))
             user_context.close()
 
