@@ -766,11 +766,13 @@ def main() -> int:
             check("release stops the steered stream", count_sent("\x1b[A") == u5 and count_sent("\x1b[C") == r4)
             cdp595.detach()
 
-                        # ── #738 — scrub anchor ←/→ on background hold + slide ─────────────
+            # ── #738 — scrub anchor ←/→ on background hold + slide ─────────────
             cdp738 = context.new_cdp_session(page)
+
             def touch738(kind, x, y):
                 pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
                 cdp738.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+
             # background point (left side of keybar)
             bg_x = kb_box["x"] + 20
             bg_y = kb_box["y"] + kb_box["height"] / 2
@@ -809,21 +811,31 @@ def main() -> int:
             close_menu()
             v_before = page.evaluate("() => window.__vibeCount || 0")
             cdp737 = context.new_cdp_session(page)
+
             def touch737(kind, x, y):
                 pts = [] if kind == "touchEnd" else [{"x": x, "y": y}]
                 cdp737.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": pts})
+
             touch737("touchStart", up_cx, up_cy)
             page.wait_for_timeout(600)
             touch737("touchMove", right_cx, right_cy)
             page.wait_for_timeout(250)
             v_after = page.evaluate("() => window.__vibeCount || 0")
-            check("haptic tick on steering direction change (haptics on)", v_after == v_before + 1, f"before={v_before} after={v_after}")
+            check(
+                "haptic tick on steering direction change (haptics on)",
+                v_after == v_before + 1,
+                f"before={v_before} after={v_after}",
+            )
             # no tick on same direction hold
             v_same_before = page.evaluate("() => window.__vibeCount || 0")
             touch737("touchMove", right_cx, right_cy)
             page.wait_for_timeout(200)
             v_same_after = page.evaluate("() => window.__vibeCount || 0")
-            check("no haptic tick when steering stays on same key", v_same_after == v_same_before, f"before={v_same_before} after={v_same_after}")
+            check(
+                "no haptic tick when steering stays on same key",
+                v_same_after == v_same_before,
+                f"before={v_same_before} after={v_same_after}",
+            )
             touch737("touchEnd", 0, 0)
             cdp737.detach()
             # reset haptics off for remaining checks
