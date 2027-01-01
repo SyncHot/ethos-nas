@@ -4,6 +4,7 @@ import { apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showConfirm } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
+import { logError } from '../core/logger.js';
 
 function render() {
   return `
@@ -47,6 +48,7 @@ async function loadRules() {
   } catch (err) {
     el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load FIM rules', retry: true });
     wireStateActions(el, { retry: () => loadRules() });
+    logError('FIM: could not load rules', err?.detail || err?.message || String(err));
   }
 }
 
@@ -69,6 +71,7 @@ async function loadHistory() {
   } catch (err) {
     el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load drift history', retry: true });
     wireStateActions(el, { retry: () => loadHistory() });
+    logError('FIM: could not load drift history', err?.detail || err?.message || String(err));
   }
 }
 
@@ -122,6 +125,7 @@ function init() {
         loadRules();
       } catch (err) {
         notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete rule' });
+        logError('FIM: delete rule failed', err?.detail || err?.message || String(err));
       }
     }
   });

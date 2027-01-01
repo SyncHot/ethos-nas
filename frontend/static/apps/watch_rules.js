@@ -4,6 +4,7 @@ import { apiRequest } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showConfirm } from '../core/modal.js';
 import { skeletonRows, emptyState, errorState, wireStateActions } from '../core/states.js';
+import { logError } from '../core/logger.js';
 
 function render() {
   return `
@@ -45,6 +46,7 @@ async function loadRules() {
   } catch (err) {
     el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load watch rules', retry: true });
     wireStateActions(el, { retry: () => loadRules() });
+    logError('Watch rules: could not load rules', err?.detail || err?.message || String(err));
   }
 }
 
@@ -67,6 +69,7 @@ async function loadHistory() {
   } catch (err) {
     el.innerHTML = errorState({ detail: err?.detail || err?.message || 'Could not load history', retry: true });
     wireStateActions(el, { retry: () => loadHistory() });
+    logError('Watch rules: could not load history', err?.detail || err?.message || String(err));
   }
 }
 
@@ -101,6 +104,7 @@ function init() {
         loadRules();
       } catch (err) {
         notify({ kind: 'error', title: 'Delete failed', message: err?.detail || err?.message || 'Could not delete rule' });
+        logError('Watch rules: delete rule failed', err?.detail || err?.message || String(err));
       }
     } else if (action === 'new-rule') {
       const name = prompt('Rule name');
