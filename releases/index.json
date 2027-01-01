@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T16:43:26+00:00",
+  "generated_at": "2027-01-01T17:00:51+00:00",
   "latest": {
-    "version": "2.113.2",
-    "git_sha": "71416bdd",
-    "git_sha_full": "71416bddfaacd3e3212327a2143acf86b79a4e16",
-    "build": 2057,
-    "released_at": "2027-01-01T16:43:26+00:00",
-    "notes": "v2.113.2: chore(#976): commit leftover ticket changes; fix(audit): use is-bad/is-warn/is-info for action tags (#976)",
-    "artifact": "dist/v2.113.2.tar.gz",
-    "sha256": "27ef1c29894ab9fd85bfc60685a99dace38c2681a82e697799d0467acad23e81",
-    "artifact_size": 14867107
+    "version": "2.113.3",
+    "git_sha": "d14396b3",
+    "git_sha_full": "d14396b3901589263ece62619d13e5d394a69ddb",
+    "build": 2060,
+    "released_at": "2027-01-01T17:00:51+00:00",
+    "notes": "v2.113.3: fix(network): a11y labels, canvas aria, inline styles removal, WoL retry+colspan (#952)",
+    "artifact": "dist/v2.113.3.tar.gz",
+    "sha256": "7dc79cae55d7c20fd17c69f57aebefe272b9ed8c8a8f3899dfae71d26861a74f",
+    "artifact_size": 14867358
   },
   "releases": [
+    {
+      "version": "2.113.3",
+      "git_sha": "d14396b3",
+      "git_sha_full": "d14396b3901589263ece62619d13e5d394a69ddb",
+      "build": 2060,
+      "released_at": "2027-01-01T17:00:51+00:00",
+      "notes": "v2.113.3: fix(network): a11y labels, canvas aria, inline styles removal, WoL retry+colspan (#952)",
+      "artifact": "dist/v2.113.3.tar.gz",
+      "sha256": "7dc79cae55d7c20fd17c69f57aebefe272b9ed8c8a8f3899dfae71d26861a74f",
+      "artifact_size": 14867358
+    },
     {
       "version": "2.113.2",
       "git_sha": "71416bdd",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.100.0.tar.gz",
       "sha256": "0a51f4658ba88b0018af329216eb16c038f6a8e3ce4e1f23ffc0e15606e713ee",
       "artifact_size": 14824668
-    },
-    {
-      "version": "2.99.0",
-      "git_sha": "0bca44bd",
-      "git_sha_full": "0bca44bd49a78b3cf2ebcd7f3015c77d07e5c5df",
-      "build": 1930,
-      "released_at": "2026-12-31T20:27:51+00:00",
-      "notes": "v2.99.0: feat(auth): improve webauthn tests to use real token minting (#703); chore(#703): commit leftover ticket changes; feat(auth): fix webauthn credential storage and add tests (#703)",
-      "artifact": "dist/v2.99.0.tar.gz",
-      "sha256": "9d1f9fa837117b0ebc4bd543fd72d866877ea6ca936e50ea945a89c992e9fb30",
-      "artifact_size": 14821465
     }
   ]
 }
