@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.103.0] - 2027-01-01
+
+### Changed
+
+- chore(#918): commit leftover ticket changes
+- feat(usb): auto-provision XFS/BTRFS baseline packages (#918)
+
 ## [2.102.2] - 2027-01-01
 
 ### Changed
