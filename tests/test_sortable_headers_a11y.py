@@ -22,25 +22,30 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 DATA = tempfile.mkdtemp(prefix="ethos-sort-a11y-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "sort-a11y-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "sort-a11y-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 
 from backend.routers.auth import _create_token
 
 FAILURES = []
+
 
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)
 
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
 
 def wait_ready(base):
     end = time.time() + 45
@@ -54,6 +59,7 @@ def wait_ready(base):
             pass
         time.sleep(0.3)
     return False
+
 
 def main():
     port = free_port()
@@ -70,7 +76,7 @@ def main():
     )
     try:
         if not wait_ready(base):
-            err = proc.stderr.read() if proc.stderr else ''
+            err = proc.stderr.read() if proc.stderr else ""
             print(err[-2000:])
             return 1
         try:
@@ -92,15 +98,19 @@ def main():
             page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
             page.evaluate("window.openApp('processes')")
             # table appears after data load; wait for first header
-            page.wait_for_selector('th[data-sort]', timeout=15000)
+            page.wait_for_selector("th[data-sort]", timeout=15000)
 
             # Check aria-sort on th
             th = page.locator('th[data-sort="mem"]')
-            aria = th.get_attribute('aria-sort')
-            check("th has aria-sort", aria is not None and aria in ("none","ascending","descending"), f"aria-sort={aria}")
+            aria = th.get_attribute("aria-sort")
+            check(
+                "th has aria-sort",
+                aria is not None and aria in ("none", "ascending", "descending"),
+                f"aria-sort={aria}",
+            )
 
             # Check no inline style cursor:pointer on th
-            style = th.get_attribute('style') or ""
+            style = th.get_attribute("style") or ""
             check("th has no inline cursor style", "cursor:pointer" not in style, f"style={style}")
 
             # Check button inside th
@@ -114,20 +124,24 @@ def main():
             # Check button is focusable and Enter flips sort
             if exists:
                 btn.first.focus()
-                before = th.get_attribute('aria-sort')
+                before = th.get_attribute("aria-sort")
                 page.keyboard.press("Enter")
                 time.sleep(0.6)
-                after = th.get_attribute('aria-sort')
-                check("Enter on button flips aria-sort", before != after or (before == "none" and after in ("ascending","descending")), f"before={before} after={after}")
+                after = th.get_attribute("aria-sort")
+                check(
+                    "Enter on button flips aria-sort",
+                    before != after or (before == "none" and after in ("ascending", "descending")),
+                    f"before={before} after={after}",
+                )
 
             # Verify CSS does not use inline style
             # Also check services table
             page.evaluate("window.openApp('services')")
-            page.wait_for_selector('th[data-sort]', timeout=15000)
+            page.wait_for_selector("th[data-sort]", timeout=15000)
             th2 = page.locator('th[data-sort="name"]')
             btn2 = page.locator('th[data-sort="name"] button.ui-sort-btn')
             check("services header contains ui-sort-btn", btn2.count() > 0)
-            aria2 = th2.get_attribute('aria-sort')
+            aria2 = th2.get_attribute("aria-sort")
             check("services th has aria-sort", aria2 is not None)
 
             browser.close()
@@ -142,6 +156,7 @@ def main():
         return 1
     print("\nRESULT: PASS")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
