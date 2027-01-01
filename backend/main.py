@@ -1067,7 +1067,7 @@ async def share_target_post(request: Request) -> dict:
                         if bytes_written > MAX_SHARE_FILE_SIZE:
                             try:
                                 os.remove(tmp_dest)
-                            except OSError:
+                            except OSError:  # best-effort cleanup — nothing to report
                                 pass
                             raise HTTPException(status_code=413, detail="File too large")
                         out.write(chunk)
@@ -1078,7 +1078,7 @@ async def share_target_post(request: Request) -> dict:
             except Exception:
                 try:
                     os.remove(tmp_dest)
-                except OSError:
+                except OSError:  # best-effort cleanup — nothing to report
                     pass
                 continue
     download_added = False
