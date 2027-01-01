@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.6] - 2027-01-01
+
+### Changed
+
+- chore(#978): commit leftover ticket changes
+- test(files): replace placeholder with Playwright a11y regression test (#978)
+- chore(#978): commit leftover ticket changes
+- fix(files): add aria-label and aria-pressed to Files toolbar buttons (#978)
+
 ## [2.113.5] - 2027-01-01
 
 ### Changed
