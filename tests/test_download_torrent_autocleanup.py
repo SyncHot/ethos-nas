@@ -38,6 +38,7 @@ class FakeTorrentServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
+
             def do_GET(self):
                 body = b"<!DOCTYPE html><html><head><title>login</title></head></html>"
                 self.send_response(200)
@@ -46,6 +47,7 @@ class FakeTorrentServer:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
         port = _free_port()
         cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -94,38 +96,37 @@ class AutoCleanupTests(FakeTorrentServer, unittest.TestCase):
         return tmpdir, dest, str(ctx_exc)
 
     def test_file_removed_when_cleanup_enabled(self):
-        tmpdir, dest, err = self._run_worker(
-            cfg_overrides={"auto_cleanup_fake_torrent": True}
-        )
+        tmpdir, dest, err = self._run_worker(cfg_overrides={"auto_cleanup_fake_torrent": True})
         # File should be removed by worker
         self.assertFalse(os.path.exists(dest), f"File {dest} should have been removed")
         self.assertIn("download.error.torrent.html_instead_of_torrent", err)
         import shutil
+
         shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_file_kept_when_cleanup_disabled(self):
-        tmpdir, dest, err = self._run_worker(
-            cfg_overrides={"auto_cleanup_fake_torrent": False}
-        )
+        tmpdir, dest, err = self._run_worker(cfg_overrides={"auto_cleanup_fake_torrent": False})
         # File should remain for diagnostics
         self.assertTrue(os.path.exists(dest), f"File {dest} should remain")
         self.assertIn("download.error.torrent.html_instead_of_torrent", err)
         import shutil
+
         shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_file_kept_when_keep_for_diagnostics_flag_set(self):
         tmpdir, dest, err = self._run_worker(
-            cfg_overrides={"auto_cleanup_fake_torrent": True},
-            task_overrides={"keep_for_diagnostics": True}
+            cfg_overrides={"auto_cleanup_fake_torrent": True}, task_overrides={"keep_for_diagnostics": True}
         )
         self.assertTrue(os.path.exists(dest), "File should be kept when keep_for_diagnostics is set")
         self.assertIn("download.error.torrent.html_instead_of_torrent", err)
         import shutil
+
         shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_config_option_exposed_in_settings(self):
         # Verify config default and that the router accepts the option
         from backend.services.download_config import load_config, save_config
+
         cfg = load_config()
         self.assertIn("auto_cleanup_fake_torrent", cfg)
         self.assertFalse(cfg.get("auto_cleanup_fake_torrent"), "Default must be off")
