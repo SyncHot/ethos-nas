@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T21:32:06+00:00",
+  "generated_at": "2027-01-01T21:45:59+00:00",
   "latest": {
-    "version": "2.113.10",
-    "git_sha": "bdced62e",
-    "git_sha_full": "bdced62ed8c661e1e39778337c5a0f7f46c6101f",
-    "build": 2100,
-    "released_at": "2027-01-01T21:32:06+00:00",
-    "notes": "v2.113.10: fix(files): atomic unique dest reservation cleanup (#1172); chore(#1172): commit leftover ticket changes; test(files): improve unique_dest race test with content verification (#1172)",
-    "artifact": "dist/v2.113.10.tar.gz",
-    "sha256": "e045bd6651d30464d09bf6be27aabaf00c00d9bacce4c3c62379b3cc3d0efba8",
-    "artifact_size": 14875746
+    "version": "2.113.11",
+    "git_sha": "00875296",
+    "git_sha_full": "00875296fa8b59ea46530a8b0a2e309131f160db",
+    "build": 2104,
+    "released_at": "2027-01-01T21:45:59+00:00",
+    "notes": "v2.113.11: chore(#981): commit leftover ticket changes; fix(ui): add missing icons globe/power/key/cloud and replace files with folder (#981)",
+    "artifact": "dist/v2.113.11.tar.gz",
+    "sha256": "3812219e2936b326b1144a59095e0b4193ac68362d54f4c710ab8d7cee161764",
+    "artifact_size": 14876890
   },
   "releases": [
+    {
+      "version": "2.113.11",
+      "git_sha": "00875296",
+      "git_sha_full": "00875296fa8b59ea46530a8b0a2e309131f160db",
+      "build": 2104,
+      "released_at": "2027-01-01T21:45:59+00:00",
+      "notes": "v2.113.11: chore(#981): commit leftover ticket changes; fix(ui): add missing icons globe/power/key/cloud and replace files with folder (#981)",
+      "artifact": "dist/v2.113.11.tar.gz",
+      "sha256": "3812219e2936b326b1144a59095e0b4193ac68362d54f4c710ab8d7cee161764",
+      "artifact_size": 14876890
+    },
     {
       "version": "2.113.10",
       "git_sha": "bdced62e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.106.0.tar.gz",
       "sha256": "75282bfb2b8a897ad476e3baa022d999027d41c5d371516cb5e537147414ac82",
       "artifact_size": 14842577
-    },
-    {
-      "version": "2.105.0",
-      "git_sha": "a35e0461",
-      "git_sha_full": "a35e0461cd23dfc260671b36b4753fd3c237ccf2",
-      "build": 1988,
-      "released_at": "2027-01-01T10:07:22+00:00",
-      "notes": "v2.105.0: fix(ui): replace ad-hoc font-size with token for carousel button (#940); chore(#940): commit leftover ticket changes; feat(packages): add freshness metadata and carousel (#940)",
-      "artifact": "dist/v2.105.0.tar.gz",
-      "sha256": "d7587f30b6f5ee52184790305840cd23e7ae940755b4bb4efbc993a8a1209cd3",
-      "artifact_size": 14836222
     }
   ]
 }
