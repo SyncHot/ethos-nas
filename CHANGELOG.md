@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.112.0] - 2027-01-01
+
+### Changed
+
+- fix(network): ensure connectivity card renders on first load after tab switch (#953)
+- test(network): add connectivity cache regression test (#953)
+- feat(network): optimize polling with connectivity cache and partial re-render (#953)
+
 ## [2.111.0] - 2027-01-01
 
 ### Changed
