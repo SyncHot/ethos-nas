@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T13:18:01+00:00",
+  "generated_at": "2027-01-01T13:50:22+00:00",
   "latest": {
-    "version": "2.109.0",
-    "git_sha": "5c10429d",
-    "git_sha_full": "5c10429d99cad2c344e7ee22bc684492941d3e80",
-    "build": 2032,
-    "released_at": "2027-01-01T13:18:01+00:00",
-    "notes": "v2.109.0: fix(network): raise frontend size budget for network.js QoS UI (#957); chore(#957): commit leftover ticket changes; feat(network): add QoS bandwidth limits per interface (#957)",
-    "artifact": "dist/v2.109.0.tar.gz",
-    "sha256": "6482a2b16c9067f9b0f53d53e7a537b2fddd51f88abee06ec3c17f7b54d9ec61",
-    "artifact_size": 14859085
+    "version": "2.110.0",
+    "git_sha": "f51ae9a8",
+    "git_sha_full": "f51ae9a8082e02eb1ff092af31f5e141744d2cdd",
+    "build": 2037,
+    "released_at": "2027-01-01T13:50:22+00:00",
+    "notes": "v2.110.0: fix(network): raise frontend size budget for network.js to accommodate top talkers panel (#958); chore(#958): commit leftover ticket changes; feat(network): add top talkers panel with 1h/24h/7d windows and raise minutes limit to 10080 (#958)",
+    "artifact": "dist/v2.110.0.tar.gz",
+    "sha256": "4e2eba8bb4b9a24355c740e894ee77fdcc54ef286b74389943c548e550b1d905",
+    "artifact_size": 14861060
   },
   "releases": [
+    {
+      "version": "2.110.0",
+      "git_sha": "f51ae9a8",
+      "git_sha_full": "f51ae9a8082e02eb1ff092af31f5e141744d2cdd",
+      "build": 2037,
+      "released_at": "2027-01-01T13:50:22+00:00",
+      "notes": "v2.110.0: fix(network): raise frontend size budget for network.js to accommodate top talkers panel (#958); chore(#958): commit leftover ticket changes; feat(network): add top talkers panel with 1h/24h/7d windows and raise minutes limit to 10080 (#958)",
+      "artifact": "dist/v2.110.0.tar.gz",
+      "sha256": "4e2eba8bb4b9a24355c740e894ee77fdcc54ef286b74389943c548e550b1d905",
+      "artifact_size": 14861060
+    },
     {
       "version": "2.109.0",
       "git_sha": "5c10429d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.97.6.tar.gz",
       "sha256": "455694df2d2cb9b0bf764309eaa06e4fcd28a406ac9b9d4acafa45ae28d740a7",
       "artifact_size": 14817158
-    },
-    {
-      "version": "2.97.5",
-      "git_sha": "91847f0d",
-      "git_sha_full": "91847f0d2600c34117d41f10326b11379a7228d5",
-      "build": 1901,
-      "released_at": "2026-12-31T16:17:16+00:00",
-      "notes": "v2.97.5: fix(routers): pyright type fixes for access_control, system_os_image, video_station, editor_ssh (#893); ci(release): verify historical signed-index entry and drop duplicate suite (#915); test(release): guard historical index entry match (#915)",
-      "artifact": "dist/v2.97.5.tar.gz",
-      "sha256": "15e4b5ed52054b8f5141faa14bb621db1745049d635c3c0e8b3d69bd40f23a7b",
-      "artifact_size": 14816939
     }
   ]
 }
