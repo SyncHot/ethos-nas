@@ -1168,7 +1168,7 @@
 .pkg-carousel-btn {
     background: transparent;
     border: none;
-    font-size: 24px;
+    font-size: var(--font-4xl);
     line-height: 1;
     cursor: pointer;
     color: var(--ui-muted);
