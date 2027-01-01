@@ -362,7 +362,10 @@ def _unique_dest(dest_dir: str, name: str) -> str:
                 return candidate
             continue
         os.close(fd)
-        os.unlink(candidate)  # release the reservation, the caller writes it
+        # Keep the reservation file in place until the caller finishes writing.
+        # The caller will overwrite it via os.replace() (file) or remove it first
+        # for directories. This makes the name reservation atomic across concurrent
+        # workers.
         return candidate
     raise OSError(f"Could not find a free name for {name!r} in {dest_dir}")
 
@@ -488,6 +491,10 @@ def _copy_worker(op: dict) -> None:
         dst = _unique_dest(dest_dir, name)
         try:
             if os.path.isdir(src):
+                # Remove the reservation placeholder created by _unique_dest
+                # so _copy_tree_skip_symlinks can create a directory at that path.
+                with contextlib.suppress(FileNotFoundError, OSError):
+                    os.remove(dst)
                 _copy_tree_skip_symlinks(src, dst, op)
             else:
                 _copy_file_with_progress(src, dst, op)
@@ -526,6 +533,9 @@ def _move_worker(op: dict) -> None:
         dst = _unique_dest(dest_dir, name)
         try:
             if os.path.isdir(src):
+                # Remove reservation placeholder so rename/copy can create a directory.
+                with contextlib.suppress(FileNotFoundError, OSError):
+                    os.remove(dst)
                 try:
                     os.rename(src, dst)
                 except OSError:
