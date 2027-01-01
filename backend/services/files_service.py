@@ -445,10 +445,16 @@ def _copy_worker(op: dict) -> None:
         op["index"] = i
         name = os.path.basename(src.rstrip("/")) or src
         op["current"] = name
+        # Skip symlinks to prevent escaping outside allowed roots
+        if os.path.islink(src):
+            logger.warning("Copy source is symlink, skipping: %s", src)
+            op["details"].append({"name": name, "status": "skipped_symlink"})
+            op["failed"] += 1
+            continue
         dst = _unique_dest(dest_dir, name)
         try:
             if os.path.isdir(src):
-                shutil.copytree(src, dst, copy_function=_progress_copy_function(op))
+                shutil.copytree(src, dst, copy_function=_progress_copy_function(op), symlinks=True)
             else:
                 _copy_file_with_progress(src, dst, op)
             op["details"].append({"name": os.path.basename(dst), "status": "ok"})
@@ -477,13 +483,19 @@ def _move_worker(op: dict) -> None:
         op["index"] = i
         name = os.path.basename(src.rstrip("/")) or src
         op["current"] = name
+        # Skip symlinks to prevent escaping outside allowed roots
+        if os.path.islink(src):
+            logger.warning("Move source is symlink, skipping: %s", src)
+            op["details"].append({"name": name, "status": "skipped_symlink", "src": src, "dst": ""})
+            op["failed"] += 1
+            continue
         dst = _unique_dest(dest_dir, name)
         try:
             if os.path.isdir(src):
                 try:
                     os.rename(src, dst)
                 except OSError:
-                    shutil.copytree(src, dst, copy_function=_progress_copy_function(op))
+                    shutil.copytree(src, dst, copy_function=_progress_copy_function(op), symlinks=True)
                     shutil.rmtree(src)
             else:
                 try:
@@ -1086,6 +1098,12 @@ def _create_zip_archive_sync(sources: list[str], output_path: str | None = None)
                     failed += 1
                     continue
 
+                # Skip symlinks to prevent escaping outside allowed roots
+                if os.path.islink(abs_src):
+                    logger.warning("Zip source is symlink, skipping: %s", abs_src)
+                    failed += 1
+                    continue
+
                 name_in_zip = os.path.basename(abs_src)
 
                 if os.path.isdir(abs_src):
@@ -1093,6 +1111,10 @@ def _create_zip_archive_sync(sources: list[str], output_path: str | None = None)
                         rel_root = os.path.relpath(root, os.path.dirname(abs_src))
                         for fname in files:
                             fpath = os.path.join(root, fname)
+                            # Skip symlinked files
+                            if os.path.islink(fpath):
+                                logger.debug("Skipping symlink in zip: %s", fpath)
+                                continue
                             arcname = os.path.join(rel_root, fname).replace(os.sep, "/")
                             try:
                                 zf.write(fpath, arcname)
@@ -1499,6 +1521,55 @@ def _tree_files(root: str) -> set[str]:
     return out
 
 
+def _remove_escaping_symlinks(root: str) -> None:
+    """Remove symlinks under root whose target escapes root.
+
+    After CLI extraction, a malicious archive may contain symlinks that point
+    outside the destination directory. Those links are removed to prevent
+    subsequent reads/writes from escaping the scope.
+    """
+    root_real = os.path.realpath(root)
+    for dirpath, dirnames, filenames in os.walk(root):
+        # Check files
+        for name in filenames:
+            fpath = os.path.join(dirpath, name)
+            if os.path.islink(fpath):
+                try:
+                    target_real = os.path.realpath(fpath)
+                except OSError:
+                    # Broken link — remove it
+                    try:
+                        os.unlink(fpath)
+                        logger.warning("Removed broken symlink %s", fpath)
+                    except OSError:
+                        pass
+                    continue
+                # If target is outside root, remove the symlink
+                if not (target_real == root_real or target_real.startswith(root_real + os.sep)):
+                    try:
+                        os.unlink(fpath)
+                        logger.warning("Removed escaping symlink %s → %s", fpath, target_real)
+                    except OSError:
+                        pass
+        # Check directories for symlinks (os.walk does not descend into them by default)
+        for name in list(dirnames):
+            dpath = os.path.join(dirpath, name)
+            if os.path.islink(dpath):
+                try:
+                    target_real = os.path.realpath(dpath)
+                except OSError:
+                    pass
+                else:
+                    if not (target_real == root_real or target_real.startswith(root_real + os.sep)):
+                        try:
+                            os.unlink(dpath)
+                            logger.warning("Removed escaping symlink dir %s → %s", dpath, target_real)
+                        except OSError:
+                            pass
+                        # Prevent walking into removed symlink
+                        dirnames.remove(name)
+
+
 def _extract_with_cli(
     archive_path: str, dest_dir: str, *, overwrite: bool = False, password: str | None = None, split: bool = False
 ) -> tuple[int, str]:
@@ -1533,6 +1604,8 @@ def _extract_with_cli(
             errors.append(f"{tool}: timed out")
             continue
         if proc.returncode == 0:
+            # Clean escaping symlinks created by the extractor
+            _remove_escaping_symlinks(dest_dir)
             return len(_tree_files(dest_dir) - before), tool
         detail = (proc.stderr or proc.stdout or "").strip()[:300] or f"exit {proc.returncode}"
         logger.warning("Extractor %s failed on %s: %s", tool, archive_path, detail)
