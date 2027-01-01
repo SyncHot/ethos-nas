@@ -291,6 +291,8 @@ async def pull_image(req: PullRequest) -> dict:
         status = await asyncio.to_thread(docker_ops.pull_with_status, client, name)
         emit_event("success", "Image pulled", f"{name} — {status.replace('_', ' ')}", source="docker")
         return {"ok": True, "image": name, "status": status}
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Pull failed: {exc}") from exc
 
@@ -315,6 +317,8 @@ async def prune_images() -> dict:
             "freed_bytes": freed_bytes,
             "message": f"Removed {deleted_count} unused image{'s' if deleted_count != 1 else ''} ({docker_ops.fmt_bytes(freed_bytes)} freed)",
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Prune failed: {exc}") from exc
 
@@ -341,8 +345,10 @@ async def list_volumes() -> dict:
         items = [docker_ops.volume_dict(v, holders) for v in volumes]
         orphaned = sum(1 for v in items if v["is_orphaned"])
         return {"volumes": items, "total_count": len(items), "orphaned_count": orphaned}
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail=f"Failed to list volumes: {exc}") from exc
 
 
 @router.post("/volumes/prune", dependencies=[Depends(require_admin)])
@@ -371,6 +377,8 @@ async def prune_volumes() -> dict:
             "freed_bytes": freed_bytes,
             "message": f"Removed {len(names)} unused volume{'s' if len(names) != 1 else ''} ({docker_ops.fmt_bytes(freed_bytes)} freed)",
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Prune failed: {exc}") from exc
 
