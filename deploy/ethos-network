@@ -50,11 +50,19 @@ CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 VALID_SECURITY = frozenset({"open", "wpa-psk", "sae"})
 
+NETWORKD_DIR = Path("/etc/systemd/network")
+MANAGED_PREFIX = "10-ethos-managed-"
+MANAGED_SUFFIX = ".network"
+BACKUP_SUFFIX = ".bak"
+
 _REQUIRED_KEYS = {
     "status": frozenset({"action"}),
     "scan_wifi": frozenset({"action"}),
     "connect_wifi": frozenset({"action", "ssid", "security", "password"}),
     "prefer_uplink": frozenset({"action", "mode", "ssid"}),
+    "get_interface_config": frozenset({"action", "interface"}),
+    "set_interface_config": frozenset({"action", "interface", "config"}),
+    "confirm_interface_config": frozenset({"action"}),
 }
 
 
@@ -138,6 +146,21 @@ def _networkmanager_available() -> bool:
     return (result.stdout or "").strip().lower() == "running"
 
 
+def _networkd_available() -> bool:
+    if not shutil.which("networkctl"):
+        return False
+    try:
+        subprocess.run(
+            ["networkctl", "--no-pager", "list"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired, FileNotFoundError):
+        return False
+    return True
+
+
 def _split_terse(line: str) -> list[str]:
     """Split one ``nmcli -t`` line on unescaped colons and unescape values."""
     fields: list[str] = []
@@ -198,6 +221,49 @@ def _validate_password(value, security: str) -> str:
     return value
 
 
+def _validate_interface_name(name: str) -> str:
+    if not isinstance(name, str) or not name:
+        raise HelperError("Interface name must be a non-empty string")
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", name):
+        raise HelperError("Interface name contains invalid characters")
+    return name
+
+
+def _validate_ip_cidr(value: str) -> str:
+    import ipaddress
+    try:
+        ipaddress.IPv4Network(value, strict=False)
+    except Exception:
+        raise HelperError(f"Invalid IPv4 CIDR: {value}")
+    return value
+
+
+def _validate_mtu(value: int) -> int:
+    if not isinstance(value, int):
+        raise HelperError("MTU must be an integer")
+    if value < 576 or value > 9000:
+        raise HelperError("MTU must be between 576 and 9000")
+    return value
+
+
+def _validate_dns_list(dns: list) -> list[str]:
+    if not isinstance(dns, list):
+        raise HelperError("DNS must be a list")
+    if len(dns) > 3:
+        raise HelperError("DNS list may contain at most 3 servers")
+    import ipaddress
+    out = []
+    for item in dns:
+        if not isinstance(item, str):
+            raise HelperError("DNS entries must be strings")
+        try:
+            ipaddress.IPv4Address(item)
+        except Exception:
+            raise HelperError(f"Invalid DNS IPv4 address: {item}")
+        out.append(item)
+    return out
+
+
 def _profile_path(ssid: str) -> Path:
     digest = hashlib.sha256(ssid.encode("utf-8")).hexdigest()[:12]
     return NM_CONNECTIONS_DIR / f"{PROFILE_PREFIX}{digest}{PROFILE_SUFFIX}"
@@ -219,6 +285,24 @@ def _parse_keyfile(text: str) -> dict[str, dict[str, str]]:
             continue
         key, value = line.split("=", 1)
         sections.setdefault(section, {})[key.strip()] = value
+    return sections
+
+
+def _parse_networkd_file(text: str) -> dict[str, dict[str, str]]:
+    sections: dict[str, dict[str, str]] = {}
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            sections.setdefault(section, {})
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        sections.setdefault(section, {})[key.strip()] = value.strip()
     return sections
 
 
@@ -256,6 +340,128 @@ def _saved_profiles() -> dict[str, dict]:
             "text": text,
         }
     return profiles
+
+
+def _networkd_interface_path(interface: str) -> Path:
+    return NETWORKD_DIR / f"{MANAGED_PREFIX}{interface}{MANAGED_SUFFIX}"
+
+
+def _networkd_find_config(interface: str) -> Path | None:
+    managed = _networkd_interface_path(interface)
+    if managed.is_file():
+        return managed
+    # Fallback: search for a file with Match Name=interface
+    try:
+        for p in NETWORKD_DIR.iterdir():
+            if not p.is_file() or p.suffix != ".network":
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            sections = _parse_networkd_file(text)
+            match = sections.get("Match", {})
+            if match.get("Name") == interface or match.get("Name") == f"{interface}*":
+                return p
+    except OSError:
+        pass
+    return None
+
+
+def _networkd_get_config(interface: str) -> dict:
+    path = _networkd_find_config(interface)
+    if not path:
+        return {"ok": False, "error_code": "not_found", "detail": f"Interface {interface} not configured"}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HelperError(f"Could not read network config: {exc}", "nm_error")
+    sections = _parse_networkd_file(text)
+    net = sections.get("Network", {})
+    dhcp = net.get("DHCP", "no").lower()
+    dhcp_mode = "auto" if dhcp in ("yes", "ipv4", "true") else "manual"
+    address = net.get("Address") or None
+    gateway = net.get("Gateway") or None
+    dns = []
+    for k, v in net.items():
+        if k.lower().startswith("dns"):
+            dns.append(v)
+    mtu = net.get("MTUBytes") or net.get("MTU") or None
+    return {
+        "ok": True,
+        "interface": interface,
+        "path": str(path),
+        "dhcp": dhcp_mode,
+        "address": address,
+        "gateway": gateway,
+        "dns": dns,
+        "mtu": int(mtu) if mtu else None,
+    }
+
+
+def _networkd_write_config(interface: str, config: dict, old_path: Path | None = None) -> Path:
+    path = _networkd_interface_path(interface)
+    # Backup existing file
+    if path.is_file():
+        backup = Path(str(path) + BACKUP_SUFFIX)
+        shutil.copy2(path, backup)
+    else:
+        backup = None
+    # Build file content
+    lines = []
+    lines.append("[Match]")
+    lines.append(f"Name={interface}")
+    lines.append("")
+    lines.append("[Network]")
+    dhcp_mode = config.get("dhcp", "auto")
+    if dhcp_mode == "auto":
+        lines.append("DHCP=ipv4")
+        lines.append("IPv6AcceptRA=no")
+    else:
+        lines.append("DHCP=no")
+        address = config.get("address")
+        if address:
+            lines.append(f"Address={address}")
+        gateway = config.get("gateway")
+        if gateway:
+            lines.append(f"Gateway={gateway}")
+        dns_list = config.get("dns", [])
+        for i, dns in enumerate(dns_list, start=1):
+            lines.append(f"DNS={dns}")
+        mtu = config.get("mtu")
+        if mtu:
+            lines.append(f"MTUBytes={mtu}")
+    content = "\n".join(lines) + "\n"
+    # Atomic write
+    fd, tmp_name = tempfile.mkstemp(prefix=".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content.encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return path
+
+
+def _networkd_reload():
+    try:
+        subprocess.run(["networkctl", "reload"], check=True, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired, FileNotFoundError):
+        raise HelperError("networkctl reload failed", "nm_error")
+
+
+def _networkd_reconfigure(interface: str):
+    try:
+        subprocess.run(["networkctl", "reconfigure", interface], check=True, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired, FileNotFoundError):
+        raise HelperError(f"networkctl reconfigure failed for {interface}", "nm_error")
 
 
 def _devices() -> list[dict]:
@@ -718,6 +924,54 @@ def handle_request(request) -> dict:
         return _prefer_lan()
     if mode == "wifi":
         return _prefer_wifi(request)
+    if action == "get_interface_config":
+        if not _networkd_available():
+            return {"ok": True, "available": False, "backend": "unavailable", "reason": _unavailable_reason()}
+        interface = _validate_interface_name(request.get("interface"))
+        cfg = _networkd_get_config(interface)
+        if not cfg.get("ok"):
+            raise HelperError(cfg.get("detail", "Interface not found"), "not_found")
+        return {"ok": True, "available": True, "backend": "systemd-networkd", "config": cfg}
+    if action == "set_interface_config":
+        if not _networkd_available():
+            raise HelperError(_unavailable_reason(), "unavailable")
+        interface = _validate_interface_name(request.get("interface"))
+        cfg_req = request.get("config")
+        if not isinstance(cfg_req, dict):
+            raise HelperError("config must be a dict", "invalid_input")
+        dhcp_mode = cfg_req.get("dhcp", "auto")
+        if dhcp_mode not in ("auto", "static"):
+            raise HelperError("dhcp must be 'auto' or 'static'", "invalid_input")
+        if dhcp_mode == "static":
+            address = cfg_req.get("address")
+            if not address:
+                raise HelperError("address required for static config", "invalid_input")
+            _validate_ip_cidr(address)
+            gateway = cfg_req.get("gateway")
+            if not gateway:
+                raise HelperError("gateway required for static config", "invalid_input")
+            # Validate gateway in subnet
+            import ipaddress
+            net = ipaddress.IPv4Network(address, strict=False)
+            try:
+                gw_ip = ipaddress.IPv4Address(gateway)
+            except Exception:
+                raise HelperError("Invalid gateway IPv4 address", "invalid_input")
+            if gw_ip not in net:
+                raise HelperError("Gateway not in subnet", "invalid_input")
+            dns_list = cfg_req.get("dns", [])
+            _validate_dns_list(dns_list)
+            mtu = cfg_req.get("mtu")
+            if mtu is not None:
+                _validate_mtu(int(mtu))
+        # Write config
+        path = _networkd_write_config(interface, cfg_req)
+        _networkd_reload()
+        _networkd_reconfigure(interface)
+        return {"ok": True, "pending_confirm": True, "path": str(path)}
+    if action == "confirm_interface_config":
+        # For now, just acknowledge; service layer handles rollback timer
+        return {"ok": True, "confirmed": True}
     raise HelperError("mode must be lan or wifi")
 
 

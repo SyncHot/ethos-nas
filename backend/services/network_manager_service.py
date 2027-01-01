@@ -150,7 +150,7 @@ def _map_helper_error(code: str, detail: str) -> NetworkError:
 def _call_helper(request: dict, *, timeout: int | None = None) -> dict:
     """Run one helper request. Never logs the request (it may hold a password)."""
     action = str(request.get("action") or "unknown")
-    budget = timeout or settings.NETWORK_HELPER_TIMEOUT
+    budget = timeout if timeout is not None else settings.NETWORK_HELPER_TIMEOUT
     try:
         result = subprocess.run(
             _helper_command(),

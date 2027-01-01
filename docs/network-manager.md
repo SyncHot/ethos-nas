@@ -82,6 +82,9 @@ require an **admin** (`403 {"detail": "Admin access required"}` for non-admin). 
 | `GET` | `/api/network/wifi/networks?refresh=1` | admin | `{available, backend, reason, networks:[{ssid, signal, security, security_label, connected, saved}], scanned_at, cached}` |
 | `POST` | `/api/network/wifi/connect` | admin; `{ssid, password?, security}` (`security` ∈ `open`, `wpa-psk`, `sae`) | fresh connectivity payload; `400` validation/auth failure, `409` mutation in progress |
 | `POST` | `/api/network/uplink` | admin; `{mode: "lan"}` or `{mode:"wifi", ssid?}` | fresh connectivity payload; `409` when LAN is down or SSID is not saved |
+| `GET` | `/api/network/interfaces/{name}/config` | — | `{interface, available, config:{dhcp,address,gateway,dns,mtu}, pending_confirm}` |
+| `PUT` | `/api/network/interfaces/{name}/config` | admin; `{dhcp,address?,gateway?,dns?,mtu?}` | `{interface,available,config,pending_confirm}`; `400` validation, `409` concurrent mutation, `503` unavailable |
+| `POST` | `/api/network/config/confirm` | admin | `{ok, confirmed}` |
 
 Status mapping from the helper/service: validation or auth failure → `400`; state conflict / busy
 mutation → `409`; helper/NetworkManager failure → `502`; helper unavailable → `503`; helper timeout
@@ -118,6 +121,17 @@ peers on other VLANs/subnets are invisible by design.
 - `prefer_uplink` — `mode=lan` requires an active wired connection (otherwise `lan_unavailable`, no
   Wi-Fi teardown), then disconnects ONLY Wi-Fi and disables autoconnect on `ethos-wifi-*` profiles;
   `mode=wifi` activates the saved `ethos-wifi-*` profile without touching LAN.
+- `get_interface_config` — reads systemd-networkd config for a given interface (managed file
+  `10-ethos-managed-<iface>.network` or fallback search). Returns `{ok, available, backend, config}`
+  with DHCP/static address/gateway/DNS/MTU. Requires `networkctl` availability.
+- `set_interface_config` — validates interface name, IPv4 CIDR, gateway in subnet, DNS (max 3 IPv4),
+  MTU 576–9000, writes `10-ethos-managed-<iface>.network` atomically mode `0600 root:root`, runs
+  `networkctl reload`/`reconfigure <iface>`. Returns `{ok, pending_confirm}`. Auto-rollback after T
+  seconds without confirmation is handled by the service layer.
+- `confirm_interface_config` — acknowledges a pending change, cancels rollback timer.
+
+Error details never include `nmcli` output verbatim if it could contain a secret; responses use
+`{ok:false, error_code, detail}`. Mutations are serialised with a lock.
 
 Error details never include `nmcli` output verbatim if it could contain a secret; responses use
 `{ok:false, error_code, detail}`. Mutations are serialised with a lock.

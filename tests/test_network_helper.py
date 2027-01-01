@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -323,6 +324,79 @@ def main() -> int:
                 check(f"{label} returns unavailable without NetworkManager", False)
             except helper.HelperError as exc:
                 check(f"{label} returns unavailable without NetworkManager", exc.error_code == "unavailable")
+
+        # ── systemd-networkd config tests ───────────────────────────────
+        old_networkd_dir = helper.NETWORKD_DIR
+        old_networkd_available = helper._networkd_available
+        tmpnet = Path(tempfile.mkdtemp(prefix="ethos-networkd-"))
+        helper.NETWORKD_DIR = tmpnet
+        helper._networkd_available = lambda: True
+        # Mock subprocess.run for networkctl
+        orig_subprocess_run = subprocess.run
+        def fake_subprocess_run(args, **kw):
+            class Res:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+            return Res()
+        subprocess.run = fake_subprocess_run
+        try:
+            # Create a managed file for eth0
+            iface = "eth0"
+            cfg_path = tmpnet / f"10-ethos-managed-{iface}.network"
+            cfg_path.write_text("[Match]\nName=eth0\n\n[Network]\nDHCP=no\nAddress=192.168.1.10/24\nGateway=192.168.1.1\nDNS=1.1.1.1\nMTUBytes=1500\n", encoding="utf-8")
+            cfg_path.chmod(0o600)
+            # get_interface_config
+            resp = helper.handle_request({"action": "get_interface_config", "interface": iface})
+            check("networkd get_interface_config returns ok", resp.get("ok") and resp.get("available") and resp.get("backend") == "systemd-networkd")
+            cfg = resp.get("config", {})
+            check("networkd get_interface_config parses address/gateway/dns/mtu",
+                  cfg.get("address") == "192.168.1.10/24" and cfg.get("gateway") == "192.168.1.1" and "1.1.1.1" in cfg.get("dns", []) and cfg.get("mtu") == 1500)
+            # set_interface_config with static
+            set_resp = helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["8.8.8.8"], "mtu": 1400}})
+            check("networkd set_interface_config returns pending", set_resp.get("ok") and set_resp.get("pending_confirm"))
+            # Verify file updated
+            new_text = cfg_path.read_text(encoding="utf-8")
+            check("networkd set_interface_config writes Address/Gateway/DNS/MTU",
+                  "Address=10.0.0.5/24" in new_text and "Gateway=10.0.0.1" in new_text and "DNS=8.8.8.8" in new_text and "MTUBytes=1400" in new_text)
+            check("networkd set_interface_config file mode 0600", (cfg_path.stat().st_mode & 0o777) == 0o600)
+            # Validation rejects bad IP
+            try:
+                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "not-an-ip", "gateway": "10.0.0.1"}})
+                check("networkd rejects invalid IP", False)
+            except helper.HelperError as exc:
+                check("networkd rejects invalid IP", exc.error_code == "invalid_input")
+            # Validation rejects gateway out of subnet
+            try:
+                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "192.168.1.1"}})
+                check("networkd rejects gateway out of subnet", False)
+            except helper.HelperError as exc:
+                check("networkd rejects gateway out of subnet", exc.error_code == "invalid_input")
+            # Validation rejects MTU out of range
+            try:
+                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "mtu": 500}})
+                check("networkd rejects MTU <576", False)
+            except helper.HelperError as exc:
+                check("networkd rejects MTU <576", exc.error_code == "invalid_input")
+            # Validation rejects DNS >3
+            try:
+                helper.handle_request({"action": "set_interface_config", "interface": iface, "config": {"dhcp": "static", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dns": ["1.1.1.1","8.8.8.8","9.9.9.9","4.4.4.4"]}})
+                check("networkd rejects DNS >3", False)
+            except helper.HelperError as exc:
+                check("networkd rejects DNS >3", exc.error_code == "invalid_input")
+            # Validation rejects bad interface name
+            try:
+                helper.handle_request({"action": "set_interface_config", "interface": "eth0!", "config": {"dhcp": "auto"}})
+                check("networkd rejects bad interface name", False)
+            except helper.HelperError as exc:
+                check("networkd rejects bad interface name", exc.error_code == "invalid_input")
+            # confirm_interface_config
+            conf_resp = helper.handle_request({"action": "confirm_interface_config"})
+            check("networkd confirm_interface_config returns ok", conf_resp.get("ok") and conf_resp.get("confirmed"))
+        finally:
+            subprocess.run = orig_subprocess_run
+            helper.NETWORKD_DIR = old_networkd_dir
+            helper._networkd_available = old_networkd_available
     finally:
         helper.NM_CONNECTIONS_DIR = old_dir
         helper._networkmanager_available = old_avail

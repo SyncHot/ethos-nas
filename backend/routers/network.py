@@ -21,12 +21,13 @@ import time
 from typing import NoReturn, Optional
 
 import psutil
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query  # type: ignore
+from pydantic import BaseModel  # type: ignore
 
 from backend.config import settings
 from backend.routers.auth import require_admin
 from backend.services import network_manager_service as netmgr
+from backend.services import network_config_service as netcfg
 
 logger = logging.getLogger("ethos-nas.routers.network")
 router = APIRouter()
@@ -392,3 +393,47 @@ async def delete_route(route_id: str) -> dict:
         return {"ok": True}
     except adv.AdvancedNetworkError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class InterfaceConfigBody(BaseModel):
+    dhcp: str
+    address: Optional[str] = None
+    gateway: Optional[str] = None
+    dns: Optional[list[str]] = None
+    mtu: Optional[int] = None
+    model_config = {"extra": "forbid"}
+
+
+@router.get("/interfaces/{name}/config")
+async def get_interface_config(name: str) -> dict:
+    try:
+        return await netcfg.get_interface_config(name)
+    except netcfg.NetworkConfigValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except netcfg.NetworkConfigUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.put("/interfaces/{name}/config", dependencies=[Depends(require_admin)])
+async def put_interface_config(name: str, body: InterfaceConfigBody) -> dict:
+    try:
+        cfg = body.model_dump(exclude_none=True)
+        return await netcfg.set_interface_config(name, cfg)
+    except netcfg.NetworkConfigValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except netcfg.NetworkConfigConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except netcfg.NetworkConfigUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/config/confirm", dependencies=[Depends(require_admin)])
+async def confirm_interface_config() -> dict:
+    try:
+        return await netcfg.confirm_interface_config()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
