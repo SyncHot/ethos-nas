@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T20:28:09+00:00",
+  "generated_at": "2027-01-01T21:00:17+00:00",
   "latest": {
-    "version": "2.113.8",
-    "git_sha": "1bdf8b3e",
-    "git_sha_full": "1bdf8b3e7c5b2d6b220a38c763b0ad5de328fc0a",
-    "build": 2089,
-    "released_at": "2027-01-01T20:28:09+00:00",
-    "notes": "v2.113.8: fix(files): skip symlinks recursively in copy/move (#1173); fix(files): annotate intentional symlink cleanup OSError (#1173); fix(files): add copy worker symlink skip test (#1173)",
-    "artifact": "dist/v2.113.8.tar.gz",
-    "sha256": "76892db6c952c08cd64e6df7af66bbb1800e9a4264757aac4348647cdf8210bc",
-    "artifact_size": 14872218
+    "version": "2.113.9",
+    "git_sha": "7db233f2",
+    "git_sha_full": "7db233f2df2f5f80c64fc819af0e70fe56d3a240",
+    "build": 2094,
+    "released_at": "2027-01-01T21:00:17+00:00",
+    "notes": "v2.113.9: fix(test): make sortable headers a11y test portable (#980); chore(#980): commit leftover ticket changes; fix(a11y): make sortable table headers keyboard focusable (#980)",
+    "artifact": "dist/v2.113.9.tar.gz",
+    "sha256": "4148650c38eae64d286d431e573493e1d27f2d8756f7f2f24c60b144e45e675e",
+    "artifact_size": 14873788
   },
   "releases": [
+    {
+      "version": "2.113.9",
+      "git_sha": "7db233f2",
+      "git_sha_full": "7db233f2df2f5f80c64fc819af0e70fe56d3a240",
+      "build": 2094,
+      "released_at": "2027-01-01T21:00:17+00:00",
+      "notes": "v2.113.9: fix(test): make sortable headers a11y test portable (#980); chore(#980): commit leftover ticket changes; fix(a11y): make sortable table headers keyboard focusable (#980)",
+      "artifact": "dist/v2.113.9.tar.gz",
+      "sha256": "4148650c38eae64d286d431e573493e1d27f2d8756f7f2f24c60b144e45e675e",
+      "artifact_size": 14873788
+    },
     {
       "version": "2.113.8",
       "git_sha": "1bdf8b3e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.104.0.tar.gz",
       "sha256": "203ad0dfaa9a94676d32d8a75a0b6d96911dff1a5a042972b74910f77c6ef1c1",
       "artifact_size": 14833698
-    },
-    {
-      "version": "2.103.0",
-      "git_sha": "88d12fa0",
-      "git_sha_full": "88d12fa0c21b9bd7af33007abea600859fdcff4f",
-      "build": 1970,
-      "released_at": "2027-01-01T07:42:38+00:00",
-      "notes": "v2.103.0: chore(#918): commit leftover ticket changes; feat(usb): auto-provision XFS/BTRFS baseline packages (#918)",
-      "artifact": "dist/v2.103.0.tar.gz",
-      "sha256": "7ca3925773fe9f3dc00b12649b643f16e406f380b5c7be886ebf89647b531e45",
-      "artifact_size": 14832335
     }
   ]
 }
