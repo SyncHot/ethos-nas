@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T08:36:29+00:00",
+  "generated_at": "2027-01-01T10:07:22+00:00",
   "latest": {
-    "version": "2.104.0",
-    "git_sha": "3b837e0d",
-    "git_sha_full": "3b837e0d9b4362c9e4bf148a85a997a0b7d12172",
-    "build": 1983,
-    "released_at": "2027-01-01T08:36:29+00:00",
-    "notes": "v2.104.0: chore(#663): commit leftover ticket changes; test(shares): add real behavioral tests for vfs_fruit default (#663); test(shares): replace placeholder test with real behavioral test for vfs_fruit default (#663)",
-    "artifact": "dist/v2.104.0.tar.gz",
-    "sha256": "203ad0dfaa9a94676d32d8a75a0b6d96911dff1a5a042972b74910f77c6ef1c1",
-    "artifact_size": 14833698
+    "version": "2.105.0",
+    "git_sha": "a35e0461",
+    "git_sha_full": "a35e0461cd23dfc260671b36b4753fd3c237ccf2",
+    "build": 1988,
+    "released_at": "2027-01-01T10:07:22+00:00",
+    "notes": "v2.105.0: fix(ui): replace ad-hoc font-size with token for carousel button (#940); chore(#940): commit leftover ticket changes; feat(packages): add freshness metadata and carousel (#940)",
+    "artifact": "dist/v2.105.0.tar.gz",
+    "sha256": "d7587f30b6f5ee52184790305840cd23e7ae940755b4bb4efbc993a8a1209cd3",
+    "artifact_size": 14836222
   },
   "releases": [
+    {
+      "version": "2.105.0",
+      "git_sha": "a35e0461",
+      "git_sha_full": "a35e0461cd23dfc260671b36b4753fd3c237ccf2",
+      "build": 1988,
+      "released_at": "2027-01-01T10:07:22+00:00",
+      "notes": "v2.105.0: fix(ui): replace ad-hoc font-size with token for carousel button (#940); chore(#940): commit leftover ticket changes; feat(packages): add freshness metadata and carousel (#940)",
+      "artifact": "dist/v2.105.0.tar.gz",
+      "sha256": "d7587f30b6f5ee52184790305840cd23e7ae940755b4bb4efbc993a8a1209cd3",
+      "artifact_size": 14836222
+    },
     {
       "version": "2.104.0",
       "git_sha": "3b837e0d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.94.0.tar.gz",
       "sha256": "8e9f59ecda7ac2441c099217ad70cb956cf0fd1012e1f0186fe8eaab542efd99",
       "artifact_size": 14797940
-    },
-    {
-      "version": "2.93.17",
-      "git_sha": "53024ed",
-      "git_sha_full": "53024ed23defcf5275364aeba33db192db8e6c25",
-      "build": 1843,
-      "released_at": "2026-12-31T08:29:14+00:00",
-      "notes": "CI: pyright gate + runner lock fix (no user-facing runtime changes)",
-      "artifact": "dist/v2.93.17.tar.gz",
-      "sha256": "2ec346a149b566a84e5d5878cd0d5719cf6c4e9b18c9e6f320ede6bcee5523e2",
-      "artifact_size": 14792088
     }
   ]
 }
