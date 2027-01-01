@@ -658,6 +658,25 @@ def main() -> int:
                 str(labels),
             )
 
+            # Escape closes editor with focus return (#746)
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#term-keybar-edit[hidden]", state="attached", timeout=5000)
+            check(
+                "Escape closes editor (computed display none)",
+                not page.locator("#term-keybar-edit").is_visible(),
+            )
+            active_id = page.evaluate("() => document.activeElement.id")
+            check(
+                "Escape returns focus to Customize button",
+                active_id == "term-keybar-customize",
+                f"activeElement.id={active_id}",
+            )
+
+            # Reopen editor for reset
+            open_menu()
+            page.click("#term-keybar-customize")
+            page.wait_for_selector("#term-keybar-edit:not([hidden])", timeout=5000)
+
             # Reset to defaults → historic layout, everything visible again.
             page.click("#term-kb-reset")
             page.click("#term-kb-done")
