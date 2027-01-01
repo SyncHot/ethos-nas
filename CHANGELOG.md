@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.11] - 2027-01-01
+
+### Changed
+
+- chore(#981): commit leftover ticket changes
+- fix(ui): add missing icons globe/power/key/cloud and replace files with folder (#981)
+
 ## [2.113.10] - 2027-01-01
 
 ### Changed
