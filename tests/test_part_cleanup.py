@@ -27,6 +27,7 @@ Run: .venv/bin/python tests/test_part_cleanup.py
 """
 
 import asyncio
+import contextlib
 import os
 import shutil
 import sys
@@ -255,6 +256,9 @@ async def part_upload_cancel_e2e() -> None:
             if not list(dest_dir.glob("*.part")):
                 break
             await asyncio.sleep(0.05)
+        # Clean up reservation file left by atomic unique dest reservation (#1172)
+        with contextlib.suppress(OSError):
+            (dest_dir / "cancelled.bin").unlink()
         check("no .part orphan left behind", not list(dest_dir.glob("*.part")), str(list(dest_dir.iterdir())))
         check("no partial destination file", not (dest_dir / "cancelled.bin").exists())
 

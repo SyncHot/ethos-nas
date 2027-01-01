@@ -501,10 +501,14 @@ def _copy_worker(op: dict) -> None:
             op["details"].append({"name": os.path.basename(dst), "status": "ok"})
             op["succeeded"] += 1
         except PermissionError:
+            with contextlib.suppress(OSError):
+                os.remove(dst)
             op["details"].append({"name": name, "status": "permission_denied"})
             op["failed"] += 1
         except Exception as exc:  # noqa: BLE001 — keep going with remaining items
             logger.error("Copy failed %s → %s: %s", src, dst, exc)
+            with contextlib.suppress(OSError):
+                os.remove(dst)
             op["details"].append({"name": name, "status": f"error: {exc}"})
             op["failed"] += 1
     _finish_op(op)
@@ -551,10 +555,14 @@ def _move_worker(op: dict) -> None:
             op["details"].append({"name": os.path.basename(dst), "status": "ok", "src": src, "dst": dst})
             op["succeeded"] += 1
         except PermissionError:
+            with contextlib.suppress(OSError):
+                os.remove(dst)
             op["details"].append({"name": name, "status": "permission_denied"})
             op["failed"] += 1
         except Exception as exc:  # noqa: BLE001 — keep going with remaining items
             logger.error("Move failed %s → %s: %s", src, dst, exc)
+            with contextlib.suppress(OSError):
+                os.remove(dst)
             op["details"].append({"name": name, "status": f"error: {exc}"})
             op["failed"] += 1
     _finish_op(op)
@@ -2079,6 +2087,8 @@ class _ChunkStore:
         except (quota_service.QuotaExceededError, storage_quota.ShareQuotaExceededError):
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
+            with contextlib.suppress(OSError):
+                os.remove(dest_path)
             raise
 
         try:
@@ -2099,6 +2109,8 @@ class _ChunkStore:
             # Clean up temp file on failure
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
+            with contextlib.suppress(OSError):
+                os.remove(dest_path)
             raise RuntimeError(f"Failed to finalize upload: {exc}") from exc
 
     def remove(self, upload_id: str) -> None:
