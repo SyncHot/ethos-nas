@@ -572,7 +572,7 @@ async function loadConnectivity({ quiet = false } = {}) {
         const conn = await apiRequest('/api/network/connectivity');
         if (!_alive()) return;
         const changed = JSON.stringify(_conn) !== JSON.stringify(conn);
-        if (changed) {
+        if (changed || !quiet) {
             _conn = conn;
             _uplinkError = '';
             _renderConnectivity();
