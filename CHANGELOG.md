@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.10] - 2027-01-01
+
+### Changed
+
+- fix(files): atomic unique dest reservation cleanup (#1172)
+- chore(#1172): commit leftover ticket changes
+- test(files): improve unique_dest race test with content verification (#1172)
+- fix(files): atomic unique dest reservation (#1172)
+
 ## [2.113.9] - 2027-01-01
 
 ### Changed
