@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.2] - 2027-01-01
+
+### Changed
+
+- chore(#976): commit leftover ticket changes
+- fix(audit): use is-bad/is-warn/is-info for action tags (#976)
+
 ## [2.113.1] - 2027-01-01
 
 ### Changed
