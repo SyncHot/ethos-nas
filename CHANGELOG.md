@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.9] - 2027-01-01
+
+### Changed
+
+- fix(test): make sortable headers a11y test portable (#980)
+- chore(#980): commit leftover ticket changes
+- fix(a11y): make sortable table headers keyboard focusable (#980)
+
 ## [2.113.8] - 2027-01-01
 
 ### Changed
