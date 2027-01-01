@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.4] - 2027-01-01
+
+### Changed
+
+- chore(#943): commit leftover ticket changes
+- fix(docker): propagate 503 for unreachable daemon in pull/prune/volume endpoints (#943)
+
 ## [2.108.3] - 2027-01-01
 
 ### Changed
