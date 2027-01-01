@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.107.0] - 2027-01-01
+
+### Changed
+
+- chore(#944): commit leftover ticket changes
+- feat(docker): add GET /api/docker/stats endpoint (#944)
+
 ## [2.106.0] - 2027-01-01
 
 ### Changed
