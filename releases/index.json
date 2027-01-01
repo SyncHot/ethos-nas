@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T18:07:45+00:00",
+  "generated_at": "2027-01-01T19:44:39+00:00",
   "latest": {
-    "version": "2.113.6",
-    "git_sha": "1466a04b",
-    "git_sha_full": "1466a04b7f0a630e44acf4d7a3f6b79d57ef63f8",
-    "build": 2073,
-    "released_at": "2027-01-01T18:07:45+00:00",
-    "notes": "v2.113.6: chore(#978): commit leftover ticket changes; test(files): replace placeholder with Playwright a11y regression test (#978); chore(#978): commit leftover ticket changes",
-    "artifact": "dist/v2.113.6.tar.gz",
-    "sha256": "b9dd1584a6e46db8f2bd1ce9f031ba2f910b47865e0113b54cc0594582a1a55d",
-    "artifact_size": 14869355
+    "version": "2.113.7",
+    "git_sha": "3dda71af",
+    "git_sha_full": "3dda71af6c87d5a3a161dba9adae042c37b32fb4",
+    "build": 2082,
+    "released_at": "2027-01-01T19:44:39+00:00",
+    "notes": "v2.113.7: fix(files): annotate silent pass and restore pi-lens suppressions (#1171); fix(file_ops): remove unrelated pi-lens/pyright comments (#1171); chore(#1171): commit leftover ticket changes",
+    "artifact": "dist/v2.113.7.tar.gz",
+    "sha256": "baf9ffac41802653ae14f354ebf5a534ce2ede7360a3d1157f7fb77ef92f5f32",
+    "artifact_size": 14869837
   },
   "releases": [
+    {
+      "version": "2.113.7",
+      "git_sha": "3dda71af",
+      "git_sha_full": "3dda71af6c87d5a3a161dba9adae042c37b32fb4",
+      "build": 2082,
+      "released_at": "2027-01-01T19:44:39+00:00",
+      "notes": "v2.113.7: fix(files): annotate silent pass and restore pi-lens suppressions (#1171); fix(file_ops): remove unrelated pi-lens/pyright comments (#1171); chore(#1171): commit leftover ticket changes",
+      "artifact": "dist/v2.113.7.tar.gz",
+      "sha256": "baf9ffac41802653ae14f354ebf5a534ce2ede7360a3d1157f7fb77ef92f5f32",
+      "artifact_size": 14869837
+    },
     {
       "version": "2.113.6",
       "git_sha": "1466a04b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.102.2.tar.gz",
       "sha256": "33705595b5ec6d4377570d39cf9c6f54e8f1cd6c0332fe1532357728c394b7a2",
       "artifact_size": 14831441
-    },
-    {
-      "version": "2.102.1",
-      "git_sha": "89b323f1",
-      "git_sha_full": "89b323f1bdb0dd42d58fd6ee09ae997f16a3bdc0",
-      "build": 1962,
-      "released_at": "2026-12-31T23:16:23+00:00",
-      "notes": "v2.102.1: chore(#920): commit leftover ticket changes; fix(editor-ssh): replace smart quote in list_projects command and add regression test (#920)",
-      "artifact": "dist/v2.102.1.tar.gz",
-      "sha256": "1f3e3cd56accc36aa864b5109fc595f0b7433c23b20e4f0b33348d7922e1cc43",
-      "artifact_size": 14831353
     }
   ]
 }
