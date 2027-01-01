@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.14] - 2027-01-01
+
+### Changed
+
+- chore(#1128): commit leftover ticket changes
+- fix(auth): correct logout cookie path typo (#1128)
+
 ## [2.113.13] - 2027-01-01
 
 ### Changed
