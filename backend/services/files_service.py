@@ -1831,6 +1831,25 @@ class _ChunkStore:
             logger.error("Chunk append aborted for upload %s due to quota: %s", upload_id, exc)
             raise
 
+        # Session size budget: refuse uploads that exceed declared total_size
+        total_size = int(session.get("total_size") or 0)
+        if total_size > 0:
+            try:
+                current_size = os.path.getsize(session["_chunk_file"])
+            except OSError:
+                current_size = 0
+            if current_size + len(data) > total_size:
+                try:
+                    os.remove(session["_chunk_file"])
+                except OSError:
+                    pass
+                self._chunks.pop(upload_id, None)
+                logger.error(
+                    "Chunk append aborted for upload %s: size budget exceeded (%d + %d > %d)",
+                    upload_id, current_size, len(data), total_size,
+                )
+                raise ValueError(f"Upload size budget exceeded: {current_size + len(data)} > {total_size}")
+
         session["received"].add(chunk_index)
         # Append chunk data to the temp file (binary append mode)
         try:
