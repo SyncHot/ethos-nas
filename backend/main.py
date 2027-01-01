@@ -1037,15 +1037,50 @@ async def share_target_post(request: Request) -> dict:
     if not base_dir.is_dir():
         base_dir = Path("/tmp")
     base_dir.mkdir(parents=True, exist_ok=True)
-    from fastapi import UploadFile
+    from starlette.datastructures import UploadFile
+    MAX_SHARE_FILE_SIZE = 100 * 1024 * 1024  # 100 MiB
     for f in files:
         if isinstance(f, UploadFile) and f.filename:
-            dest = base_dir / f.filename
+            raw_name = f.filename
+            safe_name = os.path.basename(raw_name.replace("\\", "/"))
+            if not safe_name or safe_name in (".", ".."):
+                continue
+            dest = base_dir / safe_name
             if dest.exists():
-                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{f.filename}"
-            with open(dest, "wb") as out:
-                out.write(await f.read())
-            saved.append(str(dest))
+                dest = base_dir / f"{uuid.uuid4().hex[:8]}_{safe_name}"
+            try:
+                dest_resolved = Path(dest).resolve()
+                base_resolved = Path(base_dir).resolve()
+                if not dest_resolved.is_relative_to(base_resolved):
+                    continue
+            except Exception:
+                continue
+            tmp_dest = dest_resolved.with_name(dest_resolved.name + ".part")
+            bytes_written = 0
+            try:
+                with open(tmp_dest, "wb") as out:
+                    while True:
+                        chunk = await f.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        bytes_written += len(chunk)
+                        if bytes_written > MAX_SHARE_FILE_SIZE:
+                            try:
+                                os.remove(tmp_dest)
+                            except OSError:
+                                pass
+                            raise HTTPException(status_code=413, detail="File too large")
+                        out.write(chunk)
+                os.replace(tmp_dest, dest_resolved)
+                saved.append(str(dest_resolved))
+            except HTTPException:
+                raise
+            except Exception:
+                try:
+                    os.remove(tmp_dest)
+                except OSError:
+                    pass
+                continue
     download_added = False
     if url:
         # Simple direct download for URLs (text/URL share)
