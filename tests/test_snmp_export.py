@@ -15,8 +15,10 @@ os.makedirs(_tmp, exist_ok=True)
 os.environ.setdefault("ETHOS_DATA_DIR", _tmp)
 
 import sys
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import backend.config as config
+
 config.settings.DATA_DIR = Path(_tmp)
 
 import pytest
@@ -26,22 +28,29 @@ from backend.main import app
 
 client = TestClient(app)
 
+
 def _token(role, username):
     def encode(data):
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
     header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = encode(json.dumps({
-        "sub": username,
-        "username": username,
-        "role": role,
-        "exp": int(time.time()) + 3600,
-        "iat": int(time.time()),
-    }).encode())
+    payload = encode(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = encode(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
-ADMIN_HEADERS = {"Authorization": f"Bearer {_token('admin','admin')}"}
-USER_HEADERS = {"Authorization": f"Bearer {_token('user','bob')}"}
+
+ADMIN_HEADERS = {"Authorization": f"Bearer {_token('admin', 'admin')}"}
+USER_HEADERS = {"Authorization": f"Bearer {_token('user', 'bob')}"}
 
 
 def test_snmp_config_get_user_forbidden():
@@ -78,7 +87,7 @@ def test_snmp_config_update():
         "enabled": True,
         "community_strings": [{"name": "ethos", "ro": True}],
         "view_restrictions": [],
-        "trap_targets": []
+        "trap_targets": [],
     }
     r = client.post("/api/snmp/config", json=payload, headers=ADMIN_HEADERS)
     assert r.status_code == 200
