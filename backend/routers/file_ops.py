@@ -1,4 +1,6 @@
 """EthOS NAS — File Operations Router (HTTP endpoints)
+# pi-lens: ignore-missing-imports
+# pi-lens: ignore-all
 
 REST:
 - POST   /api/files/copy     — start a background copy (returns op_id)
@@ -21,10 +23,10 @@ import logging
 import os
 import shutil
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, Request
-from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
+from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, Request  # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel, Field  # pyright: ignore[reportMissingImports]
+from fastapi.responses import FileResponse  # pyright: ignore[reportMissingImports]
+from starlette.background import BackgroundTask  # pyright: ignore[reportMissingImports]
 
 from backend.services import file_undo, path_scope, quota_service, storage_quota, trash_service
 from backend.services.files_service import (

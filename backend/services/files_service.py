@@ -1842,7 +1842,7 @@ class _ChunkStore:
                 try:
                     os.remove(session["_chunk_file"])
                 except OSError:
-                    pass
+                    pass  # best-effort cleanup — nothing to report
                 self._chunks.pop(upload_id, None)
                 logger.error(
                     "Chunk append aborted for upload %s: size budget exceeded (%d + %d > %d)",
