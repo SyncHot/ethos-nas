@@ -137,7 +137,16 @@ def _initial_state():
     bonds = [{"name": "bond0", "mode": "active-backup", "slaves": ["eth0", "eth1"], "mtu": 1500}]
     vlans = [{"name": "vlan100", "parent": "eth0", "vid": 100, "mtu": 1500}]
     routes = [{"id": "r1", "dst": "10.0.0.0/24", "gateway": "192.168.1.1", "dev": "eth0"}]
-    return {"conn": conn, "scan": scan, "peers": peers, "bonds": bonds, "vlans": vlans, "routes": routes, "fail_scan": False, "saved_fail_once": set()}
+    return {
+        "conn": conn,
+        "scan": scan,
+        "peers": peers,
+        "bonds": bonds,
+        "vlans": vlans,
+        "routes": routes,
+        "fail_scan": False,
+        "saved_fail_once": set(),
+    }
 
 
 def _state_after_connect(state, ssid, security):
@@ -659,9 +668,9 @@ def main() -> int:
                 page_adv.on("pageerror", lambda e: adv_errors.append(str(e)))
                 _open_network(page_adv, base, state_adv, requests=adv_requests)
                 page_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
-                check("admin sees Add bond button", page_adv.locator('#netBondsAdd').count() == 1)
-                check("admin sees Add VLAN button", page_adv.locator('#netVlansAdd').count() == 1)
-                check("admin sees Add route button", page_adv.locator('#netRoutesAdd').count() == 1)
+                check("admin sees Add bond button", page_adv.locator("#netBondsAdd").count() == 1)
+                check("admin sees Add VLAN button", page_adv.locator("#netVlansAdd").count() == 1)
+                check("admin sees Add route button", page_adv.locator("#netRoutesAdd").count() == 1)
                 check("bond row has Delete button", page_adv.locator('[data-action="bond-delete"]').count() == 1)
                 check("vlan row has Delete button", page_adv.locator('[data-action="vlan-delete"]').count() == 1)
                 check("route row has Delete button", page_adv.locator('[data-action="route-delete"]').count() == 1)
@@ -674,9 +683,16 @@ def main() -> int:
                 page_user_adv.on("pageerror", lambda e: user_errors_adv.append(str(e)))
                 _open_network(page_user_adv, base, state_user_adv, role="user", requests=user_requests_adv)
                 page_user_adv.wait_for_selector('[data-testid="net-bonds-card"]', timeout=10000)
-                check("non-admin does not see Add bond button", page_user_adv.locator('#netBondsAdd').count() == 0)
-                check("non-admin does not see Delete buttons", page_user_adv.locator('[data-action="bond-delete"]').count() == 0)
-                check("no unexpected JS errors in advanced UI flow", not adv_errors and not user_errors_adv, str((adv_errors + user_errors_adv)[:3]))
+                check("non-admin does not see Add bond button", page_user_adv.locator("#netBondsAdd").count() == 0)
+                check(
+                    "non-admin does not see Delete buttons",
+                    page_user_adv.locator('[data-action="bond-delete"]').count() == 0,
+                )
+                check(
+                    "no unexpected JS errors in advanced UI flow",
+                    not adv_errors and not user_errors_adv,
+                    str((adv_errors + user_errors_adv)[:3]),
+                )
                 ctx_adv.close()
                 ctx_user_adv.close()
 
