@@ -469,16 +469,18 @@ async def docker_stats(names: Optional[str] = Query(None)) -> dict:
     stats_list = []
     for c in containers:
         if c.status != "running":
-            stats_list.append({
-                "name": c.name,
-                "id": c.short_id,
-                "cpu_percent": 0.0,
-                "mem_usage": None,
-                "mem_limit": None,
-                "mem_percent": None,
-                "net_rx_bytes": 0,
-                "net_tx_bytes": 0,
-            })
+            stats_list.append(
+                {
+                    "name": c.name,
+                    "id": c.short_id,
+                    "cpu_percent": 0.0,
+                    "mem_usage": None,
+                    "mem_limit": None,
+                    "mem_percent": None,
+                    "net_rx_bytes": 0,
+                    "net_tx_bytes": 0,
+                }
+            )
             continue
         try:
             # docker-py returns a generator for stream=True; we pull the first snapshot
@@ -509,15 +511,17 @@ async def docker_stats(names: Optional[str] = Query(None)) -> dict:
         net_rx = sum(int(v.get("rx_bytes", 0) or 0) for v in networks.values())
         net_tx = sum(int(v.get("tx_bytes", 0) or 0) for v in networks.values())
 
-        stats_list.append({
-            "name": c.name,
-            "id": c.short_id,
-            "cpu_percent": cpu_percent,
-            "mem_usage": mem_usage,
-            "mem_limit": mem_limit,
-            "mem_percent": mem_percent,
-            "net_rx_bytes": net_rx,
-            "net_tx_bytes": net_tx,
-        })
+        stats_list.append(
+            {
+                "name": c.name,
+                "id": c.short_id,
+                "cpu_percent": cpu_percent,
+                "mem_usage": mem_usage,
+                "mem_limit": mem_limit,
+                "mem_percent": mem_percent,
+                "net_rx_bytes": net_rx,
+                "net_tx_bytes": net_tx,
+            }
+        )
 
     return {"stats": stats_list}

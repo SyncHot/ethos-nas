@@ -65,6 +65,7 @@ class MockContainer:
                 "memory_stats": {"usage": 512 * 1024 * 1024, "limit": 1024 * 1024 * 1024},
                 "networks": {"eth0": {"rx_bytes": 12_345, "tx_bytes": 67_890}},
             }
+
         return gen()
 
 
@@ -148,7 +149,7 @@ def main() -> int:
     docker_router._get_docker = original
 
     failed = [n for n, ok, _ in results if not ok]
-    print(f"\n{len(results)-len(failed)}/{len(results)} checks passed")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 1 if failed else 0
 
 
