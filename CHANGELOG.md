@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.108.3] - 2027-01-01
+
+### Changed
+
+- chore(#949): commit leftover ticket changes
+- fix(network): prevent WoL API call for non-admin (#949)
+
 ## [2.108.2] - 2027-01-01
 
 ### Changed
