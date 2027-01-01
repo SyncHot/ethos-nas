@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.3] - 2027-01-01
+
+### Changed
+
+- fix(network): a11y labels, canvas aria, inline styles removal, WoL retry+colspan (#952)
+
 ## [2.113.2] - 2027-01-01
 
 ### Changed
