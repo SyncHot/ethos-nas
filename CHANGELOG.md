@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.110.0] - 2027-01-01
+
+### Changed
+
+- fix(network): raise frontend size budget for network.js to accommodate top talkers panel (#958)
+- chore(#958): commit leftover ticket changes
+- feat(network): add top talkers panel with 1h/24h/7d windows and raise minutes limit to 10080 (#958)
+
 ## [2.109.0] - 2027-01-01
 
 ### Changed
