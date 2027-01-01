@@ -157,6 +157,15 @@ The Network app now exposes a **Bandwidth limits** card under Interfaces/Advance
 - Non-admin users see read-only state.
 - API: `GET /api/network/qos` (auth), `PUT /api/network/qos/{iface}` and `DELETE /api/network/qos/{iface}` (admin).
 
+## Top talkers (traffic accounting)
+
+The Network app now shows a **Top talkers** panel in the Overview section, powered by the existing traffic accounting service (`backend/services/traffic_accounting_service.py`).
+- The panel displays top 5 devices (IP/MAC, RX/TX totals) and top 5 shares (SMB/NFS) aggregated over the selected window: 1 h (`minutes=60`), 24 h (`minutes=1440`) or 7 dni (`minutes=10080`).
+- Data source is `GET /api/network/traffic/devices?minutes=...` (read-only for any authenticated user). The router limit for `minutes` was raised to 10080.
+- States: loading skeleton, empty "collecting samples" when no samples exist yet, error with Retry button.
+- The panel is read-only for all logged-in users; no admin check is applied.
+- Traffic accounting samples are stored in `<DATA_DIR>/traffic_accounting.json` with ~7-day retention (interval 5 min, `_MAX_SAMPLES=2016`).
+
 ## Environment and tests
 
 - `ETHOS_NETWORK_HELPER` / `ETHOS_NETWORK_VIA_SUDO` allow tests to point at a fixture helper and run it

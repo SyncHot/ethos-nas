@@ -425,6 +425,38 @@ def part_a2(token) -> int:
     if not check("history minutes<1 → 422 (query validation)", code == 422):
         failures += 1
 
+    # Traffic accounting endpoints
+    code, data = api("GET", "/api/network/traffic/devices?minutes=10080", token)
+    if not check(
+        "GET /traffic/devices with minutes=10080 → 200",
+        code == 200 and isinstance(data, dict) and "devices" in data and "shares" in data,
+        f"HTTP {code}",
+    ):
+        failures += 1
+    else:
+        if not check(
+            "traffic devices response shape",
+            isinstance(data.get("devices"), list) and isinstance(data.get("shares"), list)
+            and "samples_count" in data and "now" in data,
+            json.dumps(data)[:200],
+        ):
+            failures += 1
+
+    code, data = api("GET", "/api/network/traffic/shares?minutes=10080", token)
+    if not check(
+        "GET /traffic/shares with minutes=10080 → 200",
+        code == 200 and isinstance(data, dict) and "shares" in data,
+        f"HTTP {code}",
+    ):
+        failures += 1
+    else:
+        if not check(
+            "traffic shares response shape",
+            isinstance(data.get("shares"), list) and "samples_count" in data and "now" in data,
+            json.dumps(data)[:200],
+        ):
+            failures += 1
+
     return failures
 
 

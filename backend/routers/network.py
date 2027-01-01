@@ -200,7 +200,7 @@ async def stats_history(
 
 @router.get("/traffic/devices")
 async def traffic_devices(
-    minutes: int = Query(default=60, ge=1, le=720),
+    minutes: int = Query(default=60, ge=1, le=10080),
 ) -> dict:
     """Top talkers per device (IP/MAC) aggregated over last `minutes`."""
     from backend.services import traffic_accounting_service as tas
@@ -210,7 +210,7 @@ async def traffic_devices(
 
 @router.get("/traffic/shares")
 async def traffic_shares(
-    minutes: int = Query(default=60, ge=1, le=720),
+    minutes: int = Query(default=60, ge=1, le=10080),
 ) -> dict:
     """Per-share traffic counters (SMB/NFS) aggregated over last `minutes`."""
     from backend.services import traffic_accounting_service as tas

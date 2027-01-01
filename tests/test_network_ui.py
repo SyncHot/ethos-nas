@@ -233,6 +233,10 @@ def _install_routes(page, state, role="admin", requests=None):
             return ok({"gateway": {"ip": "192.168.1.1", "interface": "enp3s0"}, "dns_servers": ["1.1.1.1"]})
         if path == "/api/network/stats/history":
             return ok({"samples": []})
+        if path == "/api/network/traffic/devices":
+            return ok({"devices": [{"ip": "192.168.1.10", "mac": "aa:bb:cc:dd:ee:11", "rx_total": 123456, "tx_total": 654321}, {"ip": "192.168.1.20", "mac": "aa:bb:cc:dd:ee:22", "rx_total": 200000, "tx_total": 100000}], "shares": [{"name": "share1", "rx_total": 50000, "tx_total": 60000}, {"name": "share2", "rx_total": 40000, "tx_total": 30000}], "samples_count": 5, "now": 1700000000})
+        if path == "/api/network/traffic/shares":
+            return ok({"shares": [{"name": "share1", "rx_total": 50000, "tx_total": 60000}, {"name": "share2", "rx_total": 40000, "tx_total": 30000}], "samples_count": 5, "now": 1700000000})
         if path == "/api/network/peers":
             return ok(state["peers"])
         if path == "/api/network/bonds":
@@ -366,6 +370,34 @@ def main() -> int:
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 _open_network(page, base, state, requests=requests)
                 page.wait_for_selector('[data-testid="net-wifi-table"]', timeout=15000)
+
+                # Top talkers panel checks
+                check(
+                    "top talkers card rendered",
+                    page.locator('[data-testid="net-top-talkers-card"]').count() == 1,
+                )
+                check(
+                    "top talkers window buttons present",
+                    page.locator('[data-testid="net-top-talkers-win-60"]').count() == 1
+                    and page.locator('[data-testid="net-top-talkers-win-1440"]').count() == 1
+                    and page.locator('[data-testid="net-top-talkers-win-10080"]').count() == 1,
+                )
+                # Verify default window is 1 h
+                cls = page.locator('[data-testid="net-top-talkers-win-60"]').first.get_attribute("class") or ""
+                check(
+                    "top talkers default window highlighted",
+                    "primary" in cls,
+                )
+                # Wait for data to load
+                wait_for_js(page, "() => document.querySelector('[data-testid=\"net-top-devices-table\"]') !== null", timeout=15000)
+                check(
+                    "top devices table rendered",
+                    page.locator('[data-testid="net-top-devices-table"]').count() == 1,
+                )
+                check(
+                    "top shares table rendered",
+                    page.locator('[data-testid="net-top-shares-table"]').count() == 1,
+                )
 
                 active = page.locator('[data-testid="net-uplink-active"]').inner_text()
                 preferred = page.locator('[data-testid="net-uplink-preferred"]').inner_text()

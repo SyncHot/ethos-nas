@@ -16,6 +16,7 @@ let _ifaceStop = null;
 let _connStop = null;
 let _lastIfaces = null;
 let _thruMinutes = 30;
+let _topTalkersMinutes = 60;
 let _conn = null;
 let _wifiData = null;
 let _wifiError = '';
@@ -102,6 +103,7 @@ async function loadInterfaces() {
 
         _setHtml(content, `
             ${_throughputCard()}
+            ${_topTalkersCard()}
             ${_connectionCard(netStatus)}
             ${_uplinkCard()}
             ${_wifiCard()}
@@ -149,6 +151,7 @@ async function loadInterfaces() {
         loadRoutes();
         loadQos();
         await loadThroughput(isCurrent);
+        loadTopTalkers();
         if (!isCurrent()) return;
         shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
     } catch (err) {
@@ -664,6 +667,21 @@ function _throughputCard() {
     </section>`;
 }
 
+function _topTalkersCard() {
+    const windows = [[60, '1 h'], [1440, '24 h'], [10080, '7 dni']];
+    return `<section class="ui-panel" data-testid="net-top-talkers-card">
+        <div class="ui-toolbar">
+            <h2>Top talkers</h2>
+            <div class="ui-row">
+                <span id="netTopTalkersMeta" class="ui-muted mono">—</span>
+                ${windows.map(([minutes, label]) => `<button class="ui-btn small${minutes === _topTalkersMinutes ? ' primary' : ''}"
+                    data-top-talkers-window="${minutes}" data-testid="net-top-talkers-win-${minutes}">${label}</button>`).join('')}
+            </div>
+        </div>
+        <div class="ui-panel-body" id="netTopTalkersBody">${skeletonRows(6)}</div>
+    </section>`;
+}
+
 function _wireThroughputWindow(content) {
     content.querySelectorAll('[data-window]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -672,6 +690,18 @@ function _wireThroughputWindow(content) {
                 other.classList.toggle('primary', other === button);
             });
             loadThroughput();
+        });
+    });
+}
+
+function _wireTopTalkersWindow(content) {
+    content.querySelectorAll('[data-top-talkers-window]').forEach((button) => {
+        button.addEventListener('click', () => {
+            _topTalkersMinutes = Number(button.dataset.topTalkersWindow) || 60;
+            content.querySelectorAll('[data-top-talkers-window]').forEach((other) => {
+                other.classList.toggle('primary', other === button);
+            });
+            loadTopTalkers();
         });
     });
 }
@@ -832,6 +862,69 @@ async function loadThroughput() {
     await draw();
     if (!_alive()) return;
     _thruStop = poll(draw, 30_000, { appId: 'network', immediate: false, name: 'network-draw' });
+}
+
+async function loadTopTalkers() {
+    if (!_alive()) return;
+    const body = shell.view.querySelector('#netTopTalkersBody');
+    if (!body) return;
+    try {
+        const data = await apiRequest(`/api/network/traffic/devices?minutes=${_topTalkersMinutes}`);
+        if (!_alive()) return;
+        const devices = Array.isArray(data.devices) ? data.devices : [];
+        const shares = Array.isArray(data.shares) ? data.shares : [];
+        const samplesCount = data.samples_count || 0;
+        const meta = shell.view.querySelector('#netTopTalkersMeta');
+        if (meta) {
+            meta.textContent = samplesCount ? `${samplesCount} sample${samplesCount === 1 ? '' : 's'}` : 'collecting…';
+        }
+        const topDevices = devices.slice(0, 5);
+        const topShares = shares.slice(0, 5);
+        if (samplesCount === 0) {
+            body.innerHTML = emptyState({ icon: 'network', title: 'Collecting samples', hint: 'Traffic accounting is gathering data. Top talkers will appear once enough samples are collected.' });
+            return;
+        }
+        const deviceRows = topDevices.map(d => {
+            const rx = formatBytes(d.rx_total || 0);
+            const tx = formatBytes(d.tx_total || 0);
+            return `<tr data-testid="net-top-device-row-${escapeAttr(d.ip)}">
+                <td class="mono">${escapeHtml(d.ip || '—')} ${d.mac ? `<span class="ui-muted">(${escapeHtml(d.mac)})</span>` : ''}</td>
+                <td class="num">${escapeHtml(rx)}</td>
+                <td class="num">${escapeHtml(tx)}</td>
+            </tr>`;
+        }).join('');
+        const shareRows = topShares.map(s => {
+            const rx = formatBytes(s.rx_total || 0);
+            const tx = formatBytes(s.tx_total || 0);
+            return `<tr data-testid="net-top-share-row-${escapeAttr(s.name)}">
+                <td class="mono">${escapeHtml(s.name || '—')}</td>
+                <td class="num">${escapeHtml(rx)}</td>
+                <td class="num">${escapeHtml(tx)}</td>
+            </tr>`;
+        }).join('');
+        body.innerHTML = `
+            <div class="ui-row" style="gap:16px;flex-wrap:wrap;">
+                <div style="flex:1 1 320px;min-width:280px;">
+                    <h3 class="ui-h3" style="margin:0 0 8px;">Top devices</h3>
+                    <div class="ui-table-wrap"><table class="ui-table" data-testid="net-top-devices-table">
+                        <thead><tr><th>IP / MAC</th><th class="num">RX</th><th class="num">TX</th></tr></thead>
+                        <tbody>${deviceRows || `<tr><td colspan="3" class="ui-muted">No devices yet</td></tr>`}</tbody>
+                    </table></div>
+                </div>
+                <div style="flex:1 1 320px;min-width:280px;">
+                    <h3 class="ui-h3" style="margin:0 0 8px;">Top shares</h3>
+                    <div class="ui-table-wrap"><table class="ui-table" data-testid="net-top-shares-table">
+                        <thead><tr><th>Name</th><th class="num">RX</th><th class="num">TX</th></tr></thead>
+                        <tbody>${shareRows || `<tr><td colspan="3" class="ui-muted">No shares yet</td></tr>`}</tbody>
+                    </table></div>
+                </div>
+            </div>`;
+    } catch (err) {
+        logError('Network: top talkers unavailable', err?.detail || err?.message);
+        if (!body) return;
+        body.innerHTML = errorState({ detail: err?.detail || err?.message || 'Unknown error' });
+        wireStateActions(body, { retry: () => loadTopTalkers() });
+    }
 }
 
 // ── DDNS + Wake-on-LAN cards (ticket 621, EPIC 613; moved from Settings → Remote/Power) ──
