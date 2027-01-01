@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T17:14:48+00:00",
+  "generated_at": "2027-01-01T17:32:02+00:00",
   "latest": {
-    "version": "2.113.4",
-    "git_sha": "dd4812e1",
-    "git_sha_full": "dd4812e15aad9096bed56902d698baead58c5755",
-    "build": 2063,
-    "released_at": "2027-01-01T17:14:48+00:00",
-    "notes": "v2.113.4: fix(a11y): restore focus and trap Tab in command palette (#977)",
-    "artifact": "dist/v2.113.4.tar.gz",
-    "sha256": "64ac9a5ce5b3ce6a210bf55ad5429e9fcbf13a89bec5d6232e859db05e8fabb5",
-    "artifact_size": 14867844
+    "version": "2.113.5",
+    "git_sha": "a08c378f",
+    "git_sha_full": "a08c378f983fcd61655fdf21ca4eed54d31b947c",
+    "build": 2067,
+    "released_at": "2027-01-01T17:32:02+00:00",
+    "notes": "v2.113.5: chore(#979): commit leftover ticket changes; fix(logs): add aria-pressed and aria-current for a11y (#979)",
+    "artifact": "dist/v2.113.5.tar.gz",
+    "sha256": "e7a0ca1e7efa12dcb2f8d0cd8c43279037ff29c48dc6929cd66512888c9028d2",
+    "artifact_size": 14868330
   },
   "releases": [
+    {
+      "version": "2.113.5",
+      "git_sha": "a08c378f",
+      "git_sha_full": "a08c378f983fcd61655fdf21ca4eed54d31b947c",
+      "build": 2067,
+      "released_at": "2027-01-01T17:32:02+00:00",
+      "notes": "v2.113.5: chore(#979): commit leftover ticket changes; fix(logs): add aria-pressed and aria-current for a11y (#979)",
+      "artifact": "dist/v2.113.5.tar.gz",
+      "sha256": "e7a0ca1e7efa12dcb2f8d0cd8c43279037ff29c48dc6929cd66512888c9028d2",
+      "artifact_size": 14868330
+    },
     {
       "version": "2.113.4",
       "git_sha": "dd4812e1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.102.0.tar.gz",
       "sha256": "46b7b37486587f343f416c3c45b4c5bb75a8f62a64b81eaf22236c8f822755a3",
       "artifact_size": 14831315
-    },
-    {
-      "version": "2.101.0",
-      "git_sha": "c9209273",
-      "git_sha_full": "c920927304735f4aec07dfccbcafaa2eaf10f414",
-      "build": 1948,
-      "released_at": "2026-12-31T21:48:30+00:00",
-      "notes": "v2.101.0: feat(remote-access): replace placeholder UI test with real behavioral test (#696); chore(#696): commit leftover ticket changes; fix(test): relax loading placeholder check for flaky UI test (#696)",
-      "artifact": "dist/v2.101.0.tar.gz",
-      "sha256": "d6daf335e50ff172431b3b532793f47173b8559a7b509b1048bddc8f2be66061",
-      "artifact_size": 14826662
     }
   ]
 }
