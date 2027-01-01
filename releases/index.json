@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T07:42:38+00:00",
+  "generated_at": "2027-01-01T08:36:29+00:00",
   "latest": {
-    "version": "2.103.0",
-    "git_sha": "88d12fa0",
-    "git_sha_full": "88d12fa0c21b9bd7af33007abea600859fdcff4f",
-    "build": 1970,
-    "released_at": "2027-01-01T07:42:38+00:00",
-    "notes": "v2.103.0: chore(#918): commit leftover ticket changes; feat(usb): auto-provision XFS/BTRFS baseline packages (#918)",
-    "artifact": "dist/v2.103.0.tar.gz",
-    "sha256": "7ca3925773fe9f3dc00b12649b643f16e406f380b5c7be886ebf89647b531e45",
-    "artifact_size": 14832335
+    "version": "2.104.0",
+    "git_sha": "3b837e0d",
+    "git_sha_full": "3b837e0d9b4362c9e4bf148a85a997a0b7d12172",
+    "build": 1983,
+    "released_at": "2027-01-01T08:36:29+00:00",
+    "notes": "v2.104.0: chore(#663): commit leftover ticket changes; test(shares): add real behavioral tests for vfs_fruit default (#663); test(shares): replace placeholder test with real behavioral test for vfs_fruit default (#663)",
+    "artifact": "dist/v2.104.0.tar.gz",
+    "sha256": "203ad0dfaa9a94676d32d8a75a0b6d96911dff1a5a042972b74910f77c6ef1c1",
+    "artifact_size": 14833698
   },
   "releases": [
+    {
+      "version": "2.104.0",
+      "git_sha": "3b837e0d",
+      "git_sha_full": "3b837e0d9b4362c9e4bf148a85a997a0b7d12172",
+      "build": 1983,
+      "released_at": "2027-01-01T08:36:29+00:00",
+      "notes": "v2.104.0: chore(#663): commit leftover ticket changes; test(shares): add real behavioral tests for vfs_fruit default (#663); test(shares): replace placeholder test with real behavioral test for vfs_fruit default (#663)",
+      "artifact": "dist/v2.104.0.tar.gz",
+      "sha256": "203ad0dfaa9a94676d32d8a75a0b6d96911dff1a5a042972b74910f77c6ef1c1",
+      "artifact_size": 14833698
+    },
     {
       "version": "2.103.0",
       "git_sha": "88d12fa0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.93.17.tar.gz",
       "sha256": "2ec346a149b566a84e5d5878cd0d5719cf6c4e9b18c9e6f320ede6bcee5523e2",
       "artifact_size": 14792088
-    },
-    {
-      "version": "2.93.16",
-      "git_sha": "13002194",
-      "git_sha_full": "13002194955e0ef07c981a6efd6e81062b9e35c2",
-      "build": 16,
-      "released_at": "2026-12-31T03:23:28+00:00",
-      "notes": "Auto-release for ticket #52363",
-      "artifact": "dist/v2.93.16.tar.gz",
-      "sha256": "7d843712b6ca5ce605adaa92745166878322c3210723c98adb4bd69814549d1a",
-      "artifact_size": 14787232
     }
   ]
 }
