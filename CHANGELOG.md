@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.0] - 2027-01-01
+
+### Changed
+
+- chore(#954): commit leftover ticket changes
+- feat(network): classify interfaces, hide virtual, sort physical first (#954)
+
 ## [2.112.0] - 2027-01-01
 
 ### Changed
