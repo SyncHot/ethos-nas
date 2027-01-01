@@ -86,6 +86,7 @@ require an **admin** (`403 {"detail": "Admin access required"}` for non-admin). 
 
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
+| `GET` | `/api/network/interfaces` | — | `{interfaces:[{name,status,speed_mbps,ipv4,mac,bytes_sent,bytes_recv,bytes_sent_human,bytes_recv_human,packets_sent,packets_recv,errors_in,errors_out,drops_in,drops_out,kind,virtual}], total}` |
 | `GET` | `/api/network/connectivity` | — | `{available, backend, reason, preferred, active_uplink, wired, wifi, last_ssid}` |
 | `GET` | `/api/network/peers?refresh=1` | — (read-only for any logged-in user) | `{available, reason, peers:[{hostname, address, port, url, version, self}], scanned_at, cached}` |
 | `GET` | `/api/network/wifi/networks?refresh=1` | admin | `{available, backend, reason, networks:[{ssid, signal, security, security_label, connected, saved}], scanned_at, cached}` |

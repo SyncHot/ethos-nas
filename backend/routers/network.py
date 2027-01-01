@@ -29,6 +29,7 @@ from backend.routers.auth import require_admin
 from backend.services import network_manager_service as netmgr
 from backend.services import network_config_service as netcfg
 from backend.services import network_qos_service as qos
+from backend.services.net_utils import classify_interface
 
 logger = logging.getLogger("ethos-nas.routers.network")
 router = APIRouter()
@@ -60,6 +61,7 @@ def _get_interfaces() -> list[dict]:
         )
         stat = stats.get(name)
         nic_io = io.get(name)
+        classification = classify_interface(name)
         interfaces.append(
             {
                 "name": name,
@@ -77,11 +79,19 @@ def _get_interfaces() -> list[dict]:
                 "errors_out": nic_io.errout if nic_io else 0,
                 "drops_in": nic_io.dropin if nic_io else 0,
                 "drops_out": nic_io.dropout if nic_io else 0,
+                "kind": classification["kind"],
+                "virtual": classification["virtual"],
             }
         )
 
-    # Sort: up first, then alphabetical
-    interfaces.sort(key=lambda i: (0 if i["status"] == "up" else 1, i["name"]))
+    # Sort: physical interfaces first, then by name (up/down preserved as secondary)
+    def sort_key(i: dict):
+        is_physical = 0 if i.get("kind") == "physical" else 1
+        # Keep up-first within each group for usability
+        status_rank = 0 if i.get("status") == "up" else 1
+        return (is_physical, status_rank, i["name"])
+
+    interfaces.sort(key=sort_key)
     return interfaces
 
 

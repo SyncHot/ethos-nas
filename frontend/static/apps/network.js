@@ -28,6 +28,7 @@ let _uplinkError = '';
 let _mutationBusy = false;
 let _busySsid = '';
 let _peersData = null;
+let _showVirtual = false;
 
 const SECTIONS = [
     { id: 'overview', label: 'Overview', title: 'Network Overview', subtitle: 'Throughput, connection and EthOS servers.', testId: 'sec-tab-overview' },
@@ -159,7 +160,9 @@ async function loadInterfacesSection(isCurrent) {
             }),
         ]);
         if (!isCurrent()) return;
-        const interfaces = Array.isArray(data) ? data : (data.interfaces || []);
+        const allInterfaces = Array.isArray(data) ? data : (data.interfaces || []);
+        const visibleInterfaces = _showVirtual ? allInterfaces : allInterfaces.filter(i => !i.virtual);
+        const interfaces = visibleInterfaces;
         const rows = interfaces.map((iface) => {
             const up = iface.status === 'up';
             const rx = iface.bytes_recv_human || (iface.rx_bytes != null ? formatBytes(iface.rx_bytes) : '—');
@@ -183,11 +186,12 @@ async function loadInterfacesSection(isCurrent) {
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
-                    <span class="ui-tag">${interfaces.length} interface${interfaces.length === 1 ? '' : 's'}</span>
+                    <span class="ui-tag">${visibleInterfaces.length} of ${allInterfaces.length} interface${allInterfaces.length === 1 ? '' : 's'}</span>
+                    ${!_showVirtual && allInterfaces.filter(i => i.virtual).length > 0 ? `<button class="ui-btn small" data-toggle-virtual data-testid="net-toggle-virtual">Show virtual interfaces (${allInterfaces.filter(i => i.virtual).length})</button>` : ''}
                     <button class="ui-btn small" data-refresh-ifaces data-testid="net-refresh-ifaces">Refresh</button>
                 </div>
             </div>
-            ${interfaces.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table" data-testid="net-interfaces-table">
+            ${visibleInterfaces.length ? `<div class="ui-panel"><div class="ui-table-wrap"><table class="ui-table" data-testid="net-interfaces-table">
                     <thead><tr><th>Interface</th><th>IP</th><th>MAC</th><th>Status</th><th>Speed</th><th class="num">RX</th><th class="num">TX</th><th class="num">Errors</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table></div></div>`
@@ -196,11 +200,11 @@ async function loadInterfacesSection(isCurrent) {
         _wireInterfaceActions(view);
         _wireConnectivityActions(view);
         applyBarWidths(view);
-        _lastIfaces = { t: Date.now(), map: _ifaceCounters(interfaces) };
+        _lastIfaces = { t: Date.now(), map: _ifaceCounters(allInterfaces) };
         _startIfaceRates();
         _startConnectivityPolling();
         loadConnectivity();
-        shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
+        shell.setStatus(`${visibleInterfaces.length} interface(s)`, 'ok');
     } catch (err) {
         if (!isCurrent()) return;
         _setHtml(view, errorState({ detail: err?.detail || err?.message || 'Unknown error' }));
@@ -278,7 +282,9 @@ async function loadInterfaces() {
         ]);
         if (!isCurrent()) return;
 
-        const interfaces = Array.isArray(data) ? data : (data.interfaces || []);
+        const allInterfaces = Array.isArray(data) ? data : (data.interfaces || []);
+        const visibleInterfaces = _showVirtual ? allInterfaces : allInterfaces.filter(i => !i.virtual);
+        const interfaces = visibleInterfaces;
         const rows = interfaces.map((iface) => {
             const up = iface.status === 'up';
             const rx = iface.bytes_recv_human || (iface.rx_bytes != null ? formatBytes(iface.rx_bytes) : '—');
@@ -312,7 +318,8 @@ async function loadInterfaces() {
             <div class="ui-toolbar">
                 <h2>Interfaces</h2>
                 <div class="ui-row">
-                    <span class="ui-tag">${interfaces.length} interface${interfaces.length === 1 ? '' : 's'}</span>
+                    <span class="ui-tag">${visibleInterfaces.length} of ${allInterfaces.length} interface${allInterfaces.length === 1 ? '' : 's'}</span>
+                    ${!_showVirtual && allInterfaces.filter(i => i.virtual).length > 0 ? `<button class="ui-btn small" data-toggle-virtual data-testid="net-toggle-virtual">Show virtual interfaces (${allInterfaces.filter(i => i.virtual).length})</button>` : ''}
                     <button class="ui-btn small" data-refresh-ifaces data-testid="net-refresh-ifaces">Refresh</button>
                 </div>
             </div>
@@ -332,7 +339,7 @@ async function loadInterfaces() {
         _wireConnectivityActions(content);
         _wirePeersActions(content);
         applyBarWidths(content);
-        _lastIfaces = { t: Date.now(), map: _ifaceCounters(interfaces) };
+        _lastIfaces = { t: Date.now(), map: _ifaceCounters(allInterfaces) };
         _startIfaceRates();
         _startConnectivityPolling();
         loadConnectivity();
@@ -350,7 +357,7 @@ async function loadInterfaces() {
         await loadThroughput(isCurrent);
         loadTopTalkers();
         if (!isCurrent()) return;
-        shell.setStatus(`${interfaces.length} interface(s)`, 'ok');
+        shell.setStatus(`${visibleInterfaces.length} interface(s)`, 'ok');
     } catch (err) {
         if (!isCurrent()) return;
         // #99: the error card replaces the whole view (the toolbar Refresh goes
@@ -908,6 +915,10 @@ function _wireTopTalkersWindow(content) {
 
 function _wireInterfaceActions(content) {
     content.querySelector('[data-refresh-ifaces]')?.addEventListener('click', () => loadInterfaces());
+    content.querySelector('[data-toggle-virtual]')?.addEventListener('click', () => {
+        _showVirtual = true;
+        loadInterfacesSection(() => true);
+    });
     content.querySelector('[data-open-firewall]')?.addEventListener('click', () => window.openApp?.('security'));
     content.querySelectorAll('[data-copy]').forEach((button) => {
         button.addEventListener('click', async () => {
