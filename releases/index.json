@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T06:05:11+00:00",
+  "generated_at": "2027-01-02T06:20:02+00:00",
   "latest": {
-    "version": "2.113.38",
-    "git_sha": "2b35e871",
-    "git_sha_full": "2b35e8717c49feb4a95ed434d2a8abb023d03746",
-    "build": 2227,
-    "released_at": "2027-01-02T06:05:11+00:00",
-    "notes": "v2.113.38: chore(#1153): commit leftover ticket changes; fix(cert): use json_store for atomic state persistence (#1153)",
-    "artifact": "dist/v2.113.38.tar.gz",
-    "sha256": "9ae253e061c227b4856d3577f4929999c5cd70ee80f9b8fb4eb49bca97300509",
-    "artifact_size": 14900202
+    "version": "2.113.39",
+    "git_sha": "2dba90e5",
+    "git_sha_full": "2dba90e548692d205e0c56aa2a18b89d94408897",
+    "build": 2233,
+    "released_at": "2027-01-02T06:20:02+00:00",
+    "notes": "v2.113.39: chore(#1152): commit leftover ticket changes; fix(setup): replace placeholder test with real behavioral tests (#1152); chore(#1152): commit leftover ticket changes",
+    "artifact": "dist/v2.113.39.tar.gz",
+    "sha256": "5dc9182e6fe038a47c1db52a5acbb6c019196a13135b199275e99f4cedeb3f98",
+    "artifact_size": 14901042
   },
   "releases": [
+    {
+      "version": "2.113.39",
+      "git_sha": "2dba90e5",
+      "git_sha_full": "2dba90e548692d205e0c56aa2a18b89d94408897",
+      "build": 2233,
+      "released_at": "2027-01-02T06:20:02+00:00",
+      "notes": "v2.113.39: chore(#1152): commit leftover ticket changes; fix(setup): replace placeholder test with real behavioral tests (#1152); chore(#1152): commit leftover ticket changes",
+      "artifact": "dist/v2.113.39.tar.gz",
+      "sha256": "5dc9182e6fe038a47c1db52a5acbb6c019196a13135b199275e99f4cedeb3f98",
+      "artifact_size": 14901042
+    },
     {
       "version": "2.113.38",
       "git_sha": "2b35e871",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.14.tar.gz",
       "sha256": "f3928795bc86282ab9943f3102a19875aa50020d7902875d40a46b556e6a956a",
       "artifact_size": 14879843
-    },
-    {
-      "version": "2.113.13",
-      "git_sha": "de33d645",
-      "git_sha_full": "de33d6450de88656997be07089d819397b8e38b8",
-      "build": 2114,
-      "released_at": "2027-01-01T22:44:54+00:00",
-      "notes": "v2.113.13: chore(#1127): commit leftover ticket changes; fix(snmp): require admin role for all SNMP endpoints (#1127)",
-      "artifact": "dist/v2.113.13.tar.gz",
-      "sha256": "c02742f0ddde75bec8c539c4b8104bf721233747c7f08fe130135e07e98cfc05",
-      "artifact_size": 14879294
     }
   ]
 }
