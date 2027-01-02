@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T03:53:06+00:00",
+  "generated_at": "2027-01-02T04:09:54+00:00",
   "latest": {
-    "version": "2.113.31",
-    "git_sha": "bef918ef",
-    "git_sha_full": "bef918eff095f1dc9d33b7e86a3adea0458b31fe",
-    "build": 2192,
-    "released_at": "2027-01-02T03:53:06+00:00",
-    "notes": "v2.113.31: fix(state): update test_future_version_is_never_overwritten to expect no overwrite (#1144); chore(#1144): commit leftover ticket changes; fix(state): reset downgrade flag on load and guard writes (#1144)",
-    "artifact": "dist/v2.113.31.tar.gz",
-    "sha256": "8df899fbc7988b9f1a4572d017a48bf9e208a9ff750c451d23aba1494dd4ae8c",
-    "artifact_size": 14894069
+    "version": "2.113.32",
+    "git_sha": "943e6ace",
+    "git_sha_full": "943e6ace3dcd1da0156780bfe7b2f07de15296f1",
+    "build": 2200,
+    "released_at": "2027-01-02T04:09:54+00:00",
+    "notes": "v2.113.32: chore(#1140): commit leftover ticket changes; test(downloads): add SSRF regression test for nzb_queue (#1140); chore(#1140): commit leftover ticket changes",
+    "artifact": "dist/v2.113.32.tar.gz",
+    "sha256": "0c12d1f53ef09b948b5943c643f53f0c9ceda8874021af7bee16c2961e4a8254",
+    "artifact_size": 14896045
   },
   "releases": [
+    {
+      "version": "2.113.32",
+      "git_sha": "943e6ace",
+      "git_sha_full": "943e6ace3dcd1da0156780bfe7b2f07de15296f1",
+      "build": 2200,
+      "released_at": "2027-01-02T04:09:54+00:00",
+      "notes": "v2.113.32: chore(#1140): commit leftover ticket changes; test(downloads): add SSRF regression test for nzb_queue (#1140); chore(#1140): commit leftover ticket changes",
+      "artifact": "dist/v2.113.32.tar.gz",
+      "sha256": "0c12d1f53ef09b948b5943c643f53f0c9ceda8874021af7bee16c2961e4a8254",
+      "artifact_size": 14896045
+    },
     {
       "version": "2.113.31",
       "git_sha": "bef918ef",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.7.tar.gz",
       "sha256": "baf9ffac41802653ae14f354ebf5a534ce2ede7360a3d1157f7fb77ef92f5f32",
       "artifact_size": 14869837
-    },
-    {
-      "version": "2.113.6",
-      "git_sha": "1466a04b",
-      "git_sha_full": "1466a04b7f0a630e44acf4d7a3f6b79d57ef63f8",
-      "build": 2073,
-      "released_at": "2027-01-01T18:07:45+00:00",
-      "notes": "v2.113.6: chore(#978): commit leftover ticket changes; test(files): replace placeholder with Playwright a11y regression test (#978); chore(#978): commit leftover ticket changes",
-      "artifact": "dist/v2.113.6.tar.gz",
-      "sha256": "b9dd1584a6e46db8f2bd1ce9f031ba2f910b47865e0113b54cc0594582a1a55d",
-      "artifact_size": 14869355
     }
   ]
 }
