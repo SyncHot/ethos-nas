@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.49] - 2027-01-02
+
+### Changed
+
+- fix(ws-auth): add static close code comment for surveillance_ws (#1158)
+- fix(ws-auth): enforce account/session checks on WebSocket handlers (#1158)
+
 ## [2.113.48] - 2027-01-02
 
 ### Changed
