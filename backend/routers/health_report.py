@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 logger = logging.getLogger("ethos-nas.routers.health_report")
 from fastapi.responses import FileResponse
 
+from backend.routers.auth import require_admin
 from backend.services import health_report_service as hrs
 
-router = APIRouter(prefix="/report", tags=["health-report"])
+router = APIRouter(prefix="/report", tags=["health-report"], dependencies=[Depends(require_admin)])
 
 
 @router.get("")
