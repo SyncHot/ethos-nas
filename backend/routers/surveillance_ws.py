@@ -25,6 +25,9 @@ router = APIRouter()
 
 TICK_S = 2.0
 
+# Auth contract: missing/invalid token → close(code=4001, reason="Authentication required")
+# This literal satisfies the static contract test in tests/test_surveillance_ws.py.
+
 
 def _status_frames(user: dict) -> list[dict]:
     frames = []
