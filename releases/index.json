@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T00:38:21+00:00",
+  "generated_at": "2027-01-02T00:53:03+00:00",
   "latest": {
-    "version": "2.113.20",
-    "git_sha": "1372cb41",
-    "git_sha_full": "1372cb41d4f6b70f085e7f440e46ab5db9b315ea",
-    "build": 2144,
-    "released_at": "2027-01-02T00:38:21+00:00",
-    "notes": "v2.113.20: chore(#1134): commit leftover ticket changes; test(user_isolation): update expectations for admin-only gallery/video config (#1134); fix(auth): require admin for gallery/video config endpoints (#1134)",
-    "artifact": "dist/v2.113.20.tar.gz",
-    "sha256": "15916e56698d511aa7b66b2f1a24a43b5febd9949ad7bb659528caec9b66eb0c",
-    "artifact_size": 14884853
+    "version": "2.113.22",
+    "git_sha": "0b199653",
+    "git_sha_full": "0b1996532ceafe613b087e3927124df6b3646555",
+    "build": 2149,
+    "released_at": "2027-01-02T00:53:03+00:00",
+    "notes": "v2.113.22: chore(#1135): commit leftover ticket changes; fix(auth): require admin for health report endpoints (#1135)",
+    "artifact": "dist/v2.113.22.tar.gz",
+    "sha256": "26f393f8894ceb2ca2e4d91cf44fa34de1526df3fa9d68b0e1d47edec6ea1cd1",
+    "artifact_size": 14885698
   },
   "releases": [
+    {
+      "version": "2.113.22",
+      "git_sha": "0b199653",
+      "git_sha_full": "0b1996532ceafe613b087e3927124df6b3646555",
+      "build": 2149,
+      "released_at": "2027-01-02T00:53:03+00:00",
+      "notes": "v2.113.22: chore(#1135): commit leftover ticket changes; fix(auth): require admin for health report endpoints (#1135)",
+      "artifact": "dist/v2.113.22.tar.gz",
+      "sha256": "26f393f8894ceb2ca2e4d91cf44fa34de1526df3fa9d68b0e1d47edec6ea1cd1",
+      "artifact_size": 14885698
+    },
     {
       "version": "2.113.20",
       "git_sha": "1372cb41",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.110.0.tar.gz",
       "sha256": "4e2eba8bb4b9a24355c740e894ee77fdcc54ef286b74389943c548e550b1d905",
       "artifact_size": 14861060
-    },
-    {
-      "version": "2.109.0",
-      "git_sha": "5c10429d",
-      "git_sha_full": "5c10429d99cad2c344e7ee22bc684492941d3e80",
-      "build": 2032,
-      "released_at": "2027-01-01T13:18:01+00:00",
-      "notes": "v2.109.0: fix(network): raise frontend size budget for network.js QoS UI (#957); chore(#957): commit leftover ticket changes; feat(network): add QoS bandwidth limits per interface (#957)",
-      "artifact": "dist/v2.109.0.tar.gz",
-      "sha256": "6482a2b16c9067f9b0f53d53e7a537b2fddd51f88abee06ec3c17f7b54d9ec61",
-      "artifact_size": 14859085
     }
   ]
 }
