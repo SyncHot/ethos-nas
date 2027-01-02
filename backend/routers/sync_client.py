@@ -9,10 +9,11 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from backend.routers.auth import require_admin
 from backend.services import path_scope, sync_client_service
 
 logger = logging.getLogger("ethos-nas.routers.sync_client")
-router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
+router = APIRouter(dependencies=[Depends(path_scope.scope_request), Depends(require_admin)])
 
 
 class JobCreate(BaseModel):
@@ -40,22 +41,15 @@ class PairRequest(BaseModel):
 @router.get("/status")
 async def api_status():
     jobs = sync_client_service.list_jobs()
-    # For demo, ensure at least one job exists
-    if not jobs:
-        # create a demo job for QA VM ↔ host
-        sync_client_service.create_job(
-            name="QA↔Host Demo",
-            source_path="/mnt/sync_demo",
-            target_path="/home/qa/sync_demo"
-        )
-        jobs = sync_client_service.list_jobs()
     return {"jobs": jobs, "paired_devices": sync_client_service.get_state().get("paired_devices", [])}
 
 
 @router.post("/jobs")
 async def api_create_job(body: JobCreate):
-    # Basic path sanitation check (scope already enforced by dependency)
-    job = sync_client_service.create_job(body.name, body.source_path, body.target_path)
+    # Validate paths through path_scope.sanitize
+    source_path = path_scope.sanitize(body.source_path)
+    target_path = path_scope.sanitize(body.target_path)
+    job = sync_client_service.create_job(body.name, source_path, target_path)
     return {"ok": True, "job": job}
 
 
@@ -71,6 +65,12 @@ async def api_pause(body: PauseRequest):
 async def api_pairing():
     code = sync_client_service.get_pairing_code()
     return {"pairing_code": code, "paired_devices": sync_client_service.get_state().get("paired_devices", [])}
+
+
+@router.post("/pairing/rotate")
+async def api_pairing_rotate():
+    code = sync_client_service.rotate_pairing_code()
+    return {"pairing_code": code}
 
 
 @router.post("/pair")

@@ -25,7 +25,7 @@ def _store():
 def _default_state() -> Dict[str, Any]:
     return {
         "jobs": [],
-        "pairing_code": "ETHOS-1234",
+        "pairing_code": None,
         "paired_devices": [],
     }
 
@@ -39,7 +39,7 @@ def get_state() -> Dict[str, Any]:
     if "jobs" not in state:
         state["jobs"] = []
     if "pairing_code" not in state:
-        state["pairing_code"] = "ETHOS-1234"
+        state["pairing_code"] = None
     if "paired_devices" not in state:
         state["paired_devices"] = []
     return state
@@ -104,8 +104,18 @@ def update_selective_excludes(job_id: str, excludes: List[str]) -> bool:
     return False
 
 
-def get_pairing_code() -> str:
-    return get_state().get("pairing_code", "")
+def get_pairing_code() -> str | None:
+    return get_state().get("pairing_code")
+
+
+def rotate_pairing_code() -> str:
+    import secrets
+    state = get_state()
+    code = "ETHOS-" + secrets.token_hex(3).upper()
+    state["pairing_code"] = code
+    save_state(state)
+    logger.info("Sync client pairing code rotated: %s", code)
+    return code
 
 
 def pair_device(device_id: str, device_name: str) -> bool:

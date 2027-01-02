@@ -36,15 +36,21 @@ headers = {"Authorization": f"Bearer {_token()}"}
 
 def main():
     # reset state
-    sync_client_service.save_state({"jobs":[],"pairing_code":"ETHOS-1234","paired_devices":[]})
+    sync_client_service.save_state({"jobs":[],"pairing_code":None,"paired_devices":[]})
 
-    # status creates demo job
+    # status must NOT create demo job (no side effects)
     r = client.get("/api/sync/client/status", headers=headers)
     assert r.status_code == 200
     data = r.json()
     assert "jobs" in data
-    job_id = data["jobs"][0]["id"]
-    print("PASS status with demo job")
+    assert data["jobs"] == [], "GET /status must not create demo job"
+    print("PASS status without side effects")
+
+    # create a job for further tests (admin allowed paths)
+    r = client.post("/api/sync/client/jobs", headers=headers, json={"name":"test","source_path":"/mnt/src","target_path":"/home/admin/dst"})
+    assert r.status_code == 200
+    job_id = r.json()["job"]["id"]
+    print("PASS create job")
 
     # pause
     r = client.post("/api/sync/client/pause", headers=headers, json={"job_id":job_id,"paused":True})
@@ -63,15 +69,29 @@ def main():
     assert r.json()["excludes"] == ["/tmp/skip"]
     print("PASS selective update")
 
-    # pairing
+    # pairing - code should be None initially (no hardcoded)
     r = client.get("/api/sync/client/pairing", headers=headers)
     assert r.status_code == 200
-    assert r.json()["pairing_code"] == "ETHOS-1234"
-    print("PASS pairing")
+    assert r.json()["pairing_code"] is None, "pairing code must not be hardcoded"
+    print("PASS pairing code is None")
 
-    r = client.post("/api/sync/client/pair", headers=headers, json={"device_id":"dev1","device_name":"Laptop","code":"ETHOS-1234"})
+    # rotate pairing code
+    r = client.post("/api/sync/client/pairing/rotate", headers=headers)
     assert r.status_code == 200
-    print("PASS pair device")
+    code = r.json()["pairing_code"]
+    assert code is not None and code.startswith("ETHOS-"), "rotated code must be generated"
+    assert code != "ETHOS-1234", "code must not be hardcoded"
+    print("PASS pairing rotate generates random code")
+
+    r = client.post("/api/sync/client/pair", headers=headers, json={"device_id":"dev1","device_name":"Laptop","code":code})
+    assert r.status_code == 200
+    print("PASS pair device with rotated code")
+
+    # non-admin must be forbidden
+    user_headers = {"Authorization": f"Bearer {_token(role='user', username='bob')}"}
+    r = client.get("/api/sync/client/status", headers=user_headers)
+    assert r.status_code == 403, "non-admin should get 403"
+    print("PASS non-admin forbidden")
 
     print("All sync client tests passed")
     return 0
