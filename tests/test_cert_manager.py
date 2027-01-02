@@ -21,6 +21,7 @@ cert_manager_service._DATA_FILE = tmp_dir / "certificates.json"
 cert_manager_service._CERT_DIR = tmp_dir / "certs"
 cert_manager_service._CERT_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def check(name, cond):
     if cond:
         print(f"PASS: {name}")
@@ -28,13 +29,17 @@ def check(name, cond):
         print(f"FAIL: {name}")
         sys.exit(1)
 
+
 print("Testing cert manager...")
 
 certs = cert_manager_service.list_certs()
 check("list empty", certs == [])
 
 entry = cert_manager_service.request_acme("example.com", "core-ui")
-check("request acme creates cert", entry["domain"] == "example.com" and entry["service"] == "core-ui" and entry["type"] == "acme")
+check(
+    "request acme creates cert",
+    entry["domain"] == "example.com" and entry["service"] == "core-ui" and entry["type"] == "acme",
+)
 check("cert retrieved", cert_manager_service.get_cert(entry["id"]) is not None)
 
 ok = cert_manager_service.bind_cert("mail-server", entry["id"])
@@ -50,9 +55,11 @@ check("import file exists", Path(import_entry["source"]).exists())
 
 # expiry check
 from datetime import datetime, timezone, timedelta
+
 # create a cert with short expiry by directly appending
 store_path = tmp_dir / "certificates.json"
 import json
+
 store = cert_manager_service._load()
 short_entry = {
     "id": "c_test",

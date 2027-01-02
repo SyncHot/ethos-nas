@@ -34,7 +34,9 @@ _DEFAULT_STORE = {"version": _SCHEMA_VERSION, "certs": [], "bindings": {}}
 
 
 def _store():
-    return json_store.get(_DATA_FILE, lambda: {"version": _SCHEMA_VERSION, "certs": [], "bindings": {}}, version=_SCHEMA_VERSION)
+    return json_store.get(
+        _DATA_FILE, lambda: {"version": _SCHEMA_VERSION, "certs": [], "bindings": {}}, version=_SCHEMA_VERSION
+    )
 
 
 def _load():
