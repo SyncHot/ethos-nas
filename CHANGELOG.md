@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.33] - 2027-01-02
+
+### Changed
+
+- chore(#1146): commit leftover ticket changes
+- fix(share): replace placeholder test with real behavioral test (#1146)
+- chore(#1146): commit leftover ticket changes
+- fix(share): move file I/O to thread and add size limit test (#1146)
+
 ## [2.113.32] - 2027-01-02
 
 ### Changed
