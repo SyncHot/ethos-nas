@@ -94,9 +94,19 @@ def _run_ssh_rsync(src_path: str, dest_path: str, peer: dict) -> tuple[int, str,
     # Write key to temp file
     key_path = settings.DATA_DIR / "replication_keys" / f"{peer['id']}.pem"
     os.makedirs(key_path.parent, exist_ok=True)
-    with open(key_path, "w") as f:
-        f.write(ssh_key)
-    os.chmod(key_path, 0o600)
+    # Create with secure permissions from the start
+    fd = os.open(os.fspath(key_path), os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(ssh_key)
+    except Exception:
+        # Cleanup on failure
+        try:
+            os.unlink(key_path)
+        except OSError:
+            # best-effort cleanup — nothing to report
+            pass
+        raise
     remote = f"{user}@{host}:{dest_path}"
     cmd = [
         "rsync",

@@ -231,9 +231,19 @@ def create_encrypted_remote(base_remote: str, remote_name: str, password: Option
         "salt": salt,
     }
     tmp_path = escrow_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f)
-    os.chmod(tmp_path, 0o600)
+    # Create file with secure permissions from the start
+    fd = os.open(tmp_path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(metadata, f)
+    except Exception:
+        # Cleanup on failure to avoid leaving a readable secret
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            # best-effort cleanup — nothing to report
+            pass
+        raise
     os.replace(tmp_path, escrow_path)
     logger.info("Created encrypted rclone remote %s over %s (escrow %s)", remote_name, base_remote, escrow_path)
     return {"remote_name": remote_name, "base_remote": base_remote, "escrow_path": escrow_path, "password_masked": "***"}

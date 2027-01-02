@@ -76,8 +76,19 @@ def _bootstrap_jwt_secret() -> None:
                 return
         generated = secrets.token_hex(32)
         data_dir.mkdir(parents=True, exist_ok=True)
-        secret_file.write_text(generated + "\n", encoding="utf-8")
-        os.chmod(secret_file, 0o600)
+        # Create with secure permissions from the start
+        fd = os.open(os.fspath(secret_file), os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(generated + "\n")
+        except OSError:
+            # Cleanup if write fails
+            try:
+                os.unlink(secret_file)
+            except OSError:
+                # best-effort cleanup — nothing to report
+                pass
+            raise
         os.environ["ETHOS_JWT_SECRET"] = generated
     except OSError:
         # Unwritable data dir (e.g. a read-only test fixture): leave the value
