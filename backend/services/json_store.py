@@ -90,7 +90,7 @@ class Store:
             self._downgraded = False
             if not self._path.exists():
                 return self._default_factory()
-            sidecar = self._path.with_name(self._path.name + '.sha256')
+            sidecar = self._path.with_name(self._path.name + ".sha256")
             # read raw bytes for checksum verification
             try:
                 raw_bytes = self._path.read_bytes()
@@ -113,9 +113,9 @@ class Store:
             digest = hashlib.sha256(raw_bytes).hexdigest()
             if sidecar.exists():
                 try:
-                    stored_digest = sidecar.read_text(encoding='utf-8').strip()
+                    stored_digest = sidecar.read_text(encoding="utf-8").strip()
                 except OSError:
-                    stored_digest = ''
+                    stored_digest = ""
                 if stored_digest and stored_digest != digest:
                     logger.error("Checksum mismatch for %s — quarantining", self._path, exc_info=True)
                     self._quarantine_unlocked()
@@ -123,7 +123,7 @@ class Store:
 
             # parse JSON
             try:
-                data = json.loads(raw_bytes.decode('utf-8'))
+                data = json.loads(raw_bytes.decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError):
                 logger.error("Store %s is unreadable — quarantining", self._path, exc_info=True)
                 self._quarantine_unlocked()
@@ -132,7 +132,7 @@ class Store:
             # bootstrap sidecar if missing
             if not sidecar.exists():
                 try:
-                    sidecar.write_text(digest + '\n', encoding='utf-8')
+                    sidecar.write_text(digest + "\n", encoding="utf-8")
                 except OSError:
                     logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
 
@@ -236,7 +236,7 @@ class Store:
         # downgrade guard: refuse to overwrite a newer file
         if self._version is not None and self._path.exists():
             try:
-                existing = json.loads(self._path.read_text(encoding='utf-8'))
+                existing = json.loads(self._path.read_text(encoding="utf-8"))
                 if isinstance(existing, dict):
                     stored = existing.get("version")
                     if isinstance(stored, int) and stored > self._version:
@@ -264,8 +264,8 @@ class Store:
             try:
                 raw = self._path.read_bytes()
                 digest = hashlib.sha256(raw).hexdigest()
-                sidecar = self._path.with_name(self._path.name + '.sha256')
-                sidecar.write_text(digest + '\n', encoding='utf-8')
+                sidecar = self._path.with_name(self._path.name + ".sha256")
+                sidecar.write_text(digest + "\n", encoding="utf-8")
             except OSError:
                 logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
         except Exception:
