@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.37] - 2027-01-02
+
+### Changed
+
+- chore(#1151): commit leftover ticket changes
+- test(pwa): improve waitUntil regression test (#1151)
+- fix(pwa): wrap cache.put in event.waitUntil with catch (#1151)
+
 ## [2.113.36] - 2027-01-02
 
 ### Changed
