@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
+from ui_wait import wait_for_js  # noqa: E402
 
 DATA = tempfile.mkdtemp(prefix="ethos-files-a11y-")
 os.environ.update(
@@ -97,6 +98,7 @@ def main():
             page = context.new_page()
             page.goto(base)
             page.wait_for_load_state("domcontentloaded", timeout=15000)
+            wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             # Open Files app
             page.evaluate("window.openApp('files')")
             page.wait_for_selector('[data-testid="window-files"]', timeout=15000)

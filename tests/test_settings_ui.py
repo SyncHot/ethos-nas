@@ -24,6 +24,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+from ui_wait import wait_for_js  # noqa: E402
+
 DATA = tempfile.mkdtemp(prefix="ethos-settings-ui-")
 # Deterministic groups stub for the Groups section (#184): an isolated test
 # instance has no root helper installed, so /api/groups would answer 503.
@@ -99,7 +102,7 @@ def wait_ready(base: str) -> bool:
 def open_settings(page, base: str, token: str) -> None:
     page.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
     page.goto(base)
-    page.wait_for_function("typeof window.openApp === 'function'", timeout=20000)
+    wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
     page.wait_for_timeout(1200)
     page.evaluate("window.openApp('settings')")
     page.wait_for_selector('[data-testid="settings-shell"]', timeout=15000)
