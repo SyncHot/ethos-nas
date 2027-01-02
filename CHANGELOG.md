@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.45] - 2027-01-02
+
+### Fixed
+
+- Core updates no longer roll back with `system provisioning failed` on existing installs: `extra_units` moved out of `deploy/provision.json` into the optional `deploy/extra-units.json` (ignored by older helpers), `ethos-update` stages the signed provision helper before invoking it, and `ethos-usb-baseline` invokes the freshly installed helper so older updaters apply extra systemd units too. Unblocks the v2.113.43/v2.113.44 update path.
+
+### Changed
+
+- CI: raise the pyright Node heap (`NODE_OPTIONS=--max-old-space-size=3072`) and size CI job containers to 4 GB / 2 CPU to stop `fast` job OOM failures.
+
 ## [2.113.44] - 2027-01-02
 
 ### Changed
