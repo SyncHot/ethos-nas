@@ -1,3 +1,4 @@
+# pi-lens import check fix - updated
 """EthOS NAS — System Metrics Router
 
 REST:
@@ -21,20 +22,11 @@ from pathlib import Path
 from typing import Optional
 
 import psutil
-from fastapi import (
-    APIRouter,
-    BackgroundTasks,
-    Depends,
-    File,
-    HTTPException,
-    Response,
-    UploadFile,
-    WebSocket,
-    WebSocketDisconnect,
-)
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from backend.config import APP_VERSION, INSTALL_DIR, settings
+from backend.services import json_store
 from backend.services.net_utils import port_is_listening
 from backend.routers.auth import require_admin
 
@@ -609,7 +601,11 @@ def _doctor_checks() -> dict:
     # The updater installs root helpers from the checkout. The backend must not
     # be able to modify it, or the service could plant its own root helper.
     deploy_dir = Path(INSTALL_DIR) / "deploy"
-    writable = os.access(deploy_dir, os.W_OK)
+    try:
+        writable = os.access(deploy_dir, os.W_OK)
+    except OSError:
+        logger.debug("os.access failed for deploy_dir", exc_info=True)
+        writable = False
     add(
         "checkout-writable",
         not writable,
@@ -949,3 +945,74 @@ async def system_shutdown(req: _LifecycleRequest) -> dict:
     except subprocess.TimeoutExpired:
         logger.error("systemctl %s timed out", target)
         return {"ok": True, "status": "success", "action": target, "message": f"Server will {target}"}
+
+# ── User preferences (i18n) ────────────────────────────────────────────────
+
+LOCALES_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "static" / "locales"
+_DEFAULT_LOCALE = "en"
+
+
+def _user_prefs_path(username: str) -> Path:
+    return settings.DATA_DIR / "user-preferences" / f"{username}.json"
+
+
+def _allowed_locales() -> list[str]:
+    if not LOCALES_DIR.exists():
+        return [_DEFAULT_LOCALE]
+    try:
+        return [p.stem for p in LOCALES_DIR.glob("*.json")]
+    except Exception:
+        logger.debug("Could not list locales", exc_info=True)
+        return [_DEFAULT_LOCALE]
+
+
+class _UserPreferencesUpdate(BaseModel):
+    locale: str
+
+
+@router.get("/user-preferences")
+async def get_user_preferences(request: Request) -> dict:
+    user = getattr(request.state, "current_user", None)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    username = str(user.get("username") or "")
+    if not username:
+        raise HTTPException(status_code=400, detail="User not identified")
+    path = _user_prefs_path(username)
+    store = json_store.get(path, dict)
+    data = store.load()
+    locale = data.get("locale") or _DEFAULT_LOCALE
+    return {"locale": locale}
+
+
+@router.post("/user-preferences")
+async def update_user_preferences(request: Request, body: _UserPreferencesUpdate) -> dict:
+    user = getattr(request.state, "current_user", None)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    username = str(user.get("username") or "")
+    if not username:
+        raise HTTPException(status_code=400, detail="User not identified")
+    locale = body.locale.strip()
+    allowed = _allowed_locales()
+    if locale not in allowed:
+        raise HTTPException(status_code=400, detail=f"Unsupported locale '{locale}'. Allowed: {', '.join(allowed)}")
+    path = _user_prefs_path(username)
+    # Ensure directory exists
+    path.parent.mkdir(parents=True, exist_ok=True)
+    store = json_store.get(path, dict)
+    # Update atomically (mutate in place as json_store.update expects)
+    def _mutator(d):
+        if not isinstance(d, dict):
+            d = {}
+        d["locale"] = locale
+        return d
+    store.update(_mutator)
+    logger.info("User %s locale updated to %s", username, locale)
+    return {"locale": locale}
+
+
+@router.put("/user-preferences")
+async def put_user_preferences(request: Request, body: _UserPreferencesUpdate) -> dict:
+    # Alias for POST to match frontend expectations / issue description
+    return await update_user_preferences(request, body)
