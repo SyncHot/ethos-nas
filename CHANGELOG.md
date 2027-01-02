@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.38] - 2027-01-02
+
+### Changed
+
+- chore(#1153): commit leftover ticket changes
+- fix(cert): use json_store for atomic state persistence (#1153)
+
 ## [2.113.37] - 2027-01-02
 
 ### Changed
