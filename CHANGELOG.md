@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.46] - 2027-01-02
+
+### Changed
+
+- fix(security): restrict ethos-usb-partition wrapper to whitelisted commands (#1157)
+
 ## [2.113.45] - 2027-01-02
 
 ### Fixed
