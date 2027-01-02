@@ -202,8 +202,8 @@ if shutil.which("setfacl") and shutil.which("getfacl"):
                                text=True).stdout
     check("no uid ACL without a manifest uid", "user:472" not in plain_acl, plain_acl)
 else:
-    check("without setfacl the folder is world-writable",
-          (acl_dir.stat().st_mode & 0o777) == 0o777)
+    check("without setfacl the folder is not world-writable",
+          (acl_dir.stat().st_mode & 0o777) != 0o777)
 default_dir = package_installer.validate_data_dir("grafana", None)
 check("empty value means the default folder",
       default_dir == packages_store.data_dir("grafana")

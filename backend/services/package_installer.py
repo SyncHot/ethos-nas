@@ -1012,8 +1012,8 @@ def ensure_data_dir(path: Path, data: Optional[dict] = None, pkg_id: Optional[st
     start as root, so they cannot take ownership of a bind mount the way a named
     volume allows. EthOS cannot chown either (it is not root), but it owns the
     folder and can grant exactly that uid/gid through a POSIX ACL without making
-    the folder world-writable. Without `setfacl` the folder falls back to 0777 so
-    the service still starts (logged as a warning).
+    the folder world-writable. Without `setfacl` the folder uses safe permissions
+    (0o750) instead of making it world-writable.
     """
     created = not path.exists()
     try:
@@ -1052,11 +1052,11 @@ def ensure_data_dir(path: Path, data: Optional[dict] = None, pkg_id: Optional[st
         if proc.returncode != 0:
             raise OSError((proc.stderr or proc.stdout or "setfacl failed").strip())
     except (OSError, subprocess.TimeoutExpired) as exc:
-        logger.warning("Could not set the data folder ACL on %s (%s); falling back to world-writable", path, exc)
+        logger.error("Could not set the data folder ACL on %s (%s); using safe permissions instead", path, exc)
         try:
-            path.chmod(0o777)
+            path.chmod(0o750)
         except OSError:
-            logger.warning("Could not relax permissions on %s either", path, exc_info=True)
+            logger.warning("Could not set safe permissions on %s", path, exc_info=True)
         return
     logger.info("Data folder %s: ACL granted to uid=%s gid=%s", path, uid, gid)
 
