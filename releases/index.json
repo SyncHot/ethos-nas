@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T01:15:34+00:00",
+  "generated_at": "2027-01-02T01:29:34+00:00",
   "latest": {
-    "version": "2.113.23",
-    "git_sha": "bf92aec9",
-    "git_sha_full": "bf92aec93f01f41b6c128c8fa3120c01f44536f1",
-    "build": 2154,
-    "released_at": "2027-01-02T01:15:34+00:00",
-    "notes": "v2.113.23: chore(#1136): commit leftover ticket changes; fix(issue-1136): remove unused import; fix(issue-1136): use registry role for auth checks",
-    "artifact": "dist/v2.113.23.tar.gz",
-    "sha256": "d9996aa4f0b717f9aca9139ddaf28b67c70e1817e78e34a8838478bc2ed7974e",
-    "artifact_size": 14887157
+    "version": "2.113.24",
+    "git_sha": "91271ed5",
+    "git_sha_full": "91271ed5de36a62459d5a0bc9449c2e2f312f811",
+    "build": 2158,
+    "released_at": "2027-01-02T01:29:34+00:00",
+    "notes": "v2.113.24: chore(#1137): commit leftover ticket changes; fix(backup): delete_peer persists removal (#1137)",
+    "artifact": "dist/v2.113.24.tar.gz",
+    "sha256": "4a8e7db1df45e9202891e6a5d2bc2cdaa3944b3090964906c462f100a082633a",
+    "artifact_size": 14887687
   },
   "releases": [
+    {
+      "version": "2.113.24",
+      "git_sha": "91271ed5",
+      "git_sha_full": "91271ed5de36a62459d5a0bc9449c2e2f312f811",
+      "build": 2158,
+      "released_at": "2027-01-02T01:29:34+00:00",
+      "notes": "v2.113.24: chore(#1137): commit leftover ticket changes; fix(backup): delete_peer persists removal (#1137)",
+      "artifact": "dist/v2.113.24.tar.gz",
+      "sha256": "4a8e7db1df45e9202891e6a5d2bc2cdaa3944b3090964906c462f100a082633a",
+      "artifact_size": 14887687
+    },
     {
       "version": "2.113.23",
       "git_sha": "bf92aec9",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.112.0.tar.gz",
       "sha256": "0d5c9f53ed90c84f79834b20c405ed1b14d36f9112d841bed4a781cc029d1129",
       "artifact_size": 14863444
-    },
-    {
-      "version": "2.111.0",
-      "git_sha": "ef24b138",
-      "git_sha_full": "ef24b13891af9023acde47f5eec19bc1840039d9",
-      "build": 2041,
-      "released_at": "2027-01-01T15:01:17+00:00",
-      "notes": "v2.111.0: fix(ci): raise network.js size budget for sections rail (#951); feat(network): split Network app into 5 sections with rail (#951)",
-      "artifact": "dist/v2.111.0.tar.gz",
-      "sha256": "8ebd322b263a75110856f26aae793779396e2c847f0dabec7a5053bc1cca12b3",
-      "artifact_size": 14862969
     }
   ]
 }
