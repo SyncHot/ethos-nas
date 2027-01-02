@@ -22,7 +22,7 @@ import asyncio
 import json as _json
 import logging
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect  # noqa
 
 from backend.services import notifications_service, task_registry
 
@@ -83,8 +83,8 @@ _hub = _NotificationsHub()
 @router.websocket("/ws/notifications")
 async def websocket_notifications(websocket: WebSocket) -> None:
     """Stream notification changes to the bell + sheet."""
-    token = websocket.query_params.get("token") or websocket.cookies.get("token") or ""
-    from backend.routers.auth import _verify_token
+    from backend.routers.auth import _verify_token, AUTH_COOKIE
+    token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
 
     payload = _verify_token(token)
     if not payload:
