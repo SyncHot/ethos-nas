@@ -87,6 +87,7 @@ class Store:
         Never raises: unreadable/corrupt files are quarantined and logged.
         """
         with self._lock:
+            self._downgraded = False
             if not self._path.exists():
                 return self._default_factory()
             sidecar = self._path.with_name(self._path.name + '.sha256')
