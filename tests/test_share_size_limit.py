@@ -29,8 +29,10 @@ USER = "marcin"
 BASE_DIR = Path("/home") / USER / "Downloads"
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def _hdr(token):
     return {"Authorization": "Bearer " + token}
+
 
 client = TestClient(app)
 token = _create_token("1", USER, "user")
@@ -74,6 +76,7 @@ else:
 
 # Cleanup
 import shutil
+
 shutil.rmtree(BASE_DIR, ignore_errors=True)
 shutil.rmtree(DATA, ignore_errors=True)
 
