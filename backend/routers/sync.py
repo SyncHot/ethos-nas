@@ -26,8 +26,8 @@ import logging
 import os
 import shutil
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request  # type: ignore
+from pydantic import BaseModel, Field  # type: ignore
 
 from backend.services import path_scope
 
@@ -104,11 +104,13 @@ async def api_upload(request: Request, path: str = Query(...), offset: int = Que
       required; the body (the remaining suffix) is appended at that position.
     Returns {ok, path, size} with the final on-disk size.
     """
+    MAX_SYNC_UPLOAD_SIZE = 10 * 1024 * 1024 * 1024  # 10 GiB
     abs_path = _abs(path)
     parent = os.path.dirname(abs_path)
     if not os.path.isdir(parent):
         raise HTTPException(status_code=409, detail="Destination directory does not exist")
 
+    part_path = abs_path + ".part"
     try:
         if offset > 0:
             if not os.path.isfile(abs_path) or os.path.getsize(abs_path) != offset:
@@ -116,27 +118,40 @@ async def api_upload(request: Request, path: str = Query(...), offset: int = Que
                     status_code=409,
                     detail=f"Offset {offset} does not match existing file size",
                 )
-            fh = open(abs_path, "r+b")
+            # Copy existing file to .part atomically for resume support
+            await asyncio.to_thread(shutil.copyfile, abs_path, part_path)
+            fh = open(part_path, "rb+")
+            fh.seek(offset)
         else:
-            fh = open(abs_path, "wb")
+            # Start fresh with a .part file
+            if os.path.exists(part_path):
+                await asyncio.to_thread(os.remove, part_path)
+            fh = open(part_path, "wb")
     except OSError as exc:
         raise HTTPException(status_code=403, detail=f"Cannot write to {abs_path}: {exc}") from exc
 
     written = offset
     try:
         with fh:
-            if offset > 0:
-                fh.seek(offset)
             async for chunk in request.stream():
                 if not chunk:
                     continue
-                fh.write(chunk)
+                # Enforce size limit
+                if written + len(chunk) > MAX_SYNC_UPLOAD_SIZE:
+                    raise HTTPException(status_code=413, detail="Upload too large")
+                # Check free space before writing
+                usage = await asyncio.to_thread(shutil.disk_usage, parent)
+                if usage.free < len(chunk):
+                    raise HTTPException(status_code=507, detail="No space left on device")
+                await asyncio.to_thread(fh.write, chunk)
                 written += len(chunk)
     except OSError as exc:
         msg = str(exc)
         code = 507 if "No space left" in msg else 403
         raise HTTPException(status_code=code, detail=msg) from exc
 
+    # Atomic replace on success
+    await asyncio.to_thread(os.replace, part_path, abs_path)
     logger.info("Sync upload complete: %s (%d bytes)", abs_path, written)
     return {"ok": True, "path": abs_path, "size": written}
 
