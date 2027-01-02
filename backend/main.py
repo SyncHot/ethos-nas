@@ -1055,6 +1055,7 @@ async def serve_share() -> FileResponse:
 async def share_target_post(request: Request) -> dict:
     from fastapi import HTTPException
     import os
+    import asyncio
     from backend.routers.auth import _verify_token
 
     token = await _get_token(request)
@@ -1105,18 +1106,18 @@ async def share_target_post(request: Request) -> dict:
                         bytes_written += len(chunk)
                         if bytes_written > MAX_SHARE_FILE_SIZE:
                             try:
-                                os.remove(tmp_dest)
+                                await asyncio.to_thread(os.remove, tmp_dest)
                             except OSError:  # best-effort cleanup — nothing to report
                                 pass
                             raise HTTPException(status_code=413, detail="File too large")
-                        out.write(chunk)
-                os.replace(tmp_dest, dest_resolved)
+                        await asyncio.to_thread(out.write, chunk)
+                await asyncio.to_thread(os.replace, tmp_dest, dest_resolved)
                 saved.append(str(dest_resolved))
             except HTTPException:
                 raise
             except Exception:
                 try:
-                    os.remove(tmp_dest)
+                    await asyncio.to_thread(os.remove, tmp_dest)
                 except OSError:  # best-effort cleanup — nothing to report
                     pass
                 continue
@@ -1199,8 +1200,12 @@ async def share_target_post(request: Request) -> dict:
             content = str(title or "") + "\n" + str(text or "")
             txt_name = f"shared_{uuid.uuid4().hex[:8]}.txt"
             txt_path = base_dir / txt_name
-            with open(txt_path, "w", encoding="utf-8") as tf:
-                tf.write(content)
+
+            def _write_text():
+                with open(txt_path, "w", encoding="utf-8") as tf:
+                    tf.write(content)
+
+            await asyncio.to_thread(_write_text)
             saved.append(str(txt_path))
         except Exception as exc:
             import logging
