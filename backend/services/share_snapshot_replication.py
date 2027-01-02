@@ -72,6 +72,7 @@ def delete_peer(peer_id: str, actor: str = "") -> dict:
             raise KeyError(f"Peer not found: {peer_id}")
         data["peers"] = peers
         return data
+
     _store().update(_mutate)
     audit_service.record("snapshot_replication.peer.delete", user=actor, target=peer_id)
     return {"ok": True}

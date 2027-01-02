@@ -20,16 +20,21 @@ ADMIN = "admin"
 client = TestClient(app, raise_server_exceptions=False)
 admin_headers = {"Authorization": f"Bearer {_create_token('1', ADMIN, 'admin')}"}
 
+
 def test_peer_crud():
     # create peer
-    resp = client.post("/api/snapshots/replication/peers", headers=admin_headers, json={
-        "name": "peer1",
-        "host": "192.168.50.10",
-        "port": 22,
-        "user": "root",
-        "ssh_key": "-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----"
-    })
-    assert resp.status_code in (200,201), f"create peer failed {resp.status_code}"
+    resp = client.post(
+        "/api/snapshots/replication/peers",
+        headers=admin_headers,
+        json={
+            "name": "peer1",
+            "host": "192.168.50.10",
+            "port": 22,
+            "user": "root",
+            "ssh_key": "-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----",
+        },
+    )
+    assert resp.status_code in (200, 201), f"create peer failed {resp.status_code}"
     peer = resp.json()["peer"]
     pid = peer["id"]
     # list
@@ -46,6 +51,7 @@ def test_peer_crud():
     peers_after = resp4.json()["peers"]
     assert not any(p["id"] == pid for p in peers_after), "peer still present after delete"
     print("Peer CRUD OK")
+
 
 if __name__ == "__main__":
     test_peer_crud()

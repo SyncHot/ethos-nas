@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from backend.services import share_snapshot_replication as repl
 
+
 def test_delete_peer_persists():
     # add a peer directly via service
     peer = repl.add_peer(
@@ -22,7 +23,7 @@ def test_delete_peer_persists():
         port=22,
         user="root",
         ssh_key="-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----",
-        actor="admin"
+        actor="admin",
     )
     pid = peer["id"]
     # verify it exists
@@ -38,10 +39,12 @@ def test_delete_peer_persists():
     store_path = DATA_DIR / "share_snapshot_replication.json"
     assert store_path.exists(), "store file missing"
     import json
+
     data = json.loads(store_path.read_text())
     assert "peers" in data, "peers key missing"
     assert all(p["id"] != pid for p in data["peers"]), "peer still in file"
     print("delete_peer persists OK")
+
 
 if __name__ == "__main__":
     test_delete_peer_persists()
