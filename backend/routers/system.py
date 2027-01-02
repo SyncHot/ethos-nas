@@ -22,7 +22,18 @@ from pathlib import Path
 from typing import Optional
 
 import psutil
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from pydantic import BaseModel, Field
 
 from backend.config import APP_VERSION, INSTALL_DIR, settings
@@ -192,14 +203,18 @@ class _UpsSelfTestScheduleRequest(BaseModel):
     enabled: bool = False
     interval_days: int = 7
 
+
 @router.get("/ups/self-test-schedule", dependencies=[Depends(require_admin)])
 async def get_ups_self_test_schedule() -> dict:
     from backend.services import ups_self_test_service
+
     return ups_self_test_service.get_schedule()
+
 
 @router.put("/ups/self-test-schedule", dependencies=[Depends(require_admin)])
 async def put_ups_self_test_schedule(req: _UpsSelfTestScheduleRequest) -> dict:
     from backend.services import ups_self_test_service
+
     try:
         return ups_self_test_service.update_schedule(req.model_dump())
     except ValueError as exc:
@@ -946,6 +961,7 @@ async def system_shutdown(req: _LifecycleRequest) -> dict:
         logger.error("systemctl %s timed out", target)
         return {"ok": True, "status": "success", "action": target, "message": f"Server will {target}"}
 
+
 # ── User preferences (i18n) ────────────────────────────────────────────────
 
 LOCALES_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "static" / "locales"
@@ -1001,12 +1017,14 @@ async def update_user_preferences(request: Request, body: _UserPreferencesUpdate
     # Ensure directory exists
     path.parent.mkdir(parents=True, exist_ok=True)
     store = json_store.get(path, dict)
+
     # Update atomically (mutate in place as json_store.update expects)
     def _mutator(d):
         if not isinstance(d, dict):
             d = {}
         d["locale"] = locale
         return d
+
     store.update(_mutator)
     logger.info("User %s locale updated to %s", username, locale)
     return {"locale": locale}

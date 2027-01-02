@@ -24,6 +24,7 @@ _tmp = tempfile.mkdtemp(prefix="ethos-user-prefs-test-")
 os.environ["ETHOS_DATA_DIR"] = _tmp
 
 import backend.config as config  # noqa: E402
+
 config.settings.DATA_DIR = Path(_tmp)
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -66,10 +67,12 @@ def _auth(username: str, role: str = "user") -> dict:
 
 def main():
     # Create test user
-    users_store.save([
-        {"id": "1", "username": "alice", "password_hash": "x", "role": "user", "status": "active"},
-        {"id": "2", "username": "bob", "password_hash": "x", "role": "admin", "status": "active"},
-    ])
+    users_store.save(
+        [
+            {"id": "1", "username": "alice", "password_hash": "x", "role": "user", "status": "active"},
+            {"id": "2", "username": "bob", "password_hash": "x", "role": "admin", "status": "active"},
+        ]
+    )
 
     # Auth required
     r = client.get("/api/system/user-preferences")
@@ -83,11 +86,7 @@ def main():
     check("GET default locale is en", body.get("locale") == "en", f"locale={body.get('locale')}")
 
     # POST valid locale
-    r = client.post(
-        "/api/system/user-preferences",
-        headers=_auth("alice"),
-        json={"locale": "pl"}
-    )
+    r = client.post("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "pl"})
     check("POST valid locale → 200", r.status_code == 200, f"got {r.status_code}")
     body = r.json() if r.status_code == 200 else {}
     check("POST returns locale pl", body.get("locale") == "pl", f"body={body}")
@@ -98,11 +97,7 @@ def main():
     check("GET after POST returns pl", body.get("locale") == "pl", f"locale={body.get('locale')}")
 
     # PUT alias works
-    r = client.put(
-        "/api/system/user-preferences",
-        headers=_auth("alice"),
-        json={"locale": "en"}
-    )
+    r = client.put("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "en"})
     check("PUT valid locale → 200", r.status_code == 200, f"got {r.status_code}")
 
     # GET after PUT
@@ -111,11 +106,7 @@ def main():
     check("GET after PUT returns en", body.get("locale") == "en", f"locale={body.get('locale')}")
 
     # Validation rejects unknown locale
-    r = client.post(
-        "/api/system/user-preferences",
-        headers=_auth("alice"),
-        json={"locale": "xx"}
-    )
+    r = client.post("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "xx"})
     check("POST invalid locale → 400", r.status_code == 400, f"got {r.status_code}")
 
     # Per-user isolation
