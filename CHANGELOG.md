@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.30] - 2027-01-02
+
+### Changed
+
+- chore(#1147): commit leftover ticket changes
+- fix(appearance): stream wallpaper upload with size limit (#1147)
+
 ## [2.113.29] - 2027-01-02
 
 ### Changed
