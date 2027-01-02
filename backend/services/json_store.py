@@ -232,6 +232,23 @@ class Store:
     def _write_unlocked(self, data: Any) -> None:
         if self._version is not None and isinstance(data, dict):
             data.setdefault("version", self._version)
+        # downgrade guard: refuse to overwrite a newer file
+        if self._version is not None and self._path.exists():
+            try:
+                existing = json.loads(self._path.read_text(encoding='utf-8'))
+                if isinstance(existing, dict):
+                    stored = existing.get("version")
+                    if isinstance(stored, int) and stored > self._version:
+                        logger.error(
+                            "Attempt to write to store %s with newer version %s > %s — refusing to overwrite",
+                            self._path,
+                            stored,
+                            self._version,
+                        )
+                        return
+            except Exception:
+                # unreadable file — let the write proceed (it will be quarantined on next load)
+                pass
         self._path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix=f".{self._path.stem}-", suffix=".tmp", dir=str(self._path.parent))
         try:
