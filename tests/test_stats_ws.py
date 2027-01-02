@@ -30,11 +30,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SECRET = "stats-ws-test-secret"
 DATA = tempfile.mkdtemp(prefix="ethos-stats-ws-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": SECRET,
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": SECRET,
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 _results: list[tuple[str, bool, str]] = []
 
 
@@ -55,10 +57,17 @@ def _b64(data: bytes) -> str:
 
 def _token(role: str, username: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1", "username": username, "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -99,7 +108,11 @@ def main() -> int:
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=os.environ.copy(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         if not _wait_ready(base, proc):
@@ -123,31 +136,35 @@ def main() -> int:
 
         async def scenario() -> None:
             check("no token → handshake rejected", await connect_rejected(f"{ws_base}/ws/stats"))
-            check("invalid token → handshake rejected",
-                  await connect_rejected(f"{ws_base}/ws/stats?token=not-a-jwt"))
+            check("invalid token → handshake rejected", await connect_rejected(f"{ws_base}/ws/stats?token=not-a-jwt"))
 
             admin_frames = await frames(f"{ws_base}/ws/stats?token={admin}", 2)
             check("admin receives two snapshots within 8 s", len(admin_frames) == 2)
 
             first = admin_frames[0]
-            expected = {"cpu_percent", "cpu_per_core", "memory", "disk",
-                        "network", "uptime_seconds", "hostname"}
-            check("snapshot carries every field Overview paints",
-                  expected <= set(first), str(sorted(set(first)))[:200])
-            check("network block carries cumulative counters",
-                  {"bytes_sent", "bytes_recv"} <= set(first.get("network") or {}))
-            check("memory block carries total/used/percent",
-                  {"total", "used", "percent"} <= set(first.get("memory") or {}))
-            check("second frame is a newer snapshot",
-                  admin_frames[1].get("uptime_seconds", 0) >= first.get("uptime_seconds", 0))
+            expected = {"cpu_percent", "cpu_per_core", "memory", "disk", "network", "uptime_seconds", "hostname"}
+            check("snapshot carries every field Overview paints", expected <= set(first), str(sorted(set(first)))[:200])
+            check(
+                "network block carries cumulative counters",
+                {"bytes_sent", "bytes_recv"} <= set(first.get("network") or {}),
+            )
+            check(
+                "memory block carries total/used/percent",
+                {"total", "used", "percent"} <= set(first.get("memory") or {}),
+            )
+            check(
+                "second frame is a newer snapshot",
+                admin_frames[1].get("uptime_seconds", 0) >= first.get("uptime_seconds", 0),
+            )
 
             extra_frames = await frames(f"{ws_base}/ws/stats?token={admin}&x=1", 1)
-            check("token with extra query params works",
-                  bool(extra_frames) and expected <= set(extra_frames[0]))
+            check("token with extra query params works", bool(extra_frames) and expected <= set(extra_frames[0]))
 
             user_frames = await frames(f"{ws_base}/ws/stats?token={user}", 1)
-            check("plain user receives a snapshot (JWT-only endpoint)",
-                  bool(user_frames) and expected <= set(user_frames[0]))
+            check(
+                "plain user receives a snapshot (JWT-only endpoint)",
+                bool(user_frames) and expected <= set(user_frames[0]),
+            )
 
         asyncio.run(scenario())
         failures = [r for r in _results if not r[1]]
