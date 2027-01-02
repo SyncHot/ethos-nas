@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T06:33:20+00:00",
+  "generated_at": "2027-01-02T07:28:57+00:00",
   "latest": {
-    "version": "2.113.40",
-    "git_sha": "4827974d",
-    "git_sha_full": "4827974d250af53807a56e55760df68a9542768b",
-    "build": 2237,
-    "released_at": "2027-01-02T06:33:20+00:00",
-    "notes": "v2.113.40: chore(#1154): commit leftover ticket changes; fix(ws-stats): use query_params.get for token parsing (#1154)",
-    "artifact": "dist/v2.113.40.tar.gz",
-    "sha256": "ad337f37e37fd1b289ba41495c502d1d6af2aaffa31fcc8bc02396c7bc4dd56d",
-    "artifact_size": 14901175
+    "version": "2.113.41",
+    "git_sha": "e199b6e5",
+    "git_sha_full": "e199b6e5de7addd08dd5a2dddce44c3ffedfb59c",
+    "build": 2241,
+    "released_at": "2027-01-02T07:28:57+00:00",
+    "notes": "v2.113.41: chore(#1223): commit leftover ticket changes; fix(desktop): remove ghost cells after package uninstall (#1223)",
+    "artifact": "dist/v2.113.41.tar.gz",
+    "sha256": "63142fb19b3f40b004b6b72b46ab79d22d0833d6c878e5a4ebb335b961dab148",
+    "artifact_size": 14903962
   },
   "releases": [
+    {
+      "version": "2.113.41",
+      "git_sha": "e199b6e5",
+      "git_sha_full": "e199b6e5de7addd08dd5a2dddce44c3ffedfb59c",
+      "build": 2241,
+      "released_at": "2027-01-02T07:28:57+00:00",
+      "notes": "v2.113.41: chore(#1223): commit leftover ticket changes; fix(desktop): remove ghost cells after package uninstall (#1223)",
+      "artifact": "dist/v2.113.41.tar.gz",
+      "sha256": "63142fb19b3f40b004b6b72b46ab79d22d0833d6c878e5a4ebb335b961dab148",
+      "artifact_size": 14903962
+    },
     {
       "version": "2.113.40",
       "git_sha": "4827974d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.16.tar.gz",
       "sha256": "fbee1aa82b45987a8641c534e9549d16266158f362360c3b7391fa64bf81cb55",
       "artifact_size": 14882640
-    },
-    {
-      "version": "2.113.15",
-      "git_sha": "6ea55362",
-      "git_sha_full": "6ea55362e7bebe4e25a5892dcd78937b5d596d96",
-      "build": 2122,
-      "released_at": "2027-01-01T23:11:45+00:00",
-      "notes": "v2.113.15: chore(#1129): commit leftover ticket changes; fix(cloud-sync): restrict API to admin only (#1129)",
-      "artifact": "dist/v2.113.15.tar.gz",
-      "sha256": "bc78bdcfa18c391ea6da6413f821a279095f15bc688206b4a91dfbb094e6413b",
-      "artifact_size": 14880847
     }
   ]
 }
