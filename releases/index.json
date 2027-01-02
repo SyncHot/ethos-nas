@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T13:23:13+00:00",
+  "generated_at": "2027-01-02T13:37:15+00:00",
   "latest": {
-    "version": "2.113.60",
-    "git_sha": "a4ac337e",
-    "git_sha_full": "a4ac337eab4bce9cb91c8248b64786b14a01fd1b",
-    "build": 2323,
-    "released_at": "2027-01-02T13:23:13+00:00",
-    "notes": "v2.113.60: chore(#985): commit leftover ticket changes; fix(services): add in-flight guard for service actions (#985)",
-    "artifact": "dist/v2.113.60.tar.gz",
-    "sha256": "050a97a18626b73baba33ec7e58fbf6dbf30e45d91a25f80d3871f0825cd1ecb",
-    "artifact_size": 14974196
+    "version": "2.113.62",
+    "git_sha": "cc7da716",
+    "git_sha_full": "cc7da7162f43ff17f614640ff5f8df66438491c3",
+    "build": 2329,
+    "released_at": "2027-01-02T13:37:15+00:00",
+    "notes": "v2.113.62: chore(#986): commit leftover ticket changes; refactor(app): compress login toggle handler to keep app.js slim (#986); fix(ui): replace login emoji with uiIcon glyphs and improve accessibility (#986)",
+    "artifact": "dist/v2.113.62.tar.gz",
+    "sha256": "09de21bd6fd77223c8e81df352de4af36f49e2d7ceb57d886eeff2a6e2fe2b16",
+    "artifact_size": 14975951
   },
   "releases": [
+    {
+      "version": "2.113.62",
+      "git_sha": "cc7da716",
+      "git_sha_full": "cc7da7162f43ff17f614640ff5f8df66438491c3",
+      "build": 2329,
+      "released_at": "2027-01-02T13:37:15+00:00",
+      "notes": "v2.113.62: chore(#986): commit leftover ticket changes; refactor(app): compress login toggle handler to keep app.js slim (#986); fix(ui): replace login emoji with uiIcon glyphs and improve accessibility (#986)",
+      "artifact": "dist/v2.113.62.tar.gz",
+      "sha256": "09de21bd6fd77223c8e81df352de4af36f49e2d7ceb57d886eeff2a6e2fe2b16",
+      "artifact_size": 14975951
+    },
     {
       "version": "2.113.60",
       "git_sha": "a4ac337e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.37.tar.gz",
       "sha256": "311031762115326a3713d29aaad63e820322965849b971cd1acd05ee3f7ecddc",
       "artifact_size": 14899962
-    },
-    {
-      "version": "2.113.36",
-      "git_sha": "f0661f25",
-      "git_sha_full": "f0661f25513428f4c4ed1b704f8a6461d1f56a72",
-      "build": 2218,
-      "released_at": "2027-01-02T05:11:24+00:00",
-      "notes": "v2.113.36: chore(#1150): commit leftover ticket changes; fix(notifications): require admin for package_id notifications (#1150)",
-      "artifact": "dist/v2.113.36.tar.gz",
-      "sha256": "abd5b4080e3ad185dbd708b6869220f41b363f167616fa5f091e2ae92f861e77",
-      "artifact_size": 14899560
     }
   ]
 }
