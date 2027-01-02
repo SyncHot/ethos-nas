@@ -60,6 +60,7 @@ EXPECTED_HELPERS = {
     "ethos-network",
     "ethos-system-deps",
     "ethos-usb-baseline",
+    "ethos-usb-automount",
 }
 
 
@@ -162,6 +163,7 @@ def main() -> int:
     destinations = [item["dest"] for item in plan["files"]]
     check("plans every helper", all(f"/usr/local/bin/{name}" in destinations for name in EXPECTED_HELPERS))
     check("plans the unit", "/etc/systemd/system/ethos-nas.service" in destinations)
+    check("plans the USB automount unit", "/etc/systemd/system/ethos-usb-automount.service" in destinations)
     check("plans the conf", "/etc/ethos-nas/os-update.conf" in destinations)
     check("sudoers carries every rule", all(rule in plan["sudoers"] for rule in EXPECTED_RULES))
     check(

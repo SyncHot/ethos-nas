@@ -140,3 +140,28 @@ and implemented via `deploy/ethos-usb-baseline` + `deploy/ethos-update`.
 - Host tool availability: `e2label`, `fatlabel`, `exfatlabel`, `ntfslabel` present;
   `xfs_admin`, `btrfs` absent (relabel of xfs/btrfs volumes raises a clear error until
   installed).
+
+## Auto-mount and root-filesystem safety (2027-01)
+
+USB storage follows NAS conventions: every supported USB filesystem is
+mounted automatically on boot and hot-plug, without clicking "Mount".
+
+- `ethos-usb-automount.service` (root, installed by provisioning) scans USB
+  partitions on startup and listens to `udevadm monitor --udev
+  --subsystem-match=block`. New disks get a stable `/mnt/<Label>` path and a
+  managed fstab entry; existing entries are migrated into the managed block,
+  preserving mount-point aliases such as `/mnt/SharedDrive` and
+  `/media/marcin/SharedDrive`.
+- Managed fstab lines use
+  `defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s`.
+  `x-systemd.automount` keeps an autofs placeholder mounted when the disk is
+  absent, so no process (including root services, Samba or containers) can
+  fall through and write to the root filesystem. `nofail` keeps boot safe.
+- Mount-point directories are created as `root:root` mode `0555`. A non-empty
+  directory at an unmounted path is never hidden by a mount.
+- A one-time recovery copy of `/etc/fstab` is kept at `/etc/fstab.ethos-backup`.
+- `ethos-usb-automount --once` performs one synchronous scan (used for
+  diagnostics/tests).
+
+Storage UI/API mount operations use the same options and manager; paths under
+managed mount points are additionally checked by the application storage guard.

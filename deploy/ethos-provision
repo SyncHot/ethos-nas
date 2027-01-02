@@ -90,6 +90,7 @@ MAX_HELPERS = 50
 MAX_RULES = 200
 MAX_CONFS = 20
 MAX_CONF_LINES = 40
+MAX_EXTRA_UNITS = 10
 
 HELPER_RE = re.compile(r"^ethos-[a-z0-9][a-z0-9-]{0,39}$")
 CONF_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -184,7 +185,7 @@ def _parse_manifest() -> dict:
         raise ManifestError(f"provision.json is not valid JSON: {exc}") from None
     if not isinstance(data, dict) or data.get("schema") != 1:
         raise ManifestError("unsupported provision manifest schema")
-    unknown = set(data) - {"schema", "helpers", "unit", "sudoers", "confs"}
+    unknown = set(data) - {"schema", "helpers", "unit", "extra_units", "sudoers", "confs"}
     if unknown:
         raise ManifestError(f"unknown manifest keys: {', '.join(sorted(unknown))}")
     return data
@@ -232,6 +233,44 @@ def _plan_unit(raw) -> list:
     if "[Unit]" not in text or "ExecStart=" not in text or f"User={SERVICE_USER}" not in text:
         raise ManifestError("unit does not look like the EthOS service unit")
     return [{"kind": "unit", "dest": UNIT_PATH, "data": text.encode("utf-8"), "mode": 0o644}]
+
+
+def _plan_extra_units(raw) -> list:
+    """Extra root systemd units (e.g. ethos-usb-automount.service).
+
+    Only files named deploy/ethos-<name>.service are accepted; they run as root
+    (no User= line allowed) and are installed to /etc/systemd/system with the
+    same name. Deployment is atomic + backed up like every other manifest file.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_EXTRA_UNITS:
+        raise ManifestError("extra_units must be a list (max 10)")
+    planned, seen = [], set()
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != {"source"}:
+            raise ManifestError("each extra unit needs exactly a source")
+        source = str(item.get("source") or "")
+        if not re.fullmatch(r"deploy/ethos-[a-z0-9][a-z0-9-]{0,39}\.service", source):
+            raise ManifestError(f"invalid extra unit source: {source!r}")
+        basename = os.path.basename(source)
+        if basename in seen:
+            raise ManifestError(f"duplicate extra unit: {basename}")
+        seen.add(basename)
+        text = _read_source(source, basename).decode("utf-8")
+        if "__ETHOS_" in text:
+            raise ManifestError(f"{basename} still contains an unresolved placeholder")
+        if "[Unit]" not in text or "ExecStart=" not in text:
+            raise ManifestError(f"{basename} does not look like a systemd unit")
+        if re.search(r"(?m)^User=", text):
+            raise ManifestError(f"{basename}: extra units run as root and must not set User=")
+        planned.append({
+            "kind": "extra_unit",
+            "dest": os.path.join("/etc/systemd/system", basename),
+            "data": text.encode("utf-8"),
+            "mode": 0o644,
+        })
+    return planned
 
 
 def _plan_sudoers(raw) -> str:
@@ -308,6 +347,7 @@ def build_plan() -> dict:
     data = _parse_manifest()
     files = _plan_helpers(data.get("helpers") or [])
     files += _plan_unit(data.get("unit"))
+    files += _plan_extra_units(data.get("extra_units"))
     files += _plan_confs(data.get("confs"))
     return {"files": files, "sudoers": _plan_sudoers(data.get("sudoers") or [])}
 
@@ -367,7 +407,7 @@ def _restore(backup: str, entries: dict) -> None:
                 os.unlink(path)
         except OSError:
             log(f"could not restore {path}")
-        if path == UNIT_PATH:
+        if path == UNIT_PATH or (path.startswith("/etc/systemd/system/") and path.endswith(".service")):
             unit_touched = True
     if unit_touched and os.path.isdir("/run/systemd/system"):
         subprocess.run(["systemctl", "daemon-reload"], check=False)
@@ -428,8 +468,15 @@ def main() -> int:
                 _atomic_write(item["dest"], item["data"], item["mode"])
         if sudoers_changed:
             _install_sudoers(plan["sudoers"])
-        if UNIT_PATH in changed:
+        if any(path == UNIT_PATH or path.startswith("/etc/systemd/system/") for path in changed):
             _daemon_reload()
+        if os.path.isdir("/run/systemd/system"):
+            for item in files:
+                if item.get("kind") != "extra_unit":
+                    continue
+                unit_name = os.path.basename(item["dest"])
+                subprocess.run(["systemctl", "enable", unit_name], check=False)
+                subprocess.run(["systemctl", "restart", unit_name], check=False)
     except Exception as exc:  # restore first, report second
         log(f"install failed: {exc} — restoring {backup}")
         _restore(backup, entries)

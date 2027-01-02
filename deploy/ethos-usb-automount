@@ -1,0 +1,494 @@
+#!/usr/bin/python3
+"""EthOS NAS — automatic mounting of USB storage volumes (NAS-style).
+
+Installed root-owned as /usr/local/bin/ethos-usb-automount and run by
+ethos-usb-automount.service. Detects USB partitions on startup and on udev
+block events and ensures every supported USB filesystem is available at a
+stable /mnt/<name> mount point.
+
+Safety model:
+- only USB storage (lsblk TRAN=usb) is touched; system disks are never mounted;
+- every managed fstab entry gets x-systemd.automount + nofail, so an absent
+  disk leaves an autofs placeholder instead of exposing a directory on the
+  root filesystem;
+- mount point directories are root:root 0555 and we never hide non-empty data;
+- existing fstab entries for a USB partition are migrated into the managed
+  block, preserving mount-point aliases such as /mnt/SharedDrive and
+  /media/marcin/SharedDrive.
+"""
+
+import json
+import os
+import re
+import select
+import subprocess
+import sys
+import time
+
+FSTAB_PATH = "/etc/fstab"
+MOUNT_ROOT = "/mnt"
+MANAGED_BEGIN = "# >>> EthOS NAS USB mounts (managed by the Storage app)"
+MANAGED_END = "# <<< EthOS NAS USB mounts"
+FSTAB_OPTIONS = "defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s"
+MOUNT_POINT_MODE = 0o555
+MOUNTABLE_FSTYPES = {
+    "ext2",
+    "ext3",
+    "ext4",
+    "xfs",
+    "btrfs",
+    "vfat",
+    "exfat",
+    "ntfs",
+    "ntfs3",
+}
+_FSCK_PASS = {"ext2": 2, "ext3": 2, "ext4": 2}
+
+
+def _log(message):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    print(f"{stamp} {message}", flush=True)
+
+
+def _run(cmd, timeout=20):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(cmd, 1, "", str(exc))
+
+
+def _lsblk_tree():
+    result = _run(
+        [
+            "lsblk",
+            "-J",
+            "-b",
+            "-o",
+            "NAME,SIZE,TYPE,TRAN,MODEL,FSTYPE,PARTUUID,UUID,LABEL,MOUNTPOINT",
+        ]
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"lsblk failed: {(result.stderr or result.stdout or '').strip()}")
+    return json.loads(result.stdout or "{}").get("blockdevices", [])
+
+
+def _mountpoint_of(node):
+    value = node.get("mountpoint") or ""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return str(value or "").strip()
+
+
+def _usb_units():
+    """All mountable USB partitions/whole-disk filesystems (TRAN=usb only)."""
+    units = []
+    for disk in _lsblk_tree():
+        if (disk.get("tran") or "") != "usb" or disk.get("type") != "disk":
+            continue
+        children = [c for c in (disk.get("children") or []) if c.get("type") == "part"]
+        candidates = children if children else ([disk] if disk.get("fstype") else [])
+        for node in candidates:
+            fstype = str(node.get("fstype") or "").strip()
+            if fstype not in MOUNTABLE_FSTYPES:
+                continue
+            name = str(node.get("name") or "")
+            if not name:
+                continue
+            units.append(
+                {
+                    "device": f"/dev/{name}",
+                    "name": name,
+                    "label": str(node.get("label") or "").strip(),
+                    "model": str(disk.get("model") or "").strip(),
+                    "fstype": fstype,
+                    "partuuid": str(node.get("partuuid") or "").strip(),
+                    "uuid": str(node.get("uuid") or "").strip(),
+                    "mountpoint": _mountpoint_of(node),
+                }
+            )
+    return units
+
+
+def _read_fstab():
+    with open(FSTAB_PATH, "r", encoding="utf-8") as handle:
+        return handle.read().splitlines()
+
+
+def _write_fstab(lines):
+    content = "\n".join(lines) + "\n"
+    backup = FSTAB_PATH + ".ethos-backup"
+    if not os.path.exists(backup):
+        try:
+            with open(FSTAB_PATH, "r", encoding="utf-8") as src:
+                original = src.read()
+            with open(backup, "w", encoding="utf-8") as dst:
+                dst.write(original)
+            os.chmod(backup, 0o600)
+        except OSError as exc:
+            _log(f"could not back up fstab: {exc}")
+    tmp = FSTAB_PATH + ".ethos-automount.tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, FSTAB_PATH)
+    _log(f"fstab updated ({len(lines)} lines)")
+
+
+def _split_managed(lines):
+    kept, entries = [], []
+    in_block = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped == MANAGED_BEGIN:
+            in_block = True
+            continue
+        if stripped == MANAGED_END:
+            in_block = False
+            continue
+        if in_block:
+            if stripped and not stripped.startswith("#"):
+                entries.append(stripped)
+            continue
+        kept.append(line)
+    return kept, entries
+
+
+def _render_fstab(kept, entries):
+    out = list(kept)
+    while out and not out[-1].strip():
+        out.pop()
+    if entries:
+        out.append(MANAGED_BEGIN)
+        out.extend(entries)
+        out.append(MANAGED_END)
+    return out
+
+
+def _line_matches_unit(line, unit):
+    fields = line.split()
+    if len(fields) < 2:
+        return False
+    what = fields[0].lower()
+    partuuid = (unit.get("partuuid") or "").lower()
+    uuid = (unit.get("uuid") or "").lower()
+    if partuuid and what == f"partuuid={partuuid}":
+        return True
+    if uuid and what == f"uuid={uuid}":
+        return True
+    if not partuuid and not uuid and what == (unit.get("device") or "").lower():
+        return True
+    return False
+
+
+def _fstab_what(unit):
+    if unit.get("partuuid"):
+        return f"PARTUUID={unit['partuuid']}"
+    if unit.get("uuid"):
+        return f"UUID={unit['uuid']}"
+    return unit["device"]
+
+
+def _entry_line(unit, mountpoint, fstype, passno):
+    return f"{_fstab_what(unit)} {mountpoint} {fstype} {FSTAB_OPTIONS} 0 {passno}"
+
+
+def _safe_folder(name):
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name or "").strip("._")
+
+
+def _derive_mountpoint(unit, used, mount_root=MOUNT_ROOT):
+    base = (
+        _safe_folder(unit.get("label"))
+        or _safe_folder(unit.get("model"))
+        or f"usb_{_safe_folder(unit.get('name', 'disk'))}"
+    )
+    base = base or "usb_disk"
+    for n in range(1, 100):
+        folder = base if n == 1 else f"{base}_{n}"
+        candidate = os.path.join(mount_root, folder)
+        if candidate in used:
+            continue
+        if os.path.exists(candidate):
+            if not os.path.isdir(candidate):
+                continue
+            try:
+                if os.listdir(candidate):
+                    # Never hide files that may already be on the root fs.
+                    continue
+            except OSError:
+                continue
+        return candidate
+    raise RuntimeError(f"no free mount point under {mount_root} for {unit.get('device')}")
+
+
+def plan_fstab(lines, units, mount_root=MOUNT_ROOT):
+    """Return (new_lines, assignments) migrating USB entries to managed block.
+
+    Pure function (no filesystem mutation except stat/listdir on candidate
+    mount points) so it can be unit-tested with a temporary mount root.
+    Existing aliases for the same partition are preserved as separate entries.
+    """
+    kept, managed = _split_managed(lines)
+    active_kept = []
+    other_managed = []
+
+    # Find fstab entries belonging to currently present USB units.
+    found = {}
+    for unit in units:
+        key = _fstab_what(unit)
+        found.setdefault(key, [])
+
+    def absorb(line, from_managed):
+        if not line.strip() or line.strip().startswith("#"):
+            return False
+        for unit in units:
+            if _line_matches_unit(line, unit):
+                fields = line.split()
+                where = fields[1]
+                fstype = fields[2] if len(fields) > 2 else unit["fstype"]
+                passno = 0
+                if len(fields) > 5:
+                    try:
+                        passno = int(fields[5])
+                    except ValueError:
+                        passno = 0
+                bucket = found.setdefault(_fstab_what(unit), [])
+                if not any(item["where"] == where for item in bucket):
+                    bucket.append(
+                        {
+                            "unit": unit,
+                            "where": where,
+                            "fstype": fstype if fstype in MOUNTABLE_FSTYPES else unit["fstype"],
+                            "passno": passno,
+                            "from_managed": from_managed,
+                        }
+                    )
+                return True
+        return False
+
+    for line in kept:
+        if absorb(line.strip(), False):
+            kept_line = None  # migrated
+        else:
+            active_kept.append(line)
+    for entry in managed:
+        if not absorb(entry, True):
+            other_managed.append(entry)
+
+    used = set()
+    for line in list(kept) + list(managed):
+        fields = line.split()
+        if fields and not fields[0].startswith("#") and len(fields) >= 2 and not line.strip().startswith("#"):
+            used.add(fields[1])
+    for entry in other_managed:
+        fields = entry.split()
+        if len(fields) >= 2:
+            used.add(fields[1])
+
+    assignments = []
+    new_managed = list(other_managed)
+    for unit in units:
+        key = _fstab_what(unit)
+        entries = found.get(key, [])
+        if not entries:
+            where = _derive_mountpoint(unit, used, mount_root)
+            entries = [
+                {
+                    "unit": unit,
+                    "where": where,
+                    "fstype": unit["fstype"],
+                    "passno": _FSCK_PASS.get(unit["fstype"], 0),
+                    "from_managed": False,
+                }
+            ]
+            used.add(where)
+        for item in entries:
+            new_managed.append(
+                _entry_line(unit, item["where"], item["fstype"], item["passno"])
+            )
+            assignments.append(
+                {
+                    "unit": unit,
+                    "mountpoint": item["where"],
+                    "fstype": item["fstype"],
+                    "changed_options": True,
+                }
+            )
+    return _render_fstab(active_kept, new_managed), assignments
+
+
+def _mountinfo():
+    """Return (real_mounts, all_mounts) maps mountpoint -> fstype."""
+    real = {}
+    all_mounts = {}
+    try:
+        with open("/proc/self/mountinfo", "r", encoding="utf-8") as handle:
+            for row in handle:
+                fields = row.split()
+                if len(fields) < 5:
+                    continue
+                if "-" not in fields:
+                    continue
+                sep = fields.index("-")
+                if sep + 1 >= len(fields):
+                    continue
+                mp = fields[4]
+                fstype = fields[sep + 1]
+                all_mounts[mp] = fstype
+                if fstype not in ("autofs", "autofs4"):
+                    real[mp] = fstype
+    except OSError as exc:
+        _log(f"could not read mountinfo: {exc}")
+    return real, all_mounts
+
+
+def _systemd_escape(path):
+    raw = path.strip("/")
+    out = []
+    for ch in raw:
+        if ch == "/":
+            out.append("-")
+        elif ch == "-":
+            out.append("\\x2d")
+        elif ch.isalnum() or ch in ":_.\\":
+            out.append(ch)
+        else:
+            out.append(f"\\x{ord(ch):02x}")
+    return "".join(out)
+
+
+def _prepare_mountpoint(mountpoint, real_mounts, all_mounts=None):
+    if mountpoint in real_mounts:
+        return True
+    if all_mounts and mountpoint in all_mounts:
+        # An autofs placeholder already protects the path; do not listdir it
+        # (that would trigger the automount during preparation).
+        return True
+    try:
+        if os.path.isdir(mountpoint):
+            if os.listdir(mountpoint):
+                _log(f"skipping {mountpoint}: directory is not empty while unmounted")
+                return False
+        else:
+            os.makedirs(mountpoint, exist_ok=True)
+        os.chown(mountpoint, 0, 0)
+        os.chmod(mountpoint, MOUNT_POINT_MODE)
+        return True
+    except OSError as exc:
+        _log(f"cannot prepare mount point {mountpoint}: {exc}")
+        return False
+
+
+def _daemon_reload():
+    result = _run(["systemctl", "daemon-reload"])
+    if result.returncode != 0:
+        _log(f"systemctl daemon-reload failed: {(result.stderr or result.stdout or '').strip()}")
+
+
+def _activate(mountpoint, timeout=12.0):
+    unit = f"{_systemd_escape(mountpoint)}.automount"
+    start = _run(["systemctl", "start", unit], timeout=timeout + 5)
+    if start.returncode != 0:
+        _log(f"could not start {unit}: {(start.stderr or start.stdout or '').strip()}")
+    deadline = time.time() + timeout
+    try:
+        os.stat(mountpoint)
+    except OSError as exc:
+        _log(f"automount access to {mountpoint} failed: {exc}")
+    while time.time() < deadline:
+        real, _ = _mountinfo()
+        if mountpoint in real:
+            return True
+        time.sleep(0.1)
+    real, _ = _mountinfo()
+    return mountpoint in real
+
+
+def sync_all():
+    try:
+        units = _usb_units()
+    except Exception as exc:  # noqa: BLE001 - daemon must keep running
+        _log(f"USB scan failed: {exc}")
+        return
+    if not units:
+        return
+    try:
+        lines = _read_fstab()
+        new_lines, assignments = plan_fstab(lines, units)
+        if new_lines != lines:
+            _write_fstab(new_lines)
+            _daemon_reload()
+    except Exception as exc:  # noqa: BLE001
+        _log(f"fstab sync failed: {exc}")
+        return
+    real, all_mounts = _mountinfo()
+    for item in assignments:
+        mountpoint = item["mountpoint"]
+        unit = item["unit"]
+        if mountpoint in real:
+            _log(f"{unit['device']} already mounted at {mountpoint}")
+            continue
+        if not _prepare_mountpoint(mountpoint, real, all_mounts):
+            continue
+        if _activate(mountpoint):
+            _log(f"auto-mounted {unit['device']} at {mountpoint} ({item['fstype']})")
+        else:
+            _log(f"waiting for {unit['device']} automount at {mountpoint}")
+
+
+def watch():
+    while True:
+        try:
+            proc = subprocess.Popen(
+                ["udevadm", "monitor", "--udev", "--subsystem-match=block"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+        except OSError as exc:
+            _log(f"udevadm monitor unavailable: {exc}")
+            time.sleep(30)
+            continue
+        _log("watching udev block events")
+        deadline = 0.0
+        try:
+            while True:
+                timeout = max(0.1, deadline - time.time()) if deadline else 30.0
+                readable, _, _ = select.select([proc.stdout], [], [], timeout)
+                if readable:
+                    line = proc.stdout.readline()
+                    if not line:
+                        break
+                    if "UDEV" in line and ("add" in line or "change" in line or "remove" in line):
+                        deadline = time.time() + 1.5
+                elif deadline and time.time() >= deadline:
+                    deadline = 0.0
+                    sync_all()
+        except Exception as exc:  # noqa: BLE001
+            _log(f"udev watch error: {exc}")
+        finally:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:  # noqa: BLE001 - best-effort cleanup
+                try:
+                    proc.kill()
+                except Exception:  # noqa: BLE001
+                    pass
+        time.sleep(2)
+
+
+def main():
+    _log("ethos-usb-automount starting")
+    sync_all()
+    if "--once" in sys.argv:
+        return 0
+    watch()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

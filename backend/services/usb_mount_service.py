@@ -53,6 +53,11 @@ logger = logging.getLogger("ethos-nas.services.usb_mount_service")
 
 FSTAB_PATH = "/etc/fstab"
 MOUNT_ROOT = "/mnt"
+# Managed fstab options: automount protects the mount point with an autofs
+# placeholder when the disk is absent (even root/Samba/containers cannot fall
+# through to the directory on the root filesystem). `nofail` keeps boot safe.
+FSTAB_OPTIONS = "defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s"
+MOUNT_POINT_MODE = 0o555
 # Privileged helper installed by setup_scripts/setup_service.sh — re-validates
 # USB transport before exec'ing the requested command as root. One wildcard-free
 # sudoers rule covers every device-scoped operation (classic sudo and sudo-rs).
@@ -299,9 +304,22 @@ def _write_fstab(lines: list[str]) -> None:
     """Atomically replace /etc/fstab (direct write, or `sudo tee` fallback)."""
     content = "\n".join(lines) + "\n"
     try:
+        # Keep a one-time recovery copy before mutating fstab.
+        backup = FSTAB_PATH + ".ethos-backup"
+        if not os.path.exists(backup):
+            try:
+                with open(FSTAB_PATH, "r") as src:
+                    original = src.read()
+                with open(backup, "w") as dst:
+                    dst.write(original)
+                os.chmod(backup, 0o600)
+            except OSError:
+                logger.warning("Could not create fstab backup at %s", backup, exc_info=True)
         tmp = FSTAB_PATH + ".ethos-tmp"
         with open(tmp, "w") as f:
             f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
         os.chmod(tmp, 0o644)
         os.replace(tmp, FSTAB_PATH)
         logger.info("fstab updated (direct write)")
@@ -553,22 +571,125 @@ def _mount_point_for(info: dict, preferred: Optional[str] = None, folder: Option
 
 
 def _ensure_mount_point(mp: str, device: Optional[str] = None) -> None:
-    """Create the mount point directory (idempotent)."""
-    if os.path.isdir(mp):
-        return
-    result = _run_privileged(["mkdir", "-p", mp], device=device)
-    if result.returncode != 0:
-        raise UsbMountError(f"Cannot create {mp}: {(result.stderr or '').strip()}")
+    """Create/secure the mount point directory as root:root 0555 (idempotent).
+
+    The placeholder must never be writable by the service user (or anyone
+    else) when the USB disk is absent; a missing disk must fail with a clear
+    unavailable error, not silently create files on the root filesystem.
+    """
+    if not os.path.isdir(mp):
+        result = _run_privileged(["mkdir", "-p", mp], device=device)
+        if result.returncode != 0:
+            raise UsbMountError(f"Cannot create {mp}: {(result.stderr or '').strip()}")
     try:
-        os.chmod(mp, 0o755)
-    except OSError:
-        pass  # best-effort cleanup — nothing to report
+        if os.geteuid() == 0:
+            os.chown(mp, 0, 0)
+            os.chmod(mp, MOUNT_POINT_MODE)
+        elif device is not None:
+            chown_res = _run_privileged(["chown", "root:root", mp], device=device)
+            if chown_res.returncode != 0:
+                raise UsbMountError(f"Cannot secure {mp}: {(chown_res.stderr or chown_res.stdout or '').strip()}")
+            chmod_res = _run_privileged(["chmod", f"{MOUNT_POINT_MODE:04o}", mp], device=device)
+            if chmod_res.returncode != 0:
+                raise UsbMountError(f"Cannot secure {mp}: {(chmod_res.stderr or chmod_res.stdout or '').strip()}")
+    except OSError as exc:
+        raise UsbMountError(f"Cannot secure {mp}: {exc}") from exc
 
 
 def _fstab_entry(info: dict, mountpoint: str) -> str:
     fstype = info["fstype"]
     passno = _FSCK_PASS.get(fstype, 0)
-    return f"{_fstab_what(info)} {mountpoint} {fstype} defaults,nofail 0 {passno}"
+    return f"{_fstab_what(info)} {mountpoint} {fstype} {FSTAB_OPTIONS} 0 {passno}"
+
+
+def _systemd_path_escape(path: str) -> str:
+    """systemd-escape a mount point path for `<name>.mount`/`.automount`."""
+    raw = (path or "").strip("/")
+    out = []
+    for ch in raw:
+        if ch == "/":
+            out.append("-")
+        elif ch == "-":
+            out.append("\\x2d")
+        elif ch.isalnum() or ch in ":_.\\":
+            out.append(ch)
+        else:
+            out.append(f"\\x{ord(ch):02x}")
+    return "".join(out)
+
+
+def _mount_unit(mountpoint: str) -> str:
+    return f"{_systemd_path_escape(mountpoint)}.mount"
+
+
+def _automount_unit(mountpoint: str) -> str:
+    return f"{_systemd_path_escape(mountpoint)}.automount"
+
+
+def _real_mount_points() -> dict[str, str]:
+    """Map of actual (non-autofs) mount point -> filesystem type."""
+    out: dict[str, str] = {}
+    try:
+        with open("/proc/self/mountinfo") as f:
+            for row in f.read().splitlines():
+                fields = row.split()
+                if len(fields) < 5:
+                    continue
+                sep = fields.index("-") if "-" in fields else -1
+                if sep < 0 or sep + 1 >= len(fields):
+                    continue
+                mountpoint = fields[4]
+                fstype = fields[sep + 1]
+                if fstype in ("autofs", "autofs4"):
+                    continue
+                out[mountpoint] = fstype
+    except OSError:
+        logger.debug("Could not read /proc/self/mountinfo", exc_info=True)
+    return out
+
+
+def _has_real_mount(mountpoint: str) -> bool:
+    return mountpoint in _real_mount_points()
+
+
+def _reload_systemd(device: Optional[str] = None) -> None:
+    """Reload systemd so new/changed fstab automount units take effect."""
+    if FSTAB_PATH != "/etc/fstab":
+        return
+    result = _run_privileged(["systemctl", "daemon-reload"], device=device)
+    if result.returncode != 0:
+        logger.warning("systemctl daemon-reload failed: %s", (result.stderr or result.stdout or "").strip())
+
+
+def _activate_automount(mountpoint: str, device: str, timeout: float = 12.0) -> bool:
+    """Start the fstab-generated automount unit and trigger a real mount.
+
+    Returns True when a real (non-autofs) filesystem is mounted at the path.
+    """
+    if FSTAB_PATH != "/etc/fstab":
+        return False
+    _run_privileged(["systemctl", "start", _automount_unit(mountpoint)], device=device)
+    # Accessing the path triggers the automount; if the disk is absent systemd
+    # times out and the path stays an autofs placeholder (no root-fs fallback).
+    deadline = time.time() + timeout
+    try:
+        os.stat(mountpoint)
+    except OSError:
+        logger.debug("automount trigger access to %s failed", mountpoint, exc_info=True)
+    while time.time() < deadline:
+        if _has_real_mount(mountpoint):
+            return True
+        time.sleep(0.1)
+    return _has_real_mount(mountpoint)
+
+
+def _deactivate_automount(mountpoint: str, device: str) -> None:
+    if FSTAB_PATH != "/etc/fstab":
+        return
+    for unit in (_automount_unit(mountpoint), _mount_unit(mountpoint)):
+        result = _run_privileged(["systemctl", "stop", unit], device=device)
+        if result.returncode != 0:
+            logger.debug("systemctl stop %s returned %s", unit, result.returncode)
 
 
 # ── Public operations ───────────────────────────────────────────────────────
@@ -626,20 +747,22 @@ def mount_usb(device: str, folder: Optional[str] = None) -> dict:
         )
     ]
     entries.append(_fstab_entry(info, mountpoint))
-    _write_fstab(_render_fstab(kept, entries))
-
     if not info["mountpoint"]:
         _ensure_mount_point(mountpoint, info["device"])
-        # Mount explicitly (device + options) rather than via fstab name lookup.
-        # Same runtime behaviour as the fstab line (`defaults`; nofail only
-        # matters at boot), but it doesn't depend on mount(8) resolving the
-        # entry we just wrote — and keeps working when FSTAB_PATH is redirected
-        # (tests).
-        # Non-root this goes through the USB helper (sudoers rules cannot use
-        # argument wildcards under sudo-rs, so the two-arg form is not directly
-        # grantable); as root it runs exactly as written.
-        result = _run_checked(["mount", "-o", "defaults", info["device"], mountpoint], device=info["device"])
-        logger.info("Mounted %s at %s (persistent)", info["device"], mountpoint)
+    _write_fstab(_render_fstab(kept, entries))
+    _reload_systemd(info["device"])
+
+    if not info["mountpoint"]:
+        mounted_by_systemd = _activate_automount(mountpoint, info["device"])
+        if not mounted_by_systemd:
+            if FSTAB_PATH == "/etc/fstab":
+                raise UsbMountError(
+                    f"Could not auto-mount {info['device']} at {mountpoint} "
+                    "(disk unavailable or systemd automount failed)"
+                )
+            # Redirected fstab (tests/dev): mount explicitly using the device.
+            result = _run_checked(["mount", "-o", "defaults", info["device"], mountpoint], device=info["device"])
+        logger.info("Mounted %s at %s (persistent, automount)", info["device"], mountpoint)
 
     # Remember the path (also for already-mounted/boot-time mounts) so future
     # cycles reuse it instead of creating new numbered folders.
@@ -686,6 +809,7 @@ def unmount_usb(device: str) -> dict:
             # Best-effort: do not fail unmount if backup check is unavailable
             logger.debug("Backup safety check skipped for %s", mountpoint, exc_info=True)
 
+        _deactivate_automount(mountpoint, info["device"])
         # Sync filesystem before unmount for safe eject
         try:
             _run_checked(["sync"], timeout=5)
@@ -725,6 +849,7 @@ def unmount_usb(device: str) -> dict:
 
     if removed:
         _write_fstab(_render_fstab(kept, entries))
+        _reload_systemd(info["device"])
 
     # Best-effort cleanup of the now-empty directory (never touches data), so
     # /mnt does not accumulate stale folders; it is recreated on next mount.

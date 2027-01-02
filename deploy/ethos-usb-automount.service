@@ -1,0 +1,15 @@
+[Unit]
+Description=EthOS NAS USB auto-mount
+Documentation=file:///usr/share/doc/ethos-nas
+After=local-fs.target systemd-udevd.service
+Wants=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ethos-usb-automount
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

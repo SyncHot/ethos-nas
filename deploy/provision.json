@@ -1,21 +1,63 @@
 {
   "schema": 1,
   "helpers": [
-    {"name": "ethos-provision", "source": "deploy/ethos-provision"},
-    {"name": "ethos-update", "source": "deploy/ethos-update"},
-    {"name": "ethos-os-update", "source": "deploy/ethos-os-update"},
-    {"name": "ethos-os-image", "source": "deploy/ethos-os-image"},
-    {"name": "ethos-set-password", "source": "deploy/ethos-set-password"},
-    {"name": "ethos-user-accounts", "source": "deploy/ethos-user-accounts"},
-    {"name": "ethos-samba-accounts", "source": "deploy/ethos-samba-accounts"},
-    {"name": "ethos-process-kill", "source": "deploy/ethos-process-kill"},
-    {"name": "ethos-network", "source": "deploy/ethos-network"},
-    {"name": "ethos-system-deps", "source": "deploy/ethos-system-deps"},
-    {"name": "ethos-usb-baseline", "source": "deploy/ethos-usb-baseline"}
+    {
+      "name": "ethos-provision",
+      "source": "deploy/ethos-provision"
+    },
+    {
+      "name": "ethos-update",
+      "source": "deploy/ethos-update"
+    },
+    {
+      "name": "ethos-os-update",
+      "source": "deploy/ethos-os-update"
+    },
+    {
+      "name": "ethos-os-image",
+      "source": "deploy/ethos-os-image"
+    },
+    {
+      "name": "ethos-set-password",
+      "source": "deploy/ethos-set-password"
+    },
+    {
+      "name": "ethos-user-accounts",
+      "source": "deploy/ethos-user-accounts"
+    },
+    {
+      "name": "ethos-samba-accounts",
+      "source": "deploy/ethos-samba-accounts"
+    },
+    {
+      "name": "ethos-process-kill",
+      "source": "deploy/ethos-process-kill"
+    },
+    {
+      "name": "ethos-network",
+      "source": "deploy/ethos-network"
+    },
+    {
+      "name": "ethos-system-deps",
+      "source": "deploy/ethos-system-deps"
+    },
+    {
+      "name": "ethos-usb-baseline",
+      "source": "deploy/ethos-usb-baseline"
+    },
+    {
+      "name": "ethos-usb-automount",
+      "source": "deploy/ethos-usb-automount"
+    }
   ],
   "unit": {
     "source": "deploy/ethos-nas.service"
   },
+  "extra_units": [
+    {
+      "source": "deploy/ethos-usb-automount.service"
+    }
+  ],
   "sudoers": [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-update",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update check",
