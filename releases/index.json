@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T10:30:29+00:00",
+  "generated_at": "2027-01-02T10:58:38+00:00",
   "latest": {
-    "version": "2.113.51",
-    "git_sha": "01e3443d",
-    "git_sha_full": "01e3443d29c4f785f905537486056fc74173d8bd",
-    "build": 2285,
-    "released_at": "2027-01-02T10:30:29+00:00",
-    "notes": "Core updates: recover from helper permission failures and stale checkouts so Settings shows one consistent update state (#1271).",
-    "artifact": "dist/v2.113.51.tar.gz",
-    "sha256": "83a31fdcbb558609e31ba0e2c014c3e2da7cd3016042bdc0bd924b1076675f05",
-    "artifact_size": 14966297
+    "version": "2.113.52",
+    "git_sha": "d09e38e4",
+    "git_sha_full": "d09e38e418fa33aafc8b5d1dd96381b521d07c2b",
+    "build": 2290,
+    "released_at": "2027-01-02T10:58:38+00:00",
+    "notes": "v2.113.52: fix(sync-client): update parity matrix for pairing/rotate endpoint (#1159); chore(#1159): commit leftover ticket changes; fix(sync-client): require admin, remove hardcoded pairing code and demo side effect (#1159)",
+    "artifact": "dist/v2.113.52.tar.gz",
+    "sha256": "af279bbb354ef2f60123c0145b2f4c4cafcf42349d63c88bf33ca300989b14a5",
+    "artifact_size": 14966655
   },
   "releases": [
+    {
+      "version": "2.113.52",
+      "git_sha": "d09e38e4",
+      "git_sha_full": "d09e38e418fa33aafc8b5d1dd96381b521d07c2b",
+      "build": 2290,
+      "released_at": "2027-01-02T10:58:38+00:00",
+      "notes": "v2.113.52: fix(sync-client): update parity matrix for pairing/rotate endpoint (#1159); chore(#1159): commit leftover ticket changes; fix(sync-client): require admin, remove hardcoded pairing code and demo side effect (#1159)",
+      "artifact": "dist/v2.113.52.tar.gz",
+      "sha256": "af279bbb354ef2f60123c0145b2f4c4cafcf42349d63c88bf33ca300989b14a5",
+      "artifact_size": 14966655
+    },
     {
       "version": "2.113.51",
       "git_sha": "01e3443d",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.28.tar.gz",
       "sha256": "eb9290245831c5fc316bbb5d7cc0ba38e810b58f7c00956ed1ab791b3ea31bfb",
       "artifact_size": 14892065
-    },
-    {
-      "version": "2.113.27",
-      "git_sha": "aea000e1",
-      "git_sha_full": "aea000e1edfb9cf029a9fd3c23628520684b836d",
-      "build": 2170,
-      "released_at": "2027-01-02T02:25:33+00:00",
-      "notes": "v2.113.27: chore(#1142): commit leftover ticket changes; fix(issue-1142): create secret files with 0600 from start (#1142)",
-      "artifact": "dist/v2.113.27.tar.gz",
-      "sha256": "8d670d5524d3c22bd000c8949971f613511cafad2af299224926786e66192610",
-      "artifact_size": 14891371
     }
   ]
 }
