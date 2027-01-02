@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T06:20:02+00:00",
+  "generated_at": "2027-01-02T06:33:20+00:00",
   "latest": {
-    "version": "2.113.39",
-    "git_sha": "2dba90e5",
-    "git_sha_full": "2dba90e548692d205e0c56aa2a18b89d94408897",
-    "build": 2233,
-    "released_at": "2027-01-02T06:20:02+00:00",
-    "notes": "v2.113.39: chore(#1152): commit leftover ticket changes; fix(setup): replace placeholder test with real behavioral tests (#1152); chore(#1152): commit leftover ticket changes",
-    "artifact": "dist/v2.113.39.tar.gz",
-    "sha256": "5dc9182e6fe038a47c1db52a5acbb6c019196a13135b199275e99f4cedeb3f98",
-    "artifact_size": 14901042
+    "version": "2.113.40",
+    "git_sha": "4827974d",
+    "git_sha_full": "4827974d250af53807a56e55760df68a9542768b",
+    "build": 2237,
+    "released_at": "2027-01-02T06:33:20+00:00",
+    "notes": "v2.113.40: chore(#1154): commit leftover ticket changes; fix(ws-stats): use query_params.get for token parsing (#1154)",
+    "artifact": "dist/v2.113.40.tar.gz",
+    "sha256": "ad337f37e37fd1b289ba41495c502d1d6af2aaffa31fcc8bc02396c7bc4dd56d",
+    "artifact_size": 14901175
   },
   "releases": [
+    {
+      "version": "2.113.40",
+      "git_sha": "4827974d",
+      "git_sha_full": "4827974d250af53807a56e55760df68a9542768b",
+      "build": 2237,
+      "released_at": "2027-01-02T06:33:20+00:00",
+      "notes": "v2.113.40: chore(#1154): commit leftover ticket changes; fix(ws-stats): use query_params.get for token parsing (#1154)",
+      "artifact": "dist/v2.113.40.tar.gz",
+      "sha256": "ad337f37e37fd1b289ba41495c502d1d6af2aaffa31fcc8bc02396c7bc4dd56d",
+      "artifact_size": 14901175
+    },
     {
       "version": "2.113.39",
       "git_sha": "2dba90e5",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.15.tar.gz",
       "sha256": "bc78bdcfa18c391ea6da6413f821a279095f15bc688206b4a91dfbb094e6413b",
       "artifact_size": 14880847
-    },
-    {
-      "version": "2.113.14",
-      "git_sha": "6437d905",
-      "git_sha_full": "6437d905f41ed24dfa56f18ffdfe69cab66927e1",
-      "build": 2118,
-      "released_at": "2027-01-01T22:58:01+00:00",
-      "notes": "v2.113.14: chore(#1128): commit leftover ticket changes; fix(auth): correct logout cookie path typo (#1128)",
-      "artifact": "dist/v2.113.14.tar.gz",
-      "sha256": "f3928795bc86282ab9943f3102a19875aa50020d7902875d40a46b556e6a956a",
-      "artifact_size": 14879843
     }
   ]
 }
