@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.55] - 2027-01-02
+
+### Changed
+
+- chore(#1163): commit leftover ticket changes
+- fix(gallery): add PIN throttling and admin requirement (#1163)
+
 ## [2.113.54] - 2027-01-02
 
 ### Changed
