@@ -525,6 +525,36 @@
     text-align: center;
 }
 
+/* ── State surfaces (empty/error) ──────────────────────────────────────── */
+.ethos-state-surface {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xl);
+    padding: calc(var(--space-32) + var(--space-md)) var(--space-20);
+    text-align: center;
+    color: var(--text-3);
+}
+.ethos-state-icon { opacity: .6; }
+.ethos-state-title {
+    font-size: var(--font-md);
+    font-weight: 600;
+    color: var(--text-1);
+}
+.ethos-state-hint {
+    font-size: var(--font-base);
+    max-width: 44ch;
+    line-height: 1.5;
+}
+.ethos-state-detail {
+    font-size: var(--font-base);
+    max-width: 52ch;
+    line-height: 1.5;
+    font-family: ui-monospace, monospace;
+}
+.ethos-state-error-icon { color: var(--ui-bad); }
+
 .ui-bar { height: 8px; border-radius: var(--ui-radius-pill); background: var(--ui-surface); overflow: hidden; }
 .ui-bar-fill {
     height: 100%;

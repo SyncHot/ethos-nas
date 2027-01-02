@@ -24,9 +24,6 @@ import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 /** Unknown glyph names render as an empty string — fall back so a state is never blank. */
 const glyph = (name, size) => uiIcon(name, size) || uiIcon('info', size);
 
-const SURFACE = 'display:flex;flex-direction:column;align-items:center;justify-content:center;'
-    + 'gap:10px;padding:38px 20px;text-align:center;color:var(--text-3);';
-
 /**
  * Placeholder rows for a list/table while the first fetch is in flight.
  * `variant`: 'rows' (default) or 'tiles' (grid cards, e.g. photo/album views).
@@ -56,13 +53,12 @@ export function skeletonRows(count = 5, { variant = 'rows', ariaLabel = 'Loading
  */
 export function emptyState({ icon = 'folder', title = 'Nothing here yet', hint = '', action = null } = {}) {
     const button = action
-        ? `<button class="btn-ghost btn-sm" data-state-action="${escapeAttr(action.id || 'action')}"
-                style="margin-top:6px;">${action.icon ? glyph(action.icon, ICON_SIZES.md) + ' ' : ''}${escapeHtml(action.label || 'Continue')}</button>`
+        ? `<button class="ui-btn small" data-state-action="${escapeAttr(action.id || 'action')}">${action.icon ? glyph(action.icon, ICON_SIZES.md) + ' ' : ''}${escapeHtml(action.label || 'Continue')}</button>`
         : '';
-    return `<div class="ethos-empty" role="status" style="${SURFACE}">
-        <div style="opacity:.6;">${glyph(icon, FEATURE_ICON_SIZES.stateLg)}</div>
-        <div style="font-size:13px;font-weight:600;color:var(--text-1);">${escapeHtml(title)}</div>
-        ${hint ? `<div style="font-size:12px;max-width:44ch;line-height:1.5;">${escapeHtml(hint)}</div>` : ''}
+    return `<div class="ethos-empty ethos-state-surface" role="status">
+        <div class="ethos-state-icon">${glyph(icon, FEATURE_ICON_SIZES.stateLg)}</div>
+        <div class="ethos-state-title">${escapeHtml(title)}</div>
+        ${hint ? `<div class="ethos-state-hint">${escapeHtml(hint)}</div>` : ''}
         ${button}</div>`;
 }
 
@@ -71,11 +67,11 @@ export function emptyState({ icon = 'folder', title = 'Nothing here yet', hint =
  * is more useful than "HTTP 403") plus an optional Retry button.
  */
 export function errorState({ detail = 'Something went wrong', retry = true, retryLabel = 'Retry' } = {}) {
-    return `<div class="ethos-error" role="alert" style="${SURFACE}">
-        <div style="color:#ef4444;">${glyph('alert', FEATURE_ICON_SIZES.state)}</div>
-        <div style="font-size:13px;font-weight:600;color:var(--text-1);">Could not load this view</div>
-        <div style="font-size:12px;max-width:52ch;line-height:1.5;font-family:ui-monospace,monospace;">${escapeHtml(String(detail))}</div>
-        ${retry ? `<button class="btn-ghost btn-sm" data-state-action="retry" style="margin-top:6px;">${glyph('refresh', ICON_SIZES.md)} ${escapeHtml(retryLabel)}</button>` : ''}
+    return `<div class="ethos-error ethos-state-surface" role="alert">
+        <div class="ethos-state-icon ethos-state-error-icon">${glyph('alert', FEATURE_ICON_SIZES.state)}</div>
+        <div class="ethos-state-title">Could not load this view</div>
+        <div class="ethos-state-detail">${escapeHtml(String(detail))}</div>
+        ${retry ? `<button class="ui-btn small" data-state-action="retry">${glyph('refresh', ICON_SIZES.md)} ${escapeHtml(retryLabel)}</button>` : ''}
     </div>`;
 }
 

@@ -120,10 +120,17 @@ const out = {
   err: m.errorState({ detail: '<script>x</script>' }),
   count: m.resultCount(50, 1204),
 };
+const stripSvg = s => s.replace(/<svg[\s\S]*?<\/svg>/g, '');
 console.log(JSON.stringify({ rows: out.rows, tiles: out.tiles,
   action: out.empty.includes('data-state-action="create"'), title: out.empty.includes('No jobs'),
   svg: out.empty.includes('<svg'), escaped: out.err.includes('&lt;script&gt;'),
-  retry: out.err.includes('data-state-action="retry"'), count: out.count }));
+  retry: out.err.includes('data-state-action="retry"'), count: out.count,
+  emptyNoStyle: !stripSvg(out.empty).includes('style='),
+  emptyBtnClass: out.empty.includes('class="ui-btn small"'),
+  errNoStyle: !stripSvg(out.err).includes('style='),
+  errBtnClass: out.err.includes('class="ui-btn small"'),
+  noHex: !out.err.includes('#ef4444') && !out.empty.includes('#ef4444')
+}));
 """
     proc = subprocess.run(
         [node, "--input-type=module", "-e", script], cwd=str(ROOT), capture_output=True, text=True, timeout=60
@@ -140,6 +147,11 @@ console.log(JSON.stringify({ rows: out.rows, tiles: out.tiles,
     check("errorState escapes raw HTML in detail", out["escaped"])
     check("errorState offers retry", out["retry"])
     check("resultCount formats the totals", "Showing 50 of 1204" in out["count"], out["count"])
+    check("emptyState has no inline style", out.get("emptyNoStyle"), "found style=")
+    check("emptyState button uses ui-btn small", out.get("emptyBtnClass"), "button class missing")
+    check("errorState has no inline style", out.get("errNoStyle"), "found style=")
+    check("errorState button uses ui-btn small", out.get("errBtnClass"), "button class missing")
+    check("states output contains no hex colour literal", out.get("noHex"), "hex found")
 
 
 def main() -> int:
