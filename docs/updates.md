@@ -156,6 +156,33 @@ Remote work is bounded and never interactive: `GIT_TERMINAL_PROMPT=0`, a
 `+refs/heads/*`/`+refs/tags/*` refspecs — image clones ship a *single-tag*
 refspec, so a plain `git fetch` could never see a newer tag.
 
+The helper logs each step and failure to stderr and
+`/var/lib/ethos-update/update.log` (rotated at 1 MiB), so a failure before the
+service restart is not lost with the backend's detached stdio.
+
+### Sticky checkout after a pre-restart failure (2027-01-02)
+
+Two failure modes could leave the checkout ahead of the running service and
+the UI showing both “Update available” and “Already up to date”:
+
+- The helper's source-permission guard parsed `stat -c %a` (octal digits such as
+  `775`) with `$((10#${mode} & 002))`, which interprets `775` as decimal and
+  falsely rejected a normal executable helper as world-writable with exit code
+  7. A refusal now converts the mode explicitly (`8#${mode}`) and returns an
+  error that calls `rollback` — it no longer exits after `git reset --hard`
+  leaving the new commit checked out without a restart.
+- When `HEAD` already equals the signed target commit, the helper no longer
+  trusts that alone: it compares the running service's `ActiveEnterTimestamp`
+  with the checkout's code/index mtime. If the service started before the
+  checkout (a previous helper died before its restart step), it skips the
+  reset, runs dependencies/provisioning, restarts the service and verifies
+  health. Only a service that started after the checkout is reported as
+  `up_to_date` without a restart. The tarball path uses the same check.
+
+The Settings card prefixes the persisted helper outcome as a last-update
+result and warns explicitly when the helper reports the target version
+installed while the running server is still an older build.
+
 Limits (deliberate):
 
 - **Restart is bounded.** The unit stops with `KillMode=mixed` + `TimeoutStopSec=30`
