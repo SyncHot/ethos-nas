@@ -34,14 +34,17 @@ USER = "marcin"
 BASE_DIR = Path("/home") / USER / "Downloads"
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
+
 def wait_ready(base_url, timeout=30):
     import urllib.request
     import urllib.error
+
     end = time.time() + timeout
     while time.time() < end:
         try:
@@ -55,8 +58,10 @@ def wait_ready(base_url, timeout=30):
         time.sleep(0.3)
     return False
 
+
 async def run_tests(port):
     import httpx
+
     base = f"http://127.0.0.1:{port}"
     token = _create_token("1", USER, "user")
     headers = {"Authorization": f"Bearer {token}"}
@@ -114,6 +119,7 @@ async def run_tests(port):
         tmp_slow.close()
         os.truncate(tmp_slow_path, 50 * 1024 * 1024)  # 50 MiB sparse
         try:
+
             async def upload():
                 with open(tmp_slow_path, "rb") as f:
                     r = await client.post(
@@ -144,14 +150,20 @@ async def run_tests(port):
 
     return True
 
+
 def main():
     port = free_port()
     cmd = [
-        sys.executable, "-m", "uvicorn",
+        sys.executable,
+        "-m",
+        "uvicorn",
         "backend.main:app",
-        "--host", "127.0.0.1",
-        "--port", str(port),
-        "--log-level", "error"
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--log-level",
+        "error",
     ]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -165,6 +177,7 @@ def main():
         proc.wait(timeout=5)
         shutil.rmtree(BASE_DIR, ignore_errors=True)
         shutil.rmtree(DATA, ignore_errors=True)
+
 
 if __name__ == "__main__":
     sys.exit(main())
