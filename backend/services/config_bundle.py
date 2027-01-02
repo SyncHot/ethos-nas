@@ -67,18 +67,14 @@ def _get_server_private_key():
 
 
 def _public_key_b64(pub):
-    return pub.public_bytes(
-        encoding=None,
-        format=ed25519.Ed25519PublicKey.public_bytes
-    ).hex() if False else None  # placeholder
+    return (
+        pub.public_bytes(encoding=None, format=ed25519.Ed25519PublicKey.public_bytes).hex() if False else None
+    )  # placeholder
 
 
 def _serialize_public_key(pub):
     # raw 32-byte public key
-    return pub.public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw
-    )
+    return pub.public_bytes(encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
 
 
 def _sign_manifest(private_key, manifest_bytes):
@@ -232,7 +228,14 @@ def import_dry_run(raw: bytes) -> Dict[str, Any]:
                 existing_size = target.stat().st_size
                 new_size = len(zf.read(name))
                 if existing_size != new_size:
-                    conflicts.append({"file": name, "type": "exists_diff_size", "existing_bytes": existing_size, "new_bytes": new_size})
+                    conflicts.append(
+                        {
+                            "file": name,
+                            "type": "exists_diff_size",
+                            "existing_bytes": existing_size,
+                            "new_bytes": new_size,
+                        }
+                    )
                 else:
                     conflicts.append({"file": name, "type": "exists_same_size"})
             except OSError:
