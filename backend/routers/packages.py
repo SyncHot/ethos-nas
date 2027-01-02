@@ -13,9 +13,9 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response  # type: ignore
+from fastapi.responses import StreamingResponse  # type: ignore
+from pydantic import BaseModel  # type: ignore
 
 from backend.config import settings
 from backend.routers.auth import require_admin
@@ -666,25 +666,38 @@ def _load_layouts() -> dict:
 
 def _filter_layout_ids(ids: list[str]) -> list[str]:
     allowed = set(APP_REGISTRY_KEYS)
+    installed_pkg_ids = {p.get('id') for p in packages_store.load_installed() if p.get('id')}
     out, seen = [], set()
     for value in ids or []:
         if not isinstance(value, str):
             continue
         value = LEGACY_LAYOUT_MAP.get(value, value)
-        if (value in allowed or PKG_ICON_RE.match(value)) and value not in seen:
+        if value in allowed and value not in seen:
             seen.add(value)
             out.append(value)
+        elif PKG_ICON_RE.match(value):
+            pkg_id = value[4:]
+            if pkg_id in installed_pkg_ids and value not in seen:
+                seen.add(value)
+                out.append(value)
     return out
 
 
 def _filter_positions(raw: dict) -> dict:
     allowed = set(APP_REGISTRY_KEYS)
+    installed_pkg_ids = {p.get('id') for p in packages_store.load_installed() if p.get('id')}
     out: dict[str, dict] = {}
     for app_id, pos in (raw or {}).items():
         if not isinstance(app_id, str) or not isinstance(pos, dict):
             continue
         app_id = LEGACY_LAYOUT_MAP.get(app_id, app_id)
-        if not (app_id in allowed or PKG_ICON_RE.match(app_id)):
+        if app_id in allowed:
+            pass
+        elif PKG_ICON_RE.match(app_id):
+            pkg_id = app_id[4:]
+            if pkg_id not in installed_pkg_ids:
+                continue
+        else:
             continue
         try:
             col, row = int(pos.get("c", 0)), int(pos.get("r", 0))

@@ -398,7 +398,10 @@ export function renderDesktopIcons() {
     // first-paint safety net for the local cache.
     const visibleApps = getVisibleApps()
         .filter(isAppVisible)
-        .filter((id) => id.startsWith('pkg-') || Boolean(APP_REGISTRY[id]));
+        .filter((id) => {
+            if (id.startsWith('pkg-')) return isPackageInstalled(id.slice(4));
+            return Boolean(APP_REGISTRY[id]);
+        });
     const pkgsById = new Map(_pkgIconData.map(p => [p.id, p]));
 
     let html = '';
@@ -502,7 +505,13 @@ function _nearestFreeCell(map, geom, target, movingId = null) {
  * one instead of silently doing nothing.
  */
 function _placeIconOnDrop(container, appId, e) {
-    const { map, geom } = _computePlacement(getVisibleApps());
+    const visible = getVisibleApps()
+        .filter(isAppVisible)
+        .filter((id) => {
+            if (id.startsWith('pkg-')) return isPackageInstalled(id.slice(4));
+            return Boolean(APP_REGISTRY[id]);
+        });
+    const { map, geom } = _computePlacement(visible);
     const target = _cellAtPoint(container, geom, e);
     const cell = _nearestFreeCell(map, geom, target, appId);
     setPosition(appId, cell.c, cell.r);

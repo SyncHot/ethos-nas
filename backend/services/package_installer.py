@@ -22,6 +22,7 @@ import yaml
 
 from backend.config import APP_VERSION, settings
 from backend.services import (
+    json_store,
     package_cleanup,
     package_env,
     package_gpu,
@@ -1999,6 +2000,36 @@ async def uninstall(
     await asyncio.to_thread(system_deps.release, pkg_id, job_id)
     package_jobs.set_step(job_id, "cleanup")
     packages_store.remove_package(pkg_id)
+    # Clean desktop layouts for all users — remove ghost cells for uninstalled package
+    try:
+        layout_file = settings.DATA_DIR / "desktop_layouts.json"
+        store = json_store.get(layout_file, mode=0o660)
+        data = store.load()
+        if isinstance(data, dict):
+            pkg_layout_id = f"pkg-{pkg_id}"
+            changed = False
+            for user, layout in list(data.items()):
+                if not isinstance(layout, dict):
+                    continue
+                modified = False
+                for key in ("order", "visible", "favorites", "drawer_order", "hidden"):
+                    lst = layout.get(key)
+                    if isinstance(lst, list) and pkg_layout_id in lst:
+                        new_lst = [x for x in lst if x != pkg_layout_id]
+                        if len(new_lst) != len(lst):
+                            layout[key] = new_lst
+                            modified = True
+                pos = layout.get("positions")
+                if isinstance(pos, dict) and pkg_layout_id in pos:
+                    del pos[pkg_layout_id]
+                    modified = True
+                if modified:
+                    changed = True
+            if changed:
+                store.save(data)
+                logger.info("Cleaned desktop layouts for uninstalled package %s", pkg_id)
+    except Exception:
+        logger.exception("Failed to clean desktop layouts for package %s", pkg_id)
     target = packages_store.package_dir(pkg_id)
     if target.exists():
         _discard_dir(target, "uninstall")
