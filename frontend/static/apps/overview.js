@@ -15,8 +15,8 @@ import { skeletonRows } from '../core/states.js';
 import { notify } from '../core/notification-center.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
-import { showAlert } from '../core/modal.js';
-import { loadLayout, saveLayout, getWidgetDefs, getCurrentUsername } from '../core/widget-registry.js';
+import { showAlert, showConfirm } from '../core/modal.js';
+import { loadLayout, getWidgetDefs, resetLayout } from '../core/widget-registry.js';
 
 const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
 let shell = null;
@@ -368,14 +368,22 @@ export async function renderOverviewPage(body) {
     shell.view.querySelector('[data-action="configure-dashboard"]')?.addEventListener('click', () => {
         _openConfigureDialog();
     });
-    shell.view.querySelector('[data-action="reset-dashboard"]')?.addEventListener('click', () => {
-        if (confirm('Reset dashboard to default layout?')) {
-            // reset layout via widget registry
-            const { resetLayout } = { resetLayout: () => { /* no-op placeholder */ } };
-            // simple reset: clear localStorage and reload
-            try { localStorage.removeItem('ethos-overview-layout-' + (JSON.parse(atob(localStorage.getItem('token')?.split('.')[1]||'{}'))?.sub || 'anonymous')); } catch {}
-            location.reload();
+    shell.view.querySelector('[data-action="reset-dashboard"]')?.addEventListener('click', async () => {
+        const ok = await showConfirm('Reset dashboard', 'Reset dashboard to default layout?', { danger: true });
+        if (!ok) return;
+        resetLayout();
+        // Re-render widgets in place
+        const layout = loadLayout();
+        const widgetsHtml = layout.map(w => _widgetMarkup(w.id)).filter(Boolean).join('\n');
+        const grid = shell.view.querySelector('.ui-grid');
+        if (grid) {
+            grid.innerHTML = widgetsHtml;
         }
+        applyBarWidths(shell.view);
+        // Re-attach open-network listener after DOM update
+        shell.view.querySelector('[data-action="open-network"]')?.addEventListener('click', () => {
+            if (typeof window.openApp === 'function') window.openApp('network');
+        });
     });
     // Drill-downs: a card/summary tile opens the app that explains the number.
     shell.view.addEventListener('click', (event) => {
