@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T02:45:01+00:00",
+  "generated_at": "2027-01-02T03:15:38+00:00",
   "latest": {
-    "version": "2.113.28",
-    "git_sha": "7d7435c6",
-    "git_sha_full": "7d7435c61b2a1d4d9a028c41aae1ffd05874a9b0",
-    "build": 2174,
-    "released_at": "2027-01-02T02:45:01+00:00",
-    "notes": "v2.113.28: chore(#1143): commit leftover ticket changes; fix(share): add rate limit and min password length for public share links (#1143)",
-    "artifact": "dist/v2.113.28.tar.gz",
-    "sha256": "eb9290245831c5fc316bbb5d7cc0ba38e810b58f7c00956ed1ab791b3ea31bfb",
-    "artifact_size": 14892065
+    "version": "2.113.29",
+    "git_sha": "cfb4ca73",
+    "git_sha_full": "cfb4ca73abb8266c0002fe844074e882dfe88322",
+    "build": 2178,
+    "released_at": "2027-01-02T03:15:38+00:00",
+    "notes": "v2.113.29: chore(#1145): commit leftover ticket changes; fix(auth): verify JWT before skipping rate limit (#1145)",
+    "artifact": "dist/v2.113.29.tar.gz",
+    "sha256": "ef82b08d32d8d107ea882f3b0ab48aa3e67a01f0b90a4366f0783bd4d91dc0ed",
+    "artifact_size": 14893150
   },
   "releases": [
+    {
+      "version": "2.113.29",
+      "git_sha": "cfb4ca73",
+      "git_sha_full": "cfb4ca73abb8266c0002fe844074e882dfe88322",
+      "build": 2178,
+      "released_at": "2027-01-02T03:15:38+00:00",
+      "notes": "v2.113.29: chore(#1145): commit leftover ticket changes; fix(auth): verify JWT before skipping rate limit (#1145)",
+      "artifact": "dist/v2.113.29.tar.gz",
+      "sha256": "ef82b08d32d8d107ea882f3b0ab48aa3e67a01f0b90a4366f0783bd4d91dc0ed",
+      "artifact_size": 14893150
+    },
     {
       "version": "2.113.28",
       "git_sha": "7d7435c6",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.4.tar.gz",
       "sha256": "64ac9a5ce5b3ce6a210bf55ad5429e9fcbf13a89bec5d6232e859db05e8fabb5",
       "artifact_size": 14867844
-    },
-    {
-      "version": "2.113.3",
-      "git_sha": "d14396b3",
-      "git_sha_full": "d14396b3901589263ece62619d13e5d394a69ddb",
-      "build": 2060,
-      "released_at": "2027-01-01T17:00:51+00:00",
-      "notes": "v2.113.3: fix(network): a11y labels, canvas aria, inline styles removal, WoL retry+colspan (#952)",
-      "artifact": "dist/v2.113.3.tar.gz",
-      "sha256": "7dc79cae55d7c20fd17c69f57aebefe272b9ed8c8a8f3899dfae71d26861a74f",
-      "artifact_size": 14867358
     }
   ]
 }
