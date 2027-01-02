@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.52] - 2027-01-02
+
+### Changed
+
+- fix(sync-client): update parity matrix for pairing/rotate endpoint (#1159)
+- chore(#1159): commit leftover ticket changes
+- fix(sync-client): require admin, remove hardcoded pairing code and demo side effect (#1159)
+
 ## [2.113.51] - 2027-01-02
 
 ### Fixed
