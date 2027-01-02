@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.25] - 2027-01-02
+
+### Changed
+
+- chore(#1139): commit leftover ticket changes
+- fix(frontend): clear in-memory token on logout (#1139)
+
 ## [2.113.24] - 2027-01-02
 
 ### Changed
