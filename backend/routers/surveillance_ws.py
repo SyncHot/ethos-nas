@@ -38,8 +38,8 @@ def _status_frames(user: dict) -> list[dict]:
 
 @router.websocket("/ws/surveillance")
 async def websocket_surveillance(websocket: WebSocket) -> None:
-    token = websocket.query_params.get("token") or websocket.cookies.get("token") or ""
-    from backend.routers.auth import _verify_token
+    from backend.routers.auth import _verify_token, AUTH_COOKIE
+    token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
 
     payload = _verify_token(token)
     if not payload:
