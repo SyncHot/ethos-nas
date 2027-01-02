@@ -4,11 +4,12 @@ Provides endpoints for pairing two EthOS NAS devices via WireGuard site-to-site.
 """
 
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 logger = logging.getLogger("ethos-nas.routers.s2s_vpn")
 from pydantic import BaseModel
 
+from backend.routers.auth import require_admin
 from backend.services.s2s_vpn_service import (
     create_pair,
     get_pair,
@@ -16,7 +17,7 @@ from backend.services.s2s_vpn_service import (
     verify_pair,
 )
 
-router = APIRouter(prefix="/api/s2s-vpn", tags=["s2s-vpn"])
+router = APIRouter(prefix="/api/s2s-vpn", tags=["s2s-vpn"], dependencies=[Depends(require_admin)])
 
 
 class PairCreate(BaseModel):
@@ -56,11 +57,7 @@ def api_get_pair(pair_id: str):
 
 @router.post("/pairs/{pair_id}/verify")
 def api_verify_pair(pair_id: str):
-    try:
-        result = verify_pair(pair_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    return {"result": result}
+    raise HTTPException(status_code=501, detail="Verification not implemented")
 
 
 @router.get("/pairs/{pair_id}/qr")
@@ -70,4 +67,12 @@ def api_qr_pair(pair_id: str):
         raise HTTPException(status_code=404, detail="Pair not found")
     from backend.services.s2s_vpn_service import generate_qr_payload
     payload = generate_qr_payload(pair)
-    return {"pair_id": pair_id, "qr_payload": payload, "qr_url": f"https://api.qrserver.com/v1/create-qr-code/?data={payload}"}
+    # Generate QR locally to avoid leaking data to external service
+    import io
+    import qrcode
+    import qrcode.image.svg
+    image = qrcode.make(payload, image_factory=qrcode.image.svg.SvgPathImage, box_size=6, border=2)
+    buf = io.BytesIO()
+    image.save(buf)
+    qr_svg = buf.getvalue().decode("utf-8")
+    return {"pair_id": pair_id, "qr_payload": payload, "qr_svg": qr_svg}

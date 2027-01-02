@@ -128,25 +128,42 @@ def test_api_pair_lifecycle():
     assert r.status_code == 200
     qr = r.json()
     assert qr["pair_id"] == pair_id
+    assert "qr_svg" in qr, "QR should be generated locally as SVG"
+    assert qr.get("qr_url") is None, "External QR URL must not be used"
+    assert "<svg" in qr["qr_svg"].lower(), "qr_svg should be SVG markup"
     payload_json = json.loads(qr["qr_payload"])
     assert payload_json["pair_id"] == pair_id
     assert payload_json["name"] == "office"
 
-    # Verify pair
+    # Verify pair should be disabled (501 Not Implemented)
     r = client.post(f"/api/s2s-vpn/pairs/{pair_id}/verify", headers=headers)
-    assert r.status_code == 200
-    result = r.json()["result"]
-    assert result["status"] == "up"
-    assert result["ping_ok"] is True
+    assert r.status_code == 501, f"verify should be disabled, got {r.status_code} {r.text}"
+    assert r.json().get("detail") == "Verification not implemented"
 
-    # Status updated in list
+    # Status should remain pending (no fake verification)
     r = client.get("/api/s2s-vpn/pairs", headers=headers)
     assert r.status_code == 200
-    assert r.json()["pairs"][0]["status"] == "up"
+    assert r.json()["pairs"][0]["status"] == "pending"
 
     # Non-existent pair returns 404
     r = client.get("/api/s2s-vpn/pairs/does-not-exist", headers=headers)
     assert r.status_code == 404
+
+    # Non-admin must get 403 on all endpoints
+    from backend.services import users_store
+    users_store.save([{"id": "2", "username": "user", "password_hash": "x", "role": "user", "status": "active"}])
+    user_token = _create_token("2", "user", "user")
+    user_headers = {"Authorization": f"Bearer {user_token}"}
+    r = client.get("/api/s2s-vpn/pairs", headers=user_headers)
+    assert r.status_code == 403, f"non-admin should be forbidden, got {r.status_code}"
+    r = client.post("/api/s2s-vpn/pairs", headers=user_headers, json=payload)
+    assert r.status_code == 403
+    r = client.get(f"/api/s2s-vpn/pairs/{pair_id}", headers=user_headers)
+    assert r.status_code == 403
+    r = client.get(f"/api/s2s-vpn/pairs/{pair_id}/qr", headers=user_headers)
+    assert r.status_code == 403
+    r = client.post(f"/api/s2s-vpn/pairs/{pair_id}/verify", headers=user_headers)
+    assert r.status_code == 403
 
 
 def test_service_direct_behavior():
