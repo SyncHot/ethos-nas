@@ -670,7 +670,9 @@ def main() -> int:
     # Also ensure the old unwrapped pattern is not present.
     old_unwrapped = "caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {})"
     # The old pattern should be gone or now wrapped.
-    old_pattern_absent = ("event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {}))" in sw_js)
+    old_pattern_absent = (
+        "event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {}))" in sw_js
+    )
     check(
         "service worker uses event.waitUntil for cache.put in fetch handler",
         has_wait_until and has_cache_put,
