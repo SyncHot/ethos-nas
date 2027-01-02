@@ -4,6 +4,7 @@
 Verifies that a desktop icon for an uninstalled package is not rendered and
 that its cell is free for drag-and-drop.
 """
+
 import os
 import sys
 import tempfile
@@ -14,11 +15,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = tempfile.mkdtemp(prefix="ethos-desktop-ghost-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "desktop-ghost-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "desktop-ghost-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -77,18 +80,21 @@ def main():
         token = _create_token(username, username, "admin")
         layout_file = settings.DATA_DIR / "desktop_layouts.json"
         store = json_store.get(layout_file, mode=0o660)
-        store.save({
-            username: {
-                "order": ["overview", "pkg-ghost-pkg"],
-                "visible": ["pkg-ghost-pkg"],
-                "positions": {"pkg-ghost-pkg": {"c": 0, "r": 0}},
-                "favorites": [],
-                "drawer_order": [],
-                "hidden": []
+        store.save(
+            {
+                username: {
+                    "order": ["overview", "pkg-ghost-pkg"],
+                    "visible": ["pkg-ghost-pkg"],
+                    "positions": {"pkg-ghost-pkg": {"c": 0, "r": 0}},
+                    "favorites": [],
+                    "drawer_order": [],
+                    "hidden": [],
+                }
             }
-        })
+        )
         # Use Playwright to load UI and verify icon not rendered
         from playwright.sync_api import sync_playwright
+
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()

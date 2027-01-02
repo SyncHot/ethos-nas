@@ -4,6 +4,7 @@
 Verifies that _filter_layout_ids and _filter_positions remove pkg-* entries for
 packages that are no longer installed, and that uninstall cleans desktop_layouts.json.
 """
+
 import os
 import sys
 import tempfile
@@ -34,8 +35,10 @@ def main():
 
     # Mock packages_store.load_installed to return one installed pkg
     original_load_installed = packages_store.load_installed
+
     def mock_load_installed():
         return [{"id": "demo-pkg", "name": "Demo"}]
+
     packages_store.load_installed = mock_load_installed
 
     try:
@@ -59,16 +62,18 @@ def main():
         layout_file = settings.DATA_DIR / "desktop_layouts.json"
         layout_store = json_store.get(layout_file, mode=0o660)
         user = "alice"
-        layout_store.save({
-            user: {
-                "order": ["overview", "pkg-demo-pkg", "pkg-ghost-pkg"],
-                "visible": ["pkg-demo-pkg", "pkg-ghost-pkg"],
-                "positions": {"pkg-demo-pkg": {"c": 1, "r": 0}, "pkg-ghost-pkg": {"c": 2, "r": 0}},
-                "favorites": ["pkg-demo-pkg"],
-                "drawer_order": [],
-                "hidden": ["pkg-ghost-pkg"]
+        layout_store.save(
+            {
+                user: {
+                    "order": ["overview", "pkg-demo-pkg", "pkg-ghost-pkg"],
+                    "visible": ["pkg-demo-pkg", "pkg-ghost-pkg"],
+                    "positions": {"pkg-demo-pkg": {"c": 1, "r": 0}, "pkg-ghost-pkg": {"c": 2, "r": 0}},
+                    "favorites": ["pkg-demo-pkg"],
+                    "drawer_order": [],
+                    "hidden": ["pkg-ghost-pkg"],
+                }
             }
-        })
+        )
 
         # Simulate uninstall cleanup logic
         pkg_id = "demo-pkg"
@@ -98,10 +103,10 @@ def main():
         cleaned = layout_store.load()
         user_layout = cleaned.get(user, {})
         ok3 = (
-            "pkg-demo-pkg" not in user_layout.get("order", []) and
-            "pkg-demo-pkg" not in user_layout.get("visible", []) and
-            "pkg-demo-pkg" not in user_layout.get("positions", {}) and
-            "pkg-demo-pkg" not in user_layout.get("favorites", [])
+            "pkg-demo-pkg" not in user_layout.get("order", [])
+            and "pkg-demo-pkg" not in user_layout.get("visible", [])
+            and "pkg-demo-pkg" not in user_layout.get("positions", {})
+            and "pkg-demo-pkg" not in user_layout.get("favorites", [])
         )
         check("uninstall cleanup removes pkg from desktop layouts", ok3, f"layout {user_layout}")
 

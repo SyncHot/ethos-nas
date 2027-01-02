@@ -666,7 +666,7 @@ def _load_layouts() -> dict:
 
 def _filter_layout_ids(ids: list[str]) -> list[str]:
     allowed = set(APP_REGISTRY_KEYS)
-    installed_pkg_ids = {p.get('id') for p in packages_store.load_installed() if p.get('id')}
+    installed_pkg_ids = {p.get("id") for p in packages_store.load_installed() if p.get("id")}
     out, seen = [], set()
     for value in ids or []:
         if not isinstance(value, str):
@@ -685,7 +685,7 @@ def _filter_layout_ids(ids: list[str]) -> list[str]:
 
 def _filter_positions(raw: dict) -> dict:
     allowed = set(APP_REGISTRY_KEYS)
-    installed_pkg_ids = {p.get('id') for p in packages_store.load_installed() if p.get('id')}
+    installed_pkg_ids = {p.get("id") for p in packages_store.load_installed() if p.get("id")}
     out: dict[str, dict] = {}
     for app_id, pos in (raw or {}).items():
         if not isinstance(app_id, str) or not isinstance(pos, dict):
