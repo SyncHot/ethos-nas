@@ -11,6 +11,19 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.31] - 2027-01-02
+
+### Changed
+
+- fix(state): update test_future_version_is_never_overwritten to expect no overwrite (#1144)
+- chore(#1144): commit leftover ticket changes
+- fix(state): reset downgrade flag on load and guard writes (#1144)
+- fix(state): prevent direct save overwrite on downgrade (#1144)
+- chore(#1144): commit leftover ticket changes
+- fix(state): prevent downgrade overwrite in json_store (#1144) - add real behavioral test
+- chore(#1144): commit leftover ticket changes
+- fix(state): prevent downgrade overwrite in json_store (#1144)
+
 ## [2.113.30] - 2027-01-02
 
 ### Changed
