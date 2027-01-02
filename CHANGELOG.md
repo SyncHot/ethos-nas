@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.26] - 2027-01-02
+
+### Changed
+
+- chore(#1141): commit leftover ticket changes
+- fix(packages): replace 0o777 fallback with safe 0o750 and add regression test (#1141)
+
 ## [2.113.25] - 2027-01-02
 
 ### Changed
