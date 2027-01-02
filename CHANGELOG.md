@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.57] - 2027-01-02
+
+### Changed
+
+- chore(#1165): commit leftover ticket changes
+- fix(state): make sidecar checksum atomic and avoid quarantine on mismatch (#1165)
+
 ## [2.113.56] - 2027-01-02
 
 ### Changed
