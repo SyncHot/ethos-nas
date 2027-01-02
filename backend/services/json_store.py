@@ -74,6 +74,7 @@ class Store:
         self._indent = indent
         self._mode = mode
         self._lock = threading.RLock()
+        self._downgraded = False
 
     # ── public API ────────────────────────────────────────────────────────
 
@@ -144,6 +145,7 @@ class Store:
                         stored,
                         self._version,
                     )
+                    self._downgraded = True
                     return self._default_factory()
                 if isinstance(stored, int) and stored < self._version:
                     data = self._migrate_unlocked(data, stored)
@@ -155,12 +157,24 @@ class Store:
     def save(self, data: Any) -> None:
         """Write atomically (temp file in the same dir + fsync + os.replace)."""
         with self._lock:
+            if self._downgraded:
+                logger.error(
+                    "Attempt to write to downgraded store %s — refusing to overwrite newer version",
+                    self._path,
+                )
+                return
             self._write_unlocked(data)
 
     def update(self, mutator: Callable[[Any], T]) -> T:
         """Atomic read-modify-write; `mutator` mutates the value and returns the result."""
         with self._lock:
             data = self.load()
+            if self._downgraded:
+                logger.error(
+                    "Attempt to update downgraded store %s — refusing to overwrite newer version",
+                    self._path,
+                )
+                return data
             result = mutator(data)
             self._write_unlocked(data)
             return result
