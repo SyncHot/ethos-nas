@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.54] - 2027-01-02
+
+### Changed
+
+- chore(#1162): commit leftover ticket changes
+- fix(sync): atomic upload with .part, non-blocking writes, size/free checks (#1162)
+
 ## [2.113.53] - 2027-01-02
 
 ### Changed
