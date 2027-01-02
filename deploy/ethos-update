@@ -38,10 +38,18 @@ export GIT_TERMINAL_PROMPT=0
 CONF="/etc/ethos-nas/update.conf"
 LOCK="/run/ethos-update.lock"
 WORK="/var/lib/ethos-update"
+LOG_FILE="${WORK}/update.log"
 HEALTH_URL="http://127.0.0.1:9000/api/system/status"
 HEALTH_TIMEOUT=90
 
-log() { printf 'ethos-update: %s\n' "$*" >&2; }
+log() {
+    local line
+    line="$(date -u +%Y-%m-%dT%H:%M:%SZ) ethos-update: $*"
+    printf '%s\n' "${line}" >&2
+    if [ -d "${WORK}" ]; then
+        printf '%s\n' "${line}" >> "${LOG_FILE}" 2>/dev/null || true
+    fi
+}
 die() { log "ERROR: $*"; exit "${2:-1}"; }
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -93,6 +101,8 @@ TARGET_VERSION=""
 UPDATE_MODE="git"
 PREV_TAR=""
 PREV_PROVISION_HELPER="${WORK}/ethos-provision.prev"
+ALREADY_AT_TARGET="0"
+HELPER_SOURCE_ERROR=""
 
 # Paths that must survive a code swap on tarball installs (#39): the virtualenv
 # and the JSON state directory (which defaults to <install>/backend/data).
@@ -115,6 +125,9 @@ flock -n 9 || die "another update is already running" 3
 
 mkdir -p "${WORK}" "${STATE_DIR}"
 chmod 0755 "${WORK}"
+if [ -f "${LOG_FILE}" ] && [ "$(stat -c %s "${LOG_FILE}" 2>/dev/null || echo 0)" -gt 1048576 ]; then
+    mv -f "${LOG_FILE}" "${LOG_FILE}.1" 2>/dev/null || true
+fi
 
 # ── JSON state (fixed fields, values passed as argv — no dynamic code) ───────
 json_write() {  # <path> <status> <step> <from> <to> <version> <detail>
@@ -161,6 +174,36 @@ finish() {  # finish <status> [detail]
     rm -f "${REQUEST}"
     RESULT_WRITTEN=1
     log "result: $1 ${2:-}"
+}
+
+# Compare the running service's start time with the code tree on disk. A checkout
+# can already be on the target commit after an update helper died before its
+# restart step; in that case HEAD == target but the running process is still the
+# old build. Restarting is required to load the checkout.
+service_start_epoch() {
+    local ts
+    ts="$(systemctl show -p ActiveEnterTimestamp --value "${SERVICE_UNIT}" 2>/dev/null || true)"
+    [ -n "${ts}" ] || return 1
+    date -d "${ts}" +%s 2>/dev/null || return 1
+}
+checkout_mtime_epoch() {
+    local path ts best=""
+    for path in "${INSTALL_DIR}/backend/config.py" "${INSTALL_DIR}/.git/index"; do
+        [ -e "${path}" ] || continue
+        ts="$(stat -c %Y "${path}" 2>/dev/null || true)"
+        [ -n "${ts}" ] || continue
+        if [ -z "${best}" ] || [ "${ts}" -gt "${best}" ]; then
+            best="${ts}"
+        fi
+    done
+    [ -n "${best}" ] || return 1
+    printf '%s\n' "${best}"
+}
+service_is_current_checkout() {
+    local started mtime
+    started="$(service_start_epoch)" || return 1
+    mtime="$(checkout_mtime_epoch)" || return 1
+    [ "${started}" -ge "${mtime}" ]
 }
 
 is_ancestor_of_kept() {  # is_ancestor_of_kept <path-relative-to-INSTALL_DIR>
@@ -345,10 +388,15 @@ fi
 if [ "${UPDATE_MODE}" = "git" ]; then
 FROM_SHA="$(runuser -u "${REPO_OWNER}" -- git -C "${INSTALL_DIR}" rev-parse HEAD)"
 if [ "${FROM_SHA}" = "${TARGET_SHA}" ]; then
-    finish "up_to_date" "already on ${TARGET_VERSION:-$TARGET_SHA}"
-    exit 0
+    if service_is_current_checkout; then
+        finish "up_to_date" "already on ${TARGET_VERSION:-$TARGET_SHA}"
+        exit 0
+    fi
+    log "checkout already at ${TARGET_VERSION:-$TARGET_SHA} but the service started before it — restarting to load it"
+    ALREADY_AT_TARGET="1"
 fi
 
+if [ "${ALREADY_AT_TARGET}" = "0" ]; then
 step "apply" "git fetch + reset"
 # EthOS OS images ship a single-tag refspec (`fetch = +refs/tags/<pin>:refs/tags/<pin>`),
 # so a plain `git fetch` can never see a *newer* tag. Pass explicit refspecs to
@@ -380,6 +428,7 @@ runuser -u "${REPO_OWNER}" -- git -C "${INSTALL_DIR}" cat-file -e "${TARGET_SHA}
     || rollback "signed commit ${TARGET_SHA} is not present after fetch"
 runuser -u "${REPO_OWNER}" -- git -C "${INSTALL_DIR}" reset --hard "${TARGET_SHA}" >/dev/null \
     || rollback "git reset --hard failed"
+fi
 
 else
     # ── Tarball install (#39): signed artifact transport ─────────────────────
@@ -411,10 +460,15 @@ else
 
     FROM_VERSION="$(sed -n 's/^APP_VERSION = "\([^"]*\)"/\1/p' "${INSTALL_DIR}/backend/config.py" 2>/dev/null | head -1 || true)"
     if [ -n "${TARGET_VERSION}" ] && [ "${FROM_VERSION}" = "${TARGET_VERSION}" ]; then
-        finish "up_to_date" "already on ${TARGET_VERSION}"
-        exit 0
+        if service_is_current_checkout; then
+            finish "up_to_date" "already on ${TARGET_VERSION}"
+            exit 0
+        fi
+        log "checkout already at ${TARGET_VERSION} but the service started before it — restarting to load it"
+        ALREADY_AT_TARGET="1"
     fi
 
+    if [ "${ALREADY_AT_TARGET}" = "0" ]; then
     step "apply" "stage + swap code"
     PREV_TAR="${WORK}/prev.tar"
     rm -f "${PREV_TAR}"
@@ -429,6 +483,7 @@ else
     runuser -u "${REPO_OWNER}" -- tar -xzf "${ARTIFACT_FILE}" \
         -C "${INSTALL_DIR}" --no-same-owner \
         || rollback "artifact extraction failed"
+    fi
 fi
 
 step "deps" "pip install"
@@ -445,20 +500,35 @@ runuser -u "${REPO_OWNER}" -- "${INSTALL_DIR}/.venv/bin/pip" install \
 # update into arbitrary root code execution.
 SERVICE_UID="$(id -u "${SERVICE_USER}")"
 SERVICE_GIDS=" $(id -G "${SERVICE_USER}") "
+octal_mode() {  # stat -c %a prints octal digits; convert them explicitly
+    local mode="$1"
+    [[ "${mode}" =~ ^[0-7]{1,5}$ ]] || return 1
+    printf '%s\n' "$((8#${mode}))"
+}
 check_helper_source() {
     local src="$1"
     [ -f "${src}" ] || return 0
-    local uid gid mode
+    local uid gid mode perm
     uid="$(stat -c %u "${src}")"
     gid="$(stat -c %g "${src}")"
     mode="$(stat -c %a "${src}")"
-    [ "${uid}" != "${SERVICE_UID}" ] \
-        || die "refusing ${src}: owned by ${SERVICE_USER}" 7
-    [ $((10#${mode} & 002)) -eq 0 ] \
-        || die "refusing ${src}: world-writable" 7
-    if [ $((10#${mode} & 020)) -ne 0 ] && [[ "${SERVICE_GIDS}" == *" ${gid} "* ]]; then
-        die "refusing ${src}: group-writable by ${SERVICE_USER}" 7
+    perm="$(octal_mode "${mode}")" || {
+        HELPER_SOURCE_ERROR="refusing ${src}: unreadable permission mode '${mode}'"
+        return 1
+    }
+    if [ "${uid}" = "${SERVICE_UID}" ]; then
+        HELPER_SOURCE_ERROR="refusing ${src}: owned by ${SERVICE_USER}"
+        return 1
     fi
+    if (( perm & 0002 )); then
+        HELPER_SOURCE_ERROR="refusing ${src}: world-writable"
+        return 1
+    fi
+    if (( perm & 0020 )) && [[ "${SERVICE_GIDS}" == *" ${gid} "* ]]; then
+        HELPER_SOURCE_ERROR="refusing ${src}: group-writable by ${SERVICE_USER}"
+        return 1
+    fi
+    return 0
 }
 
 step "provision" "privileged configuration"
@@ -470,7 +540,7 @@ step "provision" "privileged configuration"
 PROVISION_SRC="${INSTALL_DIR}/deploy/ethos-provision"
 if [ -f "${PROVISION_SRC}" ]; then
     [ ! -L "${PROVISION_SRC}" ] || rollback "refusing symlinked ${PROVISION_SRC}"
-    check_helper_source "${PROVISION_SRC}"
+    check_helper_source "${PROVISION_SRC}" || rollback "${HELPER_SOURCE_ERROR}"
     if [ -x /usr/local/bin/ethos-provision ] \
             && ! cmp -s "${PROVISION_SRC}" /usr/local/bin/ethos-provision; then
         cp -a /usr/local/bin/ethos-provision "${PREV_PROVISION_HELPER}" \
@@ -487,8 +557,9 @@ if [ -x /usr/local/bin/ethos-provision ] && [ -f "${INSTALL_DIR}/deploy/provisio
     /usr/local/bin/ethos-provision || rollback "system provisioning failed"
 else
     log "warning: ethos-provision is not installed — run setup_service.sh once"
-    check_helper_source "${INSTALL_DIR}/deploy/ethos-update"
     if [ -f "${INSTALL_DIR}/deploy/ethos-update" ]; then
+        check_helper_source "${INSTALL_DIR}/deploy/ethos-update" \
+            || rollback "${HELPER_SOURCE_ERROR}"
         if install -m 0755 "${INSTALL_DIR}/deploy/ethos-update" "/usr/local/bin/ethos-update.new"; then
             mv -f "/usr/local/bin/ethos-update.new" "/usr/local/bin/ethos-update" \
                 || log "warning: could not replace the installed helper — continuing"
@@ -497,7 +568,8 @@ else
         fi
     fi
     if [ -x /usr/local/bin/ethos-os-update ] && [ -f "${INSTALL_DIR}/deploy/ethos-os-update" ]; then
-        check_helper_source "${INSTALL_DIR}/deploy/ethos-os-update"
+        check_helper_source "${INSTALL_DIR}/deploy/ethos-os-update" \
+            || rollback "${HELPER_SOURCE_ERROR}"
         if install -m 0755 "${INSTALL_DIR}/deploy/ethos-os-update" "/usr/local/bin/ethos-os-update.new"; then
             mv -f "/usr/local/bin/ethos-os-update.new" "/usr/local/bin/ethos-os-update" \
                 || log "warning: could not replace the OS update helper — continuing"

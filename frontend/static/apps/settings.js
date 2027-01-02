@@ -347,13 +347,22 @@ async function _fillCoreUpdate(isCurrent) {
         const when = result.at ? ` (${_fmtDate(result.at)})` : '';
         const labels = {
             ok: 'Last update succeeded',
-            up_to_date: 'Already up to date',
+            up_to_date: 'Last update: nothing to install',
             rolled_back: 'Last update failed — previous version restored',
             failed: 'Last update failed',
         };
-        resultEl.textContent = `${labels[result.status] || `Last update: ${result.status}`}`
-            + `${result.version ? ` → ${result.version}` : ''}${when}`
-            + `${result.detail ? ` — ${result.detail}` : ''}`;
+        const helperAheadOfProcess = ['ok', 'up_to_date'].includes(result.status)
+            && data.update_available === true && latest
+            && result.version && result.version === (latest.version || '')
+            && current.version && current.version !== result.version;
+        if (helperAheadOfProcess) {
+            resultEl.textContent = `Update helper reports v${result.version} is installed${when},`
+                + ` but this server is still running v${current.version} — click Update now to restart into it.`;
+        } else {
+            resultEl.textContent = `${labels[result.status] || `Last update: ${result.status}`}`
+                + `${result.version ? ` → ${result.version}` : ''}${when}`
+                + `${result.detail ? ` — ${result.detail}` : ''}`;
+        }
         resultEl.hidden = false;
     }
 }
