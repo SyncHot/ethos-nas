@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.36] - 2027-01-02
+
+### Changed
+
+- chore(#1150): commit leftover ticket changes
+- fix(notifications): require admin for package_id notifications (#1150)
+
 ## [2.113.35] - 2027-01-02
 
 ### Changed
