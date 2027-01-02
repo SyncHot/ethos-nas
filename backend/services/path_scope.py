@@ -21,6 +21,7 @@ import pwd
 from fastapi import HTTPException, Request
 
 from backend.config import settings
+from backend.services import storage_guard
 
 logger = logging.getLogger("ethos-nas.services.path_scope")
 
@@ -153,6 +154,19 @@ def _raise_denial(denial: str, abs_path: str) -> None:
     )
 
 
+def _enforce_storage_guard(abs_path: str) -> None:
+    """Block paths on a managed USB mount point that is not really mounted."""
+    try:
+        storage_guard.ensure_accessible(abs_path)
+    except storage_guard.StorageUnavailableError as exc:
+        logger.warning("Storage guard blocked %s: %s", abs_path, exc.message)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+            headers={"X-Ethos-Error-Code": exc.code},
+        ) from exc
+
+
 def sanitize(path: str) -> str:
     """Resolve to an absolute path and enforce the per-identity scope.
 
@@ -170,6 +184,7 @@ def sanitize(path: str) -> str:
     denial = _scope_denial(real, username, role)
     if denial:
         _raise_denial(denial, abs_path)
+    _enforce_storage_guard(abs_path)
     return abs_path
 
 
@@ -184,10 +199,12 @@ def sanitize_read(path: str) -> str:
     abs_path, real, username, role = _resolve(path)
     denial = _scope_denial(real, username, role)
     if denial is None:
+        _enforce_storage_guard(abs_path)
         return abs_path
     if denial == "outside" and username:
         from backend.services import sharing_service  # lazy: shares call back here
         if sharing_service.allows_read(username, real):
+            _enforce_storage_guard(abs_path)
             return abs_path
     _raise_denial(denial, abs_path)
     return abs_path  # unreachable — keeps type checkers happy
@@ -218,6 +235,7 @@ def sanitize_share(path: str) -> str:
     denial = _scope_denial(real, username, role)
     if denial:
         _raise_denial(denial, abs_path)
+    _enforce_storage_guard(abs_path)
     return abs_path
 
 

@@ -31,6 +31,7 @@ import threading
 import time
 from typing import Optional
 
+from backend.services import storage_guard
 from backend.services.backup_store import backup_target, now_iso, safe_name
 
 logger = logging.getLogger("ethos-nas.services.backup_layout")
@@ -383,7 +384,18 @@ def preflight(schedule: dict) -> dict:
         "total_bytes": 0,
         "hardlinks": False,
         "same_device": True,
+        "code": "",
     }
+    try:
+        storage_guard.ensure_accessible(destination)
+    except storage_guard.StorageUnavailableError as exc:
+        result["code"] = exc.code
+        message = f"Destination is not available: {exc.message}"
+        if schedule.get("skip_if_missing", True):
+            result.update({"skip": True, "error": message})
+        else:
+            result["error"] = message
+        return result
     if not os.path.isdir(destination):
         message = f"Destination is not available: {destination}"
         if schedule.get("skip_if_missing", True):

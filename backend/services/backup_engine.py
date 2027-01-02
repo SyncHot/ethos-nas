@@ -23,11 +23,15 @@ from typing import Optional
 
 from backend.services import backup_docker, backup_layout, backup_packages, backup_remote
 from backend.services import audit_service
+from backend.services.notifications_service import emit_event
 from backend.services.backup_docker import DockerUnavailable
 from backend.services.backup_proc import OperationHandle, OpCancelled, run, run_streaming
 from backend.services.backup_store import backup_target, now_iso, safe_name
 
 logger = logging.getLogger("ethos-nas.services.backup_engine")
+
+# One alert per schedule/volume state per process; cleared on a successful run.
+_VOLUME_ALERTED: set[tuple[str, str]] = set()
 
 
 def _apply_immutable(path: str) -> None:
@@ -760,13 +764,38 @@ def _skip_result(schedule: dict, message: str, started: float) -> dict:
     }
 
 
+def _notify_volume_skip(schedule: dict, code: str, message: str) -> None:
+    key = (str(schedule.get("id") or ""), code)
+    if key in _VOLUME_ALERTED:
+        return
+    _VOLUME_ALERTED.add(key)
+    name = str(schedule.get("name") or schedule.get("id") or "Backup")
+    try:
+        emit_event(
+            "warning",
+            "Backup skipped — disk not connected",
+            f"Backup '{name}' was skipped: {message}",
+            source="backup",
+            dedupe_key=f"backup-{key[0]}-{code}",
+        )
+    except Exception:
+        logger.error("Could not publish volume-unavailable alert for backup %s", key[0], exc_info=True)
+
+
 async def run_backup(schedule: dict, op: OperationHandle) -> dict:
     started = time.time()
     op.set_phase("preflight", "checking source and destination")
     try:
         pre = await asyncio.to_thread(backup_layout.preflight, schedule)
         if pre["skip"]:
-            return _skip_result(schedule, pre["error"], started)
+            result = _skip_result(schedule, pre["error"], started)
+            code = str(pre.get("code") or "")
+            if code:
+                result["code"] = code
+                _notify_volume_skip(schedule, code, pre["error"])
+            return result
+        _VOLUME_ALERTED.discard((str(schedule.get("id") or ""), "volume_unmounted"))
+        _VOLUME_ALERTED.discard((str(schedule.get("id") or ""), "volume_mismatch"))
         if not pre["ok"]:
             raise BackupError(pre["error"])
 
