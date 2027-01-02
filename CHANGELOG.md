@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.56] - 2027-01-02
+
+### Changed
+
+- chore(#1164): commit leftover ticket changes
+- fix(s2s-vpn): add admin guard, local QR, disable verification (#1164)
+
 ## [2.113.55] - 2027-01-02
 
 ### Changed
