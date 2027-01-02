@@ -4,6 +4,7 @@
 Regression for #983: clicking Configure dashboard must not open window.alert,
 must open the shared modal with widget list.
 """
+
 from __future__ import annotations
 
 import json
