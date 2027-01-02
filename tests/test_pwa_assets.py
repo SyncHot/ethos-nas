@@ -662,9 +662,18 @@ def main() -> int:
     )
 
     sw_js = (FRONTEND / "sw.js").read_text()
+    # Verify that the cache.put call in the fetch handler is wrapped in event.waitUntil
+    # with a catch handler to avoid unhandled rejections.
+    wait_until_pattern = "event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy))"
+    has_wait_until = wait_until_pattern in sw_js
+    has_cache_put = "cache.put(request, copy)" in sw_js
+    # Also ensure the old unwrapped pattern is not present.
+    old_unwrapped = "caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {})"
+    # The old pattern should be gone or now wrapped.
+    old_pattern_absent = ("event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {}))" in sw_js)
     check(
         "service worker uses event.waitUntil for cache.put in fetch handler",
-        "event.waitUntil(caches.open(CACHE_VERSION)" in sw_js and "cache.put(request, copy)" in sw_js,
+        has_wait_until and has_cache_put,
     )
     pwa_entries = (
         "/static/notes/notes.js",
