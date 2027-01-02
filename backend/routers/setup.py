@@ -221,18 +221,20 @@ def _call_helper(username: str, password: str, new_username: str = "") -> tuple[
     return _run()
 
 
-
 @router.get("/wizard-state")
 async def setup_wizard_state() -> dict:
     """Return persisted wizard progress."""
     from backend.services import json_store
+
     store = json_store.get(settings.DATA_DIR / "setup-wizard.json", dict)
     return {"steps": store.load()}
+
 
 @router.post("/wizard-step", dependencies=[Depends(require_admin)])
 async def setup_wizard_step(req: dict) -> dict:
     """Persist wizard step data (language, network, admin, shares, updates)."""
     from backend.services import json_store
+
     step = req.get("step")
     payload = req.get("payload", {})
     if not step:
@@ -258,6 +260,7 @@ async def setup_wizard_step(req: dict) -> dict:
     data[step] = payload
     store.save(data)
     return {"ok": True, "step": step}
+
 
 @router.get("/status")
 async def setup_status(request: Request) -> dict:
