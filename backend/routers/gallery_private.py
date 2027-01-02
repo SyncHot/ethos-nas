@@ -34,17 +34,18 @@ import mimetypes
 import os
 import secrets
 import sqlite3
+import time
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from starlette.background import BackgroundTask
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response  # pyright: ignore[reportMissingImports]
+from fastapi.responses import FileResponse  # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel  # pyright: ignore[reportMissingImports]
+from starlette.background import BackgroundTask  # pyright: ignore[reportMissingImports]
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag  # pyright: ignore[reportMissingImports]
 
 # JWT payload decoder (to bind Private sessions to the logged-in user)
-from backend.routers.auth import _verify_token
+from backend.routers.auth import _verify_token, require_admin
 from backend.services import gallery_private, path_scope
 from backend.services.gallery_index import (
     IMAGE_EXTS,
@@ -75,6 +76,11 @@ _decrypt_to_tmp = gallery_private.decrypt_to_tmp
 _rm_quiet = gallery_private.rm_quiet
 _private_image_thumb = gallery_private.private_image_thumb
 _private_video_thumb = gallery_private.private_video_thumb
+
+# PIN verification throttling (per user/IP)
+_PIN_ATTEMPTS: dict[str, dict] = {}
+PIN_MAX_ATTEMPTS = 5
+PIN_BLOCK_SECONDS = 900  # 15 minutes
 
 
 def _load_config() -> dict:
@@ -346,17 +352,35 @@ async def gallery_private_pin_verify(body: PinVerifyRequest, request: Request) -
     user = _request_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="unauthenticated")
+    client_ip = request.client.host if request.client else "unknown"
+    attempt_key = f"{user}:{client_ip}"
+    now = time.time()
+    entry = _PIN_ATTEMPTS.get(attempt_key)
+    if entry:
+        if entry["count"] >= PIN_MAX_ATTEMPTS and now - entry["first"] < PIN_BLOCK_SECONDS:
+            raise HTTPException(status_code=429, detail="too many attempts")
+        if now - entry["first"] >= PIN_BLOCK_SECONDS:
+            entry["count"] = 0
+            entry["first"] = now
+    else:
+        _PIN_ATTEMPTS[attempt_key] = {"count": 0, "first": now}
     pin_cfg = _load_config().get("private_pin") or {}
     if not pin_cfg.get("hash"):
         raise HTTPException(status_code=409, detail="pin_not_set")
     if not hmac.compare_digest(_pin_hash(body.pin, pin_cfg["salt"]), pin_cfg["hash"]):
+        entry = _PIN_ATTEMPTS[attempt_key]
+        entry["count"] += 1
+        if entry["count"] >= PIN_MAX_ATTEMPTS:
+            raise HTTPException(status_code=429, detail="too many attempts")
         raise HTTPException(status_code=403, detail="wrong_pin")
+    # successful verification — reset attempts
+    _PIN_ATTEMPTS.pop(attempt_key, None)
     key = _enc_key(body.pin, pin_cfg["enc_salt"])
     return {"ok": True, "ps_token": _issue_session(user, key)}
 
 
 @router.post("/private-pin")
-async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict:
+async def gallery_private_pin_set(body: PinSetRequest, request: Request, admin_user: dict = Depends(require_admin)) -> dict:
     """Set the Private PIN (first time) or change it.
 
     'set': stores PBKDF2 hash + encryption salt, then encrypts any items that
@@ -365,7 +389,7 @@ async def gallery_private_pin_set(body: PinSetRequest, request: Request) -> dict
     key derived from the new PIN (same enc_salt), then updates the stored hash.
     Both return a fresh ps_token so the UI can continue without another prompt.
     """
-    user = _request_user(request)
+    user = admin_user.get("username")
     if not user:
         raise HTTPException(status_code=401, detail="unauthenticated")
     cfg = _load_config()
