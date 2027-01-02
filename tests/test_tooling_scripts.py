@@ -74,6 +74,14 @@ def main() -> int:
         result = _run(GUARD, "--root", str(tmp), str(clean), "--no-baseline")
         check("guard exits 0 on a clean file", result.returncode == 0, result.stderr)
 
+        env_default = tests / "test_env_default.py"
+        env_default.write_text(
+            'import os\nDATA = os.environ.get("ETHOS_DATA_DIR", "/tmp/ethos-default")\n',
+            encoding="utf-8",
+        )
+        result = _run(GUARD, "--root", str(tmp), str(env_default), "--no-baseline")
+        check("env default /tmp is not an HTTP TP004 finding", result.returncode == 0, result.stdout)
+
         baseline = tmp / "baseline.txt"
         result = _run(GUARD, "--root", str(tmp), "--baseline", str(baseline), "--update-baseline")
         check("baseline writes cleanly", result.returncode == 0, result.stderr)

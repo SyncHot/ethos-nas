@@ -145,6 +145,13 @@ def _http_tmp_path(node: ast.Call) -> bool:
     func = node.func
     if not isinstance(func, ast.Attribute) or func.attr not in HTTP_METHODS:
         return False
+    # Mapping/env lookups such as os.environ.get("X", "/tmp/default") are not
+    # HTTP requests; flagging them creates false TP004 findings.
+    receiver = func.value
+    if isinstance(receiver, ast.Attribute) and receiver.attr in {"environ", "environb"}:
+        return False
+    if isinstance(receiver, ast.Name) and receiver.id in {"environ", "environb"}:
+        return False
     candidates = [*node.args, *(kw.value for kw in node.keywords)]
     for candidate in candidates:
         text = _literal_prefix(candidate)
