@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.34] - 2027-01-02
+
+### Changed
+
+- chore(#1148): commit leftover ticket changes
+- fix(frontend): endpoint_backup XSS via innerHTML and raw fetch (#1148)
+
 ## [2.113.33] - 2027-01-02
 
 ### Changed
