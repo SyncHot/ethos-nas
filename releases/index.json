@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T11:45:53+00:00",
+  "generated_at": "2027-01-02T11:57:14+00:00",
   "latest": {
-    "version": "2.113.55",
-    "git_sha": "23639f8c",
-    "git_sha_full": "23639f8cef489c0ad044eb61f1f36e9351264ee6",
-    "build": 2302,
-    "released_at": "2027-01-02T11:45:53+00:00",
-    "notes": "v2.113.55: chore(#1163): commit leftover ticket changes; fix(gallery): add PIN throttling and admin requirement (#1163)",
-    "artifact": "dist/v2.113.55.tar.gz",
-    "sha256": "fc31916da4b9dca44d41b503de736260b09c9397bb752109ed9701fef471efb5",
-    "artifact_size": 14969440
+    "version": "2.113.56",
+    "git_sha": "1520ec99",
+    "git_sha_full": "1520ec9920fa3233d55c6cbe42f718b80de74b9f",
+    "build": 2306,
+    "released_at": "2027-01-02T11:57:14+00:00",
+    "notes": "v2.113.56: chore(#1164): commit leftover ticket changes; fix(s2s-vpn): add admin guard, local QR, disable verification (#1164)",
+    "artifact": "dist/v2.113.56.tar.gz",
+    "sha256": "68bf0993a953510bf0d9510129237de42b2b5054295385382eb07bfa36353d14",
+    "artifact_size": 14970343
   },
   "releases": [
+    {
+      "version": "2.113.56",
+      "git_sha": "1520ec99",
+      "git_sha_full": "1520ec9920fa3233d55c6cbe42f718b80de74b9f",
+      "build": 2306,
+      "released_at": "2027-01-02T11:57:14+00:00",
+      "notes": "v2.113.56: chore(#1164): commit leftover ticket changes; fix(s2s-vpn): add admin guard, local QR, disable verification (#1164)",
+      "artifact": "dist/v2.113.56.tar.gz",
+      "sha256": "68bf0993a953510bf0d9510129237de42b2b5054295385382eb07bfa36353d14",
+      "artifact_size": 14970343
+    },
     {
       "version": "2.113.55",
       "git_sha": "23639f8c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.32.tar.gz",
       "sha256": "0c12d1f53ef09b948b5943c643f53f0c9ceda8874021af7bee16c2961e4a8254",
       "artifact_size": 14896045
-    },
-    {
-      "version": "2.113.31",
-      "git_sha": "bef918ef",
-      "git_sha_full": "bef918eff095f1dc9d33b7e86a3adea0458b31fe",
-      "build": 2192,
-      "released_at": "2027-01-02T03:53:06+00:00",
-      "notes": "v2.113.31: fix(state): update test_future_version_is_never_overwritten to expect no overwrite (#1144); chore(#1144): commit leftover ticket changes; fix(state): reset downgrade flag on load and guard writes (#1144)",
-      "artifact": "dist/v2.113.31.tar.gz",
-      "sha256": "8df899fbc7988b9f1a4572d017a48bf9e208a9ff750c451d23aba1494dd4ae8c",
-      "artifact_size": 14894069
     }
   ]
 }
