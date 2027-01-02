@@ -27,6 +27,7 @@ _tmp = tempfile.mkdtemp(prefix="ethos-security-advisor-test-")
 os.environ["ETHOS_DATA_DIR"] = _tmp
 
 import backend.config as config  # noqa: E402
+
 config.settings.DATA_DIR = Path(_tmp)
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -110,6 +111,7 @@ def main():
 
 if __name__ == "__main__":
     import shutil
+
     try:
         code = main()
     finally:
