@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.19] - 2027-01-02
+
+### Changed
+
+- chore(#1133): commit leftover ticket changes
+- fix(security): remove duplicate /security/advisor prefix (#1133)
+
 ## [2.113.18] - 2027-01-02
 
 ### Changed
