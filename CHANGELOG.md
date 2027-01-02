@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.44] - 2027-01-02
+
+### Changed
+
+- chore(#1156): commit leftover ticket changes
+- fix(issue-1156): zip-slip protection and source_path scope sanitization for gallery import
+
 ## [2.113.43] - 2027-01-02
 
 ### Added
