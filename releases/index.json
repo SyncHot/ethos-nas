@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T01:50:53+00:00",
+  "generated_at": "2027-01-02T02:08:19+00:00",
   "latest": {
-    "version": "2.113.25",
-    "git_sha": "4f56d031",
-    "git_sha_full": "4f56d0313eafe9048e544c349d1ea456428dfa7d",
-    "build": 2162,
-    "released_at": "2027-01-02T01:50:53+00:00",
-    "notes": "v2.113.25: chore(#1139): commit leftover ticket changes; fix(frontend): clear in-memory token on logout (#1139)",
-    "artifact": "dist/v2.113.25.tar.gz",
-    "sha256": "e73032ec939767f13360acc748d5ec8c6925ec2a4b61bfab49edadfd0d26ef64",
-    "artifact_size": 14889479
+    "version": "2.113.26",
+    "git_sha": "da5fb091",
+    "git_sha_full": "da5fb09109ae1fb7519a4c5854283db9850b546f",
+    "build": 2166,
+    "released_at": "2027-01-02T02:08:19+00:00",
+    "notes": "v2.113.26: chore(#1141): commit leftover ticket changes; fix(packages): replace 0o777 fallback with safe 0o750 and add regression test (#1141)",
+    "artifact": "dist/v2.113.26.tar.gz",
+    "sha256": "d7feebb34a145d96242d92ecde2c1cdd4f6775bc68fb89cb0c394129ad09c5e3",
+    "artifact_size": 14890099
   },
   "releases": [
+    {
+      "version": "2.113.26",
+      "git_sha": "da5fb091",
+      "git_sha_full": "da5fb09109ae1fb7519a4c5854283db9850b546f",
+      "build": 2166,
+      "released_at": "2027-01-02T02:08:19+00:00",
+      "notes": "v2.113.26: chore(#1141): commit leftover ticket changes; fix(packages): replace 0o777 fallback with safe 0o750 and add regression test (#1141)",
+      "artifact": "dist/v2.113.26.tar.gz",
+      "sha256": "d7feebb34a145d96242d92ecde2c1cdd4f6775bc68fb89cb0c394129ad09c5e3",
+      "artifact_size": 14890099
+    },
     {
       "version": "2.113.25",
       "git_sha": "4f56d031",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.1.tar.gz",
       "sha256": "72c4defd691fbe89c921020946c951f75a7109452a446f4ce790fd0ff11240dc",
       "artifact_size": 14865843
-    },
-    {
-      "version": "2.113.0",
-      "git_sha": "62641035",
-      "git_sha_full": "62641035487b2249e3bcfa416af4254677a82099",
-      "build": 2050,
-      "released_at": "2027-01-01T16:15:28+00:00",
-      "notes": "v2.113.0: chore(#954): commit leftover ticket changes; feat(network): classify interfaces, hide virtual, sort physical first (#954)",
-      "artifact": "dist/v2.113.0.tar.gz",
-      "sha256": "99305d9c8964447d73e09398484d6ac06756d307d7d6bdaf5d7c721b118384c4",
-      "artifact_size": 14865407
     }
   ]
 }
