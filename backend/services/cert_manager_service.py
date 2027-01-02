@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 from backend.config import settings
+from backend.services import json_store
 from backend.services.notifications_service import emit_event
 
 logger = logging.getLogger("ethos-nas.services.cert_manager_service")
@@ -32,17 +33,16 @@ _SCHEMA_VERSION = 1
 _DEFAULT_STORE = {"version": _SCHEMA_VERSION, "certs": [], "bindings": {}}
 
 
+def _store():
+    return json_store.get(_DATA_FILE, lambda: {"version": _SCHEMA_VERSION, "certs": [], "bindings": {}}, version=_SCHEMA_VERSION)
+
+
 def _load():
-    if _DATA_FILE.exists():
-        try:
-            return json.loads(_DATA_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            logger.exception("Corrupt certificates store, resetting")
-    return dict(_DEFAULT_STORE)
+    return _store().load()
 
 
 def _save(store: Dict[str, Any]) -> None:
-    _DATA_FILE.write_text(json.dumps(store, indent=2), encoding="utf-8")
+    _store().save(store)
 
 
 def _next_id() -> str:

@@ -68,7 +68,7 @@ short_entry = {
     "created_at": datetime.now(timezone.utc).isoformat(),
 }
 store.setdefault("certs", []).append(short_entry)
-store_path.write_text(json.dumps(store))
+cert_manager_service._save(store)
 
 expiring = cert_manager_service.check_expiring(threshold_days=10)
 check("expiring detection", any(c["id"] == "c_test" for c in expiring))

@@ -72,3 +72,26 @@ def test_expiring_detection(isolated_store):
     cert_manager_service._save(store)
     expiring = cert_manager_service.check_expiring(threshold_days=10)
     assert any(c["id"] == "c_test" for c in expiring)
+
+
+def test_corrupt_file_recovery(isolated_store):
+    # Create a cert so file exists
+    entry = cert_manager_service.request_acme("example.com", "core-ui")
+    assert cert_manager_service.get_cert(entry["id"]) is not None
+
+    data_file = cert_manager_service._DATA_FILE
+    assert data_file.exists()
+
+    # Corrupt the JSON file
+    data_file.write_text("THIS IS NOT JSON { broken")
+
+    # Loading should recover to default (empty list) and quarantine the file
+    certs = cert_manager_service.list_certs()
+    assert certs == [], "Corrupt store should be reset to empty default"
+
+    # The original file should have been quarantined
+    remaining = list(data_file.parent.glob(f"{data_file.stem}.corrupt-*{data_file.suffix}"))
+    assert len(remaining) >= 1, "Corrupt file should be quarantined"
+    # After quarantine, loading again returns default without error
+    certs2 = cert_manager_service.list_certs()
+    assert certs2 == []
