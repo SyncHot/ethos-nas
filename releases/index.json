@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T11:26:28+00:00",
+  "generated_at": "2027-01-02T11:45:53+00:00",
   "latest": {
-    "version": "2.113.54",
-    "git_sha": "8b978e98",
-    "git_sha_full": "8b978e98c5873338852e448ad9a89cc489561f6a",
-    "build": 2298,
-    "released_at": "2027-01-02T11:26:28+00:00",
-    "notes": "v2.113.54: chore(#1162): commit leftover ticket changes; fix(sync): atomic upload with .part, non-blocking writes, size/free checks (#1162)",
-    "artifact": "dist/v2.113.54.tar.gz",
-    "sha256": "46a676a2fb1401a7e11b60380c914f0b8c5709cd66a414ad12e22faf7ef6227e",
-    "artifact_size": 14968301
+    "version": "2.113.55",
+    "git_sha": "23639f8c",
+    "git_sha_full": "23639f8cef489c0ad044eb61f1f36e9351264ee6",
+    "build": 2302,
+    "released_at": "2027-01-02T11:45:53+00:00",
+    "notes": "v2.113.55: chore(#1163): commit leftover ticket changes; fix(gallery): add PIN throttling and admin requirement (#1163)",
+    "artifact": "dist/v2.113.55.tar.gz",
+    "sha256": "fc31916da4b9dca44d41b503de736260b09c9397bb752109ed9701fef471efb5",
+    "artifact_size": 14969440
   },
   "releases": [
+    {
+      "version": "2.113.55",
+      "git_sha": "23639f8c",
+      "git_sha_full": "23639f8cef489c0ad044eb61f1f36e9351264ee6",
+      "build": 2302,
+      "released_at": "2027-01-02T11:45:53+00:00",
+      "notes": "v2.113.55: chore(#1163): commit leftover ticket changes; fix(gallery): add PIN throttling and admin requirement (#1163)",
+      "artifact": "dist/v2.113.55.tar.gz",
+      "sha256": "fc31916da4b9dca44d41b503de736260b09c9397bb752109ed9701fef471efb5",
+      "artifact_size": 14969440
+    },
     {
       "version": "2.113.54",
       "git_sha": "8b978e98",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.31.tar.gz",
       "sha256": "8df899fbc7988b9f1a4572d017a48bf9e208a9ff750c451d23aba1494dd4ae8c",
       "artifact_size": 14894069
-    },
-    {
-      "version": "2.113.30",
-      "git_sha": "fcc9d96a",
-      "git_sha_full": "fcc9d96aedcf331fed94cff9064a56995fbea5d1",
-      "build": 2182,
-      "released_at": "2027-01-02T03:39:02+00:00",
-      "notes": "v2.113.30: chore(#1147): commit leftover ticket changes; fix(appearance): stream wallpaper upload with size limit (#1147)",
-      "artifact": "dist/v2.113.30.tar.gz",
-      "sha256": "1ff5aa3351cf8e0bcac0c7793db67715a19f2e5f0a48bf6b84814a0118927ec1",
-      "artifact_size": 14893379
     }
   ]
 }
