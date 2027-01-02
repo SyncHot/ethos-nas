@@ -26,12 +26,14 @@ from backend.services.gallery_index import MEDIA_EXTS, _extract_exif_meta
 
 logger = logging.getLogger("ethos-nas.services.gallery_import")
 
+
 def _hash_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(8192), b""):
             h.update(chunk)
     return h.hexdigest()
+
 
 def _existing_hashes(username: str) -> set:
     lib = gallery_index._library(username)
@@ -48,6 +50,7 @@ def _existing_hashes(username: str) -> set:
             continue
     return hashes
 
+
 def _date_folder_for(path: Path) -> Tuple[str, float]:
     taken, _cam, _gps = _extract_exif_meta(str(path))
     if not taken:
@@ -57,12 +60,15 @@ def _date_folder_for(path: Path) -> Tuple[str, float]:
         except Exception:
             taken = 0.0
     import datetime
+
     dt = datetime.datetime.fromtimestamp(taken)
     sub = f"{dt.year:04d}/{dt.month:02d}/{dt.day:02d}"
     return sub, taken
 
+
 def _is_media(path: Path) -> bool:
     return path.suffix.lower() in MEDIA_EXTS
+
 
 def import_takeout(source_path: str, target_folder: str, username: str) -> Dict:
     username = user_data.safe_username(username)

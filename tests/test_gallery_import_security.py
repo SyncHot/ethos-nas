@@ -11,10 +11,12 @@ import zipfile
 from pathlib import Path
 
 import sys
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
 from backend.services import gallery_import, path_scope
+
 
 def test_zip_slip_rejected():
     # Create a zip with a path traversal entry
@@ -45,6 +47,7 @@ def test_zip_slip_rejected():
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
+
 def test_source_path_outside_scope():
     # Create a file outside allowed roots
     tmpdir = tempfile.mkdtemp(prefix="ethos-test-scope-")
@@ -61,6 +64,7 @@ def test_source_path_outside_scope():
                 return False
         except Exception as e:
             from fastapi import HTTPException
+
             if isinstance(e, HTTPException) and e.status_code == 403:
                 print("PASS source_path_outside_scope")
                 return True
@@ -73,6 +77,7 @@ def test_source_path_outside_scope():
                 return False
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     ok1 = test_zip_slip_rejected()
