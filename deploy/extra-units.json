@@ -1,0 +1,7 @@
+{
+  "extra_units": [
+    {
+      "source": "deploy/ethos-usb-automount.service"
+    }
+  ]
+}

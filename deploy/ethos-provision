@@ -76,6 +76,7 @@ def _service_ids() -> tuple:
 SERVICE_UID, SERVICE_GIDS = _service_ids()
 
 MANIFEST = os.path.join(INSTALL_DIR, "deploy", "provision.json")
+EXTRA_UNITS_MANIFEST = os.path.join(INSTALL_DIR, "deploy", "extra-units.json")
 DEPLOY_DIR = os.path.realpath(os.path.join(INSTALL_DIR, "deploy"))
 STATE_DIR = os.path.join(DATA_DIR, "provision")
 RESULT = os.path.join(STATE_DIR, "result.json")
@@ -185,10 +186,32 @@ def _parse_manifest() -> dict:
         raise ManifestError(f"provision.json is not valid JSON: {exc}") from None
     if not isinstance(data, dict) or data.get("schema") != 1:
         raise ManifestError("unsupported provision manifest schema")
-    unknown = set(data) - {"schema", "helpers", "unit", "extra_units", "sudoers", "confs"}
+    # Keep this schema stable: an older installed helper must be able to read
+    # the manifest of a newer signed checkout (otherwise an update from a
+    # previous release rolls back with "system provisioning failed"). New
+    # optional files are read separately (extra-units.json) and ignored by old
+    # helpers until the new provision helper is installed.
+    unknown = set(data) - {"schema", "helpers", "unit", "sudoers", "confs"}
     if unknown:
         raise ManifestError(f"unknown manifest keys: {', '.join(sorted(unknown))}")
     return data
+
+
+def _parse_extra_units_file() -> list:
+    """Read optional extra systemd units from deploy/extra-units.json."""
+    if not os.path.exists(EXTRA_UNITS_MANIFEST):
+        return []
+    try:
+        _ensure_protected(EXTRA_UNITS_MANIFEST)
+        with open(EXTRA_UNITS_MANIFEST, "rb") as fh:
+            if os.path.getsize(EXTRA_UNITS_MANIFEST) > MAX_FILE:
+                raise ManifestError("extra-units.json is too large")
+            data = json.loads(fh.read().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise ManifestError(f"extra-units.json is not valid JSON: {exc}") from None
+    if not isinstance(data, dict) or set(data) != {"extra_units"}:
+        raise ManifestError("extra-units.json must contain only extra_units")
+    return _plan_extra_units(data.get("extra_units"))
 
 
 def _plan_helpers(raw) -> list:
@@ -347,7 +370,7 @@ def build_plan() -> dict:
     data = _parse_manifest()
     files = _plan_helpers(data.get("helpers") or [])
     files += _plan_unit(data.get("unit"))
-    files += _plan_extra_units(data.get("extra_units"))
+    files += _parse_extra_units_file()
     files += _plan_confs(data.get("confs"))
     return {"files": files, "sudoers": _plan_sudoers(data.get("sudoers") or [])}
 

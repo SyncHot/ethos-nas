@@ -92,6 +92,7 @@ TARGET_SHA=""
 TARGET_VERSION=""
 UPDATE_MODE="git"
 PREV_TAR=""
+PREV_PROVISION_HELPER="${WORK}/ethos-provision.prev"
 
 # Paths that must survive a code swap on tarball installs (#39): the virtualenv
 # and the JSON state directory (which defaults to <install>/backend/data).
@@ -217,6 +218,17 @@ rollback() {  # rollback <reason>
     local reason="$1"
     log "rolling back: ${reason}"
     step "rollback" "${reason}"
+    # The failed update may have staged a newer provision helper before the
+    # tree swap; restore the previous installed helper so rollback runs the
+    # same provisioning code as the release it is restoring.
+    if [ -f "${PREV_PROVISION_HELPER}" ]; then
+        if install -m 0755 "${PREV_PROVISION_HELPER}" /usr/local/bin/ethos-provision.new; then
+            mv -f /usr/local/bin/ethos-provision.new /usr/local/bin/ethos-provision \
+                || log "warning: could not restore the previous provision helper"
+        else
+            log "warning: could not stage the previous provision helper"
+        fi
+    fi
     if [ "${UPDATE_MODE}" = "tarball" ] && [ -f "${PREV_TAR}" ]; then
         # Tarball install (#39): restore the tree captured before the swap.
         wipe_code_tree "${INSTALL_DIR}"
@@ -428,31 +440,53 @@ runuser -u "${REPO_OWNER}" -- "${INSTALL_DIR}/.venv/bin/pip" install \
 # separate ethos-nas-provided sudoers file, the systemd unit, allowlisted
 # confs). A failure aborts the update before the restart, which triggers the
 # code rollback above — and that rollback re-provisions the previous release.
+# Refresh helpers directly only when the service user cannot have modified
+# them. A checkout writable by the backend would otherwise turn the next
+# update into arbitrary root code execution.
+SERVICE_UID="$(id -u "${SERVICE_USER}")"
+SERVICE_GIDS=" $(id -G "${SERVICE_USER}") "
+check_helper_source() {
+    local src="$1"
+    [ -f "${src}" ] || return 0
+    local uid gid mode
+    uid="$(stat -c %u "${src}")"
+    gid="$(stat -c %g "${src}")"
+    mode="$(stat -c %a "${src}")"
+    [ "${uid}" != "${SERVICE_UID}" ] \
+        || die "refusing ${src}: owned by ${SERVICE_USER}" 7
+    [ $((10#${mode} & 002)) -eq 0 ] \
+        || die "refusing ${src}: world-writable" 7
+    if [ $((10#${mode} & 020)) -ne 0 ] && [[ "${SERVICE_GIDS}" == *" ${gid} "* ]]; then
+        die "refusing ${src}: group-writable by ${SERVICE_USER}" 7
+    fi
+}
+
 step "provision" "privileged configuration"
+# Install the signed checkout's provision helper *before* running it: a release
+# can include a new helper (or read a new optional manifest file) that the
+# previously installed helper doesn't understand. Running the stale helper
+# rejected the new manifest and rolled every update back with "system
+# provisioning failed" (v2.113.43 on 2026-01-02).
+PROVISION_SRC="${INSTALL_DIR}/deploy/ethos-provision"
+if [ -f "${PROVISION_SRC}" ]; then
+    [ ! -L "${PROVISION_SRC}" ] || rollback "refusing symlinked ${PROVISION_SRC}"
+    check_helper_source "${PROVISION_SRC}"
+    if [ -x /usr/local/bin/ethos-provision ] \
+            && ! cmp -s "${PROVISION_SRC}" /usr/local/bin/ethos-provision; then
+        cp -a /usr/local/bin/ethos-provision "${PREV_PROVISION_HELPER}" \
+            || log "warning: could not save the previous provision helper"
+    fi
+    if ! cmp -s "${PROVISION_SRC}" /usr/local/bin/ethos-provision 2>/dev/null; then
+        install -m 0755 "${PROVISION_SRC}" /usr/local/bin/ethos-provision.new \
+            || rollback "could not stage the updated provision helper"
+        mv -f /usr/local/bin/ethos-provision.new /usr/local/bin/ethos-provision \
+            || rollback "could not install the updated provision helper"
+    fi
+fi
 if [ -x /usr/local/bin/ethos-provision ] && [ -f "${INSTALL_DIR}/deploy/provision.json" ]; then
     /usr/local/bin/ethos-provision || rollback "system provisioning failed"
 else
     log "warning: ethos-provision is not installed — run setup_service.sh once"
-    # Old installs: refresh the helpers directly, but only when the service
-    # user cannot have modified them. A checkout writable by the backend would
-    # otherwise turn the next update into arbitrary root code execution.
-    SERVICE_UID="$(id -u "${SERVICE_USER}")"
-    SERVICE_GIDS=" $(id -G "${SERVICE_USER}") "
-    check_helper_source() {
-        local src="$1"
-        [ -f "${src}" ] || return 0
-        local uid gid mode
-        uid="$(stat -c %u "${src}")"
-        gid="$(stat -c %g "${src}")"
-        mode="$(stat -c %a "${src}")"
-        [ "${uid}" != "${SERVICE_UID}" ] \
-            || die "refusing ${src}: owned by ${SERVICE_USER}" 7
-        [ $((10#${mode} & 002)) -eq 0 ] \
-            || die "refusing ${src}: world-writable" 7
-        if [ $((10#${mode} & 020)) -ne 0 ] && [[ "${SERVICE_GIDS}" == *" ${gid} "* ]]; then
-            die "refusing ${src}: group-writable by ${SERVICE_USER}" 7
-        fi
-    }
     check_helper_source "${INSTALL_DIR}/deploy/ethos-update"
     if [ -f "${INSTALL_DIR}/deploy/ethos-update" ]; then
         if install -m 0755 "${INSTALL_DIR}/deploy/ethos-update" "/usr/local/bin/ethos-update.new"; then

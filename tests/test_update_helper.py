@@ -89,6 +89,19 @@ def main() -> int:
     )
     check("refreshes its installed copy atomically", "ethos-update.new" in helper and "mv -f" in helper)
     check(
+        "refreshes the provision helper before invoking it (manifest compatibility)",
+        'PROVISION_SRC="${INSTALL_DIR}/deploy/ethos-provision"' in helper
+        and "ethos-provision.new" in helper
+        and helper.index('step "provision" "privileged configuration"')
+        < helper.index("PROVISION_SRC=")
+        < helper.index('rollback "system provisioning failed"'),
+    )
+    check(
+        "rollback restores the previous provision helper",
+        "PREV_PROVISION_HELPER" in helper
+        and 'install -m 0755 "${PREV_PROVISION_HELPER}"' in helper,
+    )
+    check(
         "refreshes the installed OS package helper too",
         "[ -x /usr/local/bin/ethos-os-update ]" in helper and "ethos-os-update.new" in helper,
     )

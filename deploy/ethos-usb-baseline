@@ -12,6 +12,17 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
+# A release may ship extra systemd units (deploy/extra-units.json) that only
+# newer provisioning helpers understand. An older ethos-update invokes the
+# previously installed helper first; invoke the freshly installed one now so
+# those units are applied before the service restarts (idempotent noop on
+# newer updaters, which already refreshed provisioning).
+if [ -x /usr/local/bin/ethos-provision ]; then
+    if ! /usr/local/bin/ethos-provision; then
+        log "WARNING: provisioning refresh failed — continuing"
+    fi
+fi
+
 PACKAGES=(xfsprogs btrfs-progs ntfs-3g dosfstools exfatprogs parted)
 
 need=0

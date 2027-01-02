@@ -135,6 +135,20 @@ def main() -> int:
     check("unit source", (manifest.get("unit") or {}).get("source") == "deploy/ethos-nas.service")
     check("exact sudoers rules", manifest.get("sudoers") == EXPECTED_RULES)
     check("no wildcards in rules", not any(ch in rule for rule in manifest["sudoers"] for ch in "*?#"))
+    # Upgrade compatibility: an installed helper from an older release only
+    # knows these manifest keys. A new key here makes every update roll back
+    # with "system provisioning failed" before the new helper can be installed.
+    legacy_manifest_keys = {"schema", "helpers", "unit", "sudoers", "confs"}
+    check(
+        "provision.json stays readable by the previously installed helper",
+        set(manifest) <= legacy_manifest_keys,
+        str(sorted(set(manifest) - legacy_manifest_keys)),
+    )
+    check(
+        "extra units live in a separate optional manifest",
+        json.loads((ROOT / "deploy" / "extra-units.json").read_text(encoding="utf-8")).get("extra_units")
+        == [{"source": "deploy/ethos-usb-automount.service"}],
+    )
 
     # Anti-drift (#377): every system-deps id declared by the installer must
     # also carry install+remove rules here — ethos-update applies ONLY this
@@ -311,6 +325,13 @@ def main() -> int:
         and updater.index("ethos-usb-baseline") > updater.index('step "provision"')
         and updater.index("ethos-usb-baseline") < updater.index('step "restart"'),
     )
+    check(
+        "updater refreshes the provision helper from the signed checkout before using it",
+        "PROVISION_SRC=\"${INSTALL_DIR}/deploy/ethos-provision\"" in updater
+        and updater.index('step "provision" "privileged configuration"')
+        < updater.index("PROVISION_SRC=")
+        < updater.index('rollback "system provisioning failed"'),
+    )
     # Verify the USB baseline helper script itself
     usb_helper = ROOT / "deploy" / "ethos-usb-baseline"
     check("USB baseline helper exists", usb_helper.is_file())
@@ -320,6 +341,10 @@ def main() -> int:
             check(f"USB baseline helper lists package {pkg}", pkg in usb_text)
         check("USB baseline helper is idempotent", "already installed" in usb_text)
         check("USB baseline helper logs warnings on failure", "WARNING:" in usb_text)
+        check(
+            "USB baseline helper applies extra units via the freshly installed provision helper",
+            "/usr/local/bin/ethos-provision" in usb_text,
+        )
 
     failed = [r for r in _results if not r[1]]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")

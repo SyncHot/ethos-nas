@@ -53,11 +53,6 @@
   "unit": {
     "source": "deploy/ethos-nas.service"
   },
-  "extra_units": [
-    {
-      "source": "deploy/ethos-usb-automount.service"
-    }
-  ],
   "sudoers": [
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-update",
     "ethos-nas ALL=(root) NOPASSWD: /usr/local/bin/ethos-os-update check",
