@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T11:14:46+00:00",
+  "generated_at": "2027-01-02T11:26:28+00:00",
   "latest": {
-    "version": "2.113.53",
-    "git_sha": "c80b1198",
-    "git_sha_full": "c80b11989c85cbc0c275795e2df563ed9f6b98de",
-    "build": 2294,
-    "released_at": "2027-01-02T11:14:46+00:00",
-    "notes": "v2.113.53: chore(#1161): commit leftover ticket changes; fix(backup): enforce server-signed bundles with sha256 verification (#1161)",
-    "artifact": "dist/v2.113.53.tar.gz",
-    "sha256": "c7801c283c1e492088826b3573f1f69b790fd5df6b9146a50baff6dd626bf7b0",
-    "artifact_size": 14967084
+    "version": "2.113.54",
+    "git_sha": "8b978e98",
+    "git_sha_full": "8b978e98c5873338852e448ad9a89cc489561f6a",
+    "build": 2298,
+    "released_at": "2027-01-02T11:26:28+00:00",
+    "notes": "v2.113.54: chore(#1162): commit leftover ticket changes; fix(sync): atomic upload with .part, non-blocking writes, size/free checks (#1162)",
+    "artifact": "dist/v2.113.54.tar.gz",
+    "sha256": "46a676a2fb1401a7e11b60380c914f0b8c5709cd66a414ad12e22faf7ef6227e",
+    "artifact_size": 14968301
   },
   "releases": [
+    {
+      "version": "2.113.54",
+      "git_sha": "8b978e98",
+      "git_sha_full": "8b978e98c5873338852e448ad9a89cc489561f6a",
+      "build": 2298,
+      "released_at": "2027-01-02T11:26:28+00:00",
+      "notes": "v2.113.54: chore(#1162): commit leftover ticket changes; fix(sync): atomic upload with .part, non-blocking writes, size/free checks (#1162)",
+      "artifact": "dist/v2.113.54.tar.gz",
+      "sha256": "46a676a2fb1401a7e11b60380c914f0b8c5709cd66a414ad12e22faf7ef6227e",
+      "artifact_size": 14968301
+    },
     {
       "version": "2.113.53",
       "git_sha": "c80b1198",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.30.tar.gz",
       "sha256": "1ff5aa3351cf8e0bcac0c7793db67715a19f2e5f0a48bf6b84814a0118927ec1",
       "artifact_size": 14893379
-    },
-    {
-      "version": "2.113.29",
-      "git_sha": "cfb4ca73",
-      "git_sha_full": "cfb4ca73abb8266c0002fe844074e882dfe88322",
-      "build": 2178,
-      "released_at": "2027-01-02T03:15:38+00:00",
-      "notes": "v2.113.29: chore(#1145): commit leftover ticket changes; fix(auth): verify JWT before skipping rate limit (#1145)",
-      "artifact": "dist/v2.113.29.tar.gz",
-      "sha256": "ef82b08d32d8d107ea882f3b0ab48aa3e67a01f0b90a4366f0783bd4d91dc0ed",
-      "artifact_size": 14893150
     }
   ]
 }
