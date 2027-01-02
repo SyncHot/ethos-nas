@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.59] - 2027-01-02
+
+### Changed
+
+- fix(overview): return 77 for test skip paths (#984)
+- chore(#984): commit leftover ticket changes
+- fix(overview): use modal confirm and resetLayout for dashboard reset (#984)
+
 ## [2.113.58] - 2027-01-02
 
 ### Changed
