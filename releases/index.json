@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T10:58:38+00:00",
+  "generated_at": "2027-01-02T11:14:46+00:00",
   "latest": {
-    "version": "2.113.52",
-    "git_sha": "d09e38e4",
-    "git_sha_full": "d09e38e418fa33aafc8b5d1dd96381b521d07c2b",
-    "build": 2290,
-    "released_at": "2027-01-02T10:58:38+00:00",
-    "notes": "v2.113.52: fix(sync-client): update parity matrix for pairing/rotate endpoint (#1159); chore(#1159): commit leftover ticket changes; fix(sync-client): require admin, remove hardcoded pairing code and demo side effect (#1159)",
-    "artifact": "dist/v2.113.52.tar.gz",
-    "sha256": "af279bbb354ef2f60123c0145b2f4c4cafcf42349d63c88bf33ca300989b14a5",
-    "artifact_size": 14966655
+    "version": "2.113.53",
+    "git_sha": "c80b1198",
+    "git_sha_full": "c80b11989c85cbc0c275795e2df563ed9f6b98de",
+    "build": 2294,
+    "released_at": "2027-01-02T11:14:46+00:00",
+    "notes": "v2.113.53: chore(#1161): commit leftover ticket changes; fix(backup): enforce server-signed bundles with sha256 verification (#1161)",
+    "artifact": "dist/v2.113.53.tar.gz",
+    "sha256": "c7801c283c1e492088826b3573f1f69b790fd5df6b9146a50baff6dd626bf7b0",
+    "artifact_size": 14967084
   },
   "releases": [
+    {
+      "version": "2.113.53",
+      "git_sha": "c80b1198",
+      "git_sha_full": "c80b11989c85cbc0c275795e2df563ed9f6b98de",
+      "build": 2294,
+      "released_at": "2027-01-02T11:14:46+00:00",
+      "notes": "v2.113.53: chore(#1161): commit leftover ticket changes; fix(backup): enforce server-signed bundles with sha256 verification (#1161)",
+      "artifact": "dist/v2.113.53.tar.gz",
+      "sha256": "c7801c283c1e492088826b3573f1f69b790fd5df6b9146a50baff6dd626bf7b0",
+      "artifact_size": 14967084
+    },
     {
       "version": "2.113.52",
       "git_sha": "d09e38e4",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.29.tar.gz",
       "sha256": "ef82b08d32d8d107ea882f3b0ab48aa3e67a01f0b90a4366f0783bd4d91dc0ed",
       "artifact_size": 14893150
-    },
-    {
-      "version": "2.113.28",
-      "git_sha": "7d7435c6",
-      "git_sha_full": "7d7435c61b2a1d4d9a028c41aae1ffd05874a9b0",
-      "build": 2174,
-      "released_at": "2027-01-02T02:45:01+00:00",
-      "notes": "v2.113.28: chore(#1143): commit leftover ticket changes; fix(share): add rate limit and min password length for public share links (#1143)",
-      "artifact": "dist/v2.113.28.tar.gz",
-      "sha256": "eb9290245831c5fc316bbb5d7cc0ba38e810b58f7c00956ed1ab791b3ea31bfb",
-      "artifact_size": 14892065
     }
   ]
 }
