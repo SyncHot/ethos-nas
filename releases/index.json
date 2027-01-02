@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T02:08:19+00:00",
+  "generated_at": "2027-01-02T02:25:33+00:00",
   "latest": {
-    "version": "2.113.26",
-    "git_sha": "da5fb091",
-    "git_sha_full": "da5fb09109ae1fb7519a4c5854283db9850b546f",
-    "build": 2166,
-    "released_at": "2027-01-02T02:08:19+00:00",
-    "notes": "v2.113.26: chore(#1141): commit leftover ticket changes; fix(packages): replace 0o777 fallback with safe 0o750 and add regression test (#1141)",
-    "artifact": "dist/v2.113.26.tar.gz",
-    "sha256": "d7feebb34a145d96242d92ecde2c1cdd4f6775bc68fb89cb0c394129ad09c5e3",
-    "artifact_size": 14890099
+    "version": "2.113.27",
+    "git_sha": "aea000e1",
+    "git_sha_full": "aea000e1edfb9cf029a9fd3c23628520684b836d",
+    "build": 2170,
+    "released_at": "2027-01-02T02:25:33+00:00",
+    "notes": "v2.113.27: chore(#1142): commit leftover ticket changes; fix(issue-1142): create secret files with 0600 from start (#1142)",
+    "artifact": "dist/v2.113.27.tar.gz",
+    "sha256": "8d670d5524d3c22bd000c8949971f613511cafad2af299224926786e66192610",
+    "artifact_size": 14891371
   },
   "releases": [
+    {
+      "version": "2.113.27",
+      "git_sha": "aea000e1",
+      "git_sha_full": "aea000e1edfb9cf029a9fd3c23628520684b836d",
+      "build": 2170,
+      "released_at": "2027-01-02T02:25:33+00:00",
+      "notes": "v2.113.27: chore(#1142): commit leftover ticket changes; fix(issue-1142): create secret files with 0600 from start (#1142)",
+      "artifact": "dist/v2.113.27.tar.gz",
+      "sha256": "8d670d5524d3c22bd000c8949971f613511cafad2af299224926786e66192610",
+      "artifact_size": 14891371
+    },
     {
       "version": "2.113.26",
       "git_sha": "da5fb091",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.2.tar.gz",
       "sha256": "27ef1c29894ab9fd85bfc60685a99dace38c2681a82e697799d0467acad23e81",
       "artifact_size": 14867107
-    },
-    {
-      "version": "2.113.1",
-      "git_sha": "e92fef1c",
-      "git_sha_full": "e92fef1ca72ab1ea328f0c408efb0ccccc936b01",
-      "build": 2053,
-      "released_at": "2027-01-01T16:30:00+00:00",
-      "notes": "v2.113.1: fix(a11y): App Drawer dialog semantics, focus trap and accessible name (#975)",
-      "artifact": "dist/v2.113.1.tar.gz",
-      "sha256": "72c4defd691fbe89c921020946c951f75a7109452a446f4ce790fd0ff11240dc",
-      "artifact_size": 14865843
     }
   ]
 }
