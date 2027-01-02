@@ -15,11 +15,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="ethos-test-wizard-"))
-os.environ.update({
-    "ETHOS_DATA_DIR": str(TMP),
-    "ETHOS_JWT_SECRET": "wizard-test-secret",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(TMP),
+        "ETHOS_JWT_SECRET": "wizard-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient
@@ -51,6 +53,7 @@ def test_admin_valid_step_persists():
     )
     assert r.status_code == 200, f"expected 200 for admin, got {r.status_code}"
     from backend.services import json_store
+
     store = json_store.get(TMP / "setup-wizard.json", dict)
     data = store.load()
     assert data.get("language") == {"lang": "en"}, f"payload not persisted: {data}"
