@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.51] - 2027-01-02
+
+### Fixed
+
+- Core update helper interprets helper source permissions as octal and rolls back on refusal instead of leaving a new checkout checked out without a restart; a checkout already on the target release now restarts the service when the running process started before it, fixing the contradictory “Update available” / “Already up to date” state (#1271).
+- Settings → System now presents the persisted helper outcome as a last-update result and warns when the helper reports the target release installed while the running server is still an older build (#1271).
+
 ## [2.113.50] - 2027-01-02
 
 ### Changed
