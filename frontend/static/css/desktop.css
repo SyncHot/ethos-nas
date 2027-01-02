@@ -735,6 +735,10 @@
                (.ethos-modal-close lives in a later media block — its base rule
                sits further down this file and would win on source order.) */
             .topbar-show-apps { width: 44px; height: 44px; }
+            /* #987 — phone touch targets ≥44 px for topbar & notification sheet */
+            .topbar-icon-btn { height: 44px; min-width: 44px; }
+            .notif-icon-btn { width: 44px; height: 44px; }
+            .notif-chip { min-height: 44px; padding: 11px 10px; }
         }
 
         /* ── Unified Confirm Dialog (Task 3) ─────────────────────────────── */
