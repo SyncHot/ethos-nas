@@ -224,7 +224,7 @@ def playwright_checks() -> bool | None:
                     ib = icon_btns.nth(i)
                     ib_box = ib.bounding_box()
                     check(
-                        f"topbar-icon-btn #{i+1} ≥44×44 at 390 px",
+                        f"topbar-icon-btn #{i + 1} ≥44×44 at 390 px",
                         bool(ib_box) and ib_box["width"] >= 44 and ib_box["height"] >= 44,
                         f"box={ib_box}",
                     )
@@ -276,7 +276,7 @@ def playwright_checks() -> bool | None:
                             nb = notif_btns.nth(i)
                             nb_box = nb.bounding_box()
                             check(
-                                f"notif-icon-btn #{i+1} ≥44×44 at 390 px",
+                                f"notif-icon-btn #{i + 1} ≥44×44 at 390 px",
                                 bool(nb_box) and nb_box["width"] >= 44 and nb_box["height"] >= 44,
                                 f"box={nb_box}",
                             )
