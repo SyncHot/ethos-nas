@@ -261,7 +261,9 @@ def main() -> int:
             check("unknown package_id is rejected", status == 404, str(status))
 
             # Non-admin must not be able to create a notification with package_id
-            status, _ = _call(base, "POST", "/api/notifications", user, {"title": "pkg", "package_id": "does-not-exist"})
+            status, _ = _call(
+                base, "POST", "/api/notifications", user, {"title": "pkg", "package_id": "does-not-exist"}
+            )
             check("non-admin cannot publish with package_id", status == 403, str(status))
 
             status, data = _call(
