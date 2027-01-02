@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.58] - 2027-01-02
+
+### Changed
+
+- chore(#983): commit leftover ticket changes
+- fix(overview): replace native alert with modal for configure dashboard (#983)
+
 ## [2.113.57] - 2027-01-02
 
 ### Changed
