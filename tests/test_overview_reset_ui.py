@@ -89,14 +89,14 @@ def main() -> int:
             from playwright.sync_api import sync_playwright
         except ImportError:
             print("playwright is not installed — skipping")
-            return 0
+            return 77
 
         with sync_playwright() as playwright:
             try:
                 browser = playwright.chromium.launch()
             except Exception as exc:
                 print(f"chromium unavailable ({exc}) — skipping")
-                return 0
+                return 77
 
             context = browser.new_context(viewport={"width": 1440, "height": 900})
             context.add_init_script(f"localStorage.setItem('token', {json.dumps(token)});")
