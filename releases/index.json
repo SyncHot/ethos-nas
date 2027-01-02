@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T10:10:27+00:00",
+  "generated_at": "2027-01-02T10:30:29+00:00",
   "latest": {
-    "version": "2.113.50",
-    "git_sha": "893f4a3e",
-    "git_sha_full": "893f4a3eba117f98522b8692ddea22534c8c3342",
-    "build": 2281,
-    "released_at": "2027-01-02T10:10:27+00:00",
-    "notes": "v2.113.50: fix(auth): enforce WebAuthn verification and policy require (#1160)",
-    "artifact": "dist/v2.113.50.tar.gz",
-    "sha256": "a2b58de9685c025d54baaa42dfc1617e4184e21f02aa2ca4d3ac65de2587f1a8",
-    "artifact_size": 14962061
+    "version": "2.113.51",
+    "git_sha": "01e3443d",
+    "git_sha_full": "01e3443d29c4f785f905537486056fc74173d8bd",
+    "build": 2285,
+    "released_at": "2027-01-02T10:30:29+00:00",
+    "notes": "Core updates: recover from helper permission failures and stale checkouts so Settings shows one consistent update state (#1271).",
+    "artifact": "dist/v2.113.51.tar.gz",
+    "sha256": "83a31fdcbb558609e31ba0e2c014c3e2da7cd3016042bdc0bd924b1076675f05",
+    "artifact_size": 14966297
   },
   "releases": [
+    {
+      "version": "2.113.51",
+      "git_sha": "01e3443d",
+      "git_sha_full": "01e3443d29c4f785f905537486056fc74173d8bd",
+      "build": 2285,
+      "released_at": "2027-01-02T10:30:29+00:00",
+      "notes": "Core updates: recover from helper permission failures and stale checkouts so Settings shows one consistent update state (#1271).",
+      "artifact": "dist/v2.113.51.tar.gz",
+      "sha256": "83a31fdcbb558609e31ba0e2c014c3e2da7cd3016042bdc0bd924b1076675f05",
+      "artifact_size": 14966297
+    },
     {
       "version": "2.113.50",
       "git_sha": "893f4a3e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.27.tar.gz",
       "sha256": "8d670d5524d3c22bd000c8949971f613511cafad2af299224926786e66192610",
       "artifact_size": 14891371
-    },
-    {
-      "version": "2.113.26",
-      "git_sha": "da5fb091",
-      "git_sha_full": "da5fb09109ae1fb7519a4c5854283db9850b546f",
-      "build": 2166,
-      "released_at": "2027-01-02T02:08:19+00:00",
-      "notes": "v2.113.26: chore(#1141): commit leftover ticket changes; fix(packages): replace 0o777 fallback with safe 0o750 and add regression test (#1141)",
-      "artifact": "dist/v2.113.26.tar.gz",
-      "sha256": "d7feebb34a145d96242d92ecde2c1cdd4f6775bc68fb89cb0c394129ad09c5e3",
-      "artifact_size": 14890099
     }
   ]
 }
