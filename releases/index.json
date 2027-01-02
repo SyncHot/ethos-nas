@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T02:25:33+00:00",
+  "generated_at": "2027-01-02T02:45:01+00:00",
   "latest": {
-    "version": "2.113.27",
-    "git_sha": "aea000e1",
-    "git_sha_full": "aea000e1edfb9cf029a9fd3c23628520684b836d",
-    "build": 2170,
-    "released_at": "2027-01-02T02:25:33+00:00",
-    "notes": "v2.113.27: chore(#1142): commit leftover ticket changes; fix(issue-1142): create secret files with 0600 from start (#1142)",
-    "artifact": "dist/v2.113.27.tar.gz",
-    "sha256": "8d670d5524d3c22bd000c8949971f613511cafad2af299224926786e66192610",
-    "artifact_size": 14891371
+    "version": "2.113.28",
+    "git_sha": "7d7435c6",
+    "git_sha_full": "7d7435c61b2a1d4d9a028c41aae1ffd05874a9b0",
+    "build": 2174,
+    "released_at": "2027-01-02T02:45:01+00:00",
+    "notes": "v2.113.28: chore(#1143): commit leftover ticket changes; fix(share): add rate limit and min password length for public share links (#1143)",
+    "artifact": "dist/v2.113.28.tar.gz",
+    "sha256": "eb9290245831c5fc316bbb5d7cc0ba38e810b58f7c00956ed1ab791b3ea31bfb",
+    "artifact_size": 14892065
   },
   "releases": [
+    {
+      "version": "2.113.28",
+      "git_sha": "7d7435c6",
+      "git_sha_full": "7d7435c61b2a1d4d9a028c41aae1ffd05874a9b0",
+      "build": 2174,
+      "released_at": "2027-01-02T02:45:01+00:00",
+      "notes": "v2.113.28: chore(#1143): commit leftover ticket changes; fix(share): add rate limit and min password length for public share links (#1143)",
+      "artifact": "dist/v2.113.28.tar.gz",
+      "sha256": "eb9290245831c5fc316bbb5d7cc0ba38e810b58f7c00956ed1ab791b3ea31bfb",
+      "artifact_size": 14892065
+    },
     {
       "version": "2.113.27",
       "git_sha": "aea000e1",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.3.tar.gz",
       "sha256": "7dc79cae55d7c20fd17c69f57aebefe272b9ed8c8a8f3899dfae71d26861a74f",
       "artifact_size": 14867358
-    },
-    {
-      "version": "2.113.2",
-      "git_sha": "71416bdd",
-      "git_sha_full": "71416bddfaacd3e3212327a2143acf86b79a4e16",
-      "build": 2057,
-      "released_at": "2027-01-01T16:43:26+00:00",
-      "notes": "v2.113.2: chore(#976): commit leftover ticket changes; fix(audit): use is-bad/is-warn/is-info for action tags (#976)",
-      "artifact": "dist/v2.113.2.tar.gz",
-      "sha256": "27ef1c29894ab9fd85bfc60685a99dace38c2681a82e697799d0467acad23e81",
-      "artifact_size": 14867107
     }
   ]
 }
