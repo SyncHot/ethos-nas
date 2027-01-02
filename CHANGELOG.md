@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.27] - 2027-01-02
+
+### Changed
+
+- chore(#1142): commit leftover ticket changes
+- fix(issue-1142): create secret files with 0600 from start (#1142)
+
 ## [2.113.26] - 2027-01-02
 
 ### Changed
