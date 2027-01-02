@@ -300,7 +300,10 @@ def main() -> int:
         # Strip comments before the colour scan — a comment may legitimately
         # cite an issue number like "#100:" or a hex value (#93 lesson).
         code_only = "\n".join(line for line in text.splitlines() if not line.strip().startswith(("//", "*", "/*")))
-        check(f"{name} imports mountShell", "from '../core/ui-shell.js'" in text or "from '/static/core/ui-shell.js'" in text)
+        check(
+            f"{name} imports mountShell",
+            "from '../core/ui-shell.js'" in text or "from '/static/core/ui-shell.js'" in text,
+        )
         check(f"{name} has no injected <style>", not INLINE_STYLE.search(text))
         check(f"{name} has no glass-card", "glass-card" not in text)
         check(f"{name} has no app-tab strip", "app-tab" not in text)
@@ -413,14 +416,11 @@ def main() -> int:
     )
     check(
         "endpoint_backup uses apiRequest, not raw fetch (#1148)",
-        "apiRequest(`" in _eb_src
-        and "fetch(API" not in _eb_src
-        and "credentials:'include'" not in _eb_src,
+        "apiRequest(`" in _eb_src and "fetch(API" not in _eb_src and "credentials:'include'" not in _eb_src,
     )
     check(
         "endpoint_backup has no innerHTML interpolation with API data (#1148)",
-        "innerHTML = `<strong>" not in _eb_src
-        and "innerHTML = gens.generations.map" not in _eb_src,
+        "innerHTML = `<strong>" not in _eb_src and "innerHTML = gens.generations.map" not in _eb_src,
     )
     check("app-links module exists", (STATIC / "core" / "app-links.js").is_file())
     links_src = _read("frontend/static/core/app-links.js")
