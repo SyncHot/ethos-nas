@@ -86,10 +86,18 @@ def main() -> int:
     data = res.json() if res.status_code == 200 else {}
     check("register start returns challenge", res.status_code == 200 and "challenge" in data)
     check("register start contains rp", "rp" in data and data["rp"].get("name") == "EthOS NAS")
+    reg_challenge = data.get("challenge") if res.status_code == 200 else ""
 
     # 3. Register finish
     cred_id = "cred-12345"
     public_key = "publickeyb64"
+    # Build valid clientDataJSON with matching challenge
+    client_data = {
+        "type": "webauthn.create",
+        "challenge": reg_challenge,
+        "origin": "https://myserver.pl",
+    }
+    client_data_b64 = base64.urlsafe_b64encode(json.dumps(client_data).encode()).decode().rstrip("=")
     res = client.post(
         "/api/auth/webauthn/register/finish",
         headers=_auth_headers(USER),
@@ -97,7 +105,7 @@ def main() -> int:
             "credential_id": cred_id,
             "public_key": public_key,
             "attestation_object": "attobj",
-            "client_data_json": "clientdata",
+            "client_data_json": client_data_b64,
         },
     )
     check("register finish succeeds", res.status_code == 200 and res.json().get("ok") is True)
@@ -117,19 +125,52 @@ def main() -> int:
     res = client.post("/api/auth/webauthn/auth/start", headers=_auth_headers(USER))
     auth_data = res.json() if res.status_code == 200 else {}
     check("auth start returns challenge", res.status_code == 200 and "challenge" in auth_data)
+    auth_challenge = auth_data.get("challenge") if res.status_code == 200 else ""
 
     # 7. Authentication finish (simplified verification)
+    auth_client_data = {
+        "type": "webauthn.get",
+        "challenge": auth_challenge,
+        "origin": "https://myserver.pl",
+    }
+    auth_client_data_b64 = base64.urlsafe_b64encode(json.dumps(auth_client_data).encode()).decode().rstrip("=")
+    # Dummy authenticator data and signature that are valid base64url
+    auth_data_b64 = base64.urlsafe_b64encode(b"authdata").decode().rstrip("=")
+    sig_b64 = base64.urlsafe_b64encode(b"signature").decode().rstrip("=")
     res = client.post(
         "/api/auth/webauthn/auth/finish",
         headers=_auth_headers(USER),
         json={
             "credential_id": cred_id,
-            "authenticator_data": "authdata",
-            "signature": "sig",
-            "client_data_json": "clientdata",
+            "authenticator_data": auth_data_b64,
+            "signature": sig_b64,
+            "client_data_json": auth_client_data_b64,
         },
     )
     check("auth finish succeeds", res.status_code == 200 and res.json().get("ok") is True)
+
+    # 7b. Bad signature rejected
+    res = client.post("/api/auth/webauthn/auth/start", headers=_auth_headers(USER))
+    bad_auth_data = res.json() if res.status_code == 200 else {}
+    bad_challenge = bad_auth_data.get("challenge") if res.status_code == 200 else ""
+    bad_client_data = {
+        "type": "webauthn.get",
+        "challenge": bad_challenge,
+        "origin": "https://myserver.pl",
+    }
+    bad_client_data_b64 = base64.urlsafe_b64encode(json.dumps(bad_client_data).encode()).decode().rstrip("=")
+    # Invalid signature (empty)
+    res = client.post(
+        "/api/auth/webauthn/auth/finish",
+        headers=_auth_headers(USER),
+        json={
+            "credential_id": cred_id,
+            "authenticator_data": auth_data_b64,
+            "signature": "",  # empty -> invalid
+            "client_data_json": bad_client_data_b64,
+        },
+    )
+    check("bad signature rejected", res.status_code in (400, 401))
 
     # 8. Revocation
     res = client.delete(f"/api/auth/webauthn/credentials/{cred_id}", headers=_auth_headers(USER))

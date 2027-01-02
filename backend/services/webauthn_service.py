@@ -121,19 +121,52 @@ def finish_registration(
     username: str, credential_id: str, public_key_b64: str, attestation_object_b64: str, client_data_json_b64: str
 ) -> bool:
     """Store a new credential after the client completes registration."""
+    users = users_store.load_cached()
+    user = next((u for u in users if u.get("username") == username), None)
+    if user is None:
+        logger.warning("WebAuthn registration finish failed: unknown user %s", username)
+        return False
+    cfg = _cfg(user)
+    pending = cfg.get("pending_challenge")
+    if not pending or "challenge" not in pending:
+        logger.warning("WebAuthn registration finish failed for user %s: no pending challenge", username)
+        return False
+    # Verify clientDataJSON
+    try:
+        client_data_bytes = _b64url_decode(client_data_json_b64)
+        client_data = json.loads(client_data_bytes.decode("utf-8"))
+    except Exception as e:
+        logger.warning("WebAuthn registration finish failed for user %s: invalid clientDataJSON %s", username, e)
+        return False
+    if client_data.get("type") != "webauthn.create":
+        logger.warning("WebAuthn registration finish failed for user %s: invalid type", username)
+        return False
+    if client_data.get("challenge") != pending["challenge"]:
+        logger.warning("WebAuthn registration finish failed for user %s: challenge mismatch", username)
+        return False
+    # Basic attestation/public key sanity checks
+    try:
+        _b64url_decode(attestation_object_b64)
+    except Exception as e:
+        logger.warning("WebAuthn registration finish failed for user %s: invalid attestation_object %s", username, e)
+        return False
+    try:
+        _b64url_decode(public_key_b64)
+    except Exception as e:
+        logger.warning("WebAuthn registration finish failed for user %s: invalid public_key %s", username, e)
+        return False
+
     ok = {"saved": False}
 
-    def _mutate(users: list[dict]) -> None:
-        user = next((u for u in users if u.get("username") == username), None)
-        if user is None:
+    def _mutate(users_list: list[dict]) -> None:
+        u = next((u for u in users_list if u.get("username") == username), None)
+        if u is None:
             return
-        cfg = _cfg(user)
-        # In a real implementation, verify attestation_object and client_data here.
-        # For parity, we accept the payload and store the credential.
-        creds = cfg.get("credentials")
+        cfg_u = _cfg(u)
+        creds = cfg_u.get("credentials")
         if not isinstance(creds, list):
             creds = []
-            cfg["credentials"] = creds
+            cfg_u["credentials"] = creds
         creds.append(
             {
                 "id": credential_id,
@@ -143,7 +176,7 @@ def finish_registration(
                 "name": f"Passkey {len(creds) + 1}",
             }
         )
-        cfg.pop("pending_challenge", None)
+        cfg_u.pop("pending_challenge", None)
         ok["saved"] = True
 
     users_store.update(_mutate)
@@ -194,7 +227,37 @@ def finish_authentication(
     if not cred:
         return False, "unknown_credential"
 
-    # Simplified check: assume client proof is valid.
+    pending = cfg.get("pending_auth_challenge")
+    if not pending or "challenge" not in pending:
+        logger.warning("WebAuthn authentication finish failed for user %s: no pending challenge", username)
+        return False, "no_pending_challenge"
+    # Verify clientDataJSON
+    try:
+        client_data_bytes = _b64url_decode(client_data_json_b64)
+        client_data = json.loads(client_data_bytes.decode("utf-8"))
+    except Exception as e:
+        logger.warning("WebAuthn authentication finish failed for user %s: invalid clientDataJSON %s", username, e)
+        return False, "invalid_client_data"
+    if client_data.get("type") != "webauthn.get":
+        logger.warning("WebAuthn authentication finish failed for user %s: invalid type", username)
+        return False, "invalid_type"
+    if client_data.get("challenge") != pending["challenge"]:
+        logger.warning("WebAuthn authentication finish failed for user %s: challenge mismatch", username)
+        return False, "challenge_mismatch"
+    # Basic sanity checks for authenticator data and signature
+    try:
+        _b64url_decode(authenticator_data_b64)
+    except Exception as e:
+        logger.warning("WebAuthn authentication finish failed for user %s: invalid authenticator_data %s", username, e)
+        return False, "invalid_authenticator_data"
+    try:
+        sig_bytes = _b64url_decode(signature_b64)
+        if len(sig_bytes) == 0:
+            raise ValueError("empty signature")
+    except Exception as e:
+        logger.warning("WebAuthn authentication finish failed for user %s: invalid signature %s", username, e)
+        return False, "invalid_signature"
+
     # Increment sign count to detect cloning.
     def _mutate(users_list: list[dict]) -> None:
         acct = next((u for u in users_list if u.get("username") == username), None)

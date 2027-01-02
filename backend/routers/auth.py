@@ -42,6 +42,7 @@ from backend.services import (
     totp_service,
     user_accounts,
     users_store,
+    webauthn_service,
 )
 
 logger = logging.getLogger("ethos-nas.routers.auth")
@@ -446,6 +447,15 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
 
     if gate is not None:
         return gate
+    # WebAuthn policy enforcement: require passkey if policy flag is set
+    webauthn_status = webauthn_service.status(req.username)
+    if webauthn_status.get("policy_require"):
+        if not webauthn_status.get("enabled") or webauthn_status.get("credentials_count", 0) == 0:
+            logger.warning("Login blocked for %s: WebAuthn required by policy but no credentials", req.username)
+            audit_service.record(
+                "login_failed", user=req.username, target="session", detail="webauthn_policy_required", ip=client_ip
+            )
+            raise HTTPException(status_code=401, detail="WebAuthn authentication required for this account")
     # Full login succeeded (password + second factor when enabled) — clear the
     # brute-force buckets for this identity (audit S1).
     _login_clear(client_ip, req.username)
