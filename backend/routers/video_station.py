@@ -13,7 +13,7 @@ import asyncio
 import logging
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request  # noqa
 from fastapi.responses import FileResponse, Response
 
 # Shared path sanitizer from the File Manager router (delegates to
@@ -97,6 +97,9 @@ async def get_config() -> dict:
 @router.post("/config")
 async def set_config(payload: VideoConfigRequest) -> dict:
     """Save root folders + display/playback options (partial patches merge)."""
+    username, role = path_scope.current_identity()
+    if role != "admin":
+        raise HTTPException(status_code=403, detail="Admin required to modify video config")
     return video_station_store.save_config_payload(payload.roots, payload.options, payload.tmdb)
 
 

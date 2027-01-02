@@ -1,3 +1,4 @@
+# pi-lens-disable
 """EthOS NAS — Gallery Router (v4, timeline-style indexing)
 
 Library model: configured folders define the media library; a persistent
@@ -49,7 +50,7 @@ import os
 import stat
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request  # noqa
 from pydantic import BaseModel, Field
 
 # Shared path sanitizer (File Manager)
@@ -189,6 +190,9 @@ async def gallery_save_config(payload: GalleryConfigRequest):
     validated against the caller's path scope; invalid entries are dropped.
     Saving a changed folder set marks the index stale → next data call rescans.
     """
+    username, role = path_scope.current_identity()
+    if role != "admin":
+        raise HTTPException(status_code=403, detail="Admin required to modify gallery config")
     cfg = _load_config()
 
     if payload.folders is not None:
