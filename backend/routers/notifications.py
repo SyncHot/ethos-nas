@@ -84,6 +84,9 @@ def get_notifications(
 def create_notification(payload: NotificationIn, request: Request) -> dict:
     """Create a notification from a package UI or (admins) from anywhere."""
     if payload.package_id:
+        if str(_caller(request).get("role") or "user") != "admin":
+            logger.warning("Non-admin package notification publish denied for %s", _caller(request).get("username", "?"))
+            raise HTTPException(status_code=403, detail="Admin access required")
         if not packages_store.get_package(payload.package_id):
             raise HTTPException(status_code=404, detail=f"Package {payload.package_id} is not installed")
         source = f"pkg:{payload.package_id}"
