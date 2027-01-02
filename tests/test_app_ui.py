@@ -405,6 +405,23 @@ def main() -> int:
     check("Overview surfaces health alerts", "/api/health/status" in app_src("overview.js"))
     check("Settings accepts a section deep link", "consumeContext('settings')" in app_src("settings.js"))
 
+    # XSS guard (#1148): endpoint_backup must use apiRequest and DOM APIs, not innerHTML with API data
+    _eb_src = app_src("endpoint_backup.js")
+    check(
+        "endpoint_backup imports apiRequest (#1148)",
+        "import { apiRequest } from '../core/api.js'" in _eb_src,
+    )
+    check(
+        "endpoint_backup uses apiRequest, not raw fetch (#1148)",
+        "apiRequest(`" in _eb_src
+        and "fetch(API" not in _eb_src
+        and "credentials:'include'" not in _eb_src,
+    )
+    check(
+        "endpoint_backup has no innerHTML interpolation with API data (#1148)",
+        "innerHTML = `<strong>" not in _eb_src
+        and "innerHTML = gens.generations.map" not in _eb_src,
+    )
     check("app-links module exists", (STATIC / "core" / "app-links.js").is_file())
     links_src = _read("frontend/static/core/app-links.js")
     check(
