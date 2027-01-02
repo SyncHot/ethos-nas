@@ -12,6 +12,7 @@ Security model:
 - Secrets (users.json) are excluded by default; opt-in via include_secrets.
 """
 
+import hashlib
 import io
 import json
 import logging
@@ -43,6 +44,26 @@ def _generate_keypair():
     private_key = ed25519.Ed25519PrivateKey.generate()
     public_key = private_key.public_key()
     return private_key, public_key
+
+
+def _get_server_private_key():
+    key_path = settings.DATA_DIR / ".bundle_signing_key"
+    if key_path.exists():
+        priv_bytes = key_path.read_bytes()
+        return ed25519.Ed25519PrivateKey.from_private_bytes(priv_bytes)
+    private_key = ed25519.Ed25519PrivateKey.generate()
+    priv_bytes = private_key.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    try:
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_bytes(priv_bytes)
+        os.chmod(key_path, 0o600)
+    except OSError:
+        logger.warning("Could not persist bundle signing key", exc_info=True)
+    return private_key
 
 
 def _public_key_b64(pub):
@@ -78,7 +99,7 @@ def export_bundle(include_secrets: bool = False) -> bytes:
 
     Returns zip bytes containing stores + manifest.json with signature.
     """
-    private_key, public_key = _generate_keypair()
+    private_key = _get_server_private_key()
     buf = io.BytesIO()
     manifest = {
         "app_version": APP_VERSION,
@@ -86,7 +107,6 @@ def export_bundle(include_secrets: bool = False) -> bytes:
         "data_dir": str(settings.DATA_DIR),
         "include_secrets": include_secrets,
         "files": [],
-        "public_key": _serialize_public_key(public_key).hex(),
     }
 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -118,7 +138,8 @@ def export_bundle(include_secrets: bool = False) -> bytes:
                 continue
             rel = path.relative_to(settings.DATA_DIR).as_posix()
             zf.writestr(rel, payload)
-            manifest["files"].append({"name": rel, "bytes": len(payload)})
+            sha256 = hashlib.sha256(payload).hexdigest()
+            manifest["files"].append({"name": rel, "bytes": len(payload), "sha256": sha256})
 
         # gallery index
         db_paths = [settings.DATA_DIR / config_archive.DB_NAME]
@@ -136,7 +157,8 @@ def export_bundle(include_secrets: bool = False) -> bytes:
                     payload = tmp_path.read_bytes()
                     rel = db_path.relative_to(settings.DATA_DIR).as_posix()
                     zf.writestr(rel, payload)
-                    manifest["files"].append({"name": rel, "bytes": len(payload)})
+                    sha256 = hashlib.sha256(payload).hexdigest()
+                    manifest["files"].append({"name": rel, "bytes": len(payload), "sha256": sha256})
                 except Exception:
                     logger.warning("Skipping DB copy for %s", db_path, exc_info=True)
 
@@ -169,26 +191,34 @@ def import_dry_run(raw: bytes) -> Dict[str, Any]:
         raise BundleError("Invalid manifest.json") from exc
 
     # verify signature
-    pub_key_hex = manifest.get("public_key")
     sig_hex = manifest.get("signature")
-    if not pub_key_hex or not sig_hex:
+    if not sig_hex:
         raise BundleError("Bundle not signed")
     try:
-        pub_bytes = bytes.fromhex(pub_key_hex)
-        public_key = ed25519.Ed25519PublicKey.from_public_bytes(pub_bytes)
-    except Exception as exc:
-        raise BundleError("Invalid public key") from exc
-
-    # re-sign manifest without signature field to verify
-    manifest_copy = {k: v for k, v in manifest.items() if k != "signature"}
-    manifest_bytes = json.dumps(manifest_copy, sort_keys=True, indent=2).encode("utf-8")
-    try:
+        server_private_key = _get_server_private_key()
+        public_key = server_private_key.public_key()
+        manifest_copy = {k: v for k, v in manifest.items() if k != "signature"}
+        manifest_bytes = json.dumps(manifest_copy, sort_keys=True, indent=2).encode("utf-8")
         signature = bytes.fromhex(sig_hex)
         public_key.verify(signature, manifest_bytes)
     except InvalidSignature:
         raise BundleError("Signature verification failed")
     except Exception as exc:
         raise BundleError("Signature verification error") from exc
+
+    # verify file hashes
+    for entry in manifest.get("files", []):
+        name = entry.get("name")
+        expected_sha = entry.get("sha256")
+        if not name or not expected_sha:
+            raise BundleError(f"Manifest entry missing hash for {name}")
+        try:
+            payload = zf.read(name)
+        except KeyError:
+            raise BundleError(f"File {name} listed in manifest but missing from archive")
+        computed_sha = hashlib.sha256(payload).hexdigest()
+        if computed_sha != expected_sha:
+            raise BundleError(f"Hash mismatch for {name}")
 
     # conflict detection
     conflicts = []

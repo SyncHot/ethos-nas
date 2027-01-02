@@ -59,8 +59,11 @@ def main():
         manifest = json.loads(manifest_raw)
 
     check("manifest present", "manifest.json" in names)
-    check("manifest has public_key", "public_key" in manifest and "signature" in manifest)
+    check("manifest has no public_key", "public_key" not in manifest and "signature" in manifest)
     check("app_version in manifest", manifest.get("app_version") == APP_VERSION)
+    # verify sha256 present for files
+    files_ok = all("sha256" in f for f in manifest.get("files", []))
+    check("manifest files have sha256", files_ok, f"files={manifest.get('files')}")
     check("secrets excluded by default", "users.json" not in names, f"names={names}")
     check("settings.json included", "settings.json" in names)
 
@@ -121,6 +124,24 @@ def main():
     except config_bundle.BundleError as e:
         tamper_ok = "Signature verification failed" in str(e) or "verification" in str(e).lower()
     check("tampered manifest fails signature verification", tamper_ok)
+
+    # File hash mismatch detection
+    bad_buf2 = io.BytesIO()
+    with zipfile.ZipFile(bad_buf2, "w") as zf:
+        with zipfile.ZipFile(io.BytesIO(payload)) as src:
+            for name in src.namelist():
+                if name == "settings.json":
+                    # change content
+                    zf.writestr(name, b'{"theme":"hacked"}')
+                else:
+                    zf.writestr(name, src.read(name))
+    bad_payload2 = bad_buf2.getvalue()
+    try:
+        config_bundle.import_dry_run(bad_payload2)
+        hash_ok = False
+    except config_bundle.BundleError as e:
+        hash_ok = "Hash mismatch" in str(e)
+    check("tampered file content fails hash verification", hash_ok)
 
     failed = [n for n, ok, _ in _results if not ok]
     print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
