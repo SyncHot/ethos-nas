@@ -41,15 +41,18 @@ def main():
     _PIN_ATTEMPTS.clear()
 
     # Mock dependencies for verify
-    pin_cfg = {"hash": "deadbeef", "salt": "a"*32, "enc_salt": "b"*32}
-    with patch("backend.routers.gallery_private._request_user", return_value="marcin"), \
-         patch("backend.routers.gallery_private._load_config", return_value={"private_pin": pin_cfg}), \
-         patch("backend.routers.gallery_private._pin_hash", return_value="wronghash"), \
-         patch("backend.routers.gallery_private._enc_key", return_value=b"\x00"*32), \
-         patch("backend.routers.gallery_private._issue_session", return_value="tok"):
+    pin_cfg = {"hash": "deadbeef", "salt": "a" * 32, "enc_salt": "b" * 32}
+    with (
+        patch("backend.routers.gallery_private._request_user", return_value="marcin"),
+        patch("backend.routers.gallery_private._load_config", return_value={"private_pin": pin_cfg}),
+        patch("backend.routers.gallery_private._pin_hash", return_value="wronghash"),
+        patch("backend.routers.gallery_private._enc_key", return_value=b"\x00" * 32),
+        patch("backend.routers.gallery_private._issue_session", return_value="tok"),
+    ):
         # First wrong attempt -> 403
         req = make_request()
         from fastapi import HTTPException
+
         try:
             asyncio.run(gallery_private_pin_verify(MagicMock(pin="wrong"), req))
             ok = False
@@ -64,7 +67,7 @@ def main():
                 ok = False
             except HTTPException as e:
                 ok = e.status_code == 403
-            check(f"verify wrong PIN attempt {i+2} returns 403", ok)
+            check(f"verify wrong PIN attempt {i + 2} returns 403", ok)
 
         # Next attempt should be 429
         try:
@@ -77,12 +80,14 @@ def main():
     # Admin requirement test for pin set
     # Simulate require_admin dependency raising 403 for non-admin
     from fastapi import HTTPException
+
     req2 = MagicMock()
     # Mock _request_user to return username
     with patch("backend.routers.gallery_private._request_user", return_value="user"):
         # We cannot easily test Depends without TestClient, so check that the endpoint
         # signature includes Depends(require_admin) by inspecting function annotations
         import inspect
+
         sig = inspect.signature(gallery_private_pin_set)
         params = list(sig.parameters.values())
         has_dep = any(p.name == "admin_user" for p in params)
@@ -90,12 +95,14 @@ def main():
 
     # Ensure attempts reset on success
     _PIN_ATTEMPTS.clear()
-    pin_cfg2 = {"hash": "goodhash", "salt": "c"*32, "enc_salt": "d"*32}
-    with patch("backend.routers.gallery_private._request_user", return_value="marcin"), \
-         patch("backend.routers.gallery_private._load_config", return_value={"private_pin": pin_cfg2}), \
-         patch("backend.routers.gallery_private._pin_hash", return_value="goodhash"), \
-         patch("backend.routers.gallery_private._enc_key", return_value=b"\x01"*32), \
-         patch("backend.routers.gallery_private._issue_session", return_value="tok2"):
+    pin_cfg2 = {"hash": "goodhash", "salt": "c" * 32, "enc_salt": "d" * 32}
+    with (
+        patch("backend.routers.gallery_private._request_user", return_value="marcin"),
+        patch("backend.routers.gallery_private._load_config", return_value={"private_pin": pin_cfg2}),
+        patch("backend.routers.gallery_private._pin_hash", return_value="goodhash"),
+        patch("backend.routers.gallery_private._enc_key", return_value=b"\x01" * 32),
+        patch("backend.routers.gallery_private._issue_session", return_value="tok2"),
+    ):
         req = make_request()
         try:
             res = asyncio.run(gallery_private_pin_verify(MagicMock(pin="correct"), req))
@@ -108,7 +115,7 @@ def main():
         check("attempts cleared after successful verification", ok2)
 
     failed = [n for n, ok, _ in results if not ok]
-    print(f"\n{len(results)-len(failed)}/{len(results)} checks passed")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 1 if failed else 0
 
 

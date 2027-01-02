@@ -380,7 +380,9 @@ async def gallery_private_pin_verify(body: PinVerifyRequest, request: Request) -
 
 
 @router.post("/private-pin")
-async def gallery_private_pin_set(body: PinSetRequest, request: Request, admin_user: dict = Depends(require_admin)) -> dict:
+async def gallery_private_pin_set(
+    body: PinSetRequest, request: Request, admin_user: dict = Depends(require_admin)
+) -> dict:
     """Set the Private PIN (first time) or change it.
 
     'set': stores PBKDF2 hash + encryption salt, then encrypts any items that
@@ -511,9 +513,7 @@ async def gallery_private_media(request: Request, path: str = Query(...)):
 
 
 @router.get("/private-thumb")
-async def gallery_private_thumb(
-    request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640)
-):
+async def gallery_private_thumb(request: Request, path: str = Query(...), size: int = Query(150, ge=32, le=640)):
     """On-the-fly WebP thumbnail for a private item (session-gated).
 
     Cached in memory only — plaintext derivatives of private media are never
