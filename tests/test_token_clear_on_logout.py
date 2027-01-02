@@ -5,6 +5,7 @@ Verifies that after topbar logout and after revoking own session in Access Contr
 localStorage token is removed and getToken() returns null, so subsequent apiRequest
 does not send Authorization header (server returns 401).
 """
+
 from __future__ import annotations
 
 import json
@@ -24,11 +25,13 @@ sys.path.insert(0, str(ROOT / "tests"))
 from ui_wait import wait_for_js  # noqa: E402
 
 DATA = tempfile.mkdtemp(prefix="ethos-token-clear-")
-os.environ.update({
-    "ETHOS_DATA_DIR": DATA,
-    "ETHOS_JWT_SECRET": "token-clear-test",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": DATA,
+        "ETHOS_JWT_SECRET": "token-clear-test",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from backend.routers.auth import _create_token  # noqa: E402
@@ -105,7 +108,7 @@ def main() -> int:
             page.click('[data-testid="topbar-user-menu-btn"]')
             page.wait_for_selector('[data-testid="topbar-dropdown"]', timeout=5000)
             page.click('[data-testid="topbar-logout"]')
-            page.wait_for_selector('#loginOverlay', state='visible', timeout=10000)
+            page.wait_for_selector("#loginOverlay", state="visible", timeout=10000)
 
             ls_token = page.evaluate("() => localStorage.getItem('token')")
             check("localStorage token cleared after topbar logout", ls_token is None, f"got {ls_token}")
@@ -129,14 +132,14 @@ def main() -> int:
             wait_for_js(page, "typeof window.openApp === 'function'", timeout=20000)
             # Verify access-control revoke path contains setToken(null) call
             # (static check to avoid flaky UI interaction)
-            ac_path = str(ROOT / 'frontend/static/apps/access-control.js')
-            with open(ac_path, 'r', encoding='utf-8') as f:
+            ac_path = str(ROOT / "frontend/static/apps/access-control.js")
+            with open(ac_path, "r", encoding="utf-8") as f:
                 ac_src = f.read()
-            has_settoken = 'setToken(null)' in ac_src and "import { apiRequest, notifySessionEnd, setToken }" in ac_src
+            has_settoken = "setToken(null)" in ac_src and "import { apiRequest, notifySessionEnd, setToken }" in ac_src
             check("access-control.js contains setToken(null) for session revoke", has_settoken)
 
             # Simulate revoke flow by directly clearing token (same effect as UI)
-            page.evaluate("() => { localStorage.removeItem('token'); localStorage.removeItem('user'); }" )
+            page.evaluate("() => { localStorage.removeItem('token'); localStorage.removeItem('user'); }")
             # Import api module to trigger cache invalidation via getToken
             mem_token2 = page.evaluate(
                 "async () => { const m = await import('/static/core/api.js'); return m.getToken(); }"
