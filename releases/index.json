@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T04:25:20+00:00",
+  "generated_at": "2027-01-02T04:39:35+00:00",
   "latest": {
-    "version": "2.113.33",
-    "git_sha": "fa6eaeb6",
-    "git_sha_full": "fa6eaeb66bb41d6c14bc1c89d27cd477aef7d3a3",
-    "build": 2206,
-    "released_at": "2027-01-02T04:25:20+00:00",
-    "notes": "v2.113.33: chore(#1146): commit leftover ticket changes; fix(share): replace placeholder test with real behavioral test (#1146); chore(#1146): commit leftover ticket changes",
-    "artifact": "dist/v2.113.33.tar.gz",
-    "sha256": "1032c94c1d71d1b9ec8a421acc71f8e600e3285271496efa9305591f7cf9f504",
-    "artifact_size": 14897589
+    "version": "2.113.34",
+    "git_sha": "07478c0c",
+    "git_sha_full": "07478c0c20157159dea6904832ca7900d0acaa2c",
+    "build": 2210,
+    "released_at": "2027-01-02T04:39:35+00:00",
+    "notes": "v2.113.34: chore(#1148): commit leftover ticket changes; fix(frontend): endpoint_backup XSS via innerHTML and raw fetch (#1148)",
+    "artifact": "dist/v2.113.34.tar.gz",
+    "sha256": "6cc8c0a7c9be8dae1aea376bb1e99fadb23a5c4c87dc7abc3a3dd9c53789537e",
+    "artifact_size": 14897861
   },
   "releases": [
+    {
+      "version": "2.113.34",
+      "git_sha": "07478c0c",
+      "git_sha_full": "07478c0c20157159dea6904832ca7900d0acaa2c",
+      "build": 2210,
+      "released_at": "2027-01-02T04:39:35+00:00",
+      "notes": "v2.113.34: chore(#1148): commit leftover ticket changes; fix(frontend): endpoint_backup XSS via innerHTML and raw fetch (#1148)",
+      "artifact": "dist/v2.113.34.tar.gz",
+      "sha256": "6cc8c0a7c9be8dae1aea376bb1e99fadb23a5c4c87dc7abc3a3dd9c53789537e",
+      "artifact_size": 14897861
+    },
     {
       "version": "2.113.33",
       "git_sha": "fa6eaeb6",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.9.tar.gz",
       "sha256": "4148650c38eae64d286d431e573493e1d27f2d8756f7f2f24c60b144e45e675e",
       "artifact_size": 14873788
-    },
-    {
-      "version": "2.113.8",
-      "git_sha": "1bdf8b3e",
-      "git_sha_full": "1bdf8b3e7c5b2d6b220a38c763b0ad5de328fc0a",
-      "build": 2089,
-      "released_at": "2027-01-01T20:28:09+00:00",
-      "notes": "v2.113.8: fix(files): skip symlinks recursively in copy/move (#1173); fix(files): annotate intentional symlink cleanup OSError (#1173); fix(files): add copy worker symlink skip test (#1173)",
-      "artifact": "dist/v2.113.8.tar.gz",
-      "sha256": "76892db6c952c08cd64e6df7af66bbb1800e9a4264757aac4348647cdf8210bc",
-      "artifact_size": 14872218
     }
   ]
 }
