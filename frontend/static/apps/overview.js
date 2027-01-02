@@ -15,6 +15,7 @@ import { skeletonRows } from '../core/states.js';
 import { notify } from '../core/notification-center.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { logError } from '../core/logger.js';
+import { showAlert } from '../core/modal.js';
 import { loadLayout, saveLayout, getWidgetDefs, getCurrentUsername } from '../core/widget-registry.js';
 
 const _ov = { ws: null, stops: [], lastNet: null, unsub: null, failStreak: 0 };
@@ -107,7 +108,23 @@ function _widgetMarkup(id) {
 
 // ── Configure dashboard dialog ───────────────────────────────────────────────
 function _openConfigureDialog() {
-    alert('Dashboard configuration is available via widget registry. Reload to apply changes.');
+    const defs = getWidgetDefs();
+    const layout = loadLayout();
+    const lines = [];
+    lines.push('Dashboard widgets (current order):');
+    layout.forEach((w, i) => {
+        const def = defs[w.id];
+        const title = def?.title || w.id;
+        lines.push(`${i + 1}. ${title} (${w.id})`);
+    });
+    lines.push('');
+    lines.push('Available widgets:');
+    Object.values(defs).forEach(d => {
+        lines.push(`- ${d.title} (${d.id})${d.adminOnly ? ' [admin]' : ''}`);
+    });
+    lines.push('');
+    lines.push('Configuration is managed via the widget registry. Reload to apply changes.');
+    showAlert('Dashboard configuration', lines.join('\n'));
 }
 
 // ── Health monitor panel (#617 — moved from Settings → Health) ─────────────
