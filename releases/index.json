@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T12:07:09+00:00",
+  "generated_at": "2027-01-02T12:22:53+00:00",
   "latest": {
-    "version": "2.113.57",
-    "git_sha": "e11c17ca",
-    "git_sha_full": "e11c17cae2a3c7bf2d86ebc9af599da22b4f414d",
-    "build": 2310,
-    "released_at": "2027-01-02T12:07:09+00:00",
-    "notes": "v2.113.57: chore(#1165): commit leftover ticket changes; fix(state): make sidecar checksum atomic and avoid quarantine on mismatch (#1165)",
-    "artifact": "dist/v2.113.57.tar.gz",
-    "sha256": "df6ac83345c3dbebc4270e03afa36cba694c48b71d3a814c431c75836f741c60",
-    "artifact_size": 14971221
+    "version": "2.113.58",
+    "git_sha": "c4398753",
+    "git_sha_full": "c43987537b25b4d8ba0ee4607a058fd48703f075",
+    "build": 2314,
+    "released_at": "2027-01-02T12:22:53+00:00",
+    "notes": "v2.113.58: chore(#983): commit leftover ticket changes; fix(overview): replace native alert with modal for configure dashboard (#983)",
+    "artifact": "dist/v2.113.58.tar.gz",
+    "sha256": "7d19efd572861e78ed7dba54622e2e0b4286e6b7ebd40b356fa8409bfe26dc78",
+    "artifact_size": 14971764
   },
   "releases": [
+    {
+      "version": "2.113.58",
+      "git_sha": "c4398753",
+      "git_sha_full": "c43987537b25b4d8ba0ee4607a058fd48703f075",
+      "build": 2314,
+      "released_at": "2027-01-02T12:22:53+00:00",
+      "notes": "v2.113.58: chore(#983): commit leftover ticket changes; fix(overview): replace native alert with modal for configure dashboard (#983)",
+      "artifact": "dist/v2.113.58.tar.gz",
+      "sha256": "7d19efd572861e78ed7dba54622e2e0b4286e6b7ebd40b356fa8409bfe26dc78",
+      "artifact_size": 14971764
+    },
     {
       "version": "2.113.57",
       "git_sha": "e11c17ca",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.34.tar.gz",
       "sha256": "6cc8c0a7c9be8dae1aea376bb1e99fadb23a5c4c87dc7abc3a3dd9c53789537e",
       "artifact_size": 14897861
-    },
-    {
-      "version": "2.113.33",
-      "git_sha": "fa6eaeb6",
-      "git_sha_full": "fa6eaeb66bb41d6c14bc1c89d27cd477aef7d3a3",
-      "build": 2206,
-      "released_at": "2027-01-02T04:25:20+00:00",
-      "notes": "v2.113.33: chore(#1146): commit leftover ticket changes; fix(share): replace placeholder test with real behavioral test (#1146); chore(#1146): commit leftover ticket changes",
-      "artifact": "dist/v2.113.33.tar.gz",
-      "sha256": "1032c94c1d71d1b9ec8a421acc71f8e600e3285271496efa9305591f7cf9f504",
-      "artifact_size": 14897589
     }
   ]
 }
