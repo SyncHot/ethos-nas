@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T04:09:54+00:00",
+  "generated_at": "2027-01-02T04:25:20+00:00",
   "latest": {
-    "version": "2.113.32",
-    "git_sha": "943e6ace",
-    "git_sha_full": "943e6ace3dcd1da0156780bfe7b2f07de15296f1",
-    "build": 2200,
-    "released_at": "2027-01-02T04:09:54+00:00",
-    "notes": "v2.113.32: chore(#1140): commit leftover ticket changes; test(downloads): add SSRF regression test for nzb_queue (#1140); chore(#1140): commit leftover ticket changes",
-    "artifact": "dist/v2.113.32.tar.gz",
-    "sha256": "0c12d1f53ef09b948b5943c643f53f0c9ceda8874021af7bee16c2961e4a8254",
-    "artifact_size": 14896045
+    "version": "2.113.33",
+    "git_sha": "fa6eaeb6",
+    "git_sha_full": "fa6eaeb66bb41d6c14bc1c89d27cd477aef7d3a3",
+    "build": 2206,
+    "released_at": "2027-01-02T04:25:20+00:00",
+    "notes": "v2.113.33: chore(#1146): commit leftover ticket changes; fix(share): replace placeholder test with real behavioral test (#1146); chore(#1146): commit leftover ticket changes",
+    "artifact": "dist/v2.113.33.tar.gz",
+    "sha256": "1032c94c1d71d1b9ec8a421acc71f8e600e3285271496efa9305591f7cf9f504",
+    "artifact_size": 14897589
   },
   "releases": [
+    {
+      "version": "2.113.33",
+      "git_sha": "fa6eaeb6",
+      "git_sha_full": "fa6eaeb66bb41d6c14bc1c89d27cd477aef7d3a3",
+      "build": 2206,
+      "released_at": "2027-01-02T04:25:20+00:00",
+      "notes": "v2.113.33: chore(#1146): commit leftover ticket changes; fix(share): replace placeholder test with real behavioral test (#1146); chore(#1146): commit leftover ticket changes",
+      "artifact": "dist/v2.113.33.tar.gz",
+      "sha256": "1032c94c1d71d1b9ec8a421acc71f8e600e3285271496efa9305591f7cf9f504",
+      "artifact_size": 14897589
+    },
     {
       "version": "2.113.32",
       "git_sha": "943e6ace",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.8.tar.gz",
       "sha256": "76892db6c952c08cd64e6df7af66bbb1800e9a4264757aac4348647cdf8210bc",
       "artifact_size": 14872218
-    },
-    {
-      "version": "2.113.7",
-      "git_sha": "3dda71af",
-      "git_sha_full": "3dda71af6c87d5a3a161dba9adae042c37b32fb4",
-      "build": 2082,
-      "released_at": "2027-01-01T19:44:39+00:00",
-      "notes": "v2.113.7: fix(files): annotate silent pass and restore pi-lens suppressions (#1171); fix(file_ops): remove unrelated pi-lens/pyright comments (#1171); chore(#1171): commit leftover ticket changes",
-      "artifact": "dist/v2.113.7.tar.gz",
-      "sha256": "baf9ffac41802653ae14f354ebf5a534ce2ede7360a3d1157f7fb77ef92f5f32",
-      "artifact_size": 14869837
     }
   ]
 }
