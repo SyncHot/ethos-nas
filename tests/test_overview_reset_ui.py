@@ -152,10 +152,10 @@ def main() -> int:
 
             # Verify widgets still rendered (re-render in place)
             wait_for_js(page, "() => !!document.querySelector('.ui-grid')", 5000)
-            grid = page.locator('.ui-grid')
+            grid = page.locator(".ui-grid")
             check("widget grid still present", grid.count() == 1)
             # At least one widget card should exist
-            cards = page.locator('.ui-grid .ui-panel')
+            cards = page.locator(".ui-grid .ui-panel")
             check("widgets re-rendered after reset", cards.count() >= 1, f"cards={cards.count()}")
 
             check("no page errors", not errors, "; ".join(errors[:5]))
