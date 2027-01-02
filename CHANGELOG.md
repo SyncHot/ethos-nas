@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.53] - 2027-01-02
+
+### Changed
+
+- chore(#1161): commit leftover ticket changes
+- fix(backup): enforce server-signed bundles with sha256 verification (#1161)
+
 ## [2.113.52] - 2027-01-02
 
 ### Changed
