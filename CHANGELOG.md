@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.21] - 2027-01-02
+
+### Changed
+
+- chore(#1135): commit leftover ticket changes
+- fix(auth): require admin for health report endpoints (#1135)
+
 ## [2.113.20] - 2027-01-02
 
 ### Changed
