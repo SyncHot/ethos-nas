@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T01:29:34+00:00",
+  "generated_at": "2027-01-02T01:50:53+00:00",
   "latest": {
-    "version": "2.113.24",
-    "git_sha": "91271ed5",
-    "git_sha_full": "91271ed5de36a62459d5a0bc9449c2e2f312f811",
-    "build": 2158,
-    "released_at": "2027-01-02T01:29:34+00:00",
-    "notes": "v2.113.24: chore(#1137): commit leftover ticket changes; fix(backup): delete_peer persists removal (#1137)",
-    "artifact": "dist/v2.113.24.tar.gz",
-    "sha256": "4a8e7db1df45e9202891e6a5d2bc2cdaa3944b3090964906c462f100a082633a",
-    "artifact_size": 14887687
+    "version": "2.113.25",
+    "git_sha": "4f56d031",
+    "git_sha_full": "4f56d0313eafe9048e544c349d1ea456428dfa7d",
+    "build": 2162,
+    "released_at": "2027-01-02T01:50:53+00:00",
+    "notes": "v2.113.25: chore(#1139): commit leftover ticket changes; fix(frontend): clear in-memory token on logout (#1139)",
+    "artifact": "dist/v2.113.25.tar.gz",
+    "sha256": "e73032ec939767f13360acc748d5ec8c6925ec2a4b61bfab49edadfd0d26ef64",
+    "artifact_size": 14889479
   },
   "releases": [
+    {
+      "version": "2.113.25",
+      "git_sha": "4f56d031",
+      "git_sha_full": "4f56d0313eafe9048e544c349d1ea456428dfa7d",
+      "build": 2162,
+      "released_at": "2027-01-02T01:50:53+00:00",
+      "notes": "v2.113.25: chore(#1139): commit leftover ticket changes; fix(frontend): clear in-memory token on logout (#1139)",
+      "artifact": "dist/v2.113.25.tar.gz",
+      "sha256": "e73032ec939767f13360acc748d5ec8c6925ec2a4b61bfab49edadfd0d26ef64",
+      "artifact_size": 14889479
+    },
     {
       "version": "2.113.24",
       "git_sha": "91271ed5",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.0.tar.gz",
       "sha256": "99305d9c8964447d73e09398484d6ac06756d307d7d6bdaf5d7c721b118384c4",
       "artifact_size": 14865407
-    },
-    {
-      "version": "2.112.0",
-      "git_sha": "e3239e0b",
-      "git_sha_full": "e3239e0b2d42dc64a35e99a5206d7bd467e962de",
-      "build": 2046,
-      "released_at": "2027-01-01T15:58:22+00:00",
-      "notes": "v2.112.0: fix(network): ensure connectivity card renders on first load after tab switch (#953); test(network): add connectivity cache regression test (#953); feat(network): optimize polling with connectivity cache and partial re-render (#953)",
-      "artifact": "dist/v2.112.0.tar.gz",
-      "sha256": "0d5c9f53ed90c84f79834b20c405ed1b14d36f9112d841bed4a781cc029d1129",
-      "artifact_size": 14863444
     }
   ]
 }
