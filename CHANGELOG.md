@@ -11,6 +11,17 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.32] - 2027-01-02
+
+### Changed
+
+- chore(#1140): commit leftover ticket changes
+- test(downloads): add SSRF regression test for nzb_queue (#1140)
+- chore(#1140): commit leftover ticket changes
+- test(downloads): add real behavioral SSRF and size limit tests for nzb_queue (#1140)
+- fix(downloads): enforce http/https for NZB URL (#1140)
+- fix(downloads): validate nzb_url and limit size (#1140)
+
 ## [2.113.31] - 2027-01-02
 
 ### Changed
