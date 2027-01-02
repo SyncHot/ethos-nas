@@ -718,15 +718,26 @@ def main() -> int:
         )
 
         print("\nNZB queue SSRF protection")
-        status_private_user, body_private_user, _ = _call(base, "POST", "/api/downloads/nzb/queue?nzb_url=http://127.0.0.1:9000/api/system/status", user)
+        status_private_user, body_private_user, _ = _call(
+            base, "POST", "/api/downloads/nzb/queue?nzb_url=http://127.0.0.1:9000/api/system/status", user
+        )
         check("nzb_queue private URL → 403 for user", status_private_user == 403)
-        check("nzb_queue private URL detail mentions admin", "admin" in str(body_private_user).lower() or "private" in str(body_private_user).lower())
-        status_file_user, body_file_user, _ = _call(base, "POST", "/api/downloads/nzb/queue?nzb_url=file:///etc/passwd", user)
+        check(
+            "nzb_queue private URL detail mentions admin",
+            "admin" in str(body_private_user).lower() or "private" in str(body_private_user).lower(),
+        )
+        status_file_user, body_file_user, _ = _call(
+            base, "POST", "/api/downloads/nzb/queue?nzb_url=file:///etc/passwd", user
+        )
         check("nzb_queue file:// URL → 400 for user", status_file_user == 400)
-        check("nzb_queue file:// URL rejected by validation", "only http" in str(body_file_user).lower() or "scheme" in str(body_file_user).lower())
+        check(
+            "nzb_queue file:// URL rejected by validation",
+            "only http" in str(body_file_user).lower() or "scheme" in str(body_file_user).lower(),
+        )
 
         # Size limit test — start a tiny HTTP server that returns >10 MiB
         print("\nNZB queue size limit")
+
         class LargeHandler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200)
@@ -743,16 +754,23 @@ def main() -> int:
                         sent += to_send
                 except BrokenPipeError:
                     pass
+
             def log_message(self, fmt, *args):
                 return
+
         srv_port = _free_port()
         httpd = socketserver.TCPServer(("127.0.0.1", srv_port), LargeHandler)
         t = threading.Thread(target=httpd.serve_forever, daemon=True)
         t.start()
         try:
-            status_large, body_large, _ = _call(base, "POST", f"/api/downloads/nzb/queue?nzb_url=http://127.0.0.1:{srv_port}/large.nzb", admin)
+            status_large, body_large, _ = _call(
+                base, "POST", f"/api/downloads/nzb/queue?nzb_url=http://127.0.0.1:{srv_port}/large.nzb", admin
+            )
             check("nzb_queue large payload → 502", status_large == 502)
-            check("nzb_queue large payload detail mentions size", "too large" in str(body_large).lower() or "size" in str(body_large).lower())
+            check(
+                "nzb_queue large payload detail mentions size",
+                "too large" in str(body_large).lower() or "size" in str(body_large).lower(),
+            )
         finally:
             httpd.shutdown()
             httpd.server_close()
