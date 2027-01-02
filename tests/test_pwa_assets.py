@@ -662,6 +662,10 @@ def main() -> int:
     )
 
     sw_js = (FRONTEND / "sw.js").read_text()
+    check(
+        "service worker uses event.waitUntil for cache.put in fetch handler",
+        "event.waitUntil(caches.open(CACHE_VERSION)" in sw_js and "cache.put(request, copy)" in sw_js,
+    )
     pwa_entries = (
         "/static/notes/notes.js",
         "/static/videos/videos.js",
