@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.41] - 2027-01-02
+
+### Changed
+
+- chore(#1223): commit leftover ticket changes
+- fix(desktop): remove ghost cells after package uninstall (#1223)
+
 ## [2.113.40] - 2027-01-02
 
 ### Changed
