@@ -28,25 +28,29 @@ from backend.routers.packages import _proxy_identity
 USER = "degrade_user"
 ADMIN = "degrade_admin"
 
+
 def _seed_users():
-    users_store.save([
-        {
-            "id": "1",
-            "username": USER,
-            "role": "admin",
-            "status": users_store.STATUS_ACTIVE,
-            "created_at": "2026-12-19T00:00:00Z",
-            "last_login": None,
-        },
-        {
-            "id": "2",
-            "username": ADMIN,
-            "role": "admin",
-            "status": users_store.STATUS_ACTIVE,
-            "created_at": "2026-12-19T00:00:00Z",
-            "last_login": None,
-        },
-    ])
+    users_store.save(
+        [
+            {
+                "id": "1",
+                "username": USER,
+                "role": "admin",
+                "status": users_store.STATUS_ACTIVE,
+                "created_at": "2026-12-19T00:00:00Z",
+                "last_login": None,
+            },
+            {
+                "id": "2",
+                "username": ADMIN,
+                "role": "admin",
+                "status": users_store.STATUS_ACTIVE,
+                "created_at": "2026-12-19T00:00:00Z",
+                "last_login": None,
+            },
+        ]
+    )
+
 
 def _make_token(username, role):
     record = users_store.find_username(username)
@@ -54,13 +58,16 @@ def _make_token(username, role):
     epoch = users_store.token_epoch_of(record or {})
     return _create_token(uid, username, role, epoch)
 
+
 def _set_role(username, role):
     def mut(users):
         for u in users:
             if u.get("username") == username:
                 u["role"] = role
                 break
+
     users_store.update(mut)
+
 
 def main():
     _seed_users()
@@ -83,7 +90,7 @@ def main():
     check(
         "/auth/me reflects degraded role",
         res.status_code == 200 and data.get("role") == "user",
-        f"status={res.status_code} role={data.get('role')}"
+        f"status={res.status_code} role={data.get('role')}",
     )
 
     # 2. webauthn policy require rejects stale admin token
@@ -97,15 +104,12 @@ def main():
         headers={"Authorization": f"Bearer {token_stale_admin}"},
         json={"username": USER, "require": True},
     )
-    check(
-        "webauthn policy require rejects degraded admin token",
-        res.status_code == 403,
-        f"status={res.status_code}"
-    )
+    check("webauthn policy require rejects degraded admin token", res.status_code == 403, f"status={res.status_code}")
 
     # 3. packages _proxy_identity uses current role from request.state
     from starlette.requests import Request
     from starlette.datastructures import Headers
+
     # Simulate middleware-populated state
     req = Request(scope={"type": "http", "headers": []})
     req.state.current_user = {"username": USER, "role": "user"}
@@ -113,19 +117,22 @@ def main():
     check(
         "_proxy_identity returns degraded role from state",
         username == USER and role == "user",
-        f"username={username} role={role}"
+        f"username={username} role={role}",
     )
 
     # 4. packages proxy endpoint denies access when role degraded
     from backend.services import packages_store
+
     pkg_id = "testpkg"
     # Add a minimal native package with user_access false
-    packages_store.add_package({
-        "id": pkg_id,
-        "trust": "pinned",
-        "user_access": False,
-        "ui": {"mode": "native", "port": 9999},
-    })
+    packages_store.add_package(
+        {
+            "id": pkg_id,
+            "trust": "pinned",
+            "user_access": False,
+            "ui": {"mode": "native", "port": 9999},
+        }
+    )
     # Use token with stale admin role, but state will be user
     token_for_proxy = _make_token(ADMIN, "admin")
     # Degrade admin user
@@ -133,15 +140,12 @@ def main():
     # Now request should be denied because role is user and user_access is false
     res = client.get(f"/api/packages/{pkg_id}/proxy/health", headers={"Authorization": f"Bearer {token_for_proxy}"})
     # Expected 403 due to role check
-    check(
-        "packages proxy denies degraded admin",
-        res.status_code == 403,
-        f"status={res.status_code}"
-    )
+    check("packages proxy denies degraded admin", res.status_code == 403, f"status={res.status_code}")
 
     failed = [n for n, ok, _ in results if not ok]
-    print(f"\n{len(results)-len(failed)}/{len(results)} checks passed")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 1 if failed else 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

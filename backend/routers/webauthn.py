@@ -49,6 +49,7 @@ class _AuthFinishRequest(BaseModel):
 
 def _current_username(authorization: str) -> str:
     from backend.routers.auth import _verify_token
+
     payload = _verify_token(authorization.removeprefix("Bearer ").strip())
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
@@ -67,12 +68,20 @@ async def register_start(request: Request, authorization: str = Header(default="
     data = webauthn_service.begin_registration(username)
     if data is None:
         raise HTTPException(status_code=404, detail="Unknown account")
-    audit_service.record("webauthn_register_start", user=username, target="auth", detail="challenge_issued", ip=request.client.host if request.client else "unknown")
+    audit_service.record(
+        "webauthn_register_start",
+        user=username,
+        target="auth",
+        detail="challenge_issued",
+        ip=request.client.host if request.client else "unknown",
+    )
     return data
 
 
 @router.post("/register/finish")
-async def register_finish(req: _RegisterFinishRequest, request: Request, authorization: str = Header(default="")) -> dict:
+async def register_finish(
+    req: _RegisterFinishRequest, request: Request, authorization: str = Header(default="")
+) -> dict:
     username = _current_username(authorization)
     ok = webauthn_service.finish_registration(
         username,
@@ -92,7 +101,13 @@ async def auth_start(request: Request, authorization: str = Header(default="")) 
     data = webauthn_service.begin_authentication(username)
     if data is None:
         raise HTTPException(status_code=404, detail="Unknown account")
-    audit_service.record("webauthn_auth_start", user=username, target="auth", detail="challenge_issued", ip=request.client.host if request.client else "unknown")
+    audit_service.record(
+        "webauthn_auth_start",
+        user=username,
+        target="auth",
+        detail="challenge_issued",
+        ip=request.client.host if request.client else "unknown",
+    )
     return data
 
 
@@ -124,7 +139,13 @@ async def revoke_credential(cred_id: str, request: Request, authorization: str =
     ok = webauthn_service.revoke_credential(username, cred_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Credential not found")
-    audit_service.record("webauthn_revoke", user=username, target="auth", detail=cred_id, ip=request.client.host if request.client else "unknown")
+    audit_service.record(
+        "webauthn_revoke",
+        user=username,
+        target="auth",
+        detail=cred_id,
+        ip=request.client.host if request.client else "unknown",
+    )
     return {"ok": True}
 
 

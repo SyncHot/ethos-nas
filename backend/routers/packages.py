@@ -808,6 +808,7 @@ def _proxy_identity(request: Request) -> tuple[str, str]:
     if not user:
         # Fallback for non-middleware paths (should not happen for /api/*)
         from backend.routers.auth import _verify_token
+
         authorization = request.headers.get("authorization", "")
         token = authorization.removeprefix("Bearer ").strip() if authorization else ""
         payload = _verify_token(token) or {}
