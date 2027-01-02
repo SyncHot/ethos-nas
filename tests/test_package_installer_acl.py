@@ -3,6 +3,7 @@
 
 Ensures ensure_data_dir never falls back to world-writable 0o777 when setfacl fails.
 """
+
 import os
 import sys
 import tempfile
@@ -30,9 +31,11 @@ print("Package installer ACL fallback safety")
 data_dir = TMP / "data" / "testpkg"
 data_dir.mkdir(parents=True, exist_ok=True)
 
+
 # Simulate setfacl failure by making subprocess.run raise OSError
 def mock_run_fail(*args, **kwargs):
     raise FileNotFoundError("setfacl not found")
+
 
 with patch("backend.services.package_installer.subprocess.run", side_effect=mock_run_fail):
     # Call ensure_data_dir with uid/gid to trigger ACL path
