@@ -59,6 +59,8 @@ jobs:
         run: ruff check backend tests
 
       - name: Pyright type check (ratchet gate)
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
         # #489 / epic #901: pyrightconfig.json existed but nothing enforced it.
         # This step is NOT informational: `scripts/pyright_gate.py` runs pyright
         # against the interpreter that already has requirements.txt +

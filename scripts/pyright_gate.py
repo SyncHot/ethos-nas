@@ -62,7 +62,14 @@ def run_pyright() -> dict:
     cmd, pythonpath = _pyright_bin()
     cmd = [*cmd, "--pythonpath", pythonpath, "--outputjson"]
     print(f"pyright_gate: {' '.join(cmd)}", flush=True)
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=900)
+    # pyright runs on Node; its default V8 heap (~1 GB) is exhausted by the
+    # full-repo analysis now that the test suite has grown. Give it room
+    # (CI job containers are sized for this in the runner config).
+    env = os.environ.copy()
+    node_options = env.get("NODE_OPTIONS", "")
+    if "--max-old-space-size" not in node_options:
+        env["NODE_OPTIONS"] = f"{node_options} --max-old-space-size=3072".strip()
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=900, env=env)
     try:
         return json.loads(proc.stdout)
     except json.JSONDecodeError as exc:  # pyright crashed: no JSON to grade
