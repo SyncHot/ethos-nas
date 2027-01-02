@@ -906,7 +906,23 @@ async def api_rate_limit_middleware(request: Request, call_next):
     auth_header = request.headers.get("authorization", "")
     cookie_token = request.cookies.get("ethos_token")
     query_token = request.query_params.get("token")
-    if auth_header or cookie_token or query_token:
+    # Verify tokens before skipping rate limit
+    token_valid = False
+    try:
+        from backend.routers.auth import _verify_token
+    except Exception:
+        _verify_token = None
+    if auth_header:
+        token = auth_header.removeprefix("Bearer ").strip()
+        if _verify_token and _verify_token(token):
+            token_valid = True
+    if not token_valid and cookie_token:
+        if _verify_token and _verify_token(cookie_token):
+            token_valid = True
+    if not token_valid and query_token:
+        if _verify_token and _verify_token(query_token):
+            token_valid = True
+    if token_valid:
         return await call_next(request)
     client_ip = request.client.host if request.client else "unknown"
     # Cleanup old entries
