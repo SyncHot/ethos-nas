@@ -23,20 +23,34 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.services import sync_client_service
 
+
 def _token(role="admin", username="admin"):
     def encode(data):
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
-    header = encode(json.dumps({"alg":"HS256","typ":"JWT"}).encode())
-    payload = encode(json.dumps({"sub":username,"username":username,"role":role,"exp":int(time.time())+3600,"iat":int(time.time())}).encode())
+
+    header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload = encode(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = encode(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
+
 
 client = TestClient(app, raise_server_exceptions=False)
 headers = {"Authorization": f"Bearer {_token()}"}
 
+
 def main():
     # reset state
-    sync_client_service.save_state({"jobs":[],"pairing_code":None,"paired_devices":[]})
+    sync_client_service.save_state({"jobs": [], "pairing_code": None, "paired_devices": []})
 
     # status must NOT create demo job (no side effects)
     r = client.get("/api/sync/client/status", headers=headers)
@@ -47,13 +61,17 @@ def main():
     print("PASS status without side effects")
 
     # create a job for further tests (admin allowed paths)
-    r = client.post("/api/sync/client/jobs", headers=headers, json={"name":"test","source_path":"/mnt/src","target_path":"/home/admin/dst"})
+    r = client.post(
+        "/api/sync/client/jobs",
+        headers=headers,
+        json={"name": "test", "source_path": "/mnt/src", "target_path": "/home/admin/dst"},
+    )
     assert r.status_code == 200
     job_id = r.json()["job"]["id"]
     print("PASS create job")
 
     # pause
-    r = client.post("/api/sync/client/pause", headers=headers, json={"job_id":job_id,"paused":True})
+    r = client.post("/api/sync/client/pause", headers=headers, json={"job_id": job_id, "paused": True})
     assert r.status_code == 200
     assert r.json()["paused"] is True
     print("PASS pause")
@@ -64,7 +82,7 @@ def main():
     assert r.json()["job_id"] == job_id
     print("PASS selective get")
 
-    r = client.post("/api/sync/client/selective", headers=headers, json={"job_id":job_id,"excludes":["/tmp/skip"]})
+    r = client.post("/api/sync/client/selective", headers=headers, json={"job_id": job_id, "excludes": ["/tmp/skip"]})
     assert r.status_code == 200
     assert r.json()["excludes"] == ["/tmp/skip"]
     print("PASS selective update")
@@ -83,7 +101,9 @@ def main():
     assert code != "ETHOS-1234", "code must not be hardcoded"
     print("PASS pairing rotate generates random code")
 
-    r = client.post("/api/sync/client/pair", headers=headers, json={"device_id":"dev1","device_name":"Laptop","code":code})
+    r = client.post(
+        "/api/sync/client/pair", headers=headers, json={"device_id": "dev1", "device_name": "Laptop", "code": code}
+    )
     assert r.status_code == 200
     print("PASS pair device with rotated code")
 
@@ -96,9 +116,11 @@ def main():
     print("All sync client tests passed")
     return 0
 
+
 if __name__ == "__main__":
     try:
         sys.exit(main())
     finally:
         import shutil
+
         shutil.rmtree(DATA_DIR, ignore_errors=True)

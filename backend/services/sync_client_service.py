@@ -110,6 +110,7 @@ def get_pairing_code() -> str | None:
 
 def rotate_pairing_code() -> str:
     import secrets
+
     state = get_state()
     code = "ETHOS-" + secrets.token_hex(3).upper()
     state["pairing_code"] = code
