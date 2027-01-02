@@ -11,6 +11,15 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.39] - 2027-01-02
+
+### Changed
+
+- chore(#1152): commit leftover ticket changes
+- fix(setup): replace placeholder test with real behavioral tests (#1152)
+- chore(#1152): commit leftover ticket changes
+- fix(setup): require admin and validate wizard-step payload (#1152)
+
 ## [2.113.38] - 2027-01-02
 
 ### Changed
