@@ -40,6 +40,11 @@ def test_peer_crud():
     # delete
     resp3 = client.delete(f"/api/snapshots/replication/peers/{pid}", headers=admin_headers)
     assert resp3.status_code == 200
+    # verify removal persists
+    resp4 = client.get("/api/snapshots/replication/peers", headers=admin_headers)
+    assert resp4.status_code == 200
+    peers_after = resp4.json()["peers"]
+    assert not any(p["id"] == pid for p in peers_after), "peer still present after delete"
     print("Peer CRUD OK")
 
 if __name__ == "__main__":

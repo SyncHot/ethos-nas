@@ -66,12 +66,13 @@ def add_peer(name: str, host: str, port: int, user: str, ssh_key: str, actor: st
 
 
 def delete_peer(peer_id: str, actor: str = "") -> dict:
-    data = _store().load()
-    peers = [p for p in data.get("peers", []) if p.get("id") != peer_id]
-    if len(peers) == len(data.get("peers", [])):
-        raise KeyError(f"Peer not found: {peer_id}")
-    data["peers"] = peers
-    _store().update(lambda d: d)
+    def _mutate(data: dict) -> dict:
+        peers = [p for p in data.get("peers", []) if p.get("id") != peer_id]
+        if len(peers) == len(data.get("peers", [])):
+            raise KeyError(f"Peer not found: {peer_id}")
+        data["peers"] = peers
+        return data
+    _store().update(_mutate)
     audit_service.record("snapshot_replication.peer.delete", user=actor, target=peer_id)
     return {"ok": True}
 
