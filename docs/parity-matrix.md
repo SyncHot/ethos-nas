@@ -187,6 +187,7 @@ the ethos-moments APK is a backup client (n/a), so `ml/scan` + `ml/status`
 - `/api/sync/client/jobs` — POST
 - `/api/sync/client/pair` — POST
 - `/api/sync/client/pairing` — GET
+- `/api/sync/client/pairing/rotate` — POST
 - `/api/sync/client/pause` — POST
 - `/api/sync/client/selective` — POST
 - `/api/sync/client/selective/{job_id}` — GET
