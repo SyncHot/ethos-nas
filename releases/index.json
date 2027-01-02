@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T09:25:19+00:00",
+  "generated_at": "2027-01-02T09:35:03+00:00",
   "latest": {
-    "version": "2.113.47",
-    "git_sha": "163afb98",
-    "git_sha_full": "163afb9800427c6202cf6df5aebb83798d5bfe51",
-    "build": 2265,
-    "released_at": "2027-01-02T09:25:19+00:00",
-    "notes": "v2.113.47: fix(ci): ignore non-HTTP env.get defaults in test-portability TP004",
-    "artifact": "dist/v2.113.47.tar.gz",
-    "sha256": "c0815c558c1bae4c7f0fe4182d02452e344c1d876379bec8d0ef9fa40486a28d",
-    "artifact_size": 14956832
+    "version": "2.113.48",
+    "git_sha": "37914db5",
+    "git_sha_full": "37914db5ee709c1ab69da6cb24ff4a2a19cc707e",
+    "build": 2274,
+    "released_at": "2027-01-02T09:35:03+00:00",
+    "notes": "v2.113.48: chore(#1155): commit leftover ticket changes; fix(tests): skip ws cookie auth test on ETHOS_TEST_BASE (#1155); fix(tests): return 77 on skipped websocket auth test (#1155)",
+    "artifact": "dist/v2.113.48.tar.gz",
+    "sha256": "e7c45fcb4f04548702f66a851a17fda9d3fd2c7e3c359e8dde09a5d82dc04480",
+    "artifact_size": 14958069
   },
   "releases": [
+    {
+      "version": "2.113.48",
+      "git_sha": "37914db5",
+      "git_sha_full": "37914db5ee709c1ab69da6cb24ff4a2a19cc707e",
+      "build": 2274,
+      "released_at": "2027-01-02T09:35:03+00:00",
+      "notes": "v2.113.48: chore(#1155): commit leftover ticket changes; fix(tests): skip ws cookie auth test on ETHOS_TEST_BASE (#1155); fix(tests): return 77 on skipped websocket auth test (#1155)",
+      "artifact": "dist/v2.113.48.tar.gz",
+      "sha256": "e7c45fcb4f04548702f66a851a17fda9d3fd2c7e3c359e8dde09a5d82dc04480",
+      "artifact_size": 14958069
+    },
     {
       "version": "2.113.47",
       "git_sha": "163afb98",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.24.tar.gz",
       "sha256": "4a8e7db1df45e9202891e6a5d2bc2cdaa3944b3090964906c462f100a082633a",
       "artifact_size": 14887687
-    },
-    {
-      "version": "2.113.23",
-      "git_sha": "bf92aec9",
-      "git_sha_full": "bf92aec93f01f41b6c128c8fa3120c01f44536f1",
-      "build": 2154,
-      "released_at": "2027-01-02T01:15:34+00:00",
-      "notes": "v2.113.23: chore(#1136): commit leftover ticket changes; fix(issue-1136): remove unused import; fix(issue-1136): use registry role for auth checks",
-      "artifact": "dist/v2.113.23.tar.gz",
-      "sha256": "d9996aa4f0b717f9aca9139ddaf28b67c70e1817e78e34a8838478bc2ed7974e",
-      "artifact_size": 14887157
     }
   ]
 }
