@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T00:05:09+00:00",
+  "generated_at": "2027-01-02T00:18:40+00:00",
   "latest": {
-    "version": "2.113.18",
-    "git_sha": "30e610e7",
-    "git_sha_full": "30e610e7b0e37bfe838d1508eba750d4b9b148a2",
-    "build": 2135,
-    "released_at": "2027-01-02T00:05:09+00:00",
-    "notes": "v2.113.18: chore(#1132): commit leftover ticket changes; fix(certificates): remove duplicate /api/certificates prefix (#1132)",
-    "artifact": "dist/v2.113.18.tar.gz",
-    "sha256": "b11ea06fbc6c8e7991ae41ff1347be59d5b0055a46be20b4d33f755c9d5dd104",
-    "artifact_size": 14883969
+    "version": "2.113.19",
+    "git_sha": "8b5c3ec0",
+    "git_sha_full": "8b5c3ec0dc88496aedfd62610d920971b374ceb0",
+    "build": 2139,
+    "released_at": "2027-01-02T00:18:40+00:00",
+    "notes": "v2.113.19: chore(#1133): commit leftover ticket changes; fix(security): remove duplicate /security/advisor prefix (#1133)",
+    "artifact": "dist/v2.113.19.tar.gz",
+    "sha256": "e7e9168cc58eda1c851757555d06373675a0eabd3a6876ea25d8baa20e697f70",
+    "artifact_size": 14884806
   },
   "releases": [
+    {
+      "version": "2.113.19",
+      "git_sha": "8b5c3ec0",
+      "git_sha_full": "8b5c3ec0dc88496aedfd62610d920971b374ceb0",
+      "build": 2139,
+      "released_at": "2027-01-02T00:18:40+00:00",
+      "notes": "v2.113.19: chore(#1133): commit leftover ticket changes; fix(security): remove duplicate /security/advisor prefix (#1133)",
+      "artifact": "dist/v2.113.19.tar.gz",
+      "sha256": "e7e9168cc58eda1c851757555d06373675a0eabd3a6876ea25d8baa20e697f70",
+      "artifact_size": 14884806
+    },
     {
       "version": "2.113.18",
       "git_sha": "30e610e7",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.108.6.tar.gz",
       "sha256": "657fc5a3ab94d78915d546f41de8074e080286a9698a815fe07b2514ea70afae",
       "artifact_size": 14853731
-    },
-    {
-      "version": "2.108.5",
-      "git_sha": "fa3c9f00",
-      "git_sha_full": "fa3c9f00edbf78f8975dcf9bd4af14436e639c69",
-      "build": 2021,
-      "released_at": "2027-01-01T12:27:47+00:00",
-      "notes": "v2.108.5: chore(#950): commit leftover ticket changes; test(network): add regression tests for bonds/vlans/routes UI (#950); fix(network): add bond/vlan/route UI with modals, delete, error retry (#950)",
-      "artifact": "dist/v2.108.5.tar.gz",
-      "sha256": "aa29c0f444b78f6231efe3f3f55cf881181e8803eec0d4e29004e3bfa5166e2c",
-      "artifact_size": 14852159
     }
   ]
 }
