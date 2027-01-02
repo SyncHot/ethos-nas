@@ -36,4 +36,5 @@ def test_downgrade_guard_prevents_save_and_update(tmp_path: Path):
 
 if __name__ == "__main__":
     import conftest  # noqa: E402
+
     sys.exit(conftest.run_tests_standalone(sys.modules[__name__]))
