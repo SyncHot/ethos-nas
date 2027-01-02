@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-01T23:51:05+00:00",
+  "generated_at": "2027-01-02T00:05:09+00:00",
   "latest": {
-    "version": "2.113.17",
-    "git_sha": "bf9e812b",
-    "git_sha_full": "bf9e812b72fb366feebb76aa407ccb2a2e80e409",
-    "build": 2131,
-    "released_at": "2027-01-01T23:51:05+00:00",
-    "notes": "v2.113.17: chore(#1131): commit leftover ticket changes; fix(share): SSRF protection for URL downloads (#1131)",
-    "artifact": "dist/v2.113.17.tar.gz",
-    "sha256": "af319839cc547319c62faf607e7f3949673c74926634ebf57891b7877812905a",
-    "artifact_size": 14883501
+    "version": "2.113.18",
+    "git_sha": "30e610e7",
+    "git_sha_full": "30e610e7b0e37bfe838d1508eba750d4b9b148a2",
+    "build": 2135,
+    "released_at": "2027-01-02T00:05:09+00:00",
+    "notes": "v2.113.18: chore(#1132): commit leftover ticket changes; fix(certificates): remove duplicate /api/certificates prefix (#1132)",
+    "artifact": "dist/v2.113.18.tar.gz",
+    "sha256": "b11ea06fbc6c8e7991ae41ff1347be59d5b0055a46be20b4d33f755c9d5dd104",
+    "artifact_size": 14883969
   },
   "releases": [
+    {
+      "version": "2.113.18",
+      "git_sha": "30e610e7",
+      "git_sha_full": "30e610e7b0e37bfe838d1508eba750d4b9b148a2",
+      "build": 2135,
+      "released_at": "2027-01-02T00:05:09+00:00",
+      "notes": "v2.113.18: chore(#1132): commit leftover ticket changes; fix(certificates): remove duplicate /api/certificates prefix (#1132)",
+      "artifact": "dist/v2.113.18.tar.gz",
+      "sha256": "b11ea06fbc6c8e7991ae41ff1347be59d5b0055a46be20b4d33f755c9d5dd104",
+      "artifact_size": 14883969
+    },
     {
       "version": "2.113.17",
       "git_sha": "bf9e812b",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.108.5.tar.gz",
       "sha256": "aa29c0f444b78f6231efe3f3f55cf881181e8803eec0d4e29004e3bfa5166e2c",
       "artifact_size": 14852159
-    },
-    {
-      "version": "2.108.4",
-      "git_sha": "ed04875c",
-      "git_sha_full": "ed04875cdf3b1ea47e0699d15c3f2c8aaeb48008",
-      "build": 2016,
-      "released_at": "2027-01-01T12:10:13+00:00",
-      "notes": "v2.108.4: chore(#943): commit leftover ticket changes; fix(docker): propagate 503 for unreachable daemon in pull/prune/volume endpoints (#943)",
-      "artifact": "dist/v2.108.4.tar.gz",
-      "sha256": "99b055e157e1c50733aaa0537ed71c414da8024d5a70b4e7c6d1358057c79ea9",
-      "artifact_size": 14849773
     }
   ]
 }
