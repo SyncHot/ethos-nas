@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T04:39:35+00:00",
+  "generated_at": "2027-01-02T04:57:05+00:00",
   "latest": {
-    "version": "2.113.34",
-    "git_sha": "07478c0c",
-    "git_sha_full": "07478c0c20157159dea6904832ca7900d0acaa2c",
-    "build": 2210,
-    "released_at": "2027-01-02T04:39:35+00:00",
-    "notes": "v2.113.34: chore(#1148): commit leftover ticket changes; fix(frontend): endpoint_backup XSS via innerHTML and raw fetch (#1148)",
-    "artifact": "dist/v2.113.34.tar.gz",
-    "sha256": "6cc8c0a7c9be8dae1aea376bb1e99fadb23a5c4c87dc7abc3a3dd9c53789537e",
-    "artifact_size": 14897861
+    "version": "2.113.35",
+    "git_sha": "b125fb9f",
+    "git_sha_full": "b125fb9f64cab777649d41c48735e9742bc5c8c0",
+    "build": 2214,
+    "released_at": "2027-01-02T04:57:05+00:00",
+    "notes": "v2.113.35: chore(#1149): commit leftover ticket changes; fix(issue-1149): add user-preferences i18n endpoint (#1149)",
+    "artifact": "dist/v2.113.35.tar.gz",
+    "sha256": "915cb4f5a5ab617badab24bfa2c5ac277e4a51f82468c022937c52c5f9e0be9a",
+    "artifact_size": 14899341
   },
   "releases": [
+    {
+      "version": "2.113.35",
+      "git_sha": "b125fb9f",
+      "git_sha_full": "b125fb9f64cab777649d41c48735e9742bc5c8c0",
+      "build": 2214,
+      "released_at": "2027-01-02T04:57:05+00:00",
+      "notes": "v2.113.35: chore(#1149): commit leftover ticket changes; fix(issue-1149): add user-preferences i18n endpoint (#1149)",
+      "artifact": "dist/v2.113.35.tar.gz",
+      "sha256": "915cb4f5a5ab617badab24bfa2c5ac277e4a51f82468c022937c52c5f9e0be9a",
+      "artifact_size": 14899341
+    },
     {
       "version": "2.113.34",
       "git_sha": "07478c0c",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.10.tar.gz",
       "sha256": "e045bd6651d30464d09bf6be27aabaf00c00d9bacce4c3c62379b3cc3d0efba8",
       "artifact_size": 14875746
-    },
-    {
-      "version": "2.113.9",
-      "git_sha": "7db233f2",
-      "git_sha_full": "7db233f2df2f5f80c64fc819af0e70fe56d3a240",
-      "build": 2094,
-      "released_at": "2027-01-01T21:00:17+00:00",
-      "notes": "v2.113.9: fix(test): make sortable headers a11y test portable (#980); chore(#980): commit leftover ticket changes; fix(a11y): make sortable table headers keyboard focusable (#980)",
-      "artifact": "dist/v2.113.9.tar.gz",
-      "sha256": "4148650c38eae64d286d431e573493e1d27f2d8756f7f2f24c60b144e45e675e",
-      "artifact_size": 14873788
     }
   ]
 }
