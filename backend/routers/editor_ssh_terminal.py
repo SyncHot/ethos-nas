@@ -75,20 +75,13 @@ async def ws_terminal_ssh(websocket: WebSocket, host_id: str) -> None:
         host_id: Id of a saved host the caller may access (own host, or any
                  host for admins). Everything else closes 4002.
     """
-    token = websocket.query_params.get("token", "")
-    if not token:
-        # Cookie fallback — same named session cookie as /ws/terminal, so a
-        # browser session works without the JWT landing in access logs.
-        token = (websocket.cookies.get("ethos_token") or "").strip()
-    from backend.routers.auth import _verify_token
+    from backend.services.ws_auth import authorize_ws_token
 
     global _active_sessions  # noqa: PLW0603 — module-level session registry, same pattern as terminal.py
 
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket)
     if not payload:
-        await websocket.accept()
-        logger.warning("Editor SSH terminal rejected: missing or invalid token")
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
     username = str(payload.get("username", "?"))
     is_admin = str(payload.get("role") or "user") == "admin"

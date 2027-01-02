@@ -456,6 +456,7 @@ def _reap_tmux_sessions() -> None:
             subprocess.run([*prefix, "kill-session", "-t", name], capture_output=True, timeout=5.0, check=False)
         logger.info("Reaped stale terminal session %s (%.0f h idle)", name, age / 3600)
 
+
 def _capture_tmux_pane(tmux_session: str) -> str:
     """Return existing tmux pane content for attach-time scrollback (#740).
 
@@ -1267,29 +1268,13 @@ async def ws_terminal(websocket: WebSocket, target: str) -> None:
                 | agent:<name>. Every target is admin-only.
     """
 
-    token = websocket.query_params.get("token", "")
-    if not token:
-        # Cookie fallback — the named session cookie set by POST /api/auth/login
-        # (audit S9), same as `_get_token` in backend/main.py, so a browser
-        # session works without the JWT landing in access logs.
-        token = (websocket.cookies.get("ethos_token") or "").strip()
-    from backend.routers.auth import _verify_token
+    from backend.services.ws_auth import authorize_ws_token
 
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket, required_role="admin")
     if not payload:
-        await websocket.accept()
-        logger.warning("Terminal WebSocket rejected: missing or invalid token")
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
     username = payload.get("username", "?")
-
-    # Every target is admin-only: a shell on the host, as another user, inside
-    # a container or in an agent CLI all bypass path_scope and file permissions.
-    if str(payload.get("role") or "user") != "admin":
-        logger.warning("Terminal target %r denied for non-admin user %s", target, username)
-        await websocket.accept()
-        await websocket.close(code=4003, reason="Admin access required")
-        return
 
     global _active_sessions
     if _active_sessions >= MAX_SESSIONS:

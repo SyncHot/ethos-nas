@@ -56,15 +56,11 @@ async def _send(websocket: WebSocket, payload: dict) -> None:
 
 async def _authenticate(websocket: WebSocket) -> Optional[dict]:
     """Verify the query token and the admin role. Closes on failure."""
-    from backend.routers.auth import _verify_token
+    from backend.services.ws_auth import authorize_ws_token
 
-    token = (websocket.query_params.get("token") or "").strip()
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket, required_role="admin")
     if not payload:
-        await websocket.close(code=CLOSE_UNAUTHORISED, reason="Authentication required")
-        return None
-    if str(payload.get("role") or "user") != "admin":
-        await websocket.close(code=CLOSE_FORBIDDEN, reason="Admin access required")
+        # authorize_ws_token already closed the socket with appropriate code
         return None
     return payload
 

@@ -38,13 +38,11 @@ def _status_frames(user: dict) -> list[dict]:
 
 @router.websocket("/ws/surveillance")
 async def websocket_surveillance(websocket: WebSocket) -> None:
-    from backend.routers.auth import _verify_token, AUTH_COOKIE
+    from backend.services.ws_auth import authorize_ws_token
 
-    token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
-
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket)
     if not payload:
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
 
     user = {"username": str(payload.get("username") or ""), "role": str(payload.get("role") or "user")}

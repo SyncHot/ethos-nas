@@ -89,13 +89,11 @@ async def websocket_file_events(websocket: WebSocket):
 
     The connection stays open until the client disconnects or the server shuts down.
     """
-    # Validate JWT from query params before accepting connection (same as /ws/terminal)
-    token = websocket.url.query.split("token=")[-1] if "token=" in websocket.url.query else ""
-    from backend.routers.auth import _verify_token
+    from backend.services.ws_auth import authorize_ws_token
 
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket)
     if not payload:
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
     await _ws_manager.connect(websocket, str(payload.get("username") or ""))
     try:

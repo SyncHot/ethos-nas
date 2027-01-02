@@ -315,13 +315,11 @@ async def test_shutdown_policy(req: _ShutdownPolicyTestRequest) -> dict:
 @stats_ws_router.websocket("/ws/stats")
 async def ws_stats(websocket: WebSocket) -> None:
     """Stream system metrics as JSON every STATS_INTERVAL seconds."""
-    # Validate JWT from query params before accepting connection
-    token = websocket.query_params.get("token", "")
-    from backend.routers.auth import _verify_token
+    from backend.services.ws_auth import authorize_ws_token
 
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket)
     if not payload:
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
     await websocket.accept()
     try:
@@ -998,9 +996,7 @@ def _locale_index() -> dict:
         logger.warning("Could not read locale index %s: %s", index_path, exc)
         # Legacy fallback: locale catalogs without an index (never treat index as a locale).
         try:
-            codes = sorted(
-                p.stem for p in LOCALES_DIR.glob("*.json") if p.name != "index.json"
-            )
+            codes = sorted(p.stem for p in LOCALES_DIR.glob("*.json") if p.name != "index.json")
         except OSError:
             codes = []
         if not codes:

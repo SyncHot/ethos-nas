@@ -82,14 +82,11 @@ _hub = _NotificationsHub()
 @router.websocket("/ws/notifications")
 async def websocket_notifications(websocket: WebSocket) -> None:
     """Stream notification changes to the bell + sheet."""
-    from backend.routers.auth import _verify_token, AUTH_COOKIE
+    from backend.services.ws_auth import authorize_ws_token
 
-    token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
-
-    payload = _verify_token(token)
+    payload = await authorize_ws_token(websocket)
     if not payload:
-        # Close before accept: the client sees 4001 and stops retrying.
-        await websocket.close(code=4001, reason="Authentication required")
+        # authorize_ws_token already closed the socket with appropriate code
         return
 
     username = str(payload.get("username") or "")
